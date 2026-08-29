@@ -105,6 +105,13 @@ def test_holiday_calendar_page_and_api_crud(tmp_path, monkeypatch):
     assert "Holiday Calendar" in page_html
     assert 'data-holiday-form' in page_html
     assert 'class="form-grid holiday-calendar-form"' in page_html
+    assert 'data-holiday-root class="holiday-calendar-workspace"' in page_html
+    assert 'class="card-header-actions holiday-list-header"' in page_html
+    assert 'class="input holiday-status-filter"' in page_html
+    assert 'data-holiday-refresh' not in page_html
+    assert 'class="muted small holiday-form-status" data-holiday-status' in page_html
+    assert page_html.index('data-holiday-submit') < page_html.index('data-holiday-status')
+    assert "querySelector('[data-holiday-refresh]')" not in page_html
     assert "Global scope" in page_html
     assert "Tenant/global scope" not in page_html
     assert 'shift_tab=holiday-calendar' in page_html
@@ -120,6 +127,7 @@ def test_holiday_calendar_page_and_api_crud(tmp_path, monkeypatch):
 
     styles = (Path(__file__).resolve().parents[1] / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
     assert ".holiday-calendar-form{\n  grid-template-columns:repeat(5, minmax(0, 1fr));\n}" in styles
+    assert ".holiday-calendar-workspace{\n  display:grid;\n  gap:16px;\n}" in styles
 
 
 def test_recurring_holiday_is_used_by_attendance_processing(tmp_path, monkeypatch):

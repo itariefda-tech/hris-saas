@@ -98,6 +98,21 @@ def test_policy_ui_only_exposes_dashboard_feature_controls():
     assert "Tambahkan policy untuk mengatur fitur Employee Dashboard" in admin_source
 
 
+def test_policy_information_uses_help_modal_and_opposed_form_actions():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
+    form = source.split('data-policy-form>', 1)[1].split('</form>', 1)[0]
+
+    assert 'data-modal-open="policyInfoModal"' in form
+    assert 'aria-label="Buka informasi Policies"' in form
+    assert 'type="submit">Simpan</button>' in form
+    assert "policy-form-actions" in form
+    assert 'id="policyInfoModal"' in source
+    assert 'role="dialog" aria-modal="true"' in source
+    assert 'data-modal-close' in source
+    assert '<div class="alert info"' not in form
+
+
 def test_policy_expiry_is_opt_in_and_empty_value_returns_to_off():
     root = Path(__file__).resolve().parents[1]
     source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")

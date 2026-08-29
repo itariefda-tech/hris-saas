@@ -1455,7 +1455,11 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert "HYBRID" not in roster_template
     assert "MOBILE" not in roster_template
     assert ">Roster Harian</span>" in roster_template
-    assert ">Atur Roster Harian<" in roster_template
+    assert ">Atur Roster Harian<" not in roster_template
+    assert "Atur, cari, dan lihat roster berdasarkan bulan, site, dan employee." in roster_template
+    assert "Tambahkan assignment ke roster pada tanggal dan pola kerja yang dipilih." not in roster_template
+    assert "Gunakan roster periode sebelumnya sebagai pola untuk periode tujuan pada employee yang dipilih." in roster_template
+    assert "Gunakan ketika roster sudah disiapkan di luar sistem dan perlu dimasukkan melalui file CSV." in roster_template
     assert 'class="card roster-list-panel"' in roster_template
     assert roster_template.index('aria-label="Roster Harian Child Tabs"') < roster_template.index(
         'class="card roster-list-panel"'

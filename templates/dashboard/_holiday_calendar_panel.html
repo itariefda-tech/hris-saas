@@ -1,12 +1,5 @@
-<div data-holiday-root>
+<div data-holiday-root class="holiday-calendar-workspace">
 <section class="card">
-  <div class="card-header-actions">
-    <div>
-      <h4>Holiday Calendar</h4>
-      <div class="muted small">Tanggal libur aktif dipakai backend Attendance Processing sebelum status attendance dihitung.</div>
-    </div>
-    <button class="btn secondary" type="button" data-holiday-refresh>Refresh</button>
-  </div>
   <form class="form-grid holiday-calendar-form" data-holiday-form>
     <input type="hidden" name="id" />
     <div class="field-group">
@@ -78,18 +71,18 @@
     <div class="actions">
       <button class="btn primary" type="submit" data-holiday-submit>Simpan</button>
       <button class="btn secondary" type="button" data-holiday-reset>Reset</button>
+      <div class="muted small holiday-form-status" data-holiday-status role="status" aria-live="polite"></div>
     </div>
   </form>
-  <div class="muted small" data-holiday-status role="status" aria-live="polite"></div>
 </section>
 
 <section class="card">
-  <div class="card-header-actions">
+  <div class="card-header-actions holiday-list-header">
     <div>
       <h4>Daftar Holiday</h4>
       <div class="muted small">Archive menonaktifkan holiday tanpa menghapus riwayat.</div>
     </div>
-    <select class="input" data-holiday-status-filter aria-label="Filter holiday status">
+    <select class="input holiday-status-filter" data-holiday-status-filter aria-label="Filter holiday status">
       <option value="">Aktif dan inactive</option>
       <option value="active">Active</option>
       <option value="inactive">Inactive</option>
@@ -242,7 +235,6 @@
   });
   clientSelect.addEventListener('change', syncSiteOptions);
   filter.addEventListener('change', load);
-  root.querySelector('[data-holiday-refresh]').addEventListener('click', load);
   root.querySelector('[data-holiday-reset]').addEventListener('click', resetForm);
   resetForm();
   syncSiteOptions();

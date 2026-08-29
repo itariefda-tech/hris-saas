@@ -19,6 +19,14 @@
   .roster-bulk-filter-grid .btn-row > .btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:auto; min-width:0; text-align:center; }
   .roster-list-panel { display:grid; gap:14px; }
   .roster-daily-editor { display:grid; gap:12px; padding-bottom:18px; border-bottom:1px solid var(--border); }
+  .roster-daily-tabs-row { display:flex; align-items:flex-start; gap:12px; }
+  .roster-daily-tabs-row > .roster-daily-binder-tabs { flex:1 1 auto; min-width:0; }
+  .roster-publication-trigger { display:inline-flex; align-items:center; justify-content:center; flex:0 0 38px; width:38px; min-width:38px; height:32px; padding:0 8px; border:1px solid var(--border); border-radius:999px; cursor:pointer; font-size:16px; font-weight:900; line-height:1; }
+  .roster-publication-trigger.is-attention { border-color:rgba(245,158,11,.72); color:#f59e0b; animation:roster-publication-glow 1.8s ease-in-out infinite; }
+  .roster-publication-trigger.is-ready { color:var(--accent2); }
+  @keyframes roster-publication-glow { 0%,100% { box-shadow:0 0 0 0 rgba(245,158,11,.08); } 50% { box-shadow:0 0 0 6px rgba(245,158,11,.2), 0 0 18px rgba(245,158,11,.32); } }
+  .roster-publication-modal-card { width:min(560px, calc(100vw - 32px)); }
+  .roster-publication-modal-card .alert { margin:0; line-height:1.55; }
   .roster-list-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
   .roster-list-head h3 { margin:0 0 3px; }
   .roster-list-head p { margin:0; }
@@ -131,6 +139,8 @@
     .roster-bulk-filter-grid { grid-template-columns:1fr; }
     .roster-list-filter-grid { grid-template-columns:1fr; }
     .roster-list-head { align-items:stretch; flex-direction:column; }
+    .roster-daily-tabs-row { align-items:stretch; flex-direction:column; }
+    .roster-publication-trigger { align-self:flex-end; }
     .roster-list-count { align-self:flex-start; }
     .roster-readiness-blocker { grid-template-columns:1fr; gap:14px; }
     .roster-copy-form-grid { grid-template-columns:1fr; }
@@ -172,6 +182,8 @@
   {% endfor %}
 
   {% if roster_tab == "daily" %}
+  {% set roster_publication_attention = not active_roster_publication or not active_roster_publication.consistency.ok %}
+  <div class="roster-daily-tabs-row">
   <nav class="tabs hr-management-child-tabs roster-daily-binder-tabs" aria-label="Roster Harian Child Tabs">
     <a class="tab-btn hr-management-child-tab {% if daily_view == 'list' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if daily_view == 'list' %}aria-current="page"{% endif %}>
       <span>Daftar Roster</span>
@@ -183,32 +195,44 @@
       <span>Import Roster</span>
     </a>
   </nav>
+  {% if daily_view == "list" %}
+  <button class="badge roster-publication-trigger {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><span aria-hidden="true">!</span></button>
+  {% endif %}
+  </div>
 
   {% if daily_view == "list" %}
   {% if active_roster_publication %}
-  <section class="alert {{ 'success' if active_roster_publication.consistency.ok else 'danger' }}" data-roster-publication-banner>
-    <strong>Work Schedule {{ month_key }} {{ 'sudah aktif' if active_roster_publication.consistency.ok else 'perlu Lock Roster Ulang' }}</strong><br />
+  {% set roster_publication_message_class = 'success' if active_roster_publication.consistency.ok else 'danger' %}
+  {% set roster_publication_message_title = 'sudah aktif' if active_roster_publication.consistency.ok else 'perlu Lock Roster Ulang' %}
+  {% else %}
+  {% set roster_publication_message_class = 'danger' if roster_publication_gate_enabled else 'info' %}
+  {% set roster_publication_message_title = 'belum dipublikasikan' %}
+  {% endif %}
+  <div class="modal" id="rosterPublicationInfoModal" aria-hidden="true">
+    <div class="modal-card roster-publication-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterPublicationInfoModalTitle">
+      <div class="modal-title" id="rosterPublicationInfoModalTitle">Status Publikasi Roster</div>
+      {% if active_roster_publication %}
+      <section class="alert {{ roster_publication_message_class }}" data-roster-publication-banner>
+    <strong>Work Schedule {{ month_key }} {{ roster_publication_message_title }}</strong><br />
     {{ active_roster_publication.employee_count }} employee · {{ active_roster_publication.roster_count }} roster · berlaku {{ active_roster_publication.date_from|ddmmyyyy }}–{{ active_roster_publication.date_to|ddmmyyyy }}.
     <a href="{{ url_for('admin.roster_publication_detail', publication_key=active_roster_publication.publication_key) }}">Lihat data tersimpan</a>
-  </section>
-  {% else %}
-  <section class="alert {{ 'danger' if roster_publication_gate_enabled else 'info' }}" data-roster-publication-banner><strong>Work Schedule periode ini belum dipublikasikan.</strong> {{ 'Attendance gate belum memiliki publication aktif yang tercatat.' if roster_publication_gate_enabled else 'Tenant masih dalam mode compatibility; lakukan publication sebelum gate diaktifkan.' }}</section>
-  {% endif %}
+      </section>
+      {% else %}
+      <section class="alert {{ roster_publication_message_class }}" data-roster-publication-banner><strong>Work Schedule periode ini belum dipublikasikan.</strong> {{ 'Attendance gate belum memiliki publication aktif yang tercatat.' if roster_publication_gate_enabled else 'Tenant masih dalam mode compatibility; lakukan publication sebelum gate diaktifkan.' }}</section>
+      {% endif %}
+      <div class="modal-footer">
+        <button class="btn secondary" type="button" data-modal-close>Tutup</button>
+      </div>
+    </div>
+  </div>
   <section class="card roster-list-panel">
     <header class="roster-list-head">
       <div>
-        <h3>Daftar Roster</h3>
         <p class="muted">Atur, cari, dan lihat roster berdasarkan bulan, site, dan employee.</p>
       </div>
       <span class="roster-list-count">{{ rosters|length }} roster</span>
     </header>
-    <section class="roster-daily-editor" data-roster-form aria-labelledby="roster-daily-editor-title">
-      <header class="roster-list-head">
-        <div>
-          <h3 id="roster-daily-editor-title">Atur Roster Harian</h3>
-          <p class="muted">Tambahkan assignment ke roster pada tanggal dan pola kerja yang dipilih.</p>
-        </div>
-      </header>
+    <section class="roster-daily-editor" data-roster-form>
       <form class="roster-form-grid roster-daily-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="month" value="{{ month_key }}" />
@@ -451,7 +475,6 @@
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_copy') }}" data-roster-copy>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
-      <div style="font-weight:700;">Salin Roster</div>
       <div class="muted">Gunakan roster periode sebelumnya sebagai pola untuk periode tujuan pada employee yang dipilih.</div>
       <div class="roster-holiday-form-grid roster-copy-form-grid">
         <div class="form-row roster-copy-employee">
@@ -488,7 +511,6 @@
     <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_import') }}" enctype="multipart/form-data" data-roster-import>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
-      <div style="font-weight:700;">Import Roster</div>
       <div class="muted">Gunakan ketika roster sudah disiapkan di luar sistem dan perlu dimasukkan melalui file CSV.</div>
       <div class="btn-row"><a class="btn secondary" href="{{ url_for('admin.rosters_import_template') }}">Download Template CSV</a></div>
       <div class="form-row"><label class="label" for="roster-csv">CSV</label><input class="input" id="roster-csv" type="file" name="roster_csv" accept=".csv,text/csv" required /></div>

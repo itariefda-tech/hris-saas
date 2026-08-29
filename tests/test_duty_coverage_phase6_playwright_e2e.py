@@ -75,6 +75,20 @@ def test_roster_daily_child_workflow_defaults_and_scopes_form_to_list(phase6_bro
         assert daily_tabs.get_by_role("link", name="Daftar Roster").get_attribute("aria-current") == "page"
         assert page.locator("[data-roster-form]").is_visible()
         assert page.locator(".roster-list-panel").is_visible()
+        publication_button = page.get_by_role("button", name="Lihat status publikasi roster")
+        assert publication_button.is_visible()
+        assert "is-attention" in (publication_button.get_attribute("class") or "")
+        publication_button.click()
+        publication_modal = page.locator("#rosterPublicationInfoModal")
+        assert publication_modal.get_attribute("aria-hidden") == "false"
+        publication_message = publication_modal.inner_text()
+        assert "Work Schedule" in publication_message
+        assert any(
+            phrase in publication_message
+            for phrase in ("belum dipublikasikan", "perlu Lock Roster Ulang", "sudah aktif")
+        )
+        publication_modal.get_by_role("button", name="Tutup").click()
+        assert publication_modal.get_attribute("aria-hidden") == "true"
         daily_tab_boxes = daily_tabs.get_by_role("link").evaluate_all(
             "tabs => tabs.map(tab => tab.getBoundingClientRect().toJSON())"
         )
@@ -88,6 +102,7 @@ def test_roster_daily_child_workflow_defaults_and_scopes_form_to_list(phase6_bro
         page.wait_for_load_state("networkidle")
         assert "daily_view=copy" in page.url
         assert page.locator("[data-roster-form]").count() == 0
+        assert page.get_by_role("button", name="Lihat status publikasi roster").count() == 0
         assert page.locator("[data-roster-copy]").is_visible()
         assert page.locator(".roster-list-panel").count() == 0
 
@@ -97,6 +112,7 @@ def test_roster_daily_child_workflow_defaults_and_scopes_form_to_list(phase6_bro
         page.wait_for_load_state("networkidle")
         assert "daily_view=import" in page.url
         assert page.locator("[data-roster-form]").count() == 0
+        assert page.get_by_role("button", name="Lihat status publikasi roster").count() == 0
         assert page.locator("[data-roster-import]").is_visible()
         assert page.get_by_role("link", name="Download Template CSV").is_visible()
 

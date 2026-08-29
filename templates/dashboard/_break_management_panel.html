@@ -1,12 +1,5 @@
-<div data-break-root>
+<div data-break-root class="break-management-workspace">
 <section class="card">
-  <div class="card-header-actions">
-    <div>
-      <h4>Break Management</h4>
-      <div class="muted small">Schedule break opsional. Jika tidak ada schedule aktif, Attendance Processing tetap memakai break field di policy.</div>
-    </div>
-    <button class="btn secondary" type="button" data-break-refresh>Refresh</button>
-  </div>
   <form class="form-grid" data-break-form>
     <input type="hidden" name="id" />
     <div class="field-group">
@@ -111,18 +104,18 @@
     <div class="actions">
       <button class="btn primary" type="submit" data-break-submit>Simpan</button>
       <button class="btn secondary" type="button" data-break-reset>Reset</button>
+      <div class="muted small break-form-status" data-break-status role="status" aria-live="polite"></div>
     </div>
   </form>
-  <div class="muted small" data-break-status role="status" aria-live="polite"></div>
 </section>
 
 <section class="card">
-  <div class="card-header-actions">
+  <div class="card-header-actions break-list-header">
     <div>
       <h4>Daftar Break Schedule</h4>
       <div class="muted small">Archive menonaktifkan schedule tanpa menghapus riwayat konfigurasi.</div>
     </div>
-    <select class="input" data-break-status-filter aria-label="Filter break schedule status">
+    <select class="input break-status-filter" data-break-status-filter aria-label="Filter break schedule status">
       <option value="">Aktif dan inactive</option>
       <option value="active">Active</option>
       <option value="inactive">Inactive</option>
@@ -293,7 +286,6 @@
   clientSelect.addEventListener('change', syncScope);
   siteSelect.addEventListener('change', syncScope);
   filter.addEventListener('change', load);
-  root.querySelector('[data-break-refresh]').addEventListener('click', load);
   root.querySelector('[data-break-reset]').addEventListener('click', resetForm);
   resetForm();
   load();

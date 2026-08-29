@@ -208,10 +208,43 @@ def test_attendance_core_admin_holiday_and_break_crud_persist_after_reload(tmp_p
             page.on("pageerror", lambda error: page_errors.append(str(error)))
 
             page.goto(
+                f"{base_url}/dashboard/admin/policies?tab=policies&policy_child_tab=list",
+                wait_until="networkidle",
+            )
+            policy_form = page.locator("[data-policy-form]")
+            info_button = policy_form.locator('[data-modal-open="policyInfoModal"]')
+            assert info_button.is_visible()
+            assert policy_form.get_by_role("button", name="Simpan").is_visible()
+            assert info_button.bounding_box()["x"] < policy_form.get_by_role("button", name="Simpan").bounding_box()["x"]
+            info_button.click()
+            info_modal = page.locator("#policyInfoModal")
+            assert info_modal.get_attribute("aria-hidden") == "false"
+            assert info_modal.get_by_text("Policies mengontrol fitur dan akses pada Employee Dashboard").is_visible()
+            info_modal.get_by_role("button", name="Tutup").click()
+            assert info_modal.get_attribute("aria-hidden") == "true"
+
+            page.goto(
                 f"{base_url}/dashboard/admin/policies?tab=shift&shift_tab=holiday-calendar",
                 wait_until="networkidle",
             )
             holiday_form = page.locator("[data-holiday-form]")
+            save_box = holiday_form.locator("[data-holiday-submit]").bounding_box()
+            reset_box = holiday_form.locator("[data-holiday-reset]").bounding_box()
+            status_box = holiday_form.locator("[data-holiday-status]").bounding_box()
+            assert abs(
+                (status_box["y"] + status_box["height"] / 2)
+                - (save_box["y"] + save_box["height"] / 2)
+            ) <= 4
+            assert status_box["x"] > reset_box["x"]
+            holiday_workspace = page.locator("[data-holiday-root]")
+            holiday_cards = holiday_workspace.locator(":scope > section.card")
+            first_card_box = holiday_cards.nth(0).bounding_box()
+            second_card_box = holiday_cards.nth(1).bounding_box()
+            assert second_card_box["y"] - (first_card_box["y"] + first_card_box["height"]) >= 15
+            list_header = page.locator(".holiday-list-header")
+            filter_box = page.locator("[data-holiday-status-filter]").bounding_box()
+            header_box = list_header.bounding_box()
+            assert filter_box["x"] + filter_box["width"] >= header_box["x"] + header_box["width"] - 2
             holiday_form.locator('[name="name"]').fill("Playwright Holiday")
             holiday_form.locator('[name="holiday_date"]').fill("2026-12-25")
             holiday_form.locator('[name="effective_from"]').fill("2026-12-25")
@@ -240,6 +273,24 @@ def test_attendance_core_admin_holiday_and_break_crud_persist_after_reload(tmp_p
                 wait_until="networkidle",
             )
             break_form = page.locator("[data-break-form]")
+            break_workspace = page.locator("[data-break-root]")
+            break_cards = break_workspace.locator(":scope > section.card")
+            break_first_box = break_cards.nth(0).bounding_box()
+            break_second_box = break_cards.nth(1).bounding_box()
+            assert break_second_box["y"] - (break_first_box["y"] + break_first_box["height"]) >= 15
+            break_header = page.locator(".break-list-header")
+            break_filter_box = page.locator("[data-break-status-filter]").bounding_box()
+            break_header_box = break_header.bounding_box()
+            assert break_filter_box["x"] + break_filter_box["width"] >= break_header_box["x"] + break_header_box["width"] - 2
+            break_form.locator("[data-break-status]").filter(has_text="0 break schedule dimuat.").wait_for()
+            break_save_box = break_form.locator("[data-break-submit]").bounding_box()
+            break_reset_box = break_form.locator("[data-break-reset]").bounding_box()
+            break_status_box = break_form.locator("[data-break-status]").bounding_box()
+            assert abs(
+                (break_status_box["y"] + break_status_box["height"] / 2)
+                - (break_save_box["y"] + break_save_box["height"] / 2)
+            ) <= 4
+            assert break_status_box["x"] > break_reset_box["x"]
             break_form.locator('[name="name"]').fill("Playwright Site Break")
             break_form.locator('[name="scope_type"]').select_option("SITE")
             break_form.locator('[name="site_id"]').select_option(str(seeded["site_id"]))

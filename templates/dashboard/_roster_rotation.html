@@ -1,12 +1,5 @@
 {% set rotation_view = request.args.get('rotation_view') or 'templates' %}
 <section class="rotation-shell" data-rotation-ui>
-  <div class="rotation-intro">
-    <div>
-      <p class="muted">Susun pola berulang, anggota regu efektif, lalu preview sebelum membuat roster individual.</p>
-    </div>
-    <span class="badge info">Maks. 31 hari per batch</span>
-  </div>
-
   <nav class="tabs hr-management-child-tabs rotation-child-tabs" aria-label="Rotasi dan Regu Child Tabs">
     <a class="tab-btn hr-management-child-tab {% if rotation_view == 'templates' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='templates') }}" {% if rotation_view == 'templates' %}aria-current="page"{% endif %}>
       <span>Template Rotasi</span>
@@ -25,6 +18,13 @@
     </a>
   </nav>
 
+  <div class="rotation-intro">
+    <div>
+      <p class="muted">Susun pola berulang, anggota regu efektif, lalu preview sebelum membuat roster individual.</p>
+    </div>
+    <span class="badge info">Maks. 31 hari per batch</span>
+  </div>
+
   {% if not rotation or not rotation.schema_ready %}
   <div class="alert error" role="alert">
     Schema Rotation &amp; Crew belum siap. Jalankan migration ledger RCR-1 sebelum memakai UI ini.
@@ -33,7 +33,7 @@
   <div class="rotation-layout rotation-template-layout">
     <section class="card rotation-card">
       <div class="section-head">
-        <div><h3>Buat Template Draft</h3><p>Template baru belum menghasilkan roster sampai diaktifkan dan dipakai pada preview.</p></div>
+        <div><p>Template baru belum menghasilkan roster sampai diaktifkan dan dipakai pada preview.</p></div>
       </div>
       <form method="post" action="{{ url_for('admin.roster_rotation_template_create') }}" class="rotation-form-grid rotation-template-form-grid" data-rotation-template-create>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -155,7 +155,7 @@
   <div class="rotation-layout rotation-crews-layout">
     <div class="rotation-stack">
       <section class="card rotation-card rotation-crew-form-card">
-        <div class="section-head"><div><h3>Buat Crew / Regu</h3><p>Regu selalu terikat pada template aktif, Client, Site, dan periode efektif.</p></div></div>
+        <div class="section-head"><div><p>Regu selalu terikat pada template aktif, Client, Site, dan periode efektif.</p></div></div>
         <form method="post" action="{{ url_for('admin.roster_rotation_crew_create') }}" class="rotation-form-grid rotation-crew-form-grid" data-rotation-crew-create>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <div class="form-row"><label class="label" for="rotation-crew-name">Nama Regu</label><input class="input" id="rotation-crew-name" name="name" placeholder="Regu I" required /></div>
@@ -171,7 +171,7 @@
       </section>
 
       <section class="card rotation-card rotation-membership-form-card">
-        <div class="section-head"><div><h3>Tambah Membership Efektif</h3><p>Pilih Assignment aktif yang scope Client/Site-nya sama dengan Crew.</p></div></div>
+        <div class="section-head"><div><p>Pilih Assignment aktif yang scope Client/Site-nya sama dengan Crew.</p></div></div>
         <form method="post" action="{{ url_for('admin.roster_rotation_membership_create') }}" class="rotation-form-grid rotation-membership-form-grid" data-rotation-membership-create>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <div class="form-row"><label class="label" for="rotation-membership-crew">Crew</label><select class="input" id="rotation-membership-crew" name="crew_id" required><option value="">Pilih crew</option>{% for crew in rotation.active_crews %}<option value="{{ crew.id }}">{{ crew.name }} · {{ crew.client_name }} / {{ crew.site_name }}</option>{% endfor %}</select></div>
@@ -186,13 +186,13 @@
 
     <div class="rotation-stack">
       <section class="card rotation-card rotation-crew-list-card">
-        <div class="section-head"><div><h3>Daftar Crew</h3><p>Ringkasan phase, template, scope, dan anggota aktif.</p></div></div>
+        <div class="section-head"><div><p>Ringkasan phase, template, scope, dan anggota aktif.</p></div></div>
         <div class="table-wrap"><table class="table" aria-label="Daftar crew rotasi"><thead><tr><th>Crew</th><th>Template / Phase</th><th>Scope</th><th>Anggota</th><th>Aksi</th></tr></thead><tbody>
           {% for crew in rotation.crews %}<tr><td><strong>{{ crew.name }}</strong><br><span class="muted">{{ crew.code }} · {{ crew.status }}</span></td><td>{{ crew.template_name }} v{{ crew.template_version }}<br><span class="muted">Mulai {{ crew.start_position_label }}</span></td><td>{{ crew.client_name }}<br><span class="muted">{{ crew.site_name }}</span></td><td><strong>{{ crew.active_membership_count or 0 }}</strong><br><span class="muted">aktif</span></td><td><details class="dropdown" data-rotation-crew-menu><summary class="btn secondary icon-btn" aria-label="Aksi {{ crew.name }}"><span></span><span></span><span></span></summary><div class="dropdown-menu"><button class="btn secondary" type="button" data-modal-open="rotation-crew-edit-{{ crew.id }}">Edit</button><form method="post" action="{{ url_for('admin.roster_rotation_crew_delete', crew_id=crew.id) }}" onsubmit="return confirm('Hapus Crew zero-use ini? Crew yang memiliki membership atau batch akan ditolak.');"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="btn danger" type="submit">Hapus</button></form></div></details></td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada Crew.</td></tr>{% endfor %}
         </tbody></table></div>
       </section>
       <section class="card rotation-card rotation-membership-list-card">
-        <div class="section-head"><div><h3>Membership</h3><p>Riwayat efektif tetap terlihat setelah membership diakhiri.</p></div></div>
+        <div class="section-head"><div><p>Riwayat efektif tetap terlihat setelah membership diakhiri.</p></div></div>
         <div class="table-wrap"><table class="table table-wide rotation-membership-table" aria-label="Daftar membership crew"><thead><tr><th>Employee</th><th>Crew / Role</th><th>Periode</th><th>Status / Action</th></tr></thead><tbody>
           {% for membership in rotation.memberships %}<tr><td><strong>{{ membership.employee_name }}</strong></td><td><span>{{ membership.crew_name }}</span><span class="muted"> · {{ 'Danru' if membership.role == 'leader' else 'Anggota' }}</span></td><td>{{ membership.effective_from|ddmmyyyy }}{% if membership.effective_to %}<span class="muted"> – {{ membership.effective_to|ddmmyyyy }}</span>{% endif %}</td><td><div class="rotation-membership-action"><span class="badge {% if membership.status == 'active' %}success{% else %}secondary{% endif %}">{{ membership.status }}</span>{% if membership.status == 'active' %}<form method="post" action="{{ url_for('admin.roster_rotation_membership_end', membership_id=membership.id) }}" class="rotation-end-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><label class="sr-only" for="rotation-membership-end-{{ membership.id }}">Tanggal selesai</label><input class="input" id="rotation-membership-end-{{ membership.id }}" type="date" name="effective_to" min="{{ membership.effective_from }}" required /><button class="btn secondary" type="submit">Akhiri</button></form>{% endif %}</div></td></tr>{% else %}<tr><td colspan="4" class="muted">Belum ada Membership.</td></tr>{% endfor %}
         </tbody></table></div>
@@ -218,7 +218,7 @@
   {% elif rotation_view == 'generate' %}
   <div class="rotation-generate-layout">
     <section class="card rotation-card">
-      <div class="section-head"><div><h3>Generate Roster</h3><p>Dry-run tersimpan adalah langkah wajib. Apply hanya membuat row yang berstatus akan dibuat.</p></div></div>
+      <div class="section-head"><div><p>Dry-run tersimpan adalah langkah wajib. Apply hanya membuat row yang berstatus akan dibuat.</p></div></div>
       <form method="post" action="{{ url_for('admin.roster_rotation_preview') }}" class="rotation-form-grid rotation-generate-form-grid" data-rotation-preview-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="form-row"><label class="label" for="rotation-generate-template">Template Aktif</label><select class="input" id="rotation-generate-template" name="template_id" required><option value="">Pilih template</option>{% for template in rotation.active_templates %}<option value="{{ template.id }}">{{ template.name }} · v{{ template.version }}</option>{% endfor %}</select></div>
@@ -234,7 +234,7 @@
     {% if rotation.selected_batch %}
     {% set batch = rotation.selected_batch %}{% set preview = batch.preview %}
     <section class="card rotation-card" data-rotation-preview data-batch-key="{{ batch.batch_key }}">
-      <div class="rotation-card-head"><div><h3>Persisted Preview</h3><p class="muted">{{ batch.batch_key }} · checksum {{ batch.source_checksum[:12] }}…</p></div><span class="badge {% if batch.status == 'dry_run_completed' %}success{% elif batch.status == 'applied' %}info{% else %}warning{% endif %}">{{ batch.status }}</span></div>
+      <div class="rotation-card-head"><div><p class="muted">{{ batch.batch_key }} · checksum {{ batch.source_checksum[:12] }}…</p></div><span class="badge {% if batch.status == 'dry_run_completed' %}success{% elif batch.status == 'applied' %}info{% else %}warning{% endif %}">{{ batch.status }}</span></div>
       <div class="rotation-summary-grid" aria-live="polite">
         <div><strong>{{ preview.summary.candidate_count }}</strong><span>Candidate</span></div><div><strong>{{ preview.summary.would_create }}</strong><span>Akan dibuat</span></div><div><strong>{{ preview.summary.unchanged + preview.summary.existing_preserved + preview.summary.locked_preserved }}</strong><span>Dipertahankan</span></div><div><strong>{{ preview.summary.error }}</strong><span>Error</span></div>
       </div>
@@ -258,7 +258,7 @@
     <section class="card rotation-card"><div class="alert error" role="alert">Schema Perubahan Terjadwal belum siap. Jalankan migration additive <code>shift-scheduled-change-schema-migrate</code> sebelum menggunakan workflow ini.</div></section>
     {% else %}
     <section class="card rotation-card">
-      <div class="section-head"><div><h3>Request Perubahan Regu Efektif</h3><p>Untuk pertukaran/perpindahan rutin ke depan. Transfer Client/Site harus diselesaikan melalui Assignment terlebih dahulu.</p></div></div>
+      <div class="section-head"><div><p>Untuk pertukaran/perpindahan rutin ke depan. Transfer Client/Site harus diselesaikan melalui Assignment terlebih dahulu.</p></div></div>
       <form method="post" action="{{ url_for('admin.roster_scheduled_change_preview') }}" class="rotation-form-grid scheduled-change-form" data-scheduled-change-preview>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="form-row"><label class="label" for="scheduled-change-reason-source">Sumber Permintaan</label><select class="input" id="scheduled-change-reason-source" name="reason_source" required><option value="">Pilih sumber</option><option value="client_request">Permintaan Client</option><option value="so_request">Permintaan SO</option><option value="operational_refresh">Refresh Operasional</option></select></div>
@@ -285,7 +285,7 @@
     {% if rotation.selected_scheduled_change %}
     {% set change = rotation.selected_scheduled_change %}{% set change_preview = change.preview %}
     <section class="card rotation-card" data-scheduled-change-detail data-change-key="{{ change.change_key }}">
-      <div class="rotation-card-head"><div><h3>Preview {{ change.change_key }}</h3><p class="muted">{{ change.reason_source|replace('_', ' ') }} · {{ change.effective_from|ddmmyyyy }} – {{ change.revision_to|ddmmyyyy }} · rev {{ change.revision }}</p></div><span class="badge {% if change.status == 'applied' %}success{% elif change.status == 'approved' %}info{% elif change.status == 'preview_ready' %}warning{% else %}rejected{% endif %}">{{ change.status }}</span></div>
+      <div class="rotation-card-head"><div><p class="muted">{{ change.reason_source|replace('_', ' ') }} · {{ change.effective_from|ddmmyyyy }} – {{ change.revision_to|ddmmyyyy }} · rev {{ change.revision }}</p></div><span class="badge {% if change.status == 'applied' %}success{% elif change.status == 'approved' %}info{% elif change.status == 'preview_ready' %}warning{% else %}rejected{% endif %}">{{ change.status }}</span></div>
       <div class="rotation-summary-grid" aria-live="polite"><div><strong>{{ change_preview.summary.move_count }}</strong><span>Anggota</span></div><div><strong>{{ change_preview.summary.would_create }}</strong><span>Roster baru</span></div><div><strong>{{ change_preview.summary.would_update }}</strong><span>Revisi</span></div><div><strong>{{ change_preview.summary.blocked }}</strong><span>Blocker</span></div></div>
       <div class="alert {% if change_preview.summary.blocked %}error{% else %}info{% endif %}"><strong>Alasan:</strong> {{ change.reason_note }}<br><span class="muted">Requester: {{ change.requester_name or '-' }}{% if change.approver_name %} · Approver: {{ change.approver_name }}{% endif %} · checksum {{ change.source_checksum[:12] }}…</span></div>
       <div class="table-wrap"><table class="table table-wide scheduled-change-preview-table" aria-label="Preview Perubahan Terjadwal"><thead><tr><th>Employee</th><th>Perubahan Regu</th><th>Tanggal</th><th>Shift Baru</th><th>Hasil</th></tr></thead><tbody>{% for row in change_preview.rows[:300] %}<tr><td><strong>{{ row.employee_name }}</strong></td><td>{{ row.source_crew_name }} → {{ row.target_crew_name }}</td><td>{{ row.roster_date|ddmmyyyy }}</td><td>{{ row.new_shift_name }}</td><td><span class="badge {% if row.action in ['would_create', 'would_update'] %}success{% elif row.action == 'blocked' %}rejected{% else %}secondary{% endif %}">{{ row.action }}</span><br><span class="muted">{{ row.message }}</span></td></tr>{% endfor %}</tbody></table></div>
@@ -297,13 +297,13 @@
     </section>
     {% endif %}
 
-    <section class="card rotation-card"><div class="section-head"><div><h3>Riwayat Request</h3><p>Preview blocked tetap dipertahankan sebagai evidence.</p></div></div><div class="table-wrap"><table class="table table-wide" aria-label="Riwayat Perubahan Terjadwal"><thead><tr><th>Request</th><th>Efektif</th><th>Ringkasan</th><th>Requester / Approver</th><th>Status</th></tr></thead><tbody>{% for item in rotation.scheduled_changes %}<tr><td><a href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='scheduled_changes', change_key=item.change_key) }}"><strong>{{ item.change_key }}</strong></a><br><span class="muted">{{ item.reason_source|replace('_', ' ') }}</span></td><td>{{ item.effective_from|ddmmyyyy }} – {{ item.revision_to|ddmmyyyy }}</td><td>{{ item.preview.summary.move_count }} anggota · {{ item.preview.summary.would_update }} revisi · {{ item.preview.summary.blocked }} blocker</td><td>{{ item.requester_name or '-' }}<br><span class="muted">{{ item.approver_name or 'Belum disetujui' }}</span></td><td><span class="badge {% if item.status == 'applied' %}success{% elif item.status == 'approved' %}info{% elif item.status == 'blocked' %}rejected{% else %}warning{% endif %}">{{ item.status }}</span></td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada request Perubahan Terjadwal.</td></tr>{% endfor %}</tbody></table></div></section>
+    <section class="card rotation-card"><div class="section-head"><div><p>Preview blocked tetap dipertahankan sebagai evidence.</p></div></div><div class="table-wrap"><table class="table table-wide" aria-label="Riwayat Perubahan Terjadwal"><thead><tr><th>Request</th><th>Efektif</th><th>Ringkasan</th><th>Requester / Approver</th><th>Status</th></tr></thead><tbody>{% for item in rotation.scheduled_changes %}<tr><td><a href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='scheduled_changes', change_key=item.change_key) }}"><strong>{{ item.change_key }}</strong></a><br><span class="muted">{{ item.reason_source|replace('_', ' ') }}</span></td><td>{{ item.effective_from|ddmmyyyy }} – {{ item.revision_to|ddmmyyyy }}</td><td>{{ item.preview.summary.move_count }} anggota · {{ item.preview.summary.would_update }} revisi · {{ item.preview.summary.blocked }} blocker</td><td>{{ item.requester_name or '-' }}<br><span class="muted">{{ item.approver_name or 'Belum disetujui' }}</span></td><td><span class="badge {% if item.status == 'applied' %}success{% elif item.status == 'approved' %}info{% elif item.status == 'blocked' %}rejected{% else %}warning{% endif %}">{{ item.status }}</span></td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada request Perubahan Terjadwal.</td></tr>{% endfor %}</tbody></table></div></section>
     {% endif %}
   </div>
 
   {% else %}
   <section class="card rotation-card">
-    <div class="section-head"><div><h3>Batch History</h3><p>Riwayat dry-run dan apply tenant ini, termasuk checksum dan ringkasan konflik.</p></div></div>
+    <div class="section-head"><div><p>Riwayat dry-run dan apply tenant ini, termasuk checksum dan ringkasan konflik.</p></div></div>
     <div class="table-wrap"><table class="table table-wide" aria-label="Riwayat batch Rotation dan Crew"><thead><tr><th>Batch</th><th>Periode</th><th>Ringkasan</th><th>Actor / Status</th><th>Action</th></tr></thead><tbody>{% for batch in rotation.batches %}<tr><td><strong>{{ batch.batch_key }}</strong><br><span class="muted">{{ batch.source_checksum[:12] }}…</span></td><td>{{ batch.request.date_from|ddmmyyyy }} – {{ batch.request.date_to|ddmmyyyy }}</td><td>{{ batch.summary.would_create or 0 }} create · {{ batch.summary.error or 0 }} error</td><td>{{ batch.actor_name or '-' }}<br><span class="badge {% if batch.status == 'applied' %}success{% elif batch.status == 'dry_run_completed' %}info{% else %}warning{% endif %}">{{ batch.status }}</span></td><td><a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='generate', batch_key=batch.batch_key) }}">Buka Preview</a></td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada batch Rotation &amp; Crew.</td></tr>{% endfor %}</tbody></table></div>
   </section>
   {% endif %}

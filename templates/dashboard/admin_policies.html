@@ -63,6 +63,10 @@
   html[data-theme="light"] .policy-expiry-toggle[aria-pressed="true"] { background:#dcfce7; color:#166534; }
   .policy-expiry-field[hidden] { display:none; }
   .policy-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  .policy-form-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; }
+  .policy-info-trigger { display:inline-flex; align-items:center; justify-content:center; width:36px; min-width:36px; height:36px; padding:0; border-radius:50%; font-size:18px; font-weight:800; line-height:1; }
+  .policy-info-modal-card { width:min(560px, calc(100vw - 32px)); }
+  .policy-info-modal-copy { margin:0; color:var(--muted); font-size:14px; line-height:1.6; }
   .leave-policy-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }
   .policy-binary-toggle {
     position:relative;
@@ -258,12 +262,6 @@
 
   {% elif shift_child_tab == "work-mode" %}
     <section class="card work-rules-section" id="work-mode-setup" data-work-mode-policy-ui>
-      <div class="work-rules-head">
-        <div>
-          <h4>Work Mode</h4>
-          <p>Pilihan operasional dibatasi ke Office, Visit, dan Remote. Work Mode harian ditetapkan dan disimpan sebagai snapshot versioned pada Roster Employee.</p>
-        </div>
-      </div>
       <div class="work-rules-list">
         {% for wm in work_mode_master %}
         {% set is_global = not wm.tenant_id %}
@@ -317,9 +315,6 @@
 {# {% if policy_tab != "shift" and policy_child_tab == "create" %} #}
 {% if policy_tab != "shift" and policy_child_tab in ["create", "list"] %}
 <div class="card" id="attendance-policy" style="margin-top:16px;">
-  <div class="work-rules-head">
-    <h4>Policies</h4>
-  </div>
   <form class="form-grid policy-form-grid" method="post" action="{{ url_for('admin.policies_create') }}" data-policy-form>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-row">
@@ -405,16 +400,21 @@
       <button class="policy-binary-toggle" type="button" role="switch" aria-checked="false" data-policy-binary-toggle>Tidak</button>
     </div>
     <div class="form-row single" style="grid-column: 1 / -1;">
-      <div class="alert info" style="margin:0;">
-        Policies mengontrol fitur dan akses pada Employee Dashboard berdasarkan prioritas Employee, Site, lalu Client. Gunakan pengaturan ini untuk menentukan GPS, QR, Selfie, Auto Checkout, Guard Tour, dan Patroli Ops yang tersedia bagi pegawai.
-      </div>
-    </div>
-    <div class="form-row single" style="grid-column: 1 / -1;">
-      <div class="form-inline">
+      <div class="policy-form-actions">
+        <button class="btn secondary policy-info-trigger" type="button" data-modal-open="policyInfoModal" aria-label="Buka informasi Policies" title="Informasi Policies">?</button>
         <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
       </div>
     </div>
   </form>
+</div>
+<div class="modal" id="policyInfoModal" aria-hidden="true">
+  <div class="modal-card policy-info-modal-card" role="dialog" aria-modal="true" aria-labelledby="policyInfoModalTitle" aria-describedby="policyInfoModalDescription">
+    <div class="modal-title" id="policyInfoModalTitle">Informasi Policies</div>
+    <p class="policy-info-modal-copy" id="policyInfoModalDescription">Policies mengontrol fitur dan akses pada Employee Dashboard berdasarkan prioritas Employee, Site, lalu Client. Gunakan pengaturan ini untuk menentukan GPS, QR, Selfie, Auto Checkout, Guard Tour, dan Patroli Ops yang tersedia bagi pegawai.</p>
+    <div class="modal-footer">
+      <button class="btn secondary" type="button" data-modal-close>Tutup</button>
+    </div>
+  </div>
 </div>
 {% endif %}
 
@@ -622,9 +622,6 @@
 
 {% if policy_tab != "shift" and policy_child_tab == "leave-policy" %}
 <div class="card" data-leave-policy-panel>
-  <div class="work-rules-head">
-    <h4>Leave Policy</h4>
-  </div>
   <form class="form-grid leave-policy-form-grid" method="post" action="{{ url_for('admin.leave_policy_save') }}" data-leave-policy-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-row">

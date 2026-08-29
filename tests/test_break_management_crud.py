@@ -114,6 +114,14 @@ def test_break_management_page_and_api_crud(tmp_path, monkeypatch):
     page_html = page_response.get_data(as_text=True)
     assert "Break Management" in page_html
     assert 'data-break-form' in page_html
+    assert 'data-break-root class="break-management-workspace"' in page_html
+    assert "data-break-refresh" not in page_html
+    assert 'class="card-header-actions break-list-header"' in page_html
+    assert 'class="input break-status-filter"' in page_html
+    assert 'class="muted small break-form-status" data-break-status' in page_html
+    assert ".break-management-workspace [data-break-form] .actions{\n  grid-column:1 / -1;\n  width:100%;\n  flex-wrap:nowrap;\n}" in (Path(__file__).resolve().parents[1] / "static/css/dashboard.css").read_text(encoding="utf-8")
+    assert ".break-form-status{\n  margin-left:auto;\n  text-align:right;\n  white-space:nowrap;\n}" in (Path(__file__).resolve().parents[1] / "static/css/dashboard.css").read_text(encoding="utf-8")
+    assert "querySelector('[data-break-refresh]')" not in page_html
     assert 'policy_child_tab=break-management' in page_html
     assert 'value="TENANT"' not in page_html
     assert "Tenant scope" not in page_html

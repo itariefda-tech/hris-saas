@@ -2553,6 +2553,50 @@ html[data-theme="light"] .calendar-stat-grid div{
 .holiday-calendar-form .actions{
   grid-column:1 / -1;
 }
+.holiday-calendar-form .holiday-form-status{
+  margin-left:auto;
+  text-align:right;
+}
+.holiday-calendar-workspace{
+  display:grid;
+  gap:16px;
+}
+.holiday-list-header{
+  width:100%;
+  justify-content:space-between;
+}
+.holiday-list-header .holiday-status-filter{
+  width:auto;
+  min-width:180px;
+}
+.break-management-workspace{
+  display:grid;
+  gap:16px;
+}
+.break-form-status{
+  margin-left:auto;
+  text-align:right;
+  white-space:nowrap;
+}
+.break-management-workspace [data-break-form] .actions{
+  grid-column:1 / -1;
+  width:100%;
+  flex-wrap:nowrap;
+}
+.break-list-header{
+  width:100%;
+  justify-content:space-between;
+}
+.break-list-header .break-status-filter{
+  width:auto;
+  min-width:180px;
+}
+@media (max-width:640px){
+  .holiday-list-header{ align-items:flex-start; flex-wrap:wrap; }
+  .holiday-list-header .holiday-status-filter{ width:100%; }
+  .break-list-header{ align-items:flex-start; flex-wrap:wrap; }
+  .break-list-header .break-status-filter{ width:100%; }
+}
 .field-group{ display:grid; gap:8px; }
 .label{ font-size: 12px; color: var(--muted); font-weight:700; }
 .input{

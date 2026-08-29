@@ -61,6 +61,7 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert 'class="rotation-form-grid rotation-crew-form-grid"' in partial
     assert 'class="rotation-form-grid rotation-membership-form-grid"' in partial
     assert 'class="rotation-form-grid rotation-generate-form-grid"' in partial
+    assert partial.index('aria-label="Rotasi dan Regu Child Tabs"') < partial.index('class="rotation-intro"')
     assert 'class="form-row rotation-form-span-2"' not in partial
     assert "data-rotation-crew-template" in partial
     assert "data-rotation-start-position" in partial
