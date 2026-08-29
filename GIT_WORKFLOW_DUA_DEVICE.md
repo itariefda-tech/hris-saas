@@ -184,6 +184,53 @@ git switch dev
 git status
 ```
 
+### Penjelasan aman untuk pemula
+
+Anggap GitHub sebagai **brankas pusat**, sedangkan folder repository di laptop
+adalah **salinan kerja**. Perintah `pull` dalam urutan promosi di atas dipakai untuk
+menyamakan salinan kerja dengan commit terbaru di brankas pusat; bukan untuk
+mengembalikan pekerjaan baru ke versi lama.
+
+Sebelum mulai, pastikan hasil berikut muncul dari `git status` pada branch `dev`:
+
+```text
+nothing to commit, working tree clean
+```
+
+Artinya tidak ada file kerja lokal yang belum disimpan sebagai commit. Jika masih
+ada perubahan, jangan lanjutkan promosi: periksa dengan `git diff`, lalu commit
+perubahan yang memang ingin disimpan.
+
+- `git fetch origin` hanya mengambil informasi commit terbaru dari GitHub. File
+  kerja lokal belum berubah.
+- `git pull --rebase origin dev` menyamakan `dev` lokal dengan `origin/dev`. Jika
+  `dev` lokal sudah sama, Git hanya akan menyatakan bahwa semuanya sudah terbaru.
+- `git pull --ff-only origin main` menyamakan `main` lokal dengan `origin/main`
+  **hanya** jika riwayat dapat maju lurus. Jika ada perbedaan yang perlu merge,
+  perintah ini berhenti tanpa memaksa atau menimpa file.
+- `git merge --ff-only origin/dev` mempromosikan commit `dev` ke `main` hanya bila
+  `main` dapat maju lurus ke commit tersebut. Jika tidak aman, Git berhenti dan
+  tidak membuat merge paksa.
+- `git push origin main` baru mengirim hasil promosi yang sudah aman ke GitHub.
+
+Jika salah satu perintah `--ff-only` berhenti atau menampilkan error, **jangan
+lanjutkan dengan force**. Jalankan berikut dan simpan hasilnya untuk diperiksa:
+
+```bash
+git status
+git log --oneline --decorate -5
+```
+
+Perintah yang tidak digunakan pada workflow ini karena dapat membuang atau
+menimpa pekerjaan adalah:
+
+```bash
+git reset --hard
+git clean -fd
+git push --force
+git push --force-with-lease
+```
+
 Sebelum deploy, pastikan commit target `main` dan `dev` telah sesuai bila memang
 rilis dimaksudkan mencakup seluruh isi `dev`:
 
