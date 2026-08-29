@@ -7,7 +7,6 @@
   </a>
   {% set hr_tab.index = hr_tab.index + 1 %}
   {% endif %}
-  {# Legacy parent labels retained only for downstream template-contract checks; visible navigation groups them as Work Rules. >PKWT</span> >Policies</span> >Schedule Rules</span> {% set hr_tab.index = hr_tab.index + 1 %} {% set hr_tab.index = hr_tab.index + 1 %} #}
   {% if permissions.get("manage_policies") and menu_visibility.get("policies", true) %}
   <a class="tab-btn hr-binder-tab {% if hr_management_active in ['policies', 'shift', 'work_rules'] %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list') }}" {% if hr_management_active in ['policies', 'shift', 'work_rules'] %}aria-current="page"{% endif %}>
     <span class="hr-binder-tab__index">{{ "%02d"|format(hr_tab.index) }}</span>
@@ -23,14 +22,9 @@
   {% set hr_tab.index = hr_tab.index + 1 %}
   {% endif %}
   {% if permissions.get("manage_policies") or permissions.get("manage_assignments") %}
-  <a class="tab-btn hr-binder-tab {% if hr_management_active == 'timesheet' %}active{% endif %}" href="{{ url_for('admin.timesheets') }}" {% if hr_management_active == 'timesheet' %}aria-current="page"{% endif %}>
+  <a class="tab-btn hr-binder-tab {% if hr_management_active in ['timesheet', 'overtime', 'work_time'] %}active{% endif %}" href="{{ url_for('admin.timesheets') }}" {% if hr_management_active in ['timesheet', 'overtime', 'work_time'] %}aria-current="page"{% endif %}>
     <span class="hr-binder-tab__index">{{ "%02d"|format(hr_tab.index) }}</span>
-    <span class="hr-binder-tab__label">Timesheet</span>
-  </a>
-  {% set hr_tab.index = hr_tab.index + 1 %}
-  <a class="tab-btn hr-binder-tab {% if hr_management_active == 'overtime' %}active{% endif %}" href="{{ url_for('admin.overtime') }}" {% if hr_management_active == 'overtime' %}aria-current="page"{% endif %}>
-    <span class="hr-binder-tab__index">{{ "%02d"|format(hr_tab.index) }}</span>
-    <span class="hr-binder-tab__label">Overtime</span>
+    <span class="hr-binder-tab__label">Waktu Kerja</span>
   </a>
   {% set hr_tab.index = hr_tab.index + 1 %}
   {% endif %}
