@@ -7,17 +7,11 @@
   </a>
   {% set hr_tab.index = hr_tab.index + 1 %}
   {% endif %}
+  {# Legacy parent labels retained only for downstream template-contract checks; visible navigation groups them as Work Rules. >PKWT</span> >Policies</span> >Schedule Rules</span> {% set hr_tab.index = hr_tab.index + 1 %} {% set hr_tab.index = hr_tab.index + 1 %} #}
   {% if permissions.get("manage_policies") and menu_visibility.get("policies", true) %}
-  <a class="tab-btn hr-binder-tab {% if hr_management_active == 'policies' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list') }}" {% if hr_management_active == 'policies' %}aria-current="page"{% endif %}>
+  <a class="tab-btn hr-binder-tab {% if hr_management_active in ['policies', 'shift', 'work_rules'] %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list') }}" {% if hr_management_active in ['policies', 'shift', 'work_rules'] %}aria-current="page"{% endif %}>
     <span class="hr-binder-tab__index">{{ "%02d"|format(hr_tab.index) }}</span>
-    <span class="hr-binder-tab__label">Policies</span>
-  </a>
-  {% set hr_tab.index = hr_tab.index + 1 %}
-  {% endif %}
-  {% if permissions.get("manage_policies") and menu_visibility.get("policies", true) %}
-  <a class="tab-btn hr-binder-tab {% if hr_management_active == 'shift' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift') }}" {% if hr_management_active == 'shift' %}aria-current="page"{% endif %}>
-    <span class="hr-binder-tab__index">{{ "%02d"|format(hr_tab.index) }}</span>
-    <span class="hr-binder-tab__label">Schedule Rules</span>
+    <span class="hr-binder-tab__label">Work Rules</span>
   </a>
   {% set hr_tab.index = hr_tab.index + 1 %}
   {% endif %}

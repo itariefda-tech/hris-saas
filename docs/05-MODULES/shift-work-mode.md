@@ -49,6 +49,11 @@ schedule authority. Runtime resolution is roster-only: Assignment and legacy Sit
 Shift availability are not schedule fallbacks. Dated Assignment remains a separate
 eligibility/context owner for authoring workflows.
 
+HR Management groups Attendance Policies, Shift, Work Mode, Holiday Calendar, Leave
+Policy, and Break Management under the `Work Rules` parent workspace. This is a UI
+grouping for setup and regulation only; it does not change the canonical Roster,
+policy, or Work Mode ownership contracts.
+
 Daftar Roster menyediakan Edit dan Hapus hanya untuk roster yang belum Final,
 belum dipakai oleh snapshot Attendance, dan bukan hasil flow `Penggantian`.
 Edit memakai version check dan dapat memindahkan tanggal typo tanpa membuat duplikasi;
