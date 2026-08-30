@@ -736,4 +736,4 @@ def test_admin_employee_edit_persists_position_to_detail_and_directory(phase13_d
         listing = client.get("/dashboard/admin/employees?q=Phase%20Thirteen")
         assert "Komandan Regu" in detail.get_data(as_text=True)
         assert "Komandan Regu" in listing.get_data(as_text=True)
-        assert "Assignment: P13 Site" in listing.get_data(as_text=True)
+        assert "P13 Site" in listing.get_data(as_text=True)

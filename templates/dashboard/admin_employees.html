@@ -479,7 +479,7 @@
               </td>
               <td data-column-key="position">
                 <span class="employee-inline-placement-display" data-inline-placement-display="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee_position_id or "-" }}</span>
-                <div class="muted">Assignment: {{ employee.directory_assignment_label or "-" }}</div>
+                <div class="muted">{{ employee.directory_assignment_label or "Unassigned" }}</div>
                 <select class="input employee-inline-placement-select" data-inline-placement-position aria-label="Position {{ employee_name }}" hidden>
                   <option value="">Pilih Position</option>
                   {% for position in positions %}<option value="{{ position.id }}" data-department-id="{{ position.department_id or '' }}" {% if employee_position_id and employee_position_id|int == position.id|int %}selected{% endif %}>{{ position.name }}</option>{% endfor %}
