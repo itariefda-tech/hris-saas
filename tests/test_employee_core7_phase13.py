@@ -710,7 +710,7 @@ def test_admin_employee_edit_persists_position_to_detail_and_directory(phase13_d
                 "csrf_token": "csrf-p13", "employee_number": "EMP-13",
                 "name": "Phase Thirteen", "email": "employee13@test.local",
                 "phone": "0813131313", "address": "Jl Test", "gender": "male",
-                "marital_status": "single", "is_active": "1",
+                "marital_status": "single",
                 "employment_status": "active", "employment_type": "permanent",
                 "position_name": "Komandan Regu",
             },

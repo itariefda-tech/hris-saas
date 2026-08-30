@@ -79220,7 +79220,15 @@ def admin_bp() -> Blueprint:
         before = _employee_by_id(employee_id)
         payload, error = _parse_employee_form(request.form or {})
         current_is_active = int(_row_get(before, "is_active") or 0)
-        is_active = 1 if request.form.get("is_active") == "1" else 0
+        # The unified Edit Employee form no longer owns lifecycle status.  It
+        # intentionally omits `is_active`, so a missing field must preserve the
+        # persisted value rather than being interpreted as a request to disable
+        # an active employee before the Employment sync can run.
+        is_active = (
+            current_is_active
+            if "is_active" not in request.form
+            else (1 if request.form.get("is_active") == "1" else 0)
+        )
         if error:
             flash(error)
             return redirect(url_for("admin.employees_edit", employee_id=employee_id))
