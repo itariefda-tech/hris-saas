@@ -2,17 +2,19 @@
 <section class="card">
   <form class="form-grid" data-break-form>
     <input type="hidden" name="id" />
-    <div class="field-group">
-      <label class="label" for="breakName">Nama break</label>
-      <input class="input" id="breakName" name="name" required autocomplete="off" />
-    </div>
-    <div class="field-group">
-      <label class="label" for="breakScope">Scope</label>
-      <select class="input" id="breakScope" name="scope_type" required>
-        {% for option in break_schedule_scopes %}
-        <option value="{{ option.value }}">{{ option.label }}</option>
-        {% endfor %}
-      </select>
+    <div class="policy-scope-header">
+      <div class="field-group policy-scope-field break-scope-field">
+        <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend>{% for option in break_schedule_scopes %}<label><input type="radio" name="break_scope_ui" value="{{ option.value }}" {% if loop.first %}checked{% endif %} data-break-scope-radio> {{ option.label }}</label>{% endfor %}</fieldset>
+        <select class="input policy-scope-source" id="breakScope" name="scope_type" required aria-hidden="true" tabindex="-1">
+          {% for option in break_schedule_scopes %}
+          <option value="{{ option.value }}">{{ option.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field-group policy-scope-name-field">
+        <label class="label" for="breakName">Nama break</label>
+        <input class="input" id="breakName" name="name" required autocomplete="off" />
+      </div>
     </div>
     <div class="field-group">
       <label class="label" for="breakClient">{{ policy_client_label }}</label>
@@ -215,19 +217,22 @@
   }
   function syncScope() {
     const scope = scopeSelect.value;
+    root.querySelectorAll('[data-break-scope-radio]').forEach((radio) => { radio.checked = radio.value === scope; });
     const clientId = clientSelect.value;
-    const siteId = siteSelect.value;
     Array.from(siteSelect.options).forEach((option) => {
       if (!option.value) return;
       option.hidden = Boolean(clientId) && option.dataset.clientId !== clientId;
     });
+    if (siteSelect.options[siteSelect.selectedIndex]?.hidden) siteSelect.value = '';
+    const siteId = siteSelect.value;
     Array.from(employeeSelect.options).forEach((option) => {
       if (!option.value) return;
       option.hidden = (Boolean(clientId) && option.dataset.clientId !== clientId) || (Boolean(siteId) && option.dataset.siteId !== siteId);
     });
+    if (employeeSelect.options[employeeSelect.selectedIndex]?.hidden) employeeSelect.value = '';
     clientSelect.disabled = scope === 'SITE';
-    siteSelect.disabled = scope === 'CLIENT';
-    employeeSelect.disabled = scope !== 'EMPLOYEE';
+    siteSelect.disabled = scope === 'CLIENT' || (scope === 'EMPLOYEE' && !clientId);
+    employeeSelect.disabled = scope !== 'EMPLOYEE' || !clientId || !siteId;
     if (clientSelect.disabled) clientSelect.value = '';
     if (siteSelect.disabled) siteSelect.value = '';
     if (employeeSelect.disabled) employeeSelect.value = '';

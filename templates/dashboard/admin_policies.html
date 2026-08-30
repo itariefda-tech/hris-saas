@@ -19,6 +19,11 @@
 {% set heading = "HR Management" %}
 {% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
 
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
+<script src="{{ url_for('static', filename='js/policy_scope.js') }}?v={{ boot_id|default('') }}" defer></script>
+{% endblock %}
+
 {% block body %}
 {% set policy_tab = request.args.get('tab') or 'policies' %}
 {% set policy_child_tab = request.args.get('policy_child_tab') or 'list' %}
@@ -67,7 +72,9 @@
   .policy-info-trigger { display:inline-flex; align-items:center; justify-content:center; width:36px; min-width:36px; height:36px; padding:0; border-radius:50%; font-size:18px; font-weight:800; line-height:1; }
   .policy-info-modal-card { width:min(560px, calc(100vw - 32px)); }
   .policy-info-modal-copy { margin:0; color:var(--muted); font-size:14px; line-height:1.6; }
-  .leave-policy-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  .leave-policy-form-grid { grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
+  .leave-policy-form-grid .form-row { grid-template-columns:1fr; gap:8px; align-items:normal; }
+  .leave-policy-form-grid .btn-fixed-100 { margin-left:0; }
   .policy-binary-toggle {
     position:relative;
     display:inline-flex;
@@ -117,12 +124,10 @@
     .work-rules-grid,
     .work-rules-form,
     .work-rules-checks { grid-template-columns:1fr; }
-    .policy-form-grid,
-    .leave-policy-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .policy-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 680px) {
-    .policy-form-grid,
-    .leave-policy-form-grid { grid-template-columns:1fr; }
+    .policy-form-grid { grid-template-columns:1fr; }
   }
 </style>
 
@@ -317,9 +322,9 @@
 <div class="card" id="attendance-policy" style="margin-top:16px;">
   <form class="form-grid policy-form-grid" method="post" action="{{ url_for('admin.policies_create') }}" data-policy-form>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <div class="form-row">
-      <label class="label" for="policy-scope">Scope</label>
-      <select class="input" id="policy-scope" name="scope_type" required>
+    <div class="form-row policy-scope-field">
+      <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend>{% for option in policy_scope_options %}<label><input type="radio" name="policy_scope_ui" value="{{ option.value }}" {% if option.value == default_policy_scope %}checked{% endif %} data-policy-scope-radio> {{ option.label }}</label>{% endfor %}</fieldset>
+      <select class="input policy-scope-source" id="policy-scope" name="scope_type" required aria-hidden="true" tabindex="-1">
         {% for option in policy_scope_options %}
         <option value="{{ option.value }}" {% if option.value == default_policy_scope %}selected{% endif %}>{{ option.label }}</option>
         {% endfor %}
@@ -624,17 +629,19 @@
 <div class="card" data-leave-policy-panel>
   <form class="form-grid leave-policy-form-grid" method="post" action="{{ url_for('admin.leave_policy_save') }}" data-leave-policy-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <div class="form-row">
-      <label class="label" for="leave-policy-name">Nama Policy</label>
-      <input class="input" id="leave-policy-name" name="name" value="Outsource Security Leave Policy" required />
-    </div>
-    <div class="form-row">
-      <label class="label" for="leave-policy-scope">Scope</label>
-      <select class="input" id="leave-policy-scope" name="scope_type" required>
-        {% for option in leave_policy_scopes %}
-        <option value="{{ option.value }}">{{ option.label }}</option>
-        {% endfor %}
-      </select>
+    <div class="policy-scope-header">
+      <div class="form-row policy-scope-field">
+        <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend>{% for option in policy_scope_options %}<label><input type="radio" name="leave_policy_scope_ui" value="{{ option.value }}" {% if option.value == default_policy_scope %}checked{% endif %} data-policy-scope-radio> {{ option.label }}</label>{% endfor %}</fieldset>
+        <select class="input policy-scope-source" id="leave-policy-scope" name="scope_type" required aria-hidden="true" tabindex="-1">
+          {% for option in leave_policy_scopes %}
+          <option value="{{ option.value }}">{{ option.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row policy-scope-name-field">
+        <label class="label" for="leave-policy-name">Nama Policy</label>
+        <input class="input" id="leave-policy-name" name="name" value="Outsource Security Leave Policy" required />
+      </div>
     </div>
     {% if show_policy_client %}
     <div class="form-row">
@@ -873,10 +880,13 @@
     }
 
     function updateScope(scopeSelect) {
-      const suffix = scopeSelect.id.replace("policy-scope", "");
-      const clientSelect = document.getElementById(`policy-client${suffix}`);
-      const siteSelect = document.getElementById(`policy-site${suffix}`);
-      const employeeSelect = document.getElementById(`policy-employee${suffix}`);
+      const isLeavePolicy = scopeSelect.id.startsWith("leave-policy-scope");
+      const fieldPrefix = isLeavePolicy ? "leave-policy" : "policy";
+      const scopePrefix = `${fieldPrefix}-scope`;
+      const suffix = scopeSelect.id.replace(scopePrefix, "");
+      const clientSelect = document.getElementById(`${fieldPrefix}-client${suffix}`);
+      const siteSelect = document.getElementById(`${fieldPrefix}-site${suffix}`);
+      const employeeSelect = document.getElementById(`${fieldPrefix}-employee${suffix}`);
       const scope = scopeSelect.value;
       if (scope === "CLIENT") {
         if (clientSelect) clientSelect.disabled = false;
@@ -911,13 +921,17 @@
       }
     }
 
-    document.querySelectorAll("select[id^='policy-scope']").forEach((select) => {
+    document.querySelectorAll("select[id^='policy-scope'], select[id^='leave-policy-scope']").forEach((select) => {
       updateScope(select);
       select.addEventListener("change", () => updateScope(select));
-      const suffix = select.id.replace("policy-scope", "");
-      document.getElementById(`policy-client${suffix}`)?.addEventListener("change", () => updateScope(select));
-      document.getElementById(`policy-site${suffix}`)?.addEventListener("change", () => updateScope(select));
+      const isLeavePolicy = select.id.startsWith("leave-policy-scope");
+      const fieldPrefix = isLeavePolicy ? "leave-policy" : "policy";
+      const scopePrefix = `${fieldPrefix}-scope`;
+      const suffix = select.id.replace(scopePrefix, "");
+      document.getElementById(`${fieldPrefix}-client${suffix}`)?.addEventListener("change", () => updateScope(select));
+      document.getElementById(`${fieldPrefix}-site${suffix}`)?.addEventListener("change", () => updateScope(select));
     });
+
   })();
 </script>
 

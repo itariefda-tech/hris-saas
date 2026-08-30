@@ -1,0 +1,15 @@
+.policy-form-grid > .policy-scope-field,
+.leave-policy-form-grid > .policy-scope-field,
+[data-break-form] > .policy-scope-field { min-width: 0; grid-column: 1 / -1 !important; order: -1; }
+
+.policy-scope-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; grid-column: 1 / -1; order: -1; min-width: 0; }
+.policy-scope-header .policy-scope-field { min-width: 0; }
+.policy-scope-header .policy-scope-name-field { width: min(360px, 100%); min-width: 220px; margin: 0; }
+
+@media (max-width: 680px) { .policy-scope-header { align-items: stretch; flex-wrap: wrap; } .policy-scope-header .policy-scope-name-field { width: 100%; } }
+
+.policy-scope-toggle { width: max-content; min-width: max-content; margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; white-space: nowrap; }
+.policy-scope-toggle legend { padding: 0 6px; font-size: 12px; }
+.policy-scope-toggle label { display: inline-flex; align-items: center; gap: 5px; min-width: 0; margin-right: 12px; white-space: nowrap; font-size: 13px; }
+.policy-scope-toggle label:last-child { margin-right: 0; }
+.policy-scope-source { display: none !important; }

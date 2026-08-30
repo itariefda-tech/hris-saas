@@ -87,6 +87,26 @@ def test_employee_policy_scope_has_dependent_client_site_employee_fields():
     assert 'employeeSelect.disabled = !siteId' in source
 
 
+def test_leave_policy_scope_reuses_policy_dependency_behavior():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
+
+    assert 'select[id^=\'policy-scope\'], select[id^=\'leave-policy-scope\']' in source
+    assert 'const isLeavePolicy = scopeSelect.id.startsWith("leave-policy-scope");' in source
+    assert 'const fieldPrefix = isLeavePolicy ? "leave-policy" : "policy";' in source
+    assert 'if (siteSelect) siteSelect.disabled = !clientId;' in source
+    assert 'if (employeeSelect) employeeSelect.disabled = !siteId;' in source
+
+
+def test_break_time_scope_uses_policy_dependency_behavior():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "templates/dashboard/_break_management_panel.html").read_text(encoding="utf-8")
+
+    assert "clientSelect.disabled = scope === 'SITE';" in source
+    assert "siteSelect.disabled = scope === 'CLIENT' || (scope === 'EMPLOYEE' && !clientId);" in source
+    assert "employeeSelect.disabled = scope !== 'EMPLOYEE' || !clientId || !siteId;" in source
+
+
 def test_policy_ui_only_exposes_dashboard_feature_controls():
     root = Path(__file__).resolve().parents[1]
     admin_source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
@@ -173,10 +193,18 @@ def test_create_policy_form_uses_three_column_desktop_grid():
     assert "@media (max-width: 680px)" in source
 
 
-def test_leave_policy_forms_use_three_column_desktop_grid():
+def test_leave_policy_forms_match_break_time_auto_fit_field_grid():
     root = Path(__file__).resolve().parents[1]
     source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
     assert source.count('class="form-grid leave-policy-form-grid"') == 2
-    assert ".leave-policy-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); }" in source
+    assert ".leave-policy-form-grid { grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }" in source
+    assert ".leave-policy-form-grid .form-row { grid-template-columns:1fr; gap:8px; align-items:normal; }" in source
     assert 'class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="leave-policy-edit-title-' in source
+
+
+def test_leave_policy_save_buttons_align_left():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
+
+    assert ".leave-policy-form-grid .btn-fixed-100 { margin-left:0; }" in source
