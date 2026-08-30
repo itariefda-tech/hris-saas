@@ -6,6 +6,7 @@ function init(){
   pageRoot.dataset.v2PageInitialized = "1";
 
   const pageKey = pageRoot.dataset.v2Page || "";
+  initDatePickers();
   const data = window.__EMPLOYEE_DASHBOARD_V2__ || {};
   const sharedUtils = window.EmployeeV2Utils || {};
   const api = window.EmployeeV2Api || {};
@@ -48,6 +49,79 @@ function init(){
 
   function qsa(selector){
     return window.EmployeeV2GroupShell?.qsa?.(selector) || Array.from(document.querySelectorAll(selector));
+  }
+
+  function isoToDisplayDate(value){
+    const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return match ? `${match[3]}-${match[2]}-${match[1]}` : "";
+  }
+
+  function displayToIsoDate(value){
+    const raw = String(value || "").trim();
+    const display = raw.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+    if (display) {
+      const candidate = `${display[3]}-${display[2]}-${display[1]}`;
+      const parsed = new Date(`${candidate}T00:00:00Z`);
+      return parsed.getUTCFullYear() === Number(display[3])
+        && parsed.getUTCMonth() + 1 === Number(display[2])
+        && parsed.getUTCDate() === Number(display[1]) ? candidate : "";
+    }
+    return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : "";
+  }
+
+  function formatDatePickerInput(input){
+    const digits = String(input.value || "").replace(/\D/g, "").slice(0, 8);
+    const parts = [];
+    if (digits.length > 0) parts.push(digits.slice(0, 2));
+    if (digits.length > 2) parts.push(digits.slice(2, 4));
+    if (digits.length > 4) parts.push(digits.slice(4, 8));
+    input.value = parts.join("-");
+  }
+
+  function initDatePickers(){
+    qsa("[data-date-picker]").forEach((field) => {
+      if (field.dataset.datePickerInitialized === "1") return;
+      const display = field.querySelector("[data-date-picker-display]");
+      const native = field.querySelector("[data-date-picker-native]");
+      const trigger = field.querySelector("[data-date-picker-trigger]");
+      if (!display || !native || !trigger) return;
+      field.dataset.datePickerInitialized = "1";
+      const syncValidity = () => {
+        const value = displayToIsoDate(display.value);
+        display.setCustomValidity(display.value.trim() && !value ? "Gunakan format DD-MM-YYYY yang valid." : "");
+        field.classList.toggle("is-invalid", Boolean(display.value.trim() && !value));
+        if (value) native.value = value;
+      };
+      display.addEventListener("input", () => {
+        formatDatePickerInput(display);
+        syncValidity();
+      });
+      display.addEventListener("blur", syncValidity);
+      native.addEventListener("change", () => {
+        display.value = isoToDisplayDate(native.value);
+        syncValidity();
+      });
+      trigger.addEventListener("click", () => {
+        syncValidity();
+        if (typeof native.showPicker === "function") native.showPicker();
+        else native.click();
+      });
+    });
+  }
+
+  function syncDatePickerForm(form){
+    let valid = true;
+    form.querySelectorAll("[data-date-picker]").forEach((field) => {
+      const display = field.querySelector("[data-date-picker-display]");
+      const native = field.querySelector("[data-date-picker-native]");
+      if (!display || !native) return;
+      const iso = displayToIsoDate(display.value);
+      display.setCustomValidity(display.value.trim() && !iso ? "Gunakan format DD-MM-YYYY yang valid." : "");
+      field.classList.toggle("is-invalid", Boolean(display.value.trim() && !iso));
+      if (iso) native.value = iso;
+      if (display.value.trim() && !iso) valid = false;
+    });
+    return valid;
   }
 
   function setText(selector, value){
@@ -638,7 +712,16 @@ function init(){
 
   async function submitLeave(form){
     const status = qs("[data-v2-leave-status]");
+    initDatePickers();
+    if (!syncDatePickerForm(form)) {
+      setStatus(status, "Periksa tanggal. Gunakan format DD-MM-YYYY.", false);
+      return;
+    }
     const formData = new FormData(form);
+    form.querySelectorAll("[data-date-picker]").forEach((field) => {
+      const display = field.querySelector("[data-date-picker-display]");
+      if (display?.name) formData.set(display.name, displayToIsoDate(display.value));
+    });
     appendCsrf(formData);
     formData.set("request_action", form.dataset.submitAction || "submit");
     setStatus(status, "Mengirim pengajuan...", null);

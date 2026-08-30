@@ -686,6 +686,57 @@ h2 {
   font: inherit;
 }
 
+.date-picker-field {
+  position: relative;
+  min-width: 0;
+}
+
+.date-picker-field [data-date-picker-display] {
+  padding-right: 46px;
+}
+
+.date-picker-trigger {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--v2-muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.date-picker-trigger:hover,
+.date-picker-trigger:focus-visible {
+  background: rgba(37, 99, 235, .1);
+  color: var(--v2-accent, #2563eb);
+  outline: none;
+}
+
+.date-picker-trigger svg {
+  width: 18px;
+  height: 18px;
+}
+
+.date-picker-field [data-date-picker-native] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.date-picker-field.is-invalid [data-date-picker-display] {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, .12);
+}
+
 textarea.input {
   resize: vertical;
   line-height: 1.45;

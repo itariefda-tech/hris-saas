@@ -107,6 +107,11 @@ two-session Chromium case proves Admin Assignment -> Employee hard reload and Em
 Attendance -> Admin refresh; operator sign-off remains pending in the
 [UAT record](../07-EVIDENCE/regression-reports/20260830-admin-employee-v2-cross-dashboard-local-uat.md).
 
+Personal HR `Administrative Request` now presents its start/end date fields as a
+`DD-MM-YYYY` display input with an accessible calendar-picker trigger. Submission
+normalizes the value back to backend ISO `YYYY-MM-DD`; the Leave/Attendance API
+contract is unchanged.
+
 The 2026-08-29 read-only integrity audit traced that baseline to 811 orphan rows and
 two tenant-wipe cycles over the same 32 logical Employees. Sixty-four historical
 Employee IDs map two-to-one to 32 current Employees without exposing identity values.

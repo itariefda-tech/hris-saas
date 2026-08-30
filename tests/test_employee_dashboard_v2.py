@@ -1654,6 +1654,9 @@ def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
         assert "Administrative Request" in hr_html
         assert "Permission History" in hr_html
         assert "Communication Center" in hr_html
+        assert hr_html.count("data-date-picker>") == 2
+        assert hr_html.count('placeholder="DD-MM-YYYY"') == 2
+        assert hr_html.count("data-date-picker-native") == 2
 
         payroll_page = client.get("/dashboard/pegawai-enterprise/personal/payroll")
         assert payroll_page.status_code == 200

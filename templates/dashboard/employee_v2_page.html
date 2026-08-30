@@ -1521,10 +1521,18 @@
               <option value="rekening">Ubah Rekening</option>
               <option value="alamat">Ubah Alamat</option>
             </select>
-            <input class="input" name="date_from" placeholder="YYYY-MM-DD" aria-label="Tanggal mulai permission" />
+            <div class="date-picker-field" data-date-picker>
+              <input class="input" name="date_from" data-date-picker-display placeholder="DD-MM-YYYY" inputmode="numeric" autocomplete="off" aria-label="Tanggal mulai permission" />
+              <button class="date-picker-trigger" type="button" data-date-picker-trigger aria-label="Pilih tanggal mulai permission" title="Pilih tanggal"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 3.5v4M16.5 3.5v4M3.5 9.5h17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+              <input type="date" data-date-picker-native tabindex="-1" aria-hidden="true" />
+            </div>
           </div>
           <div class="form-grid">
-            <input class="input" name="date_to" placeholder="YYYY-MM-DD" aria-label="Tanggal selesai permission" />
+            <div class="date-picker-field" data-date-picker>
+              <input class="input" name="date_to" data-date-picker-display placeholder="DD-MM-YYYY" inputmode="numeric" autocomplete="off" aria-label="Tanggal selesai permission" />
+              <button class="date-picker-trigger" type="button" data-date-picker-trigger aria-label="Pilih tanggal selesai permission" title="Pilih tanggal"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 3.5v4M16.5 3.5v4M3.5 9.5h17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 16.5h.01M12 16.5h.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+              <input type="date" data-date-picker-native tabindex="-1" aria-hidden="true" />
+            </div>
             <input class="input" type="file" name="attachment" accept="image/*,application/pdf" aria-label="Lampiran permission" />
           </div>
           <textarea class="input" name="reason" rows="3" placeholder="Alasan" aria-label="Alasan permission"></textarea>
