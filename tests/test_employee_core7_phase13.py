@@ -701,6 +701,15 @@ def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db)
 
 
 def test_admin_employee_edit_persists_position_to_detail_and_directory(phase13_db):
+    conn = sqlite3.connect(phase13_db)
+    conn.execute(
+        """INSERT INTO assignments (
+               employee_user_id, employee_id, tenant_id, client_id, site_id,
+               job_title, start_date, status, created_at
+           ) VALUES (NULL, 9131, 1, 91301, 91302, 'Komandan Regu', date('now'), 'ACTIVE', CURRENT_TIMESTAMP)"""
+    )
+    conn.commit()
+    conn.close()
     app = presensi.create_app(); app.config.update(TESTING=True)
     with app.test_client() as client:
         _login(client)
@@ -727,3 +736,4 @@ def test_admin_employee_edit_persists_position_to_detail_and_directory(phase13_d
         listing = client.get("/dashboard/admin/employees?q=Phase%20Thirteen")
         assert "Komandan Regu" in detail.get_data(as_text=True)
         assert "Komandan Regu" in listing.get_data(as_text=True)
+        assert "Assignment: P13 Site" in listing.get_data(as_text=True)

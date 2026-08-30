@@ -107,7 +107,7 @@
   .employee-table-wrap [data-column-key="nip"] { width: 12%; white-space: nowrap; }
   .employee-table-wrap [data-column-key="name"] { width: 27%; }
   .employee-table-wrap [data-column-key="department"] { width: 10%; }
-  .employee-table-wrap [data-column-key="position"] { width: 12%; }
+  .employee-table-wrap [data-column-key="position"] { width: 18%; }
   .employee-table-wrap [data-column-key="status"] { width: 8%; }
   .employee-table-wrap [data-column-key="account-state"] { width: 15%; }
   .employee-table-wrap [data-column-key="join-date"] { width: 10%; white-space: nowrap; }
@@ -354,7 +354,7 @@
                 ("nip", "NIP"),
                 ("name", "Nama employee / email"),
                 ("department", "Department"),
-                ("position", "Position"),
+                ("position", "Posisi / Assignment"),
                 ("account-state", "Status akun"),
                 ("status", "Status")
               ] %}
@@ -439,7 +439,7 @@
               <th data-column-key="nip">NIP</th>
               <th data-column-key="name">Nama employee / email</th>
               <th data-column-key="department">Department</th>
-              <th data-column-key="position">Position</th>
+              <th data-column-key="position">Posisi / Assignment</th>
               <th data-column-key="account-state">Status akun</th>
               <th data-column-key="status">Status</th>
               <th>
@@ -479,6 +479,7 @@
               </td>
               <td data-column-key="position">
                 <span class="employee-inline-placement-display" data-inline-placement-display="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee_position_id or "-" }}</span>
+                <div class="muted">Assignment: {{ employee.directory_assignment_label or "-" }}</div>
                 <select class="input employee-inline-placement-select" data-inline-placement-position aria-label="Position {{ employee_name }}" hidden>
                   <option value="">Pilih Position</option>
                   {% for position in positions %}<option value="{{ position.id }}" data-department-id="{{ position.department_id or '' }}" {% if employee_position_id and employee_position_id|int == position.id|int %}selected{% endif %}>{{ position.name }}</option>{% endfor %}

@@ -206,6 +206,26 @@ class EmployeeCore7Repository:
                    ee.department_name AS directory_department_name,
                    ee.position_name AS directory_position_name,
                    ee.job_level_name AS directory_job_level_name,
+                   (
+                       SELECT COALESCE(NULLIF(trim(assignment_site.name), ''),
+                                       NULLIF(trim(assignment_client.name), ''),
+                                       NULLIF(trim(active_assignment.job_title), ''))
+                       FROM assignments active_assignment
+                       LEFT JOIN sites assignment_site ON assignment_site.id = active_assignment.site_id
+                       LEFT JOIN clients assignment_client ON assignment_client.id = active_assignment.client_id
+                       WHERE active_assignment.employee_id = e.id
+                         AND active_assignment.tenant_id = COALESCE(ee.tenant_id, e.tenant_id)
+                         AND upper(COALESCE(active_assignment.status, '')) = 'ACTIVE'
+                         AND active_assignment.archived_at IS NULL
+                         AND date(active_assignment.start_date) <= date('now')
+                         AND (
+                             active_assignment.end_date IS NULL
+                             OR trim(active_assignment.end_date) = ''
+                             OR date(active_assignment.end_date) >= date('now')
+                         )
+                       ORDER BY date(active_assignment.start_date) DESC, active_assignment.id DESC
+                       LIMIT 1
+                   ) AS directory_assignment_label,
                    e.site_id AS directory_site_id,
                    COALESCE(ee.join_date,e.created_at) AS directory_join_date,
                    ee.last_working_date AS directory_last_working_date,
