@@ -74,8 +74,8 @@ Current active concerns are limited to:
   closure on 2026-08-30 removes operational Employee/email identity lookup, rejects
   future/expired Assignment fallback, and proves Admin Assignment -> Employee hard
   reload plus Employee GPS Attendance -> Admin KPI refresh in two independent browser
-  sessions. That follow-up is locally green; its short operator UAT and deployment are
-  not yet represented by the online image.
+  sessions. The code is deployed online at `792bdbf081d7` with backup/integrity/FK
+  postflight green; short operator UAT remains pending.
 - Employee import XLSX remains create-only, but validated rows now enter a 30-day
   tenant-scoped review buffer. Upload never creates Employee rows; an authorized
   reviewer filters/selects candidates, may discard an entire unpromoted batch to

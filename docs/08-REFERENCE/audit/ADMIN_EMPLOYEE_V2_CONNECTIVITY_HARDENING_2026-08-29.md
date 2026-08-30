@@ -30,8 +30,9 @@ with two independent browser sessions: Admin Assignment edit reaches Employee V2
 after a cache-disabled hard reload, and Employee GPS check-in reaches the Admin
 `Pegawai hadir` KPI after refresh.
 
-No production/non-disposable database, external environment, deployment, credential,
-or real employee data was changed.
+No production/non-disposable database, credential, or real employee data was changed
+by the implementation. The reviewed code was subsequently deployed through the
+guarded release path at `main@792bdbf081d7`; deployment evidence is recorded below.
 
 ## Canonical behavior
 
@@ -110,6 +111,18 @@ were not modified.
   and must not yet be treated as verified operational state.
 - Two-session operator UAT on the selected browser/device remains pending; use the
   [controlled checklist](../../07-EVIDENCE/regression-reports/20260830-admin-employee-v2-cross-dashboard-local-uat.md).
+
+## Deployment evidence
+
+- Promoted `dev -> main` fast-forward at `792bdbf081d7`.
+- Target checkout: `/opt/hris-saas`, clean `main`, server `HEAD=origin/main`.
+- Immutable image: `hris-saas-app:792bdbf081d7`.
+- Consistent SQLite backup: `/opt/hris-saas-data/backups/presensi-792bdbf081d7-20260830-091954.db`, mode `0600`.
+- Local/public HTTP: `200` / `200`.
+- Database: `integrity_check=ok`; FK baseline `878` before and after.
+- Recent container log scan: no `traceback`, `exception`, `critical`, or `fatal` marker.
+- No migration, Assignment cutover, recovery, or production business-data mutation was
+  run by normal deployment.
 
 ## Next priority
 
