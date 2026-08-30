@@ -720,7 +720,7 @@ def test_admin_employee_edit_persists_position_to_detail_and_directory(phase13_d
                 "name": "Phase Thirteen", "email": "employee13@test.local",
                 "phone": "0813131313", "address": "Jl Test", "gender": "male",
                 "marital_status": "single",
-                "employment_status": "active", "employment_type": "permanent",
+                "employment_status": "active", "employment_type": "permanent", "join_date": "2026-01-15",
                 "position_name": "Komandan Regu",
             },
         )
@@ -737,3 +737,4 @@ def test_admin_employee_edit_persists_position_to_detail_and_directory(phase13_d
         assert "Komandan Regu" in detail.get_data(as_text=True)
         assert "Komandan Regu" in listing.get_data(as_text=True)
         assert "P13 Site" in listing.get_data(as_text=True)
+        assert "15-01-2026" in listing.get_data(as_text=True)

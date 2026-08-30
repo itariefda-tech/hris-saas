@@ -105,9 +105,9 @@
   .employee-table-wrap { margin-top: 10px; overflow-x: auto; }
   .employee-table-wrap table { min-width: 1080px; table-layout: fixed; }
   .employee-table-wrap [data-column-key="nip"] { width: 12%; white-space: nowrap; }
-  .employee-table-wrap [data-column-key="name"] { width: 27%; }
+  .employee-table-wrap [data-column-key="name"] { width: 24%; }
   .employee-table-wrap [data-column-key="department"] { width: 10%; }
-  .employee-table-wrap [data-column-key="position"] { width: 18%; }
+  .employee-table-wrap [data-column-key="position"] { width: 21%; }
   .employee-table-wrap [data-column-key="status"] { width: 8%; }
   .employee-table-wrap [data-column-key="account-state"] { width: 15%; }
   .employee-table-wrap [data-column-key="join-date"] { width: 10%; white-space: nowrap; }
@@ -351,7 +351,7 @@
             </button>
             <div class="employee-column-selector-panel" id="employee-column-selector-panel" hidden data-column-selector-panel role="menu" aria-label="Column Visibility Selector">
               {% set column_selector_options = [
-                ("nip", "NIP"),
+                ("nip", "NIP / Tgl gabung"),
                 ("name", "Nama employee / email"),
                 ("department", "Department"),
                 ("position", "Posisi / Assignment"),
@@ -436,7 +436,7 @@
         <table class="table" data-column-selector-table>
           <thead>
             <tr>
-              <th data-column-key="nip">NIP</th>
+              <th data-column-key="nip">NIP / Tgl gabung</th>
               <th data-column-key="name">Nama employee / email</th>
               <th data-column-key="department">Department</th>
               <th data-column-key="position">Posisi / Assignment</th>
@@ -465,7 +465,10 @@
             {% set employee_department_id = employee.directory_department_id or employee.department_id %}
             {% set employee_position_id = employee.directory_position_id or employee.position_id %}
             <tr data-employee-bulk-row data-employee-id="{{ employee.id }}" data-employee-number="{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }}" data-employee-name="{{ employee_name }}" data-inline-placement-row data-inline-placement-endpoint="{{ url_for('admin.employees_inline_placement_update', employee_id=employee.id) }}" data-activation-readiness-endpoint="{{ url_for('admin.employees_activation_readiness', employee_id=employee.id) }}" data-activation-endpoint="{{ url_for('admin.employees_activate', employee_id=employee.id) }}">
-              <td data-column-key="nip">{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</td>
+              <td data-column-key="nip">
+                <div>{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</div>
+                <div class="muted">{{ (employee.directory_join_date or employee.join_date or employee.hire_date)|ddmmyyyy or "-" }}</div>
+              </td>
               <td data-column-key="name">
                 <div>{{ employee_name }}</div>
                 <div class="muted">{{ employee.directory_work_email or employee.work_email or employee.email or employee.directory_phone or "-" }}</div>
