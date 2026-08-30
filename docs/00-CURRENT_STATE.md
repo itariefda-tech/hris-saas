@@ -70,7 +70,12 @@ Current active concerns are limited to:
   when an Employee-first Assignment has no `employee_user_id`. It does not mutate
   Assignment history or fall back to email identity. This path requires the already
   deployed Phase C schema where `employee_user_id` is optional. Runtime image
-  `820a6ae0d8c6` passed local/public HTTP and database postflight.
+  `820a6ae0d8c6` passed local/public HTTP and database postflight. A subsequent local
+  closure on 2026-08-30 removes operational Employee/email identity lookup, rejects
+  future/expired Assignment fallback, and proves Admin Assignment -> Employee hard
+  reload plus Employee GPS Attendance -> Admin KPI refresh in two independent browser
+  sessions. That follow-up is locally green; its short operator UAT and deployment are
+  not yet represented by the online image.
 - Employee import XLSX remains create-only, but validated rows now enter a 30-day
   tenant-scoped review buffer. Upload never creates Employee rows; an authorized
   reviewer filters/selects candidates, may discard an entire unpromoted batch to

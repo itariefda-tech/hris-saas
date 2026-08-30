@@ -5,6 +5,9 @@ import sqlite3
 import pytest
 
 import app as presensi
+from services.account_provisioning import ensure_employee_account_phase_k_schema
+from services.assignment_identity_migration import AssignmentIdentityMigration
+from tests.test_attendance_payroll_playwright_e2e import _seed_canonical_browser_flow
 from tests.test_outsource_enterprise_playwright_smoke import (
     _ServerThread,
     _free_port,
@@ -429,6 +432,216 @@ def test_admin_overview_browser_mobile_hides_foreign_tenant_data(
             assert page.evaluate(
                 "() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"
             )
+            browser.close()
+    finally:
+        server.stop()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_two_session_admin_assignment_and_employee_attendance_refresh_cross_dashboard(
+    tmp_path,
+    monkeypatch,
+):
+    """Prove both dashboard directions with independent authenticated sessions."""
+    seeded = _seed_canonical_browser_flow(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        presensi,
+        "_assisted_account_onboarding_state",
+        lambda _user_id: None,
+    )
+    conn = presensi._db_connect()
+    try:
+        ensure_employee_account_phase_k_schema(conn)
+        conn.commit()
+        AssignmentIdentityMigration(conn).apply()
+        conn.execute(
+            """
+            UPDATE assignments
+            SET employee_user_id=NULL, job_title='Initial Cross-dashboard Role'
+            WHERE id=50700
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    port = _free_port()
+    server = _ServerThread(flask_app, port)
+    server.start()
+    base_url = f"http://127.0.0.1:{port}"
+    page_errors: list[str] = []
+
+    try:
+        with sync_playwright() as playwright:
+            browser = _launch_chromium(playwright)
+            admin_context = browser.new_context(
+                base_url=base_url,
+                viewport={"width": 1440, "height": 1000},
+            )
+            employee_context = browser.new_context(
+                base_url=base_url,
+                viewport={"width": 1280, "height": 900},
+                geolocation={"latitude": -6.2, "longitude": 106.816666},
+                permissions=["geolocation"],
+            )
+            _login_browser_context(admin_context, base_url, seeded["admin_email"])
+            _login_browser_context(employee_context, base_url, seeded["employee_email"])
+            # Install the canonical account link after the fixture's legacy login.
+            # The operational pages below must resolve through provisioning because
+            # the Phase C Assignment no longer carries employee_user_id.
+            conn = presensi._db_connect()
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO employee_account_provisionings (
+                        tenant_id,employee_id,user_id,status,credential_version,
+                        credential_issued_at,credential_expires_at,created_by_user_id,
+                        updated_by_user_id,created_at,updated_at
+                    ) VALUES (
+                        50100,50500,50400,'READY',1,CURRENT_TIMESTAMP,
+                        '2099-01-01T00:00:00+00:00',50400,50400,
+                        CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+                    )
+                    """
+                )
+                conn.commit()
+            finally:
+                conn.close()
+            admin_page = admin_context.new_page()
+            employee_page = employee_context.new_page()
+            revision_response = '{"ok":true,"revision":"0"}'
+            admin_page.route(
+                "**/api/app/settings-revision",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=revision_response,
+                ),
+            )
+            employee_page.route(
+                "**/api/app/settings-revision",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=revision_response,
+                ),
+            )
+            deferred_partial_response = (
+                '{"ok":true,"data":{"html":"<main id=\\"v2-page-main\\">'
+                '<section>Deferred optional panel</section></main>","v2_page":{}}}'
+            )
+            employee_page.route(
+                "**/api/employee/dashboard-v2/partial/**",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=deferred_partial_response,
+                ),
+            )
+            admin_page.on(
+                "pageerror",
+                lambda error: page_errors.append(f"admin:{admin_page.url}: {error}"),
+            )
+            employee_page.on(
+                "pageerror",
+                lambda error: page_errors.append(f"employee:{employee_page.url}: {error}"),
+            )
+
+            employee_page.goto(
+                f"{base_url}/dashboard/pegawai-enterprise",
+                wait_until="domcontentloaded",
+            )
+            employee_page.locator("[data-v2-job-title]").wait_for()
+            assert employee_page.locator("[data-v2-job-title]").inner_text() == (
+                "Initial Cross-dashboard Role"
+            )
+
+            admin_page.goto(
+                f"{base_url}/dashboard/admin/assignments?tab=list&scope=client&client_id=50200",
+                wait_until="domcontentloaded",
+            )
+            assignment_row = admin_page.locator('[data-assignment-row="50700"]')
+            assignment_row.wait_for()
+            assignment_row.locator("details.dropdown > summary").click()
+            assignment_row.locator('[data-modal-open="assignment-edit-50700"]').click()
+            edit_modal = admin_page.locator("#assignment-edit-50700")
+            edit_modal.locator('[name="job_title"]').fill("Cross-dashboard Supervisor")
+            with admin_page.expect_response(
+                lambda response: response.url.endswith("/assignments/50700/update")
+                and response.request.method == "POST"
+            ) as assignment_response:
+                edit_modal.locator('button[type="submit"]').click()
+            assert assignment_response.value.status == 302
+            admin_page.wait_for_load_state("domcontentloaded")
+            assert "Cross-dashboard Supervisor" in admin_page.locator(
+                '[data-assignment-row="50700"]'
+            ).inner_text()
+
+            employee_cdp = employee_context.new_cdp_session(employee_page)
+            employee_cdp.send("Network.enable")
+            employee_cdp.send(
+                "Network.setCacheDisabled",
+                {"cacheDisabled": True},
+            )
+            employee_page.reload(wait_until="domcontentloaded")
+            employee_page.locator("[data-v2-job-title]").wait_for()
+            assert employee_page.locator("[data-v2-job-title]").inner_text() == (
+                "Cross-dashboard Supervisor"
+            )
+
+            admin_page.goto(f"{base_url}/dashboard/admin/", wait_until="domcontentloaded")
+            present_card = admin_page.locator(".kpi-card").filter(has_text="Pegawai hadir")
+            present_card.wait_for()
+            assert present_card.locator(".kpi-card__value").inner_text() == "0"
+
+            employee_page.goto(
+                f"{base_url}/dashboard/pegawai-enterprise/attendance",
+                wait_until="domcontentloaded",
+            )
+            assert employee_page.locator("[data-v2-att-method]").get_attribute("value") == "gps"
+            employee_page.locator("[data-v2-capture-gps]").click()
+            employee_page.locator("[data-v2-coordinate-line]").filter(has_text="/").wait_for()
+            with employee_page.expect_response(
+                lambda response: response.url.endswith("/api/attendance/checkin")
+                and response.request.method == "POST"
+            ) as checkin_response:
+                employee_page.locator('[data-v2-attendance-action="checkin"]').click()
+            assert checkin_response.value.status == 200
+            employee_page.locator("[data-v2-attendance-status-line]").filter(
+                has_text="Presensi tercatat"
+            ).wait_for()
+
+            admin_cdp = admin_context.new_cdp_session(admin_page)
+            admin_cdp.send("Network.enable")
+            admin_cdp.send("Network.setCacheDisabled", {"cacheDisabled": True})
+            admin_page.reload(wait_until="domcontentloaded")
+            present_card = admin_page.locator(".kpi-card").filter(has_text="Pegawai hadir")
+            present_card.wait_for()
+            assert present_card.locator(".kpi-card__value").inner_text() == "1"
+
+            conn = presensi._db_connect()
+            try:
+                attendance = conn.execute(
+                    """
+                    SELECT tenant_id,employee_id,assignment_id,action
+                    FROM attendance
+                    WHERE employee_id=? AND date=? AND action='checkin'
+                    """,
+                    (seeded["employee_id"], seeded["work_date"]),
+                ).fetchone()
+            finally:
+                conn.close()
+            assert attendance is not None
+            assert int(attendance["tenant_id"]) == 50100
+            assert int(attendance["employee_id"]) == seeded["employee_id"]
+            assert int(attendance["assignment_id"]) == 50700
+            assert attendance["action"] == "checkin"
+            assert page_errors == []
+
+            employee_context.close()
+            admin_context.close()
             browser.close()
     finally:
         server.stop()

@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: assignment
 owner: assignment
-last_verified: 2026-08-29
+last_verified: 2026-08-30
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/superseded-audits/assignment/ASSIGNMENT_DEPLOYMENT_CURRENT_STATE_AUDIT.md
@@ -22,6 +22,7 @@ code_references:
   - tests/test_assignment_data_quality_report.py
   - tests/test_employee_dashboard_v2.py
   - tests/test_employee_account_phase_k.py
+  - tests/test_admin_employee_v2_connectivity.py
 ---
 
 # Assignment and Deployment
@@ -93,3 +94,10 @@ tenant equality, does not use email as identity, and does not back-write
 on 2026-08-29 with 35 unchanged Assignment rows, zero blocker, zero Assignment FK
 violation, and the exact pre-existing 878-violation Employee-child baseline preserved.
 Evidence: [production cutover](../07-EVIDENCE/migration-verification/20260829-assignment-identity-phase-c-production-cutover.md).
+
+The 2026-08-30 cross-dashboard closure also enforces effective dates in the active
+Assignment resolver: an `ACTIVE` row is not current before `start_date` or after
+`end_date`, and the resolver no longer returns the first future/expired row as a
+fallback. A real Admin Assignment Edit now has two-session Chromium proof that its
+persisted job title reaches Employee V2 after a cache-disabled hard reload. See the
+[local closure and operator UAT](../07-EVIDENCE/regression-reports/20260830-admin-employee-v2-cross-dashboard-local-uat.md).

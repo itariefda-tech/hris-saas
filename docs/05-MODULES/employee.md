@@ -97,6 +97,16 @@ The Admin/Employee V2 connectivity release and Assignment Phase C schema are onl
 at runtime `820a6ae0d8c6`. Target postflight preserved 35 Assignment rows, zero
 Assignment blocker/FK violation, and the exact historical Employee-child FK baseline.
 
+The 2026-08-30 local interaction closure routes Employee V2, Attendance readiness and
+actions, Break, Patrol, and related Employee operational context through the persisted
+User-to-Employee link rather than matching `users.email` to `employees.email`.
+Provisioning is authoritative when present; invalid, ambiguous, or cross-tenant
+provisioning fails closed and cannot fall back to the legacy Assignment User bridge.
+That bridge remains compatibility-only when no provisioning relation exists. A
+two-session Chromium case proves Admin Assignment -> Employee hard reload and Employee
+Attendance -> Admin refresh; operator sign-off remains pending in the
+[UAT record](../07-EVIDENCE/regression-reports/20260830-admin-employee-v2-cross-dashboard-local-uat.md).
+
 The 2026-08-29 read-only integrity audit traced that baseline to 811 orphan rows and
 two tenant-wipe cycles over the same 32 logical Employees. Sixty-four historical
 Employee IDs map two-to-one to 32 current Employees without exposing identity values.

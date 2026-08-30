@@ -4181,7 +4181,7 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, EMPLOYEE_ROLES)
         if forbidden:
             return forbidden
-        employee = _employee_by_email(user.email, only_active=False)
+        employee = _employee_for_user(user, only_active=False)
         assignment = _get_active_assignment(user.id)
         if not employee or not assignment:
             return jsonify(ok=False, message="Pegawai belum memiliki assignment aktif."), 400
@@ -5336,7 +5336,7 @@ def create_app() -> Flask:
             return forbidden
 
         try:
-            employee = _employee_by_email(user.email, only_active=False)
+            employee = _employee_for_user(user, only_active=False)
         except Exception as e:
             return jsonify(ok=False, message=f"Error cari employee: {str(e)}"), 400
 
@@ -5382,7 +5382,7 @@ def create_app() -> Flask:
                 work_plan.get("client_id"),
                 work_plan.get("shift_id"),
                 today,
-                employee_id=int(_row_get(_employee_by_email(user.email, only_active=False), "id") or 0) or None,
+                employee_id=int(_row_get(employee, "id") or 0) or None,
             )
         )
         work_mode_policy = work_plan.get("work_mode_policy") or {}
@@ -5597,7 +5597,7 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, EMPLOYEE_ROLES)
         if forbidden:
             return forbidden
-        employee = _employee_by_email(user.email, only_active=False)
+        employee = _employee_for_user(user, only_active=False)
         if not employee:
             return jsonify(ok=False, message="Lengkapi data master pegawai terlebih dahulu."), 400
         current_assignment = _get_active_assignment(user.id)
@@ -5644,7 +5644,7 @@ def create_app() -> Flask:
                 work_plan.get("client_id"),
                 work_plan.get("shift_id"),
                 business_date,
-                employee_id=int(_row_get(_employee_by_email(user.email, only_active=False), "id") or 0) or None,
+                employee_id=int(_row_get(employee, "id") or 0) or None,
             )
         )
         work_mode_policy = work_plan.get("work_mode_policy") or {}
@@ -10267,7 +10267,7 @@ def create_app() -> Flask:
         addon_block = _require_client_addon(user, ADDON_PATROL, "Guard Tour")
         if addon_block:
             return addon_block
-        employee = _employee_by_email(user.email, only_active=False)
+        employee = _employee_for_user(user, only_active=False)
         if not employee:
             return jsonify(ok=False, message="Lengkapi data master pegawai terlebih dahulu."), 400
         assignment = _get_active_assignment(user.id)
@@ -10362,7 +10362,7 @@ def create_app() -> Flask:
         addon_block = _require_client_addon(user, ADDON_PATROL, "Guard Tour")
         if addon_block:
             return addon_block
-        employee = _employee_by_email(user.email, only_active=False)
+        employee = _employee_for_user(user, only_active=False)
         if not employee:
             return jsonify(ok=False, message="Lengkapi data master pegawai terlebih dahulu."), 400
         assignment = _get_active_assignment(user.id)
@@ -25093,7 +25093,7 @@ def _get_active_assignment(user_id: int) -> dict | None:
             end_dt = _date_from_input(_row_get(row, "end_date")) if _row_get(row, "end_date") else None
             if start_dt <= today and (not end_dt or end_dt >= today):
                 return row
-            return rows[0]
+        return None
     finally:
         conn.close()
 
@@ -25139,7 +25139,7 @@ def _active_assignment_context(user: User | None, date_key: str | None = None) -
     site = dict(site_row)
     client_row = _get_client_by_id(_row_get(site, "client_id"))
     client = dict(client_row) if client_row else None
-    employee = _employee_by_email(user.email, only_active=False)
+    employee = _employee_for_user(user, only_active=False)
     policy = _resolve_attendance_policy(
         _row_get(site, "id"),
         _row_get(site, "client_id"),
@@ -25203,7 +25203,7 @@ def _attendance_readiness_for_user(
 
     work_plan = _resolve_employee_work_plan(user.id, target_date)
     payload["work_plan"] = work_plan
-    employee = _employee_by_email(user.email, only_active=False)
+    employee = _employee_for_user(user, only_active=False)
     if not employee:
         warn("employee_canonical_missing", "Data master pegawai belum ditemukan; readiness memakai user compatibility.")
         employee = {
@@ -25448,7 +25448,7 @@ def _attendance_break_readiness_for_user(
     work_plan = _resolve_employee_work_plan(user.id, target_date)
     payload["work_plan"] = work_plan
     payload["work_plan_summary"] = _employee_work_plan_summary(user, target_date)
-    employee = _employee_by_email(user.email, only_active=False)
+    employee = _employee_for_user(user, only_active=False)
     if not employee:
         warn("employee_canonical_missing", "Data master pegawai belum ditemukan; readiness memakai user compatibility.")
         employee = {
@@ -25695,7 +25695,7 @@ def _attendance_break_action_response(action: str):
     forbidden = _require_api_role(user, EMPLOYEE_ROLES)
     if forbidden:
         return forbidden
-    employee = _employee_by_email(user.email, only_active=False)
+    employee = _employee_for_user(user, only_active=False)
     if not employee:
         return jsonify(ok=False, message="Lengkapi data master pegawai terlebih dahulu."), 400
     current_assignment = _get_active_assignment(user.id)
@@ -28251,6 +28251,78 @@ def _employee_by_email(email: str, only_active: bool = False) -> dict | None:
         )
         row = cur.fetchone()
         return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def _employee_for_user(user: User | None, only_active: bool = False) -> dict | None:
+    """Resolve a logged-in Employee through persisted canonical identity links.
+
+    Assisted accounts are owned by employee_account_provisionings. Legacy accounts may
+    use the explicit assignments.employee_user_id bridge only when no provisioning
+    relation exists. Email is contact data and is intentionally never consulted here.
+    Ambiguous or cross-tenant links fail closed.
+    """
+    if not user:
+        return None
+    try:
+        user_id = int(user.id)
+    except (TypeError, ValueError):
+        return None
+    tenant_id = int(getattr(user, "tenant_id", 0) or 0) or None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "employees"):
+            return None
+        active_clause = "AND e.is_active = 1" if only_active else ""
+        tenant_clause = ""
+        tenant_params: list[object] = []
+        if tenant_id is not None:
+            tenant_clause = "AND COALESCE(e.tenant_id, p.tenant_id) = ? AND p.tenant_id = ?"
+            tenant_params = [tenant_id, tenant_id]
+
+        if _table_exists(conn, "employee_account_provisionings"):
+            provisioning_count = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM employee_account_provisionings WHERE user_id=?",
+                    (user_id,),
+                ).fetchone()[0]
+            )
+            if provisioning_count:
+                rows = conn.execute(
+                    f"""
+                    SELECT DISTINCT e.*
+                    FROM employee_account_provisionings p
+                    JOIN employees e ON e.id = p.employee_id
+                    WHERE p.user_id = ?
+                      {tenant_clause}
+                      {active_clause}
+                    ORDER BY e.id
+                    """,
+                    (user_id, *tenant_params),
+                ).fetchall()
+                return dict(rows[0]) if len(rows) == 1 else None
+
+        if not _table_exists(conn, "assignments"):
+            return None
+        assignment_tenant_clause = ""
+        assignment_tenant_params: list[object] = []
+        if tenant_id is not None:
+            assignment_tenant_clause = "AND COALESCE(a.tenant_id, e.tenant_id) = ?"
+            assignment_tenant_params = [tenant_id]
+        rows = conn.execute(
+            f"""
+            SELECT DISTINCT e.*
+            FROM assignments a
+            JOIN employees e ON e.id = a.employee_id
+            WHERE a.employee_user_id = ?
+              {assignment_tenant_clause}
+              {active_clause}
+            ORDER BY e.id
+            """,
+            (user_id, *assignment_tenant_params),
+        ).fetchall()
+        return dict(rows[0]) if len(rows) == 1 else None
     finally:
         conn.close()
 
@@ -50006,7 +50078,7 @@ def _employee_vertical_addon_enabled(user: User | None, addon_key: str, client_i
 
 
 def _employee_dashboard_context(user: User) -> dict:
-    employee = _employee_by_email(user.email, only_active=False)
+    employee = _employee_for_user(user, only_active=False)
     assignment = _get_active_assignment(user.id) if user else None
     site, client = _employee_site_client_context(user, employee, assignment)
     client_id = int(_row_get(client, "id") or 0) if client else None
@@ -50668,7 +50740,7 @@ def _employee_v2_vertical_access(
             "source": "none",
             "policy": {},
         }
-    employee = _employee_by_email(user.email, only_active=False) if user.role in EMPLOYEE_ROLES else None
+    employee = _employee_for_user(user, only_active=False) if user.role in EMPLOYEE_ROLES else None
     employee_id = int(_row_get(employee, "id") or 0) or None
     if site_id is None or client_id is None or shift_id is None:
         assignment = _get_active_assignment(user.id) if user.role in EMPLOYEE_ROLES else None
@@ -51189,7 +51261,7 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
     needs_attendance_summary = is_home_payload
 
     today = _today_key()
-    employee = _employee_by_email(user.email, only_active=False)
+    employee = _employee_for_user(user, only_active=False)
     assignment = _get_active_assignment(user.id)
     site, client = _employee_site_client_context(user, employee, assignment)
     work_plan = _resolve_employee_work_plan(user.id, today)
@@ -51490,7 +51562,7 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
 
 def _employee_dashboard_v2_personal_payload(user: User, dashboard: dict | None = None) -> dict:
     dashboard = dashboard or _employee_dashboard_v2_payload(user, "personal")
-    employee = _employee_by_email(user.email, only_active=False)
+    employee = _employee_for_user(user, only_active=False)
     assignment = _get_active_assignment(user.id)
     site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
     client = _get_client_by_id(_row_get(site, "client_id")) if site else None
@@ -72412,7 +72484,7 @@ def _close_open_patrol_tours_on_checkout(employee_email: str, date_value: str) -
 
 def _patrol_status_payload(user: User, preferred_route_id: int | None = None) -> dict:
     today = _today_key()
-    employee = _employee_by_email(user.email, only_active=False)
+    employee = _employee_for_user(user, only_active=False)
     assignment = _get_active_assignment(user.id)
     site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
     route_options = _patrol_routes_for_assignment(

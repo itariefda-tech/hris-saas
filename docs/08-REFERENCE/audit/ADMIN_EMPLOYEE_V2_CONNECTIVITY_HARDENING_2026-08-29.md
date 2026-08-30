@@ -3,7 +3,7 @@ title: Admin and Employee V2 Connectivity Hardening
 document_type: evidence
 status: ACTIVE
 module: cross-module
-last_verified: 2026-08-29
+last_verified: 2026-08-30
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -24,6 +24,11 @@ locally:
    Attendance count, operational alert/summary, audit log, or Calendar widget data.
 2. Employee V2 resolves an assisted-account User to an existing Employee-first
    Assignment whose optional `employee_user_id` is null.
+
+The 2026-08-30 local closure additionally proves the interaction in both directions
+with two independent browser sessions: Admin Assignment edit reaches Employee V2
+after a cache-disabled hard reload, and Employee GPS check-in reaches the Admin
+`Pegawai hadir` KPI after refresh.
 
 No production/non-disposable database, external environment, deployment, credential,
 or real employee data was changed.
@@ -55,11 +60,21 @@ only a compatibility path when no canonical provisioning relation exists.
 | Admin Overview | Browser/GET `/dashboard/admin/` -> admin guard -> tenant resolver -> scoped Client/Site/Employee/Attendance/alerts/audit/Calendar readers -> SQLite -> Jinja/DOM | Connected and tenant-safe |
 | Calendar widgets API | GET `/api/admin/calendar/dashboard/widgets` -> role/add-on guard -> tenant/client scope -> scoped schedule/task/event/alert queries -> JSON | Connected and tenant-safe |
 | Employee V2 Assignment | Employee V2 payload -> active Assignment resolver -> provisioning relation -> canonical Employee ID -> Assignment -> profile job title/Site/Client | Connected without Assignment mutation |
+| Admin Assignment -> Employee V2 | Admin Edit form -> CSRF/session -> Assignment update -> independent Employee session -> cache-disabled hard reload -> updated job title | Connected and persisted |
+| Employee Attendance -> Admin Overview | Employee GPS proof/check-in -> tenant/Employee/Assignment persistence -> independent Admin session -> hard refresh -> `Pegawai hadir` delta | Connected and persisted |
 | Platform Owner Overview | Platform Owner role -> explicit global scope -> existing global readers | Preserved |
 
 ## Verification
 
 All task-scope and dependency gates are green:
+
+- 2026-08-30 cross-dashboard closure: 79 PASS, 0 FAIL, 0 SKIP across Employee V2,
+  assisted account, Admin connectivity, and Attendance/Payroll integration, including
+  the real two-session Chromium case;
+- focused canonical identity plus Break/Patrol downstream rerun: 4 PASS, 0 FAIL,
+  0 SKIP;
+- documentation validation: 356 files, zero broken link, duplicate authority/roadmap,
+  metadata violation, or stale active reference;
 
 - connectivity regression: 3 PASS, including Chromium mobile, no page error, no
   horizontal overflow, and no foreign-tenant labels;
@@ -93,10 +108,12 @@ were not modified.
   the ADR-004 canonical roster projection.
 - Several Employee V2 biometric/sync/asset/document labels remain static or derived
   and must not yet be treated as verified operational state.
+- Two-session operator UAT on the selected browser/device remains pending; use the
+  [controlled checklist](../../07-EVIDENCE/regression-reports/20260830-admin-employee-v2-cross-dashboard-local-uat.md).
 
 ## Next priority
 
-Prioritize Employee V2 truthfulness: replace static biometric/sync/asset/document
-claims with canonical data or explicit unavailable/unverified states. The Phase C
-release blocker is closed; misleading operational state is now the highest remaining
-UI risk in this dashboard scope.
+Run the short controlled two-session operator UAT and record sign-off. This is P1 and
+safe on a designated non-production/test Employee. After it passes, prioritize
+Employee V2 truthfulness: replace static biometric/sync/asset/document claims with
+canonical data or explicit unavailable/unverified states.

@@ -1,5 +1,6 @@
 import sqlite3
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -231,6 +232,144 @@ def test_employee_v2_resolves_employee_first_assignment_after_account_link(
     assert resolved is not None
     assert int(resolved["id"]) == assignment_id
     assert resolved["employee_user_id"] is None
+
+
+def test_employee_v2_canonical_employee_resolution_never_depends_on_matching_email(
+    employee_v2_db,
+):
+    _seed_employee_v2_data(employee_v2_db)
+    tenant_id = _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name="Canonical Identity Dashboard Tenant",
+    )
+    conn = sqlite3.connect(employee_v2_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        ensure_employee_account_phase_k_schema(conn)
+        conn.commit()
+        AssignmentIdentityMigration(conn).apply()
+        conn.execute(
+            "UPDATE assignments SET employee_id=10, employee_user_id=NULL, tenant_id=? WHERE employee_user_id=10",
+            (tenant_id,),
+        )
+        conn.execute(
+            "UPDATE employees SET email='canonical.employee.identity@test.local' WHERE id=10"
+        )
+        conn.execute(
+            """
+            INSERT INTO employee_account_provisionings (
+                tenant_id,employee_id,user_id,status,credential_version,
+                credential_issued_at,credential_expires_at,created_by_user_id,
+                updated_by_user_id,created_at,updated_at
+            ) VALUES (?,10,10,'READY',1,CURRENT_TIMESTAMP,'2099-01-01T00:00:00+00:00',
+                      10,10,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    user = presensi.User(
+        id=10,
+        email="guard@acme.test",
+        role="employee",
+        name="Guard Acme",
+        tier="basic",
+        tenant_id=tenant_id,
+        client_id=1,
+        site_id=1,
+    )
+    resolved_employee = presensi._employee_for_user(user)
+    assert resolved_employee is not None
+    assert int(resolved_employee["id"]) == 10
+    assert resolved_employee["email"] == "canonical.employee.identity@test.local"
+    assert presensi._employee_by_email(user.email, only_active=False) is None
+    wrong_tenant_user = presensi.User(
+        id=10,
+        email="guard@acme.test",
+        role="employee",
+        name="Guard Acme",
+        tier="basic",
+        tenant_id=tenant_id + 1,
+        client_id=1,
+        site_id=1,
+    )
+    assert presensi._employee_for_user(wrong_tenant_user) is None
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_request_context("/api/employee/dashboard-v2"):
+        payload = presensi._employee_dashboard_v2_payload(user)
+    assert payload["profile"]["job_title"] == "Security Guard"
+    assert payload["assignment"]["site_id"] == 1
+
+
+def test_employee_v2_active_assignment_resolver_enforces_effective_dates(
+    employee_v2_db,
+):
+    _seed_employee_v2_data(employee_v2_db)
+    tenant_id = _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name="Dated Assignment Dashboard Tenant",
+    )
+    today = date.fromisoformat(presensi._today_key())
+    conn = sqlite3.connect(employee_v2_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        AssignmentIdentityMigration(conn).apply()
+        assignment_id = int(
+            conn.execute("SELECT id FROM assignments WHERE employee_user_id=10").fetchone()["id"]
+        )
+        conn.execute(
+            """
+            UPDATE assignments
+            SET employee_id=10, tenant_id=?, start_date=?, end_date=?, job_title='Current Dated Role'
+            WHERE id=?
+            """,
+            (
+                tenant_id,
+                (today - timedelta(days=5)).isoformat(),
+                (today + timedelta(days=5)).isoformat(),
+                assignment_id,
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO assignments (
+                tenant_id,employee_user_id,employee_id,client_id,site_id,job_title,
+                start_date,end_date,status,created_at
+            ) VALUES (?,?,?,?,?,'Future Role',?,NULL,'ACTIVE',CURRENT_TIMESTAMP)
+            """,
+            (
+                tenant_id,
+                10,
+                10,
+                1,
+                1,
+                (today + timedelta(days=10)).isoformat(),
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    current = presensi._get_active_assignment(10)
+    assert current is not None
+    assert current["job_title"] == "Current Dated Role"
+
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        conn.execute(
+            "UPDATE assignments SET end_date=? WHERE id=?",
+            ((today - timedelta(days=1)).isoformat(), assignment_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    assert presensi._get_active_assignment(10) is None
 
 
 def _enable_employee_dashboard_v2_for_client(client_id: int = 1) -> None:

@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: attendance
 owner: attendance
-last_verified: 2026-08-24
+last_verified: 2026-08-30
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/ATTENDANCE_ARCHITECTURE.md
@@ -29,6 +29,11 @@ Employee identity. Work Plan kemudian membaca `employee_rosters` melalui
 `employee_id`. Account tetap prerequisite aksi Attendance, sedangkan Employee legal
 dan PKWT tidak bergantung pada User. Schedule authority tetap roster-only sesuai
 ADR-004 dan output canonical tetap `attendance_events -> attendance_calculations`.
+
+Local two-session browser evidence on 2026-08-30 proves a GPS check-in from Employee
+V2 persists the exact tenant, Employee, and Assignment IDs, then raises the
+tenant-scoped Admin Overview `Pegawai hadir` count after hard refresh. This is local
+disposable proof; physical-device and target operator evidence remain required.
 
 Untuk tenant yang telah menyelesaikan publication cutover, Work Plan hanya ready
 jika Roster locked tercakup `roster_publications` berstatus `PUBLISHED` dan checksum
