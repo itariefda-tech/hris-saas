@@ -27633,6 +27633,49 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
     return {"ok": not errors, "synced": synced, "errors": errors}
 
 
+def _persist_employee_position_fallback(employee_id: int, payload: dict, user: User) -> bool:
+    """Keep the primary position change durable when another Tab 6 field fails.
+
+    The legacy unified form submits all six tabs in one request.  A malformed
+    optional child record used to roll back the whole sync, making a valid
+    position change appear to succeed while detail/list still showed the old
+    value.  Reapply only the canonical employment aggregate with the stored
+    values preserved, so this recovery path cannot clobber unrelated fields.
+    """
+    position_name = str(payload.get("position_name") or "").strip()
+    if not position_name:
+        return False
+    from services.employee import EmploymentService
+
+    conn = _db_connect()
+    try:
+        _ensure_employee_core7_phase10_schema(conn)
+        current = conn.execute(
+            "SELECT * FROM employee_employments WHERE employee_id=? AND deleted_at IS NULL LIMIT 1",
+            (employee_id,),
+        ).fetchone()
+        current_payload = dict(current) if current else {}
+        current_payload.update({
+            "position_name": position_name,
+            "position_id": _resolve_position_id_by_name(conn, position_name),
+        })
+        actor = {
+            "id": user.id,
+            "role": user.role,
+            "tenant_id": _resolve_tenant_id_for_user(user),
+            "permissions": _effective_permissions_for(user),
+        }
+        EmploymentService(conn).update_employment(actor, employee_id, current_payload)
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        current_app.logger.exception("Employee position fallback persistence failed")
+        return False
+    finally:
+        conn.close()
+
+
 def _resolve_employee_workforce_scope_payload(
     tenant_id: int | None,
     payload: dict,
@@ -79259,6 +79302,10 @@ def admin_bp() -> Blueprint:
                 },
             )
         tab6_sync = _sync_employee_data_tab6_post_create(employee_id, payload, user, request.files)
+        if not tab6_sync.get("ok") and payload.get("position_name"):
+            if _persist_employee_position_fallback(employee_id, payload, user):
+                tab6_sync.setdefault("synced", []).append("employment_position_fallback")
+                tab6_sync["position_persisted"] = True
         scope_readiness = None
         if update_scope and is_active:
             scope_readiness = _assign_employee_user_to_site_for_scope(
@@ -79282,6 +79329,8 @@ def admin_bp() -> Blueprint:
         )
         if not tab6_sync.get("ok"):
             flash("Employee Data Tab 6 sync belum lengkap: " + "; ".join(tab6_sync.get("errors") or []))
+            if tab6_sync.get("position_persisted"):
+                flash("Jabatan berhasil diperbarui. Periksa kembali data Tab 6 lain yang gagal disinkronkan.")
         if update_scope and scope_readiness and scope_readiness.get("ok"):
             flash("Data pegawai berhasil diperbarui dan assignment Internal HO tersambung.")
         else:

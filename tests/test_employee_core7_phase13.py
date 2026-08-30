@@ -698,3 +698,32 @@ def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db)
     assert {"ktp", "npwp", "bpjs_kesehatan", "bpjs_tk", "kta", "skck", "sim_a", "sim_c"} <= set(compliance)
     assert compliance["kta"]["expiry_date"] == "2027-12-31"
     assert compliance["sim_c"]["status"] == "valid"
+
+
+def test_admin_employee_edit_persists_position_to_detail_and_directory(phase13_db):
+    app = presensi.create_app(); app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        response = client.post(
+            "/dashboard/admin/employees/9131/update",
+            data={
+                "csrf_token": "csrf-p13", "employee_number": "EMP-13",
+                "name": "Phase Thirteen", "email": "employee13@test.local",
+                "phone": "0813131313", "address": "Jl Test", "gender": "male",
+                "marital_status": "single", "is_active": "1",
+                "employment_status": "active", "employment_type": "permanent",
+                "position_name": "Komandan Regu",
+            },
+        )
+        assert response.status_code == 302
+        employment = sqlite3.connect(phase13_db)
+        employment.row_factory = sqlite3.Row
+        row = employment.execute(
+            "SELECT position_name FROM employee_employments WHERE employee_id=9131"
+        ).fetchone()
+        employment.close()
+        assert row["position_name"] == "Komandan Regu"
+        detail = client.get("/dashboard/admin/employees/9131?tab=employment")
+        listing = client.get("/dashboard/admin/employees?q=Phase%20Thirteen")
+        assert "Komandan Regu" in detail.get_data(as_text=True)
+        assert "Komandan Regu" in listing.get_data(as_text=True)
