@@ -89,9 +89,11 @@ of an assisted-account User through the canonical provisioning relation to Emplo
 ID. Consequently an Employee-first Assignment with no `employee_user_id` supplies the
 real job title and Site/Client context after account provisioning. The resolver does
 not infer identity from email and does not mutate Assignment. This closes the profile
-projection gap only; static/misleading UI states such as biometric/sync/asset claims,
-the derived Document Vault, and the legacy personal schedule reader remain separate
-follow-up concerns.
+projection gap. The Employee V2 personal Schedule now reads the dated
+`employee_rosters` projection by canonical Employee ID only; `employee_schedules` is
+not rendered as an operational schedule. Document Vault displays data completeness
+rather than document/biometric verification, while biometric login, device sync, and
+asset logistics remain explicitly unavailable until their canonical owners connect.
 
 The Admin/Employee V2 connectivity release and Assignment Phase C schema are online
 at runtime `820a6ae0d8c6`. Target postflight preserved 35 Assignment rows, zero

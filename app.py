@@ -51630,12 +51630,16 @@ def _employee_dashboard_v2_personal_payload(user: User, dashboard: dict | None =
             chat_rooms = _chat_list_for_user(user, ensure_defaults=True)
         except Exception:
             chat_rooms = []
-    schedule_rows = _employee_dashboard_v2_schedule_rows(user, limit=10)
+    schedule_rows = _employee_dashboard_v2_schedule_rows(
+        user,
+        employee_id=int(_row_get(employee, "id") or 0) or None,
+        limit=10,
+    )
     archive_items = [
-        {"key": "profile_photo", "label": "Foto Profil", "status": "verified" if user.selfie_path else "pending"},
-        {"key": "identity", "label": "Identitas", "status": "verified" if employee and _row_get(employee, "nik") else "pending"},
-        {"key": "phone", "label": "No HP", "status": "verified" if employee and _row_get(employee, "no_hp") else "pending"},
-        {"key": "assignment", "label": "Assignment", "status": "verified" if assignment else "pending"},
+        {"key": "profile_photo", "label": "Foto Profil", "status": "tersedia" if user.selfie_path else "belum diunggah"},
+        {"key": "identity", "label": "Identitas", "status": "tercatat" if employee and _row_get(employee, "nik") else "belum diisi"},
+        {"key": "phone", "label": "No HP", "status": "tercatat" if employee and _row_get(employee, "no_hp") else "belum diisi"},
+        {"key": "assignment", "label": "Assignment", "status": "aktif" if assignment else "belum tersedia"},
         {"key": "payroll", "label": "Payroll", "status": "available" if payroll_record else "empty"},
     ]
     return {
@@ -51658,8 +51662,8 @@ def _employee_dashboard_v2_personal_payload(user: User, dashboard: dict | None =
         },
         "archive": {
             "items": archive_items,
-            "verified": len([item for item in archive_items if item["status"] in {"verified", "available"}]),
-            "pending": len([item for item in archive_items if item["status"] == "pending"]),
+            "available": len([item for item in archive_items if item["status"] in {"tersedia", "tercatat", "aktif", "available"}]),
+            "incomplete": len([item for item in archive_items if item["status"] in {"belum diunggah", "belum diisi", "belum tersedia", "empty"}]),
         },
         "payroll": {
             "enabled": dashboard["capabilities"].get("payroll"),
@@ -51687,22 +51691,41 @@ def _employee_dashboard_v2_personal_payload(user: User, dashboard: dict | None =
     }
 
 
-def _employee_dashboard_v2_schedule_rows(user: User, limit: int = 10) -> list[dict]:
+def _employee_dashboard_v2_schedule_rows(
+    user: User,
+    *,
+    employee_id: int | None = None,
+    limit: int = 10,
+) -> list[dict]:
+    """Return the Employee V2 personal schedule from canonical daily rosters only.
+
+    ``employee_schedules`` remains a supporting legacy/sync source and must not be
+    rendered as an operational schedule.  A missing canonical Employee relation
+    deliberately yields no rows rather than falling back to a matching email or the
+    legacy user-keyed table.
+    """
+    canonical_employee_id = int(employee_id or 0) or None
+    if not canonical_employee_id:
+        return []
     conn = _db_connect()
     try:
-        if not _table_exists(conn, "employee_schedules"):
+        if not _table_exists(conn, "employee_rosters") or not _table_exists(conn, "shifts"):
             return []
         rows = conn.execute(
             """
-            SELECT id, employee_id, client_id, site_id, shift_name, schedule_date,
-                   start_time, end_time, status
-            FROM employee_schedules
-            WHERE employee_id = ?
-              AND schedule_date >= ?
-            ORDER BY schedule_date ASC, start_time ASC
+            SELECT r.id, r.employee_id, r.client_id, r.site_id,
+                   r.roster_date AS schedule_date, r.status,
+                   r.source AS roster_source,
+                   sh.name AS shift_name, sh.start_time, sh.end_time
+            FROM employee_rosters r
+            JOIN shifts sh ON sh.id = r.shift_id
+            WHERE r.employee_id = ?
+              AND r.roster_date >= ?
+              AND lower(COALESCE(r.status, 'scheduled')) NOT IN ('cancelled', 'deleted')
+            ORDER BY r.roster_date ASC, sh.start_time ASC, r.id ASC
             LIMIT ?
             """,
-            (user.id, _today_key(), max(1, min(limit, 30))),
+            (canonical_employee_id, _today_key(), max(1, min(limit, 30))),
         ).fetchall()
         return [dict(row) for row in rows]
     finally:

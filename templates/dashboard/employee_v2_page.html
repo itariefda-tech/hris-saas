@@ -1457,11 +1457,11 @@
         <div class="command-panel">
           <span class="section-kicker">Employee Snapshot</span>
           <h2>{{ dashboard_v2_payload.profile.site }}</h2>
-          <p>Document Validation Status</p>
+          <p>Status data profil</p>
           <div class="readiness-list smart-ops-kpi-grid">
             <span>Shift Today <strong>{{ dashboard_v2_payload.assignment.shift }}</strong></span>
             <span>Duty Status <strong>{{ dashboard_v2_payload.profile.duty_status }}</strong></span>
-            <span>Archive Ready <strong>{{ employee_personal_payload.archive.verified }}</strong></span>
+            <span>Data tersedia <strong>{{ employee_personal_payload.archive.available }}</strong></span>
             <span>Employee <strong>Active</strong></span>
           </div>
         </div>
@@ -1471,8 +1471,8 @@
       {% if v2_page.key == "personal_documents" %}
       <section class="ops-page-grid">
         <div class="command-panel">
-          <span class="section-kicker">Document Status</span>
-          <h2>{{ employee_personal_payload.archive.verified }}/{{ employee_personal_payload.archive["items"]|length }} Ready</h2>
+          <span class="section-kicker">Status Data</span>
+          <h2>{{ employee_personal_payload.archive.available }}/{{ employee_personal_payload.archive["items"]|length }} Tersedia</h2>
           <div class="timeline-list">
             {% for item in employee_personal_payload.archive["items"] %}
             <div class="timeline-item"><strong>{{ item.label }}</strong><span>{{ item.status }}</span></div>
@@ -1480,13 +1480,13 @@
           </div>
         </div>
         <div class="command-panel">
-          <span class="section-kicker">Document Validation Status</span>
-          <h2>{{ employee_personal_payload.archive.pending }} Pending</h2>
+          <span class="section-kicker">Kelengkapan Data</span>
+          <h2>{{ employee_personal_payload.archive.incomplete }} Perlu dilengkapi</h2>
           <div class="readiness-grid smart-ops-kpi-grid">
-            <span>Face <strong>Verified</strong></span>
+            <span>Verifikasi biometrik <strong>Belum tersedia</strong></span>
             <span>Employee <strong>Active</strong></span>
             <span>BPJS <strong>{{ "Ready" if employee_personal_payload.payroll.enabled else "Check" }}</strong></span>
-            <span>Archive <strong>{{ employee_personal_payload.archive.verified }}</strong></span>
+            <span>Data tersedia <strong>{{ employee_personal_payload.archive.available }}</strong></span>
           </div>
         </div>
       </section>
@@ -1496,15 +1496,15 @@
           <h2>Digital Vault</h2>
           <div class="readiness-list smart-ops-kpi-grid">
             <span>Total Arsip <strong>{{ employee_personal_payload.archive["items"]|length }}</strong></span>
-            <span>Verified <strong>{{ employee_personal_payload.archive.verified }}</strong></span>
-            <span>Pending Upload <strong>{{ employee_personal_payload.archive.pending }}</strong></span>
-            <span>Cloud Sync <strong>Ready</strong></span>
+            <span>Data tersedia <strong>{{ employee_personal_payload.archive.available }}</strong></span>
+            <span>Perlu dilengkapi <strong>{{ employee_personal_payload.archive.incomplete }}</strong></span>
+            <span>Cloud Sync <strong>Belum tersedia</strong></span>
           </div>
         </div>
         <div class="command-panel">
           <span class="section-kicker">Archive Queue</span>
-          <h2>{{ employee_personal_payload.archive.pending }} Need Review</h2>
-          <p>Dokumen pribadi dipisahkan dari profil agar halaman arsip lebih lapang dan mudah dipindai oleh pegawai.</p>
+          <h2>{{ employee_personal_payload.archive.incomplete }} Perlu dilengkapi</h2>
+          <p>Halaman ini menampilkan kelengkapan data profil. Verifikasi dokumen dan penyimpanan cloud belum tersedia sebagai workflow operasional.</p>
         </div>
       </section>
       {% endif %}
@@ -1549,7 +1549,7 @@
             <span>Employee <strong>Active</strong></span>
             <span>Permission <strong>{{ employee_personal_payload.leave.pending }}</strong></span>
             <span>Unread HR <strong>{{ employee_personal_payload.communication.unread }}</strong></span>
-            <span>Archive <strong>{{ employee_personal_payload.archive.verified }}</strong></span>
+            <span>Data tersedia <strong>{{ employee_personal_payload.archive.available }}</strong></span>
           </div>
         </div>
       </section>
@@ -1633,10 +1633,10 @@
           <span class="section-kicker">Asset & Logistic</span>
           <h2>Assigned Items</h2>
           <div class="readiness-grid smart-ops-kpi-grid">
-            <span>HT/Radio <strong>Issued</strong></span>
-            <span>Seragam <strong>2 Set</strong></span>
-            <span>Kartu Akses <strong>Active</strong></span>
-            <span>APD <strong>Ready</strong></span>
+            <span>HT/Radio <strong>Belum terhubung</strong></span>
+            <span>Seragam <strong>Belum terhubung</strong></span>
+            <span>Kartu Akses <strong>Belum terhubung</strong></span>
+            <span>APD <strong>Belum terhubung</strong></span>
           </div>
         </div>
         <div class="command-panel">
@@ -1654,9 +1654,9 @@
           <h2>Trusted Device</h2>
           <div class="readiness-list smart-ops-kpi-grid">
             <span>Change Password <strong>Available</strong></span>
-            <span>Biometric Login <strong>Device</strong></span>
+            <span>Biometric Login <strong>Belum tersedia</strong></span>
             <span>Session History <strong>Tracked</strong></span>
-            <span>Logout Device <strong>Planned</strong></span>
+            <span>Logout Device <strong>Belum tersedia</strong></span>
           </div>
         </div>
         <div class="command-panel">
@@ -1687,8 +1687,8 @@
           <div class="readiness-list smart-ops-kpi-grid">
             <span>GPS <strong>{{ employee_personal_payload.settings.device_health.gps }}</strong></span>
             <span>Camera <strong>{{ employee_personal_payload.settings.device_health.camera }}</strong></span>
-            <span>Fake GPS <strong>Protected</strong></span>
-            <span>Offline Sync <strong>{{ employee_personal_payload.settings.device_health.sync }}</strong></span>
+            <span>Fake GPS <strong>Belum diverifikasi</strong></span>
+            <span>Offline Sync <strong>Belum tersedia</strong></span>
           </div>
         </div>
       </section>

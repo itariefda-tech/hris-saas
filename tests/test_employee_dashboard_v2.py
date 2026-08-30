@@ -1635,7 +1635,7 @@ def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
         assert 'data-v2-page="personal"' in html
         assert "Profile Archive" in html
         assert "Employee Snapshot" in html
-        assert "Document Validation Status" in html
+        assert "Status data profil" in html
         assert 'data-v2-panel-key="personal_documents"' in html
 
         documents_page = client.get("/dashboard/pegawai-enterprise/personal/documents")
@@ -1643,8 +1643,10 @@ def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
         documents_html = documents_page.get_data(as_text=True)
         assert 'data-v2-page="personal_documents"' in documents_html
         assert "Document Vault" in documents_html
-        assert "Document Validation Status" in documents_html
+        assert "Status Data" in documents_html
         assert "Storage Usage" in documents_html
+        assert "Verifikasi biometrik" in documents_html
+        assert "Belum tersedia" in documents_html
 
         hr_page = client.get("/dashboard/pegawai-enterprise/personal/hr")
         assert hr_page.status_code == 200
@@ -1657,7 +1659,6 @@ def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
         assert hr_html.count("data-date-picker>") == 2
         assert hr_html.count('placeholder="DD-MM-YYYY"') == 2
         assert hr_html.count("data-date-picker-native") == 2
-
         payroll_page = client.get("/dashboard/pegawai-enterprise/personal/payroll")
         assert payroll_page.status_code == 200
         payroll_html = payroll_page.get_data(as_text=True)
@@ -1683,6 +1684,38 @@ def test_employee_v2_phase8_personal_center_and_payload(employee_v2_db):
         assert data["employee"]["nik"] == "G-0010"
         assert "attendance_report" in data
         assert "archive" in data
+
+
+def test_employee_v2_personal_schedule_uses_canonical_roster_not_legacy_schedule(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name="Canonical Roster Schedule Tenant",
+    )
+    _seed_employee_v2_roster(employee_v2_db)
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO employee_schedules (
+                employee_id, client_id, site_id, shift_name, schedule_date,
+                start_time, end_time, status, created_by, created_at
+            ) VALUES (?, 1, 1, 'Legacy schedule must not render', ?, '01:00', '02:00',
+                      'scheduled', 10, '2026-01-01 00:00:00')
+            """,
+            (10, presensi._today_key()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    user = presensi._user_row_to_user(presensi._get_user_by_id(10), "light")
+    rows = presensi._employee_dashboard_v2_schedule_rows(user, employee_id=10)
+
+    assert len(rows) == 1
+    assert rows[0]["shift_name"] == "Employee V2 Test Shift"
+    assert rows[0]["roster_source"] == "employee_v2_test_fixture"
 
 
 def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employee_v2_db):

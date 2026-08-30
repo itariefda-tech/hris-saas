@@ -105,10 +105,12 @@ were not modified.
 
 - Employee-first Userless Assignment schema is active online after the guarded Phase C
   production cutover; permission-aware operator UAT remains.
-- Employee V2 personal Schedule still reads legacy `employee_schedules` rather than
-  the ADR-004 canonical roster projection.
-- Several Employee V2 biometric/sync/asset/document labels remain static or derived
-  and must not yet be treated as verified operational state.
+- Employee V2 personal Schedule reads the ADR-004 canonical `employee_rosters`
+  projection by Employee ID. The legacy `employee_schedules` table remains a supporting
+  source and is intentionally not rendered as an operational schedule.
+- Employee V2 biometric login, device sync, asset logistics, and document-verification
+  workflows are explicitly shown as unavailable. Profile/archive values are labelled
+  as data completeness, not verified operational state.
 - Two-session operator UAT on the selected browser/device remains pending; use the
   [controlled checklist](../../07-EVIDENCE/regression-reports/20260830-admin-employee-v2-cross-dashboard-local-uat.md).
 
