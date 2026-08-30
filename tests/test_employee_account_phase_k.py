@@ -640,7 +640,7 @@ def test_phase_k_browser_preview_execute_reveal_reload_and_reissue(
         employee_row = page.locator("[data-employee-bulk-row]").filter(has_text="Bulk PROVISION-A")
         assert employee_row.get_by_text("Registered - Setup pending", exact=True).is_visible()
         employee_row.locator("[data-employee-action-toggle]").click()
-        employee_row.get_by_role("menuitem", name="Buat ulang password sementara").click()
+        employee_row.get_by_role("menuitem", name="Reset password", exact=True).click()
         page.get_by_role("heading", name="Password sementara berhasil dibuat ulang").wait_for()
         reissue_card = page.locator(".employee-account-credential")
         assert reissue_card.locator("code").is_hidden()

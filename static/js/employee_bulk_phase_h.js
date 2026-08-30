@@ -623,7 +623,7 @@
       modalList.appendChild(card);
     });
     if (!oneTimeCredentials.length) {
-      appendText(modalList, 'p', 'Tidak ada password baru pada response ini. Jika response sebelumnya hilang, gunakan Buat ulang password sementara per Employee.');
+      appendText(modalList, 'p', 'Tidak ada password baru pada response ini. Jika response sebelumnya hilang, gunakan Reset password per Employee.');
     }
     if (modalTitle) modalTitle.textContent = heading;
   };
@@ -675,7 +675,7 @@
     const employeeId = Number(button.dataset.employeeId || 0);
     if (!employeeId) return;
     const name = button.dataset.employeeName || button.dataset.employeeNumber || 'Employee ini';
-    if (!window.confirm(`Buat ulang password sementara untuk ${name}? Password sebelumnya langsung tidak berlaku dan seluruh sesi aktif akun tersebut akan dicabut.`)) return;
+    if (!window.confirm(`Reset password untuk ${name}? Password sebelumnya langsung tidak berlaku dan seluruh sesi aktif akun tersebut akan dicabut.`)) return;
     requestPending = true;
     lastFocused = button;
     oneTimeCredentials = [];

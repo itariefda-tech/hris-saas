@@ -362,6 +362,7 @@
       ? `<div class="movement-item-list"><strong>Employee Movement History</strong>${history.length ? history.slice(0, 5).map((item) => `<div class="movement-item-card"><span>${escapeHtml(item.movement_number)}</span><strong>${escapeHtml(title(item.movement_type))} - ${escapeHtml(title(item.request_status))}</strong></div>`).join("") : '<div class="muted">Belum ada history.</div>'}</div>`
       : "";
     detailPanel.innerHTML = `
+      <button class="movement-icon-btn movement-detail-close" type="button" data-movement-detail-close aria-label="Tutup detail movement">&times;</button>
       <div class="movement-detail-header">
         <div>
           <strong>${escapeHtml(movement.movement_number || "-")}</strong>
@@ -388,6 +389,7 @@
       ${movement.apply_error ? `<div class="movement-message is-error">${escapeHtml(movement.apply_error)}</div>` : ""}
       ${historyHtml}
     `;
+    if (typeof detailPanel.showModal === "function" && !detailPanel.open) detailPanel.showModal();
   };
 
   const renderRehireDetail = (rehire, history = null) => {
@@ -407,6 +409,7 @@
       ? `<div class="movement-item-list"><strong>Rehire History</strong>${history.length ? history.slice(0, 5).map((item) => `<div class="movement-item-card"><span>${escapeHtml(item.movement_number)}</span><strong>${escapeHtml(title(item.request_status))} - ${escapeHtml(item.effective_date || "-")}</strong></div>`).join("") : '<div class="muted">Belum ada history rehire.</div>'}</div>`
       : "";
     rehireDetailPanel.innerHTML = `
+      <button class="movement-icon-btn movement-detail-close" type="button" data-rehire-detail-close aria-label="Tutup detail rehire">&times;</button>
       <div class="movement-detail-header">
         <div>
           <strong>${escapeHtml(rehire.movement_number || "-")}</strong>
@@ -446,6 +449,7 @@
       ${rehire.apply_error ? `<div class="movement-message is-error">${escapeHtml(rehire.apply_error)}</div>` : ""}
       ${historyHtml}
     `;
+    if (typeof rehireDetailPanel.showModal === "function" && !rehireDetailPanel.open) rehireDetailPanel.showModal();
   };
 
   const loadDetail = async (id) => {
@@ -839,6 +843,10 @@
       }
       inFlightActions.delete(actionKey);
       closeWorkflowAction();
+      if (domain === "rehire" && ["apply", "cancel", "reject"].includes(action)) {
+        rehireDetailPanel?.close?.();
+        activateMovementParentTab("list");
+      }
       setMessage(`${domain === "rehire" ? "Rehire" : "Movement"} ${action} berhasil.`, "success");
     } catch (error) {
       if (actionError) {
@@ -858,6 +866,14 @@
   };
 
   root.addEventListener("click", (event) => {
+    if (event.target.closest("[data-movement-detail-close]")) {
+      detailPanel?.close?.();
+      return;
+    }
+    if (event.target.closest("[data-rehire-detail-close]")) {
+      rehireDetailPanel?.close?.();
+      return;
+    }
     const detailButton = event.target.closest("[data-movement-open-detail]");
     if (detailButton) {
       loadDetail(detailButton.dataset.movementOpenDetail).catch((error) => setMessage(error.message, "error"));

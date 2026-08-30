@@ -339,7 +339,7 @@ Credential policy yang direkomendasikan dan menjadi security gate:
 - password disimpan sebagai hash, `must_change_password=1`, login tetap rate-limited,
   dan reset/reissue merevoke credential sebelumnya;
 - kehilangan response tidak memerlukan membaca password lama; admin memakai action
-  `Buat ulang password sementara` yang auditable.
+  `Reset password` yang auditable.
 
 State account yang tampil pada Directory:
 

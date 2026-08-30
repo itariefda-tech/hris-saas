@@ -29,6 +29,15 @@ def test_movement_page_has_three_parent_binder_tabs_and_owned_filters():
     filter_form = template.split("data-movement-filter-form", 1)[1].split("</form>", 1)[0]
     assert 'name="movement_section" value="list"' in filter_form
     assert 'data-movement-form' not in filter_form
+    assert 'class="movement-status-tabs"' not in template
+    assert 'Pilih movement request' not in template
+    assert '<dialog class="movement-detail-panel movement-detail-dialog" data-movement-detail-panel' in template
+    assert 'Pilih rehire request' not in template
+    assert '<dialog class="movement-detail-panel rehire-detail-dialog" data-rehire-detail-panel' in template
+    assert 'movement-list-message' in template
+    assert '.movement-detail-dialog:not([open]),\n.rehire-detail-dialog:not([open]) {\n  display: none;\n}' in (
+        ROOT / "static" / "css" / "employee_movement_status.css"
+    ).read_text(encoding="utf-8")
 
 
 def test_create_movement_is_inline_and_parent_tab_controller_is_idempotent():
@@ -46,6 +55,28 @@ def test_create_movement_is_inline_and_parent_tab_controller_is_idempotent():
     assert 'root.dataset.movementUiReady = "true"' in script
     assert 'Form Create Movement gagal dibuka:' in script
     assert 'activateMovementParentTab("list")' in script
+    assert 'data-movement-detail-close' in script
+    assert 'detailPanel.showModal' in script
+    assert 'rehireDetailPanel.showModal' in script
+    assert 'activateMovementParentTab("list")' in script
+
+
+def test_create_movement_form_uses_four_columns_with_two_column_reason_and_notes():
+    template = (
+        ROOT / "templates" / "dashboard" / "employees" / "movement_status.html"
+    ).read_text(encoding="utf-8")
+    styles = (ROOT / "static" / "css" / "employee_movement_status.css").read_text(
+        encoding="utf-8"
+    )
+
+    create_form = template.split("data-movement-form", 1)[1].split("</form>", 1)[0]
+    assert 'class="movement-reason-notes-grid"' in create_form
+    assert 'name="reason" rows="4"' in create_form
+    assert 'name="notes" rows="4"' in create_form
+    assert '.movement-form-card .movement-modal-body {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}' in styles
+    assert '.movement-reason-notes-grid {\n  display: grid;\n  grid-column: 1 / -1;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}' in styles
+    assert '.movement-reason-notes-grid textarea {\n  box-sizing: border-box;\n  height: 8.25rem;\n  resize: none;\n}' in styles
+    assert '.movement-form-card .movement-contract-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}' in styles
 
 
 def test_parent_binder_server_default_and_explicit_sections(movement_phase4_db):

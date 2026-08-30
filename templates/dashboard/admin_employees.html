@@ -105,9 +105,9 @@
   .employee-table-wrap { margin-top: 10px; overflow-x: auto; }
   .employee-table-wrap table { min-width: 1080px; table-layout: fixed; }
   .employee-table-wrap [data-column-key="nip"] { width: 12%; white-space: nowrap; }
-  .employee-table-wrap [data-column-key="name"] { width: 24%; }
+  .employee-table-wrap [data-column-key="name"] { width: calc(24% + 2ch); }
   .employee-table-wrap [data-column-key="department"] { width: 10%; }
-  .employee-table-wrap [data-column-key="position"] { width: 21%; }
+  .employee-table-wrap [data-column-key="position"] { width: calc(21% - 2ch); }
   .employee-table-wrap [data-column-key="status"] { width: 8%; }
   .employee-table-wrap [data-column-key="account-state"] { width: 15%; }
   .employee-table-wrap [data-column-key="join-date"] { width: 10%; white-space: nowrap; }
@@ -531,7 +531,7 @@
                         data-employee-number="{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }}"
                         data-employee-name="{{ employee_name }}"
                         data-employee-email="{{ employee.directory_work_email or employee.work_email or employee.email or '' }}"
-                      >Buat ulang password sementara</button>
+                      >Reset password</button>
                       {% endif %}
                       {% if employee_bulk_capabilities.archive %}<form method="post" action="{{ url_for('admin.employees_delete', employee_id=employee.id) }}" data-employee-delete-form data-employee-name="{{ employee_name }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -762,7 +762,7 @@
         </div>
       </div>
       <div class="employee-bulk-execute-panel" data-employee-account-execute-panel hidden>
-        <p>Password hanya tersedia pada response sukses pertama. Jika halaman ditutup atau response hilang, gunakan <strong>Buat ulang password sementara</strong>; password lama tidak dapat dibaca kembali.</p>
+        <p>Password hanya tersedia pada response sukses pertama. Jika halaman ditutup atau response hilang, gunakan <strong>Reset password</strong>; password lama tidak dapat dibaca kembali.</p>
         <div class="employee-bulk-execute-actions">
           <button class="btn secondary" type="button" data-employee-account-refresh hidden>Muat ulang daftar Employee</button>
           <button class="btn" type="button" data-employee-account-execute disabled>Daftarkan seluruh akun eligible</button>

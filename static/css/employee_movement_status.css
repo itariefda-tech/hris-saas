@@ -222,6 +222,28 @@
   align-items: start;
 }
 
+.movement-list-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#movement-parent-panel-list > .movement-list-message {
+  min-height: 0;
+  margin: 0;
+}
+
+.rehire-list-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rehire-section .movement-filter-form {
+  grid-template-columns: minmax(280px, 1fr) minmax(220px, .7fr) auto;
+}
+
+.rehire-section .movement-filter-actions {
+  grid-column: auto;
+  justify-content: flex-start;
+}
+
 .movement-list-panel,
 .movement-detail-panel {
   min-width: 0;
@@ -282,6 +304,30 @@
   display: grid;
   gap: 12px;
   padding: 14px;
+}
+
+.movement-detail-dialog,
+.rehire-detail-dialog {
+  width: min(860px, calc(100vw - 24px));
+  max-height: min(760px, calc(100vh - 24px));
+  margin: auto;
+  overflow: auto;
+  color: var(--text);
+}
+
+.movement-detail-dialog:not([open]),
+.rehire-detail-dialog:not([open]) {
+  display: none;
+}
+
+.movement-detail-dialog::backdrop,
+.rehire-detail-dialog::backdrop {
+  background: rgba(15, 23, 42, .58);
+}
+
+.movement-detail-dialog .movement-detail-close,
+.rehire-detail-dialog .movement-detail-close {
+  justify-self: end;
 }
 
 .movement-detail-empty,
@@ -419,6 +465,23 @@
   grid-column: 1 / -1;
 }
 
+.movement-form-card .movement-modal-body {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.movement-reason-notes-grid {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.movement-reason-notes-grid textarea {
+  box-sizing: border-box;
+  height: 8.25rem;
+  resize: none;
+}
+
 .movement-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -472,6 +535,10 @@ html[data-theme="light"] .movement-modal-header h3 {
   .movement-layout {
     grid-template-columns: 1fr;
   }
+
+  .rehire-section .movement-filter-form {
+    grid-template-columns: minmax(220px, 1fr) minmax(180px, .7fr) auto;
+  }
 }
 
 @media (max-width: 640px) {
@@ -484,6 +551,10 @@ html[data-theme="light"] .movement-modal-header h3 {
     grid-template-columns: 1fr;
   }
 
+  .movement-reason-notes-grid {
+    grid-template-columns: 1fr;
+  }
+
   .movement-section-head {
     display: grid;
   }
@@ -491,6 +562,10 @@ html[data-theme="light"] .movement-modal-header h3 {
   .movement-filter-actions,
   .movement-primary-actions {
     justify-content: flex-start;
+  }
+
+  .rehire-section .movement-filter-actions {
+    grid-column: 1 / -1;
   }
 
   .movement-filter-actions .btn,
@@ -504,6 +579,10 @@ html[data-theme="light"] .movement-modal-header h3 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-top: 8px;
+}
+
+.movement-form-card .movement-contract-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 @media (max-width: 720px) {

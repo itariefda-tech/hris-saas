@@ -102,18 +102,9 @@
         </form>
       </div>
 
-      <div class="movement-status-tabs" aria-label="Movement status quick filters">
-        {% set status_links = [("", "All Requests"), ("DRAFT", "Draft"), ("PENDING_APPROVAL", "Pending Approval"), ("SCHEDULED", "Scheduled"), ("APPLIED", "Applied"), ("REJECTED", "Rejected"), ("CANCELLED", "Cancelled")] %}
-        {% for status, label in status_links %}
-        <a class="tab-btn{% if movement_filters.get('status', '') == status %} active{% endif %}"
-	           href="{{ url_for('admin.employees_movement_status_page', movement_section='list', status=status, movement_type=movement_filters.get('movement_type'), employee_id=movement_filters.get('employee_id')) }}"
-           {% if movement_filters.get('status', '') == status %}aria-current="page"{% endif %}>{{ label }}</a>
-        {% endfor %}
-      </div>
+      <div class="movement-message movement-list-message" role="status" aria-live="polite" data-movement-message></div>
 
-      <div class="movement-message" role="status" aria-live="polite" data-movement-message></div>
-
-	      <div class="movement-layout">
+	      <div class="movement-layout movement-list-layout">
         <section class="movement-list-panel" aria-label="Movement request list">
           <div class="movement-table-wrap">
             <table class="table">
@@ -164,13 +155,8 @@
           </div>
         </section>
 
-        <aside class="movement-detail-panel" data-movement-detail-panel>
-          <div class="movement-detail-empty">
-            <strong>Pilih movement request</strong>
-            <span class="muted">Detail, before/after, dan action approval tampil di sini.</span>
-          </div>
-        </aside>
 	      </div>
+      <dialog class="movement-detail-panel movement-detail-dialog" data-movement-detail-panel aria-label="Detail movement request"></dialog>
       </section>
 
 	      <section class="hr-binder-panel movement-parent-panel rehire-section" id="movement-parent-panel-rehire" role="tabpanel" data-movement-parent-panel="rehire" aria-label="Rehire requests" {% if movement_parent_tab != 'rehire' %}hidden{% endif %}>
@@ -200,7 +186,7 @@
             <button class="btn secondary" type="submit">Filter Rehire</button>
           </div>
         </form>
-        <div class="movement-layout">
+        <div class="movement-layout rehire-list-layout">
           <section class="movement-list-panel" aria-label="Rehire request list">
             <div class="movement-table-wrap">
               <table class="table">
@@ -258,13 +244,9 @@
             </div>
           </section>
 
-          <aside class="movement-detail-panel" data-rehire-detail-panel>
-            <div class="movement-detail-empty">
-              <strong>Pilih rehire request</strong>
-              <span class="muted">Detail, approval action, history, dan integration status tampil di sini.</span>
-            </div>
-          </aside>
         </div>
+
+        <dialog class="movement-detail-panel rehire-detail-dialog" data-rehire-detail-panel aria-label="Detail rehire request"></dialog>
 	      </section>
 
 	  <section class="hr-binder-panel movement-parent-panel" id="movement-parent-panel-create" role="tabpanel" data-movement-parent-panel="create" {% if movement_parent_tab != 'create' %}hidden{% endif %}>
@@ -349,14 +331,16 @@
             <span>Supporting Document ID</span>
             <input class="input" name="supporting_document_id" inputmode="numeric" placeholder="Optional document id" />
           </label>
-          <label class="form-row form-row--wide">
-            <span>Reason</span>
-            <textarea class="input" name="reason" rows="3" required></textarea>
-          </label>
-          <label class="form-row form-row--wide">
-            <span>Notes</span>
-            <textarea class="input" name="notes" rows="2"></textarea>
-          </label>
+          <div class="movement-reason-notes-grid">
+            <label class="form-row">
+              <span>Reason</span>
+              <textarea class="input" name="reason" rows="4" required></textarea>
+            </label>
+            <label class="form-row">
+              <span>Notes</span>
+              <textarea class="input" name="notes" rows="4"></textarea>
+            </label>
+          </div>
         </div>
 	        <div class="movement-modal-footer">
 	          <button class="btn secondary" type="button" data-movement-cancel>Cancel</button>
