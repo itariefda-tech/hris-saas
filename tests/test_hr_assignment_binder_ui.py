@@ -28,6 +28,16 @@ def test_assignment_workspace_places_create_before_list_and_removes_optional_hin
     assert 'Daftar Assignment</span>' not in assignment
 
 
+def test_assignment_form_uses_the_pkwt_grid_and_label_standard():
+    assignment = (ROOT / "templates/dashboard/admin_assignments.html").read_text(encoding="utf-8")
+
+    assert 'class="form-grid assignment-form-grid" id="assignment-create-form"' in assignment
+    assert 'class="form-grid assignment-form-grid" method="post" action="{{ url_for(\'admin.assignments_update\', assignment_id=a.id) }}"' in assignment
+    assert ".assignment-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:9px; }" in assignment
+    assert ".assignment-form-grid .form-row { display:grid; grid-template-columns:1fr; gap:5px; align-items:normal; }" in assignment
+    assert ".assignment-form-grid .form-row .label { font-size:12px; color:var(--muted); font-weight:700; }" in assignment
+
+
 def test_pkwt_child_workspace_places_form_before_list():
     workspace = (ROOT / "templates/dashboard/_pkwt_assignment_workspace.html").read_text(encoding="utf-8")
 

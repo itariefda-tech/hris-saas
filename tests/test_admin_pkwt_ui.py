@@ -46,6 +46,20 @@ def test_pkwt_template_renders_workspace_and_api_loader():
     assert "/api/employment-contracts" in html
 
 
+def test_pkwt_form_labels_use_the_standard_label_size():
+    source = (ROOT / "templates/dashboard/_pkwt_assignment_workspace.html").read_text(encoding="utf-8")
+
+    assert ".pkwt-field label{font-size:12px;color:var(--muted);font-weight:700}" in source
+
+
+def test_pkwt_create_panel_uses_assignment_spacing_without_an_empty_status_gap():
+    source = (ROOT / "templates/dashboard/_pkwt_assignment_workspace.html").read_text(encoding="utf-8")
+
+    assert ".pkwt-shell{display:grid;gap:18px}" in source
+    assert ".pkwt-shell>.pkwt-note:empty{display:none}" in source
+    assert ".pkwt-card{border:1px solid var(--border);border-radius:14px;padding:14px" in source
+
+
 def test_pkwt_list_uses_standard_two_label_columns():
     source = (ROOT / "templates/dashboard/admin_pkwt.html").read_text(encoding="utf-8")
 

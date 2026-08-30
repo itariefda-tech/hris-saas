@@ -15,9 +15,15 @@
   .assignment-filter-empty { padding:12px 0; }
   .assignment-workspace { display:grid; gap:18px; }
   .assignment-workspace > .card { margin:0; }
+  .assignment-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:9px; }
+  .assignment-form-grid .form-row { display:grid; grid-template-columns:1fr; gap:5px; align-items:normal; }
+  .assignment-form-grid .form-row .label { font-size:12px; color:var(--muted); font-weight:700; }
+  .assignment-form-grid .assignment-form-actions { grid-column:1 / -1; }
   @media (max-width: 900px) { .assignment-filter-row { grid-template-columns:minmax(220px, .8fr) minmax(0, 1fr); } }
+  @media (max-width: 900px) { .assignment-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 620px) {
     .assignment-filter-row { grid-template-columns:1fr; }
+    .assignment-form-grid { grid-template-columns:1fr; }
   }
 </style>
 {% endblock %}
@@ -43,7 +49,7 @@
 {% if assignment_tab == "assignment" %}
 <div class="assignment-workspace">
 <div class="card" id="add-assignment">
-    <form class="form-grid" id="assignment-create-form" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('admin.assignments_create') }}">
+    <form class="form-grid assignment-form-grid" id="assignment-create-form" method="post" action="{{ url_for('admin.assignments_create') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-row">
       <label class="label" for="assignment-employee">Pegawai :</label>
@@ -86,7 +92,7 @@
         <option value="ENDED">ENDED</option>
       </select>
     </div>
-    <div class="form-row single" style="grid-column: 1 / -1;">
+    <div class="form-row single assignment-form-actions">
       <div class="form-inline">
         <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
       </div>
@@ -257,7 +263,7 @@
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="assignment-edit-title-{{ a.id }}">
     <div class="modal-title" id="assignment-edit-title-{{ a.id }}">Edit Assignment</div>
     <div class="stack">
-      <form method="post" action="{{ url_for('admin.assignments_update', assignment_id=a.id) }}">
+      <form class="form-grid assignment-form-grid" method="post" action="{{ url_for('admin.assignments_update', assignment_id=a.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="form-row">
           <label class="label" for="assignment-employee-{{ a.id }}">Pegawai</label>
@@ -305,7 +311,7 @@
             <option value="ENDED" {% if a.status == "ENDED" %}selected{% endif %}>ENDED</option>
           </select>
         </div>
-        <div class="btn-row">
+        <div class="btn-row assignment-form-actions">
           <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
         </div>
       </form>
