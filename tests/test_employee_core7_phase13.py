@@ -8,6 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app as presensi
+from services.assignment_identity_migration import AssignmentIdentityMigration
 from services.employee import EmployeeService, EmployeeServiceForbidden
 
 
@@ -68,7 +69,9 @@ def phase13_db(tmp_path, monkeypatch):
     conn.execute("INSERT INTO employees (id,nik,name,email,no_hp,address,gender,status_nikah,is_active,created_at,tenant_id,employee_number) VALUES (9131,'EMP-13','Phase Thirteen','employee13@test.local','0813131313','Jl Test','Laki-laki','Belum Menikah',1,CURRENT_TIMESTAMP,1,'EMP-13')")
     presensi._ensure_employee_core7_phase10_schema(conn)
     presensi._ensure_employee_core7_phase10_schema(conn)
-    conn.commit(); conn.close()
+    conn.commit()
+    AssignmentIdentityMigration(conn).apply()
+    conn.close()
     return path
 
 
@@ -732,9 +735,9 @@ def test_admin_employee_edit_persists_position_to_detail_and_directory(phase13_d
         ).fetchone()
         employment.close()
         assert row["position_name"] == "Komandan Regu"
-        detail = client.get("/dashboard/admin/employees/9131?tab=employment")
+        detail = client.get("/dashboard/admin/employees/9131/employment")
         listing = client.get("/dashboard/admin/employees?q=Phase%20Thirteen")
-        assert "Komandan Regu" in detail.get_data(as_text=True)
+        assert detail.get_json()["data"]["employment"]["position_name"] == "Komandan Regu"
         assert "Komandan Regu" in listing.get_data(as_text=True)
         assert "P13 Site" in listing.get_data(as_text=True)
         assert "15-01-2026" in listing.get_data(as_text=True)
