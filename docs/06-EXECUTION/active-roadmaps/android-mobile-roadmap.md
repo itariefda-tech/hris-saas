@@ -33,7 +33,7 @@ Backend domain readiness: PARTIAL
 Mobile API readiness: A1 FOUNDATION COMPLETE LOCALLY / DEFAULT-OFF
 Phase A0 technical contract: COMPLETE LOCALLY / EXTERNAL SIGN-OFF HOLD
 Phase A1 backend foundation: COMPLETE LOCALLY / INDEPENDENT SECURITY REVIEW RECOMMENDED
-Android implementation readiness: A2 HOLD ON LEGAL PUBLISHER/VERIFIED DOMAIN + REPOSITORY AUTHORIZATION
+Android implementation readiness: A2 READY FOR EXPLICIT SEPARATE-REPOSITORY AUTHORIZATION
 Attendance production flow: BLOCKED until A1 and A4 pass
 ```
 
@@ -214,10 +214,10 @@ high reasoning and full relevant auth/tenant/domain test context.
 shell, without business-heavy features.
 
 **Prerequisites:** explicit authorization to create repository; A0 stack/JDK/SDK
-decisions; A1 OpenAPI snapshot available or stable mock contract; and a legal publisher
-plus verified reverse-domain input for the immutable application ID. The A2 standard
-decision policy is in Blueprint Section 52. Physical device-fleet evidence remains
-mandatory before pilot/release, but does not justify inventing a package/publisher.
+decisions; A1 OpenAPI snapshot available or stable mock contract; and the decided
+immutable application ID `id.my.feira.app.hris.mobile`. The A2 standard decision policy
+is in Blueprint Section 52. Physical device-fleet evidence remains mandatory before
+pilot/release, but does not block the repository foundation.
 
 **Scope:** Gradle Wrapper, version catalog, Kotlin/Compose/Material 3, minimal layered
 package/module boundaries, debug/release build types, environment injection without
@@ -930,11 +930,11 @@ mutation. A1 was subsequently authorized and completed locally as recorded below
 | Deployment/external enablement | NOT AUTHORIZED / NOT PERFORMED | Feature remains default-off |
 
 A1 added no Mobile business mutation and did not change canonical domain ownership.
-A2 now has a standard decision policy: Organization Play Console, closed-test-first,
-one `com.<verified_reverse_domain>.hris.mobile` application ID, Play App Signing with
-least privilege/recovery controls, and `minSdk 26`/`targetSdk 36`. It remains blocked
-only until the legal publisher and verified domain are named and repository creation is
-explicitly authorized; fleet evidence moves to the pilot/release gate rather than
+A2 now has a standard decision policy: the individual legal publisher uses a Personal
+Play Console account, closed-test-first, with the immutable application ID
+`id.my.feira.app.hris.mobile`, Play App Signing/least-privilege recovery controls, and
+`minSdk 26`/`targetSdk 36`. It is ready only when creation of the separate repository
+is explicitly authorized; fleet evidence moves to the pilot/release gate rather than
 being substituted with an unsafe package decision.
 A focused local A1 security review is complete: forwarding-header rate-limit bypass,
 cross-device refresh/logout, stale security-state sessions, permissive metadata, and

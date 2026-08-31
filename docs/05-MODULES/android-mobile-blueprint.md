@@ -947,8 +947,8 @@ items are explicitly assigned gates, not implicit architecture ambiguity:
 
 | Deferred decision | Status | Required by | Decision owner |
 |---|---|---|---|
-| Final package/application ID | HOLD; do not invent reverse-domain ownership | A2 | Product + legal publisher |
-| Play Console organization, signing owner, support contact | HOLD | A12 | Business owner + release owner |
+| Final package/application ID | DECIDED: `id.my.feira.app.hris.mobile` | A2 | Individual legal publisher attestation, 2026-08-31 |
+| Play Console account type, signing owner, support contact | DECIDED for A2: personal legal-publisher account; external setup remains A12 | Individual legal publisher + release owner |
 | Named privacy/data controller and published privacy-policy URL | HOLD | A12 | Legal/privacy owner |
 | Anonymized workforce device/OS distribution | HOLD; `minSdk 26` remains frozen baseline until contrary evidence | A2 exit | Operations + Mobile owner |
 | Pilot tenant, Employees, Supervisors, sites, and consent | HOLD | A13 | Product/HR/Operations |
@@ -970,9 +970,9 @@ or authorize repository creation/distribution.
 
 | Concern | Decision | Exit evidence / remaining authority |
 |---|---|---|
-| Distribution | Use an **Organization** Play Console account, initially through an internal/closed testing track; do not use a personal employee/developer account or publish a public production listing in A2 | Named legal publisher, verified organization account, and named release owner; external action remains A12/A13 |
-| Package/application ID | Reserve exactly one immutable ID in the form `com.<verified_reverse_domain>.hris.mobile`; `namespace` and `applicationId` stay identical. Do not use `com.itariefda`, a GitHub handle, `com.example`, or any unverified reverse domain | Legal publisher confirms a domain it owns and grants release authority. The exact string remains HOLD until then |
-| Signing and access | Enable Play App Signing when the organization account is ready; use least-privilege named Play Console roles, two controlled recovery administrators, organization-managed MFA/recovery, and an official support mailbox—not a personal inbox | Named release owner, recovery admins, support mailbox, and external account setup at A12 |
+| Distribution | The legal publisher is an individual, so use a **Personal** Play Console account held by that legal publisher, initially through internal/closed testing only. Do not claim an Organization account without a registered organization/D-U-N-S record, and do not publish a public production listing in A2 | Publisher legal identity and support contact are supplied out-of-repository; external account setup remains A12/A13 |
+| Package/application ID | The immutable final ID is **`id.my.feira.app.hris.mobile`**, derived only from the publisher-attested domain `app.feira.my.id`; `namespace` and `applicationId` stay identical. Do not substitute a GitHub handle, `com.example`, or another domain | Apply exactly this value when A2 repository creation is explicitly authorized; never change it after Play publication |
+| Signing and access | Enable Play App Signing when the personal publisher account is ready; use least-privilege named Play Console roles, two controlled recovery administrators, MFA/recovery controlled by the legal publisher, and an app-specific support contact. Do not commit the personal Gmail address to Git | Named release owner, recovery admins, support contact, and external account setup at A12 |
 | Support envelope | Ship `minSdk 26`, `targetSdk 36`, phone portrait only, Bahasa Indonesia primary, and no tablet/ChromeOS/support claim in V1. A2 validates the toolchain; device compatibility is proven before pilot, not assumed by Gradle | Anonymized device/OS survey plus physical matrix: one API 26, one Android 11–13, and one API 16/API 36 device, including a representative low-memory field phone |
 | Sensitive-data release gate | No closed/open/production Play track until a named data controller, privacy-policy URL, Data Safety declaration, account deletion/revocation behavior, and Camera/foreground-location disclosures are reviewed | Legal/privacy owner at A12; this is not waived by internal testing unless the chosen distribution path is explicitly exempt under current policy |
 
@@ -984,9 +984,11 @@ organization-account, target API, Data Safety, and user-data requirements. See
 [target API requirement](https://developer.android.com/google/play/requirements/target-sdk),
 and [Data Safety guidance](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en).
 
-**Result:** A2 implementation remains blocked only on the actual legal publisher/domain
-and the explicit authorization to create the separate repository. Device-fleet evidence
-is a release/pilot gate, not a reason to choose an unsafe application ID or publisher.
+**Result:** legal publisher type and package identity are decided. A2 implementation
+now remains blocked only on the explicit authorization to create the separate repository.
+Device-fleet evidence is a release/pilot gate, not a reason to choose an unsafe
+application ID or publisher. The publisher's personal email and full legal identity are
+operational account data and intentionally remain outside this Git repository.
 
 Candidate design targets: warm usable cached UI under 1 second on mid-range devices;
 cold cached UI under 2 seconds; local Attendance commit under 300 ms excluding capture;
@@ -1301,7 +1303,7 @@ A1 tests must cover at minimum:
 | API/resource/envelope/version boundary | PASS — technically frozen | A0-003/005/006 and A.4–A.6/A.9 |
 | Auth/device-session lifecycle | PASS — technically frozen | A0-007–012 and A.7 |
 | Offline/outbox/evidence/reconciliation | PASS — technically frozen | A0-013–023 and A.8 |
-| CLI/repository/SDK baseline | PASS — technically frozen | A0-002/024/025; package ID remains A2 HOLD |
+| CLI/repository/SDK baseline | PASS — technically frozen | A0-002/024/025; final package ID is `id.my.feira.app.hris.mobile` |
 | Security/privacy baseline | PASS for A1 design | Sections 41–42 and A0-018/026/028 |
 | Business/legal/Play/pilot owners | HOLD | Named decisions in Section 52 |
 | Authorization to implement A1/A2 | NOT GRANTED BY THIS DOCUMENT | Requires explicit task approval |
@@ -1368,6 +1370,6 @@ Independent local security review: PASS — remediation applied and reverified
 External security/release review: REQUIRED BEFORE ANY EXTERNAL ENABLEMENT
 ```
 
-A2 remains HOLD on package ID, publisher/Play ownership, and supported device-fleet
-decisions. A3–A5 remain blocked on an Android consumer and their own gated scope; the
+A2 remains HOLD only on explicit authorization to create its separate repository.
+A3–A5 remain blocked on an Android consumer and their own gated scope; the
 presence of A1 primitives does not authorize domain mutation or rollout.
