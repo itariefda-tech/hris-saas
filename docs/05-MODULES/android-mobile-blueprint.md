@@ -31,8 +31,9 @@ code_references:
 This document is the authoritative architecture boundary for a future native Android
 companion application for Employees and field Supervisors. A0 began as a planning
 artifact; Phase A1 has since added a local, default-off backend Mobile API foundation.
-No Android project, deployment, external enablement, or production/pilot mutation has
-been created.
+Phase A2 has created the separate private `itariefda-tech/hris-android` repository and
+its non-sensitive Compose shell. No deployment, external enablement, or
+production/pilot mutation has been created.
 
 **Decision:** build one role-aware native Android application in a separate repository,
 connected only through a dedicated, versioned `/api/v1/mobile/*` contract. HRIS Core
@@ -43,11 +44,11 @@ or Payroll rules.
 
 **Readiness:** backend domain foundations are substantial but Mobile API readiness is
 `PARTIAL`. The codebase has canonical Employee/Assignment/Roster/Attendance chains,
-idempotent Attendance primitives, web session authentication, responsive Employee
-device flows, and a scoped Supervisor approval inbox. It does **not** have a Mobile API,
-mobile token lifecycle, OpenAPI mobile contract, app compatibility endpoint, FCM device
-registration, or a general server receipt/error envelope. Phase A0 and A1 must close
-those boundaries before Android feature implementation.
+idempotent Attendance primitives, a default-off Mobile API V1 with opaque
+device-session token lifecycle, backend-owned OpenAPI contract, compatibility endpoint,
+and receipt/error envelope. The A2 Android shell is present but has no login, API call,
+Attendance, device permission, or production configuration. FCM device registration and
+all business-heavy Android features remain future gated work.
 
 Two principles govern all future work:
 
@@ -1310,7 +1311,9 @@ A1 tests must cover at minimum:
 
 Phase A0 is therefore **TECHNICALLY COMPLETE / EXTERNAL SIGN-OFF HOLD**. A1 backend
 foundation can be scoped from this contract after explicit implementation approval.
-A2 cannot exit until package/publisher and device-fleet decisions are supplied.
+A2 cannot exit until clean-shell JDK/SDK build/lint evidence and physical-device
+installation evidence are supplied; the package/publisher decision is already recorded
+in Section 52.
 
 ## Appendix B — Phase A1 Local Completion Record
 
@@ -1364,12 +1367,18 @@ isolation at 2 PASS. No production or non-disposable database was touched.
 A1 implementation: COMPLETE LOCALLY
 Feature state: DEFAULT-OFF (MOBILE_API_ENABLED=0 unless explicitly enabled)
 OpenAPI/runtime contract: PASS
-Android repository/source: NOT CREATED
+Android repository/source: CREATED — `itariefda-tech/hris-android` commit `4038b18`
 Deployment/external enablement: NOT AUTHORIZED / NOT PERFORMED
 Independent local security review: PASS — remediation applied and reverified
 External security/release review: REQUIRED BEFORE ANY EXTERNAL ENABLEMENT
 ```
 
-A2 remains HOLD only on explicit authorization to create its separate repository.
-A3–A5 remain blocked on an Android consumer and their own gated scope; the
+A2 is IN PROGRESS: its private repository foundation is created, but local JDK/SDK and
+physical-device verification remain required before exit. A3–A5 remain blocked on an
+Android consumer and their own gated scope; the
 presence of A1 primitives does not authorize domain mutation or rollout.
+
+The repository's supplementary GitHub Actions workflow was manually invoked once on
+2026-08-31 but ended in `startup_failure` before any job/log was created. It is not
+treated as build evidence and no GitHub account/runner setting was changed; clean-shell
+local verification remains the authoritative A2 exit evidence.
