@@ -33,7 +33,7 @@ Backend domain readiness: PARTIAL
 Mobile API readiness: A1 FOUNDATION COMPLETE LOCALLY / DEFAULT-OFF
 Phase A0 technical contract: COMPLETE LOCALLY / EXTERNAL SIGN-OFF HOLD
 Phase A1 backend foundation: COMPLETE LOCALLY / INDEPENDENT SECURITY REVIEW RECOMMENDED
-Android implementation readiness: A2 HOLD ON PACKAGE/PUBLISHER/DEVICE-FLEET DECISIONS
+Android implementation readiness: A2 HOLD ON LEGAL PUBLISHER/VERIFIED DOMAIN + REPOSITORY AUTHORIZATION
 Attendance production flow: BLOCKED until A1 and A4 pass
 ```
 
@@ -213,8 +213,11 @@ high reasoning and full relevant auth/tenant/domain test context.
 **Goal:** create the separate CLI-only Android repository and a deterministic empty app
 shell, without business-heavy features.
 
-**Prerequisites:** explicit authorization to create repository; A0 stack/package/
-publisher/JDK/SDK decisions; A1 OpenAPI snapshot available or stable mock contract.
+**Prerequisites:** explicit authorization to create repository; A0 stack/JDK/SDK
+decisions; A1 OpenAPI snapshot available or stable mock contract; and a legal publisher
+plus verified reverse-domain input for the immutable application ID. The A2 standard
+decision policy is in Blueprint Section 52. Physical device-fleet evidence remains
+mandatory before pilot/release, but does not justify inventing a package/publisher.
 
 **Scope:** Gradle Wrapper, version catalog, Kotlin/Compose/Material 3, minimal layered
 package/module boundaries, debug/release build types, environment injection without
@@ -245,7 +248,8 @@ Android Studio and displays build/environment metadata safe for support.
 debug production connectivity.
 
 **Exit criteria:** `BUILD SUCCESSFUL`, lint has no unexplained blocker, reproducible
-artifact checksum/process, and every mandatory workflow is CLI documented.
+artifact checksum/process, every mandatory workflow is CLI documented, and the
+application ID is the legal-publisher-approved immutable value—not a placeholder.
 
 **Rollback/containment:** repository can be archived/deleted only with owner approval;
 no backend dependency or production registration exists.
@@ -926,6 +930,12 @@ mutation. A1 was subsequently authorized and completed locally as recorded below
 | Deployment/external enablement | NOT AUTHORIZED / NOT PERFORMED | Feature remains default-off |
 
 A1 added no Mobile business mutation and did not change canonical domain ownership.
+A2 now has a standard decision policy: Organization Play Console, closed-test-first,
+one `com.<verified_reverse_domain>.hris.mobile` application ID, Play App Signing with
+least privilege/recovery controls, and `minSdk 26`/`targetSdk 36`. It remains blocked
+only until the legal publisher and verified domain are named and repository creation is
+explicitly authorized; fleet evidence moves to the pilot/release gate rather than
+being substituted with an unsafe package decision.
 A focused local A1 security review is complete: forwarding-header rate-limit bypass,
 cross-device refresh/logout, stale security-state sessions, permissive metadata, and
 unbounded/cross-scope receipt completion were remediated and reverified. The next

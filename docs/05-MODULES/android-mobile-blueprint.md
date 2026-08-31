@@ -962,6 +962,32 @@ items are explicitly assigned gates, not implicit architecture ambiguity:
 The token format, TTLs, session limits, OpenAPI ownership, local retention, logout with
 pending events, V1 scope, and compatibility policy are frozen in Appendix A below.
 
+### A2 standard decision policy — adopted 2026-08-31
+
+The following decisions are adopted as the minimum production-standard path. They close
+architecture ambiguity; they do **not** invent a legal identity, create a Play account,
+or authorize repository creation/distribution.
+
+| Concern | Decision | Exit evidence / remaining authority |
+|---|---|---|
+| Distribution | Use an **Organization** Play Console account, initially through an internal/closed testing track; do not use a personal employee/developer account or publish a public production listing in A2 | Named legal publisher, verified organization account, and named release owner; external action remains A12/A13 |
+| Package/application ID | Reserve exactly one immutable ID in the form `com.<verified_reverse_domain>.hris.mobile`; `namespace` and `applicationId` stay identical. Do not use `com.itariefda`, a GitHub handle, `com.example`, or any unverified reverse domain | Legal publisher confirms a domain it owns and grants release authority. The exact string remains HOLD until then |
+| Signing and access | Enable Play App Signing when the organization account is ready; use least-privilege named Play Console roles, two controlled recovery administrators, organization-managed MFA/recovery, and an official support mailbox—not a personal inbox | Named release owner, recovery admins, support mailbox, and external account setup at A12 |
+| Support envelope | Ship `minSdk 26`, `targetSdk 36`, phone portrait only, Bahasa Indonesia primary, and no tablet/ChromeOS/support claim in V1. A2 validates the toolchain; device compatibility is proven before pilot, not assumed by Gradle | Anonymized device/OS survey plus physical matrix: one API 26, one Android 11–13, and one API 16/API 36 device, including a representative low-memory field phone |
+| Sensitive-data release gate | No closed/open/production Play track until a named data controller, privacy-policy URL, Data Safety declaration, account deletion/revocation behavior, and Camera/foreground-location disclosures are reviewed | Legal/privacy owner at A12; this is not waived by internal testing unless the chosen distribution path is explicitly exempt under current policy |
+
+This policy follows Android's requirement that an application ID identifies the app in
+Google Play and must not change after publication, and Google Play's current
+organization-account, target API, Data Safety, and user-data requirements. See
+[Android application ID guidance](https://developer.android.com/build/configure-app-module),
+[Play organization account requirements](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en),
+[target API requirement](https://developer.android.com/google/play/requirements/target-sdk),
+and [Data Safety guidance](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en).
+
+**Result:** A2 implementation remains blocked only on the actual legal publisher/domain
+and the explicit authorization to create the separate repository. Device-fleet evidence
+is a release/pilot gate, not a reason to choose an unsafe application ID or publisher.
+
 Candidate design targets: warm usable cached UI under 1 second on mid-range devices;
 cold cached UI under 2 seconds; local Attendance commit under 300 ms excluding capture;
 visible touch response under 100 ms; median API response under 1 second on healthy 4G;
