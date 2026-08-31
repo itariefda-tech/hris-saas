@@ -102,13 +102,6 @@
   .employee-month-kpi strong { color: var(--text); font-size: 20px; font-weight: 800; line-height: 1.1; }
   .employee-month-kpi--warning { background: rgba(245,158,11,.08); }
   .employee-month-kpi--warning strong { color: #d97706; }
-  button.employee-month-kpi { width:100%; border:0; text-align:left; color:inherit; font:inherit; cursor:pointer; }
-  button.employee-month-kpi:hover, button.employee-month-kpi:focus-visible { background:rgba(245,158,11,.16); outline:2px solid rgba(217,119,6,.48); outline-offset:-2px; }
-  .employee-incomplete-list { display:grid; gap:8px; }
-  .employee-incomplete-item { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 12px; border:1px solid var(--border); border-radius:10px; }
-  .employee-incomplete-item__copy { display:grid; gap:3px; min-width:0; }
-  .employee-incomplete-item__copy strong { overflow-wrap:anywhere; }
-  .employee-incomplete-item__fields { color:var(--muted); font-size:12px; line-height:1.4; }
   .employee-table-wrap { margin-top: 10px; overflow-x: auto; }
   .employee-table-wrap table { min-width: 1080px; table-layout: fixed; }
   .employee-table-wrap [data-column-key="nip"] { width: 12%; white-space: nowrap; }
@@ -433,10 +426,10 @@
           <span>Probation/Contract</span>
           <strong>{{ overview.probation_contract|default(0) }}</strong>
         </div>
-        <button class="employee-month-kpi employee-month-kpi--warning" type="button" data-employee-incomplete-open aria-haspopup="dialog" aria-controls="employee-incomplete-modal" title="Employee dengan data wajib yang belum lengkap">
+        <div class="employee-month-kpi employee-month-kpi--warning" title="Employee dengan data wajib yang belum lengkap">
           <span>Perlu dilengkapi</span>
           <strong>{{ overview.incomplete|default(0) }}</strong>
-        </button>
+        </div>
       </section>
 
       <div class="employee-table-wrap" id="employee-list-table">
@@ -584,36 +577,6 @@
         {% endif %}
       </div>
   </div>
-</div>
-
-<div class="employee-modal-backdrop" id="employee-incomplete-modal" data-employee-incomplete-modal hidden aria-hidden="true">
-  <section class="employee-modal-card" role="dialog" aria-modal="true" aria-labelledby="employee-incomplete-title">
-    <div class="employee-modal-header">
-      <h3 id="employee-incomplete-title">Employee perlu dilengkapi</h3>
-      <button class="employee-modal-close" type="button" data-employee-incomplete-close aria-label="Tutup daftar employee perlu dilengkapi">&times;</button>
-    </div>
-    <div class="employee-modal-body">
-      <p class="muted">Data wajib yang belum lengkap ditampilkan di bawah. Buka Detail untuk melengkapinya.</p>
-      <div class="employee-incomplete-list">
-        {% for employee in incomplete_employees|default([]) %}
-        {% set incomplete_name = employee.directory_full_name or employee.full_name or employee.name or "-" %}
-        <article class="employee-incomplete-item">
-          <div class="employee-incomplete-item__copy">
-            <strong>{{ incomplete_name }}</strong>
-            <span class="muted">{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</span>
-            <span class="employee-incomplete-item__fields">Kurang: {{ employee.missing_required_fields|join(", ") or "Data wajib" }}</span>
-          </div>
-          <a class="btn secondary" href="{{ url_for('admin.employees_detail', employee_id=employee.id) }}">Detail</a>
-        </article>
-        {% else %}
-        <div class="muted">Semua employee sudah memiliki data wajib yang lengkap.</div>
-        {% endfor %}
-      </div>
-    </div>
-    <div class="employee-modal-footer">
-      <button class="btn secondary" type="button" data-employee-incomplete-close>Tutup</button>
-    </div>
-  </section>
 </div>
 
 <div class="employee-modal-backdrop" data-employee-bulk-movement-modal hidden aria-hidden="true">
@@ -1168,23 +1131,6 @@
     });
     exportModal?.addEventListener('click', (event) => {
       if (event.target === exportModal) closeExportModal();
-    });
-
-    const incompleteModal = document.querySelector('[data-employee-incomplete-modal]');
-    const incompleteOpen = document.querySelector('[data-employee-incomplete-open]');
-    const closeIncompleteModal = () => {
-      setModalOpen(incompleteModal, false);
-      incompleteOpen?.focus();
-    };
-    incompleteOpen?.addEventListener('click', () => {
-      setModalOpen(incompleteModal, true);
-      incompleteModal?.querySelector('.employee-incomplete-item a, [data-employee-incomplete-close]')?.focus();
-    });
-    document.querySelectorAll('[data-employee-incomplete-close]').forEach((button) => {
-      button.addEventListener('click', closeIncompleteModal);
-    });
-    incompleteModal?.addEventListener('click', (event) => {
-      if (event.target === incompleteModal) closeIncompleteModal();
     });
 
     const normalizeNumber = (value) => {
