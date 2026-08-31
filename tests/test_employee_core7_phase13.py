@@ -150,6 +150,10 @@ def test_employee_list_counts_records_missing_required_core_profile_fields(phase
     assert response.status_code == 200
     assert "Perlu dilengkapi" in html
     assert 'title="Employee dengan data wajib yang belum lengkap"' in html
+    assert 'data-employee-incomplete-open' in html
+    assert 'id="employee-incomplete-modal"' in html
+    assert "Incomplete Employee" in html
+    assert "Kurang: Email kerja, Telepon, Status pernikahan" in html
     assert 'employee-month-kpi--action' not in html
     assert ">1</strong>" in html
     assert "See details" not in html

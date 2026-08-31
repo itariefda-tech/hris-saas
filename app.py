@@ -79433,7 +79433,7 @@ def admin_bp() -> Blueprint:
             incomplete_directory = None if client_scope else EmployeeDirectoryService(conn).search(
                 actor_payload, tenant_id=tenant_id,
                 filters={"profile_completeness": "incomplete", "sort": "name", "direction": "asc"},
-                page=1, per_page=1,
+                page=1, per_page=100, export_all=True,
             )
             master_scope_sql = "AND COALESCE(tenant_id, ?) = ?" if tenant_id is not None else ""
             master_scope_params = (tenant_id, tenant_id) if tenant_id is not None else ()
@@ -79570,6 +79570,13 @@ def admin_bp() -> Blueprint:
             missing_fields = missing_required_employee_fields(employee)
             employee["missing_required_fields"] = missing_fields
             employee["is_profile_incomplete"] = bool(employee.get("directory_is_profile_incomplete"))
+        incomplete_employees = (
+            incomplete_directory["items"]
+            if incomplete_directory is not None
+            else [employee for employee in overview_employees if employee.get("is_profile_incomplete")]
+        )
+        for employee in incomplete_employees:
+            employee["missing_required_fields"] = missing_required_employee_fields(employee)
 
         employee_overview = {
             "period_label": f"{calendar.month_name[period_start.month]} {period_start.year}",
@@ -79622,6 +79629,7 @@ def admin_bp() -> Blueprint:
             employee_filters=filters,
             employee_pagination=directory,
             employee_overview=employee_overview,
+            incomplete_employees=incomplete_employees,
             departments=[{"id": row["id"], "name": row["name"]} for row in departments],
             positions=[{
                 "id": row["id"],
