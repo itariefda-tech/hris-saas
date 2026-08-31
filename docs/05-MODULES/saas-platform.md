@@ -37,9 +37,12 @@ Android Mobile Phase A1 adds a Platform/Auth-owned, default-off adapter at
 `/api/v1/mobile`. It uses opaque 15-minute access tokens, rotating refresh tokens with
 30-day idle/90-day absolute limits, family revocation on ancestor reuse, and an
 explicit maximum of three active device sessions. Database storage contains hashes,
-session/audit metadata, and a credential-hash fingerprint only; a changed password,
+session/audit metadata, and a security-state fingerprint only; a changed password,
 disabled User, tenant drift, or invalid/inactive Employee relation fails closed on the
-next request. The API supplies standardized correlation envelopes, current-user
+next request and revokes stale sibling sessions on the next successful login. Refresh
+and logout are bound to their device-session identifier; all routes require bounded
+version/platform/build metadata; and login throttling uses the direct request peer,
+not a caller-supplied forwarding header. The API supplies standardized correlation envelopes, current-user
 session inventory/revocation, shallow bootstrap/me projections, semantic-version
 compatibility, and generic same-user/tenant idempotency receipts. It does not reuse
 browser cookies, weaken CSRF, expose a raw permission dump, or own Employee,
@@ -47,7 +50,7 @@ Assignment, Roster, Attendance, Approval, or Payroll rules. The feature remains
 disabled unless `MOBILE_API_ENABLED=1`; no external environment was enabled or
 deployed. The backend contract authority is
 [`contracts/mobile/openapi-v1.yaml`](../../contracts/mobile/openapi-v1.yaml), SHA-256
-`f29852c805074dbc8b50f354cdd4f12cec1b5e1841d1c499837f33ebdc53583b`.
+`a5ed569efb486d8597e286266656575881fe5ead0845f2f2045b7527107693ce`.
 
 The Platform Owner tenant-wipe operation is currently unsafe and must be treated as
 fail-closed operationally. Both `/wipe` and `/clean-records` call

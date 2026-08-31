@@ -36,11 +36,12 @@ Current active concerns are limited to:
 - Android Mobile Phase A1 backend foundation is implemented locally and default-off.
   `/api/v1/mobile` now exposes opaque-token login/rotation/logout/device-session,
   self/bootstrap, compatibility metadata, and same-user receipt-status primitives.
-  Only token/install/credential hashes persist; refresh ancestor reuse revokes its
-  family, current User/tenant/Employee/password state is revalidated, and three active
-  device sessions require explicit replacement. The additive migration and backend-
+  Only token/install/security-state hashes persist; refresh ancestor reuse revokes its
+  family, refresh/logout are bound to their device session, direct-peer login throttling
+  cannot be bypassed by a caller forwarding header, current User/tenant/Employee state
+  is revalidated, and three active device sessions require explicit replacement. The additive migration and backend-
   owned OpenAPI V1 contract do not add Android source or Attendance mutations and do
-  not change browser-cookie/CSRF auth. Local A1 plus Employee/Assignment/Attendance/
+  not change browser-cookie/CSRF auth. Local A1 security review plus Employee/Assignment/Attendance/
   Supervisor regression is green; external enablement, deployment, Android repository,
   and production/pilot use remain unauthorized.
 - Approval Routing/Delegation Phase 0–7 local implementation selesai secara

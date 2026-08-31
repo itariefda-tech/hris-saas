@@ -75161,7 +75161,10 @@ def _mobile_error(
 
 
 def _mobile_version_tuple(value: str | None) -> tuple[int, int, int] | None:
-    match = re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?", str(value or "").strip())
+    normalized = str(value or "").strip()
+    if not normalized or len(normalized) > 40:
+        return None
+    match = re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?", normalized)
     if not match:
         return None
     return tuple(int(match.group(index)) for index in (1, 2, 3))
@@ -75207,7 +75210,7 @@ def _mobile_device_metadata(payload: dict) -> tuple[dict | None, object | None]:
         errors.append({"field": "device.platform", "code": "ANDROID_REQUIRED"})
     if _mobile_version_tuple(app_version) is None:
         errors.append({"field": "device.app_version", "code": "SEMVER_REQUIRED"})
-    if app_build <= 0:
+    if not 0 < app_build <= 2_147_483_647:
         errors.append({"field": "device.app_build", "code": "POSITIVE_INTEGER_REQUIRED"})
     if not 16 <= len(installation_id) <= 128:
         errors.append({"field": "device.installation_id", "code": "OPAQUE_INSTALLATION_ID_REQUIRED"})
@@ -75228,6 +75231,34 @@ def _mobile_device_metadata(payload: dict) -> tuple[dict | None, object | None]:
     }, None
 
 
+def _mobile_required_headers_error():
+    api_version = (request.headers.get("X-Mobile-API-Version") or "").strip()
+    platform = (request.headers.get("X-Mobile-Platform") or "").strip().lower()
+    app_version = (request.headers.get("X-Mobile-App-Version") or "").strip()
+    build_raw = (request.headers.get("X-Mobile-Build") or "").strip()
+    try:
+        app_build = int(build_raw)
+    except (TypeError, ValueError):
+        app_build = 0
+    errors = []
+    if api_version != "1":
+        errors.append({"field": "X-Mobile-API-Version", "code": "API_VERSION_1_REQUIRED"})
+    if platform != "android":
+        errors.append({"field": "X-Mobile-Platform", "code": "ANDROID_REQUIRED"})
+    if _mobile_version_tuple(app_version) is None:
+        errors.append({"field": "X-Mobile-App-Version", "code": "SEMVER_REQUIRED"})
+    if not 0 < app_build <= 2_147_483_647:
+        errors.append({"field": "X-Mobile-Build", "code": "VALID_BUILD_REQUIRED"})
+    if not errors:
+        return None
+    return _mobile_error(
+        "INVALID_MOBILE_HEADERS",
+        "Header kontrak Mobile API tidak lengkap atau tidak valid.",
+        400,
+        field_errors=errors,
+    )
+
+
 def _mobile_user_identity(user_id: int, expected: dict, conn: sqlite3.Connection):
     from services.mobile_api import MobileTokenService, credential_fingerprint
 
@@ -75241,12 +75272,6 @@ def _mobile_user_identity(user_id: int, expected: dict, conn: sqlite3.Connection
     if not tenant_id or int(tenant_id) != int(expected["tenant_id"]):
         service.revoke_session(user.id, str(expected["session_key"]), reason="TENANT_MISMATCH")
         return None, _mobile_error("IDENTITY_SCOPE_CHANGED", "Scope akun berubah. Silakan login ulang.", 401)
-    if not secrets.compare_digest(
-        credential_fingerprint(str(row["password_hash"] or "")),
-        str(expected["credential_fingerprint"]),
-    ):
-        service.revoke_session(user.id, str(expected["session_key"]), reason="CREDENTIAL_CHANGED")
-        return None, _mobile_error("CREDENTIAL_CHANGED", "Kredensial berubah. Silakan login ulang.", 401)
     employee = _employee_for_user(user, only_active=False)
     if (
         user.role not in {"employee", "supervisor"}
@@ -75257,6 +75282,12 @@ def _mobile_user_identity(user_id: int, expected: dict, conn: sqlite3.Connection
     ):
         service.revoke_session(user.id, str(expected["session_key"]), reason="EMPLOYEE_IDENTITY_INVALID")
         return None, _mobile_error("EMPLOYEE_IDENTITY_INVALID", "Relasi Employee tidak aktif atau tidak valid.", 403)
+    if not secrets.compare_digest(
+        credential_fingerprint(_mobile_auth_state_source(row, employee, int(tenant_id))),
+        str(expected["credential_fingerprint"]),
+    ):
+        service.revoke_session(user.id, str(expected["session_key"]), reason="AUTH_STATE_CHANGED")
+        return None, _mobile_error("AUTH_STATE_CHANGED", "Status keamanan akun berubah. Silakan login ulang.", 401)
     return (user, employee, int(tenant_id)), None
 
 
@@ -75264,15 +75295,16 @@ def _mobile_bearer_identity():
     from services.mobile_api import MobileInvalidToken, MobileTokenService
 
     auth = (request.headers.get("Authorization") or "").strip()
-    if not auth.lower().startswith("bearer ") or not auth[7:].strip():
+    access_token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not access_token.startswith("ma_") or len(access_token) > 512:
         return None, None, _mobile_error("AUTHENTICATION_REQUIRED", "Access token diperlukan.", 401)
     session_key = (request.headers.get("X-Mobile-Device-Session-ID") or "").strip()
-    if not session_key:
+    if not session_key.startswith("ms_") or len(session_key) > 128:
         return None, None, _mobile_error("DEVICE_SESSION_REQUIRED", "Device session ID diperlukan.", 401)
     conn = _db_connect()
     try:
         service = MobileTokenService(conn)
-        context = service.authenticate_access(auth[7:].strip(), session_key=session_key)
+        context = service.authenticate_access(access_token, session_key=session_key)
         identity, denied = _mobile_user_identity(int(context["user_id"]), context, conn)
         if denied:
             conn.commit()
@@ -75296,6 +75328,28 @@ def _mobile_opaque_reference(kind: str, tenant_id: int, source_id: object) -> st
         hashlib.sha256,
     ).hexdigest()[:24]
     return f"{kind}_{digest}"
+
+
+def _mobile_auth_state_source(user_row: sqlite3.Row, employee: dict, tenant_id: int) -> str:
+    return json.dumps(
+        {
+            "user_id": int(_row_get(user_row, "id") or 0),
+            "password_hash": str(_row_get(user_row, "password_hash") or ""),
+            "user_active": int(_row_get(user_row, "is_active") or 0),
+            "role": _normalize_role(str(_row_get(user_row, "role") or "")),
+            "tenant_id": int(tenant_id),
+            "user_updated_at": _row_get(user_row, "updated_at"),
+            "employee_id": int(_row_get(employee, "id") or 0),
+            "employee_tenant_id": int(_row_get(employee, "tenant_id") or 0),
+            "employee_active": int(_row_get(employee, "is_active") or 0),
+            "employee_deleted_at": _row_get(employee, "deleted_at"),
+            "employee_updated_at": _row_get(employee, "updated_at"),
+        },
+        ensure_ascii=True,
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+    )
 
 
 def _mobile_identity_projection(user: User, employee: dict, tenant_id: int) -> dict:
@@ -75358,7 +75412,9 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
             "attendance": {
                 "methods": methods,
                 "requires_selfie": bool((readiness.get("requires") or {}).get("selfie")),
-                "offline_enabled": attendance_enabled and offline_max > 0,
+                "offline_enabled": bool(
+                    attendance_enabled and offline_max > 0 and readiness.get("ready") and methods
+                ),
                 "offline_max_age_seconds": offline_max,
                 "readiness_advisory": bool(readiness.get("ready")),
             }
@@ -75379,8 +75435,7 @@ def mobile_api_bp() -> Blueprint:
         g.mobile_correlation_id = _mobile_correlation_id()
         if not _mobile_api_enabled():
             return _mobile_error("MOBILE_API_DISABLED", "Mobile API belum diaktifkan untuk environment ini.", 503, retryable=True)
-        if (request.headers.get("X-Mobile-API-Version") or "1").strip() != "1":
-            return _mobile_error("UNSUPPORTED_API_VERSION", "Versi Mobile API tidak didukung.", 400)
+        return _mobile_required_headers_error()
 
     @bp.after_request
     def _mobile_no_store(response):
@@ -75390,7 +75445,9 @@ def mobile_api_bp() -> Blueprint:
 
     @bp.post("/auth/login")
     def mobile_login():
-        payload = request.get_json(silent=True) or {}
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return _mobile_error("VALIDATION_FAILED", "Body JSON object diperlukan.", 422)
         device, invalid = _mobile_device_metadata(payload)
         if invalid:
             return invalid
@@ -75400,7 +75457,9 @@ def mobile_api_bp() -> Blueprint:
         attempt_id = _mobile_uuid4(attempt_id)
         if not attempt_id or len(email) > 254 or len(password) > 1024:
             return _mobile_error("VALIDATION_FAILED", "Email, password, atau login attempt UUIDv4 tidak valid.", 422)
-        ip_address = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+        # Never trust a caller-supplied forwarding header here. A trusted reverse proxy
+        # must normalize REMOTE_ADDR before Flask receives the request.
+        ip_address = (request.remote_addr or "").strip()
         if _login_rate_limited(email or "unknown", ip_address):
             return _mobile_error("LOGIN_RATE_LIMITED", "Terlalu banyak percobaan login.", 429, retryable=True)
         row = _get_user_by_email(email) if _looks_like_email(email) else None
@@ -75427,7 +75486,8 @@ def mobile_api_bp() -> Blueprint:
         conn = _db_connect()
         try:
             pair = MobileTokenService(conn).issue_session(
-                user_id=user.id, tenant_id=int(tenant_id), password_hash=str(row["password_hash"]),
+                user_id=user.id, tenant_id=int(tenant_id),
+                credential_state=_mobile_auth_state_source(row, employee, int(tenant_id)),
                 device=device, login_attempt_id=attempt_id,
                 replace_session_key=str(payload.get("replace_session_id") or "").strip() or None,
             )
@@ -75451,12 +75511,18 @@ def mobile_api_bp() -> Blueprint:
 
     @bp.post("/auth/refresh")
     def mobile_refresh():
-        refresh_token = str((request.get_json(silent=True) or {}).get("refresh_token") or "").strip()
-        if not refresh_token or len(refresh_token) > 512:
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return _mobile_error("VALIDATION_FAILED", "Body JSON object diperlukan.", 422)
+        refresh_token = str(payload.get("refresh_token") or "").strip()
+        session_key = (request.headers.get("X-Mobile-Device-Session-ID") or "").strip()
+        if not refresh_token.startswith("mr_") or len(refresh_token) > 512:
             return _mobile_error("REFRESH_TOKEN_REQUIRED", "Refresh token diperlukan.", 422)
+        if not session_key.startswith("ms_") or len(session_key) > 128:
+            return _mobile_error("DEVICE_SESSION_REQUIRED", "Device session ID diperlukan.", 401)
         conn = _db_connect()
         try:
-            pair, context = MobileTokenService(conn).refresh(refresh_token)
+            pair, context = MobileTokenService(conn).refresh(refresh_token, session_key=session_key)
             _identity, denied = _mobile_user_identity(int(context["user_id"]), context, conn)
             if denied:
                 conn.commit()
@@ -75478,12 +75544,18 @@ def mobile_api_bp() -> Blueprint:
 
     @bp.post("/auth/logout")
     def mobile_logout():
-        refresh_token = str((request.get_json(silent=True) or {}).get("refresh_token") or "").strip()
-        if not refresh_token or len(refresh_token) > 512:
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return _mobile_error("VALIDATION_FAILED", "Body JSON object diperlukan.", 422)
+        refresh_token = str(payload.get("refresh_token") or "").strip()
+        session_key = (request.headers.get("X-Mobile-Device-Session-ID") or "").strip()
+        if not refresh_token.startswith("mr_") or len(refresh_token) > 512:
             return _mobile_error("REFRESH_TOKEN_REQUIRED", "Refresh token diperlukan.", 422)
+        if not session_key.startswith("ms_") or len(session_key) > 128:
+            return _mobile_error("DEVICE_SESSION_REQUIRED", "Device session ID diperlukan.", 401)
         conn = _db_connect()
         try:
-            MobileTokenService(conn).logout(refresh_token)
+            MobileTokenService(conn).logout(refresh_token, session_key=session_key)
             conn.commit()
         finally:
             conn.close()

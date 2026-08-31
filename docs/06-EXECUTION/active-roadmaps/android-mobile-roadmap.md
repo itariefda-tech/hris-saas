@@ -915,8 +915,8 @@ mutation. A1 was subsequently authorized and completed locally as recorded below
 | A1 deliverable | Result | Evidence |
 |---|---|---|
 | Default-off Mobile API V1 composition | PASS | `app.py`, `MOBILE_API_ENABLED=0` default |
-| Backend-owned OpenAPI/runtime parity | PASS | `contracts/mobile/openapi-v1.yaml`; SHA-256 `f29852c805074dbc8b50f354cdd4f12cec1b5e1841d1c499837f33ebdc53583b` |
-| Opaque token/device-session lifecycle | PASS | `services/mobile_api.py`; rotation/reuse/expiry/session-limit tests |
+| Backend-owned OpenAPI/runtime parity | PASS | `contracts/mobile/openapi-v1.yaml`; SHA-256 `a5ed569efb486d8597e286266656575881fe5ead0845f2f2045b7527107693ce` |
+| Opaque token/device-session lifecycle | PASS | `services/mobile_api.py`; session-bound rotation/logout, reuse/expiry/session-limit tests |
 | Additive repeatable persistence | PASS | `migrations/20260831_mobile_api_foundation.sql`; disposable rerun/FK test |
 | Current identity/tenant/credential guard | PASS | disabled/password/canonical/missing/inactive/cross-tenant tests |
 | Bootstrap/me/compatibility | PASS | current/future/expired Assignment, missing Roster, version-state tests |
@@ -926,8 +926,17 @@ mutation. A1 was subsequently authorized and completed locally as recorded below
 | Deployment/external enablement | NOT AUTHORIZED / NOT PERFORMED | Feature remains default-off |
 
 A1 added no Mobile business mutation and did not change canonical domain ownership.
-The first recommended next action is an **independent A1 security review**, priority
-**Security / data integrity**, before any environment enables the feature. This review
-is safe and read-only. Phase A2 creation is not yet safe to execute because package ID,
+A focused local A1 security review is complete: forwarding-header rate-limit bypass,
+cross-device refresh/logout, stale security-state sessions, permissive metadata, and
+unbounded/cross-scope receipt completion were remediated and reverified. The next
+action is an **external security/release review**, priority **Security / data
+integrity**, before any environment enables the feature. This review needs a named
+security/release owner. Phase A2 creation is not yet safe to execute because package ID,
 publisher/Play owner, and supported device-fleet decisions remain HOLD in Blueprint
 Section 52; it requires user/product direction rather than an agent assumption.
+
+The local security gate result is 12 PASS / 0 FAIL / 0 SKIP. Dependency coverage
+contains 34 collected Employee-account, Assignment, Attendance, and Supervisor cases;
+one combined-run Phase L setup hit a transient disposable SQLite WAL lock, and its
+exact isolated browser test reran at 2 PASS. This is recorded as environment noise, not
+an unresolved product failure.

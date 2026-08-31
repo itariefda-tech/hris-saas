@@ -215,6 +215,15 @@ def test_a1_openapi_contract_is_parseable_and_matches_foundation_routes(mobile_a
     assert non_v4.status_code == 422
     invalid_event = client.get(f"/api/v1/mobile/operations/{uuid.uuid1()}", headers=_headers())
     assert invalid_event.status_code == 422
+    missing_contract_headers = client.get("/api/v1/mobile/bootstrap")
+    assert missing_contract_headers.status_code == 400
+    assert missing_contract_headers.get_json()["code"] == "INVALID_MOBILE_HEADERS"
+    malformed_body = client.post("/api/v1/mobile/auth/login", json=[], headers=_headers())
+    assert malformed_body.status_code == 422
+    oversized_version = client.get(
+        "/api/v1/mobile/bootstrap", headers={**_headers(), "X-Mobile-App-Version": "1" * 1000}
+    )
+    assert oversized_version.status_code == 400
 
 
 def test_login_me_bootstrap_envelope_compatibility_and_no_token_plaintext(mobile_api_a1, monkeypatch):
@@ -257,6 +266,9 @@ def test_login_me_bootstrap_envelope_compatibility_and_no_token_plaintext(mobile
     conn.close()
     expired = client.get("/api/v1/mobile/bootstrap", headers=_auth_headers(tokens))
     assert expired.get_json()["data"]["assignment"] is None
+    monkeypatch.setenv("MOBILE_ATTENDANCE_OFFLINE_MAX_AGE_SECONDS", "3600")
+    expired_offline = client.get("/api/v1/mobile/bootstrap", headers=_auth_headers(tokens))
+    assert expired_offline.get_json()["data"]["policy_capabilities"]["attendance"]["offline_enabled"] is False
 
     conn = sqlite3.connect(mobile_api_a1["path"])
     try:
@@ -323,10 +335,19 @@ def test_login_accepts_canonical_provisioning_and_rejects_missing_employee(mobil
 def test_refresh_rotation_ancestor_reuse_revokes_family_and_logout_is_idempotent(mobile_api_a1):
     client = mobile_api_a1["app"].test_client()
     original = _login(client, mobile_api_a1["users"][0]).get_json()["data"]
+    other_session = _login(
+        client, mobile_api_a1["users"][0], installation="installation-other-session"
+    ).get_json()["data"]
+    mismatched = client.post(
+        "/api/v1/mobile/auth/refresh",
+        json={"refresh_token": original["refresh_token"]},
+        headers=_headers(session_id=other_session["device_session_id"]),
+    )
+    assert mismatched.status_code == 401
     rotated_response = client.post(
         "/api/v1/mobile/auth/refresh",
         json={"refresh_token": original["refresh_token"]},
-        headers=_headers(),
+        headers=_headers(session_id=original["device_session_id"]),
     )
     assert rotated_response.status_code == 200
     rotated = rotated_response.get_json()["data"]
@@ -336,17 +357,19 @@ def test_refresh_rotation_ancestor_reuse_revokes_family_and_logout_is_idempotent
     reused = client.post(
         "/api/v1/mobile/auth/refresh",
         json={"refresh_token": original["refresh_token"]},
-        headers=_headers(),
+        headers=_headers(session_id=original["device_session_id"]),
     )
     assert reused.status_code == 401
     assert reused.get_json()["code"] == "REFRESH_TOKEN_REUSE"
     assert client.get("/api/v1/mobile/me", headers=_auth_headers(rotated)).status_code == 401
 
     logout = client.post(
-        "/api/v1/mobile/auth/logout", json={"refresh_token": rotated["refresh_token"]}, headers=_headers()
+        "/api/v1/mobile/auth/logout", json={"refresh_token": rotated["refresh_token"]},
+        headers=_headers(session_id=rotated["device_session_id"]),
     )
     retry = client.post(
-        "/api/v1/mobile/auth/logout", json={"refresh_token": rotated["refresh_token"]}, headers=_headers()
+        "/api/v1/mobile/auth/logout", json={"refresh_token": rotated["refresh_token"]},
+        headers=_headers(session_id=rotated["device_session_id"]),
     )
     assert logout.status_code == retry.status_code == 200
 
@@ -368,7 +391,10 @@ def test_access_idle_and_absolute_expiry_fail_closed(mobile_api_a1):
     )
     conn.commit()
     conn.close()
-    idle = client.post("/api/v1/mobile/auth/refresh", json={"refresh_token": idle_expired["refresh_token"]}, headers=_headers())
+    idle = client.post(
+        "/api/v1/mobile/auth/refresh", json={"refresh_token": idle_expired["refresh_token"]},
+        headers=_headers(session_id=idle_expired["device_session_id"]),
+    )
     assert idle.status_code == 401
 
     absolute_expired = _login(client, mobile_api_a1["users"][0], installation="installation-exp-absolute").get_json()["data"]
@@ -382,7 +408,10 @@ def test_access_idle_and_absolute_expiry_fail_closed(mobile_api_a1):
     )
     conn.commit()
     conn.close()
-    absolute = client.post("/api/v1/mobile/auth/refresh", json={"refresh_token": absolute_expired["refresh_token"]}, headers=_headers())
+    absolute = client.post(
+        "/api/v1/mobile/auth/refresh", json={"refresh_token": absolute_expired["refresh_token"]},
+        headers=_headers(session_id=absolute_expired["device_session_id"]),
+    )
     assert absolute.status_code == 401
 
 
@@ -394,7 +423,9 @@ def test_concurrent_refresh_has_one_descendant_and_reuse_revokes_family(mobile_a
         conn = sqlite3.connect(mobile_api_a1["path"], timeout=10)
         conn.row_factory = sqlite3.Row
         try:
-            pair, _context = MobileTokenService(conn).refresh(original["refresh_token"])
+            pair, _context = MobileTokenService(conn).refresh(
+                original["refresh_token"], session_key=original["device_session_id"]
+            )
             conn.commit()
             return ("ok", pair.access_token)
         except MobileRefreshReuse:
@@ -436,6 +467,9 @@ def test_password_change_disabled_user_and_foreign_session_fail_closed(mobile_ap
     user_a, user_b = mobile_api_a1["users"]
     token_a = _login(client, user_a, installation="installation-user-a").get_json()["data"]
     token_b = _login(client, user_b, installation="installation-user-b").get_json()["data"]
+    token_b_unpresented = _login(
+        client, user_b, installation="installation-user-b-unpresented"
+    ).get_json()["data"]
 
     foreign = client.delete(
         f"/api/v1/mobile/auth/sessions/{token_b['device_session_id']}",
@@ -444,21 +478,42 @@ def test_password_change_disabled_user_and_foreign_session_fail_closed(mobile_ap
     assert foreign.status_code == 404
     assert client.get("/api/v1/mobile/me", headers=_auth_headers(token_b)).status_code == 200
 
+    token_a_second = _login(client, user_a, installation="installation-user-a-second").get_json()["data"]
+    token_a_third = _login(client, user_a, installation="installation-user-a-third").get_json()["data"]
+
     conn = sqlite3.connect(mobile_api_a1["path"])
     conn.execute(
-        "UPDATE users SET password_hash=? WHERE id=?",
+        "UPDATE users SET password_hash=?,updated_at='2026-09-01T00:00:00Z' WHERE id=?",
         (presensi._generate_password_hash("Changed-Password-123!"), user_a["id"]),
     )
-    conn.execute("UPDATE users SET is_active=0 WHERE id=?", (user_b["id"],))
+    conn.execute(
+        "UPDATE users SET is_active=0,updated_at='2026-09-01T00:00:00Z' WHERE id=?",
+        (user_b["id"],),
+    )
     conn.commit()
     conn.close()
     changed = client.get("/api/v1/mobile/me", headers=_auth_headers(token_a))
     disabled = client.get("/api/v1/mobile/me", headers=_auth_headers(token_b))
-    assert changed.status_code == 401 and changed.get_json()["code"] == "CREDENTIAL_CHANGED"
+    assert changed.status_code == 401 and changed.get_json()["code"] == "AUTH_STATE_CHANGED"
     assert disabled.status_code == 401 and disabled.get_json()["code"] == "ACCOUNT_DISABLED"
+    relogin_user_a = {**user_a, "password": "Changed-Password-123!"}
+    relogin = _login(client, relogin_user_a, installation="installation-user-a-after-change")
+    assert relogin.status_code == 201
+    assert client.get("/api/v1/mobile/me", headers=_auth_headers(token_a_second)).status_code == 401
+    assert client.get("/api/v1/mobile/me", headers=_auth_headers(token_a_third)).status_code == 401
 
     conn = sqlite3.connect(mobile_api_a1["path"])
-    conn.execute("UPDATE users SET is_active=1 WHERE id=?", (user_b["id"],))
+    conn.execute(
+        "UPDATE users SET is_active=1,updated_at='2026-09-02T00:00:00Z' WHERE id=?",
+        (user_b["id"],),
+    )
+    conn.commit()
+    conn.close()
+    resurrected = client.get("/api/v1/mobile/me", headers=_auth_headers(token_b_unpresented))
+    assert resurrected.status_code == 401
+    assert resurrected.get_json()["code"] == "AUTH_STATE_CHANGED"
+
+    conn = sqlite3.connect(mobile_api_a1["path"])
     conn.execute("UPDATE employees SET is_active=0 WHERE id=?", (user_b["employee_id"],))
     conn.commit()
     conn.close()
@@ -478,6 +533,24 @@ def test_password_change_disabled_user_and_foreign_session_fail_closed(mobile_ap
     assert cross_tenant.get_json()["code"] == "EMPLOYEE_IDENTITY_INVALID"
 
 
+def test_login_rate_limit_ignores_untrusted_forwarded_for(mobile_api_a1):
+    client = mobile_api_a1["app"].test_client()
+    user = mobile_api_a1["users"][0]
+    statuses = []
+    for index in range(6):
+        response = client.post(
+            "/api/v1/mobile/auth/login",
+            json={
+                "email": user["email"], "password": "wrong-password",
+                "login_attempt_id": str(uuid.uuid4()),
+                "device": {"installation_id": f"installation-rate-{index:02d}"},
+            },
+            headers={**_headers(), "X-Forwarded-For": f"203.0.113.{index + 1}"},
+        )
+        statuses.append(response.status_code)
+    assert statuses == [401, 401, 401, 401, 401, 429]
+
+
 def test_idempotency_replay_conflict_receipt_and_foreign_status_isolation(mobile_api_a1):
     event_id = str(uuid.uuid4())
     conn = sqlite3.connect(mobile_api_a1["path"])
@@ -490,7 +563,15 @@ def test_idempotency_replay_conflict_receipt_and_foreign_status_isolation(mobile
             client_event_id=event_id, digest=digest,
         )
         receipt = {"client_event_id": event_id, "status": "accepted", "replayed": False}
-        service.complete(first["id"], status="accepted", response_status=201, response=receipt)
+        with pytest.raises(MobileIdempotencyConflict):
+            service.complete(
+                first["id"], tenant_id=9102, user_id=9201,
+                status="accepted", response_status=201, response=receipt,
+            )
+        service.complete(
+            first["id"], tenant_id=9101, user_id=9201,
+            status="accepted", response_status=201, response=receipt,
+        )
         replay = service.reserve(
             tenant_id=9101, user_id=9201, operation_type="attendance.event",
             client_event_id=event_id, digest=digest,
@@ -501,6 +582,11 @@ def test_idempotency_replay_conflict_receipt_and_foreign_status_isolation(mobile
             service.reserve(
                 tenant_id=9101, user_id=9201, operation_type="attendance.event",
                 client_event_id=event_id, digest=request_digest({"action": "checkout"}),
+            )
+        with pytest.raises(MobileIdempotencyConflict):
+            service.reserve(
+                tenant_id=9101, user_id=9201, operation_type="leave.request",
+                client_event_id=event_id, digest=request_digest({"action": "create"}),
             )
         conn.commit()
     finally:

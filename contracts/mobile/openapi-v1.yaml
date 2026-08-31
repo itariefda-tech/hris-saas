@@ -12,7 +12,7 @@
       "post": {
         "operationId": "mobileLogin",
         "security": [],
-        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}],
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LoginRequest"}}}},
         "responses": {
           "201": {"description": "Mobile device session created", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TokenEnvelope"}}}},
@@ -29,7 +29,7 @@
       "post": {
         "operationId": "mobileRefresh",
         "security": [],
-        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}],
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}, {"$ref": "#/components/parameters/DeviceSession"}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["refresh_token"], "properties": {"refresh_token": {"type": "string", "minLength": 32}}}}}},
         "responses": {"200": {"description": "Rotated token pair", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TokenEnvelope"}}}}, "401": {"$ref": "#/components/responses/Error"}, "422": {"$ref": "#/components/responses/Error"}}
       }
@@ -38,7 +38,7 @@
       "post": {
         "operationId": "mobileLogout",
         "security": [],
-        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}],
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}, {"$ref": "#/components/parameters/DeviceSession"}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["refresh_token"], "properties": {"refresh_token": {"type": "string"}}}}}},
         "responses": {"200": {"$ref": "#/components/responses/Success"}, "422": {"$ref": "#/components/responses/Error"}}
       }
@@ -46,35 +46,35 @@
     "/auth/sessions": {
       "get": {
         "operationId": "listMobileSessions",
-        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/DeviceSession"}],
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}, {"$ref": "#/components/parameters/DeviceSession"}],
         "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}}
       }
     },
     "/auth/sessions/{session_id}": {
       "delete": {
         "operationId": "revokeMobileSession",
-        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/DeviceSession"}, {"name": "session_id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}, {"$ref": "#/components/parameters/DeviceSession"}, {"name": "session_id", "in": "path", "required": true, "schema": {"type": "string"}}],
         "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}}
       }
     },
     "/bootstrap": {
       "get": {
         "operationId": "mobileBootstrap",
-        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/DeviceSession"}, {"$ref": "#/components/parameters/AppVersion"}],
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}, {"$ref": "#/components/parameters/DeviceSession"}],
         "responses": {"200": {"description": "Shallow role-aware bootstrap", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BootstrapEnvelope"}}}}, "401": {"$ref": "#/components/responses/Error"}}
       }
     },
     "/me": {
       "get": {
         "operationId": "mobileMe",
-        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/DeviceSession"}],
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}, {"$ref": "#/components/parameters/DeviceSession"}],
         "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}, "403": {"$ref": "#/components/responses/Error"}}
       }
     },
     "/operations/{client_event_id}": {
       "get": {
         "operationId": "mobileOperationStatus",
-        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/DeviceSession"}, {"name": "client_event_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}, {"$ref": "#/components/parameters/DeviceSession"}, {"name": "client_event_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
         "responses": {"200": {"description": "Same-user same-tenant receipt status", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReceiptEnvelope"}}}}, "401": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}, "422": {"$ref": "#/components/responses/Error"}}
       }
     }
@@ -83,8 +83,10 @@
     "securitySchemes": {"mobileBearer": {"type": "http", "scheme": "bearer"}},
     "parameters": {
       "MobileApiVersion": {"name": "X-Mobile-API-Version", "in": "header", "required": true, "schema": {"type": "string", "const": "1"}},
+      "MobilePlatform": {"name": "X-Mobile-Platform", "in": "header", "required": true, "schema": {"type": "string", "const": "android"}},
       "DeviceSession": {"name": "X-Mobile-Device-Session-ID", "in": "header", "required": true, "schema": {"type": "string"}},
-      "AppVersion": {"name": "X-Mobile-App-Version", "in": "header", "required": true, "schema": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+"}}
+      "AppVersion": {"name": "X-Mobile-App-Version", "in": "header", "required": true, "schema": {"type": "string", "maxLength": 40, "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+"}},
+      "AppBuild": {"name": "X-Mobile-Build", "in": "header", "required": true, "schema": {"type": "integer", "minimum": 1, "maximum": 2147483647}}
     },
     "responses": {
       "Success": {"description": "Standard success envelope", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SuccessEnvelope"}}}},

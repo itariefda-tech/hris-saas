@@ -1291,14 +1291,15 @@ A2 cannot exit until package/publisher and device-fleet decisions are supplied.
 Phase A1 is complete locally within its backend-only scope:
 
 - backend-owned OpenAPI V1 contract at `contracts/mobile/openapi-v1.yaml`, SHA-256
-  `f29852c805074dbc8b50f354cdd4f12cec1b5e1841d1c499837f33ebdc53583b`;
+  `a5ed569efb486d8597e286266656575881fe5ead0845f2f2045b7527107693ce`;
 - default-off `/api/v1/mobile` login, refresh, logout, session inventory/revocation,
   `me`, bootstrap, compatibility, and generic operation-status endpoints;
 - additive device-session, hashed access/refresh-token family, and idempotency receipt
   persistence;
-- current User/tenant/Employee/credential revalidation, rotating refresh with family
-  reuse revocation, explicit three-session replacement, opaque external references,
-  bounded metadata, safe correlation IDs, and `no-store` responses;
+- current User/tenant/Employee/security-state revalidation, rotating refresh and logout
+  bound to their device session, family reuse revocation, explicit three-session
+  replacement, opaque external references, bounded metadata, mandatory version/platform
+  headers, safe correlation IDs, and `no-store` responses;
 - shallow capability/bootstrap projection that delegates Assignment/Roster/Attendance
   readiness to their canonical owners and leaves offline Attendance disabled unless a
   server-owned positive maximum-age policy is configured.
@@ -1318,7 +1319,18 @@ ancestor reuse revocation; logout retry; password-change and disabled-account
 revocation; three-session confirmation; foreign-session/receipt isolation; concurrent
 idempotency replay/conflict; current/future/expired Assignment projection; missing
 Roster safety; and web auth plus relevant Employee/Assignment/Attendance/Supervisor
-regression.
+regression. The focused independent local security review additionally proved that an
+untrusted forwarding header cannot evade login throttling, mismatched device-session
+refresh/logout fails closed, unpresented sessions are revoked after password/security
+state changes, idempotency completion is scoped and size-bounded, and malformed or
+missing Mobile contract metadata is rejected.
+
+The final disposable command results were 12 PASS / 0 FAIL / 0 SKIP for the A1 suite,
+34 collected dependency regression cases with all assertions passing after one isolated
+rerun, and 1 PASS / 0 FAIL / 0 SKIP for documentation validation. The combined
+dependency run had one setup-only SQLite `database is locked` error while changing WAL
+mode; it did not execute an assertion and the exact Phase L browser test reran in
+isolation at 2 PASS. No production or non-disposable database was touched.
 
 ```text
 A1 implementation: COMPLETE LOCALLY
@@ -1326,7 +1338,8 @@ Feature state: DEFAULT-OFF (MOBILE_API_ENABLED=0 unless explicitly enabled)
 OpenAPI/runtime contract: PASS
 Android repository/source: NOT CREATED
 Deployment/external enablement: NOT AUTHORIZED / NOT PERFORMED
-Independent security review: RECOMMENDED BEFORE ANY EXTERNAL ENABLEMENT
+Independent local security review: PASS — remediation applied and reverified
+External security/release review: REQUIRED BEFORE ANY EXTERNAL ENABLEMENT
 ```
 
 A2 remains HOLD on package ID, publisher/Play ownership, and supported device-fleet

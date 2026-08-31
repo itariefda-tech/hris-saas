@@ -98,3 +98,5 @@ CREATE TABLE IF NOT EXISTS mobile_idempotency_records (
 );
 CREATE INDEX IF NOT EXISTS idx_mobile_idempotency_status
   ON mobile_idempotency_records(tenant_id,user_id,status,updated_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mobile_idempotency_event_scope
+  ON mobile_idempotency_records(tenant_id,user_id,client_event_id);

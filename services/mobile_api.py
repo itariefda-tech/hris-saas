@@ -4,6 +4,8 @@ import hashlib
 import json
 import secrets
 import sqlite3
+import re
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
@@ -13,6 +15,9 @@ MOBILE_ACCESS_TTL = timedelta(minutes=15)
 MOBILE_REFRESH_IDLE_TTL = timedelta(days=30)
 MOBILE_REFRESH_ABSOLUTE_TTL = timedelta(days=90)
 MOBILE_MAX_ACTIVE_SESSIONS = 3
+MOBILE_RECEIPT_MAX_BYTES = 64 * 1024
+MOBILE_OPERATION_TYPE_PATTERN = re.compile(r"^[a-z][a-z0-9_.-]{2,79}$")
+MOBILE_SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 
 class MobileAuthError(ValueError):
@@ -157,6 +162,8 @@ def ensure_mobile_api_schema(conn: sqlite3.Connection) -> None:
 
         CREATE INDEX IF NOT EXISTS idx_mobile_idempotency_status
             ON mobile_idempotency_records(tenant_id,user_id,status,updated_at DESC);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_mobile_idempotency_event_scope
+            ON mobile_idempotency_records(tenant_id,user_id,client_event_id);
         """
     )
 
@@ -209,6 +216,13 @@ class MobileTokenService:
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
+
+    @classmethod
+    def _valid_after(cls, value: Any, threshold: datetime) -> bool:
+        try:
+            return cls._parse(value) > threshold
+        except (TypeError, ValueError):
+            return False
 
     @staticmethod
     def _random(prefix: str) -> str:
@@ -281,17 +295,18 @@ class MobileTokenService:
             self._revoke_session_id(int(row["id"]), reason)
         return len(rows)
 
-    def logout(self, refresh_token: str) -> bool:
+    def logout(self, refresh_token: str, *, session_key: str) -> bool:
         row = self.conn.execute(
             """
-            SELECT rf.session_id
+            SELECT rf.session_id,ds.session_key
             FROM mobile_refresh_tokens rt
             JOIN mobile_refresh_token_families rf ON rf.id=rt.family_id
+            JOIN mobile_device_sessions ds ON ds.id=rf.session_id
             WHERE rt.token_hash=? LIMIT 1
             """,
             (token_hash(refresh_token),),
         ).fetchone()
-        if not row:
+        if not row or not secrets.compare_digest(str(row["session_key"]), str(session_key)):
             return False
         self._revoke_session_id(int(row["session_id"]), "USER_LOGOUT")
         return True
@@ -301,13 +316,23 @@ class MobileTokenService:
         *,
         user_id: int,
         tenant_id: int,
-        password_hash: str,
+        credential_state: str,
         device: dict,
         login_attempt_id: str | None = None,
         replace_session_key: str | None = None,
     ) -> MobileTokenPair:
         if not self.conn.in_transaction:
             self.conn.execute("BEGIN IMMEDIATE")
+        current_fingerprint = credential_fingerprint(credential_state)
+        stale_rows = self.conn.execute(
+            """
+            SELECT id FROM mobile_device_sessions
+            WHERE user_id=? AND status='active' AND credential_fingerprint<>?
+            """,
+            (int(user_id), current_fingerprint),
+        ).fetchall()
+        for stale in stale_rows:
+            self._revoke_session_id(int(stale["id"]), "AUTH_STATE_CHANGED")
         active = self.conn.execute(
             "SELECT id FROM mobile_device_sessions WHERE user_id=? AND status='active'",
             (int(user_id),),
@@ -341,7 +366,7 @@ class MobileTokenService:
                 session_key,
                 int(user_id),
                 int(tenant_id),
-                credential_fingerprint(password_hash),
+                current_fingerprint,
                 token_hash(str(device.get("installation_id"))) if device.get("installation_id") else None,
                 login_attempt_id,
                 str(device.get("label") or "Android device")[:120],
@@ -446,7 +471,7 @@ class MobileTokenService:
             or row["revoked_at"]
             or row["session_status"] != "active"
             or row["family_status"] != "active"
-            or self._parse(row["expires_at"]) <= now
+            or not self._valid_after(row["expires_at"], now)
             or (session_key and not secrets.compare_digest(str(row["session_key"]), str(session_key)))
         ):
             raise MobileInvalidToken("Access token tidak valid atau sudah kedaluwarsa.")
@@ -456,7 +481,7 @@ class MobileTokenService:
         )
         return dict(row)
 
-    def refresh(self, refresh_token: str) -> tuple[MobileTokenPair, dict]:
+    def refresh(self, refresh_token: str, *, session_key: str) -> tuple[MobileTokenPair, dict]:
         if not self.conn.in_transaction:
             self.conn.execute("BEGIN IMMEDIATE")
         now = self._now()
@@ -475,6 +500,8 @@ class MobileTokenService:
         ).fetchone()
         if not row:
             raise MobileInvalidToken("Refresh token tidak valid.")
+        if not secrets.compare_digest(str(row["session_key"]), str(session_key)):
+            raise MobileInvalidToken("Refresh token tidak sesuai dengan device session.")
         if row["token_status"] in {"rotated", "reused"}:
             self._revoke_session_id(int(row["session_id"]), "REFRESH_TOKEN_REUSE")
             self.conn.execute(
@@ -486,8 +513,8 @@ class MobileTokenService:
             row["token_status"] != "active"
             or row["family_status"] != "active"
             or row["session_status"] != "active"
-            or self._parse(row["expires_at"]) <= now
-            or self._parse(row["absolute_expires_at"]) <= now
+            or not self._valid_after(row["expires_at"], now)
+            or not self._valid_after(row["absolute_expires_at"], now)
         ):
             self._revoke_session_id(int(row["session_id"]), "REFRESH_EXPIRED_OR_REVOKED")
             raise MobileInvalidToken("Refresh token tidak valid atau sudah kedaluwarsa.")
@@ -552,6 +579,23 @@ class MobileIdempotencyService:
         client_event_id: str,
         digest: str,
     ) -> dict:
+        try:
+            parsed_event_id = uuid.UUID(str(client_event_id))
+            normalized_event_id = str(parsed_event_id)
+        except (ValueError, AttributeError):
+            parsed_event_id = None
+            normalized_event_id = ""
+        if (
+            int(tenant_id) <= 0
+            or int(user_id) <= 0
+            or not MOBILE_OPERATION_TYPE_PATTERN.fullmatch(str(operation_type or ""))
+            or not normalized_event_id
+            or parsed_event_id is None
+            or parsed_event_id.version != 4
+            or not MOBILE_SHA256_PATTERN.fullmatch(str(digest or ""))
+        ):
+            raise ValueError("Kontrak idempotency tidak valid.")
+        client_event_id = normalized_event_id
         now = self._now_text()
         try:
             self.conn.execute(
@@ -579,26 +623,46 @@ class MobileIdempotencyService:
                 raise MobileIdempotencyConflict("Idempotency key sudah dipakai untuk request berbeda.")
             return {**dict(row), "is_new": False, "is_replay": True}
 
-    def complete(self, record_id: int, *, status: str, response_status: int, response: dict) -> dict:
+    def complete(
+        self,
+        record_id: int,
+        *,
+        tenant_id: int,
+        user_id: int,
+        status: str,
+        response_status: int,
+        response: dict,
+    ) -> dict:
         if status not in {"accepted", "rejected", "failed"}:
             raise ValueError("Status receipt tidak valid.")
-        self.conn.execute(
+        if not 100 <= int(response_status) <= 599:
+            raise ValueError("HTTP status receipt tidak valid.")
+        encoded_response = json.dumps(
+            response, ensure_ascii=True, sort_keys=True, separators=(",", ":"), default=str
+        )
+        if len(encoded_response.encode("utf-8")) > MOBILE_RECEIPT_MAX_BYTES:
+            raise ValueError("Receipt melebihi batas penyimpanan.")
+        updated = self.conn.execute(
             """
             UPDATE mobile_idempotency_records
             SET status=?,response_status=?,response_json=?,updated_at=?
-            WHERE id=? AND status='processing'
+            WHERE id=? AND tenant_id=? AND user_id=? AND status='processing'
             """,
             (
                 status,
                 int(response_status),
-                json.dumps(response, ensure_ascii=True, sort_keys=True, separators=(",", ":"), default=str),
+                encoded_response,
                 self._now_text(),
                 int(record_id),
+                int(tenant_id),
+                int(user_id),
             ),
         )
+        if int(updated.rowcount or 0) != 1:
+            raise MobileIdempotencyConflict("Receipt tidak berada pada scope atau state yang dapat diselesaikan.")
         row = self.conn.execute(
-            "SELECT * FROM mobile_idempotency_records WHERE id=?",
-            (int(record_id),),
+            "SELECT * FROM mobile_idempotency_records WHERE id=? AND tenant_id=? AND user_id=?",
+            (int(record_id), int(tenant_id), int(user_id)),
         ).fetchone()
         return dict(row) if row else {}
 
