@@ -14,7 +14,10 @@ code_references:
   - deploy.sh
   - services/approval_routing/
   - services/account_provisioning.py
+  - services/mobile_api.py
+  - contracts/mobile/openapi-v1.yaml
   - migrations/20260817_approval_routing_phase2.sql
+  - migrations/20260831_mobile_api_foundation.sql
   - tests/test_approval_routing_phase2_foundation.py
   - tests/test_workforce_saas_phase2_3_baseline.py
   - tests/test_admin_employee_v2_connectivity.py
@@ -29,6 +32,22 @@ Active persistence includes tenants, clients, sites, package/subscription/module
 Company Profile completion can gate tenant admin workflows. Tests must establish it before interpreting a redirect as a module failure. Package/module enablement never replaces permission and tenant-resource checks.
 
 Status is `PARTIAL`: local runtime foundations are broad, while production billing/provider orchestration, hosted workers/schedulers, PostgreSQL equivalence, and deployment observability require external evidence.
+
+Android Mobile Phase A1 adds a Platform/Auth-owned, default-off adapter at
+`/api/v1/mobile`. It uses opaque 15-minute access tokens, rotating refresh tokens with
+30-day idle/90-day absolute limits, family revocation on ancestor reuse, and an
+explicit maximum of three active device sessions. Database storage contains hashes,
+session/audit metadata, and a credential-hash fingerprint only; a changed password,
+disabled User, tenant drift, or invalid/inactive Employee relation fails closed on the
+next request. The API supplies standardized correlation envelopes, current-user
+session inventory/revocation, shallow bootstrap/me projections, semantic-version
+compatibility, and generic same-user/tenant idempotency receipts. It does not reuse
+browser cookies, weaken CSRF, expose a raw permission dump, or own Employee,
+Assignment, Roster, Attendance, Approval, or Payroll rules. The feature remains
+disabled unless `MOBILE_API_ENABLED=1`; no external environment was enabled or
+deployed. The backend contract authority is
+[`contracts/mobile/openapi-v1.yaml`](../../contracts/mobile/openapi-v1.yaml), SHA-256
+`f29852c805074dbc8b50f354cdd4f12cec1b5e1841d1c499837f33ebdc53583b`.
 
 The Platform Owner tenant-wipe operation is currently unsafe and must be treated as
 fail-closed operationally. Both `/wipe` and `/clean-records` call

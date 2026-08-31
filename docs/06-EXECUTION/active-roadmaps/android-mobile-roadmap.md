@@ -1,0 +1,933 @@
+---
+title: Android Mobile Implementation Roadmap
+document_type: execution
+status: ACTIVE
+module: android-mobile
+concern: native-android-companion
+owner: mobile-program
+last_verified: 2026-08-31
+verified_against_commit: worktree
+supersedes: []
+code_references:
+  - docs/05-MODULES/android-mobile-blueprint.md
+  - app.py
+  - services/
+  - migrations/
+  - tests/
+---
+
+# Android Mobile Implementation Roadmap
+
+## 1. Purpose and execution contract
+
+This is the single active execution plan for the future native Android companion app.
+It translates the canonical [Android Mobile Blueprint](../../05-MODULES/android-mobile-blueprint.md)
+into gated work that AI coding agents can execute without Android Studio. It does not
+authorize production mutation, deployment, Play publication, creation of the Android
+repository, or implementation of any phase by itself.
+
+Current readiness at audit HEAD:
+
+```text
+Backend domain readiness: PARTIAL
+Mobile API readiness: A1 FOUNDATION COMPLETE LOCALLY / DEFAULT-OFF
+Phase A0 technical contract: COMPLETE LOCALLY / EXTERNAL SIGN-OFF HOLD
+Phase A1 backend foundation: COMPLETE LOCALLY / INDEPENDENT SECURITY REVIEW RECOMMENDED
+Android implementation readiness: A2 HOLD ON PACKAGE/PUBLISHER/DEVICE-FLEET DECISIONS
+Attendance production flow: BLOCKED until A1 and A4 pass
+```
+
+For every future task, the task owner must record `INPUT`, `SCOPE`, `ALLOWED PATHS`,
+`FORBIDDEN PATHS`, `DEPENDENCIES`, `API CONTRACT`, `BUILD COMMAND`, `MANUAL ACCEPTANCE`,
+and `OUTPUT`. “Phase complete” means every exit criterion and required evidence passes;
+it never means source was merely written.
+
+## 2. Program dependency gates
+
+```mermaid
+flowchart LR
+    A0[A0 Contract freeze] --> A1[A1 Backend Mobile foundation]
+    A0 --> A2[A2 Android repository foundation]
+    A1 --> A3[A3 Auth + bootstrap]
+    A2 --> A3
+    A3 --> A4[A4 Local data + sync]
+    A1 --> A4
+    A4 --> A5[A5 Employee Attendance]
+    A1 --> A5
+    A5 --> A6[A6 QR advanced capture]
+    A5 --> A7[A7 Employee self-service]
+    A3 --> A8[A8 Supervisor field app]
+    A4 --> A8
+    A7 --> A9[A9 Payslip/read-only HR]
+    A3 --> A10[A10 Security hardening]
+    A5 --> A10
+    A5 --> A11[A11 UX/accessibility]
+    A8 --> A11
+    A9 --> A11
+    A10 --> A12[A12 Play readiness]
+    A11 --> A12
+    A12 --> A13[A13 Manual acceptance/closed rollout]
+    A13 --> A14[A14 Production release]
+```
+
+Hard rules:
+
+1. A1 server idempotency and replayable receipts must exist before A4 enables mutation
+   retry.
+2. A4 kill/reboot/response-loss recovery must pass before A5 Attendance production
+   flow.
+3. A0 auth and OpenAPI decisions must be frozen before A1/A2 implementation.
+4. Basic security is mandatory in A1–A5; A10 is additional hardening, not postponed
+   fundamentals.
+5. A8 cannot expose an approval type that the server Supervisor allowlist and exact
+   assigned-step authorization do not support.
+6. A9 cannot begin until Payroll owns a published payslip/document contract.
+7. A12 official policy recheck and signed release ownership must pass before A13.
+8. No phase may treat Android as a dependency for unrelated HRIS Web/Core work.
+
+## 3. Parallelism and HRIS critical-path isolation
+
+Safe parallel tracks:
+
+| HRIS work | Mobile impact | Can continue while Android progresses? |
+|---|---|---|
+| Admin/Owner/Client web UI, CSS, templates | M0 | Yes |
+| Payroll/tax/organization/reporting internals with unchanged Mobile contract | M1 | Yes |
+| Additive optional Mobile response field | M2 | Yes after OpenAPI compatibility gate |
+| Attendance/Roster/Assignment/Leave behavior | M3 | Yes with Mobile Compatibility Review |
+| Breaking contract or new device capability | M4/M5 | No silent merge; version/product gate required |
+
+Android must never block ordinary Web roadmap work unless that work changes a contract
+or behavior actually consumed by supported app versions.
+
+## 4. Phase A0 — Discovery and Contract Freeze
+
+**Status:** `TECHNICALLY_COMPLETE_LOCAL / EXTERNAL_SIGN_OFF_HOLD` on 2026-08-31.
+The frozen decision register, endpoint/DTO boundary, auth/session lifecycle, V1 scope,
+offline/evidence policy, OpenAPI governance, compatibility rules, and A1 fixtures are in
+the blueprint Appendix A. Package/publisher, legal/privacy/Play ownership, device-fleet
+evidence, pilot scope, and named external sign-offs remain HOLD. No implementation or
+runtime authority is implied.
+
+**Goal:** turn the blueprint's deferred decisions into an approved, testable Mobile V1
+contract. No Android or Mobile API implementation.
+
+**Prerequisites:** canonical docs/ADRs read; repository metadata refreshed; named
+Product, Backend, Security, HR/Operations, and Mobile owners.
+
+**Scope:** anonymized device/OS survey; Employee/Supervisor V1 scope; User→Employee
+identity; authentication/token/device-session decision; OpenAPI ownership; DTO/error/
+receipt/idempotency/version/capability contracts; outbox/recovery semantics; evidence
+retention; QR decision; performance targets; Play/package/legal ownership.
+
+**Allowed changes:** blueprint/roadmap refinement and at most one future canonical
+machine-readable OpenAPI contract after governance placement is approved.
+
+**Forbidden changes:** Android repository/source, endpoints, database/schema, auth or
+business logic, deployment, production data inspection.
+
+**Dependencies:** Employee, Platform/Auth, Assignment, Scheduling, Attendance, Leave,
+Approval Routing, Payroll owners.
+
+**Deliverables:** signed decision register; frozen V1 capability matrix; reviewed
+OpenAPI proposal; threat model; data classification/retention; M0–M5 process; API
+support window; measured `minSdk` decision; explicit deferred list.
+
+**CLI verification:** `python scripts/validate_docs.py`; OpenAPI lint/diff command once
+the contract exists; `git diff --check`; link and terminology scan.
+
+**Manual acceptance:** owners can explain who owns each datum, what works offline, what
+“pending” means, how duplicate/lost-response/reboot works, and which Supervisor actions
+are excluded.
+
+**Risks:** scope inflation, hidden legacy dependency, token choice without revocation,
+and unmeasured low-end fleet.
+
+**Exit criteria:** every Architecture Ready criterion in the blueprint is either
+technically frozen or explicitly assigned to a named A1/A2/external gate with no
+Attendance-critical ambiguity. **Result:** PASS for technical freeze; HOLD for external
+business/legal/release sign-off.
+
+**Rollback/containment:** documentation-only; revert only these planning changes if the
+decision is rejected. No runtime state exists.
+
+**Agent recommendation:** one architecture-heavy/backend-domain agent, one independent
+security/audit reviewer. High reasoning; context includes canonical docs, relevant
+runtime/services/migrations/tests, not the archive.
+
+## 5. Phase A1 — Backend Mobile Foundation
+
+**Status:** `COMPLETE_LOCALLY / DEFAULT_OFF`; external enablement and deployment are
+not authorized. See Section 25.
+
+**Goal:** add the smallest versioned Mobile API foundation inside HRIS without changing
+domain ownership.
+
+**Prerequisites:** A0 signed; disposable database; OpenAPI V1 frozen; auth and evidence
+retention decisions approved.
+
+**Scope:** `/api/v1/mobile`; standard envelope/correlation ID; access + rotating refresh
+token/device session; bootstrap/me; compatibility metadata; capability projection;
+idempotency store/receipt replay/status query; FCM device registration only if needed by
+the first release; audit/log redaction; rate limits.
+
+**Allowed changes:** scoped backend routes/adapters, Platform/Auth service, additive
+reviewable migration, backend OpenAPI, tests, canonical docs.
+
+**Forbidden changes:** Android source, browser-session regression, weakening CSRF/web
+auth, copying business rules into route handlers, destructive migration, real token or
+employee mutation, production deployment.
+
+**Dependencies:** Platform/Auth, Employee provisioning relation, tenant/permission
+guards, Assignment/Roster projections.
+
+**Deliverables:** versioned endpoints; token rotation/reuse revocation; standardized
+errors/receipts; bootstrap; request/version headers; idempotency primitives; audit and
+support diagnostics.
+
+**CLI verification:** targeted unit/domain/API/database/security tests; concurrent
+idempotency tests; token rotation/reuse/logout/password-reset/disabled-account/cross-
+tenant tests; migration apply/rerun/rollback rehearsal on disposable SQLite; relevant
+Employee/Assignment/Attendance/Approval regression; `python scripts/validate_docs.py`.
+
+**Manual acceptance:** API can be exercised from PowerShell/curl with synthetic data;
+secrets are never printed in reports; old web login/logout and Employee/Supervisor web
+flows still work.
+
+**Risks:** auth family race, token leakage, User/Employee conflation, oversized
+bootstrap, breaking browser routes.
+
+**Exit criteria:** all A1 tests green with PASS/FAIL/SKIP counts; OpenAPI matches
+responses; mobile token cannot call unauthorized tenant/resource; receipt replay is
+transactional; migration recovery is proven.
+
+**Rollback/containment:** feature/capability default-off; additive schema retained if
+safe; application rollback documented; token issuer can be disabled without affecting
+web sessions.
+
+**Agent recommendation:** one backend-heavy agent plus independent security reviewer;
+high reasoning and full relevant auth/tenant/domain test context.
+
+## 6. Phase A2 — Android Repository Foundation
+
+**Goal:** create the separate CLI-only Android repository and a deterministic empty app
+shell, without business-heavy features.
+
+**Prerequisites:** explicit authorization to create repository; A0 stack/package/
+publisher/JDK/SDK decisions; A1 OpenAPI snapshot available or stable mock contract.
+
+**Scope:** Gradle Wrapper, version catalog, Kotlin/Compose/Material 3, minimal layered
+package/module boundaries, debug/release build types, environment injection without
+secrets, network security configuration, baseline lint, README, `AGENTS.md`, CI/local
+scripts, artifact naming/checksum.
+
+**Allowed changes:** future `hris-android` repository only; optional backend OpenAPI
+artifact synchronization with reviewed provenance.
+
+**Forbidden changes:** HRIS domain logic, committed credentials/base URLs for
+production, Attendance implementation, hidden IDE configuration, unnecessary modules/
+DI frameworks.
+
+**Dependencies:** supported JDK and Android SDK command-line components, stable Gradle/
+Android Gradle Plugin/Kotlin versions verified from official sources.
+
+**Deliverables:** clean clone builds on Windows PowerShell; debug APK installs; app
+renders a non-sensitive shell; dependency inventory/license record; agent task template.
+
+**CLI verification:** `.\gradlew.bat --version`; `.\gradlew.bat clean assembleDebug`;
+`.\gradlew.bat lintDebug`; `adb devices`; `adb install -r <apk>`; clean-clone repeat on
+another shell/device.
+
+**Manual acceptance:** app launches on oldest/mid/current physical devices without
+Android Studio and displays build/environment metadata safe for support.
+
+**Risks:** incompatible toolchain, hidden local SDK assumptions, module overengineering,
+debug production connectivity.
+
+**Exit criteria:** `BUILD SUCCESSFUL`, lint has no unexplained blocker, reproducible
+artifact checksum/process, and every mandatory workflow is CLI documented.
+
+**Rollback/containment:** repository can be archived/deleted only with owner approval;
+no backend dependency or production registration exists.
+
+**Agent recommendation:** one Android foundation/build agent; high reasoning; context is
+the approved A0 contract and CLI rules, not the entire HRIS repository.
+
+## 7. Phase A3 — Authentication and App Bootstrap
+
+**Goal:** establish secure sign-in, refresh, logout, identity, role/capability state,
+and cached startup.
+
+**Prerequisites:** A1 token/bootstrap APIs and A2 repository both green.
+
+**Scope:** login UI; serialized refresh; Keystore-backed refresh storage; session
+revocation response; optional local biometric unlock foundation; bootstrap cache;
+loading/offline/expired/update-required states; role-aware navigation shell.
+
+**Allowed changes:** Android auth/bootstrap layers and targeted backend contract fixes
+that preserve A0/A1 decisions.
+
+**Forbidden changes:** browser cookie emulation, tokens in DataStore/Room/plain logs,
+feature authorization based only on flags, Employee-email identity inference.
+
+**Dependencies:** Mobile auth/OpenAPI, User→Employee mapping, app compatibility policy.
+
+**Deliverables:** login/refresh/logout; revoked/disabled/password-reset/new-device/
+reinstall flows; cached usable startup; server-driven role/capability navigation.
+
+**CLI verification:** clean build/lint; JVM/unit tests for state/refresh concurrency and
+redaction; backend auth regression; ADB install/clear-data/reinstall commands.
+
+**Manual acceptance:** valid/invalid login, expired access, rotated refresh, revoked
+session, offline cached launch, forced update, logout, reinstall, and dual-role menus.
+
+**Risks:** refresh stampede, stale capability leakage, account mix-up, backup restoring
+credentials.
+
+**Exit criteria:** one refresh attempt serves concurrent 401s; revoked credentials fail
+closed; account-bound cache clears correctly; no secret appears in logs/backup.
+
+**Rollback/containment:** server can revoke/disable app sessions; app can force logout
+without deleting unrelated server data.
+
+**Agent recommendation:** one Android integration agent with a security review pass;
+high reasoning; context includes A1 auth contract and threat model.
+
+## 8. Phase A4 — Local Data and Sync Engine
+
+**Goal:** prove durable local-first mutation, retry, and reconciliation before any
+production Attendance UX.
+
+**Prerequisites:** A1 idempotency/receipt/status API and A3 account/session state green.
+
+**Scope:** Room schema/migrations, outbox state machine, private evidence references,
+WorkManager unique work, leases, retry/backoff/jitter, connectivity trigger, status
+reconciliation, logout/account isolation, retention/cleanup, debug support view.
+
+**Allowed changes:** generic Android sync foundation and synthetic server operation;
+backend fixes strictly inside frozen idempotency/reconciliation contract.
+
+**Forbidden changes:** real Attendance enablement, blind retry with new IDs, background
+Location, always-on service, cross-account outbox upload, destructive cleanup of pending
+events.
+
+**Dependencies:** A1 receipts/status, Room/WorkManager, secure account identifier.
+
+**Deliverables:** deterministic states `LOCAL_SAVED/PENDING_SYNC/SYNCING/RETRYING/
+SYNCED/REJECTED/CONFLICT/EXPIRED`; recovery after process kill/reboot; response-loss
+replay; bounded worker; migration/retention tests.
+
+**CLI verification:** build/lint; local database migration tests; worker/state unit and
+integration tests; ADB scripts for force-stop/reboot/network toggle/log capture; backend
+concurrent replay tests.
+
+**Manual acceptance:** save synthetic mutation offline, swipe/kill/reboot, restore
+network, receive exactly one receipt; lose response after server acceptance and recover;
+logout with pending event shows safe policy.
+
+**Risks:** duplicate mutation, stuck lease, OEM battery killing work, evidence deletion,
+cross-account upload.
+
+**Exit criteria:** every lifecycle/reconciliation case passes on oldest/mid/current and
+one aggressive-OEM device; no unexplained loss/duplicate/stuck state.
+
+**Rollback/containment:** sync capability remote-disabled; pending local events export
+only through a privacy-approved support path; Room migrations never drop unsynced rows.
+
+**Agent recommendation:** one Android offline/sync specialist plus independent failure-
+injection reviewer; very high reasoning; context includes exact state/idempotency
+contracts.
+
+## 9. Phase A5 — Employee Attendance
+
+**Goal:** deliver production-candidate Employee Attendance using canonical server rules
+and the proven sync engine.
+
+**Prerequisites:** A1 and A4 hard gates pass; physical device/site test environment and
+synthetic Employees/Assignments/Rosters are authorized; Attendance capability default-
+off.
+
+**Scope:** Home/today context; readiness; foreground Location; policy-driven CameraX
+selfie; check-in/out; private compression/evidence lifecycle; pending/verified receipt;
+recent history; permission/error/retry/conflict states; accessibility and Bahasa
+Indonesia.
+
+**Allowed changes:** Android Attendance feature; dedicated Mobile Attendance adapter;
+canonical service extraction only when necessary and regression-proven.
+
+**Forbidden changes:** Kotlin lateness/geofence/business-date authority, direct table
+access, Assignment fallback schedule, Payroll mutation, continuous Location, face
+recognition, production tenant rollout without approval.
+
+**Dependencies:** Employee identity, dated Assignment, canonical Roster/publication,
+Work Mode/Attendance policy, Leave effect, canonical Attendance writer.
+
+**Deliverables:** online/offline check-in/out, accurate status/receipt, Site/policy
+guidance, camera/location denial UX, evidence cleanup, history and support correlation.
+
+**CLI verification:** Android build/lint/unit/sync tests; backend Attendance domain/API/
+database/idempotency/tenant/security tests; Attendance→Calculation→Timesheet→Overtime→
+Payroll regression per ADR-005; disposable migration/recovery if changed.
+
+**Manual acceptance:** full Attendance/network/lifecycle/reconciliation matrix in
+Section 20 on physical devices, including poor GPS, denied permissions, low light,
+duplicate tap, overnight checkout, Roster change, and response loss.
+
+**Risks:** false local success, image bandwidth, wrong business date, stale Roster,
+physical GPS variance, policy mismatch.
+
+**Exit criteria:** server receipt and exactly-once canonical event proven; no duplicate
+Payroll downstream input; real-device matrix green; capability remains controlled for
+pilot.
+
+**Rollback/containment:** server killswitch disables new capture but keeps history/
+pending reconciliation readable; app version rollback does not orphan accepted events.
+
+**Agent recommendation:** one Android Attendance agent and one backend Attendance owner,
+with independent audit/security review at exit; very high reasoning and focused
+Attendance-to-Payroll context.
+
+## 10. Phase A6 — QR / Advanced Attendance Capture
+
+**Goal:** add native QR only if operationally required and current token semantics are
+approved.
+
+**Prerequisites:** A5 stable; A0 QR decision closed; server token version, expiry, Site/
+action binding, and replay policy frozen.
+
+**Scope:** CameraX + ML Kit scanner, signed token parsing as opaque client input,
+expiration UX, server validation, idempotent Attendance submission, scan accessibility.
+
+**Allowed changes:** QR feature and versioned server token validation; removal of demo
+naming only through compatible migration.
+
+**Forbidden changes:** trusting decoded payload, embedding signing secret, accepting
+expired QR offline, bypassing Roster/Assignment/Attendance rules.
+
+**Dependencies:** Attendance event contract, QR issuer/display operator flow.
+
+**Deliverables:** scan/cancel/permission/invalid/expired/wrong-Site/wrong-action/replay
+flows and operator QR lifecycle documentation.
+
+**CLI verification:** build/lint; QR parser fixtures; backend signature/time/replay/
+scope tests; Attendance regression.
+
+**Manual acceptance:** real camera scans on low/mid/current devices and degraded light;
+screen/photo replay attempt; QR expires during offline capture.
+
+**Risks:** replay, screen capture, clock window, camera autofocus, ambiguous legacy
+payload.
+
+**Exit criteria:** server rejects all invalid/replayed/wrong-scope cases and valid scans
+produce one standard Attendance receipt.
+
+**Rollback/containment:** disable QR capability while GPS Attendance remains available.
+
+**Agent recommendation:** one Android device-integration agent plus backend security
+review; high reasoning; narrow QR/Attendance context.
+
+## 11. Phase A7 — Employee Self-Service
+
+**Goal:** add Schedule, Leave, regularization, and notifications without expanding
+domain ownership.
+
+**Prerequisites:** A3/A4 stable; each Mobile API domain contract and self-scope approved.
+
+**Scope:** schedule detail; Leave draft/attachment/submit/status; Attendance
+regularization draft/submit/status; sanitized notification feed/ack. Timesheet/Overtime
+is a separately approved V1.x slice.
+
+**Allowed changes:** Android Employee features and dedicated scoped Mobile adapters;
+additive server capability projections.
+
+**Forbidden changes:** local balance/approval calculation, broad Admin endpoints,
+automatic Leave approval, Payroll effect computation, unbounded attachment cache.
+
+**Dependencies:** Leave policy/workflow, correction owner, notification outbox/feed,
+optional Timesheet/Overtime decision.
+
+**Deliverables:** complete loading/empty/error/offline/retry/reload states, idempotent
+submission receipts, attachment retention, status history.
+
+**CLI verification:** build/lint/unit; backend Leave/correction/notification API,
+permission, tenant, attachment, idempotency, Attendance-effect regression.
+
+**Manual acceptance:** drafts survive restart; online/offline submission behavior is
+truthful; approval/rejection updates after refresh; forbidden type/scope is hidden and
+server-denied.
+
+**Risks:** sensitive attachment leakage, stale policy, notification treated as truth,
+scope expansion.
+
+**Exit criteria:** each included domain has named server owner, full contract tests, and
+manual matrix; deferred domains are not represented by placeholder menus.
+
+**Rollback/containment:** capability-by-capability server disable; local drafts retained
+or safely exportable/deletable per policy.
+
+**Agent recommendation:** one Employee-feature Android agent per bounded slice, serially
+using shared foundations; medium-high reasoning and only the relevant domain context.
+
+## 12. Phase A8 — Supervisor Field App
+
+**Goal:** deliver a field-centric, exact-scope approval experience—not a mini Admin
+dashboard.
+
+**Prerequisites:** A3/A4 stable; Supervisor tenant permission and Approval Routing
+rollout approved; Mobile API allowlist frozen.
+
+**Scope:** summary/list/detail/history/decision for server-allowed task types; stale/
+blocked/delegated/taken-over states; Team Today/missing/late read projections only if
+new sanitized contracts are approved; scoped notifications.
+
+**Allowed changes:** Android Supervisor features; dedicated Mobile projection around
+`SupervisorApprovalInbox`; additive task types only with owner adapter and negative
+tests.
+
+**Forbidden changes:** global Employee/Attendance lists, reuse of Admin approval routes,
+client-supplied scope authority, offline blind approval, policy/Roster/Payroll authoring.
+
+**Dependencies:** exact assigned approval step, routing/domain revisions, request-key
+idempotency, Client/Site scope, role permission.
+
+**Deliverables:** field dashboard, assigned inbox, decision receipt, stale reload,
+history, unauthorized not-found behavior, accessibility and mobile action layout.
+
+**CLI verification:** build/lint; backend Supervisor inbox/adapter/CAS/idempotency/
+tenant/scope tests; cross-role negative tests; relevant Leave/Duty Coverage and any new
+owner regression.
+
+**Manual acceptance:** Supervisor sees only assigned tasks/team scope; Admin/Employee/
+other Supervisor cannot access; duplicate/retry/stale decisions are safe; offline read
+cache never offers unsafe action.
+
+**Risks:** role leakage, stale approval, cross-Site data, expanding legacy broad
+approver logic.
+
+**Exit criteria:** every rendered action is server-returned and server-authorized; no
+global data leakage; supported types exactly match registry/allowlist.
+
+**Rollback/containment:** tenant/capability default-off; server can disable a task type
+without disabling Employee Attendance.
+
+**Agent recommendation:** one Android Supervisor agent plus backend Approval Routing
+owner and independent authorization reviewer; very high reasoning.
+
+## 13. Phase A9 — Payslip and Read-Only HR Information
+
+**Goal:** present published Payroll information safely without calculation or broad
+local retention.
+
+**Prerequisites:** canonical Payroll publication/document contract exists; Product/
+Payroll/Security/Privacy owners approve fields, download, revocation, and retention.
+
+**Scope:** period list, publication status, bounded summary, secure view/download,
+expiry/revocation, audit, screenshot decision.
+
+**Allowed changes:** read-only Android/UI and server Employee-self publication adapter.
+
+**Forbidden changes:** Payroll/PPh21/BPJS/allowance/deduction/Overtime calculation or
+edit, unpublished draft access, public/shared storage by default.
+
+**Dependencies:** ADR-005 authority, approved Payroll immutability, document storage and
+authorization.
+
+**Deliverables:** published list/detail/document, empty/error/revoked states, private
+cache cleanup, privacy disclosure.
+
+**CLI verification:** build/lint; backend self-scope/publication/IDOR/download/audit
+tests; Payroll authority regression.
+
+**Manual acceptance:** only published own periods appear; logout/reinstall/cache expiry
+behave as approved; offline exposure matches policy.
+
+**Risks:** salary leakage, stale downloaded document, IDOR, screenshot/backup exposure.
+
+**Exit criteria:** named Payroll owner signs publication semantics and security tests;
+no calculation exists in Android.
+
+**Rollback/containment:** capability disable and document access revocation; local
+private cache cleanup without altering server Payroll.
+
+**Agent recommendation:** one Android read-only feature agent plus Payroll/security
+review; high reasoning and exact publication contract context.
+
+## 14. Phase A10 — Security Hardening
+
+**Goal:** validate and strengthen the already-secure baseline against the final feature
+surface.
+
+**Prerequisites:** A3–A9 candidate scope known; named security/privacy owners; test
+accounts/devices authorized.
+
+**Scope:** token/session abuse, Keystore key invalidation, biometric unlock, Play
+Integrity challenge/verdict/risk policy, rooted/tampered risk, TLS/pinning decision,
+redaction, backup, screenshots, dependency/SBOM scan, retention/remote revocation,
+incident support.
+
+**Allowed changes:** bounded security controls, server risk adapter, privacy/logging
+hardening, tests/docs.
+
+**Forbidden changes:** security theater, Integrity as sole control, embedded secrets,
+unsafe single-certificate pin, weakened accessibility without decision, production
+credential tests.
+
+**Dependencies:** Google/Android official APIs and current policy; all sensitive flows.
+
+**Deliverables:** updated threat model, control matrix, abuse tests, incident/revocation
+runbook, dependency inventory/SBOM, privacy evidence.
+
+**CLI verification:** build/lint; dependency and secret scans; backend security/tenant/
+permission regressions; device tests for biometric/key invalidation/Integrity unavailable.
+
+**Manual acceptance:** stolen/revoked token, biometric fallback, screen lock/change,
+offline Integrity, rooted-risk response, and support logs remain safe and usable.
+
+**Risks:** fleet exclusion, false fraud positives, pinning outage, inaccessible secure
+screens.
+
+**Exit criteria:** no critical/high unexplained finding; residual risks have named owner
+and approved treatment.
+
+**Rollback/containment:** server-controlled enforcement modes (`monitor/review/deny`)
+with audit; emergency security disable never accepts unauthorized business mutations.
+
+**Agent recommendation:** independent security-heavy agent/reviewer; very high
+reasoning; source access limited to auth/sync/sensitive features and backend adapters.
+
+## 15. Phase A11 — Premium UX, Accessibility, and Performance
+
+**Goal:** make the proven workflows calm, fast, professional, and usable on low-end
+devices without changing business semantics.
+
+**Prerequisites:** A5/A8 and any A7/A9 release scope functionally stable.
+
+**Scope:** navigation polish; skeleton/loading/empty/error/retry; touch targets; haptic
+receipts; motion restraint; typography/font scaling; TalkBack semantics; contrast;
+dark/light; offline indicators; low-memory/startup/upload profiling; Indonesian copy and
+future localization resources.
+
+**Allowed changes:** Android presentation/performance and payload optimization that
+preserves contract.
+
+**Forbidden changes:** hiding errors, shrinking information to fit, color-only status,
+business-rule changes, analytics on sensitive content.
+
+**Dependencies:** measured A0 performance targets and real device matrix.
+
+**Deliverables:** UX checklist, accessibility audit, measured before/after budgets,
+localized copy review, low-end optimization evidence.
+
+**CLI verification:** build/lint; unit snapshot/state tests where useful; CLI-accessible
+performance/profile reports; no required IDE profiler.
+
+**Manual acceptance:** font scaling, TalkBack, keyboard/switch access where applicable,
+dark/light, rotation, low-memory, weak network, one-hand primary actions.
+
+**Risks:** polish masking truth, animation cost, OEM layout differences, translation
+ambiguity.
+
+**Exit criteria:** no critical accessibility/usability blocker and measured targets are
+met or explicitly revised with owner approval.
+
+**Rollback/containment:** presentation changes are independently revertible; domain and
+outbox state unaffected.
+
+**Agent recommendation:** one Android UX/accessibility agent and human Indonesian copy/
+manual tester; medium-high reasoning.
+
+## 16. Phase A12 — Google Play Readiness
+
+**Goal:** produce a compliant, signed, release-candidate AAB and operational Play
+configuration.
+
+**Prerequisites:** A10/A11 pass; legal Play developer/package owner named; privacy and
+account lifecycle approved.
+
+**Scope:** official target SDK/policy recheck; AAB; release signing and Play App Signing;
+package/developer verification; privacy policy/Data Safety; account deletion;
+permissions/disclosures; content rating/store listing/assets; internal/closed tracks;
+Integrity project; release/version/minimum-support policy; crash/ANR monitoring.
+
+**Allowed changes:** release configuration/docs/store assets and compliance-driven
+application changes.
+
+**Forbidden changes:** publishing production, exposing signing keys, adding unnecessary
+permissions/background Location, claiming unverified data practices.
+
+**Dependencies:** official Android/Google Play documentation checked at execution date.
+
+**Deliverables:** signed AAB through protected process, checksum, policy evidence,
+completed draft listing/forms, internal testing release plan, support/rollback plan.
+
+**CLI verification:** `.\gradlew.bat clean bundleRelease`; signing verification command;
+lint/release build; dependency/license scan; Play pre-launch checks where available.
+
+**Manual acceptance:** permission disclosures match actual behavior; install/upgrade
+from internal track; account deletion/revocation path; store copy and screenshots
+accurate.
+
+**Risks:** policy drift, signing-key exposure, Data Safety mismatch, package ownership
+conflict.
+
+**Exit criteria:** all official checks green as of release date; no production rollout
+performed; owner authorizes A13 closed distribution.
+
+**Rollback/containment:** keep prior signed build supported; do not promote closed build;
+revoke test sessions/tokens as needed.
+
+**Agent recommendation:** one release/compliance agent with human legal/Play owner;
+high reasoning and official-source-only policy context.
+
+## 17. Phase A13 — Manual Acceptance and Closed Rollout
+
+**Goal:** prove real operations with a controlled, reversible Employee/Supervisor group.
+
+**Prerequisites:** A12 signed internal/closed build; named pilot tenant/group, operators,
+support/incident/backend/database owners, backup/recovery and consent/privacy approval.
+
+**Scope:** physical device matrix, real network/lifecycle/reconciliation scenarios,
+controlled Roster/Attendance/Leave/Supervisor workflows, monitoring, feedback, support,
+version compatibility, rollback drill.
+
+**Allowed changes:** approved non-production or tightly controlled pilot data; bounded
+bug fixes that repeat all relevant gates.
+
+**Forbidden changes:** broad production release, real Payroll mutation, undeclared data
+capture, destructive reset, bypassing failed acceptance.
+
+**Dependencies:** stable backend target, feature flags, monitoring/correlation, support
+runbook.
+
+**Deliverables:** completed manual matrix with device/build/operator/date; issue log;
+server/client metrics; reconciliation proof; operator sign-off; go/no-go recommendation.
+
+**CLI verification:** release build checksum, backend health/contract/regression,
+read-only observability queries, version compatibility check. Every fix reruns its phase
+gate.
+
+**Manual acceptance:** all Section 20 scenarios plus real shift windows, low-end device,
+Supervisor scope, and rollback/kill-switch drill.
+
+**Risks:** operational disruption, pilot data sensitivity, physical-device variance,
+support overload.
+
+**Exit criteria:** zero critical/high unresolved issue; no lost/duplicate Attendance;
+named owner sign-offs; rollback proven; A14 explicitly authorized.
+
+**Rollback/containment:** server feature kill switch, stop closed rollout, support prior
+build, reconcile pending/accepted events, preserve evidence/audit, never delete domain
+facts to “reset” pilot.
+
+**Agent recommendation:** one audit/review agent for evidence and one bounded fix owner;
+human operators perform functional acceptance. High reasoning.
+
+## 18. Phase A14 — Production Release
+
+**Goal:** staged, observable, recoverable production availability.
+
+**Prerequisites:** A13 signed; explicit user/business authorization; production change
+window; backend/app/store/support/security/data owners; verified backups and rollback;
+current policy recheck.
+
+**Scope:** staged percentages/groups, monitoring, support communications, version floor,
+incident response, reconciliation dashboards, post-release review.
+
+**Allowed changes:** authorized production rollout and preapproved operational controls.
+
+**Forbidden changes:** immediate 100% rollout without staged evidence, destructive data
+cleanup, unreviewed schema/business/security changes, external communication outside
+approved plan.
+
+**Dependencies:** Play staged rollout, backend capacity/health, token/session and feature
+flags, support/on-call.
+
+**Deliverables:** immutable release record; build/API/backend versions; staged metrics;
+incident/rollback decisions; known issues; final acceptance and next supported version.
+
+**CLI verification:** signed AAB checksum/signature; backend release/health/contract
+regression; read-only event/duplicate/error/reconciliation metrics; documented counts.
+
+**Manual acceptance:** smoke on supported device categories after each stage; Employee
+receipt and Supervisor exact scope; update/rollback behavior.
+
+**Risks:** fleet-wide auth/sync outage, duplicate/pending backlog, backend capacity,
+unexpected OEM/Play behavior.
+
+**Exit criteria:** staged rollout metrics within approved thresholds, no critical issue,
+support/owners accept, and post-release review is recorded.
+
+**Rollback/containment:** halt Play rollout, server kill switch/new minimum-version
+policy only when safe, restore compatible backend app version, keep receipt/status
+reconciliation online, and never roll back accepted Attendance facts.
+
+**Agent recommendation:** audit/monitoring agent supports named human release owner;
+production actions require explicit authorization. Very high reasoning.
+
+## 19. Agent assignment summary
+
+| Phase | Primary capability | Reviewer | Context boundary |
+|---|---|---|---|
+| A0 | Architecture + backend domain | Security/audit | Canonical docs + focused runtime/tests |
+| A1 | Backend/Auth/API | Security | Auth/tenant/domain adapters/OpenAPI |
+| A2 | Android build/foundation | Audit | A0 contract + CLI/toolchain only |
+| A3 | Android integration/auth | Security | A1 auth/bootstrap contract |
+| A4 | Android offline/sync | Failure-injection audit | Idempotency/outbox/reconciliation |
+| A5 | Android + backend Attendance | Independent domain/security | Attendance→Payroll chain |
+| A6 | Device QR + backend security | Security | QR/Attendance only |
+| A7 | Employee feature slice | Domain owner | One domain per task |
+| A8 | Supervisor + Approval Routing | Authorization audit | Scoped inbox/adapters only |
+| A9 | Read-only Payroll presentation | Payroll/security | Published payslip contract only |
+| A10 | Security hardening | Human security owner | Sensitive surfaces |
+| A11 | UX/accessibility/performance | Human manual tester | Stable feature surface |
+| A12 | Release/compliance | Human Play/legal owner | Official current policy |
+| A13 | Audit/evidence + bounded fixes | Human operators | Pilot scope only |
+| A14 | Monitoring/audit | Human release owner | Authorized production scope |
+
+Default staffing is two active agents at a time: one bounded implementer and one
+independent reviewer. Add a separate backend/Android owner only where paths do not
+overlap and the contract is frozen. This minimizes context cost and shared-foundation
+merge risk.
+
+## 20. Mandatory manual acceptance matrix
+
+Every row records build, API/backend version, device/OS, operator, network condition,
+expected/actual result, server reference/correlation ID where safe, and PASS/FAIL.
+
+### Install and upgrade
+
+- Fresh install, supported upgrade, process-preserving upgrade, clear-data, reinstall.
+- Upgrade with cached bootstrap, pending outbox, rejected event, and old API-compatible
+  response.
+
+### Login and session
+
+- Valid/invalid password; inactive/revoked account; expired access/refresh; refresh
+  reuse; new device; minimum/recommended version; logout; password reset.
+
+### Attendance
+
+- Check-in/out online; foreground GPS; poor accuracy; outside Site; Location denied/
+  revoked; camera denied; required/optional selfie; low-light/image failure; QR valid/
+  invalid/expired/wrong Site; rapid duplicate tap; overnight checkout; approved Leave;
+  Roster missing/changed/publication drift.
+
+### Network
+
+- Offline before capture; network drops before send/during upload/after server commit;
+  429/5xx retry; captive/no-internet connection; Wi-Fi↔mobile handover.
+
+### Lifecycle and storage
+
+- Background; swipe; force-stop/process kill before/during/after upload; phone reboot;
+  battery saver; low memory; low storage; evidence cleanup; account switch/logout with
+  pending event.
+
+### Reconciliation
+
+- Server accepted but response lost; status query; same-key/same-digest replay;
+  same-key/different-digest conflict; already checked-in/out; stale Roster/policy;
+  terminal reject and corrected new event.
+
+### Supervisor
+
+- Exact assigned task/scope; empty/blocked/overdue/delegated/taken-over; approve/reject;
+  required reason; duplicate decision; stale revision; another Supervisor/Admin/
+  Employee/cross-tenant/cross-Site denial; offline read with action disabled.
+
+### Security/privacy
+
+- Keystore/key invalidation; biometric success/fallback/cancel; rooted/Integrity
+  unavailable policy; token revocation; app backup/reinstall; screenshot policy;
+  lock-screen notification privacy; support logs contain no secret/PII/evidence.
+
+### Accessibility/performance
+
+- TalkBack labels/order; font scale; contrast/dark/light; touch target; icon plus text;
+  no color-only state; Indonesian wording; cold/warm startup; low-end capture/local save/
+  upload; no ANR during compression/sync.
+
+## 21. Verification reporting template
+
+Each phase evidence must state:
+
+```text
+Commit/build/API version:
+Environment and disposable target:
+Commands run:
+PASS / FAIL / SKIP:
+Failures and root cause:
+Fix and rerun result:
+Automated coverage proven:
+Manual devices/scenarios proven:
+External or unverified boundary:
+Contract/OpenAPI diff classification:
+Security/privacy findings:
+Rollback/containment proof:
+Exit decision: PASS / HOLD / BLOCKED
+```
+
+An unexplained failure or an unexecuted mandatory gate is `HOLD`, never `DONE`.
+
+## 22. Program-level risk register
+
+The canonical risk register is in the blueprint. During execution, every phase must
+update likelihood/impact/mitigation/owner/status for at least: Flask-session coupling,
+browser endpoint reuse, contract drift, duplicates, offline conflict, stale Roster,
+clock/GPS/QR manipulation, storage/image leakage, V1 scope, agent boundary drift, Play
+policy, low-end performance, bandwidth, background execution, role leakage, payslip
+publication, and documentation/schema drift.
+
+Any new `Critical` or `High` unresolved risk blocks exit. Risks outside the active phase
+are recorded and assigned; they are not implemented “sekalian.”
+
+## 23. Program completion definition
+
+The Android program is production-ready only after A0–A14 gates relevant to the
+approved release scope pass, backend and Android version compatibility is proven,
+offline transactions survive kill/reboot/response loss without duplicates, Employee
+and Supervisor boundaries remain tenant/permission safe, sensitive data retention is
+verified, real low-end devices pass, Google Play requirements are current, staged
+rollback is proven, and named Product/HR/Operations/Payroll/Security/Release owners sign
+off.
+
+## 24. A0 completion record and next gate
+
+| A0 deliverable | Result | Canonical location |
+|---|---|---|
+| Domain/legacy boundary | PASS | Blueprint Sections 3–7 |
+| V1 Employee/Supervisor scope | PASS — technical freeze | Blueprint Appendix A.3 |
+| Mobile API resource/method boundary | PASS — technical freeze | Blueprint Appendix A.4 |
+| Envelope/bootstrap metadata | PASS — technical freeze | Blueprint Appendix A.5–A.6 |
+| Opaque token/device session lifecycle | PASS — technical freeze | Blueprint Appendix A.7 |
+| Offline/outbox/evidence/logout behavior | PASS — technical freeze | Blueprint Appendix A.8 |
+| OpenAPI/version compatibility governance | PASS — technical freeze | Blueprint Appendix A.9 |
+| A1 acceptance fixtures | PASS — frozen | Blueprint Appendix A.10 |
+| Package/publisher/Play/privacy owner | HOLD | Blueprint Section 52 |
+| Device fleet and pilot scope | HOLD | Blueprint Section 52 |
+
+A0 changed documentation only. It created no OpenAPI file, endpoint, migration, token,
+Android repository, Android source, external account, deployment, or production data
+mutation. A1 was subsequently authorized and completed locally as recorded below.
+
+## 25. A1 local completion record and next gate
+
+| A1 deliverable | Result | Evidence |
+|---|---|---|
+| Default-off Mobile API V1 composition | PASS | `app.py`, `MOBILE_API_ENABLED=0` default |
+| Backend-owned OpenAPI/runtime parity | PASS | `contracts/mobile/openapi-v1.yaml`; SHA-256 `f29852c805074dbc8b50f354cdd4f12cec1b5e1841d1c499837f33ebdc53583b` |
+| Opaque token/device-session lifecycle | PASS | `services/mobile_api.py`; rotation/reuse/expiry/session-limit tests |
+| Additive repeatable persistence | PASS | `migrations/20260831_mobile_api_foundation.sql`; disposable rerun/FK test |
+| Current identity/tenant/credential guard | PASS | disabled/password/canonical/missing/inactive/cross-tenant tests |
+| Bootstrap/me/compatibility | PASS | current/future/expired Assignment, missing Roster, version-state tests |
+| Generic idempotency/receipt status | PASS | replay/conflict/concurrency/lost-response/foreign-scope tests |
+| Relevant browser/domain regression | PASS | Employee account, Assignment, Attendance, Supervisor suites |
+| Android repository/source | NOT CREATED | A2 remains separate |
+| Deployment/external enablement | NOT AUTHORIZED / NOT PERFORMED | Feature remains default-off |
+
+A1 added no Mobile business mutation and did not change canonical domain ownership.
+The first recommended next action is an **independent A1 security review**, priority
+**Security / data integrity**, before any environment enables the feature. This review
+is safe and read-only. Phase A2 creation is not yet safe to execute because package ID,
+publisher/Play owner, and supported device-fleet decisions remain HOLD in Blueprint
+Section 52; it requires user/product direction rather than an agent assumption.

@@ -1,0 +1,121 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HRIS Mobile API",
+    "version": "1.0.0",
+    "description": "A1 foundation contract. Mobile API is disabled unless MOBILE_API_ENABLED=1. Domain mutation endpoints are intentionally absent until their later roadmap phases."
+  },
+  "servers": [{"url": "/api/v1/mobile"}],
+  "security": [{"mobileBearer": []}],
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "operationId": "mobileLogin",
+        "security": [],
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LoginRequest"}}}},
+        "responses": {
+          "201": {"description": "Mobile device session created", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TokenEnvelope"}}}},
+          "401": {"$ref": "#/components/responses/Error"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "409": {"$ref": "#/components/responses/Error"},
+          "422": {"$ref": "#/components/responses/Error"},
+          "429": {"$ref": "#/components/responses/Error"},
+          "503": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "operationId": "mobileRefresh",
+        "security": [],
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["refresh_token"], "properties": {"refresh_token": {"type": "string", "minLength": 32}}}}}},
+        "responses": {"200": {"description": "Rotated token pair", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TokenEnvelope"}}}}, "401": {"$ref": "#/components/responses/Error"}, "422": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "mobileLogout",
+        "security": [],
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["refresh_token"], "properties": {"refresh_token": {"type": "string"}}}}}},
+        "responses": {"200": {"$ref": "#/components/responses/Success"}, "422": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/auth/sessions": {
+      "get": {
+        "operationId": "listMobileSessions",
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/DeviceSession"}],
+        "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/auth/sessions/{session_id}": {
+      "delete": {
+        "operationId": "revokeMobileSession",
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/DeviceSession"}, {"name": "session_id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/bootstrap": {
+      "get": {
+        "operationId": "mobileBootstrap",
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/DeviceSession"}, {"$ref": "#/components/parameters/AppVersion"}],
+        "responses": {"200": {"description": "Shallow role-aware bootstrap", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BootstrapEnvelope"}}}}, "401": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/me": {
+      "get": {
+        "operationId": "mobileMe",
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/DeviceSession"}],
+        "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}, "403": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/operations/{client_event_id}": {
+      "get": {
+        "operationId": "mobileOperationStatus",
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/DeviceSession"}, {"name": "client_event_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+        "responses": {"200": {"description": "Same-user same-tenant receipt status", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReceiptEnvelope"}}}}, "401": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}, "422": {"$ref": "#/components/responses/Error"}}
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {"mobileBearer": {"type": "http", "scheme": "bearer"}},
+    "parameters": {
+      "MobileApiVersion": {"name": "X-Mobile-API-Version", "in": "header", "required": true, "schema": {"type": "string", "const": "1"}},
+      "DeviceSession": {"name": "X-Mobile-Device-Session-ID", "in": "header", "required": true, "schema": {"type": "string"}},
+      "AppVersion": {"name": "X-Mobile-App-Version", "in": "header", "required": true, "schema": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+"}}
+    },
+    "responses": {
+      "Success": {"description": "Standard success envelope", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SuccessEnvelope"}}}},
+      "Error": {"description": "Standard stable error envelope", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorEnvelope"}}}}
+    },
+    "schemas": {
+      "LoginRequest": {
+        "type": "object",
+        "required": ["email", "password", "login_attempt_id", "device"],
+        "properties": {
+          "email": {"type": "string", "format": "email"},
+          "password": {"type": "string", "format": "password"},
+          "login_attempt_id": {"type": "string", "format": "uuid"},
+          "replace_session_id": {"type": "string"},
+          "device": {
+            "type": "object",
+            "required": ["installation_id"],
+            "properties": {
+              "installation_id": {"type": "string", "minLength": 16, "maxLength": 128, "description": "Random app installation identifier; persisted only as SHA-256."},
+              "label": {"type": "string", "maxLength": 120},
+              "os_version": {"type": "string", "maxLength": 40}
+            }
+          }
+        }
+      },
+      "Meta": {"type": "object", "required": ["api_version", "server_time"], "properties": {"api_version": {"type": "string", "const": "1"}, "server_time": {"type": "string", "format": "date-time"}}},
+      "SuccessEnvelope": {"type": "object", "required": ["ok", "data", "meta", "correlation_id"], "properties": {"ok": {"const": true}, "data": {}, "meta": {"$ref": "#/components/schemas/Meta"}, "correlation_id": {"type": "string", "format": "uuid"}}},
+      "ErrorEnvelope": {"type": "object", "required": ["ok", "code", "message", "retryable", "correlation_id", "field_errors"], "properties": {"ok": {"const": false}, "code": {"type": "string"}, "message": {"type": "string"}, "retryable": {"type": "boolean"}, "correlation_id": {"type": "string", "format": "uuid"}, "field_errors": {"type": "array", "items": {"type": "object"}}}},
+      "TokenEnvelope": {"allOf": [{"$ref": "#/components/schemas/SuccessEnvelope"}], "description": "data contains opaque access/refresh token pair and expiry instants."},
+      "BootstrapEnvelope": {"allOf": [{"$ref": "#/components/schemas/SuccessEnvelope"}], "description": "data contains compatibility, identity, authorization capabilities, employment, assignment, today, sync, and policy_capabilities."},
+      "ReceiptEnvelope": {"allOf": [{"$ref": "#/components/schemas/SuccessEnvelope"}], "description": "data contains operation type, client event ID, terminal/processing status, bounded stored response, and timestamps."}
+    }
+  }
+}

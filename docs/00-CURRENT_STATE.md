@@ -33,6 +33,16 @@ All active modules are summarized in [03-MODULE_STATUS.md](03-MODULE_STATUS.md).
 
 Current active concerns are limited to:
 
+- Android Mobile Phase A1 backend foundation is implemented locally and default-off.
+  `/api/v1/mobile` now exposes opaque-token login/rotation/logout/device-session,
+  self/bootstrap, compatibility metadata, and same-user receipt-status primitives.
+  Only token/install/credential hashes persist; refresh ancestor reuse revokes its
+  family, current User/tenant/Employee/password state is revalidated, and three active
+  device sessions require explicit replacement. The additive migration and backend-
+  owned OpenAPI V1 contract do not add Android source or Attendance mutations and do
+  not change browser-cookie/CSRF auth. Local A1 plus Employee/Assignment/Attendance/
+  Supervisor regression is green; external enablement, deployment, Android repository,
+  and production/pilot use remain unauthorized.
 - Approval Routing/Delegation Phase 0–7 local implementation selesai secara
   additive dan default-off. Foundation registry/policy/assignment/CAS/event/SLA/
   takeover, Leave/Duty Coverage layered flow, Supervisor workspace, serta adapter

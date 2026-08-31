@@ -19,6 +19,7 @@ import zipfile
 import string
 import smtplib
 import urllib.request
+import uuid
 from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from dataclasses import dataclass
@@ -1770,6 +1771,7 @@ def create_app() -> Flask:
     app.register_blueprint(approval_routing_admin_bp())
     app.register_blueprint(attendance_regularization_approval_bp())
     app.register_blueprint(timesheet_period_approval_bp())
+    app.register_blueprint(mobile_api_bp())
     from organization import organization_bp
 
     app.register_blueprint(organization_bp())
@@ -49475,6 +49477,8 @@ def _init_db() -> None:
         ensure_approval_routing_schema(conn)
         from services.approval_routing import ensure_phase3_schema as ensure_approval_routing_phase3_schema
         ensure_approval_routing_phase3_schema(conn)
+        from services.mobile_api import ensure_mobile_api_schema
+        ensure_mobile_api_schema(conn)
         _ensure_attendance_event_contract_schema(conn)
         _ensure_attendance_calculation_dry_run_schema(conn)
         _ensure_attendance_calculation_schema(conn)
@@ -75091,6 +75095,470 @@ def _validate_qr_data(
     if action and action_raw and action_raw.upper() != action.upper():
         return False, "QR tidak sesuai aksi."
     return True, "ok"
+
+
+def _mobile_api_enabled() -> bool:
+    return (os.environ.get("MOBILE_API_ENABLED") or "0").strip().lower() in {"1", "true", "yes"}
+
+
+def _mobile_correlation_id() -> str:
+    supplied = (request.headers.get("X-Correlation-ID") or "").strip()
+    try:
+        return str(uuid.UUID(supplied)) if supplied else str(uuid.uuid4())
+    except (ValueError, AttributeError):
+        return str(uuid.uuid4())
+
+
+def _mobile_uuid4(value: object) -> str | None:
+    try:
+        parsed = uuid.UUID(str(value or ""))
+    except (ValueError, AttributeError):
+        return None
+    return str(parsed) if parsed.version == 4 else None
+
+
+def _mobile_server_time() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _mobile_success(data: object, status: int = 200):
+    correlation_id = getattr(g, "mobile_correlation_id", None) or _mobile_correlation_id()
+    response = jsonify(
+        ok=True,
+        data=data,
+        meta={"api_version": "1", "server_time": _mobile_server_time()},
+        correlation_id=correlation_id,
+    )
+    response.status_code = status
+    response.headers["X-Correlation-ID"] = correlation_id
+    return response
+
+
+def _mobile_error(
+    code: str,
+    message: str,
+    status: int,
+    *,
+    retryable: bool = False,
+    field_errors: list | None = None,
+    extra: dict | None = None,
+):
+    correlation_id = getattr(g, "mobile_correlation_id", None) or _mobile_correlation_id()
+    payload = {
+        "ok": False,
+        "code": str(code).upper(),
+        "message": message,
+        "retryable": bool(retryable),
+        "correlation_id": correlation_id,
+        "field_errors": field_errors or [],
+    }
+    if extra:
+        payload.update(extra)
+    response = jsonify(payload)
+    response.status_code = status
+    response.headers["X-Correlation-ID"] = correlation_id
+    return response
+
+
+def _mobile_version_tuple(value: str | None) -> tuple[int, int, int] | None:
+    match = re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?", str(value or "").strip())
+    if not match:
+        return None
+    return tuple(int(match.group(index)) for index in (1, 2, 3))
+
+
+def _mobile_compatibility() -> dict:
+    minimum = (os.environ.get("MOBILE_MIN_SUPPORTED_VERSION") or "1.0.0").strip()
+    recommended = (os.environ.get("MOBILE_RECOMMENDED_VERSION") or minimum).strip()
+    app_version = (request.headers.get("X-Mobile-App-Version") or "").strip()
+    current_tuple = _mobile_version_tuple(app_version)
+    minimum_tuple = _mobile_version_tuple(minimum) or (1, 0, 0)
+    recommended_tuple = _mobile_version_tuple(recommended) or minimum_tuple
+    if current_tuple is None or current_tuple < minimum_tuple:
+        status = "UPDATE_REQUIRED"
+        message = "Versi aplikasi tidak lagi didukung. Perbarui aplikasi tanpa menghapus data tertunda."
+    elif current_tuple < recommended_tuple:
+        status = "UPDATE_RECOMMENDED"
+        message = "Pembaruan aplikasi tersedia dan direkomendasikan."
+    else:
+        status = "SUPPORTED"
+        message = "Versi aplikasi didukung."
+    return {
+        "api_version": "1",
+        "status": status,
+        "minimum_version": minimum,
+        "recommended_version": recommended,
+        "message": message,
+    }
+
+
+def _mobile_device_metadata(payload: dict) -> tuple[dict | None, object | None]:
+    device = payload.get("device") if isinstance(payload.get("device"), dict) else {}
+    platform = (request.headers.get("X-Mobile-Platform") or device.get("platform") or "").strip().lower()
+    app_version = (request.headers.get("X-Mobile-App-Version") or device.get("app_version") or "").strip()
+    build_raw = request.headers.get("X-Mobile-Build") or device.get("app_build")
+    installation_id = str(device.get("installation_id") or "").strip()
+    try:
+        app_build = int(build_raw)
+    except (TypeError, ValueError):
+        app_build = 0
+    errors = []
+    if platform != "android":
+        errors.append({"field": "device.platform", "code": "ANDROID_REQUIRED"})
+    if _mobile_version_tuple(app_version) is None:
+        errors.append({"field": "device.app_version", "code": "SEMVER_REQUIRED"})
+    if app_build <= 0:
+        errors.append({"field": "device.app_build", "code": "POSITIVE_INTEGER_REQUIRED"})
+    if not 16 <= len(installation_id) <= 128:
+        errors.append({"field": "device.installation_id", "code": "OPAQUE_INSTALLATION_ID_REQUIRED"})
+    if errors:
+        return None, _mobile_error(
+            "VALIDATION_FAILED",
+            "Metadata aplikasi/perangkat tidak valid.",
+            422,
+            field_errors=errors,
+        )
+    return {
+        "platform": "android",
+        "app_version": app_version[:40],
+        "app_build": app_build,
+        "installation_id": installation_id,
+        "label": str(device.get("label") or "Android device")[:120],
+        "os_version": str(device.get("os_version") or "")[:40],
+    }, None
+
+
+def _mobile_user_identity(user_id: int, expected: dict, conn: sqlite3.Connection):
+    from services.mobile_api import MobileTokenService, credential_fingerprint
+
+    row = _get_user_by_id(int(user_id))
+    service = MobileTokenService(conn)
+    if not row or int(row["is_active"] or 0) != 1:
+        service.revoke_session(int(expected["user_id"]), str(expected["session_key"]), reason="USER_DISABLED")
+        return None, _mobile_error("ACCOUNT_DISABLED", "Akun tidak aktif. Silakan login ulang.", 401)
+    user = _user_row_to_user(row, "light")
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not tenant_id or int(tenant_id) != int(expected["tenant_id"]):
+        service.revoke_session(user.id, str(expected["session_key"]), reason="TENANT_MISMATCH")
+        return None, _mobile_error("IDENTITY_SCOPE_CHANGED", "Scope akun berubah. Silakan login ulang.", 401)
+    if not secrets.compare_digest(
+        credential_fingerprint(str(row["password_hash"] or "")),
+        str(expected["credential_fingerprint"]),
+    ):
+        service.revoke_session(user.id, str(expected["session_key"]), reason="CREDENTIAL_CHANGED")
+        return None, _mobile_error("CREDENTIAL_CHANGED", "Kredensial berubah. Silakan login ulang.", 401)
+    employee = _employee_for_user(user, only_active=False)
+    if (
+        user.role not in {"employee", "supervisor"}
+        or not employee
+        or int(_row_get(employee, "is_active") or 0) != 1
+        or _row_get(employee, "deleted_at") is not None
+        or int(_row_get(employee, "tenant_id") or 0) != int(tenant_id)
+    ):
+        service.revoke_session(user.id, str(expected["session_key"]), reason="EMPLOYEE_IDENTITY_INVALID")
+        return None, _mobile_error("EMPLOYEE_IDENTITY_INVALID", "Relasi Employee tidak aktif atau tidak valid.", 403)
+    return (user, employee, int(tenant_id)), None
+
+
+def _mobile_bearer_identity():
+    from services.mobile_api import MobileInvalidToken, MobileTokenService
+
+    auth = (request.headers.get("Authorization") or "").strip()
+    if not auth.lower().startswith("bearer ") or not auth[7:].strip():
+        return None, None, _mobile_error("AUTHENTICATION_REQUIRED", "Access token diperlukan.", 401)
+    session_key = (request.headers.get("X-Mobile-Device-Session-ID") or "").strip()
+    if not session_key:
+        return None, None, _mobile_error("DEVICE_SESSION_REQUIRED", "Device session ID diperlukan.", 401)
+    conn = _db_connect()
+    try:
+        service = MobileTokenService(conn)
+        context = service.authenticate_access(auth[7:].strip(), session_key=session_key)
+        identity, denied = _mobile_user_identity(int(context["user_id"]), context, conn)
+        if denied:
+            conn.commit()
+            return None, None, denied
+        conn.commit()
+        return identity, context, None
+    except MobileInvalidToken:
+        conn.rollback()
+        return None, None, _mobile_error("INVALID_ACCESS_TOKEN", "Access token tidak valid atau sudah kedaluwarsa.", 401)
+    finally:
+        conn.close()
+
+
+def _mobile_opaque_reference(kind: str, tenant_id: int, source_id: object) -> str | None:
+    if not source_id:
+        return None
+    secret = str(current_app.secret_key or "").encode("utf-8")
+    digest = hmac.new(
+        secret,
+        f"mobile-v1:{kind}:{tenant_id}:{source_id}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()[:24]
+    return f"{kind}_{digest}"
+
+
+def _mobile_identity_projection(user: User, employee: dict, tenant_id: int) -> dict:
+    employee_id = int(_row_get(employee, "id") or 0) or None
+    return {
+        "user_id": _mobile_opaque_reference("usr", tenant_id, user.id),
+        "employee_id": _mobile_opaque_reference("emp", tenant_id, employee_id),
+        "employee_number": _row_get(employee, "employee_number") or _row_get(employee, "nik"),
+        "display_name": _row_get(employee, "full_name") or _row_get(employee, "name") or user.name,
+        "roles": [user.role],
+    }
+
+
+def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dict:
+    assignment = _get_active_assignment(user.id)
+    work_plan = _resolve_employee_work_plan(user.id, _today_key())
+    readiness = _attendance_readiness_for_user(user, action="checkin", method="gps")
+    site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
+    client_id = _row_get(assignment, "client_id") or _row_get(site, "client_id") if assignment else None
+    client = _get_client_by_id(client_id) if client_id else None
+    try:
+        offline_max = max(0, int(os.environ.get("MOBILE_ATTENDANCE_OFFLINE_MAX_AGE_SECONDS") or 0))
+    except ValueError:
+        offline_max = 0
+    attendance_enabled = user.role == "employee"
+    supervisor_enabled = user.role == "supervisor" and (
+        _can_approve_leave(user) or _tenant_user_has_permission(user, "duty_coverage.approve")
+    )
+    methods = [method for method in readiness.get("allowed_methods") or [] if method in {"gps", "gps_selfie"}]
+    capabilities = {
+        "attendance": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
+        "supervisor_approvals": {"enabled": supervisor_enabled, "reason": None if supervisor_enabled else "NO_ASSIGNED_APPROVAL_CAPABILITY", "version": 1},
+        "leave": {"enabled": False, "reason": "NOT_RELEASED_IN_A1", "version": 1},
+        "notifications": {"enabled": False, "reason": "NOT_RELEASED_IN_A1", "version": 1},
+    }
+    assignment_projection = None
+    if assignment:
+        assignment_projection = {
+            "reference": _mobile_opaque_reference("asg", tenant_id, _row_get(assignment, "id")),
+            "client_name": _row_get(client, "name"),
+            "site_name": _row_get(site, "name"),
+            "effective_from": _row_get(assignment, "start_date"),
+            "effective_to": _row_get(assignment, "end_date"),
+        }
+    work_contract = work_plan.get("contract") if isinstance(work_plan.get("contract"), dict) else {}
+    return {
+        "compatibility": _mobile_compatibility(),
+        "identity": _mobile_identity_projection(user, employee, tenant_id),
+        "authorization": {"capabilities": capabilities},
+        "employment": {"active": True, "status": _row_get(employee, "employment_status") or "active"},
+        "assignment": assignment_projection,
+        "today": {
+            "business_date": _today_key(), "timezone": "Asia/Jakarta",
+            "roster_ready": bool(work_plan.get("ready")), "off_day": bool(work_plan.get("is_off_day")),
+            "shift_name": work_plan.get("shift_name"), "work_mode": work_plan.get("work_mode"),
+            "revision": work_contract.get("revision") or work_plan.get("updated_at"),
+        },
+        "sync": {"server_time": _mobile_server_time(), "delta_cursor": None, "maximum_clock_skew_seconds": 300},
+        "policy_capabilities": {
+            "attendance": {
+                "methods": methods,
+                "requires_selfie": bool((readiness.get("requires") or {}).get("selfie")),
+                "offline_enabled": attendance_enabled and offline_max > 0,
+                "offline_max_age_seconds": offline_max,
+                "readiness_advisory": bool(readiness.get("ready")),
+            }
+        },
+    }
+
+
+def mobile_api_bp() -> Blueprint:
+    from services.mobile_api import (
+        MobileAuthError, MobileIdempotencyService, MobileRefreshReuse,
+        MobileSessionLimitError, MobileTokenService,
+    )
+
+    bp = Blueprint("mobile_api", __name__, url_prefix="/api/v1/mobile")
+
+    @bp.before_request
+    def _mobile_before_request():
+        g.mobile_correlation_id = _mobile_correlation_id()
+        if not _mobile_api_enabled():
+            return _mobile_error("MOBILE_API_DISABLED", "Mobile API belum diaktifkan untuk environment ini.", 503, retryable=True)
+        if (request.headers.get("X-Mobile-API-Version") or "1").strip() != "1":
+            return _mobile_error("UNSUPPORTED_API_VERSION", "Versi Mobile API tidak didukung.", 400)
+
+    @bp.after_request
+    def _mobile_no_store(response):
+        response.headers.setdefault("Cache-Control", "no-store")
+        response.headers.setdefault("Vary", "Authorization, X-Mobile-App-Version")
+        return response
+
+    @bp.post("/auth/login")
+    def mobile_login():
+        payload = request.get_json(silent=True) or {}
+        device, invalid = _mobile_device_metadata(payload)
+        if invalid:
+            return invalid
+        email = str(payload.get("email") or payload.get("identifier") or "").strip().lower()
+        password = str(payload.get("password") or "")
+        attempt_id = str(payload.get("login_attempt_id") or request.headers.get("Idempotency-Key") or "").strip()
+        attempt_id = _mobile_uuid4(attempt_id)
+        if not attempt_id or len(email) > 254 or len(password) > 1024:
+            return _mobile_error("VALIDATION_FAILED", "Email, password, atau login attempt UUIDv4 tidak valid.", 422)
+        ip_address = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+        if _login_rate_limited(email or "unknown", ip_address):
+            return _mobile_error("LOGIN_RATE_LIMITED", "Terlalu banyak percobaan login.", 429, retryable=True)
+        row = _get_user_by_email(email) if _looks_like_email(email) else None
+        if not row or not password or not check_password_hash(str(row["password_hash"]), password):
+            _record_login_attempt(email or "unknown", ip_address, False)
+            return _mobile_error("INVALID_CREDENTIALS", "Email atau password tidak valid.", 401)
+        if int(row["is_active"] or 0) != 1:
+            _record_login_attempt(email, ip_address, False)
+            return _mobile_error("ACCOUNT_DISABLED", "Akun tidak aktif.", 403)
+        assisted = _assisted_account_onboarding_state(int(row["id"]))
+        denial = _assisted_account_login_denial(assisted)
+        if denial or (assisted and assisted.get("access_state") != "READY"):
+            _record_login_attempt(email, ip_address, False)
+            return _mobile_error("ONBOARDING_REQUIRED", denial or "Selesaikan onboarding melalui HRIS Web.", 403)
+        user = _user_row_to_user(row, "light")
+        tenant_id = _resolve_tenant_id_for_user(user)
+        employee = _employee_for_user(user, only_active=False)
+        if (user.role not in {"employee", "supervisor"} or not tenant_id or not employee
+                or int(_row_get(employee, "is_active") or 0) != 1
+                or _row_get(employee, "deleted_at") is not None
+                or int(_row_get(employee, "tenant_id") or 0) != int(tenant_id)):
+            _record_login_attempt(email, ip_address, False)
+            return _mobile_error("EMPLOYEE_IDENTITY_INVALID", "Relasi Employee tidak aktif atau tidak valid.", 403)
+        conn = _db_connect()
+        try:
+            pair = MobileTokenService(conn).issue_session(
+                user_id=user.id, tenant_id=int(tenant_id), password_hash=str(row["password_hash"]),
+                device=device, login_attempt_id=attempt_id,
+                replace_session_key=str(payload.get("replace_session_id") or "").strip() or None,
+            )
+            conn.commit()
+        except MobileSessionLimitError as exc:
+            conn.rollback()
+            return _mobile_error(exc.code, str(exc), 409, extra={"active_sessions": exc.sessions})
+        except sqlite3.IntegrityError:
+            conn.rollback()
+            return _mobile_error("LOGIN_ATTEMPT_REUSED", "Login attempt ID sudah digunakan.", 409)
+        finally:
+            conn.close()
+        _record_login_attempt(email, ip_address, True)
+        return _mobile_success({
+            "access_token": pair.access_token, "refresh_token": pair.refresh_token, "token_type": "Bearer",
+            "access_expires_at": pair.access_expires_at, "refresh_idle_expires_at": pair.refresh_idle_expires_at,
+            "refresh_absolute_expires_at": pair.refresh_absolute_expires_at, "device_session_id": pair.session_id,
+            "identity": _mobile_identity_projection(user, employee, int(tenant_id)),
+            "compatibility": _mobile_compatibility(),
+        }, 201)
+
+    @bp.post("/auth/refresh")
+    def mobile_refresh():
+        refresh_token = str((request.get_json(silent=True) or {}).get("refresh_token") or "").strip()
+        if not refresh_token or len(refresh_token) > 512:
+            return _mobile_error("REFRESH_TOKEN_REQUIRED", "Refresh token diperlukan.", 422)
+        conn = _db_connect()
+        try:
+            pair, context = MobileTokenService(conn).refresh(refresh_token)
+            _identity, denied = _mobile_user_identity(int(context["user_id"]), context, conn)
+            if denied:
+                conn.commit()
+                return denied
+            conn.commit()
+        except MobileRefreshReuse as exc:
+            conn.commit()
+            return _mobile_error(exc.code, str(exc), 401)
+        except MobileAuthError as exc:
+            conn.commit()
+            return _mobile_error(exc.code, str(exc), 401)
+        finally:
+            conn.close()
+        return _mobile_success({
+            "access_token": pair.access_token, "refresh_token": pair.refresh_token, "token_type": "Bearer",
+            "access_expires_at": pair.access_expires_at, "refresh_idle_expires_at": pair.refresh_idle_expires_at,
+            "refresh_absolute_expires_at": pair.refresh_absolute_expires_at, "device_session_id": pair.session_id,
+        })
+
+    @bp.post("/auth/logout")
+    def mobile_logout():
+        refresh_token = str((request.get_json(silent=True) or {}).get("refresh_token") or "").strip()
+        if not refresh_token or len(refresh_token) > 512:
+            return _mobile_error("REFRESH_TOKEN_REQUIRED", "Refresh token diperlukan.", 422)
+        conn = _db_connect()
+        try:
+            MobileTokenService(conn).logout(refresh_token)
+            conn.commit()
+        finally:
+            conn.close()
+        return _mobile_success({"status": "revoked"})
+
+    @bp.get("/auth/sessions")
+    def mobile_sessions():
+        identity, context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _employee, _tenant_id = identity
+        conn = _db_connect()
+        try:
+            sessions = MobileTokenService(conn).list_sessions(user.id, active_only=False)
+        finally:
+            conn.close()
+        for item in sessions:
+            item["current"] = secrets.compare_digest(str(item["session_key"]), str(context["session_key"]))
+        return _mobile_success({"sessions": sessions})
+
+    @bp.delete("/auth/sessions/<session_key>")
+    def mobile_revoke_session(session_key: str):
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _employee, _tenant_id = identity
+        conn = _db_connect()
+        try:
+            found = MobileTokenService(conn).revoke_session(user.id, session_key, reason="USER_REMOTE_REVOKE")
+            conn.commit()
+        finally:
+            conn.close()
+        if not found:
+            return _mobile_error("SESSION_NOT_FOUND", "Sesi tidak ditemukan.", 404)
+        return _mobile_success({"session_id": session_key, "status": "revoked"})
+
+    @bp.get("/me")
+    def mobile_me():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, employee, tenant_id = identity
+        data = _mobile_identity_projection(user, employee, tenant_id)
+        data.update({"email": user.email, "active": True})
+        return _mobile_success(data)
+
+    @bp.get("/bootstrap")
+    def mobile_bootstrap():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, employee, tenant_id = identity
+        return _mobile_success(_mobile_bootstrap_payload(user, employee, tenant_id))
+
+    @bp.get("/operations/<client_event_id>")
+    def mobile_operation_status(client_event_id: str):
+        normalized_event_id = _mobile_uuid4(client_event_id)
+        if not normalized_event_id:
+            return _mobile_error("INVALID_CLIENT_EVENT_ID", "Client event ID UUIDv4 tidak valid.", 422)
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _employee, tenant_id = identity
+        conn = _db_connect()
+        try:
+            receipt = MobileIdempotencyService(conn).status(
+                tenant_id=tenant_id, user_id=user.id, client_event_id=normalized_event_id,
+            )
+        finally:
+            conn.close()
+        if not receipt:
+            return _mobile_error("OPERATION_NOT_FOUND", "Operasi tidak ditemukan.", 404)
+        return _mobile_success(receipt)
+
+    return bp
 
 
 def admin_bp() -> Blueprint:
