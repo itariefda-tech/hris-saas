@@ -33,7 +33,7 @@ Backend domain readiness: PARTIAL
 Mobile API readiness: A1 FOUNDATION COMPLETE LOCALLY / DEFAULT-OFF
 Phase A0 technical contract: COMPLETE LOCALLY / EXTERNAL SIGN-OFF HOLD
 Phase A1 backend foundation: COMPLETE LOCALLY / INDEPENDENT SECURITY REVIEW RECOMMENDED
-Android implementation readiness: A2 BUILD + LINT VERIFIED / PHYSICAL-DEVICE GATE PENDING
+Android implementation readiness: A2 MID-RANGE DEVICE SMOKE VERIFIED / MATRIX + WINDOWS GATES PENDING
 Attendance production flow: BLOCKED until A1 and A4 pass
 ```
 
@@ -938,8 +938,11 @@ at `itariefda-tech/hris-android` (commit `85b33f7`) with wrapper, version catalo
 Compose shell, lint/CI/local scripts, and no business feature. Local JDK 17, Android
 SDK Platform 36/Build Tools 36.0.0/platform-tools verification now passes
 `clean assembleDebug lintDebug` and produces a checksummed debug APK. ADB reported no
-attached physical device, so install/launch remains unproven; fleet evidence remains
-the pilot/release gate rather than being substituted with an unsafe package decision.
+physical device at the initial check, then an authorized Xiaomi Android 13/API 33 device
+installed and cold-launched the shell twice (second launch 1.49 seconds) with
+`MainActivity` focused. The API 26/current-device matrix and Windows PowerShell clean
+clone remain A2 exit gates; fleet evidence is never substituted with an unsafe package
+decision.
 The supplementary GitHub Actions workflow was manually invoked once but had
 `startup_failure` before any job/log was created; it is not counted as build evidence
 and no GitHub account/runner setting was changed.

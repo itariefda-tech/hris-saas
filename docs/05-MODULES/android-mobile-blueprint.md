@@ -1373,9 +1373,10 @@ External security/release review: REQUIRED BEFORE ANY EXTERNAL ENABLEMENT
 ```
 
 A2 is IN PROGRESS: its private repository foundation has local JDK 17/SDK 36
-`clean assembleDebug lintDebug` evidence and a checksummed debug APK. ADB found no
-physical device, so installation/launch and the physical-device matrix remain required
-before exit. A3–A5 remain blocked on an Android consumer and their own gated scope; the
+`clean assembleDebug lintDebug` evidence, a checksummed debug APK, and a successful
+install/cold-launch smoke on a Xiaomi Android 13/API 33 device. The API 26/current
+device matrix and Windows PowerShell clean clone remain required before exit. A3–A5
+remain blocked on an Android consumer and their own gated scope; the
 presence of A1 primitives does not authorize domain mutation or rollout.
 
 The repository's supplementary GitHub Actions workflow was manually invoked once on
