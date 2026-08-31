@@ -33,7 +33,7 @@ Backend domain readiness: PARTIAL
 Mobile API readiness: A1 FOUNDATION COMPLETE LOCALLY / DEFAULT-OFF
 Phase A0 technical contract: COMPLETE LOCALLY / EXTERNAL SIGN-OFF HOLD
 Phase A1 backend foundation: COMPLETE LOCALLY / INDEPENDENT SECURITY REVIEW RECOMMENDED
-Android implementation readiness: A2 FOUNDATION CREATED / LOCAL JDK-SDK VERIFICATION BLOCKED
+Android implementation readiness: A2 BUILD + LINT VERIFIED / PHYSICAL-DEVICE GATE PENDING
 Attendance production flow: BLOCKED until A1 and A4 pass
 ```
 
@@ -926,7 +926,7 @@ mutation. A1 was subsequently authorized and completed locally as recorded below
 | Bootstrap/me/compatibility | PASS | current/future/expired Assignment, missing Roster, version-state tests |
 | Generic idempotency/receipt status | PASS | replay/conflict/concurrency/lost-response/foreign-scope tests |
 | Relevant browser/domain regression | PASS | Employee account, Assignment, Attendance, Supervisor suites |
-| Android repository/source | CREATED | Private `itariefda-tech/hris-android`, commit `4038b18`; no backend/domain change |
+| Android repository/source | CREATED | Private `itariefda-tech/hris-android`, commit `85b33f7`; no backend/domain change |
 | Deployment/external enablement | NOT AUTHORIZED / NOT PERFORMED | Feature remains default-off |
 
 A1 added no Mobile business mutation and did not change canonical domain ownership.
@@ -934,11 +934,12 @@ A2 now has a standard decision policy: the individual legal publisher uses a Per
 Play Console account, closed-test-first, with the immutable application ID
 `id.my.feira.app.hris.mobile`, Play App Signing/least-privilege recovery controls, and
 `minSdk 26`/`targetSdk 36`. The explicitly authorized private repository was created
-at `itariefda-tech/hris-android` (commit `4038b18`) with wrapper, version catalog,
-Compose shell, lint/CI/local scripts, and no business feature. Its authoring machine
-lacks JDK and Android SDK tools, so `assembleDebug`/`lintDebug` and physical install are
-not yet proven; fleet evidence remains the pilot/release gate rather than being
-substituted with an unsafe package decision.
+at `itariefda-tech/hris-android` (commit `85b33f7`) with wrapper, version catalog,
+Compose shell, lint/CI/local scripts, and no business feature. Local JDK 17, Android
+SDK Platform 36/Build Tools 36.0.0/platform-tools verification now passes
+`clean assembleDebug lintDebug` and produces a checksummed debug APK. ADB reported no
+attached physical device, so install/launch remains unproven; fleet evidence remains
+the pilot/release gate rather than being substituted with an unsafe package decision.
 The supplementary GitHub Actions workflow was manually invoked once but had
 `startup_failure` before any job/log was created; it is not counted as build evidence
 and no GitHub account/runner setting was changed.
@@ -947,9 +948,9 @@ cross-device refresh/logout, stale security-state sessions, permissive metadata,
 unbounded/cross-scope receipt completion were remediated and reverified. The next
 action is an **external security/release review**, priority **Security / data
 integrity**, before any environment enables the feature. This review needs a named
-security/release owner. A2 repository creation was explicitly authorized and completed;
-the remaining A2 gate is deterministic local build/lint and physical-device evidence,
-not a package/publisher decision.
+security/release owner. A2 repository creation plus deterministic local build/lint are
+complete; the remaining A2 gate is physical-device install/launch evidence, not a
+package/publisher decision.
 
 The local security gate result is 12 PASS / 0 FAIL / 0 SKIP. Dependency coverage
 contains 34 collected Employee-account, Assignment, Attendance, and Supervisor cases;

@@ -985,11 +985,11 @@ organization-account, target API, Data Safety, and user-data requirements. See
 [target API requirement](https://developer.android.com/google/play/requirements/target-sdk),
 and [Data Safety guidance](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en).
 
-**Result:** legal publisher type and package identity are decided. A2 implementation
-now remains blocked only on the explicit authorization to create the separate repository.
-Device-fleet evidence is a release/pilot gate, not a reason to choose an unsafe
-application ID or publisher. The publisher's personal email and full legal identity are
-operational account data and intentionally remain outside this Git repository.
+**Result:** legal publisher type and package identity are decided, and the explicitly
+authorized separate repository is created. Device-fleet evidence is a release/pilot gate,
+not a reason to choose an unsafe application ID or publisher. The publisher's personal
+email and full legal identity are operational account data and intentionally remain
+outside this Git repository.
 
 Candidate design targets: warm usable cached UI under 1 second on mid-range devices;
 cold cached UI under 2 seconds; local Attendance commit under 300 ms excluding capture;
@@ -1311,9 +1311,8 @@ A1 tests must cover at minimum:
 
 Phase A0 is therefore **TECHNICALLY COMPLETE / EXTERNAL SIGN-OFF HOLD**. A1 backend
 foundation can be scoped from this contract after explicit implementation approval.
-A2 cannot exit until clean-shell JDK/SDK build/lint evidence and physical-device
-installation evidence are supplied; the package/publisher decision is already recorded
-in Section 52.
+A2 cannot exit until physical-device installation evidence is supplied; clean-shell
+JDK/SDK build/lint evidence and the package/publisher decision are already recorded.
 
 ## Appendix B — Phase A1 Local Completion Record
 
@@ -1367,15 +1366,16 @@ isolation at 2 PASS. No production or non-disposable database was touched.
 A1 implementation: COMPLETE LOCALLY
 Feature state: DEFAULT-OFF (MOBILE_API_ENABLED=0 unless explicitly enabled)
 OpenAPI/runtime contract: PASS
-Android repository/source: CREATED — `itariefda-tech/hris-android` commit `4038b18`
+Android repository/source: CREATED — `itariefda-tech/hris-android` commit `85b33f7`
 Deployment/external enablement: NOT AUTHORIZED / NOT PERFORMED
 Independent local security review: PASS — remediation applied and reverified
 External security/release review: REQUIRED BEFORE ANY EXTERNAL ENABLEMENT
 ```
 
-A2 is IN PROGRESS: its private repository foundation is created, but local JDK/SDK and
-physical-device verification remain required before exit. A3–A5 remain blocked on an
-Android consumer and their own gated scope; the
+A2 is IN PROGRESS: its private repository foundation has local JDK 17/SDK 36
+`clean assembleDebug lintDebug` evidence and a checksummed debug APK. ADB found no
+physical device, so installation/launch and the physical-device matrix remain required
+before exit. A3–A5 remain blocked on an Android consumer and their own gated scope; the
 presence of A1 primitives does not authorize domain mutation or rollout.
 
 The repository's supplementary GitHub Actions workflow was manually invoked once on
