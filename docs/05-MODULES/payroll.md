@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-08-24
+last_verified: 2026-08-31
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md
@@ -28,3 +28,34 @@ Assignment Phase E meneruskan exact Employee ID yang sudah dipilih ke resolver
 authority Payroll. Final authority lookup tetap menggunakan approved/locked
 Timesheet milik `employee_id` tersebut dan locked Overtime period; email hanya input
 profil/pay-cycle compatibility, bukan penghubung Assignment atau sumber perhitungan.
+
+Duty Coverage Compensation Phase 4 selesai lokal. Timesheet snapshot sekarang
+membedakan paid Leave dan `unpaid_leave` melalui `request_kind`: paid Leave tidak
+menjadi absence deduction dan dihitung sebagai paid attendance day, sedangkan unpaid
+Leave tetap deductible. Rekonsiliasi dua skema membuktikan SO asal 19/20 dan SO
+pengganti tetap memperoleh base salary normal plus satu approved coverage Overtime.
+Payload Payroll tidak dapat mengganti rate atau amount canonical; reopen membuat
+authority draft stale, relock menghasilkan authority version baru, dan Payroll yang
+sudah approved tidak ditulis ulang.
+
+Phase 5 tidak mengubah authority atau formula Payroll. Overtime workspace kini
+menampilkan source dan formula amount coverage dari calculation snapshot, membedakan
+SO asal dengan SO pengganti, serta menyediakan history dan export evidence
+tenant-safe. Payroll tetap hanya mengonsumsi approved Overtime dalam period locked;
+operator tidak dapat mengubah rate atau amount melalui UI coverage.
+
+Phase 6 local regression kembali membuktikan chain Attendance → Timesheet →
+Overtime → Payroll, dua skema reconciliation, approved-record immutability, stale
+reopen, locked period, retry tanpa duplicate amount, backup/restore, dan recovery.
+Seluruh data uji disposable/sintetis; belum ada policy target atau Payroll nyata yang
+diubah. Production cutover tetap memerlukan owner dan sign-off terpisah.
+
+Audit bisnis Payroll untuk Duty Coverage secara eksplisit ditunda sampai Attendance
+berjalan, stabil, dan final. Penundaan ini tidak memblokir UAT roster/Attendance yang
+membuktikan employee dengan baseline 22 scheduled day dapat memiliki 23 actual work
+day setelah satu completed coverage duty. Sebelum Payroll cutover, owner Payroll
+masih harus membekukan pilihan `FULL_SHIFT_OVERTIME` versus exact daily salary,
+klasifikasi sakit/izin/no-show dan potongannya, rate/multiplier/rounding/pajak/
+tunjangan, pencegahan double counting, serta correction cycle setelah Payroll draft
+atau approved. Daftar PR authoritative berada pada
+[Duty Coverage Compensation Roadmap](../06-EXECUTION/active-roadmaps/duty-coverage-compensation.md#deferred-pr--audit-dan-keputusan-payroll).

@@ -60,11 +60,13 @@ def test_admin_timesheet_overtime_tab_and_contract_markers_exist():
     assert "admin.timesheets" in tabs
     assert "admin.overtime" in tabs
     assert ">Work Time</a>" in tabs
-    assert "hr_management_endpoint in ['admin.timesheets', 'admin.overtime']" in tabs
+    assert "admin.work_time_reconciliation" in tabs
     assert 'aria-label="Work Time Workspace Tabs"' in page
-    assert page.count('class="tab-btn hr-binder-tab') == 2
+    assert page.count('class="tab-btn hr-binder-tab') == 4
     assert 'href="{{ url_for(\'admin.timesheets\') }}"' in page
     assert 'href="{{ url_for(\'admin.overtime\') }}"' in page
+    assert 'href="{{ url_for(\'admin.work_time_review\') }}"' in page
+    assert 'href="{{ url_for(\'admin.work_time_reconciliation\') }}"' in page
     assert "Canonical Timesheet" in page
     assert ".tso-card-head .tso-actions { flex:0 0 auto; flex-wrap:nowrap; }" in page
     assert "Overtime Policy" in page

@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: shift-work-mode
 owner: scheduling
-last_verified: 2026-08-29
+last_verified: 2026-08-30
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
@@ -177,3 +177,16 @@ off-day before state while no downstream evidence exists. Attendance, active
 Timesheet, Overtime, or Payroll evidence blocks recovery and directs the operator
 to that domain's correction/reopen owner; the official payroll source remains
 `approved_timesheet_and_overtime`.
+
+Extension agar duty Penggantian dapat diklasifikasikan sebagai hari kerja tambahan
+dan diteruskan ke Overtime dicatat pada
+[Duty Coverage Compensation Roadmap](../06-EXECUTION/active-roadmaps/duty-coverage-compensation.md).
+Phase 0 dan Phase 1 policy foundation sudah selesai lokal, termasuk fallback 8 jam
+per hari dan 24 hari kerja berturut-turut serta rest/break manual-optional. Apply
+Duty Coverage tetap tidak menulis Attendance, Timesheet, Overtime calculation, atau
+Payroll runtime. Phase 2 membaca evidence Roster/Attendance dan menyimpan
+classification immutable dalam owner Overtime. Phase 3 yang selesai lokal kemudian
+membuat draft Overtime idempotent hanya setelah Timesheet approved/locked,
+merevalidasi source aktif sebelum approval, dan mewajibkan calculation serta period
+lock sebelum Payroll. Workspace Penggantian tetap hanya menjalankan pemeriksaan
+evidence read-only; aksi tersebut tidak membuat Overtime/Payroll.

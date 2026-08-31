@@ -228,12 +228,15 @@ def test_canonical_attendance_to_payroll_browser_flow_persists_and_revalidates_a
             assert overtime_response.value.status == 201
             overtime_id = (overtime_response.value.json().get("data") or {})["id"]
             page.locator(f'[data-ot-action="approve"][data-id="{overtime_id}"]').click()
+            page.locator('[data-tso-action-dialog] [data-tso-action-submit]').click()
             page.locator("[data-tso-ot-list]").filter(has_text="approved").wait_for()
-            page.once("dialog", lambda dialog: dialog.accept("Canonical Payroll cutoff"))
+            page.locator('[data-tso-period-action="lock"]').click()
+            action_dialog = page.locator('[data-tso-action-dialog]')
+            action_dialog.locator('[name="note"]').fill("Canonical Payroll cutoff")
             with page.expect_response(
                 lambda response: response.url.endswith(f"/api/overtime/periods/{timesheet_id}/lock")
             ) as lock_response:
-                page.locator('[data-tso-period-action="lock"]').click()
+                action_dialog.locator('[data-tso-action-submit]').click()
             assert lock_response.value.status == 200
             page.locator("[data-tso-period-status]").filter(has_text="locked").wait_for()
             page.reload(wait_until="networkidle")

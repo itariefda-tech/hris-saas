@@ -1446,6 +1446,42 @@ def create_app() -> Flask:
                 "Notification retry exhausted; periksa operations alert dan delivery infrastructure."
             )
 
+    @app.cli.command("work-time-sla-process")
+    @click.option("--tenant-id", required=True, type=click.IntRange(1))
+    @click.option("--limit", default=100, show_default=True, type=click.IntRange(1, 500))
+    def work_time_sla_process_command(tenant_id: int, limit: int) -> None:
+        """Process owner SLA then capture and deliver its in-app notifications."""
+        from services.approval_routing.foundation import ApprovalRoutingService
+        from services.work_time_exceptions import WorkTimeSlaNotificationOutbox
+
+        conn = _db_connect()
+        try:
+            outbox = WorkTimeSlaNotificationOutbox(conn, tenant_id)
+            routing = ApprovalRoutingService(
+                conn,
+                tenant_id,
+                feature_enabled=_bool_setting(
+                    current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False
+                ),
+            ).process_sla()
+            captured = outbox.capture_approval_events(limit=min(limit * 4, 1000))
+            delivery = outbox.process_due(_send_notification, limit=limit)
+            observability = outbox.observability()
+        finally:
+            conn.close()
+        result = {
+            "routing": routing,
+            "captured": captured,
+            "delivery": delivery,
+            "observability": observability,
+            "auto_approved": 0,
+        }
+        click.echo(json.dumps(result, ensure_ascii=True, indent=2))
+        if int(observability.get("exhausted") or 0) > 0:
+            raise click.ClickException(
+                "Work Time SLA notification retry exhausted; periksa delivery infrastructure."
+            )
+
     @app.cli.command("duty-coverage-operational-rehearsal")
     @click.option("--tenant-id", required=True, type=click.IntRange(1))
     def duty_coverage_operational_rehearsal_command(tenant_id: int) -> None:
@@ -6193,6 +6229,159 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Timesheet belum siap dibuat.", data=payload), 409
         return jsonify(ok=True, data=payload), 201 if not payload.get("idempotent") else 200
 
+    @app.route("/api/work-time/exceptions", methods=["GET"])
+    def work_time_exception_list():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        denied = _require_permission(user, "manage_policies")
+        if denied:
+            return denied
+        tenant_id = int(_resolve_tenant_id_for_user(user) or 0)
+        if not tenant_id:
+            return _guard_denied(
+                "Tenant context tidak tersedia.", 403, "tenant_context_required"
+            )
+        permissions = _effective_permissions_for(user)
+        from services.work_time_exceptions import (
+            ProjectionScope,
+            WorkTimeExceptionProjection,
+            WorkTimeProjectionError,
+        )
+
+        actor_client_id = int(user.client_id or 0) or None
+        actor_site_id = int(user.site_id or 0) or None
+        scope = ProjectionScope(
+            tenant_id=tenant_id,
+            client_id=actor_client_id,
+            site_id=actor_site_id,
+            can_view_attendance=bool(permissions.get("view_attendance")),
+            can_view_payroll=bool(permissions.get("view_payroll")),
+            can_view_coverage=bool(permissions.get("duty_coverage.view")),
+            can_view_approvals=bool(permissions.get("approve_requests")),
+        )
+        conn = _db_connect()
+        try:
+            projection = WorkTimeExceptionProjection(conn, scope)
+            payload = projection.list_exceptions(
+                period_start=request.args.get("period_start") or "",
+                period_end=request.args.get("period_end") or "",
+                client_id=request.args.get("client_id"),
+                site_id=request.args.get("site_id"),
+                owner_type=request.args.get("owner"),
+                severity=request.args.get("severity"),
+                limit=request.args.get("limit") or 50,
+                cursor=request.args.get("cursor"),
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except WorkTimeProjectionError as exc:
+            return jsonify(ok=False, code=str(exc), message=str(exc)), 400
+        finally:
+            conn.close()
+        return jsonify(ok=True, data=payload), 200
+
+    def _work_time_reconciliation_scope(user: User):
+        permissions = _effective_permissions_for(user)
+        from services.work_time_exceptions import ProjectionScope
+
+        return ProjectionScope(
+            tenant_id=int(_resolve_tenant_id_for_user(user) or 0),
+            client_id=int(user.client_id or 0) or None,
+            site_id=int(user.site_id or 0) or None,
+            can_view_attendance=bool(permissions.get("view_attendance")),
+            can_view_payroll=bool(permissions.get("view_payroll")),
+        )
+
+    @app.route("/api/work-time/reconciliation", methods=["GET"])
+    def work_time_reconciliation_list():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        denied = _require_permission(user, "manage_policies")
+        if denied:
+            return denied
+        from services.work_time_exceptions import (
+            WorkTimeProjectionError,
+            WorkTimeReconciliationProjection,
+        )
+
+        conn = _db_connect()
+        try:
+            payload = WorkTimeReconciliationProjection(
+                conn, _work_time_reconciliation_scope(user)
+            ).list_chains(
+                period_start=request.args.get("period_start") or "",
+                period_end=request.args.get("period_end") or "",
+                client_id=request.args.get("client_id"),
+                site_id=request.args.get("site_id"),
+                authority_state=request.args.get("authority_state"),
+                limit=request.args.get("limit") or 50,
+                cursor=request.args.get("cursor"),
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except WorkTimeProjectionError as exc:
+            return jsonify(ok=False, code=str(exc), message=str(exc)), 400
+        finally:
+            conn.close()
+        return jsonify(ok=True, data=payload), 200
+
+    @app.route("/api/work-time/reconciliation/export.csv", methods=["GET"])
+    def work_time_reconciliation_export():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        denied = _require_permission(user, "manage_policies")
+        if denied:
+            return denied
+        from services.work_time_exceptions import (
+            WorkTimeProjectionError,
+            WorkTimeReconciliationProjection,
+        )
+
+        conn = _db_connect()
+        try:
+            rows = WorkTimeReconciliationProjection(
+                conn, _work_time_reconciliation_scope(user)
+            ).export_rows(
+                period_start=request.args.get("period_start") or "",
+                period_end=request.args.get("period_end") or "",
+                client_id=request.args.get("client_id"),
+                site_id=request.args.get("site_id"),
+                authority_state=request.args.get("authority_state"),
+                limit=200,
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except WorkTimeProjectionError as exc:
+            return jsonify(ok=False, code=str(exc), message=str(exc)), 400
+        finally:
+            conn.close()
+        columns = list(rows[0]) if rows else [
+            "contract_version", "authority_state", "employee_id", "client_id",
+            "site_id", "period_start", "period_end", "attendance_source_ids",
+            "attendance_contract_version", "timesheet_id", "timesheet_version",
+            "timesheet_status", "overtime_lock_id", "overtime_lock_version",
+            "approved_overtime_count", "approved_overtime_amount", "payroll_id",
+            "payroll_status", "payroll_source", "payroll_immutable",
+            "coverage_case_id", "origin_employee_id", "origin_present_days",
+            "origin_scheduled_days", "replacement_employee_id",
+            "replacement_present_days", "replacement_scheduled_days",
+            "coverage_amount", "salary_transfer",
+        ]
+        stream = io.StringIO()
+        writer = csv.DictWriter(stream, fieldnames=columns)
+        writer.writeheader()
+        writer.writerows(rows)
+        response = Response(stream.getvalue(), mimetype="text/csv")
+        response.headers["Content-Disposition"] = "attachment; filename=work-time-reconciliation.csv"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
     @app.route("/api/timesheets", methods=["GET"])
     def timesheet_list():
         user = _current_user()
@@ -6441,18 +6630,131 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
         return jsonify(ok=True, data=payload), 201
 
-    @app.route("/api/overtime/policies", methods=["POST"])
+    @app.route("/api/overtime/policies", methods=["GET", "POST"])
     def overtime_policy_create():
         user = _current_user()
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
         if forbidden:
             return forbidden
+        if request.method == "GET":
+            return jsonify(ok=True, data=_list_overtime_policies(user)), 200
         try:
             payload = _create_overtime_policy(_get_json(), user)
         except PermissionError:
             return _json_forbidden()
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload), 201
+
+    @app.route("/api/overtime/coverage-policies", methods=["GET", "POST"])
+    def overtime_coverage_policy_collection():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        if request.method == "GET":
+            return jsonify(
+                ok=True,
+                data=_list_overtime_coverage_compensation_policies(user),
+            ), 200
+        try:
+            payload = _create_overtime_coverage_compensation_policy(_get_json(), user)
+        except PermissionError:
+            return _json_forbidden()
+        except (sqlite3.IntegrityError, ValueError) as exc:
+            reason = str(exc)
+            return jsonify(ok=False, message=reason, reason=reason), 409
+        return jsonify(ok=True, data=payload), 201
+
+    @app.route("/api/overtime/coverage-evidence", methods=["GET"])
+    def overtime_coverage_evidence_list():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            payload = _list_overtime_coverage_evidence(
+                user,
+                classification_status=request.args.get("status"),
+                limit=int(request.args.get("limit") or 200),
+            )
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        return jsonify(ok=True, data=payload, total=len(payload)), 200
+
+    @app.route("/api/overtime/coverage-evidence/export.csv", methods=["GET"])
+    def overtime_coverage_evidence_export():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            payload = _list_overtime_coverage_evidence(
+                user,
+                classification_status=request.args.get("status"),
+                limit=500,
+            )
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow([
+            "evidence_id", "evidence_key", "coverage_case_key", "work_date",
+            "client", "site", "shift", "so_origin", "so_replacement",
+            "classification_status", "policy_name", "policy_version",
+            "net_work_minutes", "consecutive_work_days", "prior_roster_state",
+            "blocker_code", "overtime_request_id", "overtime_request_status",
+        ])
+        for item in payload:
+            snapshot = item.get("evidence_snapshot") or {}
+            prior = snapshot.get("prior_roster_state") or {}
+            writer.writerow([
+                item.get("id"), item.get("evidence_key"), item.get("coverage_case_key"),
+                item.get("work_date"), item.get("client_name") or item.get("client_id"),
+                item.get("site_name") or item.get("site_id"),
+                item.get("shift_name") or item.get("shift_code") or item.get("shift_id"),
+                item.get("absent_employee_name"), item.get("replacement_employee_name"),
+                item.get("classification_status"), item.get("coverage_policy_name"),
+                item.get("policy_version"), snapshot.get("net_work_minutes"),
+                snapshot.get("consecutive_work_days"),
+                prior.get("state") if isinstance(prior, dict) else prior,
+                item.get("blocker_code"), item.get("overtime_request_id"),
+                item.get("overtime_request_status"),
+            ])
+        return Response(
+            "\ufeff" + output.getvalue(),
+            mimetype="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="overtime_coverage_evidence.csv"'},
+        )
+
+    @app.route("/api/overtime/coverage-candidates", methods=["POST"])
+    def overtime_coverage_candidate_create():
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
+        if forbidden:
+            return forbidden
+        try:
+            evidence_id = int(_get_json().get("evidence_id") or 0)
+        except (TypeError, ValueError):
+            evidence_id = 0
+        if not evidence_id:
+            return jsonify(ok=False, message="Evidence kompensasi wajib dipilih."), 400
+        try:
+            payload = _create_overtime_coverage_candidate(
+                evidence_id=evidence_id,
+                actor=user,
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError as exc:
+            reason = str(exc)
+            messages = {
+                "overtime_coverage_evidence_not_eligible": "Evidence belum eligible untuk dibuat menjadi draft Overtime.",
+                "overtime_coverage_evidence_stale_or_missing": "Evidence sudah stale. Perbaiki Attendance/Timesheet atau policy lalu klasifikasikan ulang.",
+                "overtime_coverage_timesheet_missing_or_ambiguous": "Timesheet approved/locked yang tepat belum tersedia.",
+                "overtime_coverage_request_conflicts_with_existing_overtime": "Tanggal ini sudah memiliki request Overtime lain.",
+            }
+            return jsonify(ok=False, code=reason, reason=reason, message=messages.get(reason, reason)), 409
         return jsonify(ok=True, data=payload), 201
 
     @app.route("/api/overtime/requests", methods=["GET"])
@@ -13221,6 +13523,8 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.holidays": "manage_policies",
         "admin.timesheets": "manage_policies",
         "admin.overtime": "manage_policies",
+        "admin.work_time_review": "manage_policies",
+        "admin.work_time_reconciliation": "manage_policies",
         "admin.timesheet_overtime_legacy": "manage_policies",
         "admin.pkwt": "pkwt_view",
         "admin.policies_create": "manage_security",
@@ -15982,6 +16286,8 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.holidays": "policies",
         "admin.timesheets": "policies",
         "admin.overtime": "policies",
+        "admin.work_time_review": "policies",
+        "admin.work_time_reconciliation": "policies",
         "admin.timesheet_overtime_legacy": "policies",
         "admin.pkwt": "policies",
         "admin.policies_create": "policies",
@@ -36185,6 +36491,9 @@ ATTENDANCE_RULES_VERSION = "ds2.break_leave_holiday.early_checkin.v2"
 TIMESHEET_VERSION = "ds3.canonical_timesheet.v1"
 OVERTIME_VERSION = "ds4.overtime_engine.v1"
 OVERTIME_POLICY_VERSION = "ds4.overtime_policy.v1"
+OVERTIME_COVERAGE_COMPENSATION_POLICY_VERSION = "ds4.coverage_compensation_policy.v1"
+OVERTIME_COVERAGE_DEFAULT_MAXIMUM_WORK_MINUTES = 8 * 60
+OVERTIME_COVERAGE_DEFAULT_MAXIMUM_CONSECUTIVE_WORK_DAYS = 24
 PAYROLL_SOURCE_VERSION = "ds5.payroll_source.v1"
 REPORT_CONTRACT_VERSION = "ds6.report_export_portal.v1"
 WORKFLOW_CONTRACT_VERSION = "ds7.operational_workflow.v1"
@@ -36599,6 +36908,9 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
             work_date TEXT NOT NULL,
             requested_minutes INTEGER NOT NULL,
             reason TEXT NOT NULL,
+            source_type TEXT NOT NULL DEFAULT 'standard'
+                CHECK(source_type IN ('standard', 'duty_coverage_full_shift')),
+            coverage_evidence_id INTEGER,
             status TEXT NOT NULL DEFAULT 'draft',
             source_snapshot_json TEXT NOT NULL,
             submitted_by_user_id INTEGER,
@@ -36618,7 +36930,76 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
             updated_at TEXT,
             UNIQUE(timesheet_id, work_date),
             FOREIGN KEY (timesheet_id) REFERENCES timesheets(id) ON DELETE RESTRICT,
-            FOREIGN KEY (timesheet_entry_id) REFERENCES timesheet_entries(id) ON DELETE RESTRICT
+            FOREIGN KEY (timesheet_entry_id) REFERENCES timesheet_entries(id) ON DELETE RESTRICT,
+            FOREIGN KEY (coverage_evidence_id) REFERENCES overtime_coverage_extra_duty_evidence(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS overtime_coverage_compensation_policies (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            overtime_policy_id INTEGER NOT NULL,
+            tenant_id INTEGER NOT NULL,
+            client_id INTEGER,
+            site_id INTEGER,
+            name TEXT NOT NULL,
+            policy_version TEXT NOT NULL,
+            effective_from TEXT NOT NULL,
+            effective_to TEXT,
+            compensation_mode TEXT NOT NULL CHECK(
+                compensation_mode IN ('FULL_SHIFT_OVERTIME', 'EXTRA_DAY_RATE')
+            ),
+            eligible_prior_roster_state TEXT NOT NULL DEFAULT 'off_day'
+                CHECK(eligible_prior_roster_state = 'off_day'),
+            auto_candidate_behavior TEXT NOT NULL DEFAULT 'draft_only'
+                CHECK(auto_candidate_behavior = 'draft_only'),
+            rate_source TEXT NOT NULL DEFAULT 'payroll_profile_overtime_rate'
+                CHECK(rate_source = 'payroll_profile_overtime_rate'),
+            minimum_rest_hours INTEGER,
+            rest_enforcement_mode TEXT NOT NULL DEFAULT 'manual_optional'
+                CHECK(rest_enforcement_mode IN ('manual_optional', 'enforced')),
+            maximum_work_minutes INTEGER NOT NULL DEFAULT 480,
+            maximum_consecutive_work_days INTEGER NOT NULL DEFAULT 24,
+            status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'inactive')),
+            created_by_user_id INTEGER,
+            created_by_email TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT,
+            FOREIGN KEY (overtime_policy_id) REFERENCES overtime_policies(id) ON DELETE RESTRICT
+        )
+        """
+    )
+    _ensure_column(
+        conn,
+        "overtime_coverage_compensation_policies",
+        "rest_enforcement_mode",
+        "rest_enforcement_mode TEXT NOT NULL DEFAULT 'manual_optional'",
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS overtime_coverage_extra_duty_evidence (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            evidence_key TEXT NOT NULL UNIQUE,
+            tenant_id INTEGER NOT NULL,
+            coverage_case_id INTEGER NOT NULL,
+            coverage_case_key TEXT NOT NULL,
+            replacement_roster_id INTEGER NOT NULL,
+            attendance_calculation_id INTEGER NOT NULL,
+            coverage_policy_id INTEGER NOT NULL,
+            work_date TEXT NOT NULL,
+            classification_status TEXT NOT NULL CHECK(
+                classification_status IN ('eligible', 'blocked')
+            ),
+            blocker_code TEXT,
+            policy_version TEXT NOT NULL,
+            evidence_snapshot_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(coverage_case_id, attendance_calculation_id, coverage_policy_id),
+            FOREIGN KEY (coverage_case_id) REFERENCES duty_coverage_cases(id) ON DELETE RESTRICT,
+            FOREIGN KEY (replacement_roster_id) REFERENCES employee_rosters(id) ON DELETE RESTRICT,
+            FOREIGN KEY (attendance_calculation_id) REFERENCES attendance_calculations(id) ON DELETE RESTRICT,
+            FOREIGN KEY (coverage_policy_id) REFERENCES overtime_coverage_compensation_policies(id) ON DELETE RESTRICT
         )
         """
     )
@@ -36661,6 +37042,18 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
         "overtime_requests",
         "approval_revision",
         "approval_revision INTEGER NOT NULL DEFAULT 1",
+    )
+    _ensure_column(
+        conn,
+        "overtime_requests",
+        "source_type",
+        "source_type TEXT NOT NULL DEFAULT 'standard'",
+    )
+    _ensure_column(
+        conn,
+        "overtime_requests",
+        "coverage_evidence_id",
+        "coverage_evidence_id INTEGER",
     )
     conn.execute(
         """
@@ -36707,7 +37100,46 @@ def _ensure_overtime_schema(conn: sqlite3.Connection) -> None:
         """
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_policy_scope ON overtime_policies(tenant_id, client_id, site_id, effective_from, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_coverage_comp_policy_scope ON overtime_coverage_compensation_policies(tenant_id, client_id, site_id, effective_from, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_coverage_extra_duty_case ON overtime_coverage_extra_duty_evidence(tenant_id, coverage_case_id, work_date)")
+    conn.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS trg_overtime_coverage_extra_duty_evidence_no_update
+        BEFORE UPDATE ON overtime_coverage_extra_duty_evidence
+        BEGIN
+            SELECT RAISE(ABORT, 'overtime_coverage_extra_duty_evidence is immutable');
+        END
+        """
+    )
+    conn.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS trg_overtime_coverage_extra_duty_evidence_no_delete
+        BEFORE DELETE ON overtime_coverage_extra_duty_evidence
+        BEGIN
+            SELECT RAISE(ABORT, 'overtime_coverage_extra_duty_evidence is immutable');
+        END
+        """
+    )
+    conn.execute(
+        """
+        CREATE TRIGGER IF NOT EXISTS trg_overtime_coverage_comp_policy_no_overlap
+        BEFORE INSERT ON overtime_coverage_compensation_policies
+        WHEN NEW.status = 'active'
+        BEGIN
+            SELECT CASE WHEN EXISTS (
+                SELECT 1 FROM overtime_coverage_compensation_policies existing
+                WHERE existing.tenant_id = NEW.tenant_id
+                  AND COALESCE(existing.client_id, -1) = COALESCE(NEW.client_id, -1)
+                  AND COALESCE(existing.site_id, -1) = COALESCE(NEW.site_id, -1)
+                  AND existing.status = 'active'
+                  AND existing.effective_from <= COALESCE(NEW.effective_to, '9999-12-31')
+                  AND COALESCE(existing.effective_to, '9999-12-31') >= NEW.effective_from
+            ) THEN RAISE(ABORT, 'overtime_coverage_compensation_policy_overlap') END;
+        END
+        """
+    )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_requests_employee_date ON overtime_requests(employee_id, work_date, status)")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_overtime_request_coverage_evidence ON overtime_requests(coverage_evidence_id) WHERE coverage_evidence_id IS NOT NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_requests_tenant_status ON overtime_requests(tenant_id, status, work_date)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_calculations_active ON overtime_calculations(overtime_request_id, is_active)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_overtime_histories_request ON overtime_histories(overtime_request_id, created_at)")
@@ -37224,7 +37656,7 @@ def _attendance_leave_context(
     clauses.append("(" + " OR ".join(identity_clauses) + ")")
     row = conn.execute(
         f"""
-        SELECT id, leave_type, date_from, date_to, approved_at
+        SELECT id, leave_type, request_kind, date_from, date_to, approved_at
         FROM leave_requests
         WHERE {' AND '.join(clauses)}
         ORDER BY approved_at DESC, id DESC
@@ -37238,6 +37670,7 @@ def _attendance_leave_context(
         "source": "leave_requests",
         "leave_request_id": row["id"],
         "leave_type": row["leave_type"],
+        "request_kind": row["request_kind"],
         "date_from": row["date_from"],
         "date_to": row["date_to"],
     }
@@ -38750,6 +39183,536 @@ def _resolve_overtime_policy(
     ).fetchone()
 
 
+def _resolve_overtime_coverage_compensation_policy(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    client_id: int | None,
+    site_id: int | None,
+    work_date: str,
+) -> sqlite3.Row | None:
+    """Resolve exactly one active coverage-compensation policy or fail closed.
+
+    This foundation intentionally has no caller fallback: a coverage policy must be
+    explicit for the exact tenant/client/site and effective date before any later
+    phase can create a payable extra-duty candidate.
+    """
+    rows = conn.execute(
+        """
+        SELECT *
+        FROM overtime_coverage_compensation_policies
+        WHERE tenant_id = ?
+          AND status = 'active'
+          AND effective_from <= ?
+          AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
+          AND (client_id IS NULL OR client_id = ?)
+          AND (site_id IS NULL OR site_id = ?)
+        ORDER BY
+            CASE WHEN site_id IS NOT NULL THEN 3
+                 WHEN client_id IS NOT NULL THEN 2
+                 ELSE 1 END DESC,
+            effective_from DESC,
+            id DESC
+        LIMIT 2
+        """,
+        (tenant_id, work_date, work_date, client_id, site_id),
+    ).fetchall()
+    if not rows:
+        return None
+    first = rows[0]
+    first_scope = (
+        int(first["site_id"] or 0),
+        int(first["client_id"] or 0),
+        str(first["effective_from"] or ""),
+    )
+    if len(rows) > 1:
+        second = rows[1]
+        second_scope = (
+            int(second["site_id"] or 0),
+            int(second["client_id"] or 0),
+            str(second["effective_from"] or ""),
+        )
+        if first_scope == second_scope:
+            raise ValueError("overtime_coverage_compensation_policy_ambiguous")
+    maximum_minutes = int(
+        first["maximum_work_minutes"]
+        if first["maximum_work_minutes"] is not None
+        else OVERTIME_COVERAGE_DEFAULT_MAXIMUM_WORK_MINUTES
+    )
+    consecutive_days = int(
+        first["maximum_consecutive_work_days"]
+        if first["maximum_consecutive_work_days"] is not None
+        else OVERTIME_COVERAGE_DEFAULT_MAXIMUM_CONSECUTIVE_WORK_DAYS
+    )
+    rest_mode = str(first["rest_enforcement_mode"] or "manual_optional")
+    minimum_rest_hours = first["minimum_rest_hours"]
+    if (
+        rest_mode not in {"manual_optional", "enforced"}
+        or maximum_minutes < 1
+        or maximum_minutes > 1440
+        or consecutive_days < 1
+        or (minimum_rest_hours is not None and int(minimum_rest_hours) < 0)
+        or (rest_mode == "enforced" and (minimum_rest_hours is None or int(minimum_rest_hours) < 1))
+    ):
+        raise ValueError("overtime_coverage_compensation_policy_guard_invalid")
+    result = dict(first)
+    result["maximum_work_minutes"] = maximum_minutes
+    result["maximum_consecutive_work_days"] = consecutive_days
+    result["rest_enforcement_mode"] = rest_mode
+    return result
+
+
+def _create_overtime_coverage_compensation_policy(payload: dict, actor: User) -> dict:
+    """Create an explicit, guard-complete Overtime-owned coverage policy.
+
+    Phase 1 exposes a service boundary only. UI/API authoring and downstream
+    candidate creation remain later phases.
+    """
+    tenant_id = _timesheet_actor_tenant_id(actor) or int(payload.get("tenant_id") or 0)
+    overtime_policy_id = int(payload.get("overtime_policy_id") or 0)
+    client_id = int(payload.get("client_id") or 0) or None
+    site_id = int(payload.get("site_id") or 0) or None
+    effective_from = _normalize_date_input(payload.get("effective_from"))
+    effective_to = _normalize_date_input(payload.get("effective_to"))
+    if not tenant_id or not overtime_policy_id or not effective_from or (effective_to and effective_to < effective_from):
+        raise ValueError("invalid_overtime_coverage_compensation_policy")
+    if actor.role in CLIENT_ROLES and (
+        not client_id or not _tenant_scope_allows_client(actor, client_id)
+    ):
+        raise PermissionError("overtime_coverage_compensation_scope_denied")
+    if client_id and not _tenant_scope_allows_client(actor, client_id):
+        raise PermissionError("overtime_coverage_compensation_scope_denied")
+    if site_id and not _tenant_scope_allows_site(actor, site_id):
+        raise PermissionError("overtime_coverage_compensation_scope_denied")
+    if str(payload.get("compensation_mode") or "") != "FULL_SHIFT_OVERTIME":
+        raise ValueError("invalid_overtime_coverage_compensation_mode")
+    rest_raw = payload.get("minimum_rest_hours")
+    try:
+        rest = int(rest_raw) if rest_raw not in (None, "") else None
+        maximum_raw = payload.get("maximum_work_minutes")
+        maximum_minutes = int(maximum_raw) if maximum_raw not in (None, "") else OVERTIME_COVERAGE_DEFAULT_MAXIMUM_WORK_MINUTES
+        consecutive_raw = payload.get("maximum_consecutive_work_days")
+        consecutive_days = int(consecutive_raw) if consecutive_raw not in (None, "") else OVERTIME_COVERAGE_DEFAULT_MAXIMUM_CONSECUTIVE_WORK_DAYS
+    except (TypeError, ValueError):
+        raise ValueError("overtime_coverage_compensation_policy_guard_invalid")
+    rest_mode = str(payload.get("rest_enforcement_mode") or "manual_optional")
+    if rest_mode not in {"manual_optional", "enforced"}:
+        raise ValueError("invalid_overtime_coverage_rest_enforcement_mode")
+    if rest is not None and rest < 0:
+        raise ValueError("overtime_coverage_compensation_policy_guard_invalid")
+    if (rest_mode == "enforced" and (rest is None or rest < 1)) or maximum_minutes < 1 or maximum_minutes > 1440 or consecutive_days < 1:
+        raise ValueError("overtime_coverage_compensation_policy_guard_invalid")
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        raise ValueError("overtime_coverage_compensation_policy_name_required")
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        parent = conn.execute(
+            "SELECT * FROM overtime_policies WHERE id = ? AND tenant_id = ? AND status = 'active'",
+            (overtime_policy_id, tenant_id),
+        ).fetchone()
+        if not parent:
+            raise ValueError("overtime_coverage_compensation_parent_policy_missing")
+        if int(parent["client_id"] or 0) != int(client_id or 0) or int(parent["site_id"] or 0) != int(site_id or 0):
+            raise ValueError("overtime_coverage_compensation_scope_mismatch")
+        now = _now_ts()
+        conn.execute(
+            """
+            INSERT INTO overtime_coverage_compensation_policies (
+                overtime_policy_id, tenant_id, client_id, site_id, name, policy_version,
+                effective_from, effective_to, compensation_mode,
+                eligible_prior_roster_state, auto_candidate_behavior, rate_source,
+                rest_enforcement_mode,
+                minimum_rest_hours, maximum_work_minutes, maximum_consecutive_work_days,
+                status, created_by_user_id, created_by_email, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'FULL_SHIFT_OVERTIME', 'off_day',
+                      'draft_only', 'payroll_profile_overtime_rate', ?, ?, ?, ?, 'active',
+                      ?, ?, ?, ?)
+            """,
+            (overtime_policy_id, tenant_id, client_id, site_id, name,
+             OVERTIME_COVERAGE_COMPENSATION_POLICY_VERSION, effective_from, effective_to,
+             rest_mode, rest, maximum_minutes, consecutive_days, actor.id, actor.email, now, now),
+        )
+        policy_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        conn.commit()
+        return dict(conn.execute("SELECT * FROM overtime_coverage_compensation_policies WHERE id = ?", (policy_id,)).fetchone())
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _list_overtime_policies(actor: User, *, limit: int = 200) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        clauses = ["1 = 1"]
+        params: list[object] = []
+        tenant_id = _timesheet_actor_tenant_id(actor)
+        if tenant_id:
+            clauses.append("p.tenant_id = ?")
+            params.append(tenant_id)
+        if actor.role in CLIENT_ROLES:
+            if not actor.client_id:
+                return []
+            clauses.append("p.client_id = ?")
+            params.append(int(actor.client_id))
+            if actor.site_id:
+                clauses.append("(p.site_id IS NULL OR p.site_id = ?)")
+                params.append(int(actor.site_id))
+        params.append(max(1, min(int(limit or 200), 500)))
+        rows = conn.execute(
+            f"""
+            SELECT p.*, c.name AS client_name, s.name AS site_name
+            FROM overtime_policies p
+            LEFT JOIN clients c ON c.id = p.client_id
+            LEFT JOIN sites s ON s.id = p.site_id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY p.status = 'active' DESC, p.effective_from DESC, p.id DESC
+            LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _list_overtime_coverage_compensation_policies(
+    actor: User, *, limit: int = 200
+) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        clauses = ["1 = 1"]
+        params: list[object] = []
+        tenant_id = _timesheet_actor_tenant_id(actor)
+        if tenant_id:
+            clauses.append("cp.tenant_id = ?")
+            params.append(tenant_id)
+        if actor.role in CLIENT_ROLES:
+            if not actor.client_id:
+                return []
+            clauses.append("cp.client_id = ?")
+            params.append(int(actor.client_id))
+            if actor.site_id:
+                clauses.append("(cp.site_id IS NULL OR cp.site_id = ?)")
+                params.append(int(actor.site_id))
+        params.append(max(1, min(int(limit or 200), 500)))
+        rows = conn.execute(
+            f"""
+            SELECT cp.*, p.name AS overtime_policy_name,
+                   p.minimum_eligible_minutes, p.rounding_minutes,
+                   p.weekday_multiplier, p.rest_day_multiplier, p.holiday_multiplier,
+                   c.name AS client_name, s.name AS site_name
+            FROM overtime_coverage_compensation_policies cp
+            JOIN overtime_policies p ON p.id = cp.overtime_policy_id
+            LEFT JOIN clients c ON c.id = cp.client_id
+            LEFT JOIN sites s ON s.id = cp.site_id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY cp.status = 'active' DESC, cp.effective_from DESC, cp.id DESC
+            LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _list_overtime_coverage_evidence(
+    actor: User,
+    *,
+    classification_status: str | None = None,
+    limit: int = 200,
+) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        clauses = ["1 = 1"]
+        params: list[object] = []
+        tenant_id = _timesheet_actor_tenant_id(actor)
+        if tenant_id:
+            clauses.append("e.tenant_id = ?")
+            params.append(tenant_id)
+        if actor.role in CLIENT_ROLES:
+            if not actor.client_id:
+                return []
+            clauses.append("dc.client_id = ?")
+            params.append(int(actor.client_id))
+            if actor.site_id:
+                clauses.append("dc.site_id = ?")
+                params.append(int(actor.site_id))
+        elif actor.role in {"supervisor", "manager_operational"} and actor.site_id:
+            clauses.append("dc.site_id = ?")
+            params.append(int(actor.site_id))
+        status_key = str(classification_status or "").strip().lower()
+        if status_key:
+            if status_key not in {"eligible", "blocked"}:
+                raise ValueError("invalid_overtime_coverage_evidence_status")
+            clauses.append("e.classification_status = ?")
+            params.append(status_key)
+        params.append(max(1, min(int(limit or 200), 500)))
+        rows = conn.execute(
+            f"""
+            SELECT e.*, dc.mode AS coverage_mode, dc.status AS coverage_case_status,
+                   dc.client_id, dc.site_id, dc.shift_id,
+                   origin.name AS absent_employee_name,
+                   replacement.name AS replacement_employee_name,
+                   sh.name AS shift_name, sh.code AS shift_code,
+                   sh.start_time AS shift_start_time, sh.end_time AS shift_end_time,
+                   c.name AS client_name, s.name AS site_name,
+                   cp.name AS coverage_policy_name,
+                   cp.maximum_work_minutes, cp.maximum_consecutive_work_days,
+                   cp.rest_enforcement_mode,
+                   r.id AS overtime_request_id, r.status AS overtime_request_status,
+                   r.timesheet_id
+            FROM overtime_coverage_extra_duty_evidence e
+            JOIN duty_coverage_cases dc ON dc.id = e.coverage_case_id
+            LEFT JOIN employees origin ON origin.id = dc.absent_employee_id
+            LEFT JOIN employees replacement ON replacement.id = dc.replacement_employee_id
+            LEFT JOIN shifts sh ON sh.id = dc.shift_id
+            LEFT JOIN clients c ON c.id = dc.client_id
+            LEFT JOIN sites s ON s.id = dc.site_id
+            JOIN overtime_coverage_compensation_policies cp ON cp.id = e.coverage_policy_id
+            LEFT JOIN overtime_requests r ON r.coverage_evidence_id = e.id
+            WHERE {' AND '.join(clauses)}
+            ORDER BY e.work_date DESC, e.id DESC
+            LIMIT ?
+            """,
+            tuple(params),
+        ).fetchall()
+        payloads = []
+        for row in rows:
+            payload = dict(row)
+            payload["evidence_snapshot"] = _safe_json_loads(
+                payload.pop("evidence_snapshot_json", None), {}
+            )
+            payloads.append(payload)
+        return payloads
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _classify_overtime_coverage_extra_duty(
+    *, tenant_id: int, case_key: str
+) -> dict:
+    """Persist read-only, immutable evidence before any coverage Overtime candidate.
+
+    Duty Coverage continues to own the case and roster.  Attendance continues to own
+    actual work.  This Overtime-owned bridge only classifies an already-applied case;
+    it never writes a roster, Attendance result, Timesheet, Overtime request, or
+    Payroll amount.
+    """
+    normalized_case_key = str(case_key or "").strip()
+    if not int(tenant_id or 0) or not normalized_case_key:
+        raise ValueError("invalid_overtime_coverage_extra_duty_input")
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        case = conn.execute(
+            """
+            SELECT * FROM duty_coverage_cases
+            WHERE tenant_id = ? AND case_key = ?
+            LIMIT 1
+            """,
+            (int(tenant_id), normalized_case_key),
+        ).fetchone()
+        if not case:
+            raise ValueError("overtime_coverage_case_not_found")
+        case_data = dict(case)
+        blockers: list[dict[str, str]] = []
+
+        def block(code: str, message: str) -> None:
+            blockers.append({"code": code, "message": message})
+
+        expected_status = "APPLIED" if str(case_data.get("mode") or "") == "planned" else "REVIEWED"
+        if str(case_data.get("status") or "") != expected_status:
+            block("coverage_case_not_finalized", "Duty Coverage belum berada pada status yang dapat dinilai untuk kompensasi.")
+        replacement_roster_id = int(case_data.get("replacement_roster_id") or 0)
+        roster = None
+        if not replacement_roster_id:
+            block("coverage_replacement_roster_missing", "Roster pengganti canonical belum tersedia.")
+        else:
+            roster_row = conn.execute(
+                "SELECT * FROM employee_rosters WHERE id = ? AND tenant_id = ? LIMIT 1",
+                (replacement_roster_id, int(tenant_id)),
+            ).fetchone()
+            roster = dict(roster_row) if roster_row else None
+            if not roster:
+                block("coverage_replacement_roster_missing", "Roster pengganti canonical tidak ditemukan dalam tenant.")
+            elif not (
+                str(roster.get("source") or "") == "duty_coverage"
+                and str(roster.get("source_reference") or "") == normalized_case_key
+                and int(roster.get("employee_id") or 0) == int(case_data.get("replacement_employee_id") or 0)
+                and str(roster.get("roster_date") or "") == str(case_data.get("duty_date") or "")
+            ):
+                block("coverage_roster_provenance_invalid", "Roster pengganti tidak lagi cocok dengan provenance Duty Coverage.")
+        before_snapshot = _json_dict(case_data.get("replacement_before_snapshot_json"))
+        if str(before_snapshot.get("state") or "") == "absent" or not before_snapshot:
+            block("coverage_prior_off_day_missing", "Kompensasi otomatis hanya berlaku bila prior roster pengganti terbukti exact off-day.")
+        else:
+            before_shift_id = int(before_snapshot.get("shift_id") or 0)
+            before_shift = conn.execute(
+                "SELECT is_off_day FROM shifts WHERE id = ? LIMIT 1", (before_shift_id,)
+            ).fetchone()
+            if not before_shift or int(before_shift["is_off_day"] or 0) != 1:
+                block("coverage_prior_off_day_required", "Prior roster pengganti bukan exact off-day.")
+
+        policy = _resolve_overtime_coverage_compensation_policy(
+            conn,
+            tenant_id=int(tenant_id),
+            client_id=int(case_data.get("client_id") or 0) or None,
+            site_id=int(case_data.get("site_id") or 0) or None,
+            work_date=str(case_data.get("duty_date") or ""),
+        )
+        if not policy:
+            block("overtime_coverage_policy_missing", "Policy kompensasi Duty Coverage yang aktif tidak ditemukan.")
+
+        calculations = conn.execute(
+            """
+            SELECT * FROM attendance_calculations
+            WHERE tenant_id = ? AND employee_id = ? AND work_date = ? AND is_active = 1
+            ORDER BY id DESC LIMIT 2
+            """,
+            (int(tenant_id), int(case_data.get("replacement_employee_id") or 0), str(case_data.get("duty_date") or "")),
+        ).fetchall()
+        calculation = dict(calculations[0]) if calculations else None
+        if len(calculations) != 1:
+            block("coverage_attendance_calculation_ambiguous" if calculations else "coverage_attendance_calculation_missing", "Attendance Calculation aktif untuk duty pengganti harus tersedia tepat satu.")
+        elif str(calculation.get("lifecycle_status") or "") not in {"final", "locked"}:
+            block("coverage_attendance_not_final", "Attendance Calculation pengganti belum final atau locked.")
+        elif str(calculation.get("status") or "") == "early_checkout":
+            block("coverage_partial_shift_not_eligible", "Full-shift compensation tidak tersedia untuk early checkout atau partial shift.")
+        elif str(calculation.get("status") or "") not in {"present", "late"}:
+            block("coverage_attendance_not_completed", "Attendance pengganti belum membuktikan completed work day.")
+        elif not calculation.get("actual_checkin") or not calculation.get("actual_checkout"):
+            block("coverage_attendance_punch_incomplete", "Check-in dan check-out pengganti wajib lengkap.")
+        try:
+            attendance_blockers = json.loads(calculation.get("blockers_json") or "[]")
+        except (TypeError, ValueError):
+            attendance_blockers = ["invalid"]
+        if calculation and not isinstance(attendance_blockers, list):
+            attendance_blockers = ["invalid"]
+        if calculation and attendance_blockers:
+            block("coverage_attendance_blocked", "Attendance Calculation masih memiliki blocker.")
+
+        work_plan_snapshot = _json_dict((calculation or {}).get("work_plan_snapshot_json"))
+        provenance = work_plan_snapshot.get("resolution_provenance") if isinstance(work_plan_snapshot.get("resolution_provenance"), dict) else {}
+        if calculation and not (
+            int(provenance.get("roster_id") or 0) == replacement_roster_id
+            and str(provenance.get("roster_source") or "") == "duty_coverage"
+            and str(work_plan_snapshot.get("snapshot_source") or "") == "attendance_event"
+        ):
+            block("coverage_attendance_provenance_invalid", "Attendance snapshot tidak membuktikan roster Duty Coverage yang immutable.")
+
+        net_work_minutes = int((calculation or {}).get("net_work_minutes") or 0)
+        consecutive_work_days = 0
+        if calculation:
+            attendance_rows = conn.execute(
+                """
+                SELECT work_date, status, actual_checkin, actual_checkout, net_work_minutes
+                FROM attendance_calculations
+                WHERE tenant_id = ? AND employee_id = ? AND is_active = 1 AND work_date <= ?
+                ORDER BY work_date DESC
+                """,
+                (int(tenant_id), int(case_data.get("replacement_employee_id") or 0), str(case_data.get("duty_date") or "")),
+            ).fetchall()
+            completed_dates = {
+                str(row["work_date"]): row
+                for row in attendance_rows
+                if str(row["status"] or "") in {"present", "late", "early_checkout"}
+                and row["actual_checkin"] and row["actual_checkout"]
+            }
+            try:
+                cursor = date.fromisoformat(str(case_data.get("duty_date")))
+            except ValueError:
+                block("coverage_duty_date_invalid", "Tanggal duty pada evidence tidak valid.")
+            else:
+                while cursor.isoformat() in completed_dates:
+                    consecutive_work_days += 1
+                    cursor -= timedelta(days=1)
+        if policy and net_work_minutes > int(policy["maximum_work_minutes"]):
+            block("coverage_maximum_work_minutes_exceeded", "Actual net work minutes melebihi batas policy Client/Site.")
+        if policy and consecutive_work_days > int(policy["maximum_consecutive_work_days"]):
+            block("coverage_maximum_consecutive_work_days_exceeded", "Hari kerja berturut-turut melebihi batas policy Client/Site.")
+
+        rest_mode = str((policy or {}).get("rest_enforcement_mode") or "manual_optional")
+        if rest_mode == "enforced":
+            block("coverage_rest_enforcement_not_implemented", "Policy rest enforced belum dapat dinilai oleh evidence Phase 2.")
+
+        snapshot = {
+            "contract_version": OVERTIME_COVERAGE_COMPENSATION_POLICY_VERSION,
+            "case_key": normalized_case_key,
+            "case_status": case_data.get("status"),
+            "replacement_roster_id": replacement_roster_id or None,
+            "prior_roster_state": before_snapshot,
+            "attendance_calculation_id": (calculation or {}).get("id"),
+            "attendance_lifecycle_status": (calculation or {}).get("lifecycle_status"),
+            "attendance_status": (calculation or {}).get("status"),
+            "attendance_provenance": provenance,
+            "net_work_minutes": net_work_minutes,
+            "consecutive_work_days": consecutive_work_days,
+            "policy_id": (policy or {}).get("id"),
+            "policy_version": (policy or {}).get("policy_version"),
+            "rest_enforcement_mode": rest_mode,
+            "maximum_work_minutes": (policy or {}).get("maximum_work_minutes"),
+            "maximum_consecutive_work_days": (policy or {}).get("maximum_consecutive_work_days"),
+            "blockers": blockers,
+        }
+        evidence = None
+        if policy and calculation and replacement_roster_id:
+            evidence_key = "coverage_evidence_" + hashlib.sha256(
+                json.dumps(snapshot, ensure_ascii=True, sort_keys=True).encode("utf-8")
+            ).hexdigest()[:32]
+            classification_status = "eligible" if not blockers else "blocked"
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO overtime_coverage_extra_duty_evidence (
+                    evidence_key, tenant_id, coverage_case_id, coverage_case_key,
+                    replacement_roster_id, attendance_calculation_id, coverage_policy_id,
+                    work_date, classification_status, blocker_code, policy_version,
+                    evidence_snapshot_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    evidence_key, int(tenant_id), int(case_data["id"]), normalized_case_key,
+                    replacement_roster_id, int(calculation["id"]), int(policy["id"]),
+                    str(case_data["duty_date"]), classification_status,
+                    blockers[0]["code"] if blockers else None,
+                    str(policy["policy_version"]),
+                    json.dumps(snapshot, ensure_ascii=True, sort_keys=True), _now_ts(),
+                ),
+            )
+            evidence_row = conn.execute(
+                """
+                SELECT * FROM overtime_coverage_extra_duty_evidence
+                WHERE coverage_case_id = ? AND attendance_calculation_id = ? AND coverage_policy_id = ?
+                """,
+                (int(case_data["id"]), int(calculation["id"]), int(policy["id"])),
+            ).fetchone()
+            evidence = dict(evidence_row) if evidence_row else None
+        conn.commit()
+        return {
+            "classification": "extra_duty" if not blockers else "blocked",
+            "eligible": not blockers,
+            "candidate_created": False,
+            "blockers": blockers,
+            "evidence": evidence,
+            "snapshot": snapshot,
+        }
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def _create_overtime_policy(payload: dict, actor: User) -> dict:
     tenant_id = _timesheet_actor_tenant_id(actor)
     if not tenant_id:
@@ -38886,6 +39849,188 @@ def _overtime_request_payload(conn: sqlite3.Connection, row: sqlite3.Row | dict)
     return payload
 
 
+def _assert_overtime_coverage_evidence_current_with_conn(
+    conn: sqlite3.Connection,
+    evidence: sqlite3.Row | dict,
+) -> dict:
+    """Fail closed unless immutable Phase 2 evidence still matches active owners."""
+
+    def stale() -> None:
+        raise ValueError("overtime_coverage_evidence_stale_or_missing")
+
+    if str(_row_get(evidence, "classification_status") or "") != "eligible":
+        stale()
+    tenant_id = int(_row_get(evidence, "tenant_id") or 0)
+    case = conn.execute(
+        """
+        SELECT * FROM duty_coverage_cases
+        WHERE id = ? AND tenant_id = ? AND case_key = ?
+        LIMIT 1
+        """,
+        (
+            int(_row_get(evidence, "coverage_case_id") or 0),
+            tenant_id,
+            str(_row_get(evidence, "coverage_case_key") or ""),
+        ),
+    ).fetchone()
+    if not case:
+        stale()
+    expected_status = "APPLIED" if str(case["mode"] or "") == "planned" else "REVIEWED"
+    if (
+        str(case["status"] or "") != expected_status
+        or str(case["duty_date"] or "") != str(_row_get(evidence, "work_date") or "")
+        or int(case["replacement_roster_id"] or 0)
+        != int(_row_get(evidence, "replacement_roster_id") or 0)
+    ):
+        stale()
+    roster = conn.execute(
+        """
+        SELECT * FROM employee_rosters
+        WHERE id = ? AND tenant_id = ? AND employee_id = ? AND roster_date = ?
+        LIMIT 1
+        """,
+        (
+            int(_row_get(evidence, "replacement_roster_id") or 0),
+            tenant_id,
+            int(case["replacement_employee_id"] or 0),
+            str(case["duty_date"] or ""),
+        ),
+    ).fetchone()
+    if not roster or str(roster["source"] or "") != "duty_coverage" or str(
+        roster["source_reference"] or ""
+    ) != str(case["case_key"] or ""):
+        stale()
+    calculation = conn.execute(
+        """
+        SELECT * FROM attendance_calculations
+        WHERE tenant_id = ? AND employee_id = ? AND work_date = ? AND is_active = 1
+        ORDER BY id DESC LIMIT 2
+        """,
+        (tenant_id, int(case["replacement_employee_id"] or 0), str(case["duty_date"] or "")),
+    ).fetchall()
+    if (
+        len(calculation) != 1
+        or int(calculation[0]["id"]) != int(_row_get(evidence, "attendance_calculation_id") or 0)
+        or str(calculation[0]["lifecycle_status"] or "") not in {"final", "locked"}
+    ):
+        stale()
+    try:
+        policy = _resolve_overtime_coverage_compensation_policy(
+            conn,
+            tenant_id=tenant_id,
+            client_id=int(case["client_id"] or 0) or None,
+            site_id=int(case["site_id"] or 0) or None,
+            work_date=str(case["duty_date"] or ""),
+        )
+    except ValueError:
+        stale()
+    if not policy or int(policy["id"]) != int(_row_get(evidence, "coverage_policy_id") or 0):
+        stale()
+    return {"case": dict(case), "roster": dict(roster), "calculation": dict(calculation[0]), "policy": dict(policy)}
+
+
+def _create_overtime_coverage_candidate(*, evidence_id: int, actor: User) -> dict:
+    """Create exactly one draft Overtime request from eligible immutable evidence."""
+    conn = _db_connect()
+    try:
+        _ensure_overtime_schema(conn)
+        # Serialize the read-before-create decision. The unique evidence index remains
+        # the final guard, while BEGIN IMMEDIATE makes concurrent retries observe the
+        # committed request and return the same canonical payload instead of leaking
+        # an IntegrityError to the operator.
+        conn.execute("BEGIN IMMEDIATE")
+        evidence = conn.execute(
+            """
+            SELECT e.*, p.overtime_policy_id, p.policy_version AS coverage_policy_version
+            FROM overtime_coverage_extra_duty_evidence e
+            JOIN overtime_coverage_compensation_policies p ON p.id = e.coverage_policy_id
+            WHERE e.id = ? AND e.classification_status = 'eligible'
+            LIMIT 1
+            """,
+            (int(evidence_id or 0),),
+        ).fetchone()
+        if not evidence:
+            raise ValueError("overtime_coverage_evidence_not_eligible")
+        _assert_timesheet_actor_scope(actor, int(evidence["tenant_id"]))
+        current = _assert_overtime_coverage_evidence_current_with_conn(conn, evidence)
+        snapshot = _safe_json_loads(evidence["evidence_snapshot_json"], {})
+        timesheet = conn.execute(
+            """
+            SELECT t.*, te.id AS entry_id, te.attendance_calculation_id, te.net_work_minutes
+            FROM timesheets t
+            JOIN timesheet_entries te ON te.timesheet_id = t.id
+            WHERE t.tenant_id = ? AND t.employee_id = ?
+              AND t.status = 'approved' AND t.locked_at IS NOT NULL AND t.is_active = 1
+              AND te.attendance_calculation_id = ? AND te.work_date = ?
+            ORDER BY t.id DESC LIMIT 2
+            """,
+            (
+                int(evidence["tenant_id"]),
+                int(current["case"]["replacement_employee_id"]),
+                int(evidence["attendance_calculation_id"]),
+                str(evidence["work_date"]),
+            ),
+        ).fetchall()
+        if len(timesheet) != 1:
+            raise ValueError("overtime_coverage_timesheet_missing_or_ambiguous")
+        source = timesheet[0]
+        existing = conn.execute(
+            "SELECT * FROM overtime_requests WHERE coverage_evidence_id = ? LIMIT 1",
+            (int(evidence["id"]),),
+        ).fetchone()
+        if existing:
+            return _overtime_request_payload(conn, existing)
+        conflict = conn.execute(
+            "SELECT id FROM overtime_requests WHERE timesheet_id = ? AND work_date = ? LIMIT 1",
+            (int(source["id"]), str(evidence["work_date"])),
+        ).fetchone()
+        if conflict:
+            raise ValueError("overtime_coverage_request_conflicts_with_existing_overtime")
+        requested_minutes = int(snapshot.get("net_work_minutes") or source["net_work_minutes"] or 0)
+        if requested_minutes < 1:
+            raise ValueError("overtime_coverage_evidence_minutes_invalid")
+        request_key = "overtime_coverage_" + hashlib.sha256(
+            f"{evidence['id']}|{source['id']}|{source['entry_id']}".encode("utf-8")
+        ).hexdigest()[:32]
+        now = _now_ts()
+        conn.execute(
+            """
+            INSERT INTO overtime_requests (
+                request_key, contract_version, tenant_id, timesheet_id, timesheet_entry_id,
+                employee_id, employee_user_id, employee_email, assignment_id, client_id,
+                site_id, work_date, requested_minutes, reason, source_type,
+                coverage_evidence_id, status, source_snapshot_json, created_by_user_id,
+                created_by_email, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                      'duty_coverage_full_shift', ?, 'draft', ?, ?, ?, ?, ?)
+            """,
+            (
+                request_key, OVERTIME_VERSION, evidence["tenant_id"], source["id"], source["entry_id"],
+                source["employee_id"], source["employee_user_id"], source["employee_email"],
+                source["assignment_id"], source["client_id"], source["site_id"], evidence["work_date"],
+                requested_minutes, "Full-shift Duty Coverage candidate.", evidence["id"],
+                json.dumps({"source_type": "duty_coverage_full_shift", "coverage_evidence_id": evidence["id"], "coverage_evidence_key": evidence["evidence_key"], "coverage_policy_version": evidence["coverage_policy_version"], "phase2_snapshot": snapshot}, ensure_ascii=True, sort_keys=True),
+                actor.id, actor.email, now, now,
+            ),
+        )
+        request_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        request_row = conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (request_id,)).fetchone()
+        _evaluate_overtime_request_with_conn(conn, request_row, actor=actor)
+        _overtime_history(
+            conn, entity_type="overtime_request", entity_id=request_id,
+            overtime_request_id=request_id, timesheet_id=int(source["id"]), action="CREATE_COVERAGE_DRAFT",
+            from_status=None, to_status="draft", actor=actor,
+            metadata={"coverage_evidence_id": int(evidence["id"]), "auto_candidate_behavior": "draft_only"},
+        )
+        conn.commit()
+        return _overtime_request_payload(conn, conn.execute("SELECT * FROM overtime_requests WHERE id = ?", (request_id,)).fetchone())
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def _evaluate_overtime_request_with_conn(
     conn: sqlite3.Connection,
     request_row: sqlite3.Row,
@@ -38910,13 +40055,32 @@ def _evaluate_overtime_request_with_conn(
     ).fetchone()
     if not entry:
         raise ValueError("timesheet_entry_missing")
-    policy = _resolve_overtime_policy(
+    source_type = str(request_row["source_type"] or "standard")
+    coverage_evidence = None
+    coverage_policy = None
+    if source_type == "duty_coverage_full_shift":
+        coverage_evidence = conn.execute(
+            """
+            SELECT e.*, p.overtime_policy_id, p.maximum_work_minutes, p.policy_version
+            FROM overtime_coverage_extra_duty_evidence e
+            JOIN overtime_coverage_compensation_policies p ON p.id = e.coverage_policy_id
+            WHERE e.id = ? AND e.classification_status = 'eligible'
+            """,
+            (int(request_row["coverage_evidence_id"] or 0),),
+        ).fetchone()
+        if not coverage_evidence or int(coverage_evidence["attendance_calculation_id"]) != int(entry["attendance_calculation_id"]):
+            raise ValueError("overtime_coverage_evidence_stale_or_missing")
+        _assert_overtime_coverage_evidence_current_with_conn(conn, coverage_evidence)
+        coverage_policy = coverage_evidence
+        policy = conn.execute("SELECT * FROM overtime_policies WHERE id = ? AND status = 'active'", (int(coverage_evidence["overtime_policy_id"]),)).fetchone()
+    else:
+        policy = _resolve_overtime_policy(
         conn,
         tenant_id=int(request_row["tenant_id"]),
         client_id=int(request_row["client_id"] or 0) or None,
         site_id=int(request_row["site_id"] or 0) or None,
-        work_date=request_row["work_date"],
-    )
+            work_date=request_row["work_date"],
+        )
     if not policy:
         raise ValueError("overtime_policy_missing")
     snapshot = _safe_json_loads(entry["source_snapshot_json"], {})
@@ -38930,9 +40094,13 @@ def _evaluate_overtime_request_with_conn(
     else:
         normalized_day_type = "weekday"
         multiplier = float(policy["weekday_multiplier"] or 0)
-    evidence_minutes = _overtime_evidence_minutes(entry, snapshot)
+    evidence_minutes = (
+        int(entry["net_work_minutes"] or 0)
+        if source_type == "duty_coverage_full_shift"
+        else _overtime_evidence_minutes(entry, snapshot)
+    )
     requested_minutes = max(0, int(request_row["requested_minutes"] or 0))
-    maximum_minutes = max(0, int(policy["maximum_daily_minutes"] or 0))
+    maximum_minutes = max(0, int(coverage_policy["maximum_work_minutes"] if coverage_policy else policy["maximum_daily_minutes"] or 0))
     minimum_minutes = max(1, int(policy["minimum_eligible_minutes"] or 1))
     rounding_minutes = max(1, int(policy["rounding_minutes"] or 1))
     capped_minutes = min(requested_minutes, evidence_minutes, maximum_minutes)
@@ -38979,6 +40147,9 @@ def _evaluate_overtime_request_with_conn(
         "net_work_minutes": int(entry["net_work_minutes"] or 0),
         "day_type": normalized_day_type,
         "policy_version": policy["policy_version"],
+        "source_type": source_type,
+        "coverage_evidence_id": int(coverage_evidence["id"]) if coverage_evidence else None,
+        "coverage_policy_version": coverage_policy["policy_version"] if coverage_policy else None,
     }
     now = _now_ts()
     conn.execute(
@@ -39251,7 +40422,9 @@ def _get_overtime_request(request_id: int, actor: User | None = None) -> dict | 
         if not row:
             return None
         _assert_timesheet_actor_scope(actor, int(row["tenant_id"]))
-        return _overtime_request_payload(conn, row)
+        payload = _overtime_request_payload(conn, row)
+        payload["allowed_actions"] = _overtime_request_allowed_actions(conn, payload, actor)
+        return payload
     finally:
         conn.commit()
         conn.close()
@@ -39306,10 +40479,42 @@ def _list_overtime_requests(
             """,
             tuple(params),
         ).fetchall()
-        return [_overtime_request_payload(conn, row) for row in rows]
+        payloads = []
+        for row in rows:
+            payload = _overtime_request_payload(conn, row)
+            payload["allowed_actions"] = _overtime_request_allowed_actions(conn, payload, actor)
+            payloads.append(payload)
+        return payloads
     finally:
         conn.commit()
         conn.close()
+
+
+def _overtime_request_allowed_actions(
+    conn: sqlite3.Connection, payload: dict, actor: User | None
+) -> dict[str, bool]:
+    status = str(payload.get("status") or "").lower()
+    is_admin = bool(actor and actor.role in ADMIN_ROLES | {"client_admin", "client_supervisor"})
+    can_decide = bool(
+        is_admin
+        and _approver_can_handle(actor, payload.get("employee_email") or "")
+        and not _overtime_has_active_routing_with_conn(conn, int(payload.get("id") or 0))
+    )
+    can_self_or_admin = bool(
+        actor
+        and (
+            actor.role in ADMIN_ROLES | {"client_admin"}
+            or int(payload.get("employee_user_id") or 0) == int(actor.id or 0)
+            or str(payload.get("employee_email") or "").strip().lower()
+            == str(actor.email or "").strip().lower()
+        )
+    )
+    return {
+        "submit": can_self_or_admin and status in {"draft", "rejected"},
+        "approve": can_decide and status == "submitted",
+        "reject": can_decide and status == "submitted",
+        "cancel": can_self_or_admin and status in {"draft", "submitted"},
+    }
 
 
 def _transition_overtime_request(
@@ -40257,6 +41462,8 @@ def _attendance_summary_contract_from_days(days: list[dict]) -> dict:
     off_days = 0
     scheduled_work_days = 0
     absent_days = 0
+    paid_leave_days = 0
+    unpaid_leave_days = 0
     unresolved_schedule_days = 0
     unresolved_assignment_days = 0
     calculation_version = ATTENDANCE_CALCULATION_VERSION
@@ -40268,7 +41475,20 @@ def _attendance_summary_contract_from_days(days: list[dict]) -> dict:
         snapshot = day.get("work_plan_snapshot") if isinstance(day.get("work_plan_snapshot"), dict) else {}
         blockers = day.get("blockers") if isinstance(day.get("blockers"), list) else []
         blocker_codes = {str(item.get("code") or "") for item in blockers if isinstance(item, dict)}
-        is_off_day = bool(day.get("status") == "off_day" or snapshot.get("is_off_day"))
+        attendance_status = str(day.get("status") or "").strip().lower()
+        leave_context = day.get("leave_context") if isinstance(day.get("leave_context"), dict) else {}
+        leave_kind = str(
+            leave_context.get("request_kind") or leave_context.get("leave_type") or ""
+        ).strip().lower()
+        normalized_leave_kind = _normalize_leave_type_key(leave_kind) if leave_kind else ""
+        is_leave = attendance_status in {"leave", "on_leave"}
+        is_unpaid_leave = is_leave and normalized_leave_kind == "unpaid"
+        is_paid_leave = is_leave and not is_unpaid_leave
+        if is_paid_leave:
+            paid_leave_days += 1
+        elif is_unpaid_leave:
+            unpaid_leave_days += 1
+        is_off_day = bool(attendance_status == "off_day" or snapshot.get("is_off_day"))
         if is_off_day:
             off_days += 1
         else:
@@ -40281,7 +41501,7 @@ def _attendance_summary_contract_from_days(days: list[dict]) -> dict:
         has_checkout = bool(day.get("actual_checkout"))
         if has_checkin:
             present_days += 1
-        elif not is_off_day:
+        elif not is_off_day and not is_paid_leave:
             absent_days += 1
         day_early_checkin_minutes = int(day.get("early_checkin_minutes") or 0)
         if day_early_checkin_minutes > 0:
@@ -40309,6 +41529,9 @@ def _attendance_summary_contract_from_days(days: list[dict]) -> dict:
         "present_days": present_days,
         "attendance_days": present_days,
         "absent_days": absent_days,
+        "paid_leave_days": paid_leave_days,
+        "unpaid_leave_days": unpaid_leave_days,
+        "leave_days": paid_leave_days + unpaid_leave_days,
         "early_checkin_days": early_checkin_days,
         "early_checkin_minutes": early_checkin_minutes,
         "late_days": late_days,
@@ -40322,6 +41545,7 @@ def _attendance_summary_contract_from_days(days: list[dict]) -> dict:
         "unresolved_schedule_days": unresolved_schedule_days,
         "unresolved_assignment_days": unresolved_assignment_days,
         "source_summary": source_summary,
+        "payroll_absence_contract": "paid_leave_excluded.v1",
     }
 
 
@@ -46491,6 +47715,18 @@ def _init_db() -> None:
                 FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE RESTRICT,
                 FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE RESTRICT
             )
+            """
+        )
+        _ensure_column(conn, "leave_requests", "request_kind", "request_kind TEXT")
+        conn.execute(
+            """
+            UPDATE leave_requests
+            SET request_kind = CASE
+                WHEN lower(COALESCE(reason, '')) LIKE '[unpaid leave]%' THEN 'unpaid_leave'
+                WHEN lower(COALESCE(leave_type, '')) IN ('sakit', 'sick') THEN 'sick_leave'
+                ELSE 'permission'
+            END
+            WHERE request_kind IS NULL OR trim(request_kind) = ''
             """
         )
         conn.execute(
@@ -63321,17 +64557,45 @@ def _canonical_payroll_authority(
 
     overtime = _approved_overtime_for_timesheet(int(timesheet["id"]), actor=actor)
     entries = timesheet.get("entries") if isinstance(timesheet.get("entries"), list) else []
-    statuses = [str(entry.get("attendance_status") or "").lower() for entry in entries]
     summary = timesheet.get("summary") if isinstance(timesheet.get("summary"), dict) else {}
+    paid_leave_days = 0
+    unpaid_leave_days = 0
+    for entry in entries:
+        if str(entry.get("attendance_status") or "").lower() not in {"leave", "on_leave"}:
+            continue
+        source_snapshot = (
+            entry.get("source_snapshot") if isinstance(entry.get("source_snapshot"), dict) else {}
+        )
+        leave_context = (
+            source_snapshot.get("leave_context")
+            if isinstance(source_snapshot.get("leave_context"), dict)
+            else {}
+        )
+        leave_kind = str(
+            leave_context.get("request_kind") or leave_context.get("leave_type") or ""
+        ).strip().lower()
+        if leave_kind and _normalize_leave_type_key(leave_kind) == "unpaid":
+            unpaid_leave_days += 1
+        else:
+            paid_leave_days += 1
+    present_days = int(summary.get("present_days") or summary.get("attendance_days") or 0)
+    summary_absent_days = int(summary.get("absent_days") or 0)
+    absent_days = (
+        summary_absent_days
+        if summary.get("payroll_absence_contract") == "paid_leave_excluded.v1"
+        else max(0, summary_absent_days - paid_leave_days)
+    )
     attendance_summary = {
-        "attendance_days": int(summary.get("attendance_days") or summary.get("present_days") or 0),
-        "present_days": int(summary.get("present_days") or summary.get("attendance_days") or 0),
+        "attendance_days": present_days + paid_leave_days,
+        "present_days": present_days,
         "working_days": int(summary.get("scheduled_work_days") or len(entries)),
         "scheduled_work_days": int(summary.get("scheduled_work_days") or len(entries)),
         "late_days": int(summary.get("late_days") or 0),
-        "absent_days": int(summary.get("absent_days") or 0),
+        "absent_days": absent_days,
         "under_minimum_work_days": int(summary.get("under_minimum_work_days") or 0),
-        "leave_days": sum(1 for status in statuses if status in {"leave", "on_leave"}),
+        "leave_days": paid_leave_days + unpaid_leave_days,
+        "paid_leave_days": paid_leave_days,
+        "unpaid_leave_days": unpaid_leave_days,
         "off_days": int(summary.get("off_days") or 0),
         "net_work_minutes": int(summary.get("net_work_minutes") or 0),
     }
@@ -75289,6 +76553,44 @@ def admin_bp() -> Blueprint:
             conn.close()
 
     @bp.route(
+        "/rosters/duty-coverage/cases/<case_key>/compensation-evidence",
+        methods=["POST"],
+    )
+    def duty_coverage_compensation_evidence(case_key: str):
+        """Run the Phase 2 UAT classification; it never creates payable Overtime."""
+        from services.duty_coverage import DutyCoverageError, DutyCoverageRepository
+
+        user = _current_user()
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not user or not tenant_id or not _tenant_user_has_permission(
+            user, "duty_coverage.coordinate"
+        ):
+            return jsonify(ok=False, code="coverage_permission_denied"), 403
+        conn = _db_connect()
+        try:
+            repository = DutyCoverageRepository(conn, int(tenant_id))
+            case = repository.get_case(case_key)
+            supervisor_site_scope = _duty_coverage_supervisor_site_scope(user)
+            if supervisor_site_scope is not None and int(case["site_id"]) not in supervisor_site_scope:
+                return jsonify(ok=False, code="coverage_case_not_found"), 404
+        except DutyCoverageError as error:
+            return _duty_coverage_error_response(error)
+        finally:
+            conn.close()
+        try:
+            result = _classify_overtime_coverage_extra_duty(
+                tenant_id=int(tenant_id), case_key=case_key
+            )
+            return jsonify(ok=True, data=result), 200
+        except ValueError as error:
+            code = str(error)
+            return jsonify(
+                ok=False,
+                code=code if code.startswith("overtime_coverage_") else "coverage_compensation_evidence_invalid",
+                message="Evidence kompensasi belum dapat diklasifikasikan.",
+            ), 422
+
+    @bp.route(
         "/rosters/duty-coverage/cases/<case_key>/candidates",
         methods=["GET"],
     )
@@ -76729,6 +78031,23 @@ def admin_bp() -> Blueprint:
         _require_hr_or_client_admin(user)
         tenant_id = _resolve_tenant_id_for_user(user)
         client_scope = _client_admin_client_id(user)
+        work_time_scope = _admin_policy_context_for_user(user)
+        work_time_clients = list(work_time_scope.get("clients") or [])
+        work_time_sites = list(work_time_scope.get("sites") or [])
+        if user and user.client_id:
+            work_time_clients = [
+                item for item in work_time_clients
+                if int(_row_get(item, "id") or 0) == int(user.client_id)
+            ]
+            work_time_sites = [
+                item for item in work_time_sites
+                if int(_row_get(item, "client_id") or 0) == int(user.client_id)
+            ]
+        if user and user.site_id:
+            work_time_sites = [
+                item for item in work_time_sites
+                if int(_row_get(item, "id") or 0) == int(user.site_id)
+            ]
         employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
         if client_scope:
             employees = [
@@ -76743,6 +78062,8 @@ def admin_bp() -> Blueprint:
             user=user,
             employees=employees,
             workspace_mode=workspace_mode,
+            work_time_clients=work_time_clients,
+            work_time_sites=work_time_sites,
         )
 
     @bp.route("/timesheets", methods=["GET"])
@@ -76763,6 +78084,18 @@ def admin_bp() -> Blueprint:
     @bp.route("/overtime", methods=["GET"])
     def overtime():
         return _render_timesheet_overtime_workspace("overtime")
+
+    @bp.route("/work-time-review", methods=["GET"])
+    def work_time_review():
+        return _render_timesheet_overtime_workspace("exceptions")
+
+    @bp.route("/work-time-reconciliation", methods=["GET"])
+    def work_time_reconciliation():
+        user = _current_user()
+        permissions = _effective_permissions_for(user)
+        if not permissions.get("view_attendance") or not permissions.get("view_payroll"):
+            abort(403)
+        return _render_timesheet_overtime_workspace("reconciliation")
 
     @bp.route("/timesheet-overtime", methods=["GET"])
     def timesheet_overtime_legacy():

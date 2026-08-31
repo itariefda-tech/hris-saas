@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "policies" %}
 {% set heading = "HR Management" %}
-{% set subtitle = "Canonical Timesheet lifecycle" if workspace_mode == "timesheet" else "Overtime approval dan period lock untuk Payroll" %}
+{% set subtitle = "Canonical Timesheet lifecycle" if workspace_mode == "timesheet" else ("Overtime approval dan period lock untuk Payroll" if workspace_mode == "overtime" else ("Authority chain dan rekonsiliasi menuju Payroll" if workspace_mode == "reconciliation" else "Exception inbox dan readiness menuju Payroll")) %}
 
 {% block head_extra %}
 <style>
@@ -43,12 +43,40 @@
   .tso-note { min-height:22px; color:var(--muted); font-size:12px; }
   .tso-note.is-error { color:#f87171; }
   .tso-note.is-ok { color:#4ade80; }
+  .tso-coverage-list { display:grid; gap:9px; }
+  .tso-coverage-item { border:1px solid var(--border); border-radius:11px; padding:11px; display:grid; gap:8px; min-width:0; overflow:hidden; overflow-wrap:anywhere; }
+  .tso-coverage-item.is-selected { border-color:#38bdf8; box-shadow:0 0 0 2px rgba(56,189,248,.18); }
+  .tso-coverage-head { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+  .tso-coverage-head > :first-child { min-width:0; }
+  .tso-coverage-meta { display:flex; gap:6px 12px; flex-wrap:wrap; color:var(--muted); font-size:11px; }
+  .tso-source-card { border-left:3px solid #38bdf8; padding:10px 11px; border-radius:8px; background:rgba(56,189,248,.08); display:grid; gap:6px; }
+  .wtex-toolbar { display:grid; grid-template-columns:repeat(2,minmax(140px,.8fr)) repeat(3,minmax(150px,1fr)) auto; gap:10px; align-items:end; }
+  .wtex-layout { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(330px,.75fr); gap:14px; align-items:start; }
+  .wtex-list { display:grid; gap:9px; }
+  .wtex-item { width:100%; color:inherit; font:inherit; text-align:left; border:1px solid var(--border); border-radius:11px; padding:12px; background:rgba(148,163,184,.04); display:grid; gap:8px; cursor:pointer; }
+  .wtex-item:hover,.wtex-item:focus-visible,.wtex-item.is-selected { border-color:#38bdf8; outline:0; box-shadow:0 0 0 2px rgba(56,189,248,.16); }
+  .wtex-item-head { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+  .wtex-item-meta { display:flex; flex-wrap:wrap; gap:5px 12px; color:var(--muted); font-size:11px; }
+  .wtex-state { padding:28px 12px; text-align:center; color:var(--muted); display:grid; gap:10px; justify-items:center; }
+  .wtex-detail { position:sticky; top:16px; }
+  .wtex-detail h3 { overflow-wrap:anywhere; }
+  .wtex-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0; }
+  .wtex-detail-grid div { border:1px solid var(--border); border-radius:9px; padding:9px; display:grid; gap:3px; overflow-wrap:anywhere; }
+  .wtex-detail-grid span { color:var(--muted); font-size:10px; text-transform:uppercase; }
+  .wtex-severity-BLOCKER { border-left:4px solid #ef4444; }
+  .wtex-severity-ACTION_REQUIRED { border-left:4px solid #f59e0b; }
+  .wtex-severity-WARNING { border-left:4px solid #3b82f6; }
+  .tso-dialog { width:min(520px,calc(100vw - 24px)); border:1px solid var(--border); border-radius:14px; padding:0; background:var(--card); color:var(--text); }
+  .tso-dialog::backdrop { background:rgba(15,23,42,.7); }
+  .tso-dialog-card { padding:18px; display:grid; gap:14px; }
+  .tso-dialog-card header,.tso-dialog-card footer { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .tso-dialog-card h3 { margin:0; }
   .tso-hidden { display:none !important; }
   html[data-theme="light"] .tso-status.is-approved,html[data-theme="light"] .tso-status.is-locked { color:#166534; }
   html[data-theme="light"] .tso-status.is-submitted { color:#1d4ed8; }
   html[data-theme="light"] .tso-status.is-rejected,html[data-theme="light"] .tso-status.is-blocked { color:#b91c1c; }
-  @media (max-width:1050px) { .tso-toolbar,.tso-layout { grid-template-columns:1fr; } .tso-overtime-policy-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .tso-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-  @media (max-width:600px) { .tso-card-head,.tso-card-head .tso-actions { flex-wrap:wrap; } .tso-form-grid { grid-template-columns:1fr; } .tso-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media (max-width:1050px) { .tso-toolbar,.tso-layout,.wtex-layout { grid-template-columns:1fr; } .wtex-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); } .wtex-detail { position:static; } .tso-overtime-policy-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .tso-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media (max-width:600px) { .tso-card-head,.tso-card-head .tso-actions { flex-wrap:wrap; } .tso-card-head .tso-actions { flex:1 1 100%; min-width:0; } .tso-card-head .tso-actions > * { max-width:100%; } .tso-form-grid,.wtex-toolbar,.wtex-detail-grid { grid-template-columns:1fr; } .tso-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 </style>
 {% endblock %}
 
@@ -58,8 +86,72 @@
     <nav class="tabs hr-binder-tabs" aria-label="Work Time Workspace Tabs">
       <a class="tab-btn hr-binder-tab {% if workspace_mode == 'timesheet' %}active{% endif %}" href="{{ url_for('admin.timesheets') }}" {% if workspace_mode == 'timesheet' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Timesheet</span></a>
       <a class="tab-btn hr-binder-tab {% if workspace_mode == 'overtime' %}active{% endif %}" href="{{ url_for('admin.overtime') }}" {% if workspace_mode == 'overtime' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">Overtime</span></a>
+      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'exceptions' %}active{% endif %}" href="{{ url_for('admin.work_time_review') }}" {% if workspace_mode == 'exceptions' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">03</span><span class="hr-binder-tab__label">Perlu Ditangani</span></a>
+      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'reconciliation' %}active{% endif %}" href="{{ url_for('admin.work_time_reconciliation') }}" {% if workspace_mode == 'reconciliation' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">04</span><span class="hr-binder-tab__label">Rekonsiliasi</span></a>
     </nav>
     <div class="hr-binder-panel tso-shell" data-tso-root data-workspace-mode="{{ workspace_mode }}">
+      {% if workspace_mode == "reconciliation" %}
+      <section class="tso-card" data-wtrc-root data-clients='{{ work_time_clients|tojson }}' data-sites='{{ work_time_sites|tojson }}'>
+        <div class="tso-card-head">
+          <div><h3>Payroll Authority Reconciliation</h3><div class="muted">Read-only chain Attendance → Timesheet → Overtime → Payroll. Source ID dan version berasal dari owner canonical.</div></div>
+          <div class="tso-actions"><a class="btn secondary" data-wtrc-export href="#">Export CSV</a><button class="btn secondary" type="button" data-wtrc-refresh>Refresh</button></div>
+        </div>
+        <form class="wtex-toolbar" data-wtrc-filter-form>
+          <div class="tso-field"><label for="wtrcStart">Mulai</label><input class="input" id="wtrcStart" name="period_start" type="date" required /></div>
+          <div class="tso-field"><label for="wtrcEnd">Selesai</label><input class="input" id="wtrcEnd" name="period_end" type="date" required /></div>
+          <div class="tso-field"><label for="wtrcClient">Client</label><select class="input" id="wtrcClient" name="client_id"><option value="">Semua Client dalam scope</option></select></div>
+          <div class="tso-field"><label for="wtrcSite">Site</label><select class="input" id="wtrcSite" name="site_id"><option value="">Semua Site dalam scope</option></select></div>
+          <div class="tso-field"><label for="wtrcState">Authority</label><select class="input" id="wtrcState" name="authority_state"><option value="">Semua state</option><option value="READY_FOR_PAYROLL">Siap Payroll</option><option value="PAYROLL_DRAFT">Payroll Draft</option><option value="PAYROLL_APPROVED_IMMUTABLE">Payroll Approved</option><option value="PAYROLL_APPROVED_STALE_IMMUTABLE">Approved stale / correction</option><option value="BLOCKED">Blocked</option></select></div>
+          <div class="tso-actions"><button class="btn primary" type="submit">Terapkan filter</button></div>
+        </form>
+      </section>
+      <section class="tso-summary" aria-label="Ringkasan authority chain">
+        <article class="tso-kpi"><span>Ditampilkan</span><strong data-wtrc-kpi="total">0</strong></article>
+        <article class="tso-kpi"><span>Siap Payroll</span><strong data-wtrc-kpi="ready">0</strong></article>
+        <article class="tso-kpi"><span>Approved immutable</span><strong data-wtrc-kpi="approved">0</strong></article>
+        <article class="tso-kpi"><span>Blocked/stale</span><strong data-wtrc-kpi="blocked">0</strong></article>
+      </section>
+      <div class="tso-note" data-wtrc-status role="status" aria-live="polite"></div>
+      <section class="wtex-layout">
+        <div class="tso-card">
+          <div class="tso-card-head"><div><h3>Chain authority</h3><div class="muted">Pilih Employee/periode untuk memeriksa source dan versi setiap tahap.</div></div></div>
+          <div class="wtex-list" data-wtrc-list aria-busy="true"><div class="wtex-state">Memuat rekonsiliasi…</div></div>
+          <div class="tso-actions" style="margin-top:12px"><button class="btn secondary" type="button" data-wtrc-more hidden>Muat berikutnya</button></div>
+        </div>
+        <aside class="tso-card wtex-detail" data-wtrc-detail tabindex="-1" aria-labelledby="wtrcDetailTitle"><div class="wtex-state">Pilih chain untuk melihat source authority dan rekonsiliasi Penggantian.</div></aside>
+      </section>
+      {% elif workspace_mode == "exceptions" %}
+      <section class="tso-card" data-wtex-root data-clients='{{ work_time_clients|tojson }}' data-sites='{{ work_time_sites|tojson }}'>
+        <div class="tso-card-head">
+          <div><h3>Work Time Exception Inbox</h3><div class="muted">Current-state projection. Perbaikan tetap dilakukan pada owner canonical melalui tautan detail.</div></div>
+          <button class="btn secondary" type="button" data-wtex-refresh>Refresh</button>
+        </div>
+        <form class="wtex-toolbar" data-wtex-filter-form>
+          <div class="tso-field"><label for="wtexStart">Mulai</label><input class="input" id="wtexStart" name="period_start" type="date" required /></div>
+          <div class="tso-field"><label for="wtexEnd">Selesai</label><input class="input" id="wtexEnd" name="period_end" type="date" required /></div>
+          <div class="tso-field"><label for="wtexClient">Client</label><select class="input" id="wtexClient" name="client_id"><option value="">Semua Client dalam scope</option></select></div>
+          <div class="tso-field"><label for="wtexSite">Site</label><select class="input" id="wtexSite" name="site_id"><option value="">Semua Site dalam scope</option></select></div>
+          <div class="tso-field"><label for="wtexOwner">Owner</label><select class="input" id="wtexOwner" name="owner"><option value="">Semua owner</option><option value="duty_coverage">Duty Coverage</option><option value="attendance">Attendance</option><option value="timesheet">Timesheet</option><option value="overtime_evidence">Overtime Evidence</option><option value="overtime_request">Overtime Request</option><option value="overtime_period">Overtime Period</option><option value="payroll">Payroll</option><option value="approval_routing">Approval Routing</option></select></div>
+          <div class="tso-field"><label for="wtexSeverity">Severity</label><select class="input" id="wtexSeverity" name="severity"><option value="">Semua severity</option><option value="BLOCKER">Blocker</option><option value="ACTION_REQUIRED">Perlu tindakan</option><option value="WARNING">Warning</option></select></div>
+          <div class="tso-actions"><button class="btn primary" type="submit">Terapkan filter</button></div>
+        </form>
+      </section>
+      <section class="tso-summary" aria-label="Ringkasan exception">
+        <article class="tso-kpi"><span>Ditampilkan</span><strong data-wtex-kpi="total">0</strong></article>
+        <article class="tso-kpi"><span>Blocker</span><strong data-wtex-kpi="blocker">0</strong></article>
+        <article class="tso-kpi"><span>Perlu tindakan</span><strong data-wtex-kpi="action">0</strong></article>
+        <article class="tso-kpi"><span>Overdue</span><strong data-wtex-kpi="overdue">0</strong></article>
+      </section>
+      <div class="tso-note" data-wtex-status role="status" aria-live="polite"></div>
+      <section class="wtex-layout">
+        <div class="tso-card">
+          <div class="tso-card-head"><div><h3>Perlu Ditangani</h3><div class="muted">Urutan mengikuti owner canonical dan ID source. Reload menghapus exception yang sudah resolved di sumber.</div></div></div>
+          <div class="wtex-list" data-wtex-list aria-busy="true"><div class="wtex-state">Memuat exception…</div></div>
+          <div class="tso-actions" style="margin-top:12px"><button class="btn secondary" type="button" data-wtex-more hidden>Muat berikutnya</button></div>
+        </div>
+        <aside class="tso-card wtex-detail" data-wtex-detail tabindex="-1" aria-labelledby="wtexDetailTitle"><div class="wtex-state">Pilih exception untuk melihat owner, source revision, dan langkah berikutnya.</div></aside>
+      </section>
+      {% else %}
       {% if workspace_mode == "timesheet" %}
       <section class="tso-card">
         <div class="tso-card-head">
@@ -118,22 +210,64 @@
           <div class="tso-actions"><button class="btn primary" type="submit">Simpan Policy</button></div>
         </form>
       </section>
+
+      <section class="tso-card" data-tso-coverage-policy>
+        <div class="tso-card-head"><div><h3>Policy Kompensasi Penggantian</h3><div class="muted">Owner tetap Overtime. Scope Client/Site mengikuti parent policy; fallback maksimum 480 menit dan 24 hari.</div></div></div>
+        <div class="tso-coverage-list" data-tso-coverage-policy-list><div class="muted">Memuat policy...</div></div>
+        <form class="tso-form-grid tso-overtime-policy-grid tso-form" data-tso-coverage-policy-form>
+          <div class="tso-field"><label>Parent Overtime policy</label><select class="input" name="overtime_policy_id" required><option value="">Pilih policy aktif</option></select></div>
+          <div class="tso-field"><label>Nama policy coverage</label><input class="input" name="name" value="Full Shift Duty Coverage" required /></div>
+          <div class="tso-field"><label>Efektif mulai</label><input class="input" name="effective_from" type="date" required /></div>
+          <div class="tso-field"><label>Mode kompensasi</label><select class="input" name="compensation_mode"><option value="FULL_SHIFT_OVERTIME">Full-shift Overtime</option></select></div>
+          <div class="tso-field"><label>Maksimum kerja (menit)</label><input class="input" name="maximum_work_minutes" type="number" min="1" max="1440" value="480" required /></div>
+          <div class="tso-field"><label>Maksimum hari berturut-turut</label><input class="input" name="maximum_consecutive_work_days" type="number" min="1" value="24" required /></div>
+          <div class="tso-field"><label>Rest/break</label><select class="input" name="rest_enforcement_mode"><option value="manual_optional">Manual / optional</option><option value="enforced">Enforced</option></select></div>
+          <div class="tso-field"><label>Minimum rest (jam)</label><input class="input" name="minimum_rest_hours" type="number" min="1" placeholder="Wajib jika enforced" /></div>
+          <div class="tso-actions"><button class="btn primary" type="submit">Simpan Policy Coverage</button></div>
+        </form>
+      </section>
+
+      <section class="tso-card" data-tso-coverage-evidence>
+        <div class="tso-card-head"><div><h3>Candidate Hari Tambahan dari Penggantian</h3><div class="muted">Evidence berasal dari Roster dan Attendance. Draft dibuat di Overtime; tidak ada perpindahan gaji dari SO asal.</div></div><div class="tso-actions"><a class="btn secondary" href="/api/overtime/coverage-evidence/export.csv">Export evidence CSV</a><button class="btn secondary" type="button" data-tso-coverage-refresh>Refresh</button></div></div>
+        <div class="tso-coverage-list" data-tso-coverage-evidence-list><div class="muted">Memuat evidence...</div></div>
+      </section>
+      {% endif %}
       {% endif %}
     </div>
   </div>
 </div>
+
+<dialog class="tso-dialog" data-tso-action-dialog aria-labelledby="tso-action-title">
+  <form method="dialog" class="tso-dialog-card" data-tso-action-form>
+    <header><h3 id="tso-action-title" data-tso-action-title>Konfirmasi aksi</h3><button class="btn secondary" type="button" data-tso-action-close aria-label="Tutup dialog">Tutup</button></header>
+    <p data-tso-action-message></p>
+    <div class="tso-field" data-tso-action-note-wrap><label for="tsoActionNote">Catatan/alasan</label><textarea class="input" id="tsoActionNote" name="note" rows="3" maxlength="500"></textarea></div>
+    <div class="tso-note is-error" data-tso-action-error role="alert"></div>
+    <footer><button class="btn secondary" type="button" data-tso-action-close>Batal</button><button class="btn primary" type="submit" data-tso-action-submit>Konfirmasi</button></footer>
+  </form>
+</dialog>
+
+{% if workspace_mode == "exceptions" %}<script src="{{ url_for('static', filename='js/work_time_exception_phase2.js') }}"></script>{% endif %}
+{% if workspace_mode == "reconciliation" %}<script src="{{ url_for('static', filename='js/work_time_reconciliation_phase4.js') }}"></script>{% endif %}
 
 <script>
 (() => {
   const root = document.querySelector('[data-tso-root]');
   if (!root) return;
   const mode = root.dataset.workspaceMode || 'timesheet';
+  if (mode === 'exceptions' || mode === 'reconciliation') return;
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
   const body = root.querySelector('[data-tso-timesheet-body]');
   const detail = root.querySelector('[data-tso-detail]');
   const pageStatus = root.querySelector('[data-tso-page-status]');
   let timesheets = [];
   let selectedId = null;
+  let parentPolicies = [];
+  let coveragePolicies = [];
+  let coverageEvidence = [];
+  const requestedEvidenceId = Number(new URLSearchParams(location.search).get('coverage_evidence_id') || 0);
+  const actionDialog = document.querySelector('[data-tso-action-dialog]');
+  const actionForm = actionDialog?.querySelector('[data-tso-action-form]');
 
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
   const statusBadge = (value) => `<span class="tso-status is-${esc(String(value || 'draft').toLowerCase())}">${esc(value || 'draft')}</span>`;
@@ -148,6 +282,30 @@
     return payload.data ?? payload;
   }
   const jsonForm = (form) => Object.fromEntries(new FormData(form).entries());
+  const formatAmount = (value) => new Intl.NumberFormat('id-ID', {style:'currency',currency:'IDR',maximumFractionDigits:0}).format(Number(value || 0));
+  const scopeLabel = (item) => [item.client_name || (item.client_id ? `Client #${item.client_id}` : 'Semua client'), item.site_name || (item.site_id ? `Site #${item.site_id}` : 'Semua site')].join(' · ');
+  const priorRosterLabel = (value) => typeof value === 'object' && value ? `${value.state || 'roster'}${value.shift_id ? ` / shift #${value.shift_id}` : ''}` : (value || 'off_day');
+  function confirmAction({title, message, submit='Konfirmasi', noteRequired=false, noteLabel='Catatan/alasan'}) {
+    if (!actionDialog || !actionForm) return Promise.resolve(null);
+    actionDialog.querySelector('[data-tso-action-title]').textContent = title;
+    actionDialog.querySelector('[data-tso-action-message]').textContent = message;
+    actionDialog.querySelector('[data-tso-action-submit]').textContent = submit;
+    const wrap = actionDialog.querySelector('[data-tso-action-note-wrap]');
+    const note = actionForm.elements.note;
+    wrap.hidden = !noteRequired;
+    wrap.querySelector('label').textContent = noteLabel;
+    note.required = noteRequired;
+    note.value = '';
+    actionDialog.querySelector('[data-tso-action-error]').textContent = '';
+    actionDialog.showModal();
+    noteRequired ? note.focus() : actionDialog.querySelector('[data-tso-action-submit]').focus();
+    return new Promise((resolve) => {
+      const finish = (value) => { actionForm.onsubmit=null; actionDialog.onclose=null; actionDialog.close(); resolve(value); };
+      actionForm.onsubmit = (event) => { event.preventDefault(); if (!actionForm.reportValidity()) return; finish(note.value.trim()); };
+      actionDialog.onclose = () => { actionForm.onsubmit=null; resolve(null); };
+    });
+  }
+  actionDialog?.querySelectorAll('[data-tso-action-close]').forEach((button) => button.addEventListener('click', () => actionDialog.close()));
   function updateKpis() {
     const counts = {total:timesheets.length,draft:0,submitted:0,approved:0};
     timesheets.forEach((item) => { if (counts[item.status] != null) counts[item.status] += 1; });
@@ -178,9 +336,28 @@
     catch (error) { setStatus(error.message, false); body.innerHTML='<tr><td colspan="5" class="muted">Gagal memuat Timesheet.</td></tr>'; }
   }
   function overtimeActions(item) {
-    if (item.status === 'draft' || item.status === 'rejected') return `<button class="btn primary" data-ot-action="submit" data-id="${item.id}" type="button">Submit</button>`;
-    if (item.status === 'submitted') return `<button class="btn primary" data-ot-action="approve" data-id="${item.id}" type="button">Approve</button> <button class="btn secondary" data-ot-action="reject" data-id="${item.id}" type="button">Reject</button>`;
+    const allowed = item.allowed_actions || {};
+    if (item.status === 'draft' || item.status === 'rejected') return allowed.submit === false ? '<span class="muted">Menunggu owner request.</span>' : `<button class="btn primary" data-ot-action="submit" data-id="${item.id}" type="button">Submit</button>`;
+    if (item.status === 'submitted') {
+      const eligible = item.calculation?.eligibility_status === 'eligible' && Number(item.calculation?.eligible_minutes || 0) > 0;
+      if (!allowed.approve && !allowed.reject) return '<span class="muted">Menunggu approver sesuai scope/routing.</span>';
+      return `${eligible && allowed.approve ? `<button class="btn primary" data-ot-action="approve" data-id="${item.id}" type="button">Approve</button>` : '<span class="tso-note is-error">Approve diblokir: kalkulasi belum eligible atau bukan scope actor.</span>'} ${allowed.reject ? `<button class="btn secondary" data-ot-action="reject" data-id="${item.id}" type="button">Reject</button>` : ''}`;
+    }
     return '';
+  }
+  function sourcePanel(item) {
+    if (item.source_type !== 'duty_coverage_full_shift') return '';
+    const source = item.source_snapshot || {};
+    const phase = source.phase2_snapshot || {};
+    const calculation = item.calculation || {};
+    const history = item.history || [];
+    const nextOwner = item.status === 'draft' || item.status === 'rejected' ? 'Pembuat/koordinator: submit ulang setelah bukti diperiksa.' : item.status === 'submitted' ? 'Approver Overtime: approve atau reject request.' : item.status === 'approved' ? 'Payroll: konsumsi snapshot terkunci; request tidak boleh diedit.' : 'Koordinator Overtime: periksa status dan histori.';
+    return `<div class="tso-source-card"><div class="tso-coverage-head"><strong>Hari tambahan dari Penggantian</strong>${statusBadge(item.status)}</div>
+      <div class="tso-coverage-meta"><span>Case ${esc(phase.case_key || source.coverage_evidence_key || '-')}</span><span>Evidence #${esc(source.coverage_evidence_id || '-')}</span><span>Policy ${esc(source.coverage_policy_version || '-')}</span><span>Prior roster: ${esc(priorRosterLabel(phase.prior_roster_state))}</span></div>
+      <p><strong>SO pengganti:</strong> kompensasi ${esc(calculation.eligible_minutes || 0)} menit × ${esc(calculation.multiplier || 0)} × ${formatAmount(calculation.hourly_rate_snapshot)} = <strong>${formatAmount(calculation.estimated_amount)}</strong>. SO asal tetap diproses dari Attendance/Leave miliknya sendiri; nilai ini tidak dipindahkan.</p>
+      <p class="muted">${esc(nextOwner)}</p>
+      <details><summary>Jejak audit (${history.length})</summary><div class="tso-entry-list">${history.length ? history.map((entry) => `<div class="tso-entry"><strong>${esc(entry.action)}</strong><small>${esc(entry.created_at || '')}</small><small>${esc(entry.actor_email || 'system')}</small><small>${esc(entry.from_status || '-')} → ${esc(entry.to_status || '-')}</small></div>`).join('') : '<div class="muted">Belum ada histori.</div>'}</div></details>
+    </div>`;
   }
   async function loadDetail(id) {
     selectedId = Number(id);
@@ -193,7 +370,7 @@
       const overtimePeriod = mode === 'overtime' ? await api(`/api/overtime/periods/${id}`) : null;
       const entries = item.entries || [];
       const overtimeRows = overtime || [];
-      const overtimePanel = mode === 'overtime' ? `<div class="tso-form"><h3>Overtime request</h3><div data-tso-ot-list>${overtimeRows.length ? overtimeRows.map((ot) => `<article class="tso-entry"><strong>${esc(ot.work_date)} · ${esc(ot.requested_minutes)} menit</strong>${statusBadge(ot.status)}<small>${esc(ot.reason || '-')}</small><div class="tso-actions">${overtimeActions(ot)}</div></article>`).join('') : '<div class="muted">Belum ada request Overtime.</div>'}</div>
+      const overtimePanel = mode === 'overtime' ? `<div class="tso-form"><h3>Overtime request</h3><div data-tso-ot-list>${overtimeRows.length ? overtimeRows.map((ot) => `<article class="tso-entry"><strong>${esc(ot.work_date)} · ${esc(ot.requested_minutes)} menit</strong>${statusBadge(ot.status)}<small>${esc(ot.reason || '-')}</small>${sourcePanel(ot)}<div class="tso-actions">${overtimeActions(ot)}</div></article>`).join('') : '<div class="muted">Belum ada request Overtime.</div>'}</div>
         <form data-tso-ot-form class="tso-form-grid"><input type="hidden" name="timesheet_id" value="${item.id}"><div class="tso-field"><label>Tanggal kerja</label><input class="input" type="date" name="work_date" min="${esc(item.period_start)}" max="${esc(item.period_end)}" required></div><div class="tso-field"><label>Menit diminta</label><input class="input" type="number" name="requested_minutes" min="1" required></div><div class="tso-field" style="grid-column:1/-1"><label>Alasan</label><input class="input" name="reason" required></div><label class="check"><input type="checkbox" name="submit" value="1" checked> Langsung submit</label><div><button class="btn primary" type="submit">Buat Overtime</button></div></form>
         <div class="tso-form"><h3>Status periode Overtime</h3><div data-tso-period-status>${statusBadge(overtimePeriod?.status || 'open')}<small>${overtimePeriod?.locked_at ? `Locked ${esc(overtimePeriod.locked_at)}` : 'Belum dikunci'}</small></div><div class="tso-actions">${overtimePeriod?.status === 'locked' ? `<button class="btn secondary" type="button" data-tso-period-action="reopen" data-id="${item.id}">Reopen periode</button>` : `<button class="btn primary" type="button" data-tso-period-action="lock" data-id="${item.id}">Lock periode Overtime</button>`}</div></div></div>` : '';
       detail.innerHTML = `<div class="tso-card-head"><div><h3>${esc(item.employee_name || item.employee_email)}</h3><div class="muted">${esc(item.period_start)} — ${esc(item.period_end)}</div></div>${statusBadge(item.status)}</div>
@@ -201,22 +378,63 @@
         <h3>Entry harian</h3><div class="tso-entry-list">${entries.length ? entries.map((entry) => `<article class="tso-entry"><strong>${esc(entry.work_date)}</strong>${statusBadge(entry.attendance_status)}<small>${esc(entry.actual_checkin || '-')} — ${esc(entry.actual_checkout || '-')}</small><small>${esc(entry.net_work_minutes || 0)} menit</small></article>`).join('') : '<div class="muted">Tidak ada entry.</div>'}</div>${overtimePanel}`;
     } catch (error) { detail.innerHTML=`<div class="tso-detail-empty">${esc(error.message)}</div>`; }
   }
+  function renderCoveragePolicies() {
+    const list = root.querySelector('[data-tso-coverage-policy-list]');
+    const select = root.querySelector('[data-tso-coverage-policy-form] [name="overtime_policy_id"]');
+    if (!list || !select) return;
+    const activeParents = parentPolicies.filter((item) => item.status === 'active');
+    select.innerHTML = '<option value="">Pilih policy aktif</option>' + activeParents.map((item) => `<option value="${item.id}">${esc(item.name)} · ${esc(scopeLabel(item))} · ${esc(item.policy_version)}</option>`).join('');
+    list.innerHTML = coveragePolicies.length ? coveragePolicies.map((item) => `<article class="tso-coverage-item"><div class="tso-coverage-head"><div><strong>${esc(item.name)}</strong><div class="muted">${esc(scopeLabel(item))}</div></div>${statusBadge(item.status)}</div><div class="tso-coverage-meta"><span>${esc(item.policy_version)}</span><span>Efektif ${esc(item.effective_from)}${item.effective_to ? ` — ${esc(item.effective_to)}` : ''}</span><span>Maks ${esc(item.maximum_work_minutes)} menit</span><span>Maks ${esc(item.maximum_consecutive_work_days)} hari</span><span>Rest ${esc(item.rest_enforcement_mode)}</span><span>Multiplier rest day ${esc(item.rest_day_multiplier)}</span></div></article>`).join('') : '<div class="muted">Belum ada policy kompensasi pada scope ini.</div>';
+  }
+  function renderCoverageEvidence() {
+    const list = root.querySelector('[data-tso-coverage-evidence-list]');
+    if (!list) return;
+    list.innerHTML = coverageEvidence.length ? coverageEvidence.map((item) => {
+      const snapshot = item.evidence_snapshot || {};
+      const blockers = snapshot.blockers || [];
+      const selected = Number(item.id) === requestedEvidenceId;
+      const requestAction = item.overtime_request_id ? `<button class="btn secondary" type="button" data-tso-open-request="${esc(item.timesheet_id)}">Buka request ${esc(item.overtime_request_status)}</button>` : item.classification_status === 'eligible' ? `<button class="btn primary" type="button" data-tso-create-coverage="${esc(item.id)}">Buat draft Overtime</button>` : '<span class="muted">Perbaiki blocker pada owner sumber.</span>';
+      return `<article class="tso-coverage-item${selected ? ' is-selected' : ''}" data-coverage-evidence-id="${esc(item.id)}" tabindex="-1"><div class="tso-coverage-head"><div><strong>Hari tambahan dari Penggantian · ${esc(item.work_date)}</strong><div class="muted">Case ${esc(item.coverage_case_key)} · ${esc(item.coverage_mode)}</div></div>${statusBadge(item.overtime_request_status || item.classification_status)}</div>
+        <div class="tso-coverage-meta"><span>SO asal: ${esc(item.absent_employee_name || '-')} — ketidakhadiran diproses Attendance/Leave</span><span>SO pengganti: ${esc(item.replacement_employee_name || '-')} — candidate Overtime</span></div>
+        <div class="tso-coverage-meta"><span>${esc(item.client_name || `Client #${item.client_id}`)} / ${esc(item.site_name || `Site #${item.site_id}`)}</span><span>Shift ${esc(item.shift_name || item.shift_code || `#${item.shift_id}`)} ${esc(item.shift_start_time || '')}–${esc(item.shift_end_time || '')}</span><span>Policy ${esc(item.coverage_policy_name)} / ${esc(item.policy_version || '-')}</span><span>Net work ${esc(snapshot.net_work_minutes || 0)} menit</span><span>Prior roster ${esc(priorRosterLabel(snapshot.prior_roster_state))}</span><span>Maks ${esc(item.maximum_work_minutes)} menit / ${esc(item.maximum_consecutive_work_days)} hari</span><span>Rest ${esc(item.rest_enforcement_mode)}</span></div>
+        ${blockers.length ? `<div class="tso-note is-error">Blocker: ${blockers.map((blocker) => esc(blocker.message || blocker.code || blocker)).join(' · ')}</div>` : '<div class="tso-note is-ok">Evidence eligible dan immutable; pembuatan candidate bersifat idempotent.</div>'}
+        <div class="tso-actions">${requestAction}</div></article>`;
+    }).join('') : '<div class="muted">Belum ada evidence kompensasi pada scope ini.</div>';
+    if (requestedEvidenceId) requestAnimationFrame(() => list.querySelector(`[data-coverage-evidence-id="${requestedEvidenceId}"]`)?.focus());
+  }
+  async function loadCoverageWorkspace() {
+    if (mode !== 'overtime') return;
+    try {
+      [parentPolicies, coveragePolicies, coverageEvidence] = await Promise.all([
+        api('/api/overtime/policies'), api('/api/overtime/coverage-policies'), api('/api/overtime/coverage-evidence?limit=200')
+      ]);
+      renderCoveragePolicies(); renderCoverageEvidence();
+    } catch (error) {
+      setStatus(`Workspace kompensasi gagal dimuat: ${error.message}`, false);
+    }
+  }
   root.addEventListener('click', async (event) => {
     const detailButton = event.target.closest('[data-tso-detail-id]'); if(detailButton) return loadDetail(detailButton.dataset.tsoDetailId);
     const transition = event.target.closest('[data-tso-transition]');
     if (transition) { const action=transition.dataset.tsoTransition; const note=action==='reject' ? prompt('Alasan reject Timesheet:') : ''; if(action==='reject' && !note) return; try { await api(`/api/timesheets/${transition.dataset.id}/${action}`,{method:'POST',body:JSON.stringify({note})}); await loadTimesheets(); } catch(error){setStatus(error.message,false);} return; }
     const otAction = event.target.closest('[data-ot-action]');
-    if (otAction) { const action=otAction.dataset.otAction; const note=action==='reject' ? prompt('Alasan reject Overtime:') : ''; if(action==='reject' && !note) return; try { await api(`/api/overtime/requests/${otAction.dataset.id}/${action}`,{method:'POST',body:JSON.stringify({note})}); await loadDetail(selectedId); } catch(error){setStatus(error.message,false);} return; }
+    if (otAction) { const action=otAction.dataset.otAction; const note=await confirmAction({title:`${action === 'reject' ? 'Reject' : action === 'approve' ? 'Approve' : 'Submit'} Overtime`,message:'Status dan jejak audit request akan diperbarui.',submit:action === 'reject' ? 'Reject' : 'Konfirmasi',noteRequired:action==='reject',noteLabel:'Alasan reject'}); if(note===null) return; try { await api(`/api/overtime/requests/${otAction.dataset.id}/${action}`,{method:'POST',body:JSON.stringify({note})}); await loadDetail(selectedId); await loadCoverageWorkspace(); } catch(error){setStatus(error.message,false);} return; }
     const periodAction = event.target.closest('[data-tso-period-action]');
-    if(periodAction) { const reason=prompt(`Alasan ${periodAction.dataset.tsoPeriodAction} periode Overtime:`); if(!reason) return; try { await api(`/api/overtime/periods/${periodAction.dataset.id}/${periodAction.dataset.tsoPeriodAction}`,{method:'POST',body:JSON.stringify({reason})}); setStatus(`Periode Overtime berhasil ${periodAction.dataset.tsoPeriodAction}.`,true); await loadDetail(selectedId); } catch(error){setStatus(error.message,false);} }
+    if(periodAction) { const action=periodAction.dataset.tsoPeriodAction; const reason=await confirmAction({title:`${action === 'lock' ? 'Lock' : 'Reopen'} periode Overtime`,message:action === 'lock' ? 'Lock hanya berhasil jika semua request eligible sudah approved.' : 'Reopen membuat periode dapat direkonsiliasi ulang.',submit:action === 'lock' ? 'Lock periode' : 'Reopen periode',noteRequired:true,noteLabel:'Alasan tindakan'}); if(reason===null) return; try { await api(`/api/overtime/periods/${periodAction.dataset.id}/${action}`,{method:'POST',body:JSON.stringify({reason})}); setStatus(`Periode Overtime berhasil ${action}.`,true); await loadDetail(selectedId); } catch(error){setStatus(error.message,false);} return; }
+    const createCoverage = event.target.closest('[data-tso-create-coverage]');
+    if (createCoverage) { const accepted=await confirmAction({title:'Buat draft Overtime',message:'Evidence eligible akan menjadi satu draft Overtime untuk SO pengganti. SO asal tetap mengikuti Attendance/Leave.',submit:'Buat draft'}); if(accepted===null)return; try { const created=await api('/api/overtime/coverage-candidates',{method:'POST',body:JSON.stringify({evidence_id:Number(createCoverage.dataset.tsoCreateCoverage)})}); setStatus('Draft Overtime penggantian berhasil dibuat.',true); await loadCoverageWorkspace(); await loadTimesheets(); if(created.timesheet_id) await loadDetail(created.timesheet_id); } catch(error){setStatus(error.message,false);} return; }
+    const openRequest = event.target.closest('[data-tso-open-request]');
+    if (openRequest) return loadDetail(openRequest.dataset.tsoOpenRequest);
   });
   detail.addEventListener('submit', async (event) => { const form=event.target.closest('[data-tso-ot-form]'); if(!form)return; event.preventDefault(); const data=jsonForm(form); data.requested_minutes=Number(data.requested_minutes); data.timesheet_id=Number(data.timesheet_id); data.submit=data.submit==='1'; try { await api('/api/overtime/requests',{method:'POST',body:JSON.stringify(data)}); setStatus('Overtime request tersimpan.',true); await loadDetail(selectedId); } catch(error){setStatus(error.message,false);} });
   root.querySelector('[data-tso-generate-form]')?.addEventListener('submit', async (event) => { event.preventDefault(); const data=jsonForm(event.currentTarget); data.employee_id=Number(data.employee_id); try { const item=await api('/api/timesheets/generate',{method:'POST',body:JSON.stringify(data)}); setStatus(item.idempotent ? 'Timesheet periode tersebut sudah tersedia.' : 'Timesheet berhasil dibuat.',true); await loadTimesheets(); if(item.id) await loadDetail(item.id); } catch(error){setStatus(error.message,false);} });
-  root.querySelector('[data-tso-policy-form]')?.addEventListener('submit', async (event) => { event.preventDefault(); const data=jsonForm(event.currentTarget); ['minimum_eligible_minutes','rounding_minutes','maximum_daily_minutes','weekday_multiplier','rest_day_multiplier','holiday_multiplier'].forEach((key)=>data[key]=Number(data[key])); try { await api('/api/overtime/policies',{method:'POST',body:JSON.stringify(data)}); setStatus('Overtime Policy berhasil disimpan.',true); } catch(error){setStatus(error.message,false);} });
+  root.querySelector('[data-tso-policy-form]')?.addEventListener('submit', async (event) => { event.preventDefault(); const data=jsonForm(event.currentTarget); ['minimum_eligible_minutes','rounding_minutes','maximum_daily_minutes','weekday_multiplier','rest_day_multiplier','holiday_multiplier'].forEach((key)=>data[key]=Number(data[key])); try { await api('/api/overtime/policies',{method:'POST',body:JSON.stringify(data)}); setStatus('Overtime Policy berhasil disimpan.',true); await loadCoverageWorkspace(); } catch(error){setStatus(error.message,false);} });
+  root.querySelector('[data-tso-coverage-policy-form]')?.addEventListener('submit', async (event) => { event.preventDefault(); const data=jsonForm(event.currentTarget); const parent=parentPolicies.find((item)=>Number(item.id)===Number(data.overtime_policy_id)); if(!parent){setStatus('Parent Overtime policy wajib dipilih.',false);return;} data.overtime_policy_id=Number(data.overtime_policy_id); data.client_id=parent.client_id || null; data.site_id=parent.site_id || null; data.maximum_work_minutes=Number(data.maximum_work_minutes); data.maximum_consecutive_work_days=Number(data.maximum_consecutive_work_days); if(data.minimum_rest_hours) data.minimum_rest_hours=Number(data.minimum_rest_hours); else delete data.minimum_rest_hours; try { await api('/api/overtime/coverage-policies',{method:'POST',body:JSON.stringify(data)}); setStatus('Policy kompensasi penggantian berhasil disimpan.',true); await loadCoverageWorkspace(); } catch(error){setStatus(error.message,false);} });
   root.querySelectorAll('[data-tso-refresh]').forEach((button) => button.addEventListener('click', loadTimesheets));
+  root.querySelector('[data-tso-coverage-refresh]')?.addEventListener('click', loadCoverageWorkspace);
   root.querySelector('[data-tso-status-filter]').addEventListener('change', renderList);
-  const today=new Date(); const end=today.toISOString().slice(0,10); const start=new Date(today.getFullYear(),today.getMonth(),1).toISOString().slice(0,10); if(root.querySelector('#tsoStart')) root.querySelector('#tsoStart').value=start; if(root.querySelector('#tsoEnd')) root.querySelector('#tsoEnd').value=end; const effective=root.querySelector('[data-tso-policy-form] [name="effective_from"]'); if(effective) effective.value=start; if(mode==='overtime') root.querySelector('[data-tso-status-filter]').value='approved';
-  loadTimesheets();
+  const today=new Date(); const end=today.toISOString().slice(0,10); const start=new Date(today.getFullYear(),today.getMonth(),1).toISOString().slice(0,10); if(root.querySelector('#tsoStart')) root.querySelector('#tsoStart').value=start; if(root.querySelector('#tsoEnd')) root.querySelector('#tsoEnd').value=end; root.querySelectorAll('[name="effective_from"]').forEach((input)=>input.value=start); if(mode==='overtime') root.querySelector('[data-tso-status-filter]').value='approved';
+  Promise.all([loadTimesheets(), loadCoverageWorkspace()]);
 })();
 </script>
 {% endblock %}

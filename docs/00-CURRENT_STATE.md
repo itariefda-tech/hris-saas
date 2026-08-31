@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-30
+last_verified: 2026-08-31
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/root-architecture.md
@@ -231,6 +231,52 @@ Current active concerns are limited to:
   because they publish the retired `MOBILE` value without a versioned policy
   snapshot; the canonical database trigger correctly rejects that stale contract
   and Phase 6 does not weaken it.
+- Duty Coverage Compensation Phase 0–6 engineering is complete locally. The additive Overtime
+  bridge requires exact prior off-day, immutable Duty Coverage/Attendance/Timesheet
+  evidence, 480-minute/24-day fallback guards, explicit approval, and locked Overtime
+  period. Two-sided reconciliation proves SO origin 19/20 and replacement 21 days
+  plus one canonical coverage amount under both Payroll schemes. Paid Leave is not
+  converted into absence; `unpaid_leave` remains deductible through the immutable
+  `request_kind` snapshot. The Overtime workspace now owns policy authoring, evidence
+  review, permission-aware lifecycle actions, source/formula/history reconstruction,
+  and tenant-safe CSV export; Duty Coverage only deep-links eligible evidence.
+  Phase 6 local gates prove CSRF/IDOR scope, concurrent idempotency, planned and
+  reviewed-emergency browser paths, bounded 250-row evidence listing, migration
+  rerun, and disposable SQLite backup/restore. A concurrent read-before-create race
+  was fixed with a serialized candidate decision while retaining the unique evidence
+  constraint. The user-authorized focused closure UAT rerun is green at 8 PASS,
+  0 FAIL, and 0 SKIP on disposable SQLite. The final local evidence and operator
+  checklist are recorded in the
+  [closure/UAT pack](07-EVIDENCE/regression-reports/20260831-duty-coverage-compensation-local-closure-uat.md).
+  No production data or policy was mutated. Operator non-production UAT, named
+  Product/HR/Operations/Payroll sign-off, and external rollout remain separate gates.
+- The next recommended Work Time concern is recorded as the
+  [Work Time Exception & Reconciliation Center roadmap](06-EXECUTION/active-roadmaps/work-time-exception-reconciliation.md).
+  Phase 0–4 are complete locally. The frozen contract uses an on-read projection,
+  stable PII-free exception key plus source revision, source-owned SLA, and computed
+  resolution. `GET /api/work-time/exceptions` now projects tenant-scoped Duty
+  Coverage, Attendance, Timesheet, Overtime, Payroll, and Approval Routing blockers
+  without schema or domain mutation. Permission-specific source omission, cross-tenant
+  denial, keyset pagination, zero-write behavior, and a bounded 1.000-Employee fixture
+  are proven. Phase 2 now adds the read-only `Perlu Ditangani` Work Time tab with
+  period/Client/Site/owner/severity filters, source revision and next-owner detail,
+  safe canonical deep-links, hard-reload selection, mobile layout, keyboard focus,
+  and retry states.
+  Phase 3 now projects canonical due-at/overdue and escalation owner, captures
+  immutable Approval Routing SLA events into a tenant-scoped in-app delivery outbox,
+  and proves dedupe, bounded retry/backoff, lease recovery, exhausted observability,
+  audited reassignment notification, and zero auto-approval. Duty Coverage retains
+  its own SLA/outbox. Phase 4 adds the read-only Attendance → Timesheet → Overtime →
+  Payroll chain, ready/draft/approved/stale authority states, bounded canonical owner
+  history, SO origin 19/20 versus replacement 21/21 reconciliation, and tenant-safe
+  CSV with source IDs/versions. `salary_transfer=false`; approved Payroll remains
+  immutable and stale authority directs a correction cycle. The Center must not
+  become a mutation path or duplicate domain owner. Phase 5 local gates now add a
+  90-PASS cross-owner regression, concurrent/deduplicated SLA delivery, restored
+  pending-outbox recovery, operational CLI proof, dan controlled synthetic operator
+  checklist. Local engineering is complete, while external Product/HR/Operations/
+  Payroll sign-off, named hosted scheduler owner, and target non-production pilot
+  remain HOLD gates.
 - Tenant 19 now has the package-independent Duty Coverage entitlement enabled, and
   the local Mac/Windows development launchers load its global kill switch from
   `.env`. Live checks through Flask and BrowserSync plus Chromium navigation prove

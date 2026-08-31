@@ -22,6 +22,7 @@
     caseKey: new URLSearchParams(location.search).get("coverage_case") || "",
     detail: null,
     selectedCandidate: null,
+    compensationEvidence: null,
     busy: false,
   };
   const binderContracts = {
@@ -259,7 +260,19 @@
       if (["REVIEW_PENDING", "REVIEW_OVERDUE"].includes(item.status) && permissions.emergency_review) buttons.push(["emergency_review", "Review Emergency", "primary"]);
       if (["REVIEWED", "REVIEW_REJECTED"].includes(item.status) && detail.recovery?.eligible && permissions.cancel && permissions.emergency_apply) buttons.push(["recovery", "Pulihkan Roster", "danger"]);
     }
+    if (["APPLIED", "REVIEWED"].includes(item.status) && permissions.coordinate) buttons.push(["compensation_evidence", "Periksa Evidence Kompensasi", "secondary"]);
     return buttons.map(([action, label, tone]) => `<button type="button" class="btn ${tone}" data-dc-action="${action}">${label}</button>`).join("");
+  }
+
+  function compensationEvidenceSection(evidence) {
+    if (!evidence) return "";
+    const snapshot = evidence.snapshot || {};
+    const blockers = evidence.blockers || [];
+    const status = evidence.eligible ? "Eligible untuk kandidat Overtime" : "Belum eligible";
+    const overtimeUrl = evidence.eligible && evidence.evidence
+      ? `${config.overtimeWorkspaceUrl || "/dashboard/admin/overtime"}?coverage_evidence_id=${encodeURIComponent(evidence.evidence.id)}`
+      : "";
+    return `<section class="dc-detail-section"><h3>Evidence Kompensasi</h3><div class="dc-preview-card"><span>${escapeHtml(status)}</span><strong>${escapeHtml(evidence.classification || "-")}</strong><p class="muted">Net work: ${escapeHtml(snapshot.net_work_minutes || 0)} menit · Berturut-turut: ${escapeHtml(snapshot.consecutive_work_days || 0)} hari · Rest: ${escapeHtml(snapshot.rest_enforcement_mode || "manual_optional") === "manual_optional" ? "manual / tidak dipaksakan" : "enforced"}</p>${evidence.evidence ? `<p class="muted">Evidence ID #${escapeHtml(evidence.evidence.id)} · ${escapeHtml(evidence.evidence.classification_status)}</p>` : ""}${issuesHtml(blockers, true)}<p class="muted">Duty Coverage hanya menyiapkan evidence. Candidate, approval, amount, dan period lock tetap dimiliki modul Overtime.</p>${overtimeUrl ? `<a class="btn primary small" href="${escapeHtml(overtimeUrl)}">Lanjut ke Overtime</a>` : ""}</div></section>`;
   }
 
   function renderDetail(detail) {
@@ -281,6 +294,7 @@
       ${detail.recovery ? `<section class="dc-detail-section"><h3>Safe Recovery</h3><p class="muted">${escapeHtml(detail.recovery.incident_guidance || "Recovery hanya tersedia sebelum evidence downstream.")}</p>${issuesHtml(detail.recovery.blockers, true)}</section>` : ""}
       <section class="dc-detail-section"><h3>Preview Roster</h3><div class="dc-preview-grid"><div class="dc-preview-card"><span>Sebelum</span><strong>${escapeHtml(item.absent_employee_name || `Employee #${origin.employee_id || item.absent_employee_id}`)}</strong><p>${formatDate(origin.roster_date || item.duty_date)} · ${escapeHtml(item.shift_name || shift.name || "Shift")}</p></div><div class="dc-preview-card"><span>Sesudah</span><strong>${escapeHtml(candidate?.display?.name || item.replacement_employee_name || "Belum dipilih")}</strong><p>${formatDate(item.duty_date)} · ${escapeHtml(item.shift_name || shift.name || "Shift")}</p></div></div></section>
       ${candidateSection(detail)}
+      ${compensationEvidenceSection(state.compensationEvidence)}
       <section class="dc-detail-section"><h3>Aksi</h3><div class="dc-actions" data-dc-actions>${actionButtons(detail) || '<span class="muted">Tidak ada aksi yang tersedia untuk permission dan state saat ini.</span>'}</div></section>
       <details class="dc-detail-section"><summary>Audit event (${events.length})</summary><ol class="dc-event-list">${events.map(event => `<li><strong>${escapeHtml(statusLabel(event.event_type))}</strong> · ${escapeHtml(event.created_at || "-")}</li>`).join("") || "<li>Belum ada event.</li>"}</ol></details>`;
   }
@@ -288,6 +302,7 @@
   async function loadDetail(caseKey, updateUrl) {
     state.caseKey = caseKey;
     state.selectedCandidate = null;
+    state.compensationEvidence = null;
     renderList();
     detailNode.innerHTML = '<div class="dc-state"><span class="spinner" aria-hidden="true"></span> Memuat detail…</div>';
     if (updateUrl !== false) syncUrl(true);
@@ -336,6 +351,22 @@
       freshness_token: candidate.freshness_token,
       request_key: requestKey("candidate"),
     }, "Kandidat dipilih.");
+  }
+
+  async function inspectCompensationEvidence() {
+    if (!state.caseKey || state.busy) return;
+    state.busy = true;
+    root.setAttribute("aria-busy", "true");
+    try {
+      state.compensationEvidence = await api(`${baseUrl}/${encodeURIComponent(state.caseKey)}/compensation-evidence`, { method: "POST", body: JSON.stringify({}) });
+      renderDetail(state.detail);
+      notify(state.compensationEvidence.eligible ? "Evidence tercatat. Belum ada kandidat Overtime dibuat." : "Evidence tercatat dengan blocker; perbaiki owner sumber yang ditunjukkan.", !state.compensationEvidence.eligible);
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      state.busy = false;
+      root.removeAttribute("aria-busy");
+    }
   }
 
   function openAction(contract) {
@@ -399,7 +430,10 @@
     const select = event.target.closest("[data-dc-select-candidate]");
     if (select) { const box = select.closest("[data-dc-candidates]"); selectCandidate(box?._dcCandidates?.[Number(select.dataset.dcSelectCandidate)]); return; }
     const action = event.target.closest("[data-dc-action]");
-    if (action) { const contract = actionContract(action.dataset.dcAction); if (contract) openAction(contract); }
+    if (action) {
+      if (action.dataset.dcAction === "compensation_evidence") { inspectCompensationEvidence(); return; }
+      const contract = actionContract(action.dataset.dcAction); if (contract) openAction(contract);
+    }
   });
 
   root.addEventListener("submit", event => {

@@ -984,7 +984,8 @@
   "feature": duty_coverage_ui.feature,
   "rosterOptions": duty_coverage_ui.roster_options,
   "csrfToken": csrf_token,
-  "baseUrl": url_for('admin.duty_coverage_cases_list')
+  "baseUrl": url_for('admin.duty_coverage_cases_list'),
+  "overtimeWorkspaceUrl": url_for('admin.overtime')
 }|tojson }}</script>
 <script src="{{ url_for('static', filename='js/duty_coverage_phase6.js') }}?v={{ boot_id|default('') }}" defer></script>
 {% endif %}
