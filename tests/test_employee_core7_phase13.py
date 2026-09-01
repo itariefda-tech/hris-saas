@@ -314,9 +314,10 @@ def test_assignment_workspace_is_tenant_scoped_and_hides_foreign_records(phase13
     conn.execute(
         "INSERT INTO assignments (id, tenant_id, employee_id, employee_user_id, client_id, site_id, start_date, status, created_at) VALUES (91403, 2, 9141, 914, 91401, 91402, '2026-08-01', 'ACTIVE', CURRENT_TIMESTAMP)"
     )
-    conn.execute(
-        "INSERT INTO assignments (id, tenant_id, employee_id, employee_user_id, client_id, site_id, start_date, status, created_at) VALUES (91404, 1, 9141, 914, 91401, 91402, '2026-08-01', 'ACTIVE', CURRENT_TIMESTAMP)"
-    )
+    with pytest.raises(sqlite3.IntegrityError, match="assignment employee tenant mismatch"):
+        conn.execute(
+            "INSERT INTO assignments (id, tenant_id, employee_id, employee_user_id, client_id, site_id, start_date, status, created_at) VALUES (91404, 1, 9141, 914, 91401, 91402, '2026-08-01', 'ACTIVE', CURRENT_TIMESTAMP)"
+        )
     conn.commit()
     conn.close()
 
@@ -348,7 +349,6 @@ def test_assignment_workspace_is_tenant_scoped_and_hides_foreign_records(phase13
         )
         denied_end = client.post("/dashboard/admin/assignments/91403/end", data={"csrf_token": "csrf-p13"})
         denied_delete = client.post("/dashboard/admin/assignments/91403/delete", data={"csrf_token": "csrf-p13"})
-        denied_corrupt_end = client.post("/dashboard/admin/assignments/91404/end", data={"csrf_token": "csrf-p13"})
 
     assert listed.status_code == 200
     assert create.status_code == 200
@@ -362,13 +362,12 @@ def test_assignment_workspace_is_tenant_scoped_and_hides_foreign_records(phase13
     assert denied_update.status_code == 404
     assert denied_end.status_code == 404
     assert denied_delete.status_code == 404
-    assert denied_corrupt_end.status_code == 404
 
     conn = sqlite3.connect(phase13_db)
-    statuses = dict(conn.execute("SELECT id, status FROM assignments WHERE id IN (91403, 91404, 91503)").fetchall())
+    statuses = dict(conn.execute("SELECT id, status FROM assignments WHERE id IN (91403, 91503)").fetchall())
     foreign_count = conn.execute("SELECT COUNT(*) FROM assignments WHERE tenant_id = 2").fetchone()[0]
     conn.close()
-    assert statuses == {91403: "ACTIVE", 91404: "ACTIVE", 91503: "ACTIVE"}
+    assert statuses == {91403: "ACTIVE", 91503: "ACTIVE"}
     assert foreign_count == 1
 
 
