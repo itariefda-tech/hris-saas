@@ -54,7 +54,7 @@
           ["marital_status", "select", [["", "-"], ["single", "Single"], ["married", "Married"], ["divorced", "Divorced"], ["widowed", "Widowed"]]],
           ["birth_place"], ["birth_date", "date"], ["religion"],
           ["blood_type", "select", [["", "-"], ["A", "A"], ["B", "B"], ["AB", "AB"], ["O", "O"], ["unknown", "Unknown"]]],
-          ["nationality"], ["personal_email", "email"], ["primary_phone", "tel"], ["secondary_phone", "tel"],
+          ["nationality"], ["primary_phone", "tel"], ["secondary_phone", "tel"],
         ],
       },
       { title: "Identity", action: "identity", source: "identity", submit: "Simpan Identity", fields: [["national_id_number"], ["tax_number"]] },
@@ -144,7 +144,6 @@
       account_holder_name: "Nama Pemilik Rek.",
       bank_account_name: "Nama Pemilik Rek.",
       supervisor_employee_id: "Supervisor ID",
-      personal_email: "Email Pribadi",
       work_email: "Email Login",
     };
     if (overrides[name]) return overrides[name];
@@ -152,7 +151,6 @@
   }
   function fieldHint(name) {
     const hints = {
-      personal_email: "Email pribadi tidak digunakan untuk login dan tidak dihitung sebagai Email Login.",
       work_email: "Email Login digunakan untuk akses akun Employee dan status Perlu dilengkapi.",
     };
     return hints[name] || "";
@@ -227,14 +225,14 @@
             ["Employee Number", summary.employee_number], ["Full Name", summary.full_name],
             ["Gender", personal.gender], ["Birth Place", personal.birth_place], ["Birth Date", personal.birth_date],
             ["Religion", personal.religion], ["Blood Type", personal.blood_type], ["Marital Status", personal.marital_status],
-            ["Nationality", personal.nationality], ["Email Pribadi", personal.personal_email],
+            ["Nationality", personal.nationality],
             ["Primary Phone", personal.primary_phone], ["Secondary Phone", personal.secondary_phone],
           ])}
         </div>
         <section class="employee-login-email-guidance" aria-label="Email Login Employee">
           <div>
             <strong>Email Login</strong>
-            <p class="muted">Email Pribadi tidak dipakai untuk login atau KPI kelengkapan employee.</p>
+            <p class="muted">Gunakan satu Email Login untuk akses akun Employee dan KPI kelengkapan.</p>
           </div>
           <a class="btn secondary" href="?tab=employment&amp;section=employment-detail">Isi Email Login</a>
         </section>
