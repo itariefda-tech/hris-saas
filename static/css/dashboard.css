@@ -1335,11 +1335,11 @@ html[data-theme="light"] .organization-action-button--danger{
 }
 .employee-list-table th:nth-child(1),
 .employee-list-table td:nth-child(1){
-  width:18%;
+  width:14%;
 }
 .employee-list-table th:nth-child(2),
 .employee-list-table td:nth-child(2){
-  width:18%;
+  width:26%;
 }
 .employee-list-table th:nth-child(3),
 .employee-list-table td:nth-child(3){
@@ -1355,7 +1355,7 @@ html[data-theme="light"] .organization-action-button--danger{
 }
 .employee-list-table th:nth-child(6),
 .employee-list-table td:nth-child(6){
-  width:calc(14% - 1ch);
+  width:calc(10% - 1ch);
 }
 .employee-readiness-banner{
   display:flex;
