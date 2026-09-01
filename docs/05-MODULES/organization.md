@@ -19,6 +19,13 @@ code_references:
 
 Organization owns tenant-scoped units, job levels, grades, positions, and chart relationships. `services/organization.py` is the extracted service boundary; admin routes/templates are consumers.
 
+Tenant Organization masters are strictly private. Tenant-facing reads require an exact
+physical `tenant_id` match; legacy rows with `tenant_id IS NULL` are not shared defaults
+and must never appear in a newly provisioned tenant. Create commands derive tenant scope
+from the authenticated actor, while update, status, delete, parent, level, grade, and
+reporting references fail closed when the target belongs to another tenant. A newly
+provisioned tenant starts with empty Units, Job Levels, Grades, Positions, and Chart.
+
 Employee employment may reference organization masters. Assignment/deployment owns client/site/project placement and must not be folded into organization hierarchy. All lookups and mutations require tenant scope and backend validation.
 
 Position is soft-deletable only when no active Employee employment and no child

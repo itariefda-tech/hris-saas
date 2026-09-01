@@ -46,6 +46,12 @@ def organization_db(tmp_path, monkeypatch):
         )
         conn.execute(
             """
+            INSERT OR IGNORE INTO users (id, email, name, role, password_hash, is_active, tier, tenant_id, created_at)
+            VALUES (991, 'org.admin.tenant2@test.local', 'Org Admin Tenant 2', 'hr_superadmin', 'hash', 1, 'enterprise', 2, CURRENT_TIMESTAMP)
+            """
+        )
+        conn.execute(
+            """
             INSERT OR IGNORE INTO tenant_settings (
                 tenant_id, timezone, locale, attendance_policy_json,
                 payroll_policy_json, api_policy_json, module_preferences_json,
@@ -130,15 +136,17 @@ def _viewer_actor():
     return {"id": 990, "role": "tenant_admin", "tenant_id": 1, "permissions": {"organization.view": True}}
 
 
-def _session_admin(client):
+def _session_admin(client, *, tenant_id=1, user_id=None, email=None):
+    user_id = user_id or (990 if tenant_id == 1 else 991)
+    email = email or ("org.admin@test.local" if tenant_id == 1 else "org.admin.tenant2@test.local")
     with client.session_transaction() as sess:
         sess["user"] = {
-            "id": 990,
-            "email": "org.admin@test.local",
+            "id": user_id,
+            "email": email,
             "role": "hr_superadmin",
             "name": "Org Admin",
             "tier": "enterprise",
-            "tenant_id": 1,
+            "tenant_id": tenant_id,
         }
         sess["csrf_token"] = "csrf-organization"
 
@@ -307,6 +315,160 @@ def test_organization_structure_admin_routes_expose_services(organization_db):
     assert chart.get_json()["data"][0]["positions"] == []
     assert chart.get_json()["data"][0]["summary"]["position_count"] == 0
     assert masked_grades.get_json()["data"][0]["minimum_salary"] is None
+
+
+def test_new_tenant_organization_structure_is_empty_and_cannot_mutate_foreign_rows(organization_db):
+    conn = sqlite3.connect(organization_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        units = OrganizationUnitService(conn)
+        levels = JobLevelService(conn)
+        grades = GradeService(conn)
+        positions = PositionService(conn)
+        unit = units.create_unit(_actor(), {"unit_code": "TENANT-A", "unit_name": "Tenant A Division"})
+        level = levels.create_level(
+            _actor(),
+            {"level_code": "TENANT-A-L1", "level_name": "Tenant A Level", "hierarchy_rank": 101},
+        )
+        grade = grades.create_grade(
+            _actor(),
+            {"grade_code": "TENANT-A-G1", "grade_name": "Tenant A Grade", "grade_rank": 101},
+        )
+        position = positions.create_position(
+            _actor(),
+            {
+                "position_code": "TENANT-A-P1",
+                "position_name": "Tenant A Position",
+                "organization_unit_id": unit["id"],
+                "job_level_id": level["id"],
+                "grade_id": grade["id"],
+            },
+        )
+        conn.execute(
+            """
+            INSERT INTO departments (
+                tenant_id, unit_code, name, unit_type, status, is_active,
+                sort_order, legacy_source, created_at
+            ) VALUES (NULL, 'LEGACY-NULL', 'Legacy Null Division', 'DIVISION',
+                      'ACTIVE', 1, 0, 'legacy_test', CURRENT_TIMESTAMP)
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO job_levels (
+                tenant_id, level_code, name, hierarchy_rank, level_number,
+                status, is_active, sort_order, legacy_source, created_at
+            ) VALUES (NULL, 'LEGACY-NULL-L1', 'Legacy Null Level', 999, 999,
+                      'ACTIVE', 1, 999, 'legacy_test', CURRENT_TIMESTAMP)
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    provisioned = presensi._provision_tenant_foundation(
+        tenant_name="Fresh Organization Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )
+    assert provisioned["ok"] is True
+    fresh_tenant_id = int(provisioned["tenant_id"])
+    fresh_user_id = 992
+    fresh_email = "org.admin.fresh@test.local"
+    conn = sqlite3.connect(organization_db)
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active, tier,
+                tenant_id, created_at
+            ) VALUES (?, ?, 'Fresh Org Admin', 'hr_superadmin', 'hash', 1,
+                      'enterprise', ?, CURRENT_TIMESTAMP)
+            """,
+            (fresh_user_id, fresh_email, fresh_tenant_id),
+        )
+        conn.execute(
+            """
+            UPDATE tenant_settings
+            SET company_profile_required = 0,
+                company_profile_completed = 1,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE tenant_id = ?
+            """,
+            (fresh_tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    headers = {"X-CSRF-Token": "csrf-organization"}
+    with flask_app.test_client() as client:
+        _session_admin(
+            client,
+            tenant_id=fresh_tenant_id,
+            user_id=fresh_user_id,
+            email=fresh_email,
+        )
+        page = client.get("/dashboard/admin/organization-structure")
+        unit_rows = client.get("/dashboard/admin/organization-structure/units")
+        level_rows = client.get("/dashboard/admin/organization-structure/levels")
+        grade_rows = client.get("/dashboard/admin/organization-structure/grades")
+        position_rows = client.get("/dashboard/admin/organization-structure/positions")
+        chart_rows = client.get("/dashboard/admin/organization-structure/chart")
+        foreign_update = client.patch(
+            f"/dashboard/admin/organization-structure/units/{unit['id']}",
+            json={"unit_name": "Cross Tenant Mutation"},
+            headers=headers,
+        )
+        foreign_level_update = client.patch(
+            f"/dashboard/admin/organization-structure/levels/{level['id']}",
+            json={"level_name": "Cross Tenant Level", "hierarchy_rank": 202},
+            headers=headers,
+        )
+        foreign_grade_update = client.patch(
+            f"/dashboard/admin/organization-structure/grades/{grade['id']}",
+            json={"grade_name": "Cross Tenant Grade", "grade_rank": 202},
+            headers=headers,
+        )
+        foreign_position_update = client.patch(
+            f"/dashboard/admin/organization-structure/positions/{position['id']}",
+            json={"position_name": "Cross Tenant Position"},
+            headers=headers,
+        )
+        forged_create = client.post(
+            "/dashboard/admin/organization-structure/units",
+            json={"tenant_id": 1, "unit_code": "FORGED", "unit_name": "Forged Tenant"},
+            headers=headers,
+        )
+
+    assert page.status_code == 200
+    assert "Tenant A Division" not in page.get_data(as_text=True)
+    assert "Legacy Null Division" not in page.get_data(as_text=True)
+    assert unit_rows.get_json()["data"] == []
+    assert level_rows.get_json()["data"] == []
+    assert grade_rows.get_json()["data"] == []
+    assert position_rows.get_json()["data"] == []
+    assert chart_rows.get_json()["data"] == []
+    assert foreign_update.status_code == 404
+    assert foreign_level_update.status_code == 404
+    assert foreign_grade_update.status_code == 404
+    assert foreign_position_update.status_code == 404
+    assert forged_create.status_code == 403
+
+    conn = sqlite3.connect(organization_db)
+    try:
+        persisted_name = conn.execute("SELECT name FROM departments WHERE id = ?", (unit["id"],)).fetchone()[0]
+        persisted_level = conn.execute("SELECT name FROM job_levels WHERE id = ?", (level["id"],)).fetchone()[0]
+        persisted_grade = conn.execute("SELECT grade_name FROM grades WHERE id = ?", (grade["id"],)).fetchone()[0]
+        persisted_position = conn.execute("SELECT name FROM positions WHERE id = ?", (position["id"],)).fetchone()[0]
+    finally:
+        conn.close()
+    assert persisted_name == "Tenant A Division"
+    assert persisted_level == "Tenant A Level"
+    assert persisted_grade == "Tenant A Grade"
+    assert persisted_position == "Tenant A Position"
 
 
 def test_organization_structure_form_uses_holiday_style_compact_fields_with_wide_description():

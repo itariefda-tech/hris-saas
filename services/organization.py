@@ -4,7 +4,7 @@ import sqlite3
 from typing import Any
 
 from services.employee.errors import EmployeeServiceForbidden, EmployeeServiceNotFound, EmployeeValidationError
-from services.employee.permissions import EMPLOYEE_GLOBAL_ROLES, EmployeeActor
+from services.employee.permissions import EmployeeActor
 
 
 ORG_VIEW_PERMISSIONS = {"organization.view", "organization.manage", "manage_employees", "manage_employees_view", "employee.manage"}
@@ -13,6 +13,7 @@ ORG_GRADE_SALARY_PERMISSIONS = {"organization.salary_range.view", "organization.
 
 UNIT_TYPES = {"COMPANY", "BUSINESS_UNIT", "DIRECTORATE", "DIVISION", "DEPARTMENT", "SECTION", "TEAM", "BRANCH", "OTHER"}
 STATUSES = {"ACTIVE", "INACTIVE", "ARCHIVED"}
+ORGANIZATION_GLOBAL_ROLES = {"owner", "platform_owner"}
 
 
 def _now_sql() -> str:
@@ -35,10 +36,12 @@ class _BaseOrganizationService:
         return actor_user
 
     def _tenant_clause(self, actor_user: EmployeeActor, alias: str = "") -> tuple[str, list[object]]:
-        if actor_user.role in EMPLOYEE_GLOBAL_ROLES or actor_user.tenant_id is None:
+        if actor_user.role in ORGANIZATION_GLOBAL_ROLES and actor_user.tenant_id is None:
             return "", []
+        if actor_user.tenant_id is None:
+            raise EmployeeServiceForbidden("Tenant context wajib untuk organization management.")
         prefix = f"{alias}." if alias else ""
-        return f" AND COALESCE({prefix}tenant_id, ?) = ?", [actor_user.tenant_id, actor_user.tenant_id]
+        return f" AND {prefix}tenant_id = ?", [actor_user.tenant_id]
 
     def _emit(self, actor_user: EmployeeActor, action: str, entity_type: str, entity_id: int | None, before: dict | None, after: dict | None) -> None:
         self.audit_hook(
@@ -59,16 +62,46 @@ class _BaseOrganizationService:
         return status
 
     def _normalize_tenant_id(self, actor_user: EmployeeActor, payload: dict) -> int | None:
-        raw = payload.get("tenant_id", actor_user.tenant_id)
-        return int(raw) if raw not in (None, "") else None
+        requested = payload.get("tenant_id")
+        if actor_user.tenant_id is not None:
+            if requested not in (None, "") and int(requested) != int(actor_user.tenant_id):
+                raise EmployeeServiceForbidden("Organization tenant tidak sesuai tenant actor.")
+            return int(actor_user.tenant_id)
+        if actor_user.role not in ORGANIZATION_GLOBAL_ROLES:
+            raise EmployeeServiceForbidden("Tenant context wajib untuk organization management.")
+        if requested in (None, ""):
+            raise EmployeeValidationError("Tenant wajib dipilih untuk organization management.", details={"field": "tenant_id"})
+        return int(requested)
+
+    def _assert_row_scope(self, actor_user: EmployeeActor, row: dict, *, entity: str, entity_id: int) -> None:
+        if actor_user.role in ORGANIZATION_GLOBAL_ROLES and actor_user.tenant_id is None:
+            return
+        if actor_user.tenant_id is None or row.get("tenant_id") is None or int(row["tenant_id"]) != int(actor_user.tenant_id):
+            raise EmployeeServiceNotFound(f"{entity} tidak ditemukan.", details={"id": entity_id})
+
+    def _assert_reference_scope(self, table: str, reference_id: object, tenant_id: int, *, field: str) -> None:
+        if reference_id in (None, ""):
+            return
+        row = self.conn.execute(
+            f"SELECT tenant_id FROM {table} WHERE id = ? AND deleted_at IS NULL",
+            (int(reference_id),),
+        ).fetchone()
+        if not row or row["tenant_id"] is None or int(row["tenant_id"]) != int(tenant_id):
+            raise EmployeeValidationError(
+                "Referensi organization tidak tersedia untuk tenant ini.",
+                details={"field": field},
+            )
 
 
 class OrganizationUnitService(_BaseOrganizationService):
-    def _row(self, unit_id: int) -> dict:
+    def _row(self, unit_id: int, actor_user: EmployeeActor | None = None) -> dict:
         row = self.conn.execute("SELECT * FROM departments WHERE id = ? AND deleted_at IS NULL", (unit_id,)).fetchone()
         if not row:
             raise EmployeeServiceNotFound("Organization unit tidak ditemukan.", details={"unit_id": unit_id})
-        return dict(row)
+        result = dict(row)
+        if actor_user is not None:
+            self._assert_row_scope(actor_user, result, entity="Organization unit", entity_id=unit_id)
+        return result
 
     def _assert_parent_valid(self, actor_user: EmployeeActor, unit_id: int | None, parent_unit_id: int | None, tenant_id: int | None) -> None:
         if not parent_unit_id:
@@ -76,7 +109,10 @@ class OrganizationUnitService(_BaseOrganizationService):
         if unit_id and int(unit_id) == int(parent_unit_id):
             raise EmployeeValidationError("Organization unit tidak boleh menjadi parent dirinya sendiri.", details={"field": "parent_unit_id"})
         parent = self._row(parent_unit_id)
-        if tenant_id is not None and parent.get("tenant_id") is not None and int(parent["tenant_id"]) != int(tenant_id):
+        if (
+            tenant_id is not None
+            and (parent.get("tenant_id") is None or int(parent["tenant_id"]) != int(tenant_id))
+        ):
             raise EmployeeValidationError("Parent organization unit berbeda tenant.", details={"field": "parent_unit_id"})
         if str(parent.get("status") or "ACTIVE").upper() != "ACTIVE":
             raise EmployeeValidationError("Parent organization unit tidak aktif.", details={"field": "parent_unit_id"})
@@ -88,6 +124,10 @@ class OrganizationUnitService(_BaseOrganizationService):
                 raise EmployeeValidationError("Circular organization hierarchy terdeteksi.", details={"field": "parent_unit_id"})
             seen.add(current_id)
             current = self._row(current_id)
+            if tenant_id is not None and (
+                current.get("tenant_id") is None or int(current["tenant_id"]) != int(tenant_id)
+            ):
+                raise EmployeeValidationError("Parent organization unit berbeda tenant.", details={"field": "parent_unit_id"})
 
     def list_units(self, actor: Any, filters: dict | None = None) -> list[dict]:
         actor_user = self._actor(actor, ORG_VIEW_PERMISSIONS)
@@ -157,13 +197,13 @@ class OrganizationUnitService(_BaseOrganizationService):
             )
         except sqlite3.IntegrityError as exc:
             _raise_duplicate(exc, "Organization unit")
-        row = self._row(int(cur.lastrowid))
+        row = self._row(int(cur.lastrowid), actor_user)
         self._emit(actor_user, "organization_unit_create", "organization_unit", row["id"], None, row)
         return row
 
     def update_unit(self, actor: Any, unit_id: int, payload: dict) -> dict:
         actor_user = self._actor(actor, ORG_MANAGE_PERMISSIONS)
-        before = self._row(unit_id)
+        before = self._row(unit_id, actor_user)
         tenant_id = int(before["tenant_id"]) if before.get("tenant_id") is not None else self._normalize_tenant_id(actor_user, payload)
         parent_unit_id = int(payload["parent_unit_id"]) if payload.get("parent_unit_id") not in (None, "") else before.get("parent_department_id")
         self._assert_parent_valid(actor_user, unit_id, parent_unit_id, tenant_id)
@@ -207,14 +247,18 @@ class OrganizationUnitService(_BaseOrganizationService):
             )
         except sqlite3.IntegrityError as exc:
             _raise_duplicate(exc, "Organization unit")
-        after = self._row(unit_id)
+        after = self._row(unit_id, actor_user)
         self._emit(actor_user, "organization_unit_update", "organization_unit", unit_id, before, after)
         return after
 
     def set_status(self, actor: Any, unit_id: int, status: str) -> dict:
-        row = self._row(unit_id)
+        actor_user = self._actor(actor, ORG_MANAGE_PERMISSIONS)
+        row = self._row(unit_id, actor_user)
         if self._normalize_status(status) in {"INACTIVE", "ARCHIVED"}:
-            child = self.conn.execute("SELECT id FROM departments WHERE parent_department_id = ? AND deleted_at IS NULL LIMIT 1", (unit_id,)).fetchone()
+            child = self.conn.execute(
+                "SELECT id FROM departments WHERE parent_department_id = ? AND tenant_id = ? AND deleted_at IS NULL LIMIT 1",
+                (unit_id, row["tenant_id"]),
+            ).fetchone()
             if child:
                 raise EmployeeValidationError("Organization unit masih memiliki child aktif.", details={"child_unit_id": int(child["id"])})
         return self.update_unit(actor, unit_id, {"status": status})
@@ -233,11 +277,14 @@ class OrganizationUnitService(_BaseOrganizationService):
 
 
 class JobLevelService(_BaseOrganizationService):
-    def _row(self, level_id: int) -> dict:
+    def _row(self, level_id: int, actor_user: EmployeeActor | None = None) -> dict:
         row = self.conn.execute("SELECT * FROM job_levels WHERE id = ? AND deleted_at IS NULL", (level_id,)).fetchone()
         if not row:
             raise EmployeeServiceNotFound("Job level tidak ditemukan.", details={"level_id": level_id})
-        return dict(row)
+        result = dict(row)
+        if actor_user is not None:
+            self._assert_row_scope(actor_user, result, entity="Job level", entity_id=level_id)
+        return result
 
     def create_level(self, actor: Any, payload: dict) -> dict:
         actor_user = self._actor(actor, ORG_MANAGE_PERMISSIONS | {"organization.level.manage"})
@@ -261,13 +308,13 @@ class JobLevelService(_BaseOrganizationService):
             )
         except sqlite3.IntegrityError as exc:
             _raise_duplicate(exc, "Job level")
-        row = self._row(int(cur.lastrowid))
+        row = self._row(int(cur.lastrowid), actor_user)
         self._emit(actor_user, "job_level_create", "job_level", row["id"], None, row)
         return row
 
     def update_level(self, actor: Any, level_id: int, payload: dict) -> dict:
         actor_user = self._actor(actor, ORG_MANAGE_PERMISSIONS | {"organization.level.manage"})
-        before = self._row(level_id)
+        before = self._row(level_id, actor_user)
         tenant_id = int(before["tenant_id"]) if before.get("tenant_id") is not None else self._normalize_tenant_id(actor_user, payload)
         status = self._normalize_status(payload.get("status", before.get("status")))
         rank = int(payload.get("hierarchy_rank") or payload.get("level_number") or before.get("hierarchy_rank") or before.get("level_number") or 0)
@@ -306,7 +353,7 @@ class JobLevelService(_BaseOrganizationService):
             )
         except sqlite3.IntegrityError as exc:
             _raise_duplicate(exc, "Job level")
-        after = self._row(level_id)
+        after = self._row(level_id, actor_user)
         self._emit(actor_user, "job_level_update", "job_level", level_id, before, after)
         return after
 
@@ -324,11 +371,14 @@ class JobLevelService(_BaseOrganizationService):
 
 
 class GradeService(_BaseOrganizationService):
-    def _row(self, grade_id: int) -> dict:
+    def _row(self, grade_id: int, actor_user: EmployeeActor | None = None) -> dict:
         row = self.conn.execute("SELECT * FROM grades WHERE id = ? AND deleted_at IS NULL", (grade_id,)).fetchone()
         if not row:
             raise EmployeeServiceNotFound("Grade tidak ditemukan.", details={"grade_id": grade_id})
-        return dict(row)
+        result = dict(row)
+        if actor_user is not None:
+            self._assert_row_scope(actor_user, result, entity="Grade", entity_id=grade_id)
+        return result
 
     def create_grade(self, actor: Any, payload: dict) -> dict:
         actor_user = self._actor(actor, ORG_MANAGE_PERMISSIONS | {"organization.grade.manage"})
@@ -343,6 +393,7 @@ class GradeService(_BaseOrganizationService):
             raise EmployeeValidationError("Minimum salary tidak boleh lebih besar dari maximum salary.", details={"field": "minimum_salary"})
         if not code or not name or rank <= 0:
             raise EmployeeValidationError("Kode, nama, dan rank grade wajib valid.")
+        self._assert_reference_scope("job_levels", payload.get("job_level_id"), tenant_id, field="job_level_id")
         try:
             cur = self.conn.execute(
                 """
@@ -371,13 +422,13 @@ class GradeService(_BaseOrganizationService):
             )
         except sqlite3.IntegrityError as exc:
             _raise_duplicate(exc, "Grade")
-        row = self._row(int(cur.lastrowid))
+        row = self._row(int(cur.lastrowid), actor_user)
         self._emit(actor_user, "grade_create", "grade", row["id"], None, row)
         return row
 
     def update_grade(self, actor: Any, grade_id: int, payload: dict) -> dict:
         actor_user = self._actor(actor, ORG_MANAGE_PERMISSIONS | {"organization.grade.manage"})
-        before = self._row(grade_id)
+        before = self._row(grade_id, actor_user)
         tenant_id = int(before["tenant_id"]) if before.get("tenant_id") is not None else self._normalize_tenant_id(actor_user, payload)
         rank = int(payload.get("grade_rank") or before.get("grade_rank") or 0)
         status = self._normalize_status(payload.get("status", before.get("status")))
@@ -387,6 +438,8 @@ class GradeService(_BaseOrganizationService):
             raise EmployeeValidationError("Minimum salary tidak boleh lebih besar dari maximum salary.", details={"field": "minimum_salary"})
         if rank <= 0:
             raise EmployeeValidationError("Rank grade wajib valid.")
+        job_level_id = payload.get("job_level_id", before.get("job_level_id"))
+        self._assert_reference_scope("job_levels", job_level_id, tenant_id, field="job_level_id")
         try:
             self.conn.execute(
                 """
@@ -411,7 +464,7 @@ class GradeService(_BaseOrganizationService):
                     payload.get("grade_code"),
                     payload.get("grade_name"),
                     rank,
-                    payload.get("job_level_id", before.get("job_level_id")),
+                    job_level_id,
                     minimum,
                     maximum,
                     payload.get("currency"),
@@ -424,7 +477,7 @@ class GradeService(_BaseOrganizationService):
             )
         except sqlite3.IntegrityError as exc:
             _raise_duplicate(exc, "Grade")
-        after = self._row(grade_id)
+        after = self._row(grade_id, actor_user)
         self._emit(actor_user, "grade_update", "grade", grade_id, before, after)
         return after
 
@@ -445,18 +498,21 @@ class GradeService(_BaseOrganizationService):
 
 
 class PositionService(_BaseOrganizationService):
-    def _row(self, position_id: int) -> dict:
+    def _row(self, position_id: int, actor_user: EmployeeActor | None = None) -> dict:
         row = self.conn.execute("SELECT * FROM positions WHERE id = ? AND deleted_at IS NULL", (position_id,)).fetchone()
         if not row:
             raise EmployeeServiceNotFound("Position tidak ditemukan.", details={"position_id": position_id})
-        return dict(row)
+        result = dict(row)
+        if actor_user is not None:
+            self._assert_row_scope(actor_user, result, entity="Position", entity_id=position_id)
+        return result
 
     def create_position(self, actor: Any, payload: dict) -> dict:
         actor_user = self._actor(actor, ORG_MANAGE_PERMISSIONS | {"organization.position.manage"})
         tenant_id = self._normalize_tenant_id(actor_user, payload)
         unit_id = int(payload.get("organization_unit_id") or payload.get("department_id") or 0)
-        unit = OrganizationUnitService(self.conn, audit_hook=self.audit_hook)._row(unit_id)
-        if unit.get("tenant_id") is not None and tenant_id is not None and int(unit["tenant_id"]) != int(tenant_id):
+        unit = OrganizationUnitService(self.conn, audit_hook=self.audit_hook)._row(unit_id, actor_user)
+        if int(unit["tenant_id"]) != int(tenant_id):
             raise EmployeeValidationError("Position dan organization unit berbeda tenant.", details={"field": "organization_unit_id"})
         if str(unit.get("status") or "ACTIVE").upper() != "ACTIVE":
             raise EmployeeValidationError("Organization unit tidak aktif.", details={"field": "organization_unit_id"})
@@ -465,8 +521,12 @@ class PositionService(_BaseOrganizationService):
         if not code or not name:
             raise EmployeeValidationError("Kode dan nama position wajib diisi.")
         reports_to = int(payload["reports_to_position_id"]) if payload.get("reports_to_position_id") else None
+        parent_position_id = int(payload["parent_position_id"]) if payload.get("parent_position_id") else None
         status = self._normalize_status(payload.get("status"))
-        self._assert_reporting_valid(None, reports_to)
+        self._assert_reference_scope("job_levels", payload.get("job_level_id"), tenant_id, field="job_level_id")
+        self._assert_reference_scope("grades", payload.get("grade_id"), tenant_id, field="grade_id")
+        self._assert_reporting_valid(actor_user, tenant_id, None, reports_to)
+        self._assert_reference_scope("positions", parent_position_id, tenant_id, field="parent_position_id")
         try:
             cur = self.conn.execute(
                 """
@@ -488,7 +548,7 @@ class PositionService(_BaseOrganizationService):
                     payload.get("job_level_id"),
                     payload.get("grade_id"),
                     reports_to,
-                    payload.get("parent_position_id"),
+                    parent_position_id,
                     payload.get("position_type") or "STANDARD",
                     payload.get("headcount_limit"),
                     payload.get("description"),
@@ -503,22 +563,29 @@ class PositionService(_BaseOrganizationService):
             )
         except sqlite3.IntegrityError as exc:
             _raise_duplicate(exc, "Position")
-        row = self._row(int(cur.lastrowid))
+        row = self._row(int(cur.lastrowid), actor_user)
         self._emit(actor_user, "position_create", "position", row["id"], None, row)
         return row
 
     def update_position(self, actor: Any, position_id: int, payload: dict) -> dict:
         actor_user = self._actor(actor, ORG_MANAGE_PERMISSIONS | {"organization.position.manage"})
-        before = self._row(position_id)
+        before = self._row(position_id, actor_user)
         tenant_id = int(before["tenant_id"]) if before.get("tenant_id") is not None else self._normalize_tenant_id(actor_user, payload)
         unit_id = int(payload.get("organization_unit_id") or payload.get("department_id") or before.get("organization_unit_id") or before.get("department_id") or 0)
-        unit = OrganizationUnitService(self.conn, audit_hook=self.audit_hook)._row(unit_id)
-        if unit.get("tenant_id") is not None and tenant_id is not None and int(unit["tenant_id"]) != int(tenant_id):
+        unit = OrganizationUnitService(self.conn, audit_hook=self.audit_hook)._row(unit_id, actor_user)
+        if int(unit["tenant_id"]) != int(tenant_id):
             raise EmployeeValidationError("Position dan organization unit berbeda tenant.", details={"field": "organization_unit_id"})
         reports_to = int(payload["reports_to_position_id"]) if payload.get("reports_to_position_id") not in (None, "") else before.get("reports_to_position_id")
         reports_to = int(reports_to) if reports_to not in (None, "") else None
+        parent_position_id = payload.get("parent_position_id", before.get("parent_position_id"))
+        parent_position_id = int(parent_position_id) if parent_position_id not in (None, "") else None
+        job_level_id = payload.get("job_level_id", before.get("job_level_id"))
+        grade_id = payload.get("grade_id", before.get("grade_id"))
         status = self._normalize_status(payload.get("status", before.get("status")))
-        self._assert_reporting_valid(position_id, reports_to)
+        self._assert_reference_scope("job_levels", job_level_id, tenant_id, field="job_level_id")
+        self._assert_reference_scope("grades", grade_id, tenant_id, field="grade_id")
+        self._assert_reporting_valid(actor_user, tenant_id, position_id, reports_to)
+        self._assert_reference_scope("positions", parent_position_id, tenant_id, field="parent_position_id")
         try:
             self.conn.execute(
                 """
@@ -550,10 +617,10 @@ class PositionService(_BaseOrganizationService):
                     payload.get("position_name") or payload.get("name"),
                     unit_id,
                     unit_id,
-                    payload.get("job_level_id", before.get("job_level_id")),
-                    payload.get("grade_id", before.get("grade_id")),
+                    job_level_id,
+                    grade_id,
                     reports_to,
-                    payload.get("parent_position_id", before.get("parent_position_id")),
+                    parent_position_id,
                     payload.get("position_type"),
                     payload.get("headcount_limit", before.get("headcount_limit")),
                     payload.get("description", before.get("description")),
@@ -568,7 +635,7 @@ class PositionService(_BaseOrganizationService):
             )
         except sqlite3.IntegrityError as exc:
             _raise_duplicate(exc, "Position")
-        after = self._row(position_id)
+        after = self._row(position_id, actor_user)
         self._emit(actor_user, "position_update", "position", position_id, before, after)
         return after
 
@@ -578,13 +645,7 @@ class PositionService(_BaseOrganizationService):
     def delete_position(self, actor: Any, position_id: int) -> dict:
         """Soft-delete an unused position without breaking employee or chart history."""
         actor_user = self._actor(actor, ORG_MANAGE_PERMISSIONS | {"organization.position.manage"})
-        before = self._row(position_id)
-        if (
-            actor_user.role not in EMPLOYEE_GLOBAL_ROLES
-            and actor_user.tenant_id is not None
-            and int(before.get("tenant_id") or 0) != int(actor_user.tenant_id)
-        ):
-            raise EmployeeServiceNotFound("Position tidak ditemukan.", details={"position_id": position_id})
+        before = self._row(position_id, actor_user)
 
         employee_reference = self.conn.execute(
             """
@@ -632,21 +693,32 @@ class PositionService(_BaseOrganizationService):
         self._emit(actor_user, "position_delete", "position", position_id, before, None)
         return {"id": position_id, "deleted": True}
 
-    def _assert_reporting_valid(self, position_id: int | None, reports_to_position_id: int | None) -> None:
+    def _assert_reporting_valid(self, actor_user: EmployeeActor, tenant_id: int, position_id: int | None, reports_to_position_id: int | None) -> None:
         if not reports_to_position_id:
             return
         if position_id and int(position_id) == int(reports_to_position_id):
             raise EmployeeValidationError("Position tidak boleh reports-to dirinya sendiri.", details={"field": "reports_to_position_id"})
         seen = {int(position_id)} if position_id else set()
-        current = self.conn.execute("SELECT id, reports_to_position_id FROM positions WHERE id = ? AND deleted_at IS NULL", (reports_to_position_id,)).fetchone()
+        current = self.conn.execute(
+            "SELECT id, tenant_id, reports_to_position_id FROM positions WHERE id = ? AND deleted_at IS NULL",
+            (reports_to_position_id,),
+        ).fetchone()
         if not current:
             raise EmployeeValidationError("Reports-to position tidak ditemukan.", details={"field": "reports_to_position_id"})
+        self._assert_row_scope(actor_user, dict(current), entity="Reports-to position", entity_id=int(reports_to_position_id))
+        if int(current["tenant_id"]) != int(tenant_id):
+            raise EmployeeValidationError("Reports-to position berbeda tenant.", details={"field": "reports_to_position_id"})
         while current and current["reports_to_position_id"]:
             next_id = int(current["reports_to_position_id"])
             if next_id in seen:
                 raise EmployeeValidationError("Circular reporting position terdeteksi.", details={"field": "reports_to_position_id"})
             seen.add(next_id)
-            current = self.conn.execute("SELECT id, reports_to_position_id FROM positions WHERE id = ? AND deleted_at IS NULL", (next_id,)).fetchone()
+            current = self.conn.execute(
+                "SELECT id, tenant_id, reports_to_position_id FROM positions WHERE id = ? AND deleted_at IS NULL",
+                (next_id,),
+            ).fetchone()
+            if current:
+                self._assert_row_scope(actor_user, dict(current), entity="Reports-to position", entity_id=next_id)
 
     def list_positions(self, actor: Any, filters: dict | None = None) -> list[dict]:
         actor_user = self._actor(actor, ORG_VIEW_PERMISSIONS)
@@ -687,7 +759,7 @@ class OrganizationChartService(_BaseOrganizationService):
             return {}
         tenant_filter = ""
         params: list[object] = []
-        if actor_user.role not in EMPLOYEE_GLOBAL_ROLES and actor_user.tenant_id is not None and "tenant_id" in assignment_columns:
+        if actor_user.tenant_id is not None and "tenant_id" in assignment_columns:
             tenant_filter = " AND COALESCE(a.tenant_id, ?) = ?"
             params.extend([actor_user.tenant_id, actor_user.tenant_id])
         rows = self.conn.execute(
