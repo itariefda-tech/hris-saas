@@ -42,8 +42,14 @@ Current active concerns are limited to:
   is revalidated, and three active device sessions require explicit replacement. The additive migration and backend-
   owned OpenAPI V1 contract do not add Android source or Attendance mutations and do
   not change browser-cookie/CSRF auth. Local A1 security review plus Employee/Assignment/Attendance/
-  Supervisor regression is green; external enablement, deployment, Android repository,
-  and production/pilot use remain unauthorized.
+  Supervisor regression is green. The separately authorized Android repository has A2
+  build/device-smoke evidence and an A3 local auth/bootstrap foundation: HTTPS-only client,
+  process-memory access token, Keystore-encrypted refresh/session/cache, serialized refresh,
+  fail-closed revocation clearing, cached/offline and update-required states. A3 Android unit
+  tests (2 PASS) and the default-off backend Mobile API suite (12 PASS) are green; its debug APK
+  installed and cold-launched on one Android 13/API 33 device. External enablement, deployment,
+  production/pilot use, and live-login UAT remain unauthorized; A2 API 26/current-device matrix
+  and A3 live endpoint/device acceptance remain pending.
 - Approval Routing/Delegation Phase 0–7 local implementation selesai secara
   additive dan default-off. Foundation registry/policy/assignment/CAS/event/SLA/
   takeover, Leave/Duty Coverage layered flow, Supervisor workspace, serta adapter

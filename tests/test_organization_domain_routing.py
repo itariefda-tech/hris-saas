@@ -50,3 +50,12 @@ def test_organization_templates_use_canonical_namespace():
     assert "url_for('organization.locations'" in source
     assert "url_for('admin.clients')" not in source
     assert "url_for('admin.sites')" not in source
+
+
+def test_company_profile_light_kpis_use_the_shared_gold_cream_palette():
+    root = Path(presensi.__file__).resolve().parent
+    source = (root / "templates" / "organization" / "company" / "index.html").read_text(encoding="utf-8")
+
+    assert 'html[data-theme="light"] .company-profile-kpi-grid .kpi-card' in source
+    assert "rgba(217,161,44,.22)" in source
+    assert "rgba(255,250,235,.98)" in source

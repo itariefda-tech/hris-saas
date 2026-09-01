@@ -5,7 +5,7 @@ status: ACTIVE
 module: android-mobile
 concern: native-android-companion
 owner: mobile-program
-last_verified: 2026-08-31
+last_verified: 2026-09-01
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -33,7 +33,7 @@ Backend domain readiness: PARTIAL
 Mobile API readiness: A1 FOUNDATION COMPLETE LOCALLY / DEFAULT-OFF
 Phase A0 technical contract: COMPLETE LOCALLY / EXTERNAL SIGN-OFF HOLD
 Phase A1 backend foundation: COMPLETE LOCALLY / INDEPENDENT SECURITY REVIEW RECOMMENDED
-Android implementation readiness: A2 MID-RANGE DEVICE SMOKE VERIFIED / MATRIX + WINDOWS GATES PENDING
+Android implementation readiness: A3 LOCAL AUTH/BOOTSTRAP FOUNDATION VERIFIED / LIVE ENDPOINT + DEVICE ACCEPTANCE PENDING
 Attendance production flow: BLOCKED until A1 and A4 pass
 ```
 
@@ -935,17 +935,50 @@ Play Console account, closed-test-first, with the immutable application ID
 `id.my.feira.app.hris.mobile`, Play App Signing/least-privilege recovery controls, and
 `minSdk 26`/`targetSdk 36`. The explicitly authorized private repository was created
 at `itariefda-tech/hris-android` (commit `85b33f7`) with wrapper, version catalog,
-Compose shell, lint/CI/local scripts, and no business feature. Local JDK 17, Android
-SDK Platform 36/Build Tools 36.0.0/platform-tools verification now passes
-`clean assembleDebug lintDebug` and produces a checksummed debug APK. ADB reported no
-physical device at the initial check, then an authorized Xiaomi Android 13/API 33 device
-installed and cold-launched the shell twice (second launch 1.49 seconds) with
-`MainActivity` focused. The API 26/current-device matrix and Windows PowerShell clean
-clone remain A2 exit gates; fleet evidence is never substituted with an unsafe package
-decision.
+Compose shell, lint/CI/local scripts, and no business feature. On Windows PowerShell,
+Temurin JDK 17.0.17 plus Android SDK Platform 36, Build Tools 36.0.0, and platform-tools
+passed `clean assembleDebug lintDebug` (49 tasks: 23 executed, 26 cached) and produced
+debug APK SHA-256 `13e5e685da48170a65a3b0c6376b389d51c0524eca60474c9a3f0abb1a2e1b46`.
+After explicit USB-debug authorization, the authorized Xiaomi 2201116SG Android 13/API 33
+device installed that exact APK and cold-launched `MainActivity` twice in 2.582s and
+2.223s. UI automation confirmed the non-sensitive `HRIS Mobile` shell and
+`0.1.0-a2-debug` metadata. The MIUI UI-automation command emitted a missing internal
+theme-compatibility-file warning but still returned the complete shell hierarchy; it is
+device/OEM noise, not an application crash. A fresh Windows PowerShell clone from
+`origin/main` at `1108b08a2dbad64478eaf634f1e405e04fe82113` also passed the same gate
+in 22s (49 tasks: 22 executed, 26 cached, 1 up-to-date), generated both lint reports,
+and reproduced the same APK SHA-256. The API 26/current-device matrix remains the A2
+exit gate; fleet evidence is never substituted with an unsafe package decision.
 The supplementary GitHub Actions workflow was manually invoked once but had
 `startup_failure` before any job/log was created; it is not counted as build evidence
 and no GitHub account/runner setting was changed.
+
+## 26. A3 local implementation record and remaining acceptance
+
+On 2026-09-01, the separately authorized `hris-android` repository gained A3's local
+authentication/bootstrap foundation without changing the backend contract or enabling
+the Mobile API. The app accepts only an HTTPS debug base URL; it keeps access tokens in
+memory only and encrypts the rotating refresh credential, device-session identifier, and
+bootstrap cache with an Android Keystore AES-GCM key. Refresh calls are serialized; a
+revoked/non-retryable refresh clears local credentials and cached account state. Bootstrap
+projects identity/roles as presentation state, supports cached/offline startup, and stops
+the normal shell for `UPDATE_REQUIRED`; it does not use browser cookies, DataStore/Room
+tokens, email-derived identity, or client flags as authorization.
+
+| A3 verification | Result | Evidence |
+|---|---|---|
+| Android auth unit tests | PASS | 2 PASS / 0 FAIL / 0 SKIP: concurrent refresh rotates once; rejected `REFRESH_TOKEN_REUSE` clears credential and bootstrap cache |
+| Android build and lint | PASS | `testDebugUnitTest assembleDebug lintDebug`; lint has 0 errors (policy/version notices remain) |
+| Backend Mobile API regression | PASS | disposable SQLite fixture: `tests/test_mobile_api_a1.py` = 12 PASS / 0 FAIL / 0 SKIP in 63.29s |
+| Debug artifact/device launch | PASS, limited | SHA-256 `3d6e023f7dfa097f876093d4501ccf0603368aceac386df07a52d2055cfd7ddc` installed and `MainActivity` cold-launched in 3.060s on authorized Xiaomi 2201116SG Android 13/API 33 |
+| Live login/refresh/logout/reinstall acceptance | DEFERRED | No locally configured HTTPS test endpoint; `MOBILE_API_ENABLED=0` remains. Device was locked during post-install UI dump, so launch is not UI acceptance. |
+
+A3 is therefore implementation-verified locally but remains `PARTIAL`: it is not a
+license to enable the Mobile API, deploy, use real employee credentials, or proceed to
+A4. The next gate is a separately authorized disposable HTTPS test environment with a
+test account and an unlocked authorized device, proving successful login, concurrent
+401 refresh, server-side revocation fail-closed, logout, clear/reinstall, and no secret
+logs/backup. The A2 API 26/current-device matrix remains independently pending.
 A focused local A1 security review is complete: forwarding-header rate-limit bypass,
 cross-device refresh/logout, stale security-state sessions, permissive metadata, and
 unbounded/cross-scope receipt completion were remediated and reverified. The next
