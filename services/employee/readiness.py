@@ -97,6 +97,10 @@ class EmployeeReadinessService:
                     NULLIF(e.employee_number, ''),
                     NULLIF(e.nik, '')
                 ) AS employee_number,
+                (SELECT NULLIF(trim(ee.project_or_division_name), '')
+                 FROM employee_employments ee
+                 WHERE ee.employee_id=e.id AND ee.deleted_at IS NULL
+                 ORDER BY ee.id DESC LIMIT 1) AS project_or_division_name,
                 lower(trim(COALESCE(
                     (SELECT NULLIF(ee.work_email, '')
                      FROM employee_employments ee

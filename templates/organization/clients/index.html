@@ -31,31 +31,31 @@
     </div>
     <div class="form-row">
       <label class="label" for="client-legal-name">Nama Legal :</label>
-      <input class="input" id="client-legal-name" type="text" name="legal_name" placeholder="Nama resmi sesuai dokumen" {% if not can_add %}disabled{% endif %} />
+      <input class="input" id="client-legal-name" type="text" name="legal_name" placeholder="Nama resmi sesuai dokumen (opsional)" {% if not can_add %}disabled{% endif %} />
     </div>
     <div class="form-row">
       <label class="label" for="client-address">Alamat :</label>
-      <input class="input" id="client-address" type="text" name="address" placeholder="Alamat lengkap kantor" required {% if not can_add %}disabled{% endif %} />
+      <input class="input" id="client-address" type="text" name="address" placeholder="Alamat lengkap kantor (opsional)" {% if not can_add %}disabled{% endif %} />
     </div>
     <div class="form-row">
       <label class="label" for="client-office-email">Email Kantor :</label>
-      <input class="input" id="client-office-email" type="email" name="office_email" placeholder="office@perusahaan.com" required {% if not can_add %}disabled{% endif %} />
+      <input class="input" id="client-office-email" type="email" name="office_email" placeholder="office@perusahaan.com (opsional)" {% if not can_add %}disabled{% endif %} />
     </div>
     <div class="form-row">
       <label class="label" for="client-office-phone">No Telp Kantor :</label>
-      <input class="input" id="client-office-phone" type="tel" name="office_phone" placeholder="021-000000" required {% if not can_add %}disabled{% endif %} />
+      <input class="input" id="client-office-phone" type="tel" name="office_phone" placeholder="021-000000 (opsional)" {% if not can_add %}disabled{% endif %} />
     </div>
     <div class="form-row">
       <label class="label" for="client-pic-name">Nama PIC :</label>
-      <input class="input" id="client-pic-name" type="text" name="pic_name" placeholder="Nama penanggung jawab" required {% if not can_add %}disabled{% endif %} />
+      <input class="input" id="client-pic-name" type="text" name="pic_name" placeholder="Nama penanggung jawab (opsional)" {% if not can_add %}disabled{% endif %} />
     </div>
     <div class="form-row">
       <label class="label" for="client-pic-title">Jabatan PIC :</label>
-      <input class="input" id="client-pic-title" type="text" name="pic_title" placeholder="HRD/GA/Operasional" required {% if not can_add %}disabled{% endif %} />
+      <input class="input" id="client-pic-title" type="text" name="pic_title" placeholder="HRD/GA/Operasional (opsional)" {% if not can_add %}disabled{% endif %} />
     </div>
     <div class="form-row">
       <label class="label" for="client-pic-phone">No HP PIC :</label>
-      <input class="input" id="client-pic-phone" type="tel" name="pic_phone" placeholder="08xx-xxxx-xxxx" required {% if not can_add %}disabled{% endif %} />
+      <input class="input" id="client-pic-phone" type="tel" name="pic_phone" placeholder="08xx-xxxx-xxxx (opsional)" {% if not can_add %}disabled{% endif %} />
     </div>
     <div class="form-row">
       <label class="label" for="client-notes">Keterangan :</label>
@@ -196,27 +196,27 @@
         </div>
         <div class="form-row">
           <label class="label" for="client-address-{{ c.id }}">Alamat</label>
-          <input class="input" id="client-address-{{ c.id }}" type="text" name="address" value="{{ c.address }}" required />
+          <input class="input" id="client-address-{{ c.id }}" type="text" name="address" value="{{ c.address or '' }}" />
         </div>
         <div class="form-row">
           <label class="label" for="client-email-{{ c.id }}">Email Kantor</label>
-          <input class="input" id="client-email-{{ c.id }}" type="email" name="office_email" value="{{ c.office_email }}" required />
+          <input class="input" id="client-email-{{ c.id }}" type="email" name="office_email" value="{{ c.office_email or '' }}" />
         </div>
         <div class="form-row">
           <label class="label" for="client-phone-{{ c.id }}">Telp Kantor</label>
-          <input class="input" id="client-phone-{{ c.id }}" type="text" name="office_phone" value="{{ c.office_phone }}" required />
+          <input class="input" id="client-phone-{{ c.id }}" type="text" name="office_phone" value="{{ c.office_phone or '' }}" />
         </div>
         <div class="form-row">
           <label class="label" for="client-pic-{{ c.id }}">Nama PIC</label>
-          <input class="input" id="client-pic-{{ c.id }}" type="text" name="pic_name" value="{{ c.pic_name }}" required />
+          <input class="input" id="client-pic-{{ c.id }}" type="text" name="pic_name" value="{{ c.pic_name or '' }}" />
         </div>
         <div class="form-row">
           <label class="label" for="client-pic-title-{{ c.id }}">Jabatan PIC</label>
-          <input class="input" id="client-pic-title-{{ c.id }}" type="text" name="pic_title" value="{{ c.pic_title }}" required />
+          <input class="input" id="client-pic-title-{{ c.id }}" type="text" name="pic_title" value="{{ c.pic_title or '' }}" />
         </div>
         <div class="form-row">
           <label class="label" for="client-pic-phone-{{ c.id }}">No HP PIC</label>
-          <input class="input" id="client-pic-phone-{{ c.id }}" type="text" name="pic_phone" value="{{ c.pic_phone }}" required />
+          <input class="input" id="client-pic-phone-{{ c.id }}" type="text" name="pic_phone" value="{{ c.pic_phone or '' }}" />
         </div>
         <div class="form-row">
           <label class="label" for="client-notes-{{ c.id }}">Keterangan</label>

@@ -1,6 +1,57 @@
 from pathlib import Path
+import sqlite3
 
 import app as presensi
+import pytest
+
+
+@pytest.fixture()
+def organization_client_optional_db(tmp_path, monkeypatch):
+    db_path = tmp_path / "organization-client-optional.db"
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    monkeypatch.setattr(
+        presensi,
+        "_company_profile_onboarding_gate_denial",
+        lambda *_args, **_kwargs: None,
+    )
+    monkeypatch.setenv("FLASK_SECRET", "organization-client-optional-secret")
+    presensi._init_db()
+    tenant_id = presensi._default_tenant_id()
+    conn = presensi._db_connect()
+    try:
+        conn.execute(
+            "UPDATE tenants SET organization_type='outsourcing_workforce' WHERE id=?",
+            (tenant_id,),
+        )
+        conn.execute(
+            """
+            INSERT INTO users (
+                id, email, name, role, password_hash, is_active,
+                tier, tenant_id, created_at
+            ) VALUES (
+                99001, 'client-form.admin@example.test', 'Client Form Admin',
+                'hr_superadmin', 'hash', 1, 'enterprise', ?, CURRENT_TIMESTAMP
+            )
+            """,
+            (tenant_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return db_path, tenant_id
+
+
+def _login_client_form_admin(client, tenant_id):
+    with client.session_transaction() as session:
+        session["user"] = {
+            "id": 99001,
+            "email": "client-form.admin@example.test",
+            "name": "Client Form Admin",
+            "role": "hr_superadmin",
+            "tier": "enterprise",
+            "tenant_id": tenant_id,
+        }
+        session["csrf_token"] = "csrf-client-form-optional"
 
 
 def test_organization_blueprint_contract_and_legacy_aliases(tmp_path, monkeypatch):
@@ -59,3 +110,128 @@ def test_company_profile_light_kpis_use_the_shared_gold_cream_palette():
     assert 'html[data-theme="light"] .company-profile-kpi-grid .kpi-card' in source
     assert "rgba(217,161,44,.22)" in source
     assert "rgba(255,250,235,.98)" in source
+
+
+def test_client_form_requires_only_client_name_and_client_is_available_for_site(
+    organization_client_optional_db,
+):
+    db_path, tenant_id = organization_client_optional_db
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login_client_form_admin(client, tenant_id)
+        form = client.get("/admin/organization/clients?tab=add-client")
+        created = client.post(
+            "/admin/organization/clients/create",
+            data={
+                "csrf_token": "csrf-client-form-optional",
+                "client_name": "Project Baru",
+            },
+            follow_redirects=False,
+        )
+        missing_name = client.post(
+            "/admin/organization/clients/create",
+            data={"csrf_token": "csrf-client-form-optional", "client_name": ""},
+            follow_redirects=False,
+        )
+
+    html = form.get_data(as_text=True)
+    assert form.status_code == 200
+    assert 'name="client_name"' in html
+    assert 'name="client_name" placeholder="Contoh: PT Sinar Berkah" required' in html
+    for field in (
+        "legal_name", "address", "office_email", "office_phone",
+        "pic_name", "pic_title", "pic_phone", "notes",
+    ):
+        field_markup = html.split(f'name="{field}"', 1)[1].split(">", 1)[0]
+        assert "required" not in field_markup
+    assert created.status_code == 302
+    assert "tab=clients" in created.headers["Location"]
+    assert missing_name.status_code == 302
+    assert "tab=add-client" in missing_name.headers["Location"]
+    site_client_options = presensi._list_clients_for_tenant(tenant_id)
+    assert "Project Baru" in {row["name"] for row in site_client_options}
+
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = dict(
+            conn.execute(
+                """
+                SELECT id,name,legal_name,address,office_email,office_phone,
+                       pic_name,pic_title,pic_phone,notes,tenant_id,is_active
+                FROM clients WHERE name='Project Baru'
+                """
+            ).fetchone()
+        )
+        client_count = conn.execute(
+            "SELECT COUNT(*) FROM clients WHERE tenant_id=? AND scope_type='customer'",
+            (tenant_id,),
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert row["tenant_id"] == tenant_id
+    assert client_count == 1
+    assert row["is_active"] == 1
+    assert row["legal_name"] is None
+    assert row["notes"] is None
+    assert all(
+        row[field] == ""
+        for field in ("address", "office_email", "office_phone", "pic_name", "pic_title", "pic_phone")
+    )
+
+
+def test_client_update_can_clear_optional_fields_but_not_client_name(
+    organization_client_optional_db,
+):
+    db_path, tenant_id = organization_client_optional_db
+    client_id = presensi._create_client(
+        name="Client Lengkap",
+        legal_name="PT Client Lengkap",
+        address="Jakarta",
+        office_email="office@example.test",
+        office_phone="021",
+        pic_name="PIC",
+        pic_title="HRD",
+        pic_phone="0811",
+        notes="Catatan",
+        tenant_id=tenant_id,
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login_client_form_admin(client, tenant_id)
+        updated = client.post(
+            f"/admin/organization/clients/{client_id}/update",
+            data={
+                "csrf_token": "csrf-client-form-optional",
+                "client_name": "Client Ringkas",
+                "is_active": "1",
+            },
+            follow_redirects=False,
+        )
+        rejected = client.post(
+            f"/admin/organization/clients/{client_id}/update",
+            data={
+                "csrf_token": "csrf-client-form-optional",
+                "client_name": "",
+                "is_active": "1",
+            },
+            follow_redirects=False,
+        )
+
+    assert updated.status_code == 302
+    assert rejected.status_code == 302
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = dict(conn.execute("SELECT * FROM clients WHERE id=?", (client_id,)).fetchone())
+    finally:
+        conn.close()
+    assert row["name"] == "Client Ringkas"
+    assert row["legal_name"] is None
+    assert row["notes"] is None
+    assert all(
+        row[field] == ""
+        for field in ("address", "office_email", "office_phone", "pic_name", "pic_title", "pic_phone")
+    )

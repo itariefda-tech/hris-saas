@@ -69,7 +69,11 @@ Current active concerns are limited to:
   zero Assignment blocker/FK violation, unchanged operational row counts, and the
   exact 878-violation historical Employee-child baseline preserved. Assignment selector/form/create/update/list/reload
   now use Employee ID, expose safe eligibility corrections, and retain Employee without
-  User. PKWT now requires exact Assignment Employee ID and contained Assignment/
+  User. Create Assignment now supports checkbox-based bulk Employee selection: one shared
+  placement context creates individual Assignment rows in a single guarded transaction,
+  and any tenant/readiness/availability failure rolls back the full batch. Assignment
+  position input is now a required tenant-safe dropdown from active Structure Position;
+  its canonical name persists as the dated `job_title` snapshot. PKWT now requires exact Assignment Employee ID and contained Assignment/
   employment periods. Attendance account linkage, Work Plan, Organization reporting,
   and coordinator routing are Employee-first; Timesheet/Overtime/Payroll retain the
   ADR-005 authority chain. Chromium hard-reload, concurrent activation, migration/
@@ -77,6 +81,9 @@ Current active concerns are limited to:
   activation -> Assignment handoff are proven in a final 122-pass gate. Target schema,
   backup/recovery evidence, HTTP smoke, and deployment are complete; operator business
   UAT and remediation of the unrelated historical Employee-child FK baseline remain.
+- Organization Client Create/Edit now requires only `Nama Client`. Legal identity,
+  address, office contact, PIC, and notes may be completed later; a minimal Client stays
+  tenant-scoped, active by default, and available as the parent source for Site/Project.
 - Admin Overview and Employee Dashboard V2 connectivity hardening is deployed online.
   A tenant admin Overview now scopes Client, Site, Employee, Attendance, operational
   summary/alerts, audit log, and Calendar widget reads to the authenticated tenant;

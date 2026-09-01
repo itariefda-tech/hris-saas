@@ -32306,6 +32306,122 @@ def _create_assignment_with_log(
     return assignment_id
 
 
+def _create_assignments_bulk_with_log(
+    *,
+    actor: User | None,
+    employee_ids: list[int],
+    site_id: int,
+    job_title: str | None,
+    start_date: str,
+    end_date: str | None,
+    status: str,
+    portal: str,
+) -> list[int]:
+    """Create one Assignment per Employee as a single all-or-nothing batch."""
+    from services.employee import EmployeeReadinessService
+
+    conn = _db_connect()
+    assignment_ids: list[int] = []
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        readiness = EmployeeReadinessService(conn)
+        actor_payload = _assignment_employee_actor_payload(actor)
+        for employee_id in employee_ids:
+            readiness.assert_assignment_available(actor_payload, employee_id)
+        for employee_id in employee_ids:
+            assignment_ids.append(
+                _create_assignment_with_conn(
+                    conn,
+                    employee_user_id=None,
+                    employee_id=employee_id,
+                    site_id=site_id,
+                    shift_id=None,
+                    job_title=job_title,
+                    start_date=start_date,
+                    end_date=end_date,
+                    status=status,
+                )
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    batch_size = len(assignment_ids)
+    for batch_index, (assignment_id, employee_id) in enumerate(
+        zip(assignment_ids, employee_ids), start=1
+    ):
+        _log_audit_event(
+            entity_type="assignment",
+            entity_id=assignment_id,
+            action="CREATE",
+            actor=actor,
+            summary=f"Assignment dibuat untuk employee_id {employee_id} ke site_id {site_id}.",
+            details={
+                "employee_user_id": None,
+                "employee_id": employee_id,
+                "site_id": site_id,
+                "shift_id": None,
+                "job_title": job_title,
+                "start_date": start_date,
+                "end_date": end_date,
+                "status": status,
+                "portal": portal,
+                "work_mode_policy_id": None,
+                "default_work_mode": None,
+                "bulk_assignment": True,
+                "batch_index": batch_index,
+                "batch_size": batch_size,
+            },
+        )
+    return assignment_ids
+
+
+def _assignment_structure_positions(user: User | None, *, tenant_id: int | None) -> list[dict]:
+    """Read the active Structure Position master as an Assignment form projection."""
+    if tenant_id is None:
+        return []
+    conn = _db_connect()
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, position_code, name, organization_unit_id
+            FROM positions
+            WHERE tenant_id = ?
+              AND deleted_at IS NULL
+              AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
+              AND COALESCE(is_active, 1) = 1
+            ORDER BY sort_order ASC, name ASC, id ASC
+            """,
+            (int(tenant_id),),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def _resolve_assignment_structure_position(
+    user: User | None,
+    position_id: int,
+) -> dict:
+    from services.employee import EmployeeValidationError
+
+    tenant_id = _resolve_tenant_id_for_user(user)
+    positions = _assignment_structure_positions(user, tenant_id=tenant_id)
+    position = next(
+        (row for row in positions if int(row["id"]) == int(position_id)),
+        None,
+    )
+    if not position:
+        raise EmployeeValidationError(
+            "Jabatan Structure Position tidak tersedia untuk tenant ini.",
+            details={"field": "position_id", "position_id": position_id},
+        )
+    return position
+
+
 def _create_pending_assignment(
     *,
     employee_email: str,
@@ -76755,6 +76871,7 @@ def admin_bp() -> Blueprint:
             period_end=period_end,
         ) if can_list_assignments else []
         employee_readiness = _assignment_employee_candidates(user, tenant_id=tenant_id)
+        assignment_positions = _assignment_structure_positions(user, tenant_id=tenant_id)
         pkwt_employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
         pkwt_assignments = _list_assignments(tenant_id=tenant_id)
         return render_template(
@@ -76771,6 +76888,7 @@ def admin_bp() -> Blueprint:
                 for employee in employee_readiness
                 if not employee["assignment_available"]
             ],
+            assignment_positions=assignment_positions,
             clients=clients,
             sites=sites,
             assignments=assignments,
@@ -78675,24 +78793,6 @@ def admin_bp() -> Blueprint:
         if not name:
             flash("Nama client wajib diisi.")
             return redirect(url_for("organization.clients", tab="add-client"))
-        if not address:
-            flash("Alamat client wajib diisi.")
-            return redirect(url_for("organization.clients", tab="add-client"))
-        if not office_email:
-            flash("Email kantor wajib diisi.")
-            return redirect(url_for("organization.clients", tab="add-client"))
-        if not office_phone:
-            flash("No telp kantor wajib diisi.")
-            return redirect(url_for("organization.clients", tab="add-client"))
-        if not pic_name:
-            flash("Nama PIC wajib diisi.")
-            return redirect(url_for("organization.clients", tab="add-client"))
-        if not pic_title:
-            flash("Jabatan PIC wajib diisi.")
-            return redirect(url_for("organization.clients", tab="add-client"))
-        if not pic_phone:
-            flash("No HP PIC wajib diisi.")
-            return redirect(url_for("organization.clients", tab="add-client"))
         conflict = _find_client_identity_conflict(name, legal_name, tenant_id=tenant_id)
         if conflict:
             flash("Nama client atau nama legal sudah digunakan.")
@@ -78737,24 +78837,6 @@ def admin_bp() -> Blueprint:
         is_active = int(request.form.get("is_active") or 0)
         if not name:
             flash("Nama client wajib diisi.")
-            return redirect(url_for("organization.clients"))
-        if not address:
-            flash("Alamat client wajib diisi.")
-            return redirect(url_for("organization.clients"))
-        if not office_email:
-            flash("Email kantor wajib diisi.")
-            return redirect(url_for("organization.clients"))
-        if not office_phone:
-            flash("No telp kantor wajib diisi.")
-            return redirect(url_for("organization.clients"))
-        if not pic_name:
-            flash("Nama PIC wajib diisi.")
-            return redirect(url_for("organization.clients"))
-        if not pic_title:
-            flash("Jabatan PIC wajib diisi.")
-            return redirect(url_for("organization.clients"))
-        if not pic_phone:
-            flash("No HP PIC wajib diisi.")
             return redirect(url_for("organization.clients"))
         current_name = _normalize_client_identity(client["name"] if "name" in client.keys() else None) or ""
         current_legal = _normalize_client_identity(client["legal_name"] if "legal_name" in client.keys() else None) or ""
@@ -78820,9 +78902,19 @@ def admin_bp() -> Blueprint:
 
         user = _current_user()
         _require_hr_or_client_admin(user)
-        employee_id_raw = (request.form.get("employee_id") or "").strip()
+        employee_id_values = [
+            value.strip()
+            for value in request.form.getlist("employee_ids")
+            if value.strip()
+        ]
+        # Keep the former single-value contract as a narrow compatibility path for
+        # existing clients while the rendered form now submits employee_ids.
+        if not employee_id_values:
+            employee_id_raw = (request.form.get("employee_id") or "").strip()
+            if employee_id_raw:
+                employee_id_values = [employee_id_raw]
         site_id_raw = (request.form.get("site_id") or "").strip()
-        job_title = (request.form.get("job_title") or "").strip()
+        position_id_raw = (request.form.get("position_id") or "").strip()
         start_date = (request.form.get("start_date") or "").strip()
         end_date = (request.form.get("end_date") or "").strip()
         status = (request.form.get("status") or "ACTIVE").strip().upper()
@@ -78830,19 +78922,23 @@ def admin_bp() -> Blueprint:
             request.form, owner="Assignment"
         )
 
-        if not employee_id_raw or not site_id_raw:
-            flash("Pegawai dan site wajib dipilih.")
+        if not employee_id_values or not site_id_raw or not position_id_raw:
+            flash("Pilih minimal satu pegawai, site, dan jabatan.")
             return redirect(url_for("admin.assignments", tab="create"))
         if not start_date:
             flash("Tanggal mulai wajib diisi.")
             return redirect(url_for("admin.assignments", tab="create"))
         try:
-            employee_id = int(employee_id_raw)
+            employee_ids = list(dict.fromkeys(int(value) for value in employee_id_values))
             site_id = int(site_id_raw)
+            position_id = int(position_id_raw)
         except ValueError:
-            flash("Pegawai atau site tidak valid.")
+            flash("Pegawai, site, atau jabatan tidak valid.")
             return redirect(url_for("admin.assignments", tab="create"))
-        if not _tenant_scope_allows_employee(user, employee_id) or not _tenant_scope_allows_site(user, site_id):
+        if (
+            any(not _tenant_scope_allows_employee(user, employee_id) for employee_id in employee_ids)
+            or not _tenant_scope_allows_site(user, site_id)
+        ):
             abort(403)
         if user and user.role == "client_admin":
             _require_client_admin_site(user, site_id)
@@ -78868,28 +78964,23 @@ def admin_bp() -> Blueprint:
         assignment_defaults = assignment_defaults or {}
 
         try:
-            assignment_id = _create_assignment_with_log(
+            position = _resolve_assignment_structure_position(user, position_id)
+            assignment_ids = _create_assignments_bulk_with_log(
                 actor=user,
-                employee_user_id=None,
-                employee_id=employee_id,
+                employee_ids=employee_ids,
                 site_id=site_id,
-                shift_id=assignment_defaults.get("shift_id"),
-                job_title=job_title or None,
+                job_title=str(position["name"]),
                 start_date=normalized_start,
                 end_date=normalized_end,
                 status=status,
-                summary=f"Assignment dibuat untuk employee_id {employee_id} ke site_id {site_id}.",
                 portal="admin_dashboard",
-                work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
-                default_work_mode=assignment_defaults.get("default_work_mode"),
-                require_employee_available=True,
             )
         except EmployeeServiceError as exc:
-            flash(exc.message)
+            flash(f"Batch dibatalkan. {exc.message}")
             return redirect(url_for("admin.assignments", tab="create"))
         if shift_deprecation_warning:
             flash(shift_deprecation_warning)
-        flash("Assignment berhasil ditambahkan.")
+        flash(f"{len(assignment_ids)} Assignment berhasil ditambahkan.")
         return redirect(url_for("admin.assignments", tab="list"))
 
     @bp.route("/assignments/<int:assignment_id>/update", methods=["POST"])
@@ -78900,7 +78991,7 @@ def admin_bp() -> Blueprint:
         _require_hr_or_client_admin(user)
         employee_id_raw = (request.form.get("employee_id") or "").strip()
         site_id_raw = (request.form.get("site_id") or "").strip()
-        job_title = (request.form.get("job_title") or "").strip()
+        position_id_raw = (request.form.get("position_id") or "").strip()
         start_date = (request.form.get("start_date") or "").strip()
         end_date = (request.form.get("end_date") or "").strip()
         status = (request.form.get("status") or "ACTIVE").strip().upper()
@@ -78908,8 +78999,8 @@ def admin_bp() -> Blueprint:
             request.form, owner="Assignment"
         )
 
-        if not employee_id_raw or not site_id_raw:
-            flash("Pegawai dan site wajib dipilih.")
+        if not employee_id_raw or not site_id_raw or not position_id_raw:
+            flash("Pegawai, site, dan jabatan wajib dipilih.")
             return redirect(url_for("admin.assignments"))
         if not start_date:
             flash("Tanggal mulai wajib diisi.")
@@ -78917,8 +79008,9 @@ def admin_bp() -> Blueprint:
         try:
             employee_id = int(employee_id_raw)
             site_id = int(site_id_raw)
+            position_id = int(position_id_raw)
         except ValueError:
-            flash("Pegawai atau site tidak valid.")
+            flash("Pegawai, site, atau jabatan tidak valid.")
             return redirect(url_for("admin.assignments"))
         if user and user.role == "client_admin":
             _require_client_admin_site(user, site_id)
@@ -78942,6 +79034,13 @@ def admin_bp() -> Blueprint:
             flash(defaults_error)
             return redirect(url_for("admin.assignments"))
         assignment_defaults = assignment_defaults or {}
+
+        try:
+            position = _resolve_assignment_structure_position(user, position_id)
+        except EmployeeServiceError as exc:
+            flash(exc.message)
+            return redirect(url_for("admin.assignments"))
+        job_title = str(position["name"])
 
         current = _get_assignment_by_id(assignment_id)
         if not current:

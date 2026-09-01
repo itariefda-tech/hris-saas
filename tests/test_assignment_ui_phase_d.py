@@ -64,6 +64,20 @@ def assignment_phase_d_db(tmp_path, monkeypatch):
         ) VALUES (811, 811, 'Phase D Site', 'Synthetic Address', 1, 1, CURRENT_TIMESTAMP)
         """
     )
+    conn.executemany(
+        """
+        INSERT INTO positions (
+            id, name, is_active, tenant_id, position_code, status,
+            sort_order, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        """,
+        (
+            (8112, "Operator", 1, 1, "POS-OPERATOR", "ACTIVE", 1),
+            (8113, "Senior Operator", 1, 1, "POS-SENIOR-OP", "ACTIVE", 2),
+            (8114, "Inactive Position", 0, 1, "POS-INACTIVE", "INACTIVE", 3),
+            (8115, "Other Tenant Position", 1, 2, "POS-OTHER", "ACTIVE", 4),
+        ),
+    )
     for employee_id, number, name, email, active in (
         (81101, "PHD-NO-ACCOUNT", "Eligible No Account", "eligible.no-account@example.test", 1),
         (81102, "PHD-ACCOUNT", "Eligible With Account", "eligible.account@example.test", 1),
@@ -91,10 +105,10 @@ def assignment_phase_d_db(tmp_path, monkeypatch):
         )
     presensi._ensure_employee_core7_phase10_schema(conn)
 
-    for employee_id, status, email in (
-        (81101, "active", "eligible.no-account@example.test"),
-        (81102, "active", "eligible.account@example.test"),
-        (81103, "draft", "complete.draft@example.test"),
+    for employee_id, status, email, project_or_division_name in (
+        (81101, "active", "eligible.no-account@example.test", "Project Alpha"),
+        (81102, "active", "eligible.account@example.test", "Project Beta"),
+        (81103, "draft", "complete.draft@example.test", "Project Draft"),
     ):
         conn.execute(
             """
@@ -126,10 +140,11 @@ def assignment_phase_d_db(tmp_path, monkeypatch):
             """
             UPDATE employee_employments
             SET employment_status=?, join_date='2026-08-01', department_id=8111,
-                position_id=8112, work_email=?, work_phone=?, updated_at=CURRENT_TIMESTAMP
+                position_id=8112, work_email=?, work_phone=?,
+                project_or_division_name=?, updated_at=CURRENT_TIMESTAMP
             WHERE employee_id=?
             """,
-            (status, email, f"0818{employee_id}", employee_id),
+            (status, email, f"0818{employee_id}", project_or_division_name, employee_id),
         )
         conn.execute(
             """
@@ -219,7 +234,7 @@ def _post_assignment(client, employee_id: int, **overrides):
         "csrf_token": "csrf-phase-d",
         "employee_id": str(employee_id),
         "site_id": "811",
-        "job_title": "Operator",
+        "position_id": "8112",
         "start_date": "2026-08-24",
         "end_date": "",
         "status": "ACTIVE",
@@ -243,17 +258,138 @@ def test_phase_d_selector_is_employee_owned_and_explains_exclusions(assignment_p
     html = response.get_data(as_text=True)
     payload = candidates.get_json()["data"]
     assert response.status_code == 200
-    assert 'name="employee_id"' in html
+    assert 'name="employee_ids"' in html
+    assert 'data-assignment-employee-select-all' in html
+    assert 'data-assignment-employee-count' in html
     assert 'name="employee_user_id"' not in html
-    assert '<option value="81101">' in html
-    assert '<option value="81102">' in html
-    assert '<option value="81103">' not in html
+    assert 'name="employee_ids" value="81101"' in html
+    assert 'name="employee_ids" value="81102"' in html
+    assert 'name="employee_ids" value="81103"' not in html
+    bulk_html = html.split('data-assignment-employee-list', 1)[1].split("</fieldset>", 1)[0]
+    assert "Eligible No Account" in bulk_html
+    assert "Eligible With Account" in bulk_html
+    assert "Project Alpha" in bulk_html
+    assert "Project Beta" in bulk_html
+    assert "PHD-NO-ACCOUNT" not in bulk_html
+    assert "PHD-ACCOUNT" not in bulk_html
+    assert "Akun aktif" not in bulk_html
+    assert "Akun belum tersedia" not in bulk_html
+    assert "ACTIVE" not in bulk_html
+    assert "%" not in bulk_html
+    assert 'name="position_id"' in html
+    assert 'data-structure-position-endpoint="/dashboard/admin/organization-structure/positions"' in html
+    assert 'value="8112"' in html
+    assert 'value="8113"' in html
+    assert 'value="8114"' not in html
+    assert 'value="8115"' not in html
+    assert "POS-OPERATOR · Operator" in html
     assert "Akun belum tersedia" in html
     assert 'data-assignment-excluded-employee="81103"' in html
     assert "Employee masih Draft" in html
     assert {row["employee_id"] for row in payload["eligible"]} == {81101, 81102}
     assert {row["employee_id"] for row in payload["excluded"]} == {81103, 81104}
+    assert {
+        row["employee_id"]: row["project_or_division_name"]
+        for row in payload["eligible"]
+    } == {81101: "Project Alpha", 81102: "Project Beta"}
     assert "@example.test" not in candidates.get_data(as_text=True)
+
+
+def test_bulk_create_persists_one_assignment_per_selected_employee(
+    assignment_phase_d_db,
+):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        created = client.post(
+            "/dashboard/admin/assignments/create",
+            data={
+                "csrf_token": "csrf-phase-d",
+                "employee_ids": ["81101", "81102", "81101"],
+                "site_id": "811",
+                "position_id": "8112",
+                "start_date": "2026-08-24",
+                "end_date": "",
+                "status": "ACTIVE",
+            },
+            follow_redirects=False,
+        )
+        with client.session_transaction() as session:
+            messages = [message for _category, message in session.get("_flashes", [])]
+
+    assert created.status_code == 302
+    assert "tab=list" in created.headers["Location"]
+    assert any("2 Assignment berhasil ditambahkan" in message for message in messages)
+    conn = sqlite3.connect(assignment_phase_d_db)
+    try:
+        rows = conn.execute(
+            "SELECT employee_id, site_id, job_title FROM assignments ORDER BY employee_id"
+        ).fetchall()
+        audit_count = conn.execute(
+            "SELECT COUNT(*) FROM audit_logs WHERE entity_type='assignment' AND action='CREATE'"
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert rows == [
+        (81101, 811, "Operator"),
+        (81102, 811, "Operator"),
+    ]
+    assert audit_count == 2
+
+
+def test_bulk_create_rolls_back_entire_batch_when_one_employee_is_unavailable(
+    assignment_phase_d_db,
+):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        rejected = client.post(
+            "/dashboard/admin/assignments/create",
+            data={
+                "csrf_token": "csrf-phase-d",
+                "employee_ids": ["81101", "81103"],
+                "site_id": "811",
+                "position_id": "8112",
+                "start_date": "2026-08-24",
+                "end_date": "",
+                "status": "ACTIVE",
+            },
+            follow_redirects=False,
+        )
+        with client.session_transaction() as session:
+            messages = [message for _category, message in session.get("_flashes", [])]
+
+    assert rejected.status_code == 302
+    assert any("Batch dibatalkan" in message and "belum eligible" in message for message in messages)
+    conn = sqlite3.connect(assignment_phase_d_db)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM assignments").fetchone()[0] == 0
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("position_id", ("", "8114", "8115", "999999"))
+def test_create_requires_active_tenant_structure_position(
+    assignment_phase_d_db,
+    position_id,
+):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        rejected = _post_assignment(client, 81101, position_id=position_id)
+        with client.session_transaction() as session:
+            messages = [message for _category, message in session.get("_flashes", [])]
+
+    assert rejected.status_code == 302
+    assert any("jabatan" in message.lower() for message in messages)
+    conn = sqlite3.connect(assignment_phase_d_db)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM assignments").fetchone()[0] == 0
+    finally:
+        conn.close()
 
 
 def test_phase_d_create_userless_employee_persists_and_reloads_without_provisioning(
@@ -523,7 +659,7 @@ def test_phase_d_update_uses_employee_id_and_blocks_switch_to_ineligible(
                 "csrf_token": "csrf-phase-d",
                 "employee_id": "81101",
                 "site_id": "811",
-                "job_title": "Senior Operator",
+                "position_id": "8113",
                 "start_date": "2026-08-24",
                 "end_date": "",
                 "status": "ACTIVE",
@@ -536,7 +672,7 @@ def test_phase_d_update_uses_employee_id_and_blocks_switch_to_ineligible(
                 "csrf_token": "csrf-phase-d",
                 "employee_id": "81103",
                 "site_id": "811",
-                "job_title": "Invalid Switch",
+                "position_id": "8112",
                 "start_date": "2026-08-24",
                 "end_date": "",
                 "status": "ACTIVE",

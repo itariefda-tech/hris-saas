@@ -19,11 +19,26 @@
   .assignment-form-grid .form-row { display:grid; grid-template-columns:1fr; gap:5px; align-items:normal; }
   .assignment-form-grid .form-row .label { font-size:12px; color:var(--muted); font-weight:700; }
   .assignment-form-grid .assignment-form-actions { grid-column:1 / -1; }
+  .assignment-employee-bulk { grid-column:1 / -1; min-width:0; margin:0; padding:0; border:0; }
+  .assignment-employee-bulk-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 10px; border:1px solid var(--border); border-bottom:0; border-radius:10px 10px 0 0; background:rgba(148,163,184,.08); }
+  .assignment-employee-bulk-head label { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:750; }
+  .assignment-employee-bulk-count { color:var(--muted); font-size:13px; font-weight:700; }
+  .assignment-employee-bulk-list { max-height:280px; overflow:auto; border:1px solid var(--border); border-radius:0 0 10px 10px; }
+  .assignment-employee-bulk-option { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; gap:10px; align-items:center; padding:10px; border-bottom:1px solid var(--border); cursor:pointer; }
+  .assignment-employee-bulk-option:last-child { border-bottom:0; }
+  .assignment-employee-bulk-option:hover { background:rgba(56,189,248,.08); }
+  .assignment-employee-bulk-option input { width:18px; height:18px; margin:0; accent-color:var(--accent); }
+  .assignment-employee-bulk-name { min-width:0; }
+  .assignment-employee-bulk-division { max-width:320px; color:var(--muted); font-size:12px; text-align:right; overflow-wrap:anywhere; }
+  .assignment-employee-bulk-empty { padding:14px; color:var(--muted); }
   @media (max-width: 900px) { .assignment-filter-row { grid-template-columns:minmax(220px, .8fr) minmax(0, 1fr); } }
   @media (max-width: 900px) { .assignment-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 620px) {
     .assignment-filter-row { grid-template-columns:1fr; }
     .assignment-form-grid { grid-template-columns:1fr; }
+    .assignment-employee-bulk-head { align-items:flex-start; }
+    .assignment-employee-bulk-option { grid-template-columns:auto minmax(0, 1fr) minmax(90px, auto); }
+    .assignment-employee-bulk-division { max-width:150px; }
   }
 </style>
 {% endblock %}
@@ -49,21 +64,29 @@
 {% if assignment_tab == "assignment" %}
 <div class="assignment-workspace">
 <div class="card" id="add-assignment">
-    <form class="form-grid assignment-form-grid" id="assignment-create-form" method="post" action="{{ url_for('admin.assignments_create') }}">
+    <form class="form-grid assignment-form-grid" id="assignment-create-form" method="post" action="{{ url_for('admin.assignments_create') }}" data-structure-position-endpoint="{{ url_for('admin.organization_structure_positions') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <div class="form-row">
-      <label class="label" for="assignment-employee">Pegawai :</label>
-      <select class="input" id="assignment-employee" name="employee_id" required>
-        <option value="" selected>Pilih pegawai</option>
+    <fieldset class="form-row assignment-employee-bulk" data-assignment-employee-bulk tabindex="-1">
+      <legend class="label">Pegawai :</legend>
+      <div class="assignment-employee-bulk-head">
+        <label>
+          <input type="checkbox" data-assignment-employee-select-all {% if not employees %}disabled{% endif %} />
+          <span>Pilih semua pegawai tersedia</span>
+        </label>
+        <span class="assignment-employee-bulk-count" data-assignment-employee-count aria-live="polite">0 dipilih</span>
+      </div>
+      <div class="assignment-employee-bulk-list" data-assignment-employee-list>
         {% for e in employees %}
-        <option value="{{ e.employee_id }}">
-          {{ e.full_name or e.employee_number }} · {{ e.employee_number or '-' }} ·
-          {{ e.employment_status|upper }} · {{ e.completeness.percent }}% ·
-          {% if e.account.status == 'active' %}Akun aktif{% elif e.account.status == 'not_available' %}Akun belum tersedia{% elif e.account.status == 'inactive' %}Akun nonaktif{% else %}Akun ambigu{% endif %}
-        </option>
+        <label class="assignment-employee-bulk-option">
+          <input type="checkbox" name="employee_ids" value="{{ e.employee_id }}" data-assignment-employee-checkbox />
+          <span class="assignment-employee-bulk-name"><strong>{{ e.full_name or '-' }}</strong></span>
+          <span class="assignment-employee-bulk-division">{{ e.project_or_division_name or '-' }}</span>
+        </label>
+        {% else %}
+        <div class="assignment-employee-bulk-empty">Tidak ada pegawai yang tersedia untuk Assignment baru.</div>
         {% endfor %}
-      </select>
-    </div>
+      </div>
+    </fieldset>
     <div class="form-row">
       <label class="label" for="assignment-site">Site :</label>
       <select class="input" id="assignment-site" name="site_id" required data-assignment-site-select>
@@ -75,7 +98,12 @@
     </div>
     <div class="form-row">
       <label class="label" for="assignment-job-title">Jabatan :</label>
-      <input class="input" id="assignment-job-title" type="text" name="job_title" placeholder="Opsional" />
+      <select class="input" id="assignment-job-title" name="position_id" required data-structure-position-select>
+        <option value="" selected>Pilih jabatan</option>
+        {% for position in assignment_positions %}
+        <option value="{{ position.id }}">{{ position.position_code or '-' }} · {{ position.name }}</option>
+        {% endfor %}
+      </select>
     </div>
     <div class="form-row">
       <label class="label" for="assignment-start">Mulai :</label>
@@ -94,7 +122,7 @@
     </div>
     <div class="form-row single assignment-form-actions">
       <div class="form-inline">
-        <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
+        <button class="btn primary btn-fixed-100" type="submit" data-assignment-create-submit disabled>Simpan</button>
       </div>
     </div>
     </form>
@@ -294,7 +322,17 @@
         </div>
         <div class="form-row">
           <label class="label" for="assignment-job-title-{{ a.id }}">Jabatan</label>
-          <input class="input" id="assignment-job-title-{{ a.id }}" type="text" name="job_title" value="{{ a.job_title or '' }}" />
+          <select class="input" id="assignment-job-title-{{ a.id }}" name="position_id" required data-structure-position-select>
+            <option value="">Pilih jabatan</option>
+            {% set current_position = namespace(found=false) %}
+            {% for position in assignment_positions %}
+            {% if a.job_title == position.name %}{% set current_position.found = true %}{% endif %}
+            <option value="{{ position.id }}" {% if a.job_title == position.name %}selected{% endif %}>{{ position.position_code or '-' }} · {{ position.name }}</option>
+            {% endfor %}
+            {% if a.job_title and not current_position.found %}
+            <option value="" selected disabled>{{ a.job_title }} · record lama, pilih Structure Position</option>
+            {% endif %}
+          </select>
         </div>
         <div class="form-row">
           <label class="label" for="assignment-start-{{ a.id }}">Mulai</label>
@@ -337,7 +375,55 @@
       return raw;
     };
     if (createForm) {
-      createForm.addEventListener("submit", () => {
+      const employeeBulk = createForm.querySelector("[data-assignment-employee-bulk]");
+      const employeeBoxes = Array.from(createForm.querySelectorAll("[data-assignment-employee-checkbox]"));
+      const employeeSelectAll = createForm.querySelector("[data-assignment-employee-select-all]");
+      const employeeCount = createForm.querySelector("[data-assignment-employee-count]");
+      const createSubmit = createForm.querySelector("[data-assignment-create-submit]");
+      const syncEmployeeBulk = () => {
+        const selected = employeeBoxes.filter((box) => box.checked).length;
+        if (employeeCount) employeeCount.textContent = `${selected} dipilih`;
+        if (createSubmit) createSubmit.disabled = selected === 0;
+        if (employeeSelectAll) {
+          employeeSelectAll.checked = employeeBoxes.length > 0 && selected === employeeBoxes.length;
+          employeeSelectAll.indeterminate = selected > 0 && selected < employeeBoxes.length;
+        }
+      };
+      employeeBoxes.forEach((box) => box.addEventListener("change", syncEmployeeBulk));
+      employeeSelectAll?.addEventListener("change", () => {
+        employeeBoxes.forEach((box) => { box.checked = employeeSelectAll.checked; });
+        syncEmployeeBulk();
+      });
+      syncEmployeeBulk();
+      const positionEndpoint = createForm.dataset.structurePositionEndpoint;
+      if (positionEndpoint) {
+        fetch(positionEndpoint, { credentials: "same-origin", headers: { Accept: "application/json" } })
+          .then((response) => response.ok ? response.json() : Promise.reject(new Error("Position endpoint unavailable")))
+          .then((payload) => {
+            const positions = (payload.data || []).filter((position) =>
+              String(position.status || "ACTIVE").toUpperCase() === "ACTIVE" && Number(position.is_active ?? 1) === 1
+            );
+            document.querySelectorAll("[data-structure-position-select]").forEach((select) => {
+              const selectedValue = select.value;
+              const placeholder = select.options[0]?.cloneNode(true) || new Option("Pilih jabatan", "");
+              select.replaceChildren(placeholder);
+              positions.forEach((position) => {
+                const label = `${position.position_code || "-"} · ${position.name}`;
+                select.add(new Option(label, String(position.id)));
+              });
+              if (selectedValue && positions.some((position) => String(position.id) === selectedValue)) {
+                select.value = selectedValue;
+              }
+            });
+          })
+          .catch(() => { /* Server-rendered tenant-safe options remain available. */ });
+      }
+      createForm.addEventListener("submit", (event) => {
+        if (!employeeBoxes.some((box) => box.checked)) {
+          event.preventDefault();
+          employeeBulk?.focus();
+          return;
+        }
         const startInput = createForm.querySelector('input[name="start_date"]');
         const endInput = createForm.querySelector('input[name="end_date"]');
         if (startInput) startInput.value = toIsoDate(startInput.value);

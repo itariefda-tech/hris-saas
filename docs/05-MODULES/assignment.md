@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: assignment
 owner: assignment
-last_verified: 2026-08-30
+last_verified: 2026-09-02
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/superseded-audits/assignment/ASSIGNMENT_DEPLOYMENT_CURRENT_STATE_AUDIT.md
@@ -45,6 +45,27 @@ Selector Tambah Assignment hanya menampilkan Employee yang memenuhi readiness da
 memiliki Assignment `ACTIVE` yang masih berlaku atau terjadwal. Validasi yang sama
 diulang saat submit untuk menutup stale form/race. Assignment `ENDED` atau `ARCHIVED`
 tetap menjadi history dan tidak mengunci Employee dari Assignment baru.
+
+Form Tambah Assignment menerima pemilihan bulk Employee dengan checkbox, pilih semua,
+dan jumlah pilihan. Site, jabatan, periode, serta status menjadi satu konteks yang
+diterapkan ke setiap Employee terpilih sebagai record Assignment individual. Backend
+mendeduplikasi Employee ID lalu mengulang tenant scope dan readiness/availability guard
+untuk seluruh pilihan di dalam satu transaksi `BEGIN IMMEDIATE`; satu kegagalan
+membatalkan seluruh batch sehingga Assignment parsial tidak terbentuk. Endpoint masih
+menerima satu `employee_id` sebagai compatibility input, tetapi form canonical mengirim
+`employee_ids`.
+
+Setiap baris selector bulk hanya menampilkan nama Employee di kiri dan `Divisi Project`
+dari Work Information (`employee_employments.project_or_division_name`) di kanan. NIP,
+persentase readiness, employment status, dan status akun tidak dirender pada baris
+selector; atribut tersebut tetap menjadi input backend untuk eligibility dan guard saat
+submit.
+
+Field Jabatan pada Create dan Edit Assignment wajib dipilih dari Structure Position
+aktif milik tenant yang sama. Form mengirim `position_id`; backend tidak mempercayai
+label dari browser, menolak Position inactive/archived/cross-tenant, lalu menyimpan nama
+Position canonical sebagai snapshot `assignments.job_title` untuk mempertahankan kontrak
+downstream dan history Assignment tanpa membuat master Jabatan kedua.
 
 Tab Daftar Assignment memakai filter server-side tenant-safe. Scope `Client` mewajibkan
 Client dan mengunci Site sehingga seluruh Assignment pada site milik Client tersebut

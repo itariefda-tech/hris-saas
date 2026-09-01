@@ -233,6 +233,17 @@ def test_phase_f_import_review_activation_candidate_and_assignment_handoff(phase
         ) VALUES (951, 951, 'Phase F Site', 'Synthetic Address', 1, 1, CURRENT_TIMESTAMP)
         """
     )
+    conn.execute(
+        """
+        INSERT INTO positions (
+            id, name, is_active, tenant_id, position_code, status,
+            sort_order, created_at
+        ) VALUES (
+            952, 'Phase F Operator', 1, 1, 'POS-PHASE-F', 'ACTIVE',
+            1, CURRENT_TIMESTAMP
+        )
+        """
+    )
     conn.commit()
     AssignmentIdentityMigration(conn).apply()
     before_side_effects = _counts(conn)
@@ -291,7 +302,7 @@ def test_phase_f_import_review_activation_candidate_and_assignment_handoff(phase
                 "csrf_token": "phase5-csrf",
                 "employee_id": str(employee_id),
                 "site_id": "951",
-                "job_title": "Phase F Operator",
+                "position_id": "952",
                 "start_date": "24-08-2026",
                 "end_date": "",
                 "status": "ACTIVE",

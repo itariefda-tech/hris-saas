@@ -89,9 +89,9 @@ def test_phase_f_browser_activation_hard_reload_and_optional_account_contract(
             "link", name="Assignment", exact=True
         ).get_attribute("aria-current") == "page"
         assert page.locator("#add-assignment").is_visible()
-        assert page.locator("#assignment-employee option[value='81101']").count() == 1
-        assert page.locator("#assignment-employee option[value='81102']").count() == 1
-        assert page.locator("#assignment-employee option[value='81103']").count() == 0
+        assert page.locator("input[name='employee_ids'][value='81101']").count() == 1
+        assert page.locator("input[name='employee_ids'][value='81102']").count() == 1
+        assert page.locator("input[name='employee_ids'][value='81103']").count() == 0
         draft_text = page.locator(
             "[data-assignment-excluded-employee='81103']"
         ).text_content() or ""
@@ -126,30 +126,19 @@ def test_phase_f_browser_activation_hard_reload_and_optional_account_contract(
         }
 
         page.reload(wait_until="networkidle")
-        assert page.locator("#assignment-employee option[value='81103']").count() == 1
+        assert page.locator("input[name='employee_ids'][value='81103']").count() == 1
 
-        page.locator("#assignment-employee").select_option("81101")
+        page.locator("input[name='employee_ids'][value='81101']").check()
+        page.locator("input[name='employee_ids'][value='81102']").check()
+        assert page.locator("[data-assignment-employee-count]").inner_text() == "2 dipilih"
         page.locator("#assignment-site").select_option("811")
-        page.locator("#assignment-job-title").fill("Operator No Account")
+        page.locator("#assignment-job-title").select_option("8112")
         page.locator("#assignment-start").fill("2026-08-24")
         page.locator("#assignment-create-form button[type='submit']").click()
         page.wait_for_url("**/dashboard/admin/assignments?tab=list")
         page.reload(wait_until="networkidle")
         assert "Eligible No Account" in page.locator("#assignment-list").inner_text()
         assert "Akun belum tersedia" in page.locator("#assignment-list").inner_text()
-
-        page.goto(
-            f"{base_url}/dashboard/admin/assignments?tab=create",
-            wait_until="networkidle",
-        )
-        assert page.locator("#assignment-employee option[value='81102']").count() == 1
-        page.locator("#assignment-employee").select_option("81102")
-        page.locator("#assignment-site").select_option("811")
-        page.locator("#assignment-job-title").fill("Operator With Account")
-        page.locator("#assignment-start").fill("2026-08-24")
-        page.locator("#assignment-create-form button[type='submit']").click()
-        page.wait_for_url("**/dashboard/admin/assignments?tab=list")
-        page.reload(wait_until="networkidle")
         assignment_text = page.locator("#assignment-list").inner_text()
         assert "Eligible No Account" in assignment_text
         assert "Eligible With Account" in assignment_text

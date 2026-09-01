@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: organization
 owner: organization
-last_verified: 2026-09-01
+last_verified: 2026-09-02
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/organization/ORGANIZATION_DOMAIN.md
@@ -27,6 +27,13 @@ reporting references fail closed when the target belongs to another tenant. A ne
 provisioned tenant starts with empty Units, Job Levels, Grades, Positions, and Chart.
 
 Employee employment may reference organization masters. Assignment/deployment owns client/site/project placement and must not be folded into organization hierarchy. All lookups and mutations require tenant scope and backend validation.
+
+Client master hanya mewajibkan `Nama Client` pada Create dan Edit karena nama tersebut
+adalah identity operasional untuk membentuk Site/Project. Nama legal, alamat, email dan
+telepon kantor, PIC, jabatan/telepon PIC, serta catatan bersifat opsional dan dapat
+dilengkapi atau dikosongkan kemudian. Client minimal tetap tenant-scoped, aktif secara
+default, dan langsung tersedia sebagai parent pada sumber pilihan Site; duplicate name
+guard tetap berlaku di tenant yang sama.
 
 Position is soft-deletable only when no active Employee employment and no child
 Position reporting/parent relationship refers to it. Inactive or archived Position
