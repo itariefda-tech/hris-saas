@@ -46750,21 +46750,22 @@ def _dedupe_employees(conn: sqlite3.Connection) -> None:
     if not _table_exists(conn, "employees"):
         return
     rows = conn.execute(
-        "SELECT id, email, nik, no_hp, is_active FROM employees"
+        "SELECT id, tenant_id, email, nik, no_hp, is_active FROM employees"
     ).fetchall()
-    by_email: dict[str, list[sqlite3.Row]] = {}
-    by_nik: dict[str, list[sqlite3.Row]] = {}
-    by_phone: dict[str, list[sqlite3.Row]] = {}
+    by_email: dict[tuple[int, str], list[sqlite3.Row]] = {}
+    by_nik: dict[tuple[int, str], list[sqlite3.Row]] = {}
+    by_phone: dict[tuple[int, str], list[sqlite3.Row]] = {}
     for row in rows:
+        tenant_scope = int(row["tenant_id"] or 0)
         email = (row["email"] or "").strip().lower()
         nik = (row["nik"] or "").strip()
         phone = _normalize_phone(row["no_hp"] or "")
         if email:
-            by_email.setdefault(email, []).append(row)
+            by_email.setdefault((tenant_scope, email), []).append(row)
         if nik:
-            by_nik.setdefault(nik, []).append(row)
+            by_nik.setdefault((tenant_scope, nik), []).append(row)
         if phone:
-            by_phone.setdefault(phone, []).append(row)
+            by_phone.setdefault((tenant_scope, phone), []).append(row)
 
     def _dedupe_email(value: str, employee_id: int) -> str:
         if "@" in value:
@@ -46808,6 +46809,41 @@ def _dedupe_employees(conn: sqlite3.Connection) -> None:
         for row in duplicates[1:]:
             value = (row["no_hp"] or "").strip()
             _apply_updates(row["id"], {"no_hp": _dedupe_value(value, row["id"])})
+
+
+def _ensure_tenant_scoped_employee_identity_indexes(conn: sqlite3.Connection) -> None:
+    definitions = {
+        "idx_employees_unique_email": """
+            CREATE UNIQUE INDEX idx_employees_unique_email
+            ON employees(COALESCE(tenant_id, 0), lower(email))
+            WHERE email IS NOT NULL AND trim(email) != ''
+        """,
+        "idx_employees_unique_nik": """
+            CREATE UNIQUE INDEX idx_employees_unique_nik
+            ON employees(COALESCE(tenant_id, 0), nik)
+            WHERE nik IS NOT NULL AND trim(nik) != ''
+        """,
+        "idx_employees_unique_phone": """
+            CREATE UNIQUE INDEX idx_employees_unique_phone
+            ON employees(COALESCE(tenant_id, 0), no_hp)
+            WHERE no_hp IS NOT NULL AND trim(no_hp) != ''
+        """,
+    }
+    existing = {
+        str(row["name"]): str(row["sql"] or "").lower()
+        for row in conn.execute(
+            """
+            SELECT name, sql FROM sqlite_master
+            WHERE type = 'index' AND name IN (?, ?, ?)
+            """,
+            tuple(definitions),
+        ).fetchall()
+    }
+    for name, definition in definitions.items():
+        if "coalesce(tenant_id, 0)" in existing.get(name, ""):
+            continue
+        conn.execute(f"DROP INDEX IF EXISTS {name}")
+        conn.execute(definition)
 
 
 def _migrate_attendance_actions(conn: sqlite3.Connection) -> None:
@@ -49102,30 +49138,7 @@ def _init_db() -> None:
             _ensure_column(conn, "employees", "site_id", "site_id INTEGER")
             _ensure_column(conn, "employees", "tenant_id", "tenant_id INTEGER")
             _dedupe_employees(conn)
-            try:
-                conn.execute(
-                    """
-                    CREATE UNIQUE INDEX IF NOT EXISTS idx_employees_unique_email
-                    ON employees(lower(email))
-                    WHERE email IS NOT NULL AND trim(email) != ''
-                    """
-                )
-                conn.execute(
-                    """
-                    CREATE UNIQUE INDEX IF NOT EXISTS idx_employees_unique_nik
-                    ON employees(nik)
-                    WHERE nik IS NOT NULL AND trim(nik) != ''
-                    """
-                )
-                conn.execute(
-                    """
-                    CREATE UNIQUE INDEX IF NOT EXISTS idx_employees_unique_phone
-                    ON employees(no_hp)
-                    WHERE no_hp IS NOT NULL AND trim(no_hp) != ''
-                    """
-                )
-            except sqlite3.IntegrityError:
-                pass
+            _ensure_tenant_scoped_employee_identity_indexes(conn)
         if _table_exists(conn, "assignments"):
             _ensure_column(conn, "assignments", "tenant_id", "tenant_id INTEGER")
             _ensure_assignment_employee_identity_schema(conn)

@@ -41,6 +41,7 @@ def phase5_app(tmp_path, monkeypatch):
     presensi._init_db()
     conn = sqlite3.connect(db_path); conn.row_factory = sqlite3.Row
     conn.execute("INSERT OR IGNORE INTO tenants(id,name,slug,organization_type,status,created_at) VALUES(1,'P5','p5','company','active',CURRENT_TIMESTAMP)")
+    conn.execute("INSERT OR IGNORE INTO tenants(id,name,slug,organization_type,status,created_at) VALUES(2,'P5 Other','p5-other','company','active',CURRENT_TIMESTAMP)")
     conn.execute("INSERT OR REPLACE INTO tenant_settings(tenant_id,timezone,locale,attendance_policy_json,payroll_policy_json,api_policy_json,module_preferences_json,company_profile_required,company_profile_completed,company_profile_completed_at,created_at,updated_at) VALUES(1,'Asia/Jakarta','id-ID','{}','{}','{}','{}',0,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)")
     conn.execute("INSERT INTO users(id,email,name,role,password_hash,is_active,tier,tenant_id,created_at) VALUES(550,'phase5@test.local','Phase 5','hr_superadmin','hash',1,'enterprise',1,CURRENT_TIMESTAMP)")
     conn.execute("INSERT INTO users(id,email,name,role,password_hash,is_active,tier,tenant_id,created_at) VALUES(551,'other@test.local','Other','hr_superadmin','hash',1,'enterprise',1,CURRENT_TIMESTAMP)")
@@ -276,6 +277,79 @@ def test_review_buffer_bulk_approval_isolated_replay_safe_filterable_and_rejecta
         "SELECT COUNT(*) FROM audit_logs WHERE action='EMPLOYEE_IMPORT_CANDIDATE_APPROVED'"
     ).fetchone()[0] == 1
     conn.close()
+
+
+def test_review_buffer_approval_allows_identity_used_only_by_another_tenant(phase5_app):
+    app, db_path, _storage = phase5_app
+    app.config["EMPLOYEE_IMPORT_REVIEW_BUFFER_ENABLED"] = True
+    batch_id = _ready_batch(app, 1)
+
+    conn = _connect(db_path)
+    candidate = conn.execute(
+        """
+        SELECT candidate_id, payload_json
+        FROM employee_import_candidates
+        WHERE tenant_id=1 AND batch_id=?
+        """,
+        (batch_id,),
+    ).fetchone()
+    payload = json.loads(candidate["payload_json"])
+    employee_number = str(payload["employee_number"])
+    work_email = str(payload["work_email"])
+    primary_phone = "".join(character for character in str(payload["primary_phone"]) if character.isdigit())
+    conn.execute(
+        """
+        INSERT INTO employees (
+            nik, name, email, no_hp, address, gender, status_nikah,
+            tenant_id, employee_number, full_name, is_active, created_at
+        ) VALUES (?, 'Existing Other Tenant', ?, ?, 'Other Tenant Address',
+                  'male', 'single', 2, ?, 'Existing Other Tenant', 1,
+                  CURRENT_TIMESTAMP)
+        """,
+        (employee_number, work_email, primary_phone, employee_number),
+    )
+    conn.commit()
+    conn.close()
+
+    with app.test_client() as client:
+        _login(client)
+        approved = client.post(
+            "/dashboard/admin/employees/import/candidates/approve",
+            json={"batch_id": batch_id, "candidate_ids": [candidate["candidate_id"]]},
+            headers={
+                "X-CSRF-Token": "phase5-csrf",
+                "Idempotency-Key": "cross-tenant-identity-approval-01",
+            },
+        )
+
+    assert approved.status_code == 200, approved.get_data(as_text=True)
+    result = approved.get_json()
+    assert (result["imported_count"], result["failed_count"]) == (1, 0)
+    assert result["items"][0]["status"] == "IMPORTED"
+
+    conn = _connect(db_path)
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, tenant_id, employee_number, lower(email) AS email, no_hp
+            FROM employees
+            WHERE employee_number=?
+            ORDER BY tenant_id
+            """,
+            (employee_number,),
+        ).fetchall()
+        assert len(rows) == 2
+        assert {int(row["tenant_id"]) for row in rows} == {1, 2}
+        assert len({int(row["id"]) for row in rows}) == 2
+        assert conn.execute(
+            """
+            SELECT status FROM employee_import_candidates
+            WHERE tenant_id=1 AND candidate_id=?
+            """,
+            (candidate["candidate_id"],),
+        ).fetchone()[0] == "IMPORTED"
+    finally:
+        conn.close()
 
 
 def test_review_buffer_expired_candidate_is_visible_but_not_approvable(phase5_app):

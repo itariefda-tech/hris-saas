@@ -286,7 +286,7 @@ def test_phase1_rejects_existing_and_soft_deleted_identity(
             nik, name, email, no_hp, address, gender, status_nikah,
             tenant_id, employee_number, full_name, is_active, deleted_at
         ) VALUES (?, 'Existing Employee', ?, ?, 'Existing Address', 'male',
-                  'single', 702, ?, 'Existing Employee', 0, CURRENT_TIMESTAMP)
+                  'single', 701, ?, 'Existing Employee', 0, CURRENT_TIMESTAMP)
         """,
         (existing["nik"], existing["email"], existing["no_hp"], existing["nik"]),
     )
@@ -308,7 +308,7 @@ def test_phase1_rejects_email_reserved_by_auth_without_mutating_user(phase1_conn
     phase1_conn.execute(
         """
         INSERT INTO users (email, name, role, password_hash, tenant_id, created_at)
-        VALUES ('import.phase1@test.local', 'Existing Login', 'employee', 'hash', 702, CURRENT_TIMESTAMP)
+        VALUES ('import.phase1@test.local', 'Existing Login', 'employee', 'hash', 701, CURRENT_TIMESTAMP)
         """
     )
     phase1_conn.commit()
@@ -320,11 +320,182 @@ def test_phase1_rejects_email_reserved_by_auth_without_mutating_user(phase1_conn
     phase1_conn.rollback()
     assert exc.value.details == {
         "field": "work_email",
-        "scope": "global_auth",
+        "scope": "tenant_auth",
         "soft_deleted_included": True,
     }
     assert _count(phase1_conn, "users") == users_before + 1
     assert _count(phase1_conn, "employees") == 0
+
+
+def test_phase1_allows_same_employee_identity_in_a_different_tenant(phase1_conn):
+    phase1_conn.execute(
+        """
+        INSERT INTO employees (
+            nik, name, email, no_hp, address, gender, status_nikah,
+            tenant_id, employee_number, full_name, is_active, deleted_at
+        ) VALUES (
+            'IMP-P1-001', 'Other Tenant Employee', 'import.phase1@test.local',
+            '6281234567890', 'Other Tenant Address', 'male', 'single',
+            702, 'IMP-P1-001', 'Other Tenant Employee', 1, NULL
+        )
+        """
+    )
+    phase1_conn.execute(
+        """
+        INSERT INTO users(email,name,role,password_hash,tenant_id,created_at)
+        VALUES('import.phase1@test.local','Other Tenant Login','employee','hash',702,CURRENT_TIMESTAMP)
+        """
+    )
+    phase1_conn.execute(
+        """
+        INSERT INTO employees (
+            nik, name, email, no_hp, address, gender, status_nikah,
+            tenant_id, employee_number, full_name, is_active, deleted_at
+        ) VALUES (
+            'IMP-P1-001', 'Legacy Unscoped Employee', 'import.phase1@test.local',
+            '6281234567890', 'Legacy Address', 'male', 'single',
+            NULL, 'IMP-P1-001', 'Legacy Unscoped Employee', 0, NULL
+        )
+        """
+    )
+    phase1_conn.commit()
+
+    _begin(phase1_conn)
+    result = EmployeeCreateCoordinator(phase1_conn).create_draft(
+        _actor(), tenant_id=701, payload=_payload()
+    )
+    phase1_conn.commit()
+
+    rows = phase1_conn.execute(
+        """
+        SELECT id, tenant_id, employee_number, email, no_hp
+        FROM employees
+        WHERE employee_number = 'IMP-P1-001'
+        ORDER BY tenant_id
+        """
+    ).fetchall()
+    assert len(rows) == 3
+    assert {int(row["tenant_id"]) for row in rows if row["tenant_id"] is not None} == {701, 702}
+    assert sum(row["tenant_id"] is None for row in rows) == 1
+    assert int(result.tenant_id) == 701
+    assert len({int(row["id"]) for row in rows}) == 3
+
+    presensi._dedupe_employees(phase1_conn)
+    preserved = phase1_conn.execute(
+        """
+        SELECT tenant_id, name, email, nik, no_hp, is_active
+        FROM employees
+        WHERE employee_number = 'IMP-P1-001'
+        ORDER BY tenant_id
+        """
+    ).fetchall()
+    assert [row["name"] for row in preserved] == [
+        "Legacy Unscoped Employee",
+        "Employee Import Phase One",
+        "Other Tenant Employee",
+    ]
+    assert [int(row["is_active"]) for row in preserved] == [0, 0, 1]
+
+
+def test_phase1_employee_identity_unique_indexes_are_tenant_scoped(phase1_conn):
+    definitions = {
+        row["name"]: str(row["sql"] or "").lower()
+        for row in phase1_conn.execute(
+            """
+            SELECT name, sql FROM sqlite_master
+            WHERE type='index' AND name IN (
+                'idx_employees_unique_email',
+                'idx_employees_unique_nik',
+                'idx_employees_unique_phone'
+            )
+            """
+        ).fetchall()
+    }
+    assert set(definitions) == {
+        "idx_employees_unique_email",
+        "idx_employees_unique_nik",
+        "idx_employees_unique_phone",
+    }
+    assert all("coalesce(tenant_id, 0)" in sql for sql in definitions.values())
+
+
+def test_phase1_repeated_schema_init_preserves_cross_tenant_identity(tmp_path, monkeypatch):
+    db_path = tmp_path / "cross_tenant_identity_init.db"
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    presensi._init_db()
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            "INSERT OR IGNORE INTO tenants(id,name,slug,status,created_at) VALUES(971,'Identity A','identity-a','active',CURRENT_TIMESTAMP)"
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO tenants(id,name,slug,status,created_at) VALUES(972,'Identity B','identity-b','active',CURRENT_TIMESTAMP)"
+        )
+        for name, column in (
+            ("idx_employees_unique_email", "lower(email)"),
+            ("idx_employees_unique_nik", "nik"),
+            ("idx_employees_unique_phone", "no_hp"),
+        ):
+            conn.execute(f"DROP INDEX {name}")
+            conn.execute(
+                f"CREATE UNIQUE INDEX {name} ON employees({column}) "
+                f"WHERE {column if column != 'lower(email)' else 'email'} IS NOT NULL"
+            )
+        conn.execute(
+            """
+            INSERT INTO employees(
+                id,nik,name,email,no_hp,address,gender,status_nikah,
+                tenant_id,employee_number,full_name,is_active,created_at
+            ) VALUES(97101, 'SHARED-IDENTITY', 'Identity Tenant A',
+                     'shared.identity@test.local', '628111111111', 'Address',
+                     'male', 'single', 971, 'SHARED-IDENTITY',
+                     'Identity Tenant A', 1, CURRENT_TIMESTAMP)
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    # Startup upgrades legacy global identity indexes before another tenant
+    # receives the same Employee identity.
+    presensi._init_db()
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            """
+            INSERT INTO employees(
+                id,nik,name,email,no_hp,address,gender,status_nikah,
+                tenant_id,employee_number,full_name,is_active,created_at
+            ) VALUES(97201, 'SHARED-IDENTITY', 'Identity Tenant B',
+                     'shared.identity@test.local', '628111111111', 'Address',
+                     'male', 'single', 972, 'SHARED-IDENTITY',
+                     'Identity Tenant B', 1, CURRENT_TIMESTAMP)
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    presensi._init_db()
+
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            """
+            SELECT id,tenant_id,name,email,nik,no_hp,is_active
+            FROM employees
+            WHERE employee_number='SHARED-IDENTITY'
+            ORDER BY tenant_id
+            """
+        ).fetchall()
+        assert [(int(row["tenant_id"]), row["name"]) for row in rows] == [
+            (971, "Identity Tenant A"),
+            (972, "Identity Tenant B"),
+        ]
+        assert all(int(row["is_active"]) == 1 for row in rows)
+    finally:
+        conn.close()
 
 
 def test_phase1_rejects_reserved_nip_without_assigning_reservation(phase1_conn):

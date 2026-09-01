@@ -480,30 +480,30 @@ class EmployeeCreateCoordinator:
 
     def _assert_no_conflict(self, command: DraftEmployeeCreateCommand, tenant_id: int) -> None:
         email_row = self.conn.execute(
-            "SELECT 1 FROM employees WHERE lower(email) = lower(?) LIMIT 1",
-            (command.work_email,),
+            "SELECT 1 FROM employees WHERE tenant_id = ? AND lower(email) = lower(?) LIMIT 1",
+            (int(tenant_id), command.work_email),
         ).fetchone()
         if email_row:
-            self._raise_conflict("work_email", "global_employee")
+            self._raise_conflict("work_email", "tenant_employee")
         if self._table_exists("users"):
             user_row = self.conn.execute(
-                "SELECT 1 FROM users WHERE lower(email) = lower(?) LIMIT 1",
-                (command.work_email,),
+                "SELECT 1 FROM users WHERE tenant_id = ? AND lower(email) = lower(?) LIMIT 1",
+                (int(tenant_id), command.work_email),
             ).fetchone()
             if user_row:
-                self._raise_conflict("work_email", "global_auth")
+                self._raise_conflict("work_email", "tenant_auth")
 
         number_row = self.conn.execute(
             """
             SELECT 1 FROM employees
-            WHERE nik = ?
-               OR (tenant_id = ? AND employee_number = ?)
+            WHERE tenant_id = ?
+              AND (nik = ? OR employee_number = ?)
             LIMIT 1
             """,
-            (command.employee_number, int(tenant_id), command.employee_number),
+            (int(tenant_id), command.employee_number, command.employee_number),
         ).fetchone()
         if number_row:
-            self._raise_conflict("employee_number", "global_or_tenant")
+            self._raise_conflict("employee_number", "tenant_employee")
         employment_row = self.conn.execute(
             """
             SELECT 1 FROM employee_employments
@@ -516,19 +516,30 @@ class EmployeeCreateCoordinator:
             self._raise_conflict("employee_number", "tenant_employment")
         if self._table_exists("employee_nip_reservations"):
             reservation = self.conn.execute(
-                "SELECT 1 FROM employee_nip_reservations WHERE nip = ? LIMIT 1",
-                (command.employee_number,),
+                """
+                SELECT 1
+                FROM employee_nip_reservations r
+                LEFT JOIN employees e ON e.id = r.employee_id
+                WHERE r.nip = ?
+                  AND (r.employee_id IS NULL OR e.tenant_id = ?)
+                LIMIT 1
+                """,
+                (command.employee_number, int(tenant_id)),
             ).fetchone()
             if reservation:
                 self._raise_conflict("employee_number", "nip_reservation")
 
         rows = self.conn.execute(
-            "SELECT no_hp FROM employees WHERE no_hp IS NOT NULL AND trim(no_hp) != ''"
+            """
+            SELECT no_hp FROM employees
+            WHERE tenant_id = ? AND no_hp IS NOT NULL AND trim(no_hp) != ''
+            """,
+            (int(tenant_id),),
         ).fetchall()
         for row in rows:
             existing = re.sub(r"\D", "", str(row["no_hp"] or ""))
             if existing and existing == command.primary_phone:
-                self._raise_conflict("primary_phone", "global_employee")
+                self._raise_conflict("primary_phone", "tenant_employee")
 
     def _insert_root(
         self,

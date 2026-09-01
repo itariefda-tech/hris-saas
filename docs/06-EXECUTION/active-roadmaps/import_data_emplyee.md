@@ -1100,7 +1100,8 @@ Blocker create-only:
 
 - employee number sudah ada pada tenant, termasuk soft-deleted row;
 - work email sudah ada pada employee tenant;
-- work email bentrok dengan global auth policy/users;
+- work email bentrok dengan auth identity pada tenant aktif; cross-tenant auth records
+  tidak memblokir pembuatan Employee Draft karena import tidak memprovision User;
 - verified KTP/NPWP sudah dipakai employee tenant;
 - duplicate employee number/email/KTP/NPWP dalam workbook;
 - batch/hash yang sama sudah pernah committed;

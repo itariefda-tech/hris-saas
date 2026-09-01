@@ -321,6 +321,12 @@ coordinator; failure isolation, idempotency, audit events, reload persistence, t
 isolation, and Chrome E2E are covered. Only `NEEDS_REVIEW` is approvable. Created
 records remain draft/inactive with no User, Assignment, Attendance, or Payroll side
 effect. Existing committed Employee rows are not retroactively moved.
+Employee identity collision checks at approval are exact-tenant checks: employee
+number/NIK, work email, primary phone, same-tenant auth identity, Employment, and an
+assigned NIP reservation block only the tenant that owns them. The Employee identity
+indexes and startup deduplication use the same tenant boundary. An identical Employee
+record in another tenant must not block Review Buffer approval or be rewritten during
+schema initialization; account provisioning remains a later, separate Auth-owned gate.
 Discardable batch memakai konfirmasi browser standar yang menyebut dampak permanen
 dan jalur Batal. Batch `APPROVING`/`IMPORTED` tetap tidak dapat dihapus dan UI
 menjelaskan bahwa riwayatnya dipertahankan untuk audit, sehingga tombol nonaktif tidak
@@ -357,7 +363,8 @@ processing may materialize large numbers of blank styled rows/cells. Phase 15 no
 normalizes only that safe structural metadata in memory and retains strict
 value/security/resource validation. Accepted normalizations are grouped into one
 safe operator status rather than listed in repair reports; their audit records remain
-available to the API. `EMPLOYEE_ALREADY_EXISTS` remains a create-only blocker and
+available to the API. `EMPLOYEE_ALREADY_EXISTS` remains a create-only blocker within
+the active tenant and
 explains that an existing Employee must be removed from the create file or changed
 through the separate update workflow. External rollout remains HOLD.
 The single active Employee Import roadmap now
