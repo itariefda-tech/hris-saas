@@ -179,6 +179,36 @@ def test_employee_list_counts_records_missing_required_core_profile_fields(phase
     assert "Phase Thirteen" not in exported_csv
 
 
+def test_employee_login_email_saved_from_detail_clears_incomplete_kpi(phase13_db):
+    conn = sqlite3.connect(phase13_db)
+    conn.execute(
+        """INSERT INTO employees
+           (id, nik, name, email, no_hp, address, gender, status_nikah, is_active, created_at, tenant_id, employee_number)
+           VALUES (9134, 'EMP-13-LOGIN', 'Login Email Employee', 'pending+login@example.invalid',
+                   '0813131316', 'Jl Test', 'Laki-laki', 'Belum Menikah', 1, CURRENT_TIMESTAMP, 1, 'EMP-13-LOGIN')"""
+    )
+    conn.commit()
+    conn.close()
+
+    app = presensi.create_app(); app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        before = client.get("/dashboard/admin/employees?profile_completeness=incomplete")
+        update = client.post(
+            "/dashboard/admin/employees/9134/employment",
+            json={"employment_status": "active", "work_email": "login.employee@company.test"},
+            headers={"X-CSRF-Token": "csrf-p13"},
+        )
+        after = client.get("/dashboard/admin/employees?profile_completeness=incomplete")
+
+    assert before.status_code == 200
+    assert "Login Email Employee" in before.get_data(as_text=True)
+    assert update.status_code == 200, update.get_json()
+    assert update.get_json()["data"]["work_email"] == "login.employee@company.test"
+    assert after.status_code == 200
+    assert "Login Email Employee" not in after.get_data(as_text=True)
+
+
 def test_employee_list_filters_registered_and_unregistered_accounts_tenant_safely(phase13_db):
     conn = sqlite3.connect(phase13_db)
     conn.execute(

@@ -144,9 +144,18 @@
       account_holder_name: "Nama Pemilik Rek.",
       bank_account_name: "Nama Pemilik Rek.",
       supervisor_employee_id: "Supervisor ID",
+      personal_email: "Email Pribadi",
+      work_email: "Email Login",
     };
     if (overrides[name]) return overrides[name];
     return String(name).replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+  }
+  function fieldHint(name) {
+    const hints = {
+      personal_email: "Email pribadi tidak digunakan untuk login dan tidak dihitung sebagai Email Login.",
+      work_email: "Email Login digunakan untuk akses akun Employee dan status Perlu dilengkapi.",
+    };
+    return hints[name] || "";
   }
   function valueAt(data, path) {
     return path.split(".").reduce((value, key) => value && value[key], data) || {};
@@ -184,7 +193,8 @@
       return `<label class="form-row employee-checkbox-row" for="${id}"><span class="label">${label(name)}</span><input id="${id}" name="${name}" type="checkbox" value="1"${raw ? " checked" : ""}></label>`;
     }
     const accept = type === "file" ? ' accept="application/pdf,image/jpeg,image/png,image/webp"' : "";
-    return `<label class="form-row" for="${id}"><span class="label">${label(name)}</span><input class="input" id="${id}" name="${name}" type="${type}" value="${type === "file" ? "" : escapeHtml(raw ?? "")}"${accept}></label>`;
+    const hint = fieldHint(name);
+    return `<label class="form-row" for="${id}"><span class="label">${label(name)}</span><input class="input" id="${id}" name="${name}" type="${type}" value="${type === "file" ? "" : escapeHtml(raw ?? "")}"${accept}>${hint ? `<small class="muted">${escapeHtml(hint)}</small>` : ""}</label>`;
   }
   function renderForm(config, panel, data) {
     const values = config.source ? valueAt(data, config.source) : {};
@@ -217,10 +227,17 @@
             ["Employee Number", summary.employee_number], ["Full Name", summary.full_name],
             ["Gender", personal.gender], ["Birth Place", personal.birth_place], ["Birth Date", personal.birth_date],
             ["Religion", personal.religion], ["Blood Type", personal.blood_type], ["Marital Status", personal.marital_status],
-            ["Nationality", personal.nationality], ["Personal Email", personal.personal_email],
+            ["Nationality", personal.nationality], ["Email Pribadi", personal.personal_email],
             ["Primary Phone", personal.primary_phone], ["Secondary Phone", personal.secondary_phone],
           ])}
         </div>
+        <section class="employee-login-email-guidance" aria-label="Email Login Employee">
+          <div>
+            <strong>Email Login</strong>
+            <p class="muted">Email Pribadi tidak dipakai untuk login atau KPI kelengkapan employee.</p>
+          </div>
+          <a class="btn secondary" href="?tab=employment&amp;section=employment-detail">Isi Email Login</a>
+        </section>
         ${personalForm("basic", data)}
       `;
     }
@@ -341,7 +358,7 @@
       if (section === "work-information") {
         return `
           <div class="employee-child-overview">${readonlyGrid([
-            ["Work Email", employment.work_email], ["Work Phone", employment.work_phone],
+            ["Email Login", employment.work_email], ["Work Phone", employment.work_phone],
             ["Work Location", employment.work_location_id],
             ["Divisi Project", employment.project_or_division_name || employment.division_id],
           ])}</div>

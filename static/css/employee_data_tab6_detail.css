@@ -370,6 +370,29 @@ html[data-theme="light"] .employee-document-upload-badge {
   overflow-wrap: anywhere;
 }
 
+.employee-login-email-guidance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .02);
+}
+
+.employee-login-email-guidance strong,
+.employee-login-email-guidance p {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .employee-login-email-guidance {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
 .employee-inline-editor {
   padding: 14px;
   border: 1px solid var(--border);
