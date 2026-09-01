@@ -251,6 +251,20 @@ def test_organization_structure_admin_routes_expose_services(organization_db):
             json={"status": "INACTIVE"},
             headers=headers,
         )
+        deletable_position = client.post(
+            "/dashboard/admin/organization-structure/positions",
+            json={
+                "position_code": "POS-TEMP",
+                "position_name": "Temporary Operations",
+                "organization_unit_id": unit_id,
+            },
+            headers=headers,
+        )
+        deleted_position = client.delete(
+            f"/admin/organization/structure/positions/{deletable_position.get_json()['data']['id']}",
+            json={},
+            headers=headers,
+        )
         page = client.get("/dashboard/admin/organization-structure")
         listing = client.get("/dashboard/admin/organization-structure/units")
         tree = client.get("/dashboard/admin/organization-structure/units/tree")
@@ -270,6 +284,9 @@ def test_organization_structure_admin_routes_expose_services(organization_db):
     assert updated_grade.get_json()["data"]["grade_name"] == "Grade 3A"
     assert updated_position.get_json()["data"]["name"] == "Operations Lead"
     assert inactive_position.get_json()["data"]["status"] == "INACTIVE"
+    assert deletable_position.status_code == 201
+    assert deleted_position.status_code == 200
+    assert deleted_position.get_json()["data"]["deleted"] is True
     assert page.status_code == 200
     assert canonical_page.status_code == 200
     assert canonical_listing.status_code == 200
@@ -287,8 +304,8 @@ def test_organization_structure_admin_routes_expose_services(organization_db):
     assert listing.get_json()["data"][0]["unit_code"] == "OPS"
     assert tree.status_code == 200
     assert chart.status_code == 200
-    assert chart.get_json()["data"][0]["positions"][0]["position_code"] == "POS-MGR"
-    assert chart.get_json()["data"][0]["summary"]["position_count"] == 1
+    assert chart.get_json()["data"][0]["positions"] == []
+    assert chart.get_json()["data"][0]["summary"]["position_count"] == 0
     assert masked_grades.get_json()["data"][0]["minimum_salary"] is None
 
 
@@ -460,3 +477,88 @@ def test_job_level_grade_position_and_chart_services(organization_db):
         assert by_code["POS-STF"]["reports_to_label"] == "POS-MGR - Operations Manager"
     finally:
         conn.close()
+
+
+def test_position_delete_is_guarded_and_inactive_positions_are_hidden_from_chart(organization_db):
+    conn = sqlite3.connect(organization_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        units = OrganizationUnitService(conn)
+        positions = PositionService(conn)
+        unit = units.create_unit(_actor(), {"unit_code": "HR", "unit_name": "Human Resources"})
+        director = positions.create_position(
+            _actor(),
+            {"position_code": "HR-DIR", "position_name": "HR Director", "organization_unit_id": unit["id"]},
+        )
+        staff = positions.create_position(
+            _actor(),
+            {
+                "position_code": "HR-STF",
+                "position_name": "HR Staff",
+                "organization_unit_id": unit["id"],
+                "reports_to_position_id": director["id"],
+            },
+        )
+        unused = positions.create_position(
+            _actor(),
+            {"position_code": "HR-TMP", "position_name": "Temporary HR", "organization_unit_id": unit["id"]},
+        )
+        lead = positions.create_position(
+            _actor(),
+            {"position_code": "HR-LEAD", "position_name": "HR Lead", "organization_unit_id": unit["id"]},
+        )
+        positions.create_position(
+            _actor(),
+            {
+                "position_code": "HR-ASSIST",
+                "position_name": "HR Assistant",
+                "organization_unit_id": unit["id"],
+                "reports_to_position_id": lead["id"],
+            },
+        )
+        holder = conn.execute(
+            """
+            SELECT employee_id
+            FROM employee_employments
+            WHERE tenant_id = 1 AND deleted_at IS NULL
+            LIMIT 1
+            """
+        ).fetchone()
+        assert holder is not None
+        conn.execute(
+            "UPDATE employee_employments SET position_id = ? WHERE employee_id = ?",
+            (director["id"], holder["employee_id"]),
+        )
+        conn.commit()
+
+        with pytest.raises(EmployeeValidationError, match="employee"):
+            positions.delete_position(_actor(), director["id"])
+        with pytest.raises(EmployeeValidationError, match="atasan position"):
+            positions.delete_position(_actor(), lead["id"])
+
+        deleted = positions.delete_position(_actor(), unused["id"])
+        assert deleted == {"id": unused["id"], "deleted": True}
+        assert conn.execute("SELECT deleted_at FROM positions WHERE id = ?", (unused["id"],)).fetchone()["deleted_at"]
+
+        positions.set_status(_actor(), director["id"], "INACTIVE")
+        chart = OrganizationChartService(conn).chart(_actor())
+        chart_unit = next(item for item in chart if item["id"] == unit["id"])
+        chart_codes = {position["position_code"] for position in chart_unit["positions"]}
+        assert "HR-DIR" not in chart_codes
+        assert chart_codes == {"HR-STF", "HR-LEAD", "HR-ASSIST"}
+        assert chart_unit["summary"]["position_count"] == 3
+    finally:
+        conn.close()
+
+
+def test_position_actions_use_accessible_icons_and_delete_contract():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates" / "organization" / "structure" / "index.html").read_text(encoding="utf-8")
+    script = (root / "static" / "js" / "organization_structure.js").read_text(encoding="utf-8")
+
+    assert 'data-org-delete="{{ api.position_detail }}/{{ position.id }}"' in template
+    assert 'aria-label="Edit position {{ position.name }}"' in template
+    assert 'aria-label="Nonaktifkan position {{ position.name }}"' in template
+    assert 'aria-label="Hapus position {{ position.name }}"' in template
+    assert 'method: "DELETE"' in script
+    assert "belum terhubung ke employee atau position bawahan" in script

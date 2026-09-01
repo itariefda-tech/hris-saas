@@ -81,6 +81,10 @@ def register_routes(blueprint: Blueprint) -> None:
     def structure_position_status(position_id: int):
         return dispatch_admin("admin.organization_structure_position_status", position_id=position_id)
 
+    @blueprint.delete("/structure/positions/<int:position_id>")
+    def structure_position_delete(position_id: int):
+        return dispatch_admin("admin.organization_structure_position_delete", position_id=position_id)
+
     @blueprint.get("/structure/chart")
     def structure_chart():
         return dispatch_admin("admin.organization_structure_chart")

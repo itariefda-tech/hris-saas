@@ -1189,6 +1189,26 @@ html[data-theme="light"] .topbar .user{
   flex-wrap:wrap;
   gap:8px;
 }
+.organization-action-button{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:34px;
+  min-width:34px;
+  height:34px;
+  padding:0;
+}
+.organization-action-button svg{
+  width:17px;
+  height:17px;
+}
+.organization-action-button--danger{
+  color:#fca5a5;
+  border-color:rgba(248,113,113,.42);
+}
+html[data-theme="light"] .organization-action-button--danger{
+  color:#b91c1c;
+}
 .organization-chart-actions{
   display:flex;
   flex-wrap:wrap;

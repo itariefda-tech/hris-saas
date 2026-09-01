@@ -202,7 +202,7 @@
                   <td>{{ position.job_level_name or "-" }} / {{ position.grade_name or "-" }}</td>
                   <td>{{ position.reports_to_position_id or "-" }}</td>
                   <td>
-                    <button class="btn secondary" type="button" data-org-edit="position" data-record="{{ {
+                    <button class="btn secondary organization-action-button" type="button" data-org-edit="position" aria-label="Edit position {{ position.name }}" title="Edit position" data-record="{{ {
                       "id": position.id,
                       "position_code": position.position_code,
                       "position_name": position.name,
@@ -213,8 +213,9 @@
                       "headcount_limit": position.headcount_limit,
                       "status": position.status,
                       "description": position.description
-                    }|tojson|forceescape }}">Edit</button>
-                    <button class="btn secondary" type="button" data-org-status="{{ api.position_detail }}/{{ position.id }}/status" data-status="INACTIVE" {% if not can_manage %}disabled{% endif %}>Non Aktif</button>
+                    }|tojson|forceescape }}" {% if not can_manage %}disabled{% endif %}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.7 5.3 4 4M4 20l4.2-.8L19.4 8a2.8 2.8 0 0 0-4-4L4.2 15.2 4 20Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr-only">Edit</span></button>
+                    <button class="btn secondary organization-action-button" type="button" data-org-status="{{ api.position_detail }}/{{ position.id }}/status" data-status="INACTIVE" aria-label="Nonaktifkan position {{ position.name }}" title="Nonaktifkan position" {% if not can_manage or position.status != "ACTIVE" %}disabled{% endif %}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.8"/><path d="m6.4 6.4 11.2 11.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="sr-only">Nonaktifkan</span></button>
+                    <button class="btn secondary organization-action-button organization-action-button--danger" type="button" data-org-delete="{{ api.position_detail }}/{{ position.id }}" data-org-delete-name="{{ position.name }}" aria-label="Hapus position {{ position.name }}" title="Hapus position" {% if not can_manage %}disabled{% endif %}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v5m4-5v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr-only">Hapus</span></button>
                   </td>
                 </tr>
                 {% else %}

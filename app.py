@@ -13375,6 +13375,7 @@ _ORGANIZATION_ADMIN_ENDPOINT_ALIASES = {
     "organization.structure_positions_create": "admin.organization_structure_positions_create",
     "organization.structure_position_update": "admin.organization_structure_position_update",
     "organization.structure_position_status": "admin.organization_structure_position_status",
+    "organization.structure_position_delete": "admin.organization_structure_position_delete",
     "organization.structure_chart": "admin.organization_structure_chart",
 }
 
@@ -13433,6 +13434,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.organization_structure_positions_create": "manage_employees_actions",
         "admin.organization_structure_position_update": "manage_employees_actions",
         "admin.organization_structure_position_status": "manage_employees_actions",
+        "admin.organization_structure_position_delete": "manage_employees_actions",
         "admin.organization_structure_chart": "manage_employees_view",
         "admin.employees": "manage_employees_view",
         "admin.employees_bulk_preview": "manage_employees_view",
@@ -81856,6 +81858,16 @@ def admin_bp() -> Blueprint:
         return _organization_structure_response(
             lambda conn, audit_hook: PositionService(conn, audit_hook=audit_hook),
             lambda service, actor: service.set_status(actor, position_id, payload.get("status") or ""),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/organization-structure/positions/<int:position_id>", methods=["DELETE"])
+    def organization_structure_position_delete(position_id: int):
+        from services.organization import PositionService
+
+        return _organization_structure_response(
+            lambda conn, audit_hook: PositionService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.delete_position(actor, position_id),
             permission_keys=["manage_employees", "manage_employees_actions"],
         )
 

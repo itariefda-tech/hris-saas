@@ -575,6 +575,63 @@ class PositionService(_BaseOrganizationService):
     def set_status(self, actor: Any, position_id: int, status: str) -> dict:
         return self.update_position(actor, position_id, {"status": status})
 
+    def delete_position(self, actor: Any, position_id: int) -> dict:
+        """Soft-delete an unused position without breaking employee or chart history."""
+        actor_user = self._actor(actor, ORG_MANAGE_PERMISSIONS | {"organization.position.manage"})
+        before = self._row(position_id)
+        if (
+            actor_user.role not in EMPLOYEE_GLOBAL_ROLES
+            and actor_user.tenant_id is not None
+            and int(before.get("tenant_id") or 0) != int(actor_user.tenant_id)
+        ):
+            raise EmployeeServiceNotFound("Position tidak ditemukan.", details={"position_id": position_id})
+
+        employee_reference = self.conn.execute(
+            """
+            SELECT employee_id
+            FROM employee_employments
+            WHERE position_id = ? AND deleted_at IS NULL
+            LIMIT 1
+            """,
+            (position_id,),
+        ).fetchone()
+        if employee_reference:
+            raise EmployeeValidationError(
+                "Position tidak dapat dihapus karena masih terhubung ke employee.",
+                details={"employee_id": int(employee_reference["employee_id"]), "field": "position_id"},
+            )
+
+        child_reference = self.conn.execute(
+            """
+            SELECT id
+            FROM positions
+            WHERE deleted_at IS NULL
+              AND (reports_to_position_id = ? OR parent_position_id = ?)
+            LIMIT 1
+            """,
+            (position_id, position_id),
+        ).fetchone()
+        if child_reference:
+            raise EmployeeValidationError(
+                "Position tidak dapat dihapus karena masih menjadi atasan position lain.",
+                details={"child_position_id": int(child_reference["id"]), "field": "reports_to_position_id"},
+            )
+
+        self.conn.execute(
+            """
+            UPDATE positions
+            SET deleted_at = CURRENT_TIMESTAMP,
+                status = 'ARCHIVED',
+                is_active = 0,
+                updated_at = CURRENT_TIMESTAMP,
+                updated_by_user_id = ?
+            WHERE id = ? AND deleted_at IS NULL
+            """,
+            (actor_user.user_id, position_id),
+        )
+        self._emit(actor_user, "position_delete", "position", position_id, before, None)
+        return {"id": position_id, "deleted": True}
+
     def _assert_reporting_valid(self, position_id: int | None, reports_to_position_id: int | None) -> None:
         if not reports_to_position_id:
             return
@@ -689,7 +746,12 @@ class OrganizationChartService(_BaseOrganizationService):
     def chart(self, actor: Any) -> list[dict]:
         actor_user = self._actor(actor, ORG_VIEW_PERMISSIONS)
         units = OrganizationUnitService(self.conn, audit_hook=self.audit_hook).tree(actor)
-        positions = PositionService(self.conn, audit_hook=self.audit_hook).list_positions(actor)
+        positions = [
+            position
+            for position in PositionService(self.conn, audit_hook=self.audit_hook).list_positions(actor)
+            if str(position.get("status") or "ACTIVE").upper() == "ACTIVE"
+            and int(position.get("is_active") if position.get("is_active") is not None else 1) == 1
+        ]
         positions_by_id = {int(position["id"]): position for position in positions}
         assignment_contexts = self._assignment_context_by_employee(actor_user)
         tenant_clause, tenant_params = self._tenant_clause(actor_user, "e")

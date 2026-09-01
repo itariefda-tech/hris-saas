@@ -137,6 +137,23 @@
       return;
     }
 
+    const deleteButton = event.target.closest("[data-org-delete]");
+    if (deleteButton) {
+      const name = deleteButton.dataset.orgDeleteName || "position ini";
+      if (!window.confirm(`Hapus ${name}? Penghapusan hanya dapat dilakukan bila belum terhubung ke employee atau position bawahan.`)) {
+        return;
+      }
+      deleteButton.disabled = true;
+      try {
+        await requestJson(deleteButton.dataset.orgDelete, { method: "DELETE" });
+        window.location.reload();
+      } catch (error) {
+        window.alert(error.message);
+        deleteButton.disabled = false;
+      }
+      return;
+    }
+
     const refreshChartButton = event.target.closest("[data-org-refresh-chart]");
     if (refreshChartButton) {
       const chart = document.querySelector("[data-org-chart]");
