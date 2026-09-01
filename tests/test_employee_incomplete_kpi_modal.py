@@ -11,8 +11,19 @@ def test_incomplete_employee_kpi_opens_a_detailable_modal():
     assert 'id="employee-incomplete-modal"' in source
     assert 'data-employee-incomplete-modal' in source
     assert 'employee.missing_required_fields|join' in source
-    assert "url_for('admin.employees_detail', employee_id=employee.id)" in source
+    assert "url_for('admin.employees_detail', employee_id=employee.id, tab='employment', section='employment-detail')" in source
+    assert '>Lengkapi</a>' in source
     assert 'data-employee-incomplete-close' in source
+
+
+def test_employee_detail_distinguishes_login_email_from_personal_email():
+    source = (ROOT / "static/js/employee_data_tab6_detail.js").read_text(encoding="utf-8")
+
+    assert 'personal_email: "Email Pribadi"' in source
+    assert 'work_email: "Email Login"' in source
+    assert "Email pribadi tidak digunakan untuk login" in source
+    assert "Email Login digunakan untuk akses akun Employee dan status Perlu dilengkapi." in source
+    assert "href=\"?tab=employment&amp;section=employment-detail\"" in source
 
 
 def test_employee_route_loads_all_incomplete_records_for_the_kpi_modal():

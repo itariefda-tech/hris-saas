@@ -593,7 +593,7 @@
       <button class="employee-modal-close" type="button" data-employee-incomplete-close aria-label="Tutup daftar employee perlu dilengkapi">&times;</button>
     </div>
     <div class="employee-modal-body">
-      <p class="muted">Data wajib yang belum lengkap ditampilkan di bawah. Buka Detail untuk melengkapinya.</p>
+      <p class="muted">Data wajib yang belum lengkap ditampilkan di bawah. Gunakan Lengkapi untuk membuka field Email Login dan data kerja terkait.</p>
       <div class="employee-incomplete-list">
         {% for employee in incomplete_employees|default([]) %}
         {% set incomplete_name = employee.directory_full_name or employee.full_name or employee.name or "-" %}
@@ -603,7 +603,7 @@
             <span class="muted">{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</span>
             <span class="employee-incomplete-item__fields">Kurang: {{ employee.missing_required_fields|join(", ") or "Data wajib" }}</span>
           </div>
-          <a class="btn secondary" href="{{ url_for('admin.employees_detail', employee_id=employee.id) }}">Detail</a>
+          <a class="btn secondary" href="{{ url_for('admin.employees_detail', employee_id=employee.id, tab='employment', section='employment-detail') }}">Lengkapi</a>
         </article>
         {% else %}
         <div class="muted">Semua employee sudah memiliki data wajib yang lengkap.</div>
