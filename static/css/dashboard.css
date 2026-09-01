@@ -1343,19 +1343,19 @@ html[data-theme="light"] .organization-action-button--danger{
 }
 .employee-list-table th:nth-child(3),
 .employee-list-table td:nth-child(3){
-  width:22%;
+  width:calc(22% + 4ch);
 }
 .employee-list-table th:nth-child(4),
 .employee-list-table td:nth-child(4){
-  width:16%;
+  width:calc(16% - 1ch);
 }
 .employee-list-table th:nth-child(5),
 .employee-list-table td:nth-child(5){
-  width:16%;
+  width:calc(16% - 2ch);
 }
 .employee-list-table th:nth-child(6),
 .employee-list-table td:nth-child(6){
-  width:14%;
+  width:calc(14% - 1ch);
 }
 .employee-readiness-banner{
   display:flex;

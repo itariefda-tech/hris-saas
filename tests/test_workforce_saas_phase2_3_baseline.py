@@ -647,10 +647,10 @@ def test_shift_workmode_phase2_resolver_requires_roster(workforce_saas_baseline_
             "UPDATE assignments SET tenant_id = ?, employee_id = ? WHERE id = 1000",
             (tenant_id, employee_id),
         )
-        mobile_policy = conn.execute(
-            "SELECT id FROM work_mode_policies WHERE key = 'MOBILE' AND tenant_id IS NULL"
+        visit_policy = conn.execute(
+            "SELECT id FROM work_mode_policies WHERE key = 'CLIENT_VISIT' AND tenant_id IS NULL"
         ).fetchone()
-        mobile_policy_id = int(mobile_policy["id"])
+        visit_policy_id = int(visit_policy["id"])
         conn.commit()
     finally:
         conn.close()
@@ -663,8 +663,8 @@ def test_shift_workmode_phase2_resolver_requires_roster(workforce_saas_baseline_
             "client_id": 1,
             "site_id": 10,
             "shift_id": 502,
-            "work_mode_policy_id": mobile_policy_id,
-            "work_mode": "MOBILE",
+            "work_mode_policy_id": visit_policy_id,
+            "work_mode": "CLIENT_VISIT",
             "roster_date": "2026-07-08",
             "status": "scheduled",
             "source": "manual",
@@ -688,9 +688,10 @@ def test_shift_workmode_phase2_resolver_requires_roster(workforce_saas_baseline_
     assert roster_plan["start_time"] == "17:00"
     assert roster_plan["end_time"] == "05:00"
     assert roster_plan["is_overnight"] is True
-    assert roster_plan["work_mode"] == "MOBILE"
+    assert roster_plan["work_mode"] == "CLIENT_VISIT"
     assert roster_plan["work_mode_policy"]["allows_mobile_gps"] is True
     assert roster_plan["work_mode_policy"]["requires_task_context"] is True
+    assert roster_plan["work_mode_policy"]["requires_client_context"] is True
 
 
 def test_shift_workmode_phase3_attendance_readiness_and_snapshot_use_work_plan(workforce_saas_baseline_db):
@@ -711,10 +712,10 @@ def test_shift_workmode_phase3_attendance_readiness_and_snapshot_use_work_plan(w
             )
             """
         )
-        mobile_policy = conn.execute(
-            "SELECT id FROM work_mode_policies WHERE key = 'MOBILE' AND tenant_id IS NULL"
+        client_visit_policy = conn.execute(
+            "SELECT id FROM work_mode_policies WHERE key = 'CLIENT_VISIT' AND tenant_id IS NULL"
         ).fetchone()
-        mobile_policy_id = int(mobile_policy["id"])
+        client_visit_policy_id = int(client_visit_policy["id"])
         conn.commit()
     finally:
         conn.close()
@@ -727,8 +728,8 @@ def test_shift_workmode_phase3_attendance_readiness_and_snapshot_use_work_plan(w
             "client_id": 1,
             "site_id": 10,
             "shift_id": 601,
-            "work_mode_policy_id": mobile_policy_id,
-            "work_mode": "MOBILE",
+            "work_mode_policy_id": client_visit_policy_id,
+            "work_mode": "CLIENT_VISIT",
             "roster_date": "2026-07-09",
             "status": "scheduled",
             "source": "manual",
@@ -753,7 +754,7 @@ def test_shift_workmode_phase3_attendance_readiness_and_snapshot_use_work_plan(w
     )
     assert readiness["work_plan"]["source"] == "roster"
     assert readiness["work_plan"]["shift_id"] == 601
-    assert readiness["work_plan"]["work_mode"] == "MOBILE"
+    assert readiness["work_plan"]["work_mode"] == "CLIENT_VISIT"
     assert readiness["location_validation"]["status"] == "mobile_gps"
     assert readiness["location_validation"]["requires_site_geofence"] is False
 
@@ -797,7 +798,7 @@ def test_shift_workmode_phase3_attendance_readiness_and_snapshot_use_work_plan(w
     assert row["scheduled_shift_id"] == 601
     assert row["scheduled_start"] == "13:00"
     assert row["scheduled_end"] == "21:00"
-    assert row["work_mode"] == "MOBILE"
+    assert row["work_mode"] == "CLIENT_VISIT"
     assert row["location_validation_status"] == "mobile_gps"
     assert row["work_context"] == "Area kerja lapangan"
     assert row["mobile_task_context"] == "Patroli customer prioritas"
@@ -1220,7 +1221,7 @@ def test_shift_workmode_phase5_admin_settings_ui_markers():
     assert "data-work-mode-policy-ui" in policies_template
     assert "settings_shift_master_create" in policies_template
     assert "is_off_day" in policies_template
-    assert "Office, Visit, dan Remote" in policies_template
+    assert '{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}' in policies_template
     assert "FIELD_OPS" not in policies_template
     assert 'title="HR Management"' in base_template
     assert '<span class="nav-label">HR Management</span>' in base_template
@@ -1231,6 +1232,7 @@ def test_shift_workmode_phase5_admin_settings_ui_markers():
 
 def test_shift_r1f_site_availability_is_read_only_and_assignment_shift_is_not_written(workforce_saas_baseline_db):
     presensi._init_db()
+    _tenant_id, employee_id = _canonicalize_worker_scope()
 
     conn = sqlite3.connect(workforce_saas_baseline_db)
     conn.row_factory = sqlite3.Row
@@ -1281,6 +1283,7 @@ def test_shift_r1f_site_availability_is_read_only_and_assignment_shift_is_not_wr
         "ACTIVE",
         work_mode_policy_id=visit_policy["id"],
         default_work_mode="CLIENT_VISIT",
+        employee_id=employee_id,
     )
     assignment = presensi._get_assignment_by_id(assignment_id)
     assert "shift_id" not in assignment
@@ -1761,7 +1764,7 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
     )
     roster_html = roster_evidence.get_data(as_text=True)
     assert roster_evidence.status_code == 200
-    assert "Final · Locked" in roster_html
+    assert '<span class="roster-status is-locked">Locked</span>' in roster_html
     assert "Dikunci " in roster_html
     assert "Global Admin" in roster_html
     assert "Sumber · Salin Roster" in roster_html
@@ -1798,7 +1801,7 @@ def test_shift_workmode_phase7b_bulk_ui_markers():
     assert 'class="roster-form-grid roster-holiday-form-grid roster-bulk-schedule-grid"' in roster_template
     assert roster_template.count('class="roster-form-grid roster-holiday-form-grid"') >= 1
     assert '.roster-holiday-form-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; align-items:start; }' in roster_template
-    assert '.roster-bulk-schedule-grid { grid-template-columns:repeat(5, minmax(0, 1fr)); }' in roster_template
+    assert '.roster-bulk-schedule-grid { grid-template-columns:minmax(160px, 1fr) minmax(0, 2fr) minmax(160px, 1fr); }' in roster_template
     assert '.roster-holiday-form-grid .form-row { grid-template-columns:1fr; gap:6px; align-content:start; }' in roster_template
     assert "admin.rosters_bulk_generate" in roster_template
     assert "admin.rosters_copy" in roster_template
@@ -5914,7 +5917,7 @@ def test_single_branch_admin_policy_setup_hides_outsource_fields_and_saves_site_
     assert row[2] is None
     assert row[3] is not None
     assert row[4] is None
-    assert row[5] == 10
+    assert row[5] is None
 
 
 def test_phase8_operational_workforce_snapshot_rolls_up_attendance_patrol_and_intelligence(workforce_saas_baseline_db):
