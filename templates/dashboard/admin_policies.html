@@ -201,7 +201,7 @@
               <td>{{ sh.start_time or '-' }} - {{ sh.end_time or '-' }}</td>
               <td>{{ sh.grace_minutes or 0 }} mnt</td>
               <td>{% if sh.minimum_work_minutes %}{{ sh.minimum_work_minutes }} mnt{% else %}OFF{% endif %}</td>
-              <td>
+              <td class="shift-status-cell">
                 <div class="work-rules-badges">
                   <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Tenant' }}</span>
                   <span class="work-rules-badge {{ 'ok' if sh.is_active else 'warn' }}">{{ 'Active' if sh.is_active else 'Inactive' }}</span>

@@ -16,13 +16,14 @@ def test_incomplete_employee_kpi_opens_a_detailable_modal():
     assert 'data-employee-incomplete-close' in source
 
 
-def test_employee_detail_distinguishes_login_email_from_personal_email():
+def test_employee_detail_uses_only_login_email_while_personal_email_api_remains_compatible():
     source = (ROOT / "static/js/employee_data_tab6_detail.js").read_text(encoding="utf-8")
 
-    assert 'personal_email: "Email Pribadi"' in source
+    assert '["personal_email", "email"]' not in source
+    assert '["Email Pribadi", personal.personal_email]' not in source
     assert 'work_email: "Email Login"' in source
-    assert "Email pribadi tidak digunakan untuk login" in source
     assert "Email Login digunakan untuk akses akun Employee dan status Perlu dilengkapi." in source
+    assert "Gunakan satu Email Login untuk akses akun Employee dan KPI kelengkapan." in source
     assert "href=\"?tab=employment&amp;section=employment-detail\"" in source
 
 

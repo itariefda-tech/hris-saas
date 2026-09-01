@@ -1185,7 +1185,9 @@ def test_shift_workmode_phase5_minimum_work_defaults_off_and_delete_ui():
     assert "shift-action-btn" in policies_template
     assert 'aria-label="Edit shift {{ sh.name }}"' in policies_template
     assert 'aria-label="Hapus shift {{ sh.name }}"' in policies_template
-    assert ".shift-table .shift-col-name{\n  width:28%;" in dashboard_styles
+    assert ".shift-table .shift-col-name{\n  width:16%;" in dashboard_styles
+    assert ".shift-table .shift-col-status{\n  width:28%;" in dashboard_styles
+    assert ".shift-table .shift-status-cell .work-rules-badges{\n  flex-wrap:nowrap;" in dashboard_styles
     assert ".shift-table .shift-col-actions{\n  width:84px;" in dashboard_styles
 
 

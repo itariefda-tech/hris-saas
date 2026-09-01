@@ -2479,7 +2479,7 @@ html[data-theme="light"] .calendar-stat-grid div{
   min-width:720px;
 }
 .shift-table .shift-col-name{
-  width:28%;
+  width:16%;
 }
 .shift-table .shift-col-code{
   width:11%;
@@ -2494,7 +2494,11 @@ html[data-theme="light"] .calendar-stat-grid div{
   width:13%;
 }
 .shift-table .shift-col-status{
-  width:auto;
+  width:28%;
+}
+.shift-table .shift-status-cell .work-rules-badges{
+  flex-wrap:nowrap;
+  white-space:nowrap;
 }
 .shift-table .shift-col-actions{
   width:84px;
