@@ -20,7 +20,8 @@ from services.employee import (
     EmployeeImportTemplateGenerator,
     employee_import_manifest_secret,
 )
-from services.employee.errors import EmployeeServiceError
+from services.employee.errors import EmployeeServiceError, EmployeeValidationError
+from services.employee.import_validation import resolve_import_structure_codes
 
 
 APPLICATION_SECRET = "phase5-application-secret"
@@ -131,6 +132,17 @@ def _connect(path):
     return conn
 
 
+def _seed_v5_structure(conn):
+    conn.execute("""INSERT INTO departments(id,tenant_id,unit_code,name,status,is_active,sort_order,created_at)
+                    VALUES(9101,1,'UNIT-OPS','Operations','ACTIVE',1,1,CURRENT_TIMESTAMP)""")
+    conn.execute("""INSERT INTO job_levels(id,tenant_id,level_code,name,status,is_active,hierarchy_rank,created_at)
+                    VALUES(9102,1,'LEVEL-2','Supervisor','ACTIVE',1,2,CURRENT_TIMESTAMP)""")
+    conn.execute("""INSERT INTO positions(id,tenant_id,position_code,name,organization_unit_id,department_id,
+                    job_level_id,status,is_active,sort_order,created_at)
+                    VALUES(9103,1,'POS-SUP','Security Supervisor',9101,9101,9102,'ACTIVE',1,1,CURRENT_TIMESTAMP)""")
+    conn.commit()
+
+
 def _counts(conn, tables=SIDE_EFFECT_TABLES):
     return {table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in tables}
 
@@ -177,14 +189,8 @@ def test_phase5_http_commit_is_atomic_draft_reload_safe_and_side_effect_free(pha
 def test_v5_structure_codes_resolve_to_canonical_employment_references(phase5_app):
     app, db_path, _ = phase5_app
     conn = _connect(db_path)
-    conn.execute("""INSERT INTO departments(id,tenant_id,unit_code,name,status,is_active,sort_order,created_at)
-                    VALUES(9101,1,'UNIT-OPS','Operations','ACTIVE',1,1,CURRENT_TIMESTAMP)""")
-    conn.execute("""INSERT INTO job_levels(id,tenant_id,level_code,name,status,is_active,hierarchy_rank,created_at)
-                    VALUES(9102,1,'LEVEL-2','Supervisor','ACTIVE',1,2,CURRENT_TIMESTAMP)""")
-    conn.execute("""INSERT INTO positions(id,tenant_id,position_code,name,organization_unit_id,department_id,
-                    job_level_id,status,is_active,sort_order,created_at)
-                    VALUES(9103,1,'POS-SUP','Security Supervisor',9101,9101,9102,'ACTIVE',1,1,CURRENT_TIMESTAMP)""")
-    conn.commit(); conn.close()
+    _seed_v5_structure(conn)
+    conn.close()
     batch_id = _ready_batch(app, 1, structure={
         "organization_unit_code": "UNIT-OPS", "position_code": "POS-SUP", "job_level_code": "LEVEL-2",
     })
@@ -206,6 +212,91 @@ def test_v5_structure_codes_resolve_to_canonical_employment_references(phase5_ap
         "department_id": 9101, "organization_unit_id": 9101, "position_id": 9103, "job_level_id": 9102,
         "department_name": "Operations", "position_name": "Security Supervisor", "job_level_name": "Supervisor",
     }
+    conn.close()
+
+
+def test_v5_structure_triple_survives_canonical_review_buffer_approval(phase5_app):
+    app, db_path, _ = phase5_app
+    app.config["EMPLOYEE_IMPORT_REVIEW_BUFFER_ENABLED"] = True
+    conn = _connect(db_path)
+    _seed_v5_structure(conn)
+    conn.close()
+    batch_id = _ready_batch(app, 1, structure={
+        "organization_unit_code": "unit-ops",
+        "position_code": "pos-sup",
+        "job_level_code": "level-2",
+    })
+
+    conn = _connect(db_path)
+    candidate_id = conn.execute(
+        "SELECT candidate_id FROM employee_import_candidates WHERE batch_id=?",
+        (batch_id,),
+    ).fetchone()[0]
+    conn.close()
+    with app.test_client() as client:
+        _login(client)
+        response = client.post(
+            "/dashboard/admin/employees/import/candidates/approve",
+            json={"batch_id": batch_id, "candidate_ids": [candidate_id]},
+            headers={
+                "X-CSRF-Token": "phase5-csrf",
+                "Idempotency-Key": "phase5-v5-buffer-approval-0001",
+            },
+        )
+    assert response.status_code == 200, response.get_data(as_text=True)
+    assert (response.get_json()["imported_count"], response.get_json()["failed_count"]) == (1, 0)
+
+    conn = _connect(db_path)
+    row = conn.execute(
+        """SELECT department_id,organization_unit_id,position_id,job_level_id,
+                  department_name,position_name,job_level_name
+             FROM employee_employments em
+             JOIN employee_import_created_records r ON r.employee_id=em.employee_id
+            WHERE r.batch_id=?""",
+        (batch_id,),
+    ).fetchone()
+    assert dict(row) == {
+        "department_id": 9101, "organization_unit_id": 9101,
+        "position_id": 9103, "job_level_id": 9102,
+        "department_name": "Operations", "position_name": "Security Supervisor",
+        "job_level_name": "Supervisor",
+    }
+    conn.close()
+
+
+@pytest.mark.parametrize(
+    ("values", "mutation", "expected_code"),
+    [
+        ({"organization_unit_code": "UNIT-OPS"}, None, "STRUCTURE_TRIPLE_REQUIRED"),
+        ({"organization_unit_code": "UNIT-OPS", "position_code": "POS-SUP", "job_level_code": "LEVEL-2"},
+         "position_unit", "STRUCTURE_POSITION_UNIT_MISMATCH"),
+        ({"organization_unit_code": "UNIT-OPS", "position_code": "POS-SUP", "job_level_code": "LEVEL-2"},
+         "position_level", "STRUCTURE_POSITION_LEVEL_MISMATCH"),
+        ({"organization_unit_code": "UNIT-OPS", "position_code": "POS-SUP", "job_level_code": "LEVEL-2"},
+         "inactive_unit", "STRUCTURE_REFERENCE_NOT_FOUND"),
+    ],
+)
+def test_v5_structure_triple_rejects_partial_inactive_or_inconsistent_references(
+    phase5_app, values, mutation, expected_code,
+):
+    _, db_path, _ = phase5_app
+    conn = _connect(db_path)
+    _seed_v5_structure(conn)
+    if mutation == "position_unit":
+        conn.execute("""INSERT INTO departments(id,tenant_id,unit_code,name,status,is_active,sort_order,created_at)
+                        VALUES(9201,1,'UNIT-OTHER','Other','ACTIVE',1,2,CURRENT_TIMESTAMP)""")
+        conn.execute("UPDATE positions SET organization_unit_id=9201,department_id=9201 WHERE id=9103")
+    elif mutation == "position_level":
+        conn.execute("""INSERT INTO job_levels(id,tenant_id,level_code,name,status,is_active,hierarchy_rank,created_at)
+                        VALUES(9202,1,'LEVEL-OTHER','Other Level','ACTIVE',1,3,CURRENT_TIMESTAMP)""")
+        conn.execute("UPDATE positions SET job_level_id=9202 WHERE id=9103")
+    elif mutation == "inactive_unit":
+        conn.execute("UPDATE departments SET is_active=0,status='INACTIVE' WHERE id=9101")
+    conn.commit()
+
+    with pytest.raises(EmployeeValidationError) as captured:
+        resolve_import_structure_codes(conn, tenant_id=1, values=values)
+    assert captured.value.details["code"] == expected_code
     conn.close()
 
 

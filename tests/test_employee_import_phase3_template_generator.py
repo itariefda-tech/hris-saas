@@ -16,6 +16,7 @@ import app as presensi
 from services.employee import (
     EMPLOYEE_IMPORT_V1_CONTRACT,
     EMPLOYEE_IMPORT_V4_CONTRACT,
+    EMPLOYEE_IMPORT_V5_CONTRACT,
     EmployeeImportTemplateGenerator,
     EmployeeServiceForbidden,
     EmployeeValidationError,
@@ -61,6 +62,16 @@ def template_conn():
             is_active INTEGER,
             deleted_at TEXT
         );
+        CREATE TABLE departments (
+            id INTEGER PRIMARY KEY,
+            tenant_id INTEGER,
+            unit_code TEXT,
+            name TEXT,
+            sort_order INTEGER,
+            status TEXT,
+            is_active INTEGER,
+            deleted_at TEXT
+        );
         CREATE TABLE job_levels (
             id INTEGER PRIMARY KEY,
             tenant_id INTEGER,
@@ -97,6 +108,11 @@ def template_conn():
         INSERT INTO tenants VALUES (701, 'Tenant Uji / Jakarta', 'active');
         INSERT INTO tenants VALUES (702, 'tenant-lain', 'active');
         INSERT INTO tenants VALUES (703, 'tenant-nonaktif', 'suspended');
+
+        INSERT INTO departments VALUES (1, 701, 'UNIT-ACTIVE', 'Department Aktif', 1, 'ACTIVE', 1, NULL);
+        INSERT INTO departments VALUES (2, 701, 'UNIT-INACTIVE', 'Department Nonaktif', 2, 'INACTIVE', 0, NULL);
+        INSERT INTO departments VALUES (3, 701, 'UNIT-DELETED', 'Department Deleted', 3, 'ACTIVE', 1, '2026-01-01');
+        INSERT INTO departments VALUES (4, 702, 'UNIT-CROSS', 'Department Tenant Lain', 1, 'ACTIVE', 1, NULL);
 
         INSERT INTO positions VALUES (1, 701, 'POS-ACTIVE', 'Komandan Aktif', 1, 'ACTIVE', 1, NULL);
         INSERT INTO positions VALUES (2, 701, 'POS-INACTIVE', 'Posisi Nonaktif', 2, 'INACTIVE', 0, NULL);
@@ -252,6 +268,27 @@ def test_template_v4_matches_add_employee_primary_contact_names_and_normalizes(t
     assert "email" not in employee and "phone" not in employee
 
 
+def test_template_v5_exposes_the_complete_structure_triple_and_round_trips(template_conn):
+    result = _result(template_conn, contract=EMPLOYEE_IMPORT_V5_CONTRACT)
+    workbook = load_workbook(BytesIO(result.payload), data_only=False, keep_links=False)
+    try:
+        headers = tuple(cell.value for cell in workbook["Employees"][1])
+        start = headers.index("organization_unit_code")
+        assert headers[start:start + 3] == (
+            "organization_unit_code", "position_code", "job_level_code",
+        )
+        assert ("organization_unit_code", "UNIT-ACTIVE", "Department Aktif") in _reference_values(workbook)
+    finally:
+        workbook.close()
+
+    parsed = parse_employee_import_xlsx(
+        result.payload, filename=result.filename, content_type=XLSX_CONTENT_TYPE,
+        secret=MANIFEST_SECRET, expected_tenant_id=TENANT_ID, now=NOW,
+    )
+    assert parsed.manifest.template_version == "5"
+    assert parsed.manifest.schema_contract_version == "employee_import_v5"
+
+
 def test_phase3_references_are_active_exact_tenant_and_exclude_restricted_values(template_conn):
     result = _result(template_conn)
     workbook = load_workbook(BytesIO(result.payload), read_only=False, data_only=False)
@@ -262,6 +299,7 @@ def test_phase3_references_are_active_exact_tenant_and_exclude_restricted_values
 
     assert ("position_code", "POS-ACTIVE", "Komandan Aktif") in rows
     assert ("job_level_code", "LVL-ACTIVE", "Level Aktif") in rows
+    assert ("organization_unit_code", "UNIT-ACTIVE", "Department Aktif") in rows
     assert ("grade_code", "GRD-ACTIVE", "Grade Aktif") in rows
     assert ("employee_number", "00001234", "Supervisor Aktif") in rows
     flattened = json.dumps(rows, ensure_ascii=False)
@@ -269,6 +307,9 @@ def test_phase3_references_are_active_exact_tenant_and_exclude_restricted_values
         "POS-INACTIVE",
         "POS-DELETED",
         "POS-CROSS",
+        "UNIT-INACTIVE",
+        "UNIT-DELETED",
+        "UNIT-CROSS",
         "LVL-CROSS",
         "GRD-CROSS",
         "EMP-INACTIVE",
