@@ -23,6 +23,8 @@
   const form = movementFormPanel?.querySelector("[data-movement-form]") || null;
   const modalMessage = movementFormPanel?.querySelector("[data-movement-modal-message]") || null;
   const movementSubmitButton = movementFormPanel?.querySelector("[data-movement-submit]") || null;
+  const resignationForm = root.querySelector("[data-resignation-form]");
+  const resignationUrlTemplate = root.dataset.resignationUrlTemplate || "";
   const rehireDetailPanel = root.querySelector("[data-rehire-detail-panel]");
   const rehireModal = root.querySelector("[data-rehire-modal]");
   const rehireForm = root.querySelector("[data-rehire-form]");
@@ -71,7 +73,7 @@
   const rehireCache = new Map(rehireInitialData.map((item) => [String(item.id), item]));
 
   const activateMovementParentTab = (key, { focus = false, updateUrl = true } = {}) => {
-    if (!["create", "list", "rehire"].includes(key)) return;
+    if (!["create", "list", "resign", "rehire"].includes(key)) return;
     movementParentTabs.forEach((tab) => {
       const active = tab.dataset.movementParentTab === key;
       tab.classList.toggle("active", active);
@@ -102,6 +104,39 @@
     modalMessage.textContent = text;
     modalMessage.hidden = !text;
     if (text) modalMessage.focus({ preventScroll: true });
+  };
+
+  const resignationNumber = (value) => {
+    const normalized = String(value || "").replace(/[^0-9.-]/g, "");
+    const parsed = Number(normalized);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  };
+
+  const resignationLengthOfService = (joinValue, resignValue) => {
+    const joinDate = new Date(`${String(joinValue || "").slice(0, 10)}T00:00:00`);
+    const resignDate = new Date(`${String(resignValue || "").slice(0, 10)}T00:00:00`);
+    if (Number.isNaN(joinDate.getTime()) || Number.isNaN(resignDate.getTime()) || resignDate < joinDate) return "-";
+    const days = Math.floor((resignDate - joinDate) / 86400000);
+    return `${days} hari`;
+  };
+
+  const syncResignationForm = () => {
+    if (!resignationForm) return;
+    const selected = resignationForm.elements.employee_id?.selectedOptions?.[0];
+    const joinDate = selected?.dataset.joinDate || "";
+    const resignDate = resignationForm.elements.resign_date?.value || "";
+    if (resignationForm.elements.resign_date && !resignDate) {
+      resignationForm.elements.resign_date.value = new Date().toISOString().slice(0, 10);
+    }
+    const currentResignDate = resignationForm.elements.resign_date?.value || "";
+    resignationForm.querySelector("[data-resignation-job-level]").value = selected?.dataset.jobLevel || "";
+    resignationForm.querySelector("[data-resignation-join-date]").value = joinDate;
+    resignationForm.querySelector("[data-resignation-length]").value = resignationLengthOfService(joinDate, currentResignDate);
+    const total = ["merit_pay", "severance", "compensation_pay"].reduce(
+      (sum, name) => sum + resignationNumber(resignationForm.elements[name]?.value), 0,
+    ) + (resignationNumber(resignationForm.elements.time_off_compensation?.value)
+      * resignationNumber(resignationForm.elements.amount_per_day?.value));
+    resignationForm.querySelector("[data-resignation-total]").value = String(Math.round(total));
   };
 
   const clearRehireErrors = () => {
@@ -926,6 +961,22 @@
   });
 
   form?.addEventListener("submit", submitForm);
+  resignationForm?.elements.employee_id?.addEventListener("change", syncResignationForm);
+  resignationForm?.elements.resign_date?.addEventListener("change", syncResignationForm);
+  resignationForm?.querySelectorAll("[data-resignation-money], [data-resignation-time-off]").forEach((field) => field.addEventListener("input", syncResignationForm));
+  resignationForm?.addEventListener("submit", (event) => {
+    const employeeId = resignationForm.elements.employee_id?.value;
+    if (!employeeId || !resignationUrlTemplate) {
+      event.preventDefault();
+      setMessage("Pilih Employee sebelum mengirim resign.", "error");
+      return;
+    }
+    if (!window.confirm("Submit resignation? Status Employee akan menjadi resigned dan login dinonaktifkan.")) {
+      event.preventDefault();
+      return;
+    }
+    resignationForm.action = resignationUrlTemplate.replace("__EMPLOYEE_ID__", encodeURIComponent(employeeId));
+  });
   form?.elements.movement_type?.addEventListener("change", () => syncMovementSemanticFields());
   form?.elements.field_name?.addEventListener("change", () => syncMovementValueEditor());
   form?.elements.placement_client_id?.addEventListener("change", () => syncPlacementSites());
@@ -977,4 +1028,5 @@
   const initialParentTab = movementParentBinder?.dataset.activeTab || "create";
   activateMovementParentTab(initialParentTab, { updateUrl: false });
   if (initialParentTab === "create") openMovementForm();
+  if (initialParentTab === "resign") syncResignationForm();
 })();

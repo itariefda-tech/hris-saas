@@ -519,16 +519,7 @@
                       {% if employee_status|lower == "draft" %}<button type="button" role="menuitem" data-inline-placement-open>Editabel posisi</button>{% endif %}
                       {% if employee_status|lower == "draft" %}<button type="button" role="menuitem" data-inline-activation-trigger {% if not (employee_department_id and employee_position_id) %}hidden{% endif %}>Aktifkan Kesiapan</button>{% endif %}
                       <a href="{{ url_for('admin.employees_movement_status_page', employee_id=employee.id) }}" role="menuitem">Create Movement</a>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        data-employee-resign-open
-                        data-resign-url="{{ url_for('admin.employees_resign', employee_id=employee.id) }}"
-                        data-employee-id="{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }}"
-                        data-employee-name="{{ employee_name }}"
-                        data-job-level="{{ employee.directory_job_level_name or employee.job_level_name or employee.directory_job_level_id or employee.job_level_id or '-' }}"
-                        data-join-date="{{ employee.directory_join_date or employee.join_date or employee.hire_date or employee.created_at or '' }}"
-                      >Resign</button>
+                      <a href="{{ url_for('admin.employees_movement_status_page', movement_section='resign', employee_id=employee.id) }}" role="menuitem">Resign</a>
                       {% if employee_bulk_capabilities.account_provision and employee.directory_assisted_provisioning_id and employee_account_state == "registered_setup_pending" %}
                       <button
                         type="button"

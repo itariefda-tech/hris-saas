@@ -206,6 +206,11 @@ archived sedangkan child/history dipertahankan. Admin List Employee tidak menyed
 hard delete. Legacy Client Dashboard removal belum dikonvergensikan dan tetap menjadi
 concern terpisah.
 
+Single Resign lives as the static third parent binder tab in Movement & Status; it is
+not a List Employee modal. The fourth parent tab owns Rehire. This presentation change
+does not alter the shared `ResignationService`, lifecycle transaction, permission guard,
+or Rehire-only reactivation boundary.
+
 Contract Extension belum ditawarkan pada common-form karena membutuhkan detail kontrak
 per Employee. Permission Resign memerlukan dedicated bulk permission plus Employee
 action authority; Archive memerlukan dedicated permission; assisted account memakai

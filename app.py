@@ -81516,7 +81516,7 @@ def admin_bp() -> Blueprint:
             if employee_id:
                 selected_employee = next((item for item in employees_result.get("items", []) if int(item.get("id") or 0) == employee_id), None)
             movement_parent_tab = str(request.args.get("movement_section") or "").strip().lower()
-            if movement_parent_tab not in {"create", "list", "rehire"}:
+            if movement_parent_tab not in {"create", "list", "resign", "rehire"}:
                 has_rehire_filter = any(
                     request.args.get(key)
                     for key in ("rehire_employee_id", "rehire_status", "rehire_query", "rehire_page")
@@ -81544,6 +81544,9 @@ def admin_bp() -> Blueprint:
                 rehire_api_base=url_for("admin.employees_rehire_list"),
                 rehire_former_lookup_url=url_for("admin.employees_rehire_former_lookup"),
                 rehire_history_base="/dashboard/admin/employees",
+                resignation_url_template=url_for(
+                    "admin.employees_resign", employee_id=0
+                ).replace("/0/resign", "/__EMPLOYEE_ID__/resign"),
                 employees=employees_result.get("items", []),
                 selected_employee=selected_employee,
                 departments=[dict(row) for row in departments],
@@ -83739,10 +83742,10 @@ def admin_bp() -> Blueprint:
             resignation = _create_employee_resignation(employee_id, request.form, user)
         except (ValueError, EmployeeServiceError) as exc:
             flash(str(exc))
-            return redirect(url_for("admin.employees"))
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="resign", employee_id=employee_id))
         except sqlite3.Error as exc:
             flash(f"Gagal membuat resignation: {exc}")
-            return redirect(url_for("admin.employees"))
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="resign", employee_id=employee_id))
 
         employee_name = resignation.get("employee_name") or resignation.get("email") or f"Employee #{employee_id}"
         _log_audit_event(
@@ -83776,7 +83779,7 @@ def admin_bp() -> Blueprint:
             severity="high",
         )
         flash("Resignation berhasil dibuat. Employee diubah menjadi resigned dan login employee dinonaktifkan.")
-        return redirect(url_for("admin.employees"))
+        return redirect(url_for("admin.employees_movement_status_page", movement_section="resign"))
 
     @bp.route("/employees/<int:employee_id>/delete", methods=["POST"])
     def employees_delete(employee_id: int):
