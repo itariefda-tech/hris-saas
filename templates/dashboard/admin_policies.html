@@ -203,7 +203,7 @@
               <td>{% if sh.minimum_work_minutes %}{{ sh.minimum_work_minutes }} mnt{% else %}OFF{% endif %}</td>
               <td class="shift-status-cell">
                 <div class="work-rules-badges">
-                  <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Tenant' }}</span>
+                  <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Akun Bisnis' }}</span>
                   <span class="work-rules-badge {{ 'ok' if sh.is_active else 'warn' }}">{{ 'Active' if sh.is_active else 'Inactive' }}</span>
                   {% if sh.is_off_day %}<span class="work-rules-badge warn">Off Day</span>{% endif %}
                   {% if sh.is_overnight %}<span class="work-rules-badge warn">Overnight</span>{% endif %}
@@ -275,10 +275,10 @@
             <div class="work-rules-title">
               <strong>{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</strong>
               <span class="muted">{{ wm.key }} · {{ wm.description or '-' }}</span>
-              <span class="muted">Source {{ 'Global master' if is_global else 'Tenant master' }} · Version {{ wm.current_version or '-' }} · ID #{{ wm.current_version_id or '-' }}</span>
+              <span class="muted">Source {{ 'Global master' if is_global else 'Master Akun Bisnis' }} · Version {{ wm.current_version or '-' }} · ID #{{ wm.current_version_id or '-' }}</span>
             </div>
             <div class="work-rules-badges">
-              <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Tenant' }}</span>
+              <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Akun Bisnis' }}</span>
               <span class="work-rules-badge {{ 'ok' if wm.is_active else 'warn' }}">{{ 'Active' if wm.is_active else 'Inactive' }}</span>
               {% if wm.requires_site_geofence %}<span class="work-rules-badge warn">Geofence</span>{% endif %}
               {% if wm.allows_mobile_gps %}<span class="work-rules-badge ok">Mobile GPS</span>{% endif %}
@@ -731,7 +731,7 @@
       <tr>
         <td>
           <strong>{{ policy.scope_type }}</strong><br>
-          <span class="muted">{% if policy.employee_name %}{{ policy.employee_name }}{% elif policy.site_name %}{{ policy.site_name }}{% elif policy.client_name %}{{ policy.client_name }}{% else %}Tenant{% endif %}</span>
+          <span class="muted">{% if policy.employee_name %}{{ policy.employee_name }}{% elif policy.site_name %}{{ policy.site_name }}{% elif policy.client_name %}{{ policy.client_name }}{% else %}Akun Bisnis{% endif %}</span>
         </td>
         <td>{{ policy.effective_from|ddmmyyyy }}{% if policy.effective_to %} - {{ policy.effective_to|ddmmyyyy }}{% endif %}</td>
         <td>

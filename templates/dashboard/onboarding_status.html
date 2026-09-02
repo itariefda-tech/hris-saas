@@ -18,14 +18,14 @@
 </head>
 <body>
   <main class="wrap">
-    <h1>Tenant Onboarding Status</h1>
+    <h1>Status Onboarding Akun Bisnis</h1>
     <nav class="nav">
-      <a href="{{ url_for('tenant_console') }}">Tenant Console</a>
+      <a href="{{ url_for('tenant_console') }}">Konsol Akun Bisnis</a>
       <a href="{{ url_for('tenant_modules_console') }}">Modules</a>
       <a href="{{ url_for('tenant_onboarding_status') }}">Onboarding</a>
     </nav>
     <section class="grid">
-      <div class="card"><div>Tenant</div><strong>{{ payload.tenant.name }}</strong></div>
+      <div class="card"><div>Akun Bisnis</div><strong>{{ payload.tenant.name }}</strong></div>
       <div class="card"><div>Onboarding</div><span class="badge {{ 'ok' if payload.ready else 'off' }}">{{ payload.tenant.onboarding_state or 'draft' }}</span></div>
       <div class="card"><div>Trial</div><span class="badge {{ 'ok' if payload.trial_status in ['active','warning'] else 'off' }}">{{ payload.trial_status }}</span></div>
       <div class="card"><div>Trial expires</div><strong>{{ payload.tenant.trial_expires_at or '-' }}</strong></div>
@@ -36,7 +36,7 @@
       <div class="readiness-head">
         <div>
           <h2>Operational Readiness</h2>
-          <p>{{ 'Tenant siap untuk employee, attendance, payroll, dan report.' if payload.readiness.ready else 'Tenant ready, tetapi masih ada dependency operasional yang perlu dilengkapi.' }}</p>
+          <p>{{ 'Akun bisnis siap untuk employee, attendance, payroll, dan report.' if payload.readiness.ready else 'Akun bisnis siap, tetapi masih ada dependency operasional yang perlu dilengkapi.' }}</p>
         </div>
         <div class="readiness-actions">
           {% if payload.readiness.next_action %}

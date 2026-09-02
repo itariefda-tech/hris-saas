@@ -218,7 +218,7 @@
     <a href="{{ url_for('admin.roster_publication_detail', publication_key=active_roster_publication.publication_key) }}">Lihat data tersimpan</a>
       </section>
       {% else %}
-      <section class="alert {{ roster_publication_message_class }}" data-roster-publication-banner><strong>Work Schedule periode ini belum dipublikasikan.</strong> {{ 'Attendance gate belum memiliki publication aktif yang tercatat.' if roster_publication_gate_enabled else 'Tenant masih dalam mode compatibility; lakukan publication sebelum gate diaktifkan.' }}</section>
+      <section class="alert {{ roster_publication_message_class }}" data-roster-publication-banner><strong>Work Schedule periode ini belum dipublikasikan.</strong> {{ 'Attendance gate belum memiliki publication aktif yang tercatat.' if roster_publication_gate_enabled else 'Akun bisnis masih dalam mode compatibility; lakukan publication sebelum gate diaktifkan.' }}</section>
       {% endif %}
       <div class="modal-footer">
         <button class="btn secondary" type="button" data-modal-close>Tutup</button>

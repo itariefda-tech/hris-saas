@@ -788,7 +788,7 @@ function bindForm(formId, toastId, buildPayload, endpoint){
           if (tenantRequestReturnTimer) clearTimeout(tenantRequestReturnTimer);
           tenantRequestReturnTimer = setTimeout(() => {
             go(0);
-            const successMessage = "Sukses request daftar Tenant silahkan menunggu approval";
+            const successMessage = "Permintaan pendaftaran Akun Bisnis berhasil. Silakan menunggu persetujuan.";
             setAssistAlert("loginAssistAlert", successMessage, "ok");
             toast(document.getElementById("toast-emp"), successMessage, "ok");
           }, 5000);
@@ -971,7 +971,7 @@ bindForm(
       toast(document.getElementById("toast-tenant"), msg, "err");
       return null;
     }
-    setAssistAlert("tenantAssistAlert", "Mengirim request tenant.", "busy");
+    setAssistAlert("tenantAssistAlert", "Mengirim permintaan akun bisnis.", "busy");
     return payload;
   },
   "/api/tenant/register"

@@ -305,7 +305,7 @@ function init(){
       site_missing: "Site penempatan tidak ditemukan. Hubungi HR/admin untuk cek assignment dan site.",
       site_inactive: "Site penempatan sedang nonaktif. HR/admin perlu mengaktifkan site sebelum presensi.",
       site_coordinate_missing: "Koordinat/radius site belum lengkap. HR/admin perlu mengisi lokasi site agar GPS bisa divalidasi.",
-      tenant_policy_missing: "Policy attendance tenant/site belum aktif; sistem memakai default sementara. HR/admin sebaiknya membuat policy aktif hari ini.",
+      tenant_policy_missing: "Policy attendance akun bisnis/site belum aktif; sistem memakai default sementara. HR/admin sebaiknya membuat policy aktif hari ini.",
       tenant_policy_gap: "Kebijakan presensi belum aktif untuk lokasi/pegawai ini. Hubungi HR agar policy pengganti diaktifkan.",
       gps_not_allowed: "Metode GPS tidak diizinkan oleh policy aktif. Pilih metode lain atau minta HR/admin cek policy attendance.",
       qr_not_allowed: "Metode QR tidak diizinkan oleh policy aktif. Pilih GPS atau minta HR/admin cek policy attendance.",

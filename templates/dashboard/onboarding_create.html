@@ -50,15 +50,15 @@
     <nav class="console-nav">
       <a href="{{ url_for('platform_console') }}">Overview</a>
       <a href="{{ url_for('platform_setup') }}">Setup</a>
-      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
-      <a href="{{ url_for('platform_tenant_requests') }}">Tenant Requests</a>
+      <a href="{{ url_for('platform_tenants') }}">Akun Bisnis</a>
+      <a href="{{ url_for('platform_tenant_requests') }}">Permintaan Akun Bisnis</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
       <a href="{{ url_for('platform_security') }}">Security</a>
     </nav>
     {% if registration_request %}
     <section class="panel">
-      <strong class="badge">Prefill dari tenant request #{{ registration_request.id }}</strong>
+      <strong class="badge">Prefill dari permintaan akun bisnis #{{ registration_request.id }}</strong>
       <p>{{ registration_request.company_name }} - {{ registration_request.contact_name }} / {{ registration_request.contact_email }}</p>
       <p>Recommended package: {{ registration_request.recommended_package }}</p>
       {% set request_recommendation = registration_request.recommendation if registration_request.recommendation is defined else none %}
@@ -96,7 +96,7 @@
         {% if attempted.registration_request_id %}
         <input type="hidden" name="registration_request_id" value="{{ attempted.registration_request_id }}" />
         {% endif %}
-        <div class="onboarding-hint">Initial tenant admin akan dibuat dari email contact person. Password login default tetap <strong>trial1234</strong>.</div>
+        <div class="onboarding-hint">Admin awal akun bisnis akan dibuat dari email contact person. Password login default tetap <strong>trial1234</strong>.</div>
         <label for="tenant_name">Nama perusahaan / organisasi
           <input id="tenant_name" name="tenant_name" value="{{ attempted.tenant_name if attempted is defined else '' }}" required />
         </label>
@@ -128,7 +128,7 @@
           <input id="contact_name" name="contact_name" required maxlength="120" placeholder="Nama PIC" value="{{ attempted.contact_name if attempted is defined else '' }}" />
         </label>
         <div class="onboarding-grid">
-          <label for="contact_email">Email login tenant admin
+          <label for="contact_email">Email login admin akun bisnis
             <input id="contact_email" name="contact_email" type="email" required maxlength="160" placeholder="pic@perusahaan.com" value="{{ attempted.contact_email if attempted is defined else '' }}" />
           </label>
           <label for="contact_phone">Phone / WhatsApp
@@ -149,8 +149,8 @@
             </svg>
           </span>
           <span class="tenant-foundation-button__text">
-            <strong>Create Tenant Foundation</strong>
-            <small>Provision tenant, admin, trial, and starter hierarchy</small>
+            <strong>Buat Fondasi Akun Bisnis</strong>
+            <small>Siapkan akun bisnis, admin, trial, dan hierarki awal</small>
           </span>
           <span class="tenant-foundation-button__arrow" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">

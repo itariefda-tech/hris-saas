@@ -37,7 +37,7 @@
     <nav class="console-nav">
       <a href="{{ url_for('platform_console') }}">Overview</a>
       <a href="{{ url_for('platform_setup') }}">Setup</a>
-      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
+      <a href="{{ url_for('platform_tenants') }}">Akun Bisnis</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
       <a href="{{ url_for('platform_security') }}">Security</a>
@@ -46,7 +46,7 @@
       <h2>Record Support Access Attempt</h2>
       <form method="post" action="{{ url_for('platform_security') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <label for="tenant_id">Tenant</label>
+        <label for="tenant_id">Akun Bisnis</label>
         <select id="tenant_id" name="tenant_id">
           {% for tenant in tenants %}
           <option value="{{ tenant.id }}">{{ tenant.name }}</option>
@@ -56,7 +56,7 @@
         <input id="target_user_id" name="target_user_id" inputmode="numeric" />
         <label for="reason">Reason</label>
         <select id="reason" name="reason">
-          <option value="tenant_approved">tenant_approved</option>
+          <option value="tenant_approved">Disetujui Akun Bisnis</option>
           <option value="emergency">emergency</option>
           <option value="investigation">investigation</option>
         </select>
@@ -67,7 +67,7 @@
     </section>
     <h2>Audit Log</h2>
     <table>
-      <thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Tenant</th><th>Summary</th></tr></thead>
+      <thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>ID Akun Bisnis</th><th>Summary</th></tr></thead>
       <tbody>
         {% for row in audit_logs %}
         <tr><td>{{ row.created_at }}</td><td>{{ row.action }}</td><td>{{ row.actor_email }}</td><td>{{ row.tenant_id or '-' }}</td><td>{{ row.summary }}</td></tr>

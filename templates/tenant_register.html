@@ -25,31 +25,31 @@
 {% endblock %}
 {% block body %}
 <main class="shell tenant-register-shell">
-  <section class="auth" aria-label="Tenant registration">
-    <section class="brand" aria-label="Tenant registration overview">
+  <section class="auth" aria-label="Pendaftaran akun bisnis">
+    <section class="brand" aria-label="Ringkasan pendaftaran akun bisnis">
       <div class="brand-circles" aria-hidden="true">
         <span class="brand-circle bc1"></span>
       </div>
       <div class="headline">
-        <h2>Tenant Registration</h2>
-        <p>Daftarkan organisasi untuk review Platform Owner. Request ini belum membuat tenant aktif dan belum membuka admin console.</p>
+        <h2>Pendaftaran Akun Bisnis</h2>
+        <p>Daftarkan organisasi untuk ditinjau Platform Owner. Permintaan ini belum membuat akun bisnis aktif dan belum membuka konsol admin.</p>
       </div>
       <div class="features-box">
         <ul class="features">
           <li><div class="dot"></div><div><b>Review dulu</b><span> - data masuk pending review.</span></div></li>
           <li><div class="dot"></div><div><b>Package recommendation</b><span> - mengikuti jenis organisasi.</span></div></li>
-          <li><div class="dot"></div><div><b>Provisioning internal</b><span> - hanya Platform Owner yang membuat tenant.</span></div></li>
+          <li><div class="dot"></div><div><b>Provisioning internal</b><span> - hanya Platform Owner yang membuat akun bisnis.</span></div></li>
         </ul>
       </div>
     </section>
 
-    <section class="card tenant-register-card" aria-label="Form tenant registration">
+    <section class="card tenant-register-card" aria-label="Form pendaftaran akun bisnis">
       <div class="topbar">
         <div class="logo">
           <div class="mark" aria-hidden="true"><img src="/static/img/gmi_logo.gif" alt="" /></div>
           <div>
             <h1>{{ hris_brand_title or "HRIS PRO" }}</h1>
-            <div class="clock">Tenant Request</div>
+            <div class="clock">Permintaan Akun Bisnis</div>
           </div>
         </div>
       </div>
@@ -57,7 +57,7 @@
       {% if submitted %}
       <div class="pane active">
         <h3>Request diterima</h3>
-        <p class="muted">Status: {{ submitted.status }}. Tim platform akan review sebelum tenant dibuat.</p>
+        <p class="muted">Status: {{ submitted.status }}. Tim platform akan meninjau sebelum akun bisnis dibuat.</p>
         <div class="toast success" aria-live="polite">Registration request #{{ submitted.id }} tersimpan.</div>
         <button class="btn secondary" type="button" onclick="window.location.href='{{ url_for('index') }}'">Kembali</button>
       </div>
@@ -66,7 +66,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="title">
           <div>
-            <h3>Daftar Tenant</h3>
+            <h3>Daftar Akun Bisnis</h3>
           </div>
         </div>
         {% if error %}

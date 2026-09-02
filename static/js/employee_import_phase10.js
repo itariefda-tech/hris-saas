@@ -231,7 +231,7 @@
     setBusy(true);
     setStatus('loading', 'Memuat batch', 'Mengambil status terbaru dari server.');
     try { await applyBatch(await api(batchUrl(batchId)), { updateHistory: false }); }
-    catch (error) { setStatus('failed', 'Batch tidak dapat dibuka', 'Batch tidak ditemukan pada tenant/actor aktif.'); showError('Akses batch ditolak', error.message); }
+    catch (error) { setStatus('failed', 'Batch tidak dapat dibuka', 'Batch tidak ditemukan pada akun bisnis/actor aktif.'); showError('Akses batch ditolak', error.message); }
     finally { setBusy(false); }
   };
   const upload = async () => {

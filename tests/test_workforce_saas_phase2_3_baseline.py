@@ -2172,7 +2172,7 @@ def test_shift_workmode_phase11_cutover_ui_and_endpoint_markers():
     assert "Work Plan Review Approved" in payroll_template
     assert "data-payroll-v2-backfill-plan" in settings_template
     assert "data-payroll-v2-tenant-monitor" in settings_template
-    assert "Tenant Cutover Monitor" in settings_template
+    assert "Monitor Cutover Akun Bisnis" in settings_template
 
 
 def test_shift_workmode_phase12_default_policy_and_override_contract(workforce_saas_baseline_db):
@@ -4401,7 +4401,7 @@ def test_phase15_tenant_admin_can_access_own_tenant_console(workforce_saas_basel
 
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    assert "Tenant Admin Console" in html
+    assert "Konsol Admin Akun Bisnis" in html
     assert "Phase15 Tenant Console" in html
 
 
@@ -4667,7 +4667,7 @@ def test_phase16_1_tenant_onboarding_route_is_tenant_scoped(workforce_saas_basel
         other = client.get(f"/tenant/onboarding/status?tenant_id={tenant_b}")
 
     assert own.status_code == 200
-    assert "Tenant Onboarding Status" in own.get_data(as_text=True)
+    assert "Status Onboarding Akun Bisnis" in own.get_data(as_text=True)
     assert other.status_code == 403
     assert other.get_json()["reason"] == "tenant_scope_denied"
 
@@ -4788,8 +4788,8 @@ def test_phase16_2_onboarding_full_flow_and_console_smoke(workforce_saas_baselin
     assert tenant_modules.status_code == 200
     assert tenant_security.status_code == 200
     assert tenant_status.status_code == 200
-    assert "Tenant Admin Console" in tenant_console.get_data(as_text=True)
-    assert "Tenant Onboarding Status" in tenant_status.get_data(as_text=True)
+    assert "Konsol Admin Akun Bisnis" in tenant_console.get_data(as_text=True)
+    assert "Status Onboarding Akun Bisnis" in tenant_status.get_data(as_text=True)
 
 
 def test_tenant_registration_public_submit_and_owner_review_flow(workforce_saas_baseline_db):

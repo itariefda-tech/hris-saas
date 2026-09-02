@@ -15,7 +15,7 @@
       } catch (e) {}
     })();
   </script>
-  <title>Owner Dashboard - Platform Tenant Request Detail</title>
+  <title>Owner Dashboard - Detail Permintaan Akun Bisnis</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <style>
     .console-wrap{max-width:960px;margin:0 auto;padding:24px}.console-nav,.actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
@@ -39,7 +39,7 @@
     </div>
     <nav class="console-nav">
       <a href="{{ url_for('platform_setup') }}">Setup</a>
-      <a href="{{ url_for('platform_tenant_requests') }}">Tenant Requests</a>
+      <a href="{{ url_for('platform_tenant_requests') }}">Permintaan Akun Bisnis</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_console') }}">Overview</a>
     </nav>
@@ -75,8 +75,8 @@
 
     {% if request.converted_tenant_id %}
     <section class="panel">
-      <h2>Converted Tenant</h2>
-      <p><a href="{{ url_for('platform_tenant_detail', tenant_id=request.converted_tenant_id) }}">Buka tenant #{{ request.converted_tenant_id }}</a></p>
+      <h2>Akun Bisnis Terbentuk</h2>
+      <p><a href="{{ url_for('platform_tenant_detail', tenant_id=request.converted_tenant_id) }}">Buka akun bisnis #{{ request.converted_tenant_id }}</a></p>
     </section>
     {% endif %}
 
@@ -93,7 +93,7 @@
         <button class="danger" type="submit">Reject</button>
       </form>
       {% endif %}
-      <form method="post" action="{{ url_for('platform_tenant_request_delete', request_id=request.id) }}" onsubmit="return confirm('Hapus tenant request {{ request.company_name }}? Tenant yang sudah dibuat tidak ikut dihapus.');">
+      <form method="post" action="{{ url_for('platform_tenant_request_delete', request_id=request.id) }}" onsubmit="return confirm('Hapus permintaan akun bisnis {{ request.company_name }}? Akun bisnis yang sudah dibuat tidak ikut dihapus.');">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <button class="danger" type="submit">Delete Request</button>
       </form>

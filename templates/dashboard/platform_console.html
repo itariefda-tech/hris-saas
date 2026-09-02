@@ -53,24 +53,24 @@
     <nav class="console-nav">
       <a href="{{ url_for('platform_console') }}">Overview</a>
       <a href="{{ url_for('platform_setup') }}">Setup</a>
-      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
-      <a href="{{ url_for('platform_tenant_requests') }}">Tenant Requests</a>
+      <a href="{{ url_for('platform_tenants') }}">Akun Bisnis</a>
+      <a href="{{ url_for('platform_tenant_requests') }}">Permintaan Akun Bisnis</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
       <a href="{{ url_for('platform_security') }}">Security</a>
     </nav>
 
     <section class="grid">
-      <div class="card"><div>Tenants</div><div class="metric">{{ payload.tenant_count }}</div></div>
-      <div class="card"><div>Blocked tenants</div><div class="metric">{{ payload.blocked_tenant_count }}</div></div>
+      <div class="card"><div>Akun Bisnis</div><div class="metric">{{ payload.tenant_count }}</div></div>
+      <div class="card"><div>Akun Bisnis Terblokir</div><div class="metric">{{ payload.blocked_tenant_count }}</div></div>
       <div class="card"><div>Active API keys</div><div class="metric">{{ payload.active_api_key_count }}</div></div>
       <div class="card"><div>Revoked API keys</div><div class="metric">{{ payload.revoked_api_key_count }}</div></div>
       <div class="card"><div>Readiness</div><div class="metric">{{ payload.health.status }}</div></div>
     </section>
 
-    <h2>Tenant Snapshot</h2>
+    <h2>Ringkasan Akun Bisnis</h2>
     <table>
-      <thead><tr><th>Tenant</th><th>Kode</th><th>Package</th><th>Status</th><th>Modules</th><th>API keys</th></tr></thead>
+      <thead><tr><th>Akun Bisnis</th><th>Kode</th><th>Package</th><th>Status</th><th>Modules</th><th>API keys</th></tr></thead>
       <tbody>
         {% for tenant in payload.tenants %}
         <tr>
@@ -82,7 +82,7 @@
           <td>{{ tenant.api_key_count }}</td>
         </tr>
         {% else %}
-        <tr><td colspan="6">Belum ada tenant.</td></tr>
+        <tr><td colspan="6">Belum ada akun bisnis.</td></tr>
         {% endfor %}
       </tbody>
     </table>

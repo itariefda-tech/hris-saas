@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: saas-platform
 owner: platform
-last_verified: 2026-08-29
+last_verified: 2026-09-03
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/SAAS_TRANSFORMATION_ROADMAP.md
@@ -26,6 +26,14 @@ code_references:
 # SaaS Platform
 
 Owns tenant registration/provisioning, package and subscription state, module availability, role/permission/scope governance, API keys, onboarding gates, platform-owner management, and tenant administration.
+
+`Tenant` remains the canonical internal architecture term for schema, identifiers,
+routes, services, audit fields, and API contracts. The product-facing Indonesian UI
+uses **Akun Bisnis** because the customer relationship may be subscription-based or a
+perpetual purchase. This is a presentation vocabulary boundary only: license/commercial
+model does not change tenant isolation, and implementation must not rename `tenant_id`,
+database tables, endpoints, permission scope, or integration contracts merely to match
+the UI label. `Organisasi` remains reserved for the Organization Structure domain.
 
 Active persistence includes tenants, clients, sites, package/subscription/module tables, roles/permissions/scopes, API keys/usage/integrations/webhooks, registration requests, company profiles, audit/security/operational tables, and platform background-job records.
 
@@ -71,6 +79,26 @@ the exact 878-FK fingerprint and three historical wipe events are unchanged, HTT
 local/public is 200, and recent error markers are zero.
 See the
 [containment evidence](../07-EVIDENCE/migration-verification/20260829-tenant-wipe-p0-containment.md).
+
+Platform Setup now has a separate local-only `Back to Factory` operation for resetting
+the complete SQLite database. It is not a replacement implementation for `/wipe` or
+`/clean-records`; those tenant-scoped paths remain fail-closed. The global operation is
+available only to the configured bootstrap Platform Owner and only while seed/demo
+bootstrap is disabled. Its POST boundary requires CSRF, a single-use ten-minute nonce,
+the current owner password, an acknowledgement checkbox, the exact WIB-dated phrase,
+and a final browser confirmation. Before mutation it creates a mode-`0600` backup named
+`factory-reset-before-YYYYMMDD-HHMMSS-WIB.sqlite3`, verifies source/backup integrity and
+the FK/table/tenant fingerprint, and records SHA-256. It then builds the factory database
+on a separate temporary SQLite file, verifies zero FK violations, zero customer tenants,
+zero operational Client/Site/Employee/Assignment/Attendance rows, the canonical
+`default-operator` tenant, and exactly one global bootstrap owner before replacing the
+active database. A failed live postflight restores the verified backup automatically;
+the maintenance lock returns HTTP 503 to concurrent requests. Successful completion
+records the reset mark and backup fingerprint in the new audit database, clears cached
+report state, invalidates database-backed sessions, and logs out the initiating browser.
+Uploads are intentionally outside this database-only operation. Local implementation
+does not constitute deployment or authorization to exercise the reset on a non-disposable
+target.
 
 Admin Overview connectivity hardening on 2026-08-29 removes implicit global reads for
 tenant admins. Client, Site, Employee, Attendance check-in count, operational

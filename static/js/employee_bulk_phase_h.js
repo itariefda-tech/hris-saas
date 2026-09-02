@@ -564,7 +564,7 @@
     }
     requestPending = true;
     syncSelection();
-    if (accountFormState) accountFormState.textContent = 'Memeriksa email, lifecycle, tenant, dan status akun Employee terpilih…';
+    if (accountFormState) accountFormState.textContent = 'Memeriksa email, lifecycle, akun bisnis, dan status akun Employee terpilih…';
     try {
       const response = await fetch(accountPreviewUrl, {
         method: 'POST',

@@ -165,6 +165,23 @@ Current active concerns are limited to:
   preserve the exact 878-FK fingerprint and three historical wipe events. Historical
   FK remediation remains separate. See
   [containment evidence](07-EVIDENCE/migration-verification/20260829-tenant-wipe-p0-containment.md).
+- A separate Platform Owner `Back to Factory` database reset is implemented locally
+  under Platform Setup. It does not reopen either contained tenant-wipe route. Every
+  reset requires CSRF, a single-use ten-minute nonce, current bootstrap-owner password,
+  an acknowledgement checkbox, an exact WIB-dated phrase, and a final browser prompt.
+  SQLite backup is mandatory before mutation; its dated filename, integrity, FK/table/
+  tenant fingerprint, SHA-256, and mode-`0600` artifact are verified first. A clean
+  database is built and validated separately before replacing the active database;
+  failed live postflight restores the backup automatically. Customer tenants and
+  operational data become empty while the canonical `default-operator` tenant and one
+  global Platform Owner remain. Seed/demo flags must already be disabled, all sessions
+  are invalidated by the reset, and the initiating browser is logged out. This code is
+  not deployed by the local implementation task.
+- Product-facing Indonesian UI copy now uses `Akun Bisnis` for the customer account,
+  independent of whether its commercial model is subscription or perpetual purchase.
+  Canonical internals remain `tenant`/`tenant_id` across schema, routes, services,
+  permission scope, audit data, and API contracts; `Organisasi` remains the separate
+  Organization Structure domain label.
 - P1 Employee-child conflict-aware recovery rehearsal is complete on a restricted local
   copy of the verified production backup. The deterministic PII-safe manifest preserves
   the 64-old-ID -> 32-current-Employee mapping and exact 308/359/74/3 plus 67-history

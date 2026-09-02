@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "settings" %}
 {% set heading = "HR Settings" %}
-{% set subtitle = "Users, roles, readiness tenant, dan preferensi HR" %}
+{% set subtitle = "Users, roles, readiness akun bisnis, dan preferensi HR" %}
 
 {% block body %}
 <div class="hr-settings-shell">
@@ -10,7 +10,7 @@
     <div>
       <div class="hr-binder-eyebrow">HR Control Binder</div>
       <h3>Pengaturan HR</h3>
-      <p>Kelola akses admin, readiness operasional, kode registrasi, password, dan preferensi tenant dalam satu binder kerja.</p>
+      <p>Kelola akses admin, readiness operasional, kode registrasi, password, dan preferensi akun bisnis dalam satu binder kerja.</p>
     </div>
   </div>
   <nav class="tabs hr-binder-tabs" aria-label="HR Settings Tabs">
@@ -486,7 +486,7 @@
                       {% elif addon_key == 'billing_engine' %}
                       <div class="muted">Aktifkan engine billing per client enterprise untuk proses invoice dan perhitungan biaya.</div>
                       {% elif addon_key == 'contract_management' %}
-                      <div class="muted">Kelola kontrak client dan jadwal pembaruan dengan kontrol per tenant.</div>
+                      <div class="muted">Kelola kontrak client dan jadwal pembaruan dengan kontrol per akun bisnis.</div>
                       {% elif addon_key == 'sla_tracking' %}
                       <div class="muted">Pantau SLA operasional dan status pencapaian layanan per client.</div>
                       {% endif %}
@@ -659,9 +659,9 @@
         <div style="font-weight:700;margin-bottom:6px;">Operational Readiness</div>
         <div class="muted">
           {% if operational_readiness %}
-          {{ 'Workflow inti tenant siap dipakai.' if operational_readiness.ready else 'Ada dependency workflow yang perlu dilengkapi.' }}
+          {{ 'Workflow inti akun bisnis siap dipakai.' if operational_readiness.ready else 'Ada dependency workflow yang perlu dilengkapi.' }}
           {% else %}
-          Tenant belum terhubung ke scope operasional aktif.
+          Akun bisnis belum terhubung ke scope operasional aktif.
           {% endif %}
         </div>
       </div>
@@ -713,7 +713,7 @@
         <article class="kpi-card" data-theme="{{ 'teal' if cp_status.internal_ho_ready else ('amber' if cp_status.internal_ho_required else 'teal') }}">
           <div class="kpi-card__label">Internal HO</div>
           <div class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if cp_status.internal_ho_ready else ('Need Sync' if cp_status.internal_ho_required else 'Optional') }}</div>
-          <div class="kpi-card__meta">{{ 'Gate aktif' if cp_status.internal_ho_required else 'Tidak wajib untuk tenant ini.' }}</div>
+          <div class="kpi-card__meta">{{ 'Gate aktif' if cp_status.internal_ho_required else 'Tidak wajib untuk akun bisnis ini.' }}</div>
         </article>
         <article class="kpi-card" data-theme="{{ 'teal' if cp_status.ready else ('amber' if cp_status.repairable else 'rose') }}">
           <div class="kpi-card__label">Gate</div>
@@ -751,7 +751,7 @@
         <article class="kpi-card" data-theme="{{ 'teal' if ho_status.enabled else 'amber' }}">
           <div class="kpi-card__label">Toggle</div>
           <div class="kpi-card__value" style="font-size:18px;">{{ 'ON' if ho_status.enabled else 'OFF' }}</div>
-          <div class="kpi-card__meta">{{ 'Gate aktif untuk tenant ini.' if ho_status.enabled else 'Gate dilewati.' }}</div>
+          <div class="kpi-card__meta">{{ 'Gate aktif untuk akun bisnis ini.' if ho_status.enabled else 'Gate dilewati.' }}</div>
         </article>
         <article class="kpi-card" data-theme="{{ 'teal' if ho_status.client_ready else 'rose' }}">
           <div class="kpi-card__label">HO Client</div>
@@ -784,7 +784,7 @@
           <div style="font-weight:700;margin-bottom:6px;">Payroll V2 Cutover</div>
           <div class="muted">
             {% if payroll_v2.enabled %}
-              Payroll resmi memakai Work Plan/Roster. Rollback tenant bisa dilakukan dengan mematikan toggle ini.
+              Payroll resmi memakai Work Plan/Roster. Rollback akun bisnis bisa dilakukan dengan mematikan toggle ini.
             {% else %}
               Payroll resmi masih memakai baseline attendance summary; Work Plan tetap tampil sebagai dry-run review.
             {% endif %}
@@ -809,7 +809,7 @@
         <article class="kpi-card" data-theme="{{ 'teal' if payroll_v2.enabled else 'amber' }}">
           <div class="kpi-card__label">Toggle</div>
           <div class="kpi-card__value" style="font-size:18px;">{{ 'ON' if payroll_v2.enabled else 'OFF' }}</div>
-          <div class="kpi-card__meta">{{ 'Cutover tenant aktif.' if payroll_v2.enabled else 'Dry-run only.' }}</div>
+          <div class="kpi-card__meta">{{ 'Cutover akun bisnis aktif.' if payroll_v2.enabled else 'Dry-run only.' }}</div>
         </article>
         <article class="kpi-card" data-theme="{{ 'teal' if payroll_v2.enabled else 'amber' }}">
           <div class="kpi-card__label">Official Source</div>
@@ -818,8 +818,8 @@
         </article>
         <article class="kpi-card" data-theme="{{ 'amber' if payroll_v2.source == 'env' else 'teal' }}">
           <div class="kpi-card__label">Control Source</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ payroll_v2.source|default('tenant_settings')|replace('_',' ')|title }}</div>
-          <div class="kpi-card__meta">{{ 'Env override mengunci UI.' if payroll_v2.source == 'env' else 'Tenant-level rollback tersedia.' }}</div>
+          <div class="kpi-card__value" style="font-size:18px;">{{ 'Pengaturan Akun Bisnis' if payroll_v2.source|default('tenant_settings') == 'tenant_settings' else payroll_v2.source|replace('_',' ')|title }}</div>
+          <div class="kpi-card__meta">{{ 'Env override mengunci UI.' if payroll_v2.source == 'env' else 'Rollback per akun bisnis tersedia.' }}</div>
         </article>
         <article class="kpi-card" data-theme="teal">
           <div class="kpi-card__label">Rollback</div>
@@ -878,7 +878,7 @@
         </div>
         {% endif %}
         <div class="muted" style="margin-top:10px;">
-          Rollback tenant: {{ (payroll_readiness.rollback or {}).tenant_off or 'toggle OFF' }} ·
+          Rollback akun bisnis: {{ (payroll_readiness.rollback or {}).tenant_off or 'toggle OFF' }} ·
           rollback env: {{ (payroll_readiness.rollback or {}).env_off or 'unset SHIFT_WORKMODE_PAYROLL_V2' }}.
         </div>
         <div style="margin-top:12px;" data-payroll-v2-default-policy>
@@ -886,15 +886,15 @@
           <form method="post" action="{{ url_for('admin.settings_payroll_v2_default_policy') }}" class="inline" style="gap:8px;flex-wrap:wrap;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <select class="input" name="payroll_v2_default_policy" {% if payroll_v2.default_policy_source == 'env' %}disabled{% endif %}>
-              <option value="opt_in" {% if payroll_v2.default_policy == 'opt_in' %}selected{% endif %}>Tenant opt-in</option>
-              <option value="pilot" {% if payroll_v2.default_policy == 'pilot' %}selected{% endif %}>Pilot tenant</option>
-              <option value="new_tenant_default" {% if payroll_v2.default_policy == 'new_tenant_default' %}selected{% endif %}>Default for new tenants</option>
+              <option value="opt_in" {% if payroll_v2.default_policy == 'opt_in' %}selected{% endif %}>Akun bisnis opt-in</option>
+              <option value="pilot" {% if payroll_v2.default_policy == 'pilot' %}selected{% endif %}>Pilot akun bisnis</option>
+              <option value="new_tenant_default" {% if payroll_v2.default_policy == 'new_tenant_default' %}selected{% endif %}>Default untuk akun bisnis baru</option>
               <option value="global_default" {% if payroll_v2.default_policy == 'global_default' %}selected{% endif %}>Global default</option>
             </select>
             <button class="btn secondary" type="submit" {% if payroll_v2.default_policy_source == 'env' %}disabled{% endif %}>Apply Policy</button>
           </form>
           <div class="muted" style="margin-top:6px;">
-            Current: {{ payroll_v2.default_policy or 'opt_in' }} · source: {{ payroll_v2.default_policy_source or 'tenant_settings' }}.
+            Current: {{ payroll_v2.default_policy or 'opt_in' }} · source: {{ 'Pengaturan Akun Bisnis' if (payroll_v2.default_policy_source or 'tenant_settings') == 'tenant_settings' else payroll_v2.default_policy_source }}.
           </div>
         </div>
         <div style="margin-top:12px;" data-payroll-v2-backfill-plan>
@@ -944,18 +944,18 @@
           </div>
         </div>
         <div style="margin-top:12px;" data-payroll-v2-tenant-monitor>
-          <div style="font-weight:700;margin-bottom:6px;">Tenant Cutover Monitor</div>
+          <div style="font-weight:700;margin-bottom:6px;">Monitor Cutover Akun Bisnis</div>
           {% set monitor_totals = payroll_monitoring.totals or {} %}
           <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
             <article class="kpi-card" data-theme="teal">
-              <div class="kpi-card__label">Tenants</div>
+              <div class="kpi-card__label">Akun Bisnis</div>
               <div class="kpi-card__value" style="font-size:18px;">{{ monitor_totals.tenants or 0 }}</div>
               <div class="kpi-card__meta">{{ monitor_totals.enabled or 0 }} enabled Payroll V2.</div>
             </article>
             <article class="kpi-card" data-theme="{{ 'rose' if monitor_totals.blocked else 'teal' }}">
               <div class="kpi-card__label">Blocked</div>
               <div class="kpi-card__value" style="font-size:18px;">{{ monitor_totals.blocked or 0 }}</div>
-              <div class="kpi-card__meta">Tenant dengan blocker cutover.</div>
+              <div class="kpi-card__meta">Akun bisnis dengan blocker cutover.</div>
             </article>
             <article class="kpi-card" data-theme="{{ 'amber' if monitor_totals.assignment_fallback_expected_days else 'teal' }}">
               <div class="kpi-card__label">Fallback Days</div>
@@ -977,7 +977,7 @@
             <table class="table">
               <thead>
                 <tr>
-                  <th>Tenant</th>
+                  <th>Akun Bisnis</th>
                   <th>Status</th>
                   <th>Roster</th>
                   <th>Fallback</th>
@@ -999,7 +999,7 @@
                 </tr>
                 {% endfor %}
                 {% if not payroll_monitoring.tenants %}
-                <tr><td colspan="7" class="muted">Belum ada tenant untuk dimonitor.</td></tr>
+                <tr><td colspan="7" class="muted">Belum ada akun bisnis untuk dimonitor.</td></tr>
                 {% endif %}
               </tbody>
             </table>

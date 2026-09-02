@@ -15,7 +15,7 @@
       } catch (e) {}
     })();
   </script>
-  <title>Owner Dashboard - Platform Tenants</title>
+  <title>Owner Dashboard - Akun Bisnis</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <style>
     .console-wrap{max-width:1180px;margin:0 auto;padding:24px}.console-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
@@ -31,7 +31,7 @@
 </head>
 <body class="platform-console-body">
   <main class="console-wrap">
-    <h1>Platform Tenant List</h1>
+    <h1>Daftar Akun Bisnis</h1>
     <div class="console-actions">
       <button type="button" class="themeToggle toggle" aria-label="Ubah tema" data-theme-toggle><div class="handle"></div><span>Theme</span></button>
       <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Owner Console</a>
@@ -40,8 +40,8 @@
     <nav class="console-nav">
       <a href="{{ url_for('platform_console') }}">Overview</a>
       <a href="{{ url_for('platform_setup') }}">Setup</a>
-      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
-      <a href="{{ url_for('platform_tenant_requests') }}">Tenant Requests</a>
+      <a href="{{ url_for('platform_tenants') }}">Akun Bisnis</a>
+      <a href="{{ url_for('platform_tenant_requests') }}">Permintaan Akun Bisnis</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
       <a href="{{ url_for('platform_security') }}">Security</a>
@@ -75,7 +75,7 @@
           <td><span class="badge {{ 'ok' if tenant.access_allowed else 'off' }}">{{ 'On' if tenant.access_allowed else 'Off' }}</span></td>
         </tr>
         {% else %}
-        <tr><td colspan="8">Belum ada tenant.</td></tr>
+        <tr><td colspan="8">Belum ada akun bisnis.</td></tr>
         {% endfor %}
       </tbody>
     </table>

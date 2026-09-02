@@ -15,7 +15,7 @@
       } catch (e) {}
     })();
   </script>
-  <title>Owner Dashboard - Platform Tenant Detail</title>
+  <title>Owner Dashboard - Detail Akun Bisnis</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <style>
     .console-wrap{max-width:1180px;margin:0 auto;padding:24px}.console-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
@@ -45,7 +45,7 @@
     <nav class="console-nav">
       <a href="{{ url_for('platform_console') }}">Overview</a>
       <a href="{{ url_for('platform_setup') }}">Setup</a>
-      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
+      <a href="{{ url_for('platform_tenants') }}">Akun Bisnis</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
       <a href="{{ url_for('platform_security') }}">Security</a>
@@ -91,9 +91,9 @@
     </table>
     {% if tenant.slug != 'default-operator' %}
     <section class="danger-zone">
-      <h2>Pembersihan Tenant Dinonaktifkan</h2>
+      <h2>Pembersihan Akun Bisnis Dinonaktifkan</h2>
       <p role="status">{{ tenant_wipe_containment_message }}</p>
-      <button type="button" disabled aria-disabled="true">Clean Tenant Record — Nonaktif</button>
+      <button type="button" disabled aria-disabled="true">Bersihkan Data Akun Bisnis — Nonaktif</button>
     </section>
     {% endif %}
   </main>

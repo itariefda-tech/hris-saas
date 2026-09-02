@@ -236,7 +236,7 @@
     <header class="owner-console-topbar">
       <div class="owner-console-brand">
         <h1>Owner Dashboard: Console</h1>
-        <p>Tool Builder dan pengaturan tenant untuk add-on, tampilan, metode login, dan metode attendance.</p>
+        <p>Tool Builder dan pengaturan akun bisnis untuk add-on, tampilan, metode login, dan metode attendance.</p>
       </div>
       <div class="owner-console-actions">
         <div class="owner-top-clock owner-top-action-clock" aria-label="Hari tanggal dan jam saat ini">
@@ -257,9 +257,9 @@
       </div>
     </header>
 
-    <section class="owner-tenant-filter" aria-label="Filter tenant Owner Console">
+    <section class="owner-tenant-filter" aria-label="Filter akun bisnis Owner Console">
       <div class="owner-tenant-filter-title">
-        <strong>Tenant scope</strong>
+        <strong>Scope Akun Bisnis</strong>
       </div>
       <div class="owner-tenant-select-wrap">
         <span class="owner-scope-badge" data-owner-scope-label>Default fallback</span>
@@ -295,7 +295,7 @@
         <div class="owner-panel-head">
           <div class="owner-panel-title">
             <h2>Tool Builder</h2>
-            <p>Provision package baseline, Pro Plus Bundle, add-on eligible, enterprise-only add-on, dan manual override per tenant.</p>
+            <p>Provision package baseline, Pro Plus Bundle, add-on eligible, enterprise-only add-on, dan manual override per akun bisnis.</p>
           </div>
           <button class="btn primary owner-panel-action owner-panel-action--tools" type="button" data-owner-save-addons>Apply</button>
         </div>
@@ -320,7 +320,7 @@
         <div class="owner-panel-subsection-head">
           <div class="owner-panel-subsection-copy">
             <h3>Fitur Independen</h3>
-            <p>Aktif atau nonaktif per tenant dan tidak diwariskan dari paket Pro, Pro Plus, maupun Enterprise.</p>
+            <p>Aktif atau nonaktif per akun bisnis dan tidak diwariskan dari paket Pro, Pro Plus, maupun Enterprise.</p>
           </div>
           <button class="btn primary owner-panel-action owner-panel-action--tools" type="button" data-owner-save-independent-features>Simpan Fitur</button>
         </div>
@@ -334,7 +334,7 @@
                 <span class="owner-tool-meta">
                   <span class="owner-tool-group">Fitur independen</span>
                   <span class="owner-tool-status" data-owner-independent-status>
-                    {% if employee_import_feature_state.enabled %}Aktif{% elif independent_features.employee_import_xlsx_create_only %}Tenant aktif, global switch nonaktif{% else %}Nonaktif{% endif %}
+                    {% if employee_import_feature_state.enabled %}Aktif{% elif independent_features.employee_import_xlsx_create_only %}Akun bisnis aktif, global switch nonaktif{% else %}Nonaktif{% endif %}
                   </span>
                 </span>
                 <span class="owner-tool-eligibility">Semua paket · tetap mengikuti modul Employee dan permission</span>
@@ -350,10 +350,10 @@
                 <span class="owner-tool-meta">
                   <span class="owner-tool-group">Fitur independen</span>
                   <span class="owner-tool-status" data-owner-independent-status>
-                    {% if duty_coverage_feature_state.enabled %}Aktif{% elif independent_features.duty_coverage %}Tenant aktif, global switch nonaktif{% else %}Nonaktif{% endif %}
+                    {% if duty_coverage_feature_state.enabled %}Aktif{% elif independent_features.duty_coverage %}Akun bisnis aktif, global switch nonaktif{% else %}Nonaktif{% endif %}
                   </span>
                 </span>
-                <span class="owner-tool-eligibility">Semua paket · permission dan tenant/site scope tetap berlaku</span>
+                <span class="owner-tool-eligibility">Semua paket · permission dan scope akun bisnis/site tetap berlaku</span>
               </span>
             </label>
           </article>

@@ -24,7 +24,7 @@
       } catch (e) {}
     })();
   </script>
-  <title>Owner Platform - Onboarding Tenant Detail</title>
+  <title>Owner Platform - Detail Onboarding Akun Bisnis</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <style>
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.card{border:1px solid #d6dbe6;border-radius:8px;padding:14px}
@@ -46,12 +46,12 @@
     <nav class="console-nav">
       <a href="{{ url_for('platform_console') }}">Overview</a>
       <a href="{{ url_for('platform_setup') }}">Setup</a>
-      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
-      <a href="{{ url_for('platform_tenant_requests') }}">Tenant Requests</a>
+      <a href="{{ url_for('platform_tenants') }}">Akun Bisnis</a>
+      <a href="{{ url_for('platform_tenant_requests') }}">Permintaan Akun Bisnis</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
       <a href="{{ url_for('platform_security') }}">Security</a>
-      <a href="{{ url_for('platform_tenant_detail', tenant_id=payload.tenant.id) }}">Tenant Detail</a>
+      <a href="{{ url_for('platform_tenant_detail', tenant_id=payload.tenant.id) }}">Detail Akun Bisnis</a>
     </nav>
     <section class="grid">
       <div class="card"><div>Organization</div><strong>{{ payload.tenant.organization_type }}</strong></div>

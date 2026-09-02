@@ -10,7 +10,7 @@
   <div class="card-header-actions" style="justify-content:space-between;">
     <div>
       <h3>Payroll Readiness</h3>
-      <p class="muted" style="margin:4px 0 0;">{{ workflow_readiness.active_employee_count }} employee aktif siap dihitung pada scope tenant.</p>
+      <p class="muted" style="margin:4px 0 0;">{{ workflow_readiness.active_employee_count }} employee aktif siap dihitung pada scope akun bisnis.</p>
     </div>
     <span class="badge {{ 'approved' if workflow_readiness.ok else 'pending' }}">{{ 'Siap payroll' if workflow_readiness.ok else 'Ada blocker payroll' }}</span>
   </div>
@@ -1501,7 +1501,7 @@ html[data-theme="light"] .payroll-kpi__meta {
       const rows = Array.isArray(meta.recent_roster_audit) ? meta.recent_roster_audit : [];
       audit.textContent = rows.length
         ? rows.slice(0, 3).map((row) => `${row.action || '-'} ${row.created_at || ''}`).join(' · ')
-        : 'Belum ada audit roster terbaru untuk tenant ini.';
+        : 'Belum ada audit roster terbaru untuk akun bisnis ini.';
     }
   }
 

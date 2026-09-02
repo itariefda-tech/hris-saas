@@ -192,8 +192,8 @@ def test_tenant_detail_removes_destructive_form_and_explains_containment(tenant_
 
     html = response.get_data(as_text=True)
     assert response.status_code == 200
-    assert "Pembersihan Tenant Dinonaktifkan" in html
+    assert "Pembersihan Akun Bisnis Dinonaktifkan" in html
     assert presensi.TENANT_WIPE_CONTAINMENT_MESSAGE in html
-    assert "Clean Tenant Record — Nonaktif" in html
+    assert "Bersihkan Data Akun Bisnis — Nonaktif" in html
     assert "disabled aria-disabled=\"true\"" in html
     assert f"/platform/tenants/{tenant_wipe_db['tenant_id']}/clean-records" not in html

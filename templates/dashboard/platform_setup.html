@@ -54,6 +54,13 @@
     .section-block h3{margin:0;font-size:15px}
     .btn-row{display:flex;gap:10px;flex-wrap:wrap}
     button{padding:10px 13px;border:1px solid #2563eb;border-radius:7px;background:#2563eb;color:#fff;font-weight:800;cursor:pointer;min-height:40px}
+    button:disabled{cursor:not-allowed;opacity:.55}
+    .danger-panel{border-color:#ef4444;background:#fff7f7}
+    .danger-panel h2{color:#991b1b}
+    .danger-panel .danger-button{border-color:#b91c1c;background:#b91c1c;color:#fff}
+    .danger-panel code{display:inline-block;padding:3px 7px;border-radius:5px;background:#fee2e2;color:#7f1d1d;font-weight:800}
+    .danger-panel .reset-warning{border:1px solid #fecaca;background:#fff1f2;color:#7f1d1d;border-radius:8px;padding:12px 14px;line-height:1.5}
+    .danger-panel .blockers{margin:0;padding-left:20px;color:#991b1b}
     .preview{width:96px;height:96px;border:1px solid #d6dbe6;border-radius:8px;background:#fff;display:grid;place-items:center;overflow:hidden}
     .preview img{width:100%;height:100%;object-fit:contain}
     .audit-panel{display:grid;gap:10px}
@@ -76,8 +83,8 @@
     <nav class="console-nav">
       <a href="{{ url_for('platform_console') }}">Overview</a>
       <a href="{{ url_for('platform_setup') }}">Setup</a>
-      <a href="{{ url_for('platform_tenants') }}">Tenants</a>
-      <a href="{{ url_for('platform_tenant_requests') }}">Tenant Requests</a>
+      <a href="{{ url_for('platform_tenants') }}">Akun Bisnis</a>
+      <a href="{{ url_for('platform_tenant_requests') }}">Permintaan Akun Bisnis</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
       <a href="{{ url_for('platform_security') }}">Security</a>
@@ -99,7 +106,7 @@
       <article class="panel">
         <div class="panel-title">
           <h2>Brand & Display Global</h2>
-          <div class="muted">Semua pengaturan di sini berlaku global untuk aplikasi, bukan per tenant.</div>
+          <div class="muted">Semua pengaturan di sini berlaku global untuk aplikasi, bukan per akun bisnis.</div>
         </div>
         {% set ds = display_settings %}
         <div class="preview" aria-label="Preview logo aplikasi">
@@ -149,7 +156,7 @@
           </div>
           <div class="section-block">
             <h3>Attendance Method</h3>
-            <div class="muted">Default global untuk tenant yang belum memiliki policy aktif. Setelah tenant membuat atau memperbarui policy, metode presensi mengikuti policy tenant tersebut.</div>
+            <div class="muted">Default global untuk akun bisnis yang belum memiliki policy aktif. Setelah akun bisnis membuat atau memperbarui policy, metode presensi mengikuti policy akun bisnis tersebut.</div>
             <div class="attendance-grid">
               <label class="check"><input name="attendance_gps_selfie" value="1" type="checkbox" data-attendance-mode="gps_selfie" {% if ds.attendanceModes.gps_selfie %}checked{% endif %} /> GPS + Selfie</label>
               <label class="check"><input name="attendance_gps" value="1" type="checkbox" data-attendance-mode="gps" {% if ds.attendanceModes.gps %}checked{% endif %} /> GPS</label>
@@ -193,6 +200,44 @@
       </article>
     </section>
 
+    <section class="panel danger-panel" aria-labelledby="factory-reset-title">
+      <div class="panel-title">
+        <h2 id="factory-reset-title">Back to Factory</h2>
+        <div class="muted">Menghapus seluruh data operasional dan akun bisnis pelanggan dari database. Akun sistem canonical dan satu akun Platform Owner bootstrap akan dibuat kembali.</div>
+      </div>
+      <div class="reset-warning" role="note">
+        Backup SQLite terverifikasi selalu dibuat lebih dahulu di storage recovery dengan mark tanggal dan waktu. Reset dibatalkan otomatis jika backup gagal. Upload file tidak ikut dihapus.
+      </div>
+      {% if factory_reset.blockers %}
+      <div class="alert" role="status">
+        <strong>Factory reset belum tersedia:</strong>
+        <ul class="blockers">
+          {% for blocker in factory_reset.blockers %}<li>{{ blocker }}</li>{% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+      <form class="form-stack" method="post" action="{{ url_for('platform_factory_reset') }}" autocomplete="off" data-factory-reset-form data-confirmation-phrase="{{ factory_reset.confirmation_phrase }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="confirmation_token" value="{{ factory_reset.confirmation_token }}" />
+        <label>
+          Password Platform Owner saat ini
+          <input name="current_password" type="password" autocomplete="current-password" required {% if not factory_reset.available %}disabled{% endif %} />
+        </label>
+        <label>
+          Ketik <code>{{ factory_reset.confirmation_phrase }}</code>
+          <input name="confirmation_phrase" type="text" autocomplete="off" spellcheck="false" required data-factory-reset-phrase {% if not factory_reset.available %}disabled{% endif %} />
+        </label>
+        <label class="check">
+          <input name="confirm_factory_reset" value="1" type="checkbox" required data-factory-reset-check {% if not factory_reset.available %}disabled{% endif %} />
+          Saya memahami seluruh akun bisnis pelanggan dan data operasional akan dihapus setelah backup bertanggal dibuat.
+        </label>
+        <div class="muted">Konfirmasi berlaku {{ factory_reset.expires_minutes }} menit dan hanya dapat digunakan satu kali.</div>
+        <div class="btn-row">
+          <button class="danger-button" type="submit" data-factory-reset-submit disabled>Back to Factory — {{ factory_reset.date_label }}</button>
+        </div>
+      </form>
+    </section>
+
     <section class="panel audit-panel">
       <h2>Audit Terbaru</h2>
       <table>
@@ -223,6 +268,28 @@
       if (gpsSelfie.checked && gps.checked) gps.checked = false;
       gpsSelfie.addEventListener("change", function(){ syncExclusive(gpsSelfie); });
       gps.addEventListener("change", function(){ syncExclusive(gps); });
+    })();
+    (function(){
+      var form = document.querySelector("[data-factory-reset-form]");
+      if (!form) return;
+      var phrase = form.querySelector("[data-factory-reset-phrase]");
+      var checkbox = form.querySelector("[data-factory-reset-check]");
+      var submit = form.querySelector("[data-factory-reset-submit]");
+      var expected = form.getAttribute("data-confirmation-phrase") || "";
+      if (!phrase || !checkbox || !submit || phrase.disabled || checkbox.disabled) return;
+
+      function syncFactoryResetButton(){
+        submit.disabled = phrase.value.trim() !== expected || !checkbox.checked;
+      }
+      phrase.addEventListener("input", syncFactoryResetButton);
+      checkbox.addEventListener("change", syncFactoryResetButton);
+      form.addEventListener("submit", function(event){
+        syncFactoryResetButton();
+        if (submit.disabled || !window.confirm("Konfirmasi terakhir: buat backup lalu reset seluruh database ke factory state?")) {
+          event.preventDefault();
+        }
+      });
+      syncFactoryResetButton();
     })();
   </script>
 </body>

@@ -44,7 +44,7 @@
   function updateScopeLabel(){
     if (!scopeLabel) return;
     if (!selectedTenantId){
-      scopeLabel.textContent = "Tidak ada tenant fallback";
+      scopeLabel.textContent = "Tidak ada akun bisnis fallback";
       return;
     }
     const tenant = tenantMap.get(String(selectedTenantId));
@@ -52,7 +52,7 @@
       scopeLabel.textContent = `Fallback: ${tenant.name}`;
       return;
     }
-    scopeLabel.textContent = tenant?.name ? `Tenant: ${tenant.name}` : `Tenant #${selectedTenantId}`;
+    scopeLabel.textContent = tenant?.name ? `Akun Bisnis: ${tenant.name}` : `Akun Bisnis #${selectedTenantId}`;
   }
 
   function showStatus(message, state){
@@ -207,7 +207,7 @@
       if (toggle.checked && featureState.global_enabled){
         status.textContent = "Aktif";
       } else if (toggle.checked){
-        status.textContent = "Tenant aktif, global switch nonaktif";
+        status.textContent = "Akun bisnis aktif, global switch nonaktif";
       } else {
         status.textContent = "Nonaktif";
       }
@@ -315,7 +315,7 @@
   async function loadOwnerState(){
     try {
       updateScopeLabel();
-      showStatus("Memuat pengaturan tenant...", "loading");
+      showStatus("Memuat pengaturan akun bisnis...", "loading");
       const payload = await requestJson(ownerApiUrl("/api/owner/addons"), { method: "GET" });
       applyAddonValues(payload.data?.addons || []);
       applyToolContext(payload.data?.tool_builder_context);
@@ -351,7 +351,7 @@
         window.GMISettingsSync.setRevision(payload.data.settings_revision);
       }
       updateToolBuilderSummary(payload.data?.settings_revision);
-      showStatus("Tool Builder tenant tersimpan.", "success");
+      showStatus("Tool Builder akun bisnis tersimpan.", "success");
     } catch (error){
       showStatus(error.message || "Tool Builder gagal disimpan.", "error");
     } finally {
@@ -361,7 +361,7 @@
 
   saveIndependentFeaturesButton?.addEventListener("click", async () => {
     setBusy(saveIndependentFeaturesButton, true);
-    showStatus("Menyimpan fitur independen tenant...", "loading");
+    showStatus("Menyimpan fitur independen akun bisnis...", "loading");
     try {
       const payload = await requestJson("/api/owner/addons", {
         method: "POST",
@@ -377,7 +377,7 @@
         window.GMISettingsSync.setRevision(payload.data.settings_revision);
       }
       updateToolBuilderSummary(payload.data?.settings_revision);
-      showStatus("Fitur independen tenant tersimpan.", "success");
+      showStatus("Fitur independen akun bisnis tersimpan.", "success");
     } catch (error){
       showStatus(error.message || "Fitur independen gagal disimpan.", "error");
     } finally {

@@ -15,6 +15,8 @@ import hashlib
 import hmac
 import time
 import logging
+import threading
+import subprocess
 import zipfile
 import string
 import smtplib
@@ -1509,6 +1511,19 @@ def create_app() -> Flask:
             )
 
     @app.before_request
+    def _enforce_factory_reset_maintenance():
+        if not _factory_reset_lock_active():
+            return None
+        response = jsonify(
+            ok=False,
+            code="platform_factory_reset_in_progress",
+            message="Database sedang menjalani factory reset. Coba lagi setelah proses selesai.",
+        )
+        response.status_code = 503
+        response.headers["Retry-After"] = "10"
+        return response
+
+    @app.before_request
     def _enforce_active_user():
         api_like_request = request.path.startswith("/api/") or request.endpoint in {
             "employee_account_onboarding_status",
@@ -2704,7 +2719,7 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=error), 400
         return jsonify(
             ok=True,
-            message=f"Request tenant #{submitted.get('id')} berhasil dikirim untuk review.",
+            message=f"Permintaan akun bisnis #{submitted.get('id')} berhasil dikirim untuk ditinjau.",
             data=submitted,
         ), 200
 
@@ -2868,7 +2883,57 @@ def create_app() -> Flask:
             extra_themes_enabled=_owner_console_extra_themes_enabled(None),
             premium_fab_enabled=_owner_console_premium_fab_enabled(None),
             audit_logs=_console_audit_logs(limit=12),
+            factory_reset=_factory_reset_confirmation_context(),
         )
+
+    @app.route("/platform/setup/factory-reset", methods=["POST"])
+    def platform_factory_reset():
+        user = _current_user()
+        _require_platform_owner(user)
+        submitted_token = (request.form.get("confirmation_token") or "").strip()
+        expected_token = str(session.pop("factory_reset_confirmation_token", "") or "")
+        expires_at = float(session.pop("factory_reset_confirmation_expires_at", 0) or 0)
+        submitted_phrase = (request.form.get("confirmation_phrase") or "").strip()
+        expected_phrase = _factory_reset_confirmation_phrase()
+        confirmed = request.form.get("confirm_factory_reset") == "1"
+        current_password = request.form.get("current_password") or ""
+
+        confirmation_valid = bool(
+            submitted_token
+            and expected_token
+            and expires_at >= time.time()
+            and hmac.compare_digest(submitted_token, expected_token)
+        )
+        if not confirmation_valid:
+            flash("Konfirmasi factory reset sudah tidak valid atau kedaluwarsa. Muat ulang halaman dan ulangi.")
+            return redirect(url_for("platform_setup"))
+        if not confirmed or not hmac.compare_digest(submitted_phrase, expected_phrase):
+            flash(f"Ketik frasa konfirmasi persis: {expected_phrase}")
+            return redirect(url_for("platform_setup"))
+
+        owner_row = _get_user_by_id(user.id) if user else None
+        if not owner_row or not current_password or not check_password_hash(str(owner_row["password_hash"]), current_password):
+            flash("Password Platform Owner tidak valid. Factory reset dibatalkan sebelum backup atau perubahan data.")
+            return redirect(url_for("platform_setup"))
+
+        readiness = _factory_reset_readiness(user)
+        if not readiness["available"]:
+            flash("Factory reset belum aman dijalankan: " + "; ".join(readiness["blockers"]))
+            return redirect(url_for("platform_setup"))
+
+        try:
+            result = _execute_platform_factory_reset(user)
+        except FactoryResetError as exc:
+            current_app.logger.error("Platform factory reset failed safely: %s", exc)
+            flash(str(exc))
+            return redirect(url_for("platform_setup"))
+
+        session.clear()
+        flash(
+            "Factory reset selesai. Backup terverifikasi dibuat sebelum reset dengan mark "
+            f"{result['reset_mark']}. Silakan login kembali."
+        )
+        return redirect(url_for("index"))
 
     @app.route("/platform/tenants", methods=["GET"])
     def platform_tenants():
@@ -2903,11 +2968,11 @@ def create_app() -> Flask:
         _require_platform_owner(user)
         result = _wipe_tenant_completely(tenant_id, user)
         if not result.get("ok"):
-            flash(result.get("message") or "Tenant tidak dapat dihapus.")
+            flash(result.get("message") or "Akun bisnis tidak dapat dihapus.")
             return redirect(url_for("platform_tenant_detail", tenant_id=tenant_id))
         counts = result.get("deleted_counts") or {}
         total_deleted = sum(int(value or 0) for value in counts.values())
-        flash(f"Tenant dihapus bersih. {total_deleted} baris data terkait tenant ikut dihapus.")
+        flash(f"Akun bisnis dihapus bersih. {total_deleted} baris data terkait akun bisnis ikut dihapus.")
         return redirect(url_for("platform_tenants"))
 
     @app.route("/platform/tenants/<int:tenant_id>/clean-records", methods=["POST"])
@@ -2916,11 +2981,11 @@ def create_app() -> Flask:
         _require_platform_owner(user)
         result = _wipe_tenant_completely(tenant_id, user)
         if not result.get("ok"):
-            flash(result.get("message") or "Record tenant tidak dapat dibersihkan.")
+            flash(result.get("message") or "Data akun bisnis tidak dapat dibersihkan.")
             return redirect(url_for("platform_tenant_detail", tenant_id=tenant_id))
         counts = result.get("deleted_counts") or {}
         total_deleted = sum(int(value or 0) for value in counts.values())
-        flash(f"Record tenant dibersihkan. {total_deleted} baris tenant-scoped dan artefak tenant request ikut dihapus.")
+        flash(f"Data akun bisnis dibersihkan. {total_deleted} baris terisolasi dan artefak permintaan akun bisnis ikut dihapus.")
         return redirect(url_for("platform_tenants"))
 
     @app.route("/platform/security", methods=["GET", "POST"])
@@ -2997,11 +3062,11 @@ def create_app() -> Flask:
         if registration.get("converted_tenant_id"):
             initial_admin = _ensure_initial_tenant_admin_for_registration(registration, actor=user)
             if initial_admin and initial_admin.get("password"):
-                flash(f"Login tenant: {initial_admin.get('email')} / {initial_admin.get('password')}")
-            flash("Request tenant sudah dibuat menjadi trial tenant.")
+                flash(f"Login akun bisnis: {initial_admin.get('email')} / {initial_admin.get('password')}")
+            flash("Permintaan sudah dibuat menjadi akun bisnis trial.")
             return redirect(url_for("platform_tenant_detail", tenant_id=registration["converted_tenant_id"]))
         if registration.get("status") == TENANT_REGISTRATION_REJECTED:
-            flash("Request tenant yang sudah ditolak tidak dapat diprovision.")
+            flash("Permintaan akun bisnis yang sudah ditolak tidak dapat diprovision.")
             return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
 
         _review_tenant_registration_request(request_id, TENANT_REGISTRATION_APPROVED, user)
@@ -3018,17 +3083,17 @@ def create_app() -> Flask:
             actor=user,
         )
         if not result.get("ok"):
-            flash(result.get("message") or "Provisioning tenant tidak dapat dilanjutkan.")
+            flash(result.get("message") or "Provisioning akun bisnis tidak dapat dilanjutkan.")
             return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
         _mark_tenant_registration_provisioned(request_id, result["tenant_id"], user)
         initial_admin = result.get("initial_admin") or {}
         if initial_admin:
             flash(
-                "Request tenant disetujui. Trial tenant 30 hari sudah dibuat. "
-                f"Login tenant: {initial_admin.get('email')} / trial1234"
+                "Permintaan akun bisnis disetujui. Akun bisnis trial 30 hari sudah dibuat. "
+                f"Login akun bisnis: {initial_admin.get('email')} / trial1234"
             )
         else:
-            flash("Request tenant disetujui. Trial tenant 30 hari sudah dibuat.")
+            flash("Permintaan akun bisnis disetujui. Akun bisnis trial 30 hari sudah dibuat.")
         return redirect(url_for("platform_tenant_detail", tenant_id=result["tenant_id"]))
 
     @app.route("/platform/tenant-requests/<int:request_id>/reject", methods=["POST"])
@@ -3038,7 +3103,7 @@ def create_app() -> Flask:
         registration = _review_tenant_registration_request(request_id, TENANT_REGISTRATION_REJECTED, user)
         if not registration:
             abort(404)
-        flash("Request tenant ditolak.")
+        flash("Permintaan akun bisnis ditolak.")
         return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
 
     @app.route("/platform/tenant-requests/<int:request_id>/delete", methods=["POST"])
@@ -3047,9 +3112,9 @@ def create_app() -> Flask:
         _require_platform_owner(user)
         result = _delete_tenant_registration_request(request_id, user)
         if not result.get("ok"):
-            flash(result.get("message") or "Tenant request tidak dapat dihapus.")
+            flash(result.get("message") or "Permintaan akun bisnis tidak dapat dihapus.")
             return redirect(url_for("platform_tenant_requests"))
-        flash("Tenant request dihapus.")
+        flash("Permintaan akun bisnis dihapus.")
         return redirect(url_for("platform_tenant_requests"))
 
     @app.route("/platform/tenant-requests/<int:request_id>/convert-to-onboarding", methods=["POST"])
@@ -3114,13 +3179,13 @@ def create_app() -> Flask:
         except ValueError:
             trial_days = 30
         if not tenant_name:
-            flash("Nama tenant wajib diisi.")
+            flash("Nama akun bisnis wajib diisi.")
             return redirect(url_for("platform_onboarding"))
         if not contact_name:
             flash("Contact person wajib diisi.")
             return redirect(url_for("platform_onboarding"))
         if not _looks_like_email(contact_email):
-            flash("Email contact person wajib valid untuk login tenant admin.")
+            flash("Email contact person wajib valid untuk login admin akun bisnis.")
             return redirect(url_for("platform_onboarding"))
         if not contact_phone:
             flash("Phone / WhatsApp wajib diisi.")
@@ -3142,7 +3207,7 @@ def create_app() -> Flask:
             actor=user,
         )
         if not result.get("ok"):
-            flash(result.get("message") or "Provisioning tenant tidak dapat dilanjutkan.")
+            flash(result.get("message") or "Provisioning akun bisnis tidak dapat dilanjutkan.")
             return render_template(
                 "dashboard/onboarding_create.html",
                 user=user,
@@ -3232,7 +3297,7 @@ def create_app() -> Flask:
         if remaining:
             flash("Repair dijalankan. Masih ada item readiness yang perlu ditangani manual.")
         else:
-            flash("Repair operasional selesai. Tenant siap melanjutkan workflow inti.")
+            flash("Repair operasional selesai. Akun bisnis siap melanjutkan workflow inti.")
         return redirect(url_for("tenant_onboarding_status"))
 
     @app.route("/tenant/modules", methods=["GET"])
@@ -6243,7 +6308,7 @@ def create_app() -> Flask:
         tenant_id = int(_resolve_tenant_id_for_user(user) or 0)
         if not tenant_id:
             return _guard_denied(
-                "Tenant context tidak tersedia.", 403, "tenant_context_required"
+                "Konteks akun bisnis tidak tersedia.", 403, "tenant_context_required"
             )
         permissions = _effective_permissions_for(user)
         from services.work_time_exceptions import (
@@ -8913,10 +8978,10 @@ def create_app() -> Flask:
         if not user:
             return None, None, (jsonify(ok=False, message="Login wajib dilakukan."), 401)
         if user.role != "hr_superadmin":
-            return user, None, (jsonify(ok=False, message="Hanya HR Superadmin tenant yang dapat mengelola Company Profile."), 403)
+            return user, None, (jsonify(ok=False, message="Hanya HR Superadmin akun bisnis yang dapat mengelola Company Profile."), 403)
         tenant_id = _resolve_tenant_id_for_user(user)
         if not tenant_id:
-            return user, None, (jsonify(ok=False, message="Tenant tidak ditemukan."), 403)
+            return user, None, (jsonify(ok=False, message="Akun bisnis tidak ditemukan."), 403)
         return user, tenant_id, None
 
     @app.route("/api/tenant/company-profile", methods=["GET"])
@@ -10212,7 +10277,7 @@ def create_app() -> Flask:
         tenant_id = int(key_row["tenant_id"])
         requested_tenant = (request.args.get("tenant_id") or "").strip()
         if requested_tenant and requested_tenant.isdigit() and int(requested_tenant) != tenant_id:
-            return _guard_denied("API key tidak boleh mengakses tenant lain.", 403, "tenant_scope_denied")
+            return _guard_denied("API key tidak boleh mengakses akun bisnis lain.", 403, "tenant_scope_denied")
         return jsonify(
             ok=True,
             data={
@@ -10230,7 +10295,7 @@ def create_app() -> Flask:
         tenant_id = int(key_row["tenant_id"])
         requested_tenant = (request.args.get("tenant_id") or "").strip()
         if requested_tenant and requested_tenant.isdigit() and int(requested_tenant) != tenant_id:
-            return _guard_denied("API key tidak boleh mengakses tenant lain.", 403, "tenant_scope_denied")
+            return _guard_denied("API key tidak boleh mengakses akun bisnis lain.", 403, "tenant_scope_denied")
         return jsonify(
             ok=True,
             data={
@@ -11559,6 +11624,9 @@ def _get_json() -> Dict[str, str]:
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("PRESENSI_DB_PATH") or os.path.join(BASE_DIR, "presensi.db")
+FACTORY_RESET_CONFIRMATION_TTL_SECONDS = 10 * 60
+FACTORY_RESET_LOCK_FILENAME = ".hris-saas-factory-reset.lock"
+_FACTORY_RESET_THREAD_LOCK = threading.Lock()
 _seed_flag = os.environ.get("ENABLE_SEED_DATA")
 if _seed_flag is None:
     ENABLE_SEED_DATA = False
@@ -12650,10 +12718,10 @@ def _require_tenant_context(user: User | None) -> tuple[int | None, object | Non
         return None, None
     tenant_id = _resolve_tenant_id_for_user(user)
     if not tenant_id:
-        return None, _guard_denied("Tenant context tidak tersedia.", 403, "tenant_context_required")
+        return None, _guard_denied("Konteks akun bisnis tidak tersedia.", 403, "tenant_context_required")
     tenant = _get_tenant_by_id(tenant_id)
     if tenant and str(_row_get(tenant, "status") or "").lower() not in {"active", "trial"}:
-        return None, _guard_denied("Tenant tidak aktif.", 403, "tenant_inactive")
+        return None, _guard_denied("Akun bisnis tidak aktif.", 403, "tenant_inactive")
     return tenant_id, None
 
 
@@ -12661,10 +12729,10 @@ def _require_subscription_status(tenant_id: int | None, *, allow_platform_owner:
     if allow_platform_owner and not tenant_id:
         return None
     if not tenant_id:
-        return _guard_denied("Subscription tenant tidak tersedia.", 402, "subscription_required")
+        return _guard_denied("Subscription akun bisnis tidak tersedia.", 402, "subscription_required")
     summary = _tenant_subscription_summary(tenant_id)
     if not summary.get("subscription"):
-        return _guard_denied("Subscription tenant belum aktif.", 402, "subscription_required")
+        return _guard_denied("Subscription akun bisnis belum aktif.", 402, "subscription_required")
     if not summary.get("access_allowed"):
         subscription = summary.get("subscription") or {}
         status = _normalize_subscription_status(_row_get(subscription, "status"))
@@ -12675,7 +12743,7 @@ def _require_subscription_status(tenant_id: int | None, *, allow_platform_owner:
             and period_end < date.today()
         )
         return _guard_denied(
-            "Subscription tenant tidak mengizinkan akses fitur ini.",
+            "Subscription akun bisnis tidak mengizinkan akses fitur ini.",
             402,
             "subscription_inactive",
             html_state="trial_expired" if trial_expired else None,
@@ -12693,7 +12761,7 @@ def _require_module_access(user: User | None, module_key: str) -> object | None:
     if denied:
         return denied
     if not _tenant_module_enabled(tenant_id, module_key):
-        return _guard_denied("Module tenant tidak aktif untuk fitur ini.", 403, "module_access_denied")
+        return _guard_denied("Module akun bisnis tidak aktif untuk fitur ini.", 403, "module_access_denied")
     return None
 
 
@@ -12724,7 +12792,7 @@ def _require_scope(
     if user.role in OWNER_ROLES:
         return None
     if client_id and not _tenant_scope_allows_client(user, client_id):
-        return _guard_denied("Scope tenant tidak mengizinkan akses client ini.", 403, "scope_denied")
+        return _guard_denied("Scope akun bisnis tidak mengizinkan akses client ini.", 403, "scope_denied")
     if branch_id:
         denied = _require_branch_scope(user, branch_id, strict=strict)
         if denied:
@@ -12779,7 +12847,7 @@ def _require_site_scope(user: User | None, site_id: int | None, *, strict: bool 
     if user.role in ADMIN_ROLES and not strict and not _resolve_tenant_id_for_user(user):
         return None
     if not _tenant_scope_allows_site(user, site_id):
-        return _guard_denied("Scope tenant tidak mengizinkan akses site ini.", 403, "scope_denied")
+        return _guard_denied("Scope akun bisnis tidak mengizinkan akses site ini.", 403, "scope_denied")
     return None
 
 
@@ -12913,11 +12981,11 @@ def _tenant_api_error_status(reason: str | None) -> int:
 def _tenant_api_error_message(reason: str | None) -> str:
     return {
         "invalid_api_key": "API key tidak valid atau sudah nonaktif.",
-        "tenant_inactive": "Tenant API key tidak aktif.",
-        "subscription_inactive": "Subscription tenant tidak mengizinkan akses API.",
+        "tenant_inactive": "API key akun bisnis tidak aktif.",
+        "subscription_inactive": "Subscription akun bisnis tidak mengizinkan akses API.",
         "api_access_module_disabled": "Module API Access belum aktif.",
         "scope_denied": "Scope API key tidak mengizinkan endpoint ini.",
-        "rate_limited": "Limit harian API tenant tercapai.",
+        "rate_limited": "Limit harian API akun bisnis tercapai.",
     }.get(reason or "", "Akses API ditolak.")
 
 
@@ -16329,7 +16397,7 @@ def _require_admin_menu_visibility(user: "User | None", endpoint: str | None):
     if visibility.get(menu_key, True):
         return None
     return _guard_denied(
-        "Fitur ini tidak tersedia untuk package atau experience profile tenant saat ini.",
+        "Fitur ini tidak tersedia untuk package atau experience profile akun bisnis saat ini.",
         403,
         "experience_profile_denied",
     )
@@ -16685,7 +16753,7 @@ def _mark_tenant_registration_provisioned(request_id: int | None, tenant_id: int
 def _delete_tenant_registration_request(request_id: int | None, actor: User | None = None) -> dict:
     registration = _get_tenant_registration_request(request_id)
     if not registration:
-        return {"ok": False, "message": "Tenant request tidak ditemukan."}
+        return {"ok": False, "message": "Permintaan akun bisnis tidak ditemukan."}
     conn = _db_connect()
     try:
         cursor = conn.execute("DELETE FROM tenant_registration_requests WHERE id = ?", (request_id,))
@@ -17017,10 +17085,10 @@ def _initial_tenant_admin_role(organization_type: object) -> str:
 def _validate_initial_tenant_admin_email(email: str) -> str | None:
     normalized = (email or "").strip().lower()
     if not _looks_like_email(normalized):
-        return "Email PIC tenant tidak valid untuk akun login awal."
+        return "Email PIC akun bisnis tidak valid untuk akun login awal."
     existing = _get_user_by_email(normalized)
     if existing:
-        return "Email PIC tenant sudah dipakai user lain. Gunakan email lain sebelum approve."
+        return "Email PIC akun bisnis sudah dipakai user lain. Gunakan email lain sebelum approve."
     return None
 
 
@@ -17555,7 +17623,7 @@ def _delete_where_in(conn: sqlite3.Connection, table: str, column: str, values: 
 
 TENANT_WIPE_CONTAINMENT_CODE = "TENANT_WIPE_CONTAINED"
 TENANT_WIPE_CONTAINMENT_MESSAGE = (
-    "Pembersihan tenant dinonaktifkan sementara untuk melindungi integritas data. "
+    "Pembersihan akun bisnis dinonaktifkan sementara untuk melindungi integritas data. "
     "Gunakan prosedur dependency-aware dengan preview, backup, recovery, dan pemeriksaan foreign key."
 )
 
@@ -17568,9 +17636,9 @@ def _wipe_tenant_completely(tenant_id: int, actor: User | None = None) -> dict:
     """
     tenant = _get_tenant_by_id(tenant_id)
     if not tenant:
-        return {"ok": False, "message": "Tenant tidak ditemukan."}
+        return {"ok": False, "message": "Akun bisnis tidak ditemukan."}
     if tenant["slug"] == TENANT_DEFAULT_SLUG:
-        return {"ok": False, "message": "Default tenant tidak boleh dihapus bersih."}
+        return {"ok": False, "message": "Akun bisnis default tidak boleh dihapus bersih."}
     return {
         "ok": False,
         "code": TENANT_WIPE_CONTAINMENT_CODE,
@@ -17602,13 +17670,13 @@ def _require_tenant_console_access(
     if denied:
         return None, denied
     if actor.role in OWNER_ROLES or actor.role not in (ADMIN_ROLES | CLIENT_ROLES):
-        return None, _guard_denied("Tenant console hanya untuk admin tenant.", 403, "role_denied")
+        return None, _guard_denied("Konsol Akun Bisnis hanya untuk admin akun bisnis.", 403, "role_denied")
     tenant_id, denied = _require_tenant_context(actor)
     if denied:
         return None, denied
     requested_tenant = (request.args.get("tenant_id") or "").strip() if has_request_context() else ""
     if requested_tenant and requested_tenant.isdigit() and int(requested_tenant) != int(tenant_id or 0):
-        return None, _guard_denied("Tenant console tidak dapat membuka tenant lain.", 403, "tenant_scope_denied")
+        return None, _guard_denied("Konsol Akun Bisnis tidak dapat membuka akun bisnis lain.", 403, "tenant_scope_denied")
     if permission_keys:
         denied = _require_permission(actor, permission_keys)
         if denied:
@@ -24626,6 +24694,360 @@ def _schedule_tenant_scaling_jobs(tenant_id: int, for_date: str | None = None) -
             priority=40,
         ),
     ]
+
+
+class FactoryResetError(RuntimeError):
+    pass
+
+
+def _factory_reset_now() -> datetime:
+    return _attendance_local_now("Asia/Jakarta")
+
+
+def _factory_reset_confirmation_phrase(now: datetime | None = None) -> str:
+    reset_time = now or _factory_reset_now()
+    return f"RESET DATABASE {reset_time.strftime('%d-%m-%Y')}"
+
+
+def _factory_reset_mark(now: datetime | None = None) -> str:
+    reset_time = now or _factory_reset_now()
+    return reset_time.strftime("%Y%m%d-%H%M%S-WIB")
+
+
+def _factory_reset_lock_path() -> str:
+    return os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), FACTORY_RESET_LOCK_FILENAME)
+
+
+def _factory_reset_lock_active() -> bool:
+    return os.path.exists(_factory_reset_lock_path())
+
+
+def _factory_reset_backup_dir() -> str:
+    configured = (os.environ.get("FACTORY_RESET_BACKUP_DIR") or "").strip()
+    if configured:
+        return os.path.abspath(configured)
+    return os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), "backups", "factory-reset")
+
+
+def _factory_reset_readiness(actor: User | None = None) -> dict:
+    blockers: list[str] = []
+    if _database_driver() != "sqlite":
+        blockers.append("factory reset otomatis hanya mendukung SQLite")
+    if not DB_PATH or not os.path.isfile(DB_PATH):
+        blockers.append("file database SQLite tidak ditemukan")
+    elif os.path.islink(DB_PATH):
+        blockers.append("database symlink tidak diizinkan untuk factory reset")
+    if not OWNER_USERNAME or not OWNER_PASSWORD:
+        blockers.append("credential bootstrap Platform Owner belum lengkap")
+    if actor and (actor.email or "").strip().lower() != OWNER_USERNAME:
+        blockers.append("hanya akun Platform Owner bootstrap yang dapat menjalankan reset")
+    if ENABLE_SEED_DATA:
+        blockers.append("ENABLE_SEED_DATA harus dinonaktifkan")
+    if DEMO_TENANT_ENABLED:
+        blockers.append("DEMO_TENANT_ENABLED harus dinonaktifkan")
+    if _factory_reset_lock_active():
+        blockers.append("factory reset lain sedang berjalan atau lock memerlukan pemeriksaan operator")
+    return {
+        "available": not blockers,
+        "blockers": blockers,
+        "backup_dir": _factory_reset_backup_dir(),
+    }
+
+
+def _factory_reset_confirmation_context(now: datetime | None = None) -> dict:
+    token = secrets.token_urlsafe(32)
+    session["factory_reset_confirmation_token"] = token
+    session["factory_reset_confirmation_expires_at"] = time.time() + FACTORY_RESET_CONFIRMATION_TTL_SECONDS
+    reset_time = now or _factory_reset_now()
+    readiness = _factory_reset_readiness(_current_user())
+    return {
+        **readiness,
+        "confirmation_phrase": _factory_reset_confirmation_phrase(reset_time),
+        "confirmation_token": token,
+        "date_label": reset_time.strftime("%d-%m-%Y"),
+        "expires_minutes": FACTORY_RESET_CONFIRMATION_TTL_SECONDS // 60,
+    }
+
+
+def _create_factory_reset_backup(now: datetime | None = None) -> dict:
+    if _database_driver() != "sqlite":
+        raise FactoryResetError("Backup factory reset hanya mendukung SQLite.")
+    if not DB_PATH or not os.path.isfile(DB_PATH) or os.path.islink(DB_PATH):
+        raise FactoryResetError("Target database SQLite tidak valid untuk backup factory reset.")
+
+    reset_mark = _factory_reset_mark(now)
+    backup_root = _factory_reset_backup_dir()
+    os.makedirs(backup_root, mode=0o700, exist_ok=True)
+    backup_path = os.path.join(backup_root, f"factory-reset-before-{reset_mark}.sqlite3")
+    try:
+        file_descriptor = os.open(backup_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        os.close(file_descriptor)
+    except FileExistsError as exc:
+        raise FactoryResetError("Nama backup factory reset sudah ada; ulangi pada detik berikutnya.") from exc
+
+    source = None
+    target = None
+    try:
+        source = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, timeout=30)
+        source_integrity = str(source.execute("PRAGMA integrity_check").fetchone()[0]).lower()
+        if source_integrity != "ok":
+            raise FactoryResetError(f"Database sumber gagal integrity check: {source_integrity}.")
+        source_fk_count = len(source.execute("PRAGMA foreign_key_check").fetchall())
+        source_table_count = int(
+            source.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").fetchone()[0] or 0
+        )
+        source_tenant_count = int(source.execute("SELECT COUNT(*) FROM tenants").fetchone()[0] or 0)
+        target = sqlite3.connect(backup_path, timeout=30)
+        source.backup(target)
+    except Exception:
+        try:
+            os.remove(backup_path)
+        except OSError:
+            pass
+        raise
+    finally:
+        if target is not None:
+            target.close()
+        if source is not None:
+            source.close()
+
+    verification = sqlite3.connect(f"file:{backup_path}?mode=ro", uri=True, timeout=30)
+    try:
+        backup_integrity = str(verification.execute("PRAGMA integrity_check").fetchone()[0]).lower()
+        backup_fk_count = len(verification.execute("PRAGMA foreign_key_check").fetchall())
+        backup_table_count = int(
+            verification.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").fetchone()[0] or 0
+        )
+        backup_tenant_count = int(verification.execute("SELECT COUNT(*) FROM tenants").fetchone()[0] or 0)
+    finally:
+        verification.close()
+    if (
+        backup_integrity != "ok"
+        or backup_table_count != source_table_count
+        or backup_fk_count != source_fk_count
+        or backup_tenant_count != source_tenant_count
+    ):
+        try:
+            os.remove(backup_path)
+        except OSError:
+            pass
+        raise FactoryResetError("Backup factory reset tidak identik dengan fingerprint sumber.")
+
+    digest = hashlib.sha256()
+    with open(backup_path, "rb") as backup_file:
+        for chunk in iter(lambda: backup_file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    os.chmod(backup_path, 0o600)
+    return {
+        "path": backup_path,
+        "filename": os.path.basename(backup_path),
+        "sha256": digest.hexdigest(),
+        "size_bytes": os.path.getsize(backup_path),
+        "integrity_check": backup_integrity,
+        "foreign_key_violations": backup_fk_count,
+        "table_count": backup_table_count,
+        "tenant_count": backup_tenant_count,
+        "reset_mark": reset_mark,
+    }
+
+
+def _replace_sqlite_database_from_source(source_path: str, target_path: str | None = None) -> None:
+    destination_path = target_path or DB_PATH
+    source = sqlite3.connect(f"file:{source_path}?mode=ro", uri=True, timeout=30)
+    target = sqlite3.connect(destination_path, timeout=30)
+    try:
+        target.execute("PRAGMA busy_timeout = 30000")
+        target.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        source.backup(target)
+    finally:
+        target.close()
+        source.close()
+
+
+def _restore_sqlite_database_from_backup(backup_path: str) -> None:
+    _replace_sqlite_database_from_source(backup_path, DB_PATH)
+    verification = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, timeout=30)
+    try:
+        integrity = str(verification.execute("PRAGMA integrity_check").fetchone()[0]).lower()
+    finally:
+        verification.close()
+    if integrity != "ok":
+        raise FactoryResetError(f"Restore backup gagal integrity check: {integrity}.")
+
+
+def _build_factory_reset_baseline_database() -> str:
+    database_dir = os.path.dirname(os.path.abspath(DB_PATH))
+    baseline_path = os.path.join(database_dir, f".factory-reset-baseline-{uuid.uuid4().hex}.db")
+    baseline_descriptor = os.open(baseline_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    os.close(baseline_descriptor)
+    child_env = os.environ.copy()
+    child_env.update(
+        {
+            "PRESENSI_DB_PATH": baseline_path,
+            "ENABLE_SEED_DATA": "0",
+            "DEMO_TENANT_ENABLED": "0",
+            "DISABLE_PLATFORM_OWNER_SEED": "0",
+            "OWNER_USERNAME": OWNER_USERNAME,
+            "OWNER_PASSWORD": OWNER_PASSWORD,
+            "OWNER_NAME": OWNER_NAME,
+        }
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", "import app; app._init_db()"],
+        cwd=BASE_DIR,
+        env=child_env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    if result.returncode != 0:
+        for suffix in ("", "-wal", "-shm"):
+            try:
+                os.remove(baseline_path + suffix)
+            except FileNotFoundError:
+                pass
+        raise FactoryResetError("Bootstrap database factory gagal sebelum database aktif diubah.")
+    return baseline_path
+
+
+def _remove_factory_reset_baseline_database(baseline_path: str | None) -> None:
+    if not baseline_path:
+        return
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            os.remove(baseline_path + suffix)
+        except FileNotFoundError:
+            pass
+
+
+def _validate_factory_reset_baseline(database_path: str | None = None) -> dict:
+    target_path = database_path or DB_PATH
+    connection = sqlite3.connect(f"file:{target_path}?mode=ro", uri=True, timeout=30)
+    try:
+        integrity = str(connection.execute("PRAGMA integrity_check").fetchone()[0]).lower()
+        foreign_key_violations = len(connection.execute("PRAGMA foreign_key_check").fetchall())
+        tenant_count = int(connection.execute("SELECT COUNT(*) FROM tenants").fetchone()[0] or 0)
+        default_tenant_count = int(
+            connection.execute(
+                "SELECT COUNT(*) FROM tenants WHERE slug = ? AND status = 'active'",
+                (TENANT_DEFAULT_SLUG,),
+            ).fetchone()[0]
+            or 0
+        )
+        customer_tenant_count = int(
+            connection.execute("SELECT COUNT(*) FROM tenants WHERE slug <> ?", (TENANT_DEFAULT_SLUG,)).fetchone()[0]
+            or 0
+        )
+        owner_count = int(
+            connection.execute(
+                """
+                SELECT COUNT(*) FROM users
+                WHERE lower(email) = ? AND role = ? AND is_active = 1 AND tenant_id IS NULL
+                """,
+                (OWNER_USERNAME, OWNER_ROLE_PLATFORM),
+            ).fetchone()[0]
+            or 0
+        )
+        user_count = int(connection.execute("SELECT COUNT(*) FROM users").fetchone()[0] or 0)
+        operational_counts = {
+            table: int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] or 0)
+            for table in ("clients", "sites", "employees", "assignments", "attendance")
+        }
+    finally:
+        connection.close()
+    result = {
+        "integrity_check": integrity,
+        "foreign_key_violations": foreign_key_violations,
+        "tenant_count": tenant_count,
+        "default_tenant_count": default_tenant_count,
+        "customer_tenant_count": customer_tenant_count,
+        "owner_count": owner_count,
+        "user_count": user_count,
+        "operational_counts": operational_counts,
+    }
+    if (
+        integrity != "ok"
+        or foreign_key_violations != 0
+        or tenant_count != 1
+        or default_tenant_count != 1
+        or customer_tenant_count != 0
+        or owner_count != 1
+        or user_count != 1
+        or any(operational_counts.values())
+    ):
+        raise FactoryResetError("Database baru tidak memenuhi baseline factory reset canonical.")
+    return result
+
+
+def _execute_platform_factory_reset(actor: User, now: datetime | None = None) -> dict:
+    readiness = _factory_reset_readiness(actor)
+    if not readiness["available"]:
+        raise FactoryResetError("Factory reset ditolak: " + "; ".join(readiness["blockers"]))
+    if not _FACTORY_RESET_THREAD_LOCK.acquire(blocking=False):
+        raise FactoryResetError("Factory reset lain sedang berjalan.")
+
+    lock_path = _factory_reset_lock_path()
+    lock_descriptor = None
+    backup = None
+    baseline_path = None
+    mutation_started = False
+    reset_time = now or _factory_reset_now()
+    try:
+        try:
+            lock_descriptor = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            os.write(lock_descriptor, f"pid={os.getpid()} mark={_factory_reset_mark(reset_time)}\n".encode("ascii"))
+            os.fsync(lock_descriptor)
+        except FileExistsError as exc:
+            raise FactoryResetError("Factory reset lain sedang berjalan atau lock memerlukan pemeriksaan operator.") from exc
+
+        backup = _create_factory_reset_backup(reset_time)
+        baseline_path = _build_factory_reset_baseline_database()
+        baseline = _validate_factory_reset_baseline(baseline_path)
+        mutation_started = True
+        _replace_sqlite_database_from_source(baseline_path, DB_PATH)
+        baseline = _validate_factory_reset_baseline(DB_PATH)
+        _REPORT_CACHE.clear()
+        _log_audit_event(
+            entity_type="platform_database",
+            entity_id=0,
+            action="PLATFORM_FACTORY_RESET_COMPLETED",
+            actor=actor,
+            summary=f"Database dikembalikan ke baseline factory pada {_factory_reset_mark(reset_time)}.",
+            details={
+                "after_json": {
+                    "reset_mark": _factory_reset_mark(reset_time),
+                    "backup_filename": backup["filename"],
+                    "backup_sha256": backup["sha256"],
+                    "backup_integrity_check": backup["integrity_check"],
+                    "backup_foreign_key_violations": backup["foreign_key_violations"],
+                    "backup_tenant_count": backup["tenant_count"],
+                    "baseline": baseline,
+                }
+            },
+        )
+        return {"ok": True, "reset_mark": _factory_reset_mark(reset_time), "backup": backup, "baseline": baseline}
+    except Exception as exc:
+        if mutation_started and backup and backup.get("path"):
+            try:
+                _restore_sqlite_database_from_backup(str(backup["path"]))
+            except Exception as restore_exc:
+                raise FactoryResetError(
+                    "KRITIS: factory reset gagal dan restore otomatis juga gagal. Gunakan backup bertanggal dari storage recovery."
+                ) from restore_exc
+            raise FactoryResetError("Factory reset gagal; database lama berhasil dipulihkan otomatis dari backup.") from exc
+        if isinstance(exc, FactoryResetError):
+            raise
+        raise FactoryResetError("Backup factory reset gagal; database tidak diubah.") from exc
+    finally:
+        _remove_factory_reset_baseline_database(baseline_path)
+        if lock_descriptor is not None:
+            os.close(lock_descriptor)
+            try:
+                os.remove(lock_path)
+            except FileNotFoundError:
+                pass
+        _FACTORY_RESET_THREAD_LOCK.release()
 
 
 def _create_disaster_recovery_backup(backup_dir: str | None = None) -> dict:
