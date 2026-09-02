@@ -37,6 +37,11 @@ persistence model, and audit boundary.
 
 Employee owns identity/lifecycle and Organization owns structure. Movement may initiate assignment effects but does not replace the canonical assignment record. Work-plan and Attendance consumers must resolve through the governed assignment/roster contract.
 
+Employee List filters operational placement through the current, tenant-scoped Assignment
+record—not the legacy `employees.site_id` field. Its `Assignment` filter exposes only
+effective `ACTIVE` assignments and preserves the selected assignment across search,
+pagination, and export.
+
 Status is `PARTIAL`. Phase A–F, non-disposable Phase C cutover, recovery backup,
 deployment, and target HTTP/database smoke are complete. Permission-aware operator UAT
 and remediation of unrelated historical Employee-child foreign-key debt remain.

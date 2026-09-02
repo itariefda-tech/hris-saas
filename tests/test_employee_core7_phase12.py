@@ -58,6 +58,50 @@ def test_phase12_combined_filters_sort_and_server_pagination(phase12_db):
     assert result["page"] == 1 and result["per_page"] == 1
 
 
+def test_directory_assignment_filter_uses_current_assignment_not_legacy_employee_site(phase12_db):
+    conn = sqlite3.connect(phase12_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute(
+            """
+            INSERT INTO clients (id,tenant_id,name,address,office_email,office_phone,pic_name,pic_title,pic_phone,created_at)
+            VALUES (1201,1,'Assignment Client','Jl Assignment','assignment.client@test.local','021','PIC','HR','0812',CURRENT_TIMESTAMP)
+            """
+        )
+        conn.execute(
+            "INSERT INTO sites (id,tenant_id,client_id,name,address,created_at) VALUES (1202,1,1201,'Assignment Site','Jl Assignment',CURRENT_TIMESTAMP)"
+        )
+        conn.execute(
+            """
+            INSERT INTO assignments (id,tenant_id,employee_id,employee_user_id,site_id,job_title,start_date,status,created_at)
+            VALUES (1203,1,9122,912,1202,'Security Officer',date('now','-1 day'),'ACTIVE',CURRENT_TIMESTAMP)
+            """
+        )
+        conn.commit()
+        result = EmployeeDirectoryService(conn).search(
+            _actor(), tenant_id=1,
+            filters={"assignment_id": "1203", "sort": "name", "direction": "asc"},
+        )
+    finally:
+        conn.close()
+
+    assert result["total"] == 1
+    assert result["items"][0]["id"] == 9122
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        page = client.get("/dashboard/admin/employees?assignment_id=1203")
+        export = client.get("/dashboard/admin/employees/export.csv?assignment_id=1203")
+    page_html = page.get_data(as_text=True)
+    assert page.status_code == 200
+    assert export.status_code == 200
+    assert "Assignment aktif" in page_html
+    assert "Assignment Client — Assignment Site · Security Officer" in page_html
+    assert "Alpha User" in page_html
+
+
 def test_directory_department_name_follows_tenant_scoped_structure_unit_rename(phase12_db):
     """The Employee Directory projects the canonical Unit name, not a stale employment snapshot."""
     conn = sqlite3.connect(phase12_db)

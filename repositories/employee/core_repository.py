@@ -143,10 +143,31 @@ class EmployeeCore7Repository:
         elif account_registration in {"registered_setup_pending", "registered_ready", "registered_disabled"}:
             clauses.append(f"({account_state_expression})=?")
             params.append(account_registration)
-        for key, column in (("department_id", "ee.department_id"), ("position_id", "ee.position_id"), ("job_level_id", "ee.job_level_id"), ("site_id", "e.site_id")):
+        for key, column in (("department_id", "ee.department_id"), ("position_id", "ee.position_id"), ("job_level_id", "ee.job_level_id")):
             if filters.get(key):
                 clauses.append(f"{column}=?")
                 params.append(int(filters[key]))
+        if filters.get("assignment_id"):
+            clauses.append(
+                """
+                EXISTS (
+                    SELECT 1
+                    FROM assignments assignment_filter
+                    WHERE assignment_filter.id = ?
+                      AND assignment_filter.employee_id = e.id
+                      AND assignment_filter.tenant_id = COALESCE(ee.tenant_id, e.tenant_id)
+                      AND upper(COALESCE(assignment_filter.status, '')) = 'ACTIVE'
+                      AND assignment_filter.archived_at IS NULL
+                      AND date(assignment_filter.start_date) <= date('now')
+                      AND (
+                          assignment_filter.end_date IS NULL
+                          OR trim(assignment_filter.end_date) = ''
+                          OR date(assignment_filter.end_date) >= date('now')
+                      )
+                )
+                """
+            )
+            params.append(int(filters["assignment_id"]))
         if filters.get("join_from"):
             clauses.append("date(COALESCE(ee.join_date,e.created_at)) >= date(?)")
             params.append(filters["join_from"])

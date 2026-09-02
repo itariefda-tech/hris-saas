@@ -79521,7 +79521,7 @@ def admin_bp() -> Blueprint:
         filters = {
             "q": request.args.get("q", ""), "status": request.args.get("status", ""),
             "department_id": request.args.get("department_id", ""), "position_id": request.args.get("position_id", ""),
-            "job_level_id": request.args.get("job_level_id", ""), "site_id": request.args.get("site_id", ""),
+            "job_level_id": request.args.get("job_level_id", ""), "assignment_id": request.args.get("assignment_id", ""),
             "join_from": request.args.get("join_from", ""), "join_to": request.args.get("join_to", ""),
             "profile_completeness": request.args.get("profile_completeness", ""),
             "account_registration": request.args.get("account_registration", ""),
@@ -79563,6 +79563,26 @@ def admin_bp() -> Blueprint:
                 f"SELECT id, name FROM job_levels WHERE deleted_at IS NULL {master_scope_sql} ORDER BY level_number, name",
                 master_scope_params,
             ).fetchall()
+            assignment_client_scope_sql = "AND a.client_id = ?" if client_scope else ""
+            assignment_option_params = (tenant_id, client_scope) if client_scope else (tenant_id,)
+            assignment_options = conn.execute(
+                f"""
+                SELECT a.id, COALESCE(NULLIF(c.name, ''), 'Client tidak tersedia') AS client_name,
+                       COALESCE(NULLIF(s.name, ''), 'Site tidak tersedia') AS site_name,
+                       COALESCE(NULLIF(a.job_title, ''), 'Tanpa jabatan') AS job_title
+                FROM assignments a
+                LEFT JOIN clients c ON c.id = a.client_id
+                LEFT JOIN sites s ON s.id = a.site_id
+                WHERE a.tenant_id = ?
+                  {assignment_client_scope_sql}
+                  AND upper(COALESCE(a.status, '')) = 'ACTIVE'
+                  AND a.archived_at IS NULL
+                  AND date(a.start_date) <= date('now')
+                  AND (a.end_date IS NULL OR trim(a.end_date) = '' OR date(a.end_date) >= date('now'))
+                ORDER BY c.name, s.name, a.job_title, a.id
+                """,
+                assignment_option_params,
+            ).fetchall() if tenant_id is not None else []
             conn.commit()
         finally:
             conn.close()
@@ -79734,7 +79754,7 @@ def admin_bp() -> Blueprint:
             "dashboard/admin_employees.html",
             user=user,
             employees=employees,
-            sites=_list_sites_for_user_scope(user),
+            assignment_options=[dict(row) for row in assignment_options],
             permissions=permissions,
             employee_readiness_repair_enabled=bool(tenant_id),
             has_employee_readiness_blockers=has_readiness_blockers,
@@ -80448,7 +80468,7 @@ def admin_bp() -> Blueprint:
         filters = {
             key: request.args.get(key, "")
             for key in (
-                "q", "status", "site_id", "department_id", "position_id",
+                "q", "status", "assignment_id", "department_id", "position_id",
                 "job_level_id", "join_from", "join_to", "profile_completeness", "account_registration", "contract_expiry_days",
                 "compliance_expiry_days", "sort", "direction",
             )
