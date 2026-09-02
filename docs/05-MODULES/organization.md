@@ -28,6 +28,12 @@ provisioned tenant starts with empty Units, Job Levels, Grades, Positions, and C
 
 Employee employment may reference organization masters. Assignment/deployment owns client/site/project placement and must not be folded into organization hierarchy. All lookups and mutations require tenant scope and backend validation.
 
+Employee Directory resolves a referenced `organization_unit_id` (or legacy-compatible
+`department_id`) to the current tenant-scoped Organization Unit name at read time. A
+rename of a Unit therefore appears on the next List Employee read without rewriting
+Employment history; the stored `department_name` remains only as a fallback for legacy
+Employment rows that have no valid Unit reference.
+
 Client master hanya mewajibkan `Nama Client` pada Create dan Edit karena nama tersebut
 adalah identity operasional untuk membentuk Site/Project. Nama legal, alamat, email dan
 telepon kantor, PIC, jabatan/telepon PIC, serta catatan bersifat opsional dan dapat
@@ -41,4 +47,3 @@ records remain available for audit and reactivation in the master list, but are
 excluded from Organization Chart totals and rendering.
 
 Status is `PARTIAL` because the service foundation and tests exist, while complete browser persistence/permission coverage is only asserted when the relevant flows are exercised.
-

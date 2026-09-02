@@ -7,6 +7,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app as presensi
 from services.employee import EmployeeDirectoryService
+from services.organization import OrganizationUnitService
 
 
 @pytest.fixture()
@@ -31,7 +32,16 @@ def phase12_db(tmp_path, monkeypatch):
 
 
 def _actor():
-    return {"id": 912, "role": "hr_superadmin", "tenant_id": 1, "permissions": {"manage_employees": True, "manage_employees_view": True}}
+    return {
+        "id": 912,
+        "role": "hr_superadmin",
+        "tenant_id": 1,
+        "permissions": {
+            "manage_employees": True,
+            "manage_employees_view": True,
+            "organization.manage": True,
+        },
+    }
 
 
 def _login(client):
@@ -46,6 +56,49 @@ def test_phase12_combined_filters_sort_and_server_pagination(phase12_db):
     assert result["total"] == 1
     assert result["items"][0]["directory_employee_number"] == "EMP-001"
     assert result["page"] == 1 and result["per_page"] == 1
+
+
+def test_directory_department_name_follows_tenant_scoped_structure_unit_rename(phase12_db):
+    """The Employee Directory projects the canonical Unit name, not a stale employment snapshot."""
+    conn = sqlite3.connect(phase12_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        presensi._ensure_organization_structure_schema(conn)
+        unit = OrganizationUnitService(conn).create_unit(
+            _actor(),
+            {"unit_code": "AREA-01", "unit_name": "AREA-01", "unit_type": "DEPARTMENT"},
+        )
+        conn.execute(
+            """
+            UPDATE employee_employments
+            SET department_id=?, organization_unit_id=?, department_name='AREA-01'
+            WHERE employee_id=9122
+            """,
+            (unit["id"], unit["id"]),
+        )
+        OrganizationUnitService(conn).update_unit(
+            _actor(), unit["id"], {"unit_name": "Operational Security 1"},
+        )
+        conn.commit()
+
+        result = EmployeeDirectoryService(conn).search(
+            _actor(), tenant_id=1,
+            filters={"q": "Alpha", "sort": "name", "direction": "asc"},
+        )
+    finally:
+        conn.close()
+
+    assert result["total"] == 1
+    assert result["items"][0]["directory_department_id"] == unit["id"]
+    assert result["items"][0]["directory_department_name"] == "Operational Security 1"
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        listing = client.get("/dashboard/admin/employees?q=Alpha")
+    assert listing.status_code == 200
+    assert "Operational Security 1" in listing.get_data(as_text=True)
 
 
 def test_phase12_ui_and_exports_are_masked_and_audited(phase12_db):

@@ -201,9 +201,10 @@ class EmployeeCore7Repository:
                    ({account_state_expression}) AS directory_account_state,
                    {assisted_projection}
                    COALESCE(ee.employment_status,CASE WHEN e.is_active=1 THEN 'active' ELSE 'inactive' END) AS directory_status,
-                   ee.department_id AS directory_department_id, ee.position_id AS directory_position_id,
+                   COALESCE(ee.organization_unit_id, ee.department_id) AS directory_department_id,
+                   ee.position_id AS directory_position_id,
                    ee.job_level_id AS directory_job_level_id,
-                   ee.department_name AS directory_department_name,
+                   COALESCE(NULLIF(directory_department.name, ''), ee.department_name) AS directory_department_name,
                    ee.position_name AS directory_position_name,
                    ee.job_level_name AS directory_job_level_name,
                    (
@@ -233,6 +234,10 @@ class EmployeeCore7Repository:
             FROM employees e
             LEFT JOIN employee_employments ee ON ee.employee_id=e.id AND ee.deleted_at IS NULL
             LEFT JOIN employee_personal_profiles pp ON pp.employee_id=e.id AND pp.deleted_at IS NULL
+            LEFT JOIN departments directory_department
+              ON directory_department.id = COALESCE(ee.organization_unit_id, ee.department_id)
+             AND directory_department.deleted_at IS NULL
+             AND directory_department.tenant_id = COALESCE(ee.tenant_id, e.tenant_id)
             WHERE {where} ORDER BY {sort} {direction}, e.id {direction}
         """
         query_params = list(params)
