@@ -26,6 +26,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from .errors import EmployeeServiceForbidden, EmployeeValidationError
 from .import_parser import (
     EMPLOYEE_IMPORT_V1_CONTRACT,
+    EMPLOYEE_IMPORT_V5_CONTRACT,
     EmployeeImportParserLimits,
     WorkbookContract,
     sign_employee_import_manifest,
@@ -101,7 +102,7 @@ def required_columns_for_contract(
     """Return template-facing required names without changing canonical validation."""
 
     required = REQUIRED_COLUMNS.get(sheet_name, frozenset())
-    if contract.template_version == "4" and sheet_name == "Employees":
+    if contract.template_version in {"4", "5"} and sheet_name == "Employees":
         return frozenset(
             "email" if field == "work_email" else "phone" if field == "primary_phone" else field
             for field in required
@@ -151,6 +152,7 @@ FIELD_REFERENCE_TYPES: Mapping[str, str] = {
     "marital_status": "marital_status",
     "payment_method": "payment_method",
     "medical_clearance_status": "medical_clearance_status",
+    "organization_unit_code": "organization_unit_code",
     "position_code": "position_code",
     "reports_to_position_code": "position_code",
     "job_level_code": "job_level_code",
@@ -196,6 +198,9 @@ FIELD_LABELS: Mapping[str, str] = {
     "is_primary": "Data Utama",
     "is_same_as_registered": "Sama dengan Alamat Terdaftar",
     "example_only": "Penanda Contoh Sistem",
+    "organization_unit_code": "Kode Department / Organization Unit",
+    "position_code": "Kode Jabatan / Position",
+    "job_level_code": "Kode Level Jabatan",
 }
 
 SHEET_PURPOSES: Mapping[str, str] = {
@@ -357,6 +362,17 @@ class EmployeeImportReferenceResolver:
         resolved.extend(
             self._table_references(
                 tenant_id=tenant_id,
+                table="departments",
+                reference_type="organization_unit_code",
+                code_column="unit_code",
+                label_column="name",
+                order_by="sort_order, name, id",
+                has_is_active=True,
+            )
+        )
+        resolved.extend(
+            self._table_references(
+                tenant_id=tenant_id,
                 table="positions",
                 reference_type="position_code",
                 code_column="position_code",
@@ -411,6 +427,10 @@ class EmployeeImportReferenceResolver:
         order_by: str,
         has_is_active: bool,
     ) -> list[EmployeeImportReference]:
+        if not self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+        ).fetchone():
+            return []
         active_clause = "AND COALESCE(is_active, 1) = 1" if has_is_active else ""
         rows = self.conn.execute(
             f"""
@@ -704,12 +724,18 @@ class EmployeeImportTemplateGenerator:
             ("Batas", "Maksimal 500 employee dan 2.500 child row per workbook."),
             ("Dibuat", generated_at.isoformat().replace("+00:00", "Z")),
         ]
-        if self.contract.template_version == "4":
+        if self.contract.template_version in {"4", "5"}:
             rows[3:3] = [
                 ("Field wajib", "Employees: employee_number, full_name, email, phone, gender, marital_status. Alamat registered primary wajib tepat satu per Employee."),
                 ("Email dan telepon", "email adalah email utama seperti pada Add Employee; phone adalah nomor telepon utama. Template v4 tidak meminta personal_email terpisah."),
                 ("Sheet opsional", "Employees wajib diisi. Child sheet boleh seluruhnya kosong, tetapi setiap row yang dipakai harus memiliki employee_number parent dan seluruh field wajib sheet tersebut."),
                 ("Perubahan v4", "Primary contact memakai header email dan phone seperti Add Employee; personal_email tidak dipakai agar tidak ambigu."),
+            ]
+        if self.contract.template_version == "5":
+            rows[3:3] = [
+                ("Structure wajib", "Jika satu kolom Structure diisi, isi ketiganya: organization_unit_code, position_code, dan job_level_code. Kode harus berasal dari Structure aktif tenant ini."),
+                ("Konsistensi Structure", "Position harus berada pada Organization Unit yang dipilih dan memakai Job Level yang sama. Import tidak membuat atau mengubah master Structure."),
+                ("Urutan kerja", "Buat atau perbaiki Department/Organization Unit, Position, dan Job Level di menu Structure terlebih dahulu; unduh template baru setelah perubahan agar References selalu fresh."),
             ]
         for row in rows:
             worksheet.append(row)
@@ -831,7 +857,7 @@ class EmployeeImportTemplateGenerator:
                 f"{get_column_letter(column_index)}2:{get_column_letter(column_index)}{DATA_ROW_END}"
             )
 
-        if self.contract.template_version == "4" and sheet_contract.name == "Employees":
+        if self.contract.template_version in {"4", "5"} and sheet_contract.name == "Employees":
             self._add_v4_primary_field_validations(worksheet, sheet_contract)
 
         worksheet.auto_filter.ref = (

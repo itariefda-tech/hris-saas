@@ -30,6 +30,7 @@ from .import_validation import (
     import_compatibility_value_is_valid,
     prepare_import_child_payload,
     prepare_import_employee_command,
+    resolve_import_structure_codes,
 )
 from .permissions import EmployeeActor, EmployeePermissionChecker
 
@@ -287,8 +288,9 @@ class EmployeeImportCommitService:
         if not employee_rows:
             raise EmployeeValidationError("Batch tidak memiliki Employee untuk di-commit.",
                                           details={"code": "BATCH_EMPTY"})
-        deferred_columns = {"position_code", "job_level_code", "grade_code",
-                            "reports_to_position_code"}
+        deferred_columns = {"grade_code", "reports_to_position_code"}
+        if parsed.manifest.template_version != "5":
+            deferred_columns.update({"position_code", "job_level_code"})
         for row in employee_rows:
             populated = sorted(column for column in deferred_columns if row.to_dict().get(column) is not None)
             if populated:
@@ -586,8 +588,7 @@ class EmployeeImportCommitService:
                 details={"code": "DOCUMENT_NOT_SUPPORTED", "row": row_number,
                          "unsupported_columns": populated})
 
-    @staticmethod
-    def _commands(parsed: ParsedEmployeeWorkbook, tenant_id: int):
+    def _commands(self, parsed: ParsedEmployeeWorkbook, tenant_id: int):
         addresses: dict[str, dict[str, Any]] = {}
         for row in parsed.sheet("Addresses").rows:
             values, _warnings = prepare_import_child_payload("Addresses", row.to_dict())
@@ -595,15 +596,19 @@ class EmployeeImportCommitService:
                 addresses[str(values["employee_number"]).casefold()] = {
                     key: value for key, value in values.items() if key != "employee_number"}
         commands = []
-        excluded = {"position_code", "job_level_code", "grade_code", "supervisor_employee_number",
+        excluded = {"grade_code", "supervisor_employee_number",
                     "manager_employee_number", "reports_to_position_code"}
+        if parsed.manifest.template_version != "5":
+            excluded.update({"position_code", "job_level_code"})
         for row in parsed.sheet("Employees").rows:
             values = {key: value for key, value in row.to_dict().items() if key not in excluded}
             number = str(values["employee_number"])
             values, _warnings = prepare_import_employee_command(
                 values, tenant_id=tenant_id,
-                allow_legacy_fallback=parsed.manifest.template_version != "4",
+                allow_legacy_fallback=parsed.manifest.template_version not in {"4", "5"},
             )
+            if parsed.manifest.template_version == "5":
+                values = resolve_import_structure_codes(self.conn, tenant_id=tenant_id, values=values)
             values["registered_address"] = addresses[number.casefold()]
             commands.append((row.row_number, number,
                              validate_draft_employee_create_command(values)))

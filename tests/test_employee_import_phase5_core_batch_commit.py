@@ -70,7 +70,8 @@ def _append(worksheet, **values):
     worksheet.append([values.get(header) for header in headers])
 
 
-def _ready_batch(app, count=2, *, child_sheet=None, fallback_contacts=False, duplicate_names=False):
+def _ready_batch(app, count=2, *, child_sheet=None, fallback_contacts=False, duplicate_names=False,
+                 structure=None):
     sequence = next(_BATCH_SEQUENCE)
     with app.test_client() as client:
         _login(client)
@@ -101,6 +102,9 @@ def _ready_batch(app, count=2, *, child_sheet=None, fallback_contacts=False, dup
                 primary_phone=None if fallback_contacts else f"0812{sequence:04d}{index:04d}",
                 gender="male", marital_status=None if fallback_contacts else "single",
                 join_date=join_date, nationality="Indonesia", employment_type="permanent",
+                organization_unit_code=(structure or {}).get("organization_unit_code"),
+                position_code=(structure or {}).get("position_code"),
+                job_level_code=(structure or {}).get("job_level_code"),
                 example_only=False,
             )
             workbook["Addresses"].append(
@@ -167,6 +171,41 @@ def test_phase5_http_commit_is_atomic_draft_reload_safe_and_side_effect_free(pha
     assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE action='EMPLOYEE_DRAFT_CREATE' AND entity_id IN (SELECT employee_id FROM employee_import_created_records WHERE batch_id=?)", (batch_id,)).fetchone()[0] == 2
     assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE action='EMPLOYEE_IMPORT_BATCH_COMMIT' AND details_json LIKE ?", (f'%{batch_id}%',)).fetchone()[0] == 1
     assert _counts(conn) == before_side_effects
+    conn.close()
+
+
+def test_v5_structure_codes_resolve_to_canonical_employment_references(phase5_app):
+    app, db_path, _ = phase5_app
+    conn = _connect(db_path)
+    conn.execute("""INSERT INTO departments(id,tenant_id,unit_code,name,status,is_active,sort_order,created_at)
+                    VALUES(9101,1,'UNIT-OPS','Operations','ACTIVE',1,1,CURRENT_TIMESTAMP)""")
+    conn.execute("""INSERT INTO job_levels(id,tenant_id,level_code,name,status,is_active,hierarchy_rank,created_at)
+                    VALUES(9102,1,'LEVEL-2','Supervisor','ACTIVE',1,2,CURRENT_TIMESTAMP)""")
+    conn.execute("""INSERT INTO positions(id,tenant_id,position_code,name,organization_unit_id,department_id,
+                    job_level_id,status,is_active,sort_order,created_at)
+                    VALUES(9103,1,'POS-SUP','Security Supervisor',9101,9101,9102,'ACTIVE',1,1,CURRENT_TIMESTAMP)""")
+    conn.commit(); conn.close()
+    batch_id = _ready_batch(app, 1, structure={
+        "organization_unit_code": "UNIT-OPS", "position_code": "POS-SUP", "job_level_code": "LEVEL-2",
+    })
+    with app.test_client() as client:
+        _login(client)
+        response = client.post(
+            f"/dashboard/admin/employees/import/batches/{batch_id}/commit",
+            json={"confirmed": True, "warnings_acknowledged": True},
+            headers={"X-CSRF-Token": "phase5-csrf", "Idempotency-Key": "phase5-v5-structure-0001"},
+        )
+    assert response.status_code == 200, response.get_data(as_text=True)
+    conn = _connect(db_path)
+    row = conn.execute(
+        """SELECT department_id,organization_unit_id,position_id,job_level_id,department_name,position_name,job_level_name
+           FROM employee_employments em JOIN employee_import_created_records r ON r.employee_id=em.employee_id
+           WHERE r.batch_id=?""", (batch_id,)
+    ).fetchone()
+    assert dict(row) == {
+        "department_id": 9101, "organization_unit_id": 9101, "position_id": 9103, "job_level_id": 9102,
+        "department_name": "Operations", "position_name": "Security Supervisor", "job_level_name": "Supervisor",
+    }
     conn.close()
 
 

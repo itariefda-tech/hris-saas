@@ -420,6 +420,13 @@ Jika suatu master belum memiliki stable tenant-scoped code yang tidak ambigu, fi
 tersebut tidak boleh diaktifkan dalam import sampai owner domain menyediakan resolver
 canonical. Agent dilarang fallback ke pencocokan nama pertama.
 
+Runtime update (template v5): `organization_unit_code`, `position_code`, dan
+`job_level_code` adalah satu set opsional tetapi harus diisi lengkap bila digunakan.
+Ketiganya diselesaikan hanya terhadap master Structure aktif pada tenant yang sama;
+Position wajib berada pada Organization Unit dan Job Level yang dipilih. Import tidak
+membuat master Structure. Operator membuat/memperbaiki Structure dahulu, lalu
+mengunduh template fresh agar snapshot `References` tetap sesuai.
+
 ### 8.5 Format Cell
 
 - Seluruh header menggunakan canonical `snake_case`.

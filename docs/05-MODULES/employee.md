@@ -352,15 +352,20 @@ and no operational provisioning side effect. Staging/production rollout and nati
 target-environment backup proof remain external gates in
 `docs/06-EXECUTION/active-roadmaps/import_data_emplyee.md`.
 
-The default download now uses template v4. Its primary contact columns are `email`
+The default download now uses template v5. Its primary contact columns are `email`
 and `phone`, matching Add Employee; the parser maps them to canonical `work_email`
 and `primary_phone` before domain validation. `personal_email` is absent from v4
 because the Add Employee create flow exposes one required email and the old two-email
 workbook was operationally ambiguous. V4 requires email, phone, and marital status
 without compatibility placeholders, reports issues using v4 column names, adds
 workbook-side entry validation and clearer partial-row instructions, and stores signed
-manifest values explicitly as text. V1-v3 parsing and legacy fallback behavior remain
-available only for existing signed workbooks.
+manifest values explicitly as text. V5 adds the optional, all-or-nothing Structure
+triple `organization_unit_code`, `position_code`, and `job_level_code`. Each code is
+resolved only to an active same-tenant Organization master; Position must belong to
+the selected Organization Unit and Job Level. Import never creates Structure masters,
+does not match display names, and operators must download a fresh v5 template after
+Structure changes. V1-v4 parsing and their legacy behavior remain available only for
+existing signed workbooks.
 
 An operationally filled v4 workbook proved a compatibility boundary rather than a
 domain-data defect: worksheet dimensions may be absent and spreadsheet/editor

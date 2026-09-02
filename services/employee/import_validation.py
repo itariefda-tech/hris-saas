@@ -82,9 +82,70 @@ SHEET_VALIDATORS = {
 
 
 def employee_import_display_column(column: str, template_version: str) -> str:
-    if template_version == "4":
+    if template_version in {"4", "5"}:
         return {"work_email": "email", "primary_phone": "phone"}.get(column, column)
     return column
+
+
+def resolve_import_structure_codes(
+    conn: sqlite3.Connection, *, tenant_id: int, values: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Resolve the v5 Structure code triple into canonical employment IDs.
+
+    Structure masters remain owned by Organization.  Import may only reference
+    an active, same-tenant triple; it never creates a Department, Position, or
+    Job Level from a spreadsheet.
+    """
+    result = dict(values)
+    fields = ("organization_unit_code", "position_code", "job_level_code")
+    populated = [field for field in fields if str(result.get(field) or "").strip()]
+    if not populated:
+        for field in fields:
+            result.pop(field, None)
+        return result
+    if len(populated) != len(fields):
+        raise EmployeeValidationError(
+            "Department/Organization Unit, Position, dan Job Level harus diisi bersama.",
+            details={"field": next(field for field in fields if field not in populated),
+                     "code": "STRUCTURE_TRIPLE_REQUIRED"},
+        )
+    unit_code, position_code, level_code = (str(result[field]).strip() for field in fields)
+    unit = conn.execute(
+        """SELECT id,name FROM departments WHERE tenant_id=? AND deleted_at IS NULL
+           AND upper(COALESCE(status, 'ACTIVE'))='ACTIVE' AND COALESCE(is_active, 1)=1
+           AND unit_code=? COLLATE NOCASE LIMIT 1""", (tenant_id, unit_code),
+    ).fetchone()
+    position = conn.execute(
+        """SELECT id,name,organization_unit_id,department_id,job_level_id FROM positions
+           WHERE tenant_id=? AND deleted_at IS NULL AND upper(COALESCE(status, 'ACTIVE'))='ACTIVE'
+           AND COALESCE(is_active, 1)=1 AND position_code=? COLLATE NOCASE LIMIT 1""",
+        (tenant_id, position_code),
+    ).fetchone()
+    level = conn.execute(
+        """SELECT id,name FROM job_levels WHERE tenant_id=? AND deleted_at IS NULL
+           AND upper(COALESCE(status, 'ACTIVE'))='ACTIVE' AND COALESCE(is_active, 1)=1
+           AND level_code=? COLLATE NOCASE LIMIT 1""", (tenant_id, level_code),
+    ).fetchone()
+    if not unit or not position or not level:
+        missing = "organization_unit_code" if not unit else "position_code" if not position else "job_level_code"
+        raise EmployeeValidationError("Kode Structure tidak ditemukan atau tidak aktif pada tenant ini.",
+                                      details={"field": missing, "code": "STRUCTURE_REFERENCE_NOT_FOUND"})
+    position_unit_id = position["organization_unit_id"] or position["department_id"]
+    if int(position_unit_id or 0) != int(unit["id"]):
+        raise EmployeeValidationError("Position tidak berada pada Department/Organization Unit yang dipilih.",
+                                      details={"field": "position_code", "code": "STRUCTURE_POSITION_UNIT_MISMATCH"})
+    if int(position["job_level_id"] or 0) != int(level["id"]):
+        raise EmployeeValidationError("Job Level tidak sesuai dengan Position yang dipilih.",
+                                      details={"field": "job_level_code", "code": "STRUCTURE_POSITION_LEVEL_MISMATCH"})
+    result.update({
+        "department_id": int(unit["id"]), "organization_unit_id": int(unit["id"]),
+        "department_name": str(unit["name"]), "position_id": int(position["id"]),
+        "position_name": str(position["name"]), "job_level_id": int(level["id"]),
+        "job_level_name": str(level["name"]),
+    })
+    for field in fields:
+        result.pop(field, None)
+    return result
 
 
 def prepare_import_employee_command(
@@ -501,7 +562,7 @@ class EmployeeImportValidationService:
             raw_values = employee_row.to_dict()
             values, _fallback_warnings = prepare_import_employee_command(
                 raw_values, tenant_id=tenant_id,
-                allow_legacy_fallback=parsed.manifest.template_version != "4",
+                allow_legacy_fallback=parsed.manifest.template_version not in {"4", "5"},
             )
             number = str(values.get("employee_number") or "").strip()
             related_children = child_rows_by_number.get(number.casefold(), [])
@@ -534,7 +595,7 @@ class EmployeeImportValidationService:
         for superseded in parsed.superseded_candidates:
             values, _fallback_warnings = prepare_import_employee_command(
                 superseded.employee_row.to_dict(), tenant_id=tenant_id,
-                allow_legacy_fallback=parsed.manifest.template_version != "4",
+                allow_legacy_fallback=parsed.manifest.template_version not in {"4", "5"},
             )
             duplicate_warnings = [
                 issue for issue in issues
@@ -819,7 +880,7 @@ class EmployeeImportValidationService:
         for row in employee_rows:
             values, row_warnings = prepare_import_employee_command(
                 row.to_dict(), tenant_id=tenant_id,
-                allow_legacy_fallback=parsed.manifest.template_version != "4",
+                allow_legacy_fallback=parsed.manifest.template_version not in {"4", "5"},
             )
             for warning in row_warnings:
                 issues.append(ImportIssue(
@@ -865,7 +926,7 @@ class EmployeeImportValidationService:
                     seen_primary_phones[primary_phone] = row.row_number
             legacy_fallback_fields = (
                 {"work_email", "primary_phone", "marital_status"}
-                if parsed.manifest.template_version != "4" else set()
+                if parsed.manifest.template_version not in {"4", "5"} else set()
             )
             for column in REQUIRED_COLUMNS["Employees"] - legacy_fallback_fields:
                 if values.get(column) is None:
@@ -1091,7 +1152,7 @@ class EmployeeImportValidationService:
         for row in employee_rows:
             values, _warnings = prepare_import_employee_command(
                 row.to_dict(), tenant_id=tenant_id,
-                allow_legacy_fallback=parsed.manifest.template_version != "4",
+                allow_legacy_fallback=parsed.manifest.template_version not in {"4", "5"},
             )
             number = str(values.get("employee_number") or "").strip().casefold()
             registered = [item for item in addresses.get(number, [])
@@ -1107,7 +1168,16 @@ class EmployeeImportValidationService:
                 # the aggregate validator.
                 continue
             command = dict(values)
-            command.pop("position_code", None); command.pop("job_level_code", None)
+            if parsed.manifest.template_version == "5":
+                try:
+                    command = resolve_import_structure_codes(self.conn, tenant_id=tenant_id, values=command)
+                except EmployeeValidationError as exc:
+                    issues.append(ImportIssue(str(exc.details.get("code") or "STRUCTURE_REFERENCE_INVALID"),
+                                              exc.message, sheet="Employees", row=row.row_number,
+                                              column=str(exc.details.get("field") or "organization_unit_code")))
+                    continue
+            else:
+                command.pop("position_code", None); command.pop("job_level_code", None)
             command.pop("grade_code", None); command.pop("supervisor_employee_number", None)
             command.pop("manager_employee_number", None); command.pop("reports_to_position_code", None)
             command["registered_address"] = {

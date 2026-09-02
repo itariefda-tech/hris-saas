@@ -51,6 +51,13 @@ _ROOT_FIELDS = {
     "permanent_date",
     "work_phone",
     "project_or_division_name",
+    "department_name",
+    "department_id",
+    "organization_unit_id",
+    "position_name",
+    "position_id",
+    "job_level_name",
+    "job_level_id",
     "registered_address",
 }
 _ADDRESS_FIELDS = {
@@ -265,6 +272,13 @@ def validate_draft_employee_create_command(payload: Mapping[str, Any]) -> DraftE
             "project_or_division_name",
             maximum=255,
         ),
+        "department_name": _optional_text(source.get("department_name"), "department_name", maximum=255),
+        "department_id": source.get("department_id"),
+        "organization_unit_id": source.get("organization_unit_id"),
+        "position_name": _optional_text(source.get("position_name"), "position_name", maximum=255),
+        "position_id": source.get("position_id"),
+        "job_level_name": _optional_text(source.get("job_level_name"), "job_level_name", maximum=255),
+        "job_level_id": source.get("job_level_id"),
     }
     employment = validate_employment(employment_payload)
     return DraftEmployeeCreateCommand(
@@ -304,6 +318,13 @@ def _revalidate_draft_command(command: DraftEmployeeCreateCommand) -> DraftEmplo
             "permanent_date": employment.get("permanent_date"),
             "work_phone": employment.get("work_phone"),
             "project_or_division_name": employment.get("project_or_division_name"),
+            "department_name": employment.get("department_name"),
+            "department_id": employment.get("department_id"),
+            "organization_unit_id": employment.get("organization_unit_id"),
+            "position_name": employment.get("position_name"),
+            "position_id": employment.get("position_id"),
+            "job_level_name": employment.get("job_level_name"),
+            "job_level_id": employment.get("job_level_id"),
             "registered_address": address,
         }
     )

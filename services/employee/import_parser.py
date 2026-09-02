@@ -557,6 +557,25 @@ EMPLOYEE_IMPORT_V4_CONTRACT = WorkbookContract(
     sheets=tuple(_v4_sheets),
 )
 
+# V5 adds canonical Organization Structure references.  The import contract uses
+# immutable codes rather than display names so a Structure rename cannot change
+# the meaning of a previously prepared workbook.
+_v5_sheets = list(EMPLOYEE_IMPORT_V4_CONTRACT.sheets)
+_v5_employee_columns: list[ColumnContract] = []
+for _column in EMPLOYEE_IMPORT_V4_CONTRACT.sheet("Employees").columns:
+    _v5_employee_columns.append(_column)
+    if _column.name == "project_or_division_name":
+        _v5_employee_columns.extend(_columns("organization_unit_code"))
+_v5_sheets[
+    next(index for index, sheet in enumerate(_v5_sheets) if sheet.name == "Employees")
+] = SheetContract("Employees", tuple(_v5_employee_columns), "employee")
+EMPLOYEE_IMPORT_V5_CONTRACT = WorkbookContract(
+    template_kind="employee_create_only",
+    template_version="5",
+    schema_contract_version="employee_import_v5",
+    sheets=tuple(_v5_sheets),
+)
+
 
 NeutralValue = Union[str, int, Decimal, bool, date, None]
 
@@ -801,7 +820,7 @@ def _normalize_contract_aliases(
 ) -> list[ParsedSheet]:
     """Translate v4 Add Employee labels to canonical Employee command keys."""
 
-    if contract.template_version != "4":
+    if contract.template_version not in {"4", "5"}:
         return sheets
     normalized: list[ParsedSheet] = []
     for sheet in sheets:
@@ -1682,7 +1701,9 @@ def parse_employee_import_xlsx(
                     ),
                     "",
                 )
-                if declared_version == "4":
+                if declared_version == "5":
+                    contract = EMPLOYEE_IMPORT_V5_CONTRACT
+                elif declared_version == "4":
                     contract = EMPLOYEE_IMPORT_V4_CONTRACT
                 else:
                     contract = EMPLOYEE_IMPORT_V3_CONTRACT
