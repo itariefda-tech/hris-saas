@@ -36,6 +36,11 @@
   .work-rules-grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:16px; align-items:start; }
   .work-rules-section { display:grid; gap:12px; min-width:0; }
   .work-rules-form { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; align-items:start; }
+  .shift-master-form { grid-template-columns:repeat(4, minmax(0, 1fr)); }
+  .shift-scope-layout { display:grid; grid-template-columns:1fr; gap:10px; grid-column:1 / -1; order:-2; }
+  .shift-scope-toggle-row { display:flex; min-width:0; }
+  .shift-scope-owner-row { display:grid; grid-template-columns:minmax(240px, 1fr); max-width:520px; min-width:0; }
+  .shift-scope-owner-row .policy-scope-name-field { width:100%; min-width:0; margin:0; }
   .work-rules-form .form-row { display:grid; gap:6px; min-width:0; margin:0; }
   .work-rules-form .full { grid-column:1 / -1; }
   .work-rules-checks { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
@@ -121,12 +126,15 @@
     outline-offset:2px;
   }
   @media (max-width: 1080px) {
+    .shift-master-form { grid-template-columns:repeat(3, minmax(0, 1fr)); }
     .work-rules-grid,
     .work-rules-form,
     .work-rules-checks { grid-template-columns:1fr; }
     .policy-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 680px) {
+    .shift-master-form { grid-template-columns:1fr; }
+    .shift-scope-owner-row { grid-template-columns:1fr; max-width:none; }
     .policy-form-grid { grid-template-columns:1fr; }
   }
 </style>
@@ -155,18 +163,21 @@
 <div class="work-rules-shell">
   {% if shift_child_tab == "shift-setup" %}
     <section class="card work-rules-section" id="shift-setup" data-shift-master-ui>
-      <form class="work-rules-form" method="post" action="{{ url_for('admin.settings_shift_master_create') }}">
+      <form class="work-rules-form shift-master-form" method="post" action="{{ url_for('admin.settings_shift_master_create') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="form-row"><label class="label" for="shift-create-name">Nama Shift</label><input class="input" id="shift-create-name" name="name" type="text" placeholder="Shift Pagi" data-shift-code-source required /></div>
         <div class="form-row"><label class="label" for="shift-create-code">Kode (otomatis)</label><input class="input" id="shift-create-code" type="text" placeholder="Otomatis dari nama shift" data-shift-code-target disabled /></div>
-        <div class="policy-scope-header full">
+        <div class="shift-scope-layout">
+          <div class="shift-scope-toggle-row">
           <div class="form-row policy-scope-field">
             <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="shift_scope_ui_create" value="CLIENT" data-shift-scope-radio> Client</label><label><input type="radio" name="shift_scope_ui_create" value="SITE" checked data-shift-scope-radio> Site</label><label><input type="radio" name="shift_scope_ui_create" value="EMPLOYEE" data-shift-scope-radio> Employee</label></fieldset>
             <select class="input policy-scope-source" id="shift-create-scope" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="CLIENT">Client</option><option value="SITE" selected>Site</option><option value="EMPLOYEE">Employee</option></select>
+          </div></div>
+          <div class="shift-scope-owner-row">
+            <div class="form-row policy-scope-name-field" data-shift-scope-field="CLIENT" hidden><label class="label">Client</label><select class="input" name="client_id"><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></div>
+            <div class="form-row policy-scope-name-field" data-shift-scope-field="SITE"><label class="label">Site</label><select class="input" name="site_id"><option value="">Pilih Site</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}">{{ site.client_name or '-' }} · {{ site.name }}</option>{% endfor %}</select></div>
+            <div class="form-row policy-scope-name-field" data-shift-scope-field="EMPLOYEE" hidden><label class="label">Employee</label><select class="input" name="employee_id"><option value="">Pilih Employee</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}">{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
           </div>
-          <div class="form-row policy-scope-name-field" data-shift-scope-field="CLIENT" hidden><label class="label">Client</label><select class="input" name="client_id"><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></div>
-          <div class="form-row policy-scope-name-field" data-shift-scope-field="SITE"><label class="label">Site</label><select class="input" name="site_id"><option value="">Pilih Site</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}">{{ site.client_name or '-' }} · {{ site.name }}</option>{% endfor %}</select></div>
-          <div class="form-row policy-scope-name-field" data-shift-scope-field="EMPLOYEE" hidden><label class="label">Employee</label><select class="input" name="employee_id"><option value="">Pilih Employee</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}">{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
         </div>
         <div class="form-row"><label class="label" for="shift-create-start">Start</label><input class="input" id="shift-create-start" name="start_time" type="time" /></div>
         <div class="form-row"><label class="label" for="shift-create-end">End</label><input class="input" id="shift-create-end" name="end_time" type="time" /></div>
@@ -251,18 +262,20 @@
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shift-edit-title-{{ sh.id }}">
           <div class="modal-title" id="shift-edit-title-{{ sh.id }}">Edit Shift</div>
           <div class="stack">
-            <form class="work-rules-form" method="post" action="{{ url_for('admin.settings_shift_master_update', shift_id=sh.id) }}">
+            <form class="work-rules-form shift-master-form" method="post" action="{{ url_for('admin.settings_shift_master_update', shift_id=sh.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <div class="form-row"><label class="label" for="shift-name-{{ sh.id }}">Nama</label><input class="input" id="shift-name-{{ sh.id }}" name="name" value="{{ sh.name }}" data-shift-code-source required /></div>
               <div class="form-row"><label class="label" for="shift-code-{{ sh.id }}">Kode (otomatis)</label><input class="input" id="shift-code-{{ sh.id }}" type="text" value="{{ sh.code or '' }}" data-shift-code-target disabled /></div>
-              <div class="policy-scope-header full">
-                <div class="form-row policy-scope-field">
+              <div class="shift-scope-layout">
+                <div class="shift-scope-toggle-row"><div class="form-row policy-scope-field">
                   <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="CLIENT" {% if sh.scope_type == 'CLIENT' %}checked{% endif %} data-shift-scope-radio> Client</label><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="SITE" {% if sh.scope_type == 'SITE' %}checked{% endif %} data-shift-scope-radio> Site</label><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}checked{% endif %} data-shift-scope-radio> Employee</label></fieldset>
                   <select class="input policy-scope-source" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="CLIENT" {% if sh.scope_type == 'CLIENT' %}selected{% endif %}>Client</option><option value="SITE" {% if sh.scope_type == 'SITE' %}selected{% endif %}>Site</option><option value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}selected{% endif %}>Employee</option></select>
+                </div></div>
+                <div class="shift-scope-owner-row">
+                  <div class="form-row policy-scope-name-field" data-shift-scope-field="CLIENT" {% if sh.scope_type != 'CLIENT' %}hidden{% endif %}><label class="label">Client</label><select class="input" name="client_id"><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}" {% if sh.client_id == client.id %}selected{% endif %}>{{ client.name }}</option>{% endfor %}</select></div>
+                  <div class="form-row policy-scope-name-field" data-shift-scope-field="SITE" {% if sh.scope_type != 'SITE' %}hidden{% endif %}><label class="label">Site</label><select class="input" name="site_id"><option value="">Pilih Site</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" {% if sh.site_id == site.id %}selected{% endif %}>{{ site.client_name or '-' }} · {{ site.name }}</option>{% endfor %}</select></div>
+                  <div class="form-row policy-scope-name-field" data-shift-scope-field="EMPLOYEE" {% if sh.scope_type != 'EMPLOYEE' %}hidden{% endif %}><label class="label">Employee</label><select class="input" name="employee_id"><option value="">Pilih Employee</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" {% if sh.employee_id == employee.id %}selected{% endif %}>{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
                 </div>
-                <div class="form-row policy-scope-name-field" data-shift-scope-field="CLIENT" {% if sh.scope_type != 'CLIENT' %}hidden{% endif %}><label class="label">Client</label><select class="input" name="client_id"><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}" {% if sh.client_id == client.id %}selected{% endif %}>{{ client.name }}</option>{% endfor %}</select></div>
-                <div class="form-row policy-scope-name-field" data-shift-scope-field="SITE" {% if sh.scope_type != 'SITE' %}hidden{% endif %}><label class="label">Site</label><select class="input" name="site_id"><option value="">Pilih Site</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" {% if sh.site_id == site.id %}selected{% endif %}>{{ site.client_name or '-' }} · {{ site.name }}</option>{% endfor %}</select></div>
-                <div class="form-row policy-scope-name-field" data-shift-scope-field="EMPLOYEE" {% if sh.scope_type != 'EMPLOYEE' %}hidden{% endif %}><label class="label">Employee</label><select class="input" name="employee_id"><option value="">Pilih Employee</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" {% if sh.employee_id == employee.id %}selected{% endif %}>{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
               </div>
               <div class="form-row"><label class="label" for="shift-start-{{ sh.id }}">Start</label><input class="input" id="shift-start-{{ sh.id }}" type="time" name="start_time" value="{{ sh.start_time or '' }}" /></div>
               <div class="form-row"><label class="label" for="shift-end-{{ sh.id }}">End</label><input class="input" id="shift-end-{{ sh.id }}" type="time" name="end_time" value="{{ sh.end_time or '' }}" /></div>
