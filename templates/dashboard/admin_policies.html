@@ -37,6 +37,12 @@
   .work-rules-section { display:grid; gap:12px; min-width:0; }
   .work-rules-form { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; align-items:start; }
   .shift-master-form { grid-template-columns:repeat(4, minmax(0, 1fr)); }
+  .shift-master-form > .form-row,
+  .shift-master-form .shift-scope-owner-row > .form-row { grid-template-columns:1fr; align-content:start; align-items:stretch; }
+  .shift-master-form > .form-row > .label,
+  .shift-master-form .shift-scope-owner-row .label { display:block; margin:0; }
+  .shift-master-form > .form-row > .input,
+  .shift-master-form .shift-scope-owner-row .input { width:100%; min-width:0; }
   .shift-scope-layout { display:grid; grid-template-columns:1fr; gap:10px; grid-column:1 / -1; order:-2; }
   .shift-scope-toggle-row { display:flex; min-width:0; }
   .shift-scope-owner-row { display:grid; grid-template-columns:minmax(240px, 1fr); max-width:520px; min-width:0; }

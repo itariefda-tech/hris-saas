@@ -92,6 +92,9 @@ def test_shift_scope_route_renders_owner_and_allows_same_name_per_scope(tmp_path
         assert 'class="shift-scope-toggle-row"' in html
         assert 'class="shift-scope-owner-row"' in html
         assert ".shift-master-form { grid-template-columns:repeat(4, minmax(0, 1fr)); }" in html
+        assert ".shift-master-form > .form-row," in html
+        assert "grid-template-columns:1fr; align-content:start; align-items:stretch;" in html
+        assert ".shift-master-form > .form-row > .label," in html
         assert ".shift-master-form { grid-template-columns:repeat(3, minmax(0, 1fr)); }" in html
         assert ".shift-master-form { grid-template-columns:1fr; }" in html
         assert 'name="shift_scope_ui_create" value="SITE" checked data-shift-scope-radio' in html
