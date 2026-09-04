@@ -91,6 +91,13 @@ def test_shift_scope_route_renders_owner_and_allows_same_name_per_scope(tmp_path
         assert 'class="shift-scope-layout"' in html
         assert 'class="shift-scope-toggle-row"' in html
         assert 'class="shift-scope-owner-row"' in html
+        assert 'data-shift-owner-client' in html
+        assert 'data-shift-owner-site disabled' in html
+        assert 'data-shift-owner-employee disabled' in html
+        assert 'data-client-id=' in html and 'data-site-id=' in html
+        assert 'const clientOpen = true;' in html
+        assert 'const siteOpen = scope !== "CLIENT" && Boolean(clientSelect?.value);' in html
+        assert 'const employeeOpen = scope === "EMPLOYEE" && Boolean(siteSelect?.value);' in html
         assert ".shift-master-form { grid-template-columns:repeat(4, minmax(0, 1fr)); }" in html
         assert ".shift-master-form > .form-row," in html
         assert "grid-template-columns:1fr; align-content:start; align-items:stretch;" in html

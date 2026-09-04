@@ -45,7 +45,7 @@
   .shift-master-form .shift-scope-owner-row .input { width:100%; min-width:0; }
   .shift-scope-layout { display:grid; grid-template-columns:1fr; gap:10px; grid-column:1 / -1; order:-2; }
   .shift-scope-toggle-row { display:flex; min-width:0; }
-  .shift-scope-owner-row { display:grid; grid-template-columns:minmax(240px, 1fr); max-width:520px; min-width:0; }
+  .shift-scope-owner-row { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); min-width:0; }
   .shift-scope-owner-row .policy-scope-name-field { width:100%; min-width:0; margin:0; }
   .work-rules-form .form-row { display:grid; gap:6px; min-width:0; margin:0; }
   .work-rules-form .full { grid-column:1 / -1; }
@@ -140,7 +140,7 @@
   }
   @media (max-width: 680px) {
     .shift-master-form { grid-template-columns:1fr; }
-    .shift-scope-owner-row { grid-template-columns:1fr; max-width:none; }
+    .shift-scope-owner-row { grid-template-columns:1fr; }
     .policy-form-grid { grid-template-columns:1fr; }
   }
 </style>
@@ -180,9 +180,9 @@
             <select class="input policy-scope-source" id="shift-create-scope" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="CLIENT">Client</option><option value="SITE" selected>Site</option><option value="EMPLOYEE">Employee</option></select>
           </div></div>
           <div class="shift-scope-owner-row">
-            <div class="form-row policy-scope-name-field" data-shift-scope-field="CLIENT" hidden><label class="label">Client</label><select class="input" name="client_id"><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></div>
-            <div class="form-row policy-scope-name-field" data-shift-scope-field="SITE"><label class="label">Site</label><select class="input" name="site_id"><option value="">Pilih Site</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}">{{ site.client_name or '-' }} · {{ site.name }}</option>{% endfor %}</select></div>
-            <div class="form-row policy-scope-name-field" data-shift-scope-field="EMPLOYEE" hidden><label class="label">Employee</label><select class="input" name="employee_id"><option value="">Pilih Employee</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}">{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
+            <div class="form-row policy-scope-name-field"><label class="label">Client</label><select class="input" name="client_id" data-shift-owner-client><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></div>
+            <div class="form-row policy-scope-name-field"><label class="label">Site</label><select class="input" name="site_id" data-shift-owner-site disabled><option value="">Pilih Client terlebih dahulu</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}">{{ site.name }}</option>{% endfor %}</select></div>
+            <div class="form-row policy-scope-name-field"><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee disabled><option value="">Pilih Site terlebih dahulu</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
           </div>
         </div>
         <div class="form-row"><label class="label" for="shift-create-start">Start</label><input class="input" id="shift-create-start" name="start_time" type="time" /></div>
@@ -278,9 +278,9 @@
                   <select class="input policy-scope-source" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="CLIENT" {% if sh.scope_type == 'CLIENT' %}selected{% endif %}>Client</option><option value="SITE" {% if sh.scope_type == 'SITE' %}selected{% endif %}>Site</option><option value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}selected{% endif %}>Employee</option></select>
                 </div></div>
                 <div class="shift-scope-owner-row">
-                  <div class="form-row policy-scope-name-field" data-shift-scope-field="CLIENT" {% if sh.scope_type != 'CLIENT' %}hidden{% endif %}><label class="label">Client</label><select class="input" name="client_id"><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}" {% if sh.client_id == client.id %}selected{% endif %}>{{ client.name }}</option>{% endfor %}</select></div>
-                  <div class="form-row policy-scope-name-field" data-shift-scope-field="SITE" {% if sh.scope_type != 'SITE' %}hidden{% endif %}><label class="label">Site</label><select class="input" name="site_id"><option value="">Pilih Site</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" {% if sh.site_id == site.id %}selected{% endif %}>{{ site.client_name or '-' }} · {{ site.name }}</option>{% endfor %}</select></div>
-                  <div class="form-row policy-scope-name-field" data-shift-scope-field="EMPLOYEE" {% if sh.scope_type != 'EMPLOYEE' %}hidden{% endif %}><label class="label">Employee</label><select class="input" name="employee_id"><option value="">Pilih Employee</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" {% if sh.employee_id == employee.id %}selected{% endif %}>{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
+                  <div class="form-row policy-scope-name-field"><label class="label">Client</label><select class="input" name="client_id" data-shift-owner-client><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}" {% if sh.scope_client_id == client.id %}selected{% endif %}>{{ client.name }}</option>{% endfor %}</select></div>
+                  <div class="form-row policy-scope-name-field"><label class="label">Site</label><select class="input" name="site_id" data-shift-owner-site><option value="">Pilih Client terlebih dahulu</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if sh.scope_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
+                  <div class="form-row policy-scope-name-field"><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee data-current-employee="{{ sh.employee_id or '' }}"><option value="">Pilih Site terlebih dahulu</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}" {% if sh.employee_id == employee.id %}selected{% endif %}>{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
                 </div>
               </div>
               <div class="form-row"><label class="label" for="shift-start-{{ sh.id }}">Start</label><input class="input" id="shift-start-{{ sh.id }}" type="time" name="start_time" value="{{ sh.start_time or '' }}" /></div>
@@ -910,13 +910,30 @@
     document.querySelectorAll("[data-shift-scope]").forEach((scopeSelect) => {
       const form = scopeSelect.closest("form");
       const radios = Array.from(form?.querySelectorAll("[data-shift-scope-radio]") || []);
-      const syncScope = () => {
-        radios.forEach((radio) => { radio.checked = radio.value === scopeSelect.value; });
-        form?.querySelectorAll("[data-shift-scope-field]").forEach((field) => {
-          const active = field.dataset.shiftScopeField === scopeSelect.value;
-          field.hidden = !active;
-          field.querySelector("select")?.toggleAttribute("required", active);
+      const clientSelect = form?.querySelector("[data-shift-owner-client]");
+      const siteSelect = form?.querySelector("[data-shift-owner-site]");
+      const employeeSelect = form?.querySelector("[data-shift-owner-employee]");
+      const filterShiftOptions = (select, key, value) => {
+        if (!select) return;
+        Array.from(select.options).forEach((option, index) => {
+          if (index === 0) return;
+          option.hidden = !value || option.dataset[key] !== String(value);
         });
+        if (select.selectedOptions[0]?.hidden) select.value = "";
+      };
+      const syncScope = () => {
+        const scope = scopeSelect.value;
+        radios.forEach((radio) => { radio.checked = radio.value === scopeSelect.value; });
+        const clientOpen = true;
+        const siteOpen = scope !== "CLIENT" && Boolean(clientSelect?.value);
+        const employeeOpen = scope === "EMPLOYEE" && Boolean(siteSelect?.value);
+        if (clientSelect) { clientSelect.disabled = !clientOpen; clientSelect.required = scope === "CLIENT"; }
+        filterShiftOptions(siteSelect, "clientId", clientSelect?.value || "");
+        if (siteSelect) { siteSelect.disabled = !siteOpen; siteSelect.required = scope === "SITE"; }
+        filterShiftOptions(employeeSelect, "siteId", siteSelect?.value || "");
+        if (employeeSelect) { employeeSelect.disabled = !employeeOpen; employeeSelect.required = scope === "EMPLOYEE"; }
+        if (scope === "CLIENT") { if (siteSelect) siteSelect.value = ""; if (employeeSelect) employeeSelect.value = ""; }
+        if (scope === "SITE" && employeeSelect) employeeSelect.value = "";
       };
       radios.forEach((radio) => radio.addEventListener("change", () => {
         if (!radio.checked) return;
@@ -924,6 +941,8 @@
         syncScope();
       }));
       scopeSelect.addEventListener("change", syncScope);
+      clientSelect?.addEventListener("change", () => { if (siteSelect) siteSelect.value = ""; if (employeeSelect) employeeSelect.value = ""; syncScope(); });
+      siteSelect?.addEventListener("change", () => { if (employeeSelect) employeeSelect.value = ""; syncScope(); });
       syncScope();
     });
 

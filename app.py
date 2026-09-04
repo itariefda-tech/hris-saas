@@ -34245,6 +34245,11 @@ def _list_shifts(
             SELECT sh.id, sh.tenant_id, sh.name, sh.code, sh.start_time, sh.end_time, sh.grace_minutes,
                    sh.minimum_work_minutes, sh.is_overnight, sh.is_off_day, sh.is_active,
                    sh.scope_type, sh.client_id, sh.site_id, sh.employee_id,
+                   CASE WHEN sh.scope_type='CLIENT' THEN sh.client_id
+                        WHEN sh.scope_type='SITE' THEN s.client_id
+                        WHEN sh.scope_type='EMPLOYEE' THEN COALESCE(e.client_id, es.client_id) END AS scope_client_id,
+                   CASE WHEN sh.scope_type='SITE' THEN sh.site_id
+                        WHEN sh.scope_type='EMPLOYEE' THEN COALESCE(e.site_id, es.id) END AS scope_site_id,
                    CASE sh.scope_type WHEN 'CLIENT' THEN c.name WHEN 'SITE' THEN s.name
                         WHEN 'EMPLOYEE' THEN COALESCE(e.full_name, e.name) END AS scope_name,
                    sh.created_at, sh.updated_at
@@ -34252,6 +34257,8 @@ def _list_shifts(
             LEFT JOIN clients c ON c.id = sh.client_id
             LEFT JOIN sites s ON s.id = sh.site_id
             LEFT JOIN employees e ON e.id = sh.employee_id
+            LEFT JOIN employee_employments ee ON ee.employee_id = sh.employee_id AND ee.deleted_at IS NULL
+            LEFT JOIN sites es ON es.id = COALESCE(e.site_id, ee.work_location_id)
             {where}
             ORDER BY COALESCE(sh.tenant_id, 0) DESC, COALESCE(sh.is_active, 1) DESC, sh.name ASC
             """,

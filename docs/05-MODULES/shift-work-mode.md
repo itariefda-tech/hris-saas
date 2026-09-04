@@ -59,6 +59,10 @@ master ini tidak menggantikan `employee_rosters` sebagai authority jadwal per ta
 Create/Edit Shift memakai toggle scope yang sama dengan Policies dan Leave Policy:
 `Client`, `Site`, `Employee`, dengan `Site` aktif secara default. UI operasional hanya
 menyebut `Site`; alias Branch/Project tidak ditampilkan pada selector Shift.
+Selector owner berada dalam satu row berurutan Client → Site → Employee. Scope Client
+hanya membuka Client; scope Site membuka Client lalu Site setelah Client dipilih;
+scope Employee membuka ketiganya secara bertahap setelah parent sebelumnya dipilih.
+Pilihan Site difilter berdasarkan Client dan Employee difilter berdasarkan Site.
 Compatibility Shift tenant tanpa owner telah dihapus: migration hanya menerima legacy
 Shift dengan bukti tepat satu Site dari binding/Roster, memetakannya ke scope `SITE`,
 membersihkan suffix nama/kode proyek lama, dan gagal bila evidence hilang atau ambigu.
