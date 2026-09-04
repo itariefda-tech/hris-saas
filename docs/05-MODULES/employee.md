@@ -184,6 +184,14 @@ mengambil readiness terbaru, meminta konfirmasi, lalu memakai activation endpoin
 canonical dengan readiness version (CAS); bila ada blocker, Employee tidak dimutasi.
 Setelah aktivasi sukses, aksi tersebut dan editor posisi hilang dari baris.
 
+`positions.id` adalah identity tunggal Jabatan untuk Employee Employment dan
+Assignment aktif. Endpoint canonical
+`PUT /dashboard/admin/employees/<employee_id>/position` menerima `position_id` dan
+menyinkronkan keduanya secara atomic. Edit Employee, inline table,
+Movement/Employment service, dan Assignment Create/Edit memakai coordinator yang
+sama; write sukses terakhir menjadi nilai current. Assignment yang sudah berakhir
+tetap mempertahankan label historis dan tidak ditulis ulang.
+
 Bulk selection Phase H tersedia sebagai current-page `Pilih` mode dengan checkbox,
 selected count, collective action menu, mobile fixed action bar, serta tenant/RBAC-safe
 preview untuk Movement, Resign, archive, dan assisted account. Phase I menambahkan

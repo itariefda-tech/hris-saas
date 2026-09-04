@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: organization
 owner: organization
-last_verified: 2026-09-02
+last_verified: 2026-09-03
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/organization/ORGANIZATION_DOMAIN.md
@@ -19,6 +19,11 @@ code_references:
 
 Organization owns tenant-scoped units, job levels, grades, positions, and chart relationships. `services/organization.py` is the extracted service boundary; admin routes/templates are consumers.
 
+`positions.id` is the single canonical Jabatan/Position identity. Employee Employment
+and active Assignment reference the same ID; their name fields are display and
+compatibility projections only. Position changes use last-write-wins across authorized
+entry points while preserving ended Assignment history.
+
 Tenant Organization masters are strictly private. Tenant-facing reads require an exact
 physical `tenant_id` match; legacy rows with `tenant_id IS NULL` are not shared defaults
 and must never appear in a newly provisioned tenant. Create commands derive tenant scope
@@ -27,6 +32,22 @@ reporting references fail closed when the target belongs to another tenant. A ne
 provisioned tenant starts with empty Units, Job Levels, Grades, Positions, and Chart.
 
 Employee employment may reference organization masters. Assignment/deployment owns client/site/project placement and must not be folded into organization hierarchy. All lookups and mutations require tenant scope and backend validation.
+
+## Operational location terminology contract
+
+For operational placement, `Site = Branch = Project`: they name the same physical or
+operational location and resolve to one canonical `sites.id`. `Site`/`site_id` is the
+only canonical term for new runtime fields, APIs, policy scope, roster, Attendance,
+Assignment, and PKWT documents. `Branch`, `Project`, and `Penempatan` are accepted
+only as display or compatibility aliases of that Site; they must never select a
+different operational location.
+
+`Client` remains a separate commercial/customer owner. The legacy `branches` and
+`projects` tables and their distinct IDs remain compatibility metadata until a
+separately approved data migration: they are not a second or third placement owner.
+This contract does not redefine the Organization Structure unit type `BRANCH`, tenant
+package labels such as `multi_branch`, bank branches, or a Work Information
+project/division field; those have separate meanings outside operational placement.
 
 Employee Directory resolves a referenced `organization_unit_id` (or legacy-compatible
 `department_id`) to the current tenant-scoped Organization Unit name at read time. A

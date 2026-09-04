@@ -3,7 +3,7 @@ title: Active Execution Index
 document_type: execution
 status: ACTIVE
 module: repository
-last_verified: 2026-08-31
+last_verified: 2026-09-03
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -19,6 +19,7 @@ Execution documents describe future work and never replace canonical module rule
 
 - [Assignment & Deployment](active-roadmaps/assignment-deployment.md) — active canonical convergence roadmap.
 - [Shift Rotation & Crew external pilot](active-roadmaps/shift-rotation-crew-outsource.md) — implementation complete locally; external pilot evidence pending.
+- [Outsource Site Operations Workspace](active-roadmaps/site-operations-workspace-outsource.md) — proposed single-page Site workspace with additive Site–Shift binding and Site-filtered operational projections; runtime implementation and release gates remain pending.
 - [Testing and Verification Governance](active-roadmaps/testing-verification-governance.md) — cost-aware local/hosted strategy, portable fixtures, split regression, and evidence boundaries.
 - [Employee Import XLSX](active-roadmaps/import_data_emplyee.md) — create-only, template-bound Employee Master import; Phase 0–10 and Phase 11 local gates have evidence, while external rollout is HOLD for template/validator hardening Phase 12–18 and controlled tenant UAT.
 - [Duty Coverage](active-roadmaps/duty-coverage.md) — planned and last-minute coverage workflow; Phase 0–9 and the controlled local tenant-19 rollout are complete through canonical Roster apply, emergency review/recovery, security/observability, durable notification retry, browser/performance readiness, and native SQLite restore. External staging/production gates remain on hold.

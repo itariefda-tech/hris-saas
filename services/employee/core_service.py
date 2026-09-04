@@ -966,6 +966,16 @@ class EmploymentService(_BaseEmployeeService):
                 actor_user.user_id,
             ),
         )
+        if clean.position_id is not None:
+            from services.position_sync import sync_employee_position
+
+            sync_employee_position(
+                self.conn,
+                employee_id=employee_id,
+                position_id=int(clean.position_id),
+                tenant_id=tenant_id,
+                source="employee_employment",
+            )
         after = self._employment_row(employee_id)
         self._write_history(
             actor_user,

@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: assignment
 owner: assignment
-last_verified: 2026-09-02
+last_verified: 2026-09-03
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/superseded-audits/assignment/ASSIGNMENT_DEPLOYMENT_CURRENT_STATE_AUDIT.md
@@ -28,6 +28,14 @@ code_references:
 # Assignment and Deployment
 
 Assignment owns tenant-scoped, dated deployment of an employee to client/site/project/operational context, including readiness and history. `services/assignment.py` contains the active repository/service boundary; `assignments` and `pending_employee_assignments` are the current persistence surfaces.
+
+For this operational placement only, `Site = Branch = Project`. `assignments.site_id`
+is the canonical location identity; any `branch_id`, `project`, or `placement` value
+is a display/compatibility alias of the same Site and cannot select a second location.
+Client remains separate. Legacy branch/project master IDs are not interchangeable with
+`sites.id` and are retained only for compatibility until a separately approved data
+migration. This does not alter Organization Structure `BRANCH` or Work Information
+project/division fields.
 
 HR Management exposes `Assignment` as a permission-aware sidebar child. Its landing
 route defaults to the Assignment workspace with the create form first. Within that
@@ -66,11 +74,16 @@ persentase readiness, employment status, dan status akun tidak dirender pada bar
 selector; atribut tersebut tetap menjadi input backend untuk eligibility dan guard saat
 submit.
 
-Field Jabatan pada Create dan Edit Assignment wajib dipilih dari Structure Position
-aktif milik tenant yang sama. Form mengirim `position_id`; backend tidak mempercayai
-label dari browser, menolak Position inactive/archived/cross-tenant, lalu menyimpan nama
-Position canonical sebagai snapshot `assignments.job_title` untuk mempertahankan kontrak
-downstream dan history Assignment tanpa membuat master Jabatan kedua.
+Field Jabatan pada Create dan Edit Assignment bersifat opsional. Jika dipilih, form
+mengirim `position_id`; backend tidak mempercayai label browser dan menolak Position
+inactive/archived/cross-tenant. Jika dikosongkan pada bulk Create, setiap Assignment
+mengambil Position canonical Employee masing-masing; Employee tanpa Position tetap
+dapat dibuatkan Assignment tanpa menulis nilai kosong ke source of truth. Jika
+dikosongkan pada Edit, Position current dipertahankan dan tidak ditimpa. `positions.id`
+tetap identity tunggal untuk Employee Employment dan Assignment aktif. Write dengan
+Position eksplisit menyinkronkan kedua referensi secara atomic, sedangkan
+`assignments.job_title` tetap label kompatibilitas dan Assignment berakhir
+mempertahankan label historisnya.
 
 Tab Daftar Assignment memakai filter server-side tenant-safe. Scope `Client` mewajibkan
 Client dan mengunci Site sehingga seluruh Assignment pada site milik Client tersebut

@@ -17792,15 +17792,22 @@ def _resolve_department_id_by_name(conn: sqlite3.Connection, department_name: st
         return result[0] if result else None
 
 
-def _resolve_position_id_by_name(conn: sqlite3.Connection, position_name: str | None) -> int | None:
+def _resolve_position_id_by_name(
+    conn: sqlite3.Connection,
+    position_name: str | None,
+    tenant_id: int | None = None,
+) -> int | None:
     """Resolve position ID by name, creating position if it doesn't exist."""
     if not position_name:
         return None
     
     # First try to find existing position
     cursor = conn.execute(
-        "SELECT id FROM positions WHERE name = ? AND deleted_at IS NULL",
-        (position_name,)
+        """SELECT id FROM positions
+           WHERE name = ? COLLATE NOCASE AND deleted_at IS NULL
+             AND COALESCE(tenant_id, 0) = COALESCE(?, 0)
+           ORDER BY id LIMIT 1""",
+        (position_name, tenant_id)
     )
     result = cursor.fetchone()
     
@@ -17810,15 +17817,18 @@ def _resolve_position_id_by_name(conn: sqlite3.Connection, position_name: str | 
     # If position doesn't exist, create it
     try:
         conn.execute(
-            "INSERT INTO positions (name, created_at) VALUES (?, CURRENT_TIMESTAMP)",
-            (position_name,)
+            "INSERT INTO positions (name, tenant_id, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
+            (position_name, tenant_id)
         )
         return conn.execute("SELECT last_insert_rowid()").fetchone()[0]
     except sqlite3.IntegrityError:
         # Handle race condition - another thread may have created the same position
         cursor = conn.execute(
-            "SELECT id FROM positions WHERE name = ? AND deleted_at IS NULL",
-            (position_name,)
+            """SELECT id FROM positions
+               WHERE name = ? COLLATE NOCASE AND deleted_at IS NULL
+                 AND COALESCE(tenant_id, 0) = COALESCE(?, 0)
+               ORDER BY id LIMIT 1""",
+            (position_name, tenant_id)
         )
         result = cursor.fetchone()
         return result[0] if result else None
@@ -28117,7 +28127,9 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
 
         # Resolve IDs from names for employment data
         department_id = _resolve_department_id_by_name(conn, payload.get("department_name"))
-        position_id = _resolve_position_id_by_name(conn, payload.get("position_name"))
+        position_id = _resolve_position_id_by_name(
+            conn, payload.get("position_name"), actor.get("tenant_id")
+        )
         job_level_id = _resolve_job_level_id_by_name(conn, payload.get("job_level_name"))
 
         current_employment = conn.execute(
@@ -28389,7 +28401,9 @@ def _persist_employee_position_fallback(employee_id: int, payload: dict, user: U
         current_payload = dict(current) if current else {}
         current_payload.update({
             "position_name": position_name,
-            "position_id": _resolve_position_id_by_name(conn, position_name),
+            "position_id": _resolve_position_id_by_name(
+                conn, position_name, _resolve_tenant_id_for_user(user)
+            ),
         })
         actor = {
             "id": user.id,
@@ -32596,6 +32610,7 @@ def _create_assignment(
     employee_id: int | None = None,
     require_employee_available: bool = False,
     availability_actor: User | None = None,
+    position_id: int | None = None,
 ) -> int:
     conn = _db_connect()
     try:
@@ -32621,6 +32636,7 @@ def _create_assignment(
             work_mode_policy_id=work_mode_policy_id,
             default_work_mode=default_work_mode,
             employee_id=employee_id,
+            position_id=position_id,
         )
         conn.commit()
         return assignment_id
@@ -32644,6 +32660,7 @@ def _create_assignment_with_conn(
     work_mode_policy_id: int | None = None,
     default_work_mode: str | None = None,
     employee_id: int | None = None,
+    position_id: int | None = None,
 ) -> int:
     from services.assignment import AssignmentService
 
@@ -32655,6 +32672,7 @@ def _create_assignment_with_conn(
             "site_id": site_id,
             "shift_id": shift_id,
             "job_title": job_title,
+            "position_id": position_id,
             "start_date": start_date,
             "end_date": end_date,
             "status": status,
@@ -32682,6 +32700,7 @@ def _create_assignment_with_log(
     extra_details: dict | None = None,
     employee_id: int | None = None,
     require_employee_available: bool = False,
+    position_id: int | None = None,
 ) -> int:
     assignment_id = _create_assignment(
         employee_user_id=employee_user_id,
@@ -32696,6 +32715,7 @@ def _create_assignment_with_log(
         employee_id=employee_id,
         require_employee_available=require_employee_available,
         availability_actor=actor,
+        position_id=position_id,
     )
     details: dict = {
         "employee_user_id": employee_user_id,
@@ -32738,6 +32758,7 @@ def _create_assignments_bulk_with_log(
     end_date: str | None,
     status: str,
     portal: str,
+    position_id: int | None,
 ) -> list[int]:
     """Create one Assignment per Employee as a single all-or-nothing batch."""
     from services.employee import EmployeeReadinessService
@@ -32751,6 +32772,18 @@ def _create_assignments_bulk_with_log(
         for employee_id in employee_ids:
             readiness.assert_assignment_available(actor_payload, employee_id)
         for employee_id in employee_ids:
+            resolved_position_id = position_id
+            resolved_job_title = job_title
+            if resolved_position_id is None:
+                employment = conn.execute(
+                    """SELECT position_id, position_name
+                       FROM employee_employments
+                       WHERE employee_id = ? AND deleted_at IS NULL LIMIT 1""",
+                    (employee_id,),
+                ).fetchone()
+                if employment:
+                    resolved_position_id = employment["position_id"]
+                    resolved_job_title = employment["position_name"]
             assignment_ids.append(
                 _create_assignment_with_conn(
                     conn,
@@ -32758,10 +32791,11 @@ def _create_assignments_bulk_with_log(
                     employee_id=employee_id,
                     site_id=site_id,
                     shift_id=None,
-                    job_title=job_title,
+                    job_title=resolved_job_title,
                     start_date=start_date,
                     end_date=end_date,
                     status=status,
+                    position_id=resolved_position_id,
                 )
             )
         conn.commit()
@@ -32775,6 +32809,7 @@ def _create_assignments_bulk_with_log(
     for batch_index, (assignment_id, employee_id) in enumerate(
         zip(assignment_ids, employee_ids), start=1
     ):
+        created_assignment = _get_assignment_by_id(assignment_id) or {}
         _log_audit_event(
             entity_type="assignment",
             entity_id=assignment_id,
@@ -32786,7 +32821,8 @@ def _create_assignments_bulk_with_log(
                 "employee_id": employee_id,
                 "site_id": site_id,
                 "shift_id": None,
-                "job_title": job_title,
+                "job_title": created_assignment.get("job_title"),
+                "position_id": created_assignment.get("position_id"),
                 "start_date": start_date,
                 "end_date": end_date,
                 "status": status,
@@ -33144,6 +33180,7 @@ def _update_assignment(
     work_mode_policy_id: int | None = None,
     default_work_mode: str | None = None,
     employee_id: int | None = None,
+    position_id: int | None = None,
 ) -> None:
     conn = _db_connect()
     try:
@@ -33158,6 +33195,7 @@ def _update_assignment(
                 "site_id": site_id,
                 "shift_id": shift_id,
                 "job_title": job_title,
+                "position_id": position_id,
                 "start_date": start_date,
                 "end_date": end_date,
                 "status": status,
@@ -34124,6 +34162,62 @@ def _shift_code_conflict_with_conn(
     ).fetchone() is not None
 
 
+def _insert_shift_with_conn(
+    conn: sqlite3.Connection,
+    normalized: dict,
+    *,
+    tenant_id: int | None,
+    actor_user_id: int | None = None,
+) -> int:
+    if _shift_code_conflict_with_conn(
+        conn,
+        tenant_id=tenant_id,
+        code=normalized["code"],
+    ):
+        raise ValueError("Kode shift sudah digunakan dalam tenant ini.")
+    columns = _table_columns(conn, "shifts")
+    insert_columns = [
+        "tenant_id",
+        "name",
+        "code",
+        "start_time",
+        "end_time",
+        "grace_minutes",
+        "minimum_work_minutes",
+        "is_overnight",
+        "is_off_day",
+        "is_active",
+        "created_at",
+        "updated_at",
+    ]
+    values: list[object] = [
+        int(tenant_id or 0) or None,
+        normalized["name"],
+        normalized["code"],
+        normalized["start_time"],
+        normalized["end_time"],
+        normalized["grace_minutes"],
+        normalized["minimum_work_minutes"],
+        normalized["is_overnight"],
+        normalized["is_off_day"],
+        normalized["is_active"],
+        _now_ts(),
+        _now_ts(),
+    ]
+    if "created_by_user_id" in columns:
+        insert_columns.append("created_by_user_id")
+        values.append(int(actor_user_id) if actor_user_id else None)
+    placeholders = ", ".join("?" for _ in insert_columns)
+    try:
+        cur = conn.execute(
+            f"INSERT INTO shifts ({', '.join(insert_columns)}) VALUES ({placeholders})",
+            tuple(values),
+        )
+    except sqlite3.IntegrityError as exc:
+        raise ValueError("Kode shift sudah digunakan dalam tenant ini.") from exc
+    return int(cur.lastrowid)
+
+
 def _create_shift(
     name: str,
     start_time: str | None,
@@ -34151,42 +34245,12 @@ def _create_shift(
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
-        if _shift_code_conflict_with_conn(
+        return _insert_shift_with_conn(
             conn,
+            normalized,
             tenant_id=tenant_id,
-            code=normalized["code"],
-        ):
-            raise ValueError("Kode shift sudah digunakan dalam tenant ini.")
-        columns = _table_columns(conn, "shifts")
-        actor_column = ", created_by_user_id" if "created_by_user_id" in columns else ""
-        actor_placeholder = ", ?" if actor_column else ""
-        try:
-            cur = conn.execute(
-                f"""
-                INSERT INTO shifts (
-                    tenant_id, name, code, start_time, end_time, grace_minutes,
-                    minimum_work_minutes, is_overnight, is_off_day, is_active, created_at, updated_at
-                    {actor_column}
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?{actor_placeholder})
-                """,
-                (
-                    int(tenant_id or 0) or None,
-                    normalized["name"],
-                    normalized["code"],
-                    normalized["start_time"],
-                    normalized["end_time"],
-                    normalized["grace_minutes"],
-                    normalized["minimum_work_minutes"],
-                    normalized["is_overnight"],
-                    normalized["is_off_day"],
-                    normalized["is_active"],
-                    _now_ts(),
-                    _now_ts(),
-                ) + ((int(actor_user_id),) if actor_column and actor_user_id else (None,) if actor_column else ()),
-            )
-        except sqlite3.IntegrityError as exc:
-            raise ValueError("Kode shift sudah digunakan dalam tenant ini.") from exc
-        return int(cur.lastrowid)
+            actor_user_id=actor_user_id,
+        )
     finally:
         conn.commit()
         conn.close()
@@ -34321,6 +34385,407 @@ def _delete_shift(shift_id: int, tenant_id: int | None = None) -> None:
     finally:
         conn.commit()
         conn.close()
+
+
+def _next_site_shift_code_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    site_id: int,
+    name: object,
+) -> str:
+    base = _shift_code_from_name(f"SITE_{site_id}_{name}")
+    if not _shift_code_conflict_with_conn(conn, tenant_id=tenant_id, code=base):
+        return base
+    for sequence in range(2, 1000):
+        suffix = f"_{sequence}"
+        candidate = f"{base[: max(1, 40 - len(suffix))]}{suffix}"
+        if not _shift_code_conflict_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            code=candidate,
+        ):
+            return candidate
+    raise ValueError("Kode internal Shift Site tidak dapat dibuat.")
+
+
+def _list_site_shift_bindings(
+    tenant_id: int,
+    site_id: int,
+    *,
+    active_only: bool = False,
+) -> list[dict]:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        active_clause = "AND b.is_active = 1 AND sh.is_active = 1" if active_only else ""
+        rows = conn.execute(
+            f"""
+            SELECT
+                b.id AS binding_id,
+                b.tenant_id,
+                b.site_id,
+                b.shift_id,
+                b.is_default,
+                b.is_active AS binding_is_active,
+                b.created_at AS binding_created_at,
+                b.updated_at AS binding_updated_at,
+                sh.name,
+                sh.code,
+                sh.start_time,
+                sh.end_time,
+                sh.grace_minutes,
+                sh.minimum_work_minutes,
+                sh.is_overnight,
+                sh.is_off_day,
+                sh.is_active AS shift_is_active
+            FROM site_shift_bindings b
+            JOIN shifts sh ON sh.id = b.shift_id
+            JOIN sites s ON s.id = b.site_id
+            WHERE b.tenant_id = ?
+              AND b.site_id = ?
+              AND s.tenant_id = b.tenant_id
+              AND sh.tenant_id = b.tenant_id
+              {active_clause}
+            ORDER BY b.is_default DESC, b.is_active DESC, sh.is_active DESC, sh.name, sh.id
+            """,
+            (int(tenant_id), int(site_id)),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _create_site_shift(
+    *,
+    tenant_id: int,
+    site_id: int,
+    name: object,
+    start_time: object,
+    end_time: object,
+    grace_minutes: object = 0,
+    minimum_work_minutes: object = 0,
+    is_off_day: object = 0,
+    is_default: object = 0,
+    actor_user_id: int | None = None,
+) -> dict:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        site = conn.execute(
+            "SELECT id, tenant_id FROM sites WHERE id = ?",
+            (int(site_id),),
+        ).fetchone()
+        if not site:
+            raise ValueError("Site tidak ditemukan.")
+        if int(_row_get(site, "tenant_id") or 0) != int(tenant_id):
+            raise ValueError("Site tidak berada dalam tenant Anda.")
+        duplicate = conn.execute(
+            """
+            SELECT 1
+            FROM site_shift_bindings b
+            JOIN shifts sh ON sh.id = b.shift_id
+            WHERE b.tenant_id = ? AND b.site_id = ?
+              AND lower(trim(sh.name)) = lower(trim(?))
+            LIMIT 1
+            """,
+            (int(tenant_id), int(site_id), str(name or "")),
+        ).fetchone()
+        if duplicate:
+            raise ValueError("Nama Shift sudah tersedia pada Site ini.")
+        code = _next_site_shift_code_with_conn(
+            conn,
+            tenant_id=int(tenant_id),
+            site_id=int(site_id),
+            name=name,
+        )
+        normalized = _normalize_shift_master_values(
+            name=name,
+            code=code,
+            start_time=start_time,
+            end_time=end_time,
+            grace_minutes=grace_minutes,
+            minimum_work_minutes=minimum_work_minutes,
+            is_off_day=is_off_day,
+            is_active=1,
+        )
+        shift_id = _insert_shift_with_conn(
+            conn,
+            normalized,
+            tenant_id=int(tenant_id),
+            actor_user_id=actor_user_id,
+        )
+        has_default = conn.execute(
+            """
+            SELECT 1 FROM site_shift_bindings
+            WHERE tenant_id = ? AND site_id = ? AND is_active = 1 AND is_default = 1
+            LIMIT 1
+            """,
+            (int(tenant_id), int(site_id)),
+        ).fetchone()
+        make_default = 1 if int(is_default or 0) == 1 or not has_default else 0
+        now = _now_ts()
+        binding_id = int(
+            conn.execute(
+                """
+                INSERT INTO site_shift_bindings (
+                    tenant_id, site_id, shift_id, is_default, is_active,
+                    created_at, created_by_user_id, updated_at, updated_by_user_id
+                ) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
+                """,
+                (
+                    int(tenant_id),
+                    int(site_id),
+                    shift_id,
+                    make_default,
+                    now,
+                    int(actor_user_id) if actor_user_id else None,
+                    now,
+                    int(actor_user_id) if actor_user_id else None,
+                ),
+            ).lastrowid
+        )
+        conn.commit()
+        return {
+            "binding_id": binding_id,
+            "shift_id": shift_id,
+            "tenant_id": int(tenant_id),
+            "site_id": int(site_id),
+            "is_default": bool(make_default),
+            **normalized,
+        }
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _update_site_shift(
+    *,
+    tenant_id: int,
+    site_id: int,
+    shift_id: int,
+    name: object,
+    start_time: object,
+    end_time: object,
+    grace_minutes: object = 0,
+    minimum_work_minutes: object = 0,
+    is_off_day: object = 0,
+    actor_user_id: int | None = None,
+) -> dict:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        row = conn.execute(
+            """
+            SELECT sh.*
+            FROM site_shift_bindings b
+            JOIN shifts sh ON sh.id = b.shift_id
+            WHERE b.tenant_id = ? AND b.site_id = ? AND b.shift_id = ?
+              AND sh.tenant_id = b.tenant_id
+            """,
+            (int(tenant_id), int(site_id), int(shift_id)),
+        ).fetchone()
+        if not row:
+            raise ValueError("Shift tidak terikat pada Site ini.")
+        duplicate = conn.execute(
+            """
+            SELECT 1
+            FROM site_shift_bindings b
+            JOIN shifts sh ON sh.id = b.shift_id
+            WHERE b.tenant_id = ? AND b.site_id = ? AND b.shift_id <> ?
+              AND lower(trim(sh.name)) = lower(trim(?))
+            LIMIT 1
+            """,
+            (int(tenant_id), int(site_id), int(shift_id), str(name or "")),
+        ).fetchone()
+        if duplicate:
+            raise ValueError("Nama Shift sudah tersedia pada Site ini.")
+        normalized = _normalize_shift_master_values(
+            name=name,
+            code=row["code"],
+            start_time=start_time,
+            end_time=end_time,
+            grace_minutes=grace_minutes,
+            minimum_work_minutes=minimum_work_minutes,
+            is_off_day=is_off_day,
+            is_active=int(row["is_active"] or 0),
+        )
+        actor_assignment = ""
+        values: list[object] = [
+            normalized["name"],
+            normalized["start_time"],
+            normalized["end_time"],
+            normalized["grace_minutes"],
+            normalized["minimum_work_minutes"],
+            normalized["is_overnight"],
+            normalized["is_off_day"],
+            _now_ts(),
+        ]
+        if "updated_by_user_id" in _table_columns(conn, "shifts"):
+            actor_assignment = ", updated_by_user_id = ?"
+            values.append(int(actor_user_id) if actor_user_id else None)
+        values.extend([int(shift_id), int(tenant_id)])
+        conn.execute(
+            f"""
+            UPDATE shifts
+            SET name = ?, start_time = ?, end_time = ?, grace_minutes = ?,
+                minimum_work_minutes = ?, is_overnight = ?, is_off_day = ?,
+                updated_at = ?{actor_assignment}
+            WHERE id = ? AND tenant_id = ?
+            """,
+            tuple(values),
+        )
+        conn.execute(
+            """
+            UPDATE site_shift_bindings
+            SET updated_at = ?, updated_by_user_id = ?
+            WHERE tenant_id = ? AND site_id = ? AND shift_id = ?
+            """,
+            (
+                _now_ts(),
+                int(actor_user_id) if actor_user_id else None,
+                int(tenant_id),
+                int(site_id),
+                int(shift_id),
+            ),
+        )
+        conn.commit()
+        return {"shift_id": int(shift_id), "site_id": int(site_id), **normalized}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _set_site_shift_binding_active(
+    *,
+    tenant_id: int,
+    site_id: int,
+    shift_id: int,
+    is_active: bool,
+    actor_user_id: int | None = None,
+) -> None:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        binding = conn.execute(
+            """
+            SELECT id, is_default FROM site_shift_bindings
+            WHERE tenant_id = ? AND site_id = ? AND shift_id = ?
+            """,
+            (int(tenant_id), int(site_id), int(shift_id)),
+        ).fetchone()
+        if not binding:
+            raise ValueError("Shift tidak terikat pada Site ini.")
+        now = _now_ts()
+        conn.execute(
+            """
+            UPDATE site_shift_bindings
+            SET is_active = ?, is_default = CASE WHEN ? = 0 THEN 0 ELSE is_default END,
+                updated_at = ?, updated_by_user_id = ?
+            WHERE id = ?
+            """,
+            (
+                1 if is_active else 0,
+                1 if is_active else 0,
+                now,
+                int(actor_user_id) if actor_user_id else None,
+                int(binding["id"]),
+            ),
+        )
+        has_default = conn.execute(
+            """
+            SELECT 1 FROM site_shift_bindings
+            WHERE tenant_id = ? AND site_id = ? AND is_active = 1 AND is_default = 1
+            LIMIT 1
+            """,
+            (int(tenant_id), int(site_id)),
+        ).fetchone()
+        if not has_default:
+            replacement = conn.execute(
+                """
+                SELECT id FROM site_shift_bindings
+                WHERE tenant_id = ? AND site_id = ? AND is_active = 1
+                ORDER BY id LIMIT 1
+                """,
+                (int(tenant_id), int(site_id)),
+            ).fetchone()
+            if replacement:
+                conn.execute(
+                    """
+                    UPDATE site_shift_bindings
+                    SET is_default = 1, updated_at = ?, updated_by_user_id = ?
+                    WHERE id = ?
+                    """,
+                    (now, int(actor_user_id) if actor_user_id else None, int(replacement["id"])),
+                )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _set_site_shift_default(
+    *,
+    tenant_id: int,
+    site_id: int,
+    shift_id: int,
+    actor_user_id: int | None = None,
+) -> None:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        binding = conn.execute(
+            """
+            SELECT id FROM site_shift_bindings
+            WHERE tenant_id = ? AND site_id = ? AND shift_id = ? AND is_active = 1
+            """,
+            (int(tenant_id), int(site_id), int(shift_id)),
+        ).fetchone()
+        if not binding:
+            raise ValueError("Hanya Shift Site aktif yang dapat dijadikan default authoring.")
+        now = _now_ts()
+        conn.execute(
+            """
+            UPDATE site_shift_bindings
+            SET is_default = 0, updated_at = ?, updated_by_user_id = ?
+            WHERE tenant_id = ? AND site_id = ? AND is_default = 1
+            """,
+            (now, int(actor_user_id) if actor_user_id else None, int(tenant_id), int(site_id)),
+        )
+        conn.execute(
+            """
+            UPDATE site_shift_bindings
+            SET is_default = 1, updated_at = ?, updated_by_user_id = ?
+            WHERE id = ?
+            """,
+            (now, int(actor_user_id) if actor_user_id else None, int(binding["id"])),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _site_shift_binding_is_active(tenant_id: int, site_id: int, shift_id: int) -> bool:
+    return any(
+        int(row.get("shift_id") or 0) == int(shift_id)
+        for row in _list_site_shift_bindings(tenant_id, site_id, active_only=True)
+    )
 
 
 def _work_mode_policy_payload_from_form(form, tenant_id: int | None = None) -> tuple[dict | None, str | None]:
@@ -43430,6 +43895,44 @@ def _ensure_company_profile_schema(conn: sqlite3.Connection) -> None:
         )
 
 
+def _ensure_site_shift_bindings_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS site_shift_bindings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            site_id INTEGER NOT NULL,
+            shift_id INTEGER NOT NULL,
+            is_default INTEGER NOT NULL DEFAULT 0 CHECK(is_default IN (0, 1)),
+            is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0, 1)),
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            UNIQUE(site_id, shift_id),
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
+            FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE RESTRICT,
+            FOREIGN KEY (shift_id) REFERENCES shifts(id) ON DELETE RESTRICT,
+            FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+            FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_site_shift_bindings_scope
+        ON site_shift_bindings(tenant_id, site_id, is_active, shift_id)
+        """
+    )
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_site_shift_bindings_one_default
+        ON site_shift_bindings(site_id)
+        WHERE is_default = 1 AND is_active = 1
+        """
+    )
+
+
 def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
     now = _now_ts()
 
@@ -43465,6 +43968,7 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
             WHERE code IS NOT NULL AND trim(code) != ''
             """
         )
+        _ensure_site_shift_bindings_schema(conn)
 
     conn.execute(
         """
@@ -48137,6 +48641,9 @@ def _init_db() -> None:
             )
             """
         )
+        from services.position_sync import ensure_assignment_position_schema
+
+        ensure_assignment_position_schema(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS pending_employee_assignments (
@@ -79344,8 +79851,8 @@ def admin_bp() -> Blueprint:
             request.form, owner="Assignment"
         )
 
-        if not employee_id_values or not site_id_raw or not position_id_raw:
-            flash("Pilih minimal satu pegawai, site, dan jabatan.")
+        if not employee_id_values or not site_id_raw:
+            flash("Pilih minimal satu pegawai dan site.")
             return redirect(url_for("admin.assignments", tab="create"))
         if not start_date:
             flash("Tanggal mulai wajib diisi.")
@@ -79353,7 +79860,7 @@ def admin_bp() -> Blueprint:
         try:
             employee_ids = list(dict.fromkeys(int(value) for value in employee_id_values))
             site_id = int(site_id_raw)
-            position_id = int(position_id_raw)
+            position_id = int(position_id_raw) if position_id_raw else None
         except ValueError:
             flash("Pegawai, site, atau jabatan tidak valid.")
             return redirect(url_for("admin.assignments", tab="create"))
@@ -79386,16 +79893,21 @@ def admin_bp() -> Blueprint:
         assignment_defaults = assignment_defaults or {}
 
         try:
-            position = _resolve_assignment_structure_position(user, position_id)
+            position = (
+                _resolve_assignment_structure_position(user, position_id)
+                if position_id is not None
+                else None
+            )
             assignment_ids = _create_assignments_bulk_with_log(
                 actor=user,
                 employee_ids=employee_ids,
                 site_id=site_id,
-                job_title=str(position["name"]),
+                job_title=str(position["name"]) if position else None,
                 start_date=normalized_start,
                 end_date=normalized_end,
                 status=status,
                 portal="admin_dashboard",
+                position_id=position_id,
             )
         except EmployeeServiceError as exc:
             flash(f"Batch dibatalkan. {exc.message}")
@@ -79421,8 +79933,8 @@ def admin_bp() -> Blueprint:
             request.form, owner="Assignment"
         )
 
-        if not employee_id_raw or not site_id_raw or not position_id_raw:
-            flash("Pegawai, site, dan jabatan wajib dipilih.")
+        if not employee_id_raw or not site_id_raw:
+            flash("Pegawai dan site wajib dipilih.")
             return redirect(url_for("admin.assignments"))
         if not start_date:
             flash("Tanggal mulai wajib diisi.")
@@ -79430,7 +79942,7 @@ def admin_bp() -> Blueprint:
         try:
             employee_id = int(employee_id_raw)
             site_id = int(site_id_raw)
-            position_id = int(position_id_raw)
+            position_id = int(position_id_raw) if position_id_raw else None
         except ValueError:
             flash("Pegawai, site, atau jabatan tidak valid.")
             return redirect(url_for("admin.assignments"))
@@ -79457,19 +79969,34 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("admin.assignments"))
         assignment_defaults = assignment_defaults or {}
 
-        try:
-            position = _resolve_assignment_structure_position(user, position_id)
-        except EmployeeServiceError as exc:
-            flash(exc.message)
-            return redirect(url_for("admin.assignments"))
-        job_title = str(position["name"])
-
         current = _get_assignment_by_id(assignment_id)
         if not current:
             flash("Assignment tidak ditemukan.")
             return redirect(url_for("admin.assignments"))
         if not _tenant_scope_allows_assignment(user, current):
             abort(404)
+        if position_id is not None:
+            try:
+                position = _resolve_assignment_structure_position(user, position_id)
+            except EmployeeServiceError as exc:
+                flash(exc.message)
+                return redirect(url_for("admin.assignments"))
+            job_title = str(position["name"])
+        elif int(current.get("employee_id") or 0) == employee_id:
+            position_id = current.get("position_id")
+            job_title = current.get("job_title")
+        else:
+            conn = _db_connect()
+            try:
+                employment = conn.execute(
+                    """SELECT position_id, position_name FROM employee_employments
+                       WHERE employee_id = ? AND deleted_at IS NULL LIMIT 1""",
+                    (employee_id,),
+                ).fetchone()
+                position_id = employment["position_id"] if employment else None
+                job_title = employment["position_name"] if employment else None
+            finally:
+                conn.close()
         if not _tenant_scope_allows_employee(user, employee_id) or not _tenant_scope_allows_site(user, site_id):
             abort(403)
         if user and user.role == "client_admin":
@@ -79525,6 +80052,7 @@ def admin_bp() -> Blueprint:
                     work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
                     default_work_mode=assignment_defaults.get("default_work_mode"),
                     extra_details={"previous_assignment_id": assignment_id},
+                    position_id=position_id,
                 )
                 if shift_deprecation_warning:
                     flash(shift_deprecation_warning)
@@ -79544,6 +80072,7 @@ def admin_bp() -> Blueprint:
                 status=status,
                 work_mode_policy_id=None,
                 default_work_mode=None,
+                position_id=position_id,
             )
         except EmployeeServiceError as exc:
             flash(exc.message)
@@ -83029,6 +83558,60 @@ def admin_bp() -> Blueprint:
                     "blocker_count": len(readiness.get("blockers") or []),
                 },
             ), 200
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+
+    @bp.route("/employees/<int:employee_id>/position", methods=["PUT"])
+    def employees_position_update(employee_id: int):
+        from services.employee import EmployeeValidationError
+        from services.position_sync import sync_employee_position
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        if not _tenant_scope_allows_employee(user, employee_id):
+            abort(404)
+        payload = request.get_json(silent=True) or {}
+        try:
+            position_id = int(payload.get("position_id") or 0)
+            if position_id <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            return _employee_core7_error_response(
+                EmployeeValidationError(
+                    "position_id tidak valid.", details={"field": "position_id"}
+                )
+            )
+        conn = _db_connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            result = sync_employee_position(
+                conn,
+                employee_id=employee_id,
+                position_id=position_id,
+                tenant_id=_resolve_tenant_id_for_user(user),
+                source="canonical_position_endpoint",
+            )
+            conn.commit()
+            _log_audit_event(
+                entity_type="employee_position",
+                entity_id=employee_id,
+                action="UPDATE",
+                actor=user,
+                summary=f"Jabatan canonical diperbarui ke position_id {position_id}.",
+                details=result,
+            )
+            return jsonify(ok=True, data=result), 200
         except Exception as exc:
             conn.rollback()
             return _employee_core7_error_response(exc)

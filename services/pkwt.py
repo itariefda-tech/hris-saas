@@ -12,6 +12,7 @@ from xml.etree import ElementTree as ET
 PKWT_STATUSES = {"DRAFT", "ACTIVE", "EXPIRING", "EXPIRED", "STOPPED", "RENEWED", "CANCELLED"}
 PKWT_DECISIONS = {"PENDING", "RENEW", "STOP"}
 ACTIVE_STATUSES = {"ACTIVE", "EXPIRING"}
+OPERATIONAL_LOCATION_CONTRACT_VERSION = "site-branch-project.v1"
 
 
 class PKWTError(ValueError):
@@ -144,7 +145,7 @@ def _assignment_context(
     conn, assignment_id: int, employee_id: int, *, require_active: bool = True
 ) -> dict:
     row = conn.execute(
-        """SELECT a.*, c.name AS project_name, s.name AS placement_name
+        """SELECT a.*, c.name AS client_name, s.name AS site_name
            FROM assignments a
            LEFT JOIN clients c ON c.id=a.client_id
            LEFT JOIN sites s ON s.id=a.site_id
@@ -228,9 +229,9 @@ def _missing_for_activation(employee: dict, assignment: dict, contract: dict) ->
         (employee.get("canonical_name") or employee.get("name"), "EMPLOYEE_NAME_REQUIRED"),
         (employee.get("canonical_address") or employee.get("address"), "EMPLOYEE_ADDRESS_REQUIRED"),
         (employee.get("canonical_ktp") or employee.get("id_card_number"), "EMPLOYEE_ID_CARD_NUMBER_REQUIRED"),
-        (assignment.get("client_id") and assignment.get("project_name"), "ASSIGNMENT_PROJECT_REQUIRED"),
+        (assignment.get("client_id") and assignment.get("client_name"), "ASSIGNMENT_CLIENT_REQUIRED"),
         (assignment.get("job_title"), "ASSIGNMENT_POSITION_REQUIRED"),
-        (assignment.get("site_id") and assignment.get("placement_name"), "ASSIGNMENT_PLACEMENT_REQUIRED"),
+        (assignment.get("site_id") and assignment.get("site_name"), "ASSIGNMENT_SITE_REQUIRED"),
         (contract.get("agreement_date"), "CONTRACT_AGREEMENT_DATE_REQUIRED"),
         (contract.get("contract_number"), "CONTRACT_NUMBER_REQUIRED"),
         (contract.get("start_date") and contract.get("end_date"), "CONTRACT_DATE_INVALID"),
@@ -250,7 +251,26 @@ def _serialize(conn, row) -> dict:
     end = date.fromisoformat(item["end_date"]) if item.get("end_date") else None
     item["days_remaining"] = (end - date.today()).days if end else None
     item["employee"] = {"id": employee["id"], "nik": employee.get("canonical_nik"), "name": employee.get("canonical_name"), "address": employee.get("canonical_address"), "id_card_number": employee.get("canonical_ktp")}
-    item["assignment"] = {"id": assignment.get("id"), "project": assignment.get("project_name"), "position": assignment.get("job_title"), "placement": assignment.get("placement_name")}
+    # Operational placement has one owner and one value.  `project` and
+    # `placement` remain output aliases for existing PKWT clients, but never
+    # point at Client or a separate Project master.
+    site_name = assignment.get("site_name")
+    item["assignment"] = {
+        "id": assignment.get("id"),
+        "client": assignment.get("client_name"),
+        "site_id": assignment.get("site_id"),
+        "site": site_name,
+        "branch": site_name,
+        "project": site_name,
+        "placement": site_name,
+        "position": assignment.get("job_title"),
+        "location_contract": {
+            "version": OPERATIONAL_LOCATION_CONTRACT_VERSION,
+            "canonical_field": "site_id",
+            "canonical_label": "Site",
+            "aliases": ["branch", "project", "placement"],
+        },
+    }
     item["audit_trail"] = [dict(r) for r in conn.execute("SELECT * FROM pkwt_audit_trails WHERE contract_id=? ORDER BY id DESC", (item["id"],))]
     return item
 
@@ -373,7 +393,17 @@ def activate(conn, contract_id: int, actor) -> dict:
     item = get_contract(conn, contract_id)
     if item["contract_status"] != "DRAFT":
         raise PKWTError("CONTRACT_NOT_ACTIVATABLE")
-    missing = _missing_for_activation(item["employee"], {"client_id": bool(item["assignment"].get("project")), "project_name": item["assignment"].get("project"), "job_title": item["assignment"].get("position"), "site_id": bool(item["assignment"].get("placement")), "placement_name": item["assignment"].get("placement")}, item)
+    missing = _missing_for_activation(
+        item["employee"],
+        {
+            "client_id": bool(item["assignment"].get("client")),
+            "client_name": item["assignment"].get("client"),
+            "job_title": item["assignment"].get("position"),
+            "site_id": item["assignment"].get("site_id"),
+            "site_name": item["assignment"].get("site"),
+        },
+        item,
+    )
     if missing:
         raise PKWTError("CONTRACT_ACTIVATION_INCOMPLETE", missing=missing)
     assignment = _assignment_context(
@@ -449,8 +479,8 @@ def refresh_expiry(conn, business_date: date | None = None) -> dict:
                 detail = _serialize(conn, current)
                 message = (
                     f"{detail['employee']['nik']} · {detail['employee']['name']} · {detail.get('contract_number') or '-'} · "
-                    f"PKWT ke-{detail.get('contract_sequence') or '-'} · {detail['assignment'].get('project') or '-'} · "
-                    f"{detail['assignment'].get('position') or '-'} · {detail['assignment'].get('placement') or '-'} · "
+                    f"PKWT ke-{detail.get('contract_sequence') or '-'} · {detail['assignment'].get('client') or '-'} · "
+                    f"{detail['assignment'].get('site') or '-'} · {detail['assignment'].get('position') or '-'} · "
                     f"{detail.get('start_date')} s.d. {detail.get('end_date')} · tersisa {remaining} hari · keputusan PENDING"
                 )
                 users = conn.execute(

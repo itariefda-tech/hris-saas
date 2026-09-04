@@ -370,7 +370,7 @@ def test_bulk_create_rolls_back_entire_batch_when_one_employee_is_unavailable(
         conn.close()
 
 
-@pytest.mark.parametrize("position_id", ("", "8114", "8115", "999999"))
+@pytest.mark.parametrize("position_id", ("8114", "8115", "999999"))
 def test_create_requires_active_tenant_structure_position(
     assignment_phase_d_db,
     position_id,
@@ -691,3 +691,63 @@ def test_phase_d_update_uses_employee_id_and_blocks_switch_to_ineligible(
     finally:
         conn.close()
     assert assignment == {"employee_id": 81101, "job_title": "Senior Operator"}
+
+
+def test_bulk_create_without_position_uses_each_employee_canonical_position(
+    assignment_phase_d_db,
+):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        created = _post_assignment(
+            client,
+            81101,
+            employee_ids=["81101", "81102"],
+            position_id="",
+        )
+
+    assert created.status_code == 302
+    conn = sqlite3.connect(assignment_phase_d_db)
+    try:
+        rows = conn.execute(
+            "SELECT employee_id, position_id, job_title FROM assignments ORDER BY employee_id"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert rows == [(81101, 8112, "Operator"), (81102, 8112, "Operator")]
+
+
+def test_assignment_update_without_position_preserves_current_position(
+    assignment_phase_d_db,
+):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        _post_assignment(client, 81101, position_id="8113")
+        conn = sqlite3.connect(assignment_phase_d_db)
+        assignment_id = int(conn.execute("SELECT id FROM assignments").fetchone()[0])
+        conn.close()
+        updated = client.post(
+            f"/dashboard/admin/assignments/{assignment_id}/update",
+            data={
+                "csrf_token": "csrf-phase-d",
+                "employee_id": "81101",
+                "site_id": "811",
+                "position_id": "",
+                "start_date": "2026-08-24",
+                "end_date": "",
+                "status": "ACTIVE",
+            },
+        )
+
+    assert updated.status_code == 302
+    conn = sqlite3.connect(assignment_phase_d_db)
+    try:
+        row = conn.execute(
+            "SELECT position_id, job_title FROM assignments WHERE id = ?", (assignment_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    assert row == (8113, "Senior Operator")

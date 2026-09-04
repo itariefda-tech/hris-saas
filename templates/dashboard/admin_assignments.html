@@ -98,8 +98,8 @@
     </div>
     <div class="form-row">
       <label class="label" for="assignment-job-title">Jabatan :</label>
-      <select class="input" id="assignment-job-title" name="position_id" required data-structure-position-select>
-        <option value="" selected>Pilih jabatan</option>
+      <select class="input" id="assignment-job-title" name="position_id" data-structure-position-select>
+        <option value="" selected>Gunakan jabatan masing-masing Employee</option>
         {% for position in assignment_positions %}
         <option value="{{ position.id }}">{{ position.position_code or '-' }} · {{ position.name }}</option>
         {% endfor %}
@@ -322,8 +322,8 @@
         </div>
         <div class="form-row">
           <label class="label" for="assignment-job-title-{{ a.id }}">Jabatan</label>
-          <select class="input" id="assignment-job-title-{{ a.id }}" name="position_id" required data-structure-position-select>
-            <option value="">Pilih jabatan</option>
+          <select class="input" id="assignment-job-title-{{ a.id }}" name="position_id" data-structure-position-select>
+            <option value="">Pertahankan jabatan saat ini</option>
             {% set current_position = namespace(found=false) %}
             {% for position in assignment_positions %}
             {% if a.job_title == position.name %}{% set current_position.found = true %}{% endif %}

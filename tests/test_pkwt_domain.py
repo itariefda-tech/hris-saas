@@ -105,6 +105,37 @@ def test_create_activate_and_single_active_constraint():
         pkwt.activate(conn, second["id"], ACTOR)
 
 
+def test_pkwt_operational_location_contract_uses_site_for_every_alias():
+    conn = _db()
+    item = pkwt.create_contract(
+        conn,
+        {
+            "employee_id": 1,
+            "assignment_id": 40,
+            "contract_number": "PKWT-LOCATION-1",
+            "agreement_date": "2026-01-01",
+            "start_date": "2026-01-01",
+            "end_date": "2026-12-31",
+        },
+        ACTOR,
+    )
+
+    assignment = item["assignment"]
+    assert assignment["client"] == "Project A"
+    assert assignment["site_id"] == 30
+    assert assignment["site"] == "Jakarta"
+    assert assignment["branch"] == assignment["project"] == assignment["placement"] == "Jakarta"
+    assert assignment["location_contract"] == {
+        "version": "site-branch-project.v1",
+        "canonical_field": "site_id",
+        "canonical_label": "Site",
+        "aliases": ["branch", "project", "placement"],
+    }
+
+    context = pkwt.document_context(conn, item["id"])
+    assert context["assignment"] == assignment
+
+
 def test_renew_keeps_history_and_creates_next_draft():
     conn = _db()
     first = pkwt.create_contract(conn, {"employee_id":1,"assignment_id":40,"contract_number":"PKWT-1","agreement_date":"2026-01-01","start_date":"2026-01-01","end_date":"2026-12-31"}, ACTOR)

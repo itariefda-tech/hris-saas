@@ -72,6 +72,28 @@ Ketentuan:
 * Preserve roster ownership pada ADR-004.
 * Keep Employee, Organization, Assignment, dan schedule ownership separate.
 
+## Outsourcing Operational Location Terminology
+
+Untuk seluruh flow **outsourcing/workforce operational placement**, agent wajib
+memperlakukan `Site = Branch = Project = Penempatan` sebagai satu lokasi operasional
+yang sama. `site_id`/`sites.id` adalah identity canonical untuk Assignment, policy
+scope, roster, Attendance, PKWT, API baru, dan dokumentasi baru. `branch`, `project`,
+dan `placement` hanya boleh dipakai sebagai label atau compatibility alias dari Site
+yang sama; jangan membuat owner, selector, scope, atau persistence location kedua.
+
+`Client` tetap merupakan owner customer/komersial yang terpisah dari lokasi. Tabel
+legacy `branches`/`projects` serta ID-nya dapat tetap ada sebagai compatibility
+metadata, tetapi tidak boleh diasumsikan setara secara numerik dengan `sites.id` atau
+dipakai untuk memilih lokasi operational tanpa canonical mapping yang sudah terbukti.
+
+Aturan ini tidak mengubah penggunaan lain yang memang berbeda: Organization Structure
+`BRANCH`, paket/label `multi_branch`, bank branch, dan Work Information
+project/division. Sebelum mengubah field atau kontrak yang memakai istilah tersebut,
+agent harus menentukan apakah konteksnya adalah outsourcing operational placement;
+jika ya, ikuti kontrak Site canonical di
+`docs/05-MODULES/organization.md`, `docs/05-MODULES/assignment.md`, dan
+`docs/05-MODULES/pkwt.md`.
+
 Jika documentation dan implementation bertentangan:
 
 1. jangan langsung mengikuti documentation;

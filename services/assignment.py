@@ -286,6 +286,9 @@ class AssignmentRepository:
             if optional in columns:
                 insert_columns.insert(0, optional)
                 values.insert(0, payload.get(optional))
+        if "position_id" in columns:
+            insert_columns.insert(0, "position_id")
+            values.insert(0, payload.get("position_id"))
         placeholders = ", ".join("?" for _ in insert_columns)
         cur = self.conn.execute(
             f"""
@@ -324,6 +327,9 @@ class AssignmentRepository:
             if optional in columns:
                 assignments.insert(0, f"{optional} = ?")
                 values.insert(0, payload.get(optional))
+        if "position_id" in columns:
+            assignments.insert(0, "position_id = ?")
+            values.insert(0, payload.get("position_id"))
         values.append(assignment_id)
         self.conn.execute(
             f"""
@@ -389,6 +395,9 @@ class AssignmentService:
         return self.repo.get_required(assignment_id)
 
     def create_assignment(self, payload: dict, *, actor: Any = None) -> dict:
+        from services.position_sync import ensure_assignment_position_schema, sync_employee_position
+
+        ensure_assignment_position_schema(self.conn)
         self.compatibility_warnings = []
         normalized = self._normalize_payload(payload)
         if normalized["status"] == "ACTIVE":
@@ -400,11 +409,22 @@ class AssignmentService:
                 end_date=normalized["start_date"],
             )
         assignment_id = self.repo.insert(normalized)
+        if normalized.get("position_id") is not None:
+            sync_employee_position(
+                self.conn,
+                employee_id=int(normalized["employee_id"]),
+                position_id=int(normalized["position_id"]),
+                tenant_id=normalized.get("tenant_id"),
+                source="assignment",
+            )
         row = self.repo.get_required(assignment_id)
         self._emit("assignment.create", actor, None, row)
         return row
 
     def update_assignment(self, assignment_id: int, payload: dict, *, actor: Any = None, expected_updated_at: str | None = None) -> dict:
+        from services.position_sync import ensure_assignment_position_schema, sync_employee_position
+
+        ensure_assignment_position_schema(self.conn)
         self.compatibility_warnings = []
         before = self.repo.get_required(assignment_id)
         self._assert_not_stale(before, expected_updated_at)
@@ -418,6 +438,14 @@ class AssignmentService:
                 end_date=normalized["start_date"],
             )
         self.repo.update(assignment_id, normalized)
+        if normalized.get("position_id") is not None:
+            sync_employee_position(
+                self.conn,
+                employee_id=int(normalized["employee_id"]),
+                position_id=int(normalized["position_id"]),
+                tenant_id=normalized.get("tenant_id"),
+                source="assignment",
+            )
         after = self.repo.get_required(assignment_id)
         self._emit("assignment.update", actor, before, after)
         return after
@@ -499,6 +527,18 @@ class AssignmentService:
                     },
                 )
 
+        position_id = self._optional_int(payload.get("position_id"), "position_id")
+        job_title = str(payload.get("job_title") or "").strip() or None
+        if position_id is not None:
+            from services.position_sync import canonical_position
+
+            position = canonical_position(
+                self.conn,
+                position_id=position_id,
+                tenant_id=resolved_tenant_id,
+            )
+            job_title = str(position["name"])
+
         return {
             "tenant_id": resolved_tenant_id,
             "employee_id": employee_id,
@@ -506,7 +546,8 @@ class AssignmentService:
             "client_id": site.get("client_id"),
             "site_id": site_id,
             "branch_id": site_id,
-            "job_title": (str(payload.get("job_title") or "").strip() or None),
+            "position_id": position_id,
+            "job_title": job_title,
             "start_date": start_date,
             "end_date": end_date,
             "status": status,
