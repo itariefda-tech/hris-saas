@@ -49,6 +49,12 @@ This contract does not redefine the Organization Structure unit type `BRANCH`, t
 package labels such as `multi_branch`, bank branches, or a Work Information
 project/division field; those have separate meanings outside operational placement.
 
+Pada Site/Branch outsourcing, `client_id` adalah field parent komersial yang dapat
+dikoreksi melalui Edit Site, bukan sekadar filter UI. Backend memvalidasi Client exact
+tenant, menyimpan `sites.client_id` beserta label kompatibilitas `client_name`, dan
+memindahkan binding Client akun koordinator bila akun tersebut tetap mengelola Site
+yang sama. Client tenant lain atau koordinator milik Site lain tetap ditolak.
+
 Employee Directory resolves a referenced `organization_unit_id` (or legacy-compatible
 `department_id`) to the current tenant-scoped Organization Unit name at read time. A
 rename of a Unit therefore appears on the next List Employee read without rewriting

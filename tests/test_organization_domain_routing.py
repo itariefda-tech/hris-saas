@@ -235,3 +235,82 @@ def test_client_update_can_clear_optional_fields_but_not_client_name(
         row[field] == ""
         for field in ("address", "office_email", "office_phone", "pic_name", "pic_title", "pic_phone")
     )
+
+
+def test_site_edit_persists_client_as_field_and_moves_same_site_coordinator(
+    organization_client_optional_db,
+):
+    db_path, tenant_id = organization_client_optional_db
+    conn = presensi._db_connect()
+    try:
+        client_ids = []
+        for name in ("Client Lama", "Client Baru"):
+            cursor = conn.execute(
+                """INSERT INTO clients(name,address,office_email,office_phone,pic_name,pic_title,pic_phone,tenant_id,is_active,created_at)
+                   VALUES(?,'Address','office@example.test','021','PIC','Manager','081',?,1,CURRENT_TIMESTAMP)""",
+                (name, tenant_id),
+            )
+            client_ids.append(int(cursor.lastrowid))
+        old_client_id, new_client_id = client_ids
+        site_id = int(conn.execute(
+            """INSERT INTO sites(client_id,client_name,name,timezone,latitude,longitude,radius_meters,pic_name,pic_email,is_active,tenant_id,created_at)
+               VALUES(?,?,'Site Transfer','Asia/Jakarta',-6.2,106.8,100,'Site PIC','site.pic@example.test',1,?,CURRENT_TIMESTAMP)""",
+            (old_client_id, "Client Lama", tenant_id),
+        ).lastrowid)
+        conn.execute(
+            """INSERT INTO users(email,name,role,password_hash,is_active,client_id,site_id,tenant_id,created_at)
+               VALUES('site.pic@example.test','Site PIC','client_admin','hash',1,?,?,?,CURRENT_TIMESTAMP)""",
+            (old_client_id, site_id, tenant_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app(); flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login_client_form_admin(client, tenant_id)
+        response = client.post(
+            f"/admin/organization/locations/{site_id}/update",
+            data={
+                "csrf_token": "csrf-client-form-optional",
+                "client_id": str(new_client_id),
+                "name": "Site Transfer",
+                "timezone": "Asia/Jakarta",
+                "latitude": "-6.2",
+                "longitude": "106.8",
+                "radius_meters": "100",
+                "pic_name": "Site PIC",
+                "pic_email": "site.pic@example.test",
+                },
+            )
+        with client.session_transaction() as session:
+            messages = [message for _category, message in session.get("_flashes", [])]
+    assert response.status_code == 302
+    conn = sqlite3.connect(db_path); conn.row_factory = sqlite3.Row
+    site = dict(conn.execute("SELECT client_id,client_name FROM sites WHERE id=?", (site_id,)).fetchone())
+    coordinator = dict(conn.execute("SELECT client_id,site_id FROM users WHERE email='site.pic@example.test'").fetchone())
+    conn.close()
+    assert site == {"client_id": new_client_id, "client_name": "Client Baru"}, messages
+    assert coordinator == {"client_id": new_client_id, "site_id": site_id}
+
+    conn = sqlite3.connect(db_path)
+    foreign_client_id = int(conn.execute(
+        """INSERT INTO clients(name,address,office_email,office_phone,pic_name,pic_title,pic_phone,tenant_id,is_active,created_at)
+           VALUES('Foreign Client','Address','foreign@example.test','021','PIC','Manager','081',902,1,CURRENT_TIMESTAMP)"""
+    ).lastrowid)
+    conn.commit(); conn.close()
+    with flask_app.test_client() as client:
+        _login_client_form_admin(client, tenant_id)
+        rejected = client.post(
+            f"/admin/organization/locations/{site_id}/update",
+            data={
+                "csrf_token": "csrf-client-form-optional", "client_id": str(foreign_client_id),
+                "name": "Site Transfer", "timezone": "Asia/Jakarta", "latitude": "-6.2",
+                "longitude": "106.8", "radius_meters": "100", "pic_name": "Site PIC",
+                "pic_email": "site.pic@example.test",
+            },
+        )
+    assert rejected.status_code == 302
+    conn = sqlite3.connect(db_path)
+    assert conn.execute("SELECT client_id FROM sites WHERE id=?", (site_id,)).fetchone()[0] == new_client_id
+    conn.close()

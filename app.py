@@ -15488,11 +15488,11 @@ def _ensure_client_superadmin_user(
             return False, "Email Koordinator Site sudah dipakai role lain."
         existing_client = int(_row_get(existing, "client_id") or 0)
         existing_site = int(_row_get(existing, "site_id") or 0)
-        if existing_client and existing_client != client_id:
+        if existing_client and existing_client != client_id and existing_site != site_id:
             return False, "Email Koordinator Site sudah terikat organisasi lain."
         if existing_site and existing_site != site_id:
             return False, "Email Koordinator Site sudah terikat site lain."
-        if not existing_client or not existing_site:
+        if existing_client != client_id or existing_site != site_id:
             _update_user_basic(
                 user_id=int(existing["id"]),
                 name=existing["name"] or "",
@@ -86956,7 +86956,10 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("organization.locations", tab="add-site"))
         if user and user.role == "client_admin":
             _require_client_admin_client(user, client_id)
-        if client_id and not _get_client_by_id(client_id):
+        if client_id and (
+            not _get_client_by_id(client_id)
+            or not _tenant_scope_allows_client(user, client_id)
+        ):
             flash("Client tidak ditemukan.")
             return redirect(url_for("organization.locations", tab="add-site"))
         existing_pic = _get_user_by_email(pic_email)
@@ -86966,7 +86969,7 @@ def admin_bp() -> Blueprint:
                 return redirect(url_for("organization.locations", tab="add-site"))
             existing_client = int(_row_get(existing_pic, "client_id") or 0)
             existing_site = int(_row_get(existing_pic, "site_id") or 0)
-            if existing_client and existing_client != client_id:
+            if existing_client and existing_client != client_id and existing_site != site_id:
                 flash("Email Koordinator Site sudah terikat organisasi lain.")
                 return redirect(url_for("organization.locations", tab="add-site"))
             if existing_site:
@@ -87051,7 +87054,10 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("organization.locations"))
         if user and user.role == "client_admin":
             _require_client_admin_client(user, client_id)
-        if client_id and not _get_client_by_id(client_id):
+        if client_id and (
+            not _get_client_by_id(client_id)
+            or not _tenant_scope_allows_client(user, client_id)
+        ):
             flash("Client tidak ditemukan.")
             return redirect(url_for("organization.locations"))
         existing_pic = _get_user_by_email(pic_email)
@@ -87061,7 +87067,7 @@ def admin_bp() -> Blueprint:
                 return redirect(url_for("organization.locations"))
             existing_client = int(_row_get(existing_pic, "client_id") or 0)
             existing_site = int(_row_get(existing_pic, "site_id") or 0)
-            if existing_client and existing_client != client_id:
+            if existing_client and existing_client != client_id and existing_site != site_id:
                 flash("Email Koordinator Site sudah terikat organisasi lain.")
                 return redirect(url_for("organization.locations"))
             if existing_site and existing_site != site_id:
