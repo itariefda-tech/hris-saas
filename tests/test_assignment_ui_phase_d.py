@@ -751,3 +751,98 @@ def test_assignment_update_without_position_preserves_current_position(
     finally:
         conn.close()
     assert row == (8113, "Senior Operator")
+
+
+def test_bulk_create_without_start_date_uses_each_employee_join_date(
+    assignment_phase_d_db,
+):
+    conn = sqlite3.connect(assignment_phase_d_db)
+    conn.execute(
+        "UPDATE employee_employments SET join_date='2026-07-15' WHERE employee_id=81102"
+    )
+    conn.commit()
+    conn.close()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        created = _post_assignment(
+            client,
+            81101,
+            employee_ids=["81101", "81102"],
+            start_date="",
+        )
+
+    assert created.status_code == 302
+    conn = sqlite3.connect(assignment_phase_d_db)
+    try:
+        rows = conn.execute(
+            "SELECT employee_id, start_date FROM assignments ORDER BY employee_id"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert rows == [(81101, "2026-08-01"), (81102, "2026-07-15")]
+
+
+def test_assignment_update_without_start_date_preserves_current_date(
+    assignment_phase_d_db,
+):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        _post_assignment(client, 81101, start_date="2026-08-24")
+        conn = sqlite3.connect(assignment_phase_d_db)
+        assignment_id = int(conn.execute("SELECT id FROM assignments").fetchone()[0])
+        conn.close()
+        updated = client.post(
+            f"/dashboard/admin/assignments/{assignment_id}/update",
+            data={
+                "csrf_token": "csrf-phase-d",
+                "employee_id": "81101",
+                "site_id": "811",
+                "position_id": "",
+                "start_date": "",
+                "end_date": "",
+                "status": "ACTIVE",
+            },
+        )
+
+    assert updated.status_code == 302
+    conn = sqlite3.connect(assignment_phase_d_db)
+    try:
+        start_date = conn.execute(
+            "SELECT start_date FROM assignments WHERE id=?", (assignment_id,)
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert start_date == "2026-08-24"
+
+
+def test_bulk_start_date_fallback_rolls_back_when_join_date_missing(
+    assignment_phase_d_db,
+):
+    conn = sqlite3.connect(assignment_phase_d_db)
+    conn.execute("UPDATE employee_employments SET join_date=NULL WHERE employee_id=81102")
+    conn.commit()
+    conn.close()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        rejected = _post_assignment(
+            client,
+            81101,
+            employee_ids=["81101", "81102"],
+            start_date="",
+        )
+        with client.session_transaction() as session:
+            messages = [message for _category, message in session.get("_flashes", [])]
+
+    assert rejected.status_code == 302
+    assert any("tanggal gabung Employee belum tersedia" in message for message in messages)
+    conn = sqlite3.connect(assignment_phase_d_db)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM assignments").fetchone()[0] == 0
+    finally:
+        conn.close()

@@ -225,6 +225,10 @@
   <div class="card">
       <div class="employee-toolbar employee-toolbar--actions">
         <div class="employee-toolbar-controls">
+          <a class="btn secondary employee-filter-trigger" href="{{ request.full_path.rstrip('?') }}" data-employee-list-refresh aria-label="Refresh daftar employee" title="Refresh daftar employee">
+            <span aria-hidden="true">↻</span>
+            <span>Refresh</span>
+          </a>
           <div class="employee-filter-shell" data-employee-filter>
             <button class="btn secondary employee-filter-trigger" type="button" data-employee-filter-toggle aria-expanded="false" aria-controls="employee-filter-panel">
               <span>Filter</span>

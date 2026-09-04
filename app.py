@@ -32754,7 +32754,7 @@ def _create_assignments_bulk_with_log(
     employee_ids: list[int],
     site_id: int,
     job_title: str | None,
-    start_date: str,
+    start_date: str | None,
     end_date: str | None,
     status: str,
     portal: str,
@@ -32769,7 +32769,25 @@ def _create_assignments_bulk_with_log(
         conn.execute("BEGIN IMMEDIATE")
         readiness = EmployeeReadinessService(conn)
         actor_payload = _assignment_employee_actor_payload(actor)
+        resolved_start_dates: dict[int, str] = {}
         for employee_id in employee_ids:
+            resolved_start_date = start_date
+            if not resolved_start_date:
+                employment = conn.execute(
+                    """SELECT join_date
+                       FROM employee_employments
+                       WHERE employee_id = ? AND deleted_at IS NULL LIMIT 1""",
+                    (employee_id,),
+                ).fetchone()
+                resolved_start_date = str(employment["join_date"] or "").strip() if employment else ""
+                if not resolved_start_date:
+                    from services.employee import EmployeeValidationError
+
+                    raise EmployeeValidationError(
+                        "Tanggal mulai Assignment kosong dan tanggal gabung Employee belum tersedia.",
+                        details={"employee_id": employee_id, "field": "join_date"},
+                    )
+            resolved_start_dates[employee_id] = resolved_start_date
             readiness.assert_assignment_available(actor_payload, employee_id)
         for employee_id in employee_ids:
             resolved_position_id = position_id
@@ -32792,7 +32810,7 @@ def _create_assignments_bulk_with_log(
                     site_id=site_id,
                     shift_id=None,
                     job_title=resolved_job_title,
-                    start_date=start_date,
+                    start_date=resolved_start_dates[employee_id],
                     end_date=end_date,
                     status=status,
                     position_id=resolved_position_id,
@@ -32823,7 +32841,7 @@ def _create_assignments_bulk_with_log(
                 "shift_id": None,
                 "job_title": created_assignment.get("job_title"),
                 "position_id": created_assignment.get("position_id"),
-                "start_date": start_date,
+                "start_date": created_assignment.get("start_date"),
                 "end_date": end_date,
                 "status": status,
                 "portal": portal,
@@ -79854,9 +79872,6 @@ def admin_bp() -> Blueprint:
         if not employee_id_values or not site_id_raw:
             flash("Pilih minimal satu pegawai dan site.")
             return redirect(url_for("admin.assignments", tab="create"))
-        if not start_date:
-            flash("Tanggal mulai wajib diisi.")
-            return redirect(url_for("admin.assignments", tab="create"))
         try:
             employee_ids = list(dict.fromkeys(int(value) for value in employee_id_values))
             site_id = int(site_id_raw)
@@ -79874,8 +79889,8 @@ def admin_bp() -> Blueprint:
         if status not in {"ACTIVE", "ENDED"}:
             status = "ACTIVE"
 
-        normalized_start = _normalize_date_input(start_date)
-        if not normalized_start:
+        normalized_start = _normalize_date_input(start_date) if start_date else None
+        if start_date and not normalized_start:
             flash("Tanggal mulai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
             return redirect(url_for("admin.assignments", tab="create"))
         normalized_end = _normalize_date_input(end_date) if end_date else None
@@ -79936,9 +79951,6 @@ def admin_bp() -> Blueprint:
         if not employee_id_raw or not site_id_raw:
             flash("Pegawai dan site wajib dipilih.")
             return redirect(url_for("admin.assignments"))
-        if not start_date:
-            flash("Tanggal mulai wajib diisi.")
-            return redirect(url_for("admin.assignments"))
         try:
             employee_id = int(employee_id_raw)
             site_id = int(site_id_raw)
@@ -79951,8 +79963,8 @@ def admin_bp() -> Blueprint:
         if status not in {"ACTIVE", "ENDED"}:
             status = "ACTIVE"
 
-        normalized_start = _normalize_date_input(start_date)
-        if not normalized_start:
+        normalized_start = _normalize_date_input(start_date) if start_date else None
+        if start_date and not normalized_start:
             flash("Tanggal mulai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
             return redirect(url_for("admin.assignments"))
         normalized_end = _normalize_date_input(end_date) if end_date else None
@@ -79975,6 +79987,23 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("admin.assignments"))
         if not _tenant_scope_allows_assignment(user, current):
             abort(404)
+        if not normalized_start:
+            if int(current.get("employee_id") or 0) == employee_id:
+                normalized_start = str(current.get("start_date") or "").strip()
+            else:
+                conn = _db_connect()
+                try:
+                    employment = conn.execute(
+                        """SELECT join_date FROM employee_employments
+                           WHERE employee_id = ? AND deleted_at IS NULL LIMIT 1""",
+                        (employee_id,),
+                    ).fetchone()
+                    normalized_start = str(employment["join_date"] or "").strip() if employment else ""
+                finally:
+                    conn.close()
+            if not normalized_start:
+                flash("Tanggal gabung Employee belum tersedia untuk fallback tanggal mulai Assignment.")
+                return redirect(url_for("admin.assignments"))
         if position_id is not None:
             try:
                 position = _resolve_assignment_structure_position(user, position_id)

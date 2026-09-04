@@ -85,6 +85,14 @@ Position eksplisit menyinkronkan kedua referensi secara atomic, sedangkan
 `assignments.job_title` tetap label kompatibilitas dan Assignment berakhir
 mempertahankan label historisnya.
 
+Tanggal mulai penempatan pada Create dan Edit Assignment bersifat opsional. Create
+tanpa tanggal memakai `employee_employments.join_date` canonical untuk setiap Employee,
+sehingga satu bulk batch dapat menghasilkan tanggal mulai berbeda. Seluruh batch gagal
+secara atomic bila salah satu Employee belum mempunyai tanggal gabung. Edit tanpa
+tanggal mempertahankan tanggal mulai Assignment saat Employee tidak berubah; jika
+Employee diganti, fallback memakai tanggal gabung Employee baru. Tanggal selesai tetap
+opsional dan kontraknya tidak berubah.
+
 Tab Daftar Assignment memakai filter server-side tenant-safe. Scope `Client` mewajibkan
 Client dan mengunci Site sehingga seluruh Assignment pada site milik Client tersebut
 ditampilkan. Scope `Site` mewajibkan Client terlebih dahulu, lalu hanya menerima Site

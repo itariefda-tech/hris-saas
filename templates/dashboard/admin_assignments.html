@@ -107,7 +107,8 @@
     </div>
     <div class="form-row">
       <label class="label" for="assignment-start">Mulai :</label>
-      <input class="input" id="assignment-start" type="date" name="start_date" aria-label="Pilih tanggal mulai assignment" required />
+      <input class="input" id="assignment-start" type="date" name="start_date" aria-label="Pilih tanggal mulai assignment; kosongkan untuk memakai tanggal gabung Employee" />
+      <small class="muted">Opsional · jika kosong memakai tanggal gabung masing-masing Employee.</small>
     </div>
     <div class="form-row">
       <label class="label" for="assignment-end">Selesai :</label>
@@ -336,7 +337,7 @@
         </div>
         <div class="form-row">
           <label class="label" for="assignment-start-{{ a.id }}">Mulai</label>
-          <input class="input" id="assignment-start-{{ a.id }}" type="date" name="start_date" value="{{ a.start_date }}" required />
+          <input class="input" id="assignment-start-{{ a.id }}" type="date" name="start_date" value="{{ a.start_date }}" aria-label="Tanggal mulai Assignment; kosongkan untuk mempertahankan tanggal saat ini" />
         </div>
         <div class="form-row">
           <label class="label" for="assignment-end-{{ a.id }}">Selesai</label>

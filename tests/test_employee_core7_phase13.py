@@ -122,6 +122,9 @@ def test_phase13_indexes_query_plan_and_accessibility_smoke(phase13_db):
     html = response.get_data(as_text=True)
     assert response.status_code == 200
     assert 'aria-label="Filter pegawai"' in html
+    assert 'data-employee-list-refresh' in html
+    assert 'aria-label="Refresh daftar employee"' in html
+    assert html.index('data-employee-list-refresh') < html.index('data-employee-filter-toggle')
     assert 'aria-label="Cari employee"' in html
     assert 'data-employee-export-open' in html
     assert 'data-employee-export-modal' in html
