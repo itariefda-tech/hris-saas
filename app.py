@@ -87250,10 +87250,16 @@ def admin_bp() -> Blueprint:
             flash("Client tidak ditemukan.")
             return redirect(url_for("organization.locations"))
         existing_pic = _get_user_by_email(pic_email)
+        is_internal_ho_site = _is_internal_ho_site_record(current_site)
         if existing_pic:
-            if _row_get(existing_pic, "role") != "client_admin":
+            existing_role = _row_get(existing_pic, "role")
+            existing_tenant_id = int(_row_get(existing_pic, "tenant_id") or 0)
+            if is_internal_ho_site and existing_role in ADMIN_ROLES and existing_tenant_id == int(tenant_id or 0):
+                existing_pic = None
+            elif existing_role != "client_admin":
                 flash("Email Koordinator Site sudah dipakai role lain.")
                 return redirect(url_for("organization.locations"))
+        if existing_pic:
             existing_client = int(_row_get(existing_pic, "client_id") or 0)
             existing_site = int(_row_get(existing_pic, "site_id") or 0)
             if existing_client and existing_client != client_id and existing_site != site_id:
@@ -87275,7 +87281,10 @@ def admin_bp() -> Blueprint:
         if radius_meters <= 0:
             flash("Radius harus lebih besar dari 0.")
             return redirect(url_for("organization.locations"))
-        ok, message = _ensure_client_superadmin_user(pic_email, client_id, site_id)
+        if is_internal_ho_site and _get_user_by_email(pic_email):
+            ok, message = True, "Koordinator internal Head Office dipertahankan."
+        else:
+            ok, message = _ensure_client_superadmin_user(pic_email, client_id, site_id)
         if not ok:
             flash(message)
             return redirect(url_for("organization.locations"))

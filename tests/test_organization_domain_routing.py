@@ -314,3 +314,35 @@ def test_site_edit_persists_client_as_field_and_moves_same_site_coordinator(
     conn = sqlite3.connect(db_path)
     assert conn.execute("SELECT client_id FROM sites WHERE id=?", (site_id,)).fetchone()[0] == new_client_id
     conn.close()
+
+
+def test_internal_ho_site_coordinates_persist_with_existing_hr_coordinator(
+    organization_client_optional_db,
+):
+    db_path, tenant_id = organization_client_optional_db
+    conn = presensi._db_connect()
+    client_id = int(conn.execute(
+        """INSERT INTO clients(name,address,office_email,office_phone,pic_name,pic_title,pic_phone,tenant_id,is_active,scope_type,is_internal,created_at)
+           VALUES('Internal HO','Address','ho@example.test','021','PIC','HR','081',?,1,'internal_ho',1,CURRENT_TIMESTAMP)""", (tenant_id,)
+    ).lastrowid)
+    site_id = int(conn.execute(
+        """INSERT INTO sites(client_id,client_name,name,timezone,latitude,longitude,radius_meters,pic_name,pic_email,is_active,tenant_id,scope_type,is_internal,is_default,created_at)
+           VALUES(?,'Internal HO','Head Office','Asia/Jakarta',-6.2,106.816666,100,'HR Coordinator','client-form.admin@example.test',1,?,'internal_ho',1,1,CURRENT_TIMESTAMP)""",
+        (client_id, tenant_id),
+    ).lastrowid)
+    conn.commit(); conn.close()
+    flask_app = presensi.create_app(); flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login_client_form_admin(client, tenant_id)
+        response = client.post(f"/admin/organization/locations/{site_id}/update", data={
+            "csrf_token":"csrf-client-form-optional", "client_id":str(client_id), "name":"Head Office",
+            "timezone":"Asia/Jakarta", "latitude":"-6.251234", "longitude":"106.612345",
+            "radius_meters":"100", "pic_name":"HR Coordinator", "pic_email":"client-form.admin@example.test",
+        })
+    assert response.status_code == 302
+    conn = sqlite3.connect(db_path); conn.row_factory=sqlite3.Row
+    site = dict(conn.execute("SELECT latitude,longitude,radius_meters FROM sites WHERE id=?",(site_id,)).fetchone())
+    role = conn.execute("SELECT role FROM users WHERE email='client-form.admin@example.test'").fetchone()[0]
+    conn.close()
+    assert site == {"latitude":-6.251234,"longitude":106.612345,"radius_meters":100}
+    assert role == "hr_superadmin"
