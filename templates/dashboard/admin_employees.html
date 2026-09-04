@@ -246,7 +246,7 @@
                   <span class="employee-filter-arrow" aria-hidden="true">›</span>
                 </button>
                 <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="assignment" aria-controls="employee-filter-section-assignment">
-                  <span>Assignment</span>
+                  <span>Project</span>
                   <span class="employee-filter-arrow" aria-hidden="true">›</span>
                 </button>
                 <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="organization" aria-controls="employee-filter-section-organization">
@@ -294,11 +294,11 @@
                   </label>
                 </section>
                 <section class="employee-filter-section" id="employee-filter-section-assignment" role="tabpanel" data-employee-filter-section="assignment" hidden>
-                  <label class="form-row">Assignment aktif
+                  <label class="form-row">Project
                     <select class="input" name="assignment_id">
-                      <option value="">Semua Assignment</option>
+                      <option value="">Semua Project</option>
                       {% for assignment in assignment_options %}
-                      <option value="{{ assignment.id }}" {% if request.args.get('assignment_id') == assignment.id|string %}selected{% endif %}>{{ assignment.client_name }} — {{ assignment.site_name }} · {{ assignment.job_title }}</option>
+                      <option value="{{ assignment.id }}" {% if request.args.get('assignment_id') == assignment.id|string %}selected{% endif %}>{{ assignment.site_name }}</option>
                       {% endfor %}
                     </select>
                   </label>
