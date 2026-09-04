@@ -93,6 +93,13 @@ tanggal mempertahankan tanggal mulai Assignment saat Employee tidak berubah; jik
 Employee diganti, fallback memakai tanggal gabung Employee baru. Tanggal selesai tetap
 opsional dan kontraknya tidak berubah.
 
+Edit Assignment yang mengubah Employee, Site, atau tanggal mulai membuat record
+Assignment pengganti untuk menjaga history. Penutupan record lama dan pembuatan record
+baru berlangsung dalam satu transaksi; kegagalan validasi mengembalikan record lama
+dan ditampilkan sebagai business error, bukan HTTP 500. Replacement dengan tanggal
+mulai yang sama diperbolehkan karena record lama sudah berstatus `ENDED` di dalam
+transaksi sebelum overlap guard mengevaluasi record baru.
+
 Tab Daftar Assignment memakai filter server-side tenant-safe. Scope `Client` mewajibkan
 Client dan mengunci Site sehingga seluruh Assignment pada site milik Client tersebut
 ditampilkan. Scope `Site` mewajibkan Client terlebih dahulu, lalu hanya menerima Site

@@ -49,6 +49,21 @@ schedule authority. Runtime resolution is roster-only: Assignment and legacy Sit
 Shift availability are not schedule fallbacks. Dated Assignment remains a separate
 eligibility/context owner for authoring workflows.
 
+Shift master tenant memiliki ownership scope eksplisit `CLIENT`, `SITE`, atau
+`EMPLOYEE`. `SITE` berarti Site/Branch/Project canonical dan menjadi scope umum
+operasional; `CLIENT` berbagi Shift ke customer owner, sedangkan `EMPLOYEE` adalah
+pengecualian khusus satu Employee. Nama Shift tetap generik seperti `Shift Pagi`,
+`Shift Siang`, atau `Shift Malam`; sistem menampilkan badge scope dan nama owner serta
+membentuk kode unik dengan marker owner. Scope divalidasi exact-tenant. Ownership
+master ini tidak menggantikan `employee_rosters` sebagai authority jadwal per tanggal.
+Create/Edit Shift memakai toggle scope yang sama dengan Policies dan Leave Policy:
+`Client`, `Site`, `Employee`, dengan `Site` aktif secara default. UI operasional hanya
+menyebut `Site`; alias Branch/Project tidak ditampilkan pada selector Shift.
+Compatibility Shift tenant tanpa owner telah dihapus: migration hanya menerima legacy
+Shift dengan bukti tepat satu Site dari binding/Roster, memetakannya ke scope `SITE`,
+membersihkan suffix nama/kode proyek lama, dan gagal bila evidence hilang atau ambigu.
+Trigger database mewajibkan tepat satu owner pada setiap insert/update Shift tenant.
+
 HR Management exposes `Work Rules` and `Work Schedule` as permission-aware sidebar
 children. Attendance Policies, Shift, Work Mode, Holiday Calendar, Leave Policy, and
 Break Time are parent binder tabs inside Work Rules. Roster Harian, Rotasi & Regu,

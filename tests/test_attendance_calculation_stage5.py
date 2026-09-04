@@ -47,13 +47,14 @@ def _seed_stage5_base(conn):
     )
     conn.execute(
         """
-        INSERT INTO shifts (
-            id, tenant_id, name, code, start_time, end_time, grace_minutes,
-            minimum_work_minutes, is_overnight, is_off_day, is_active, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (50600, 50100, "Day Shift", "DAY", "08:00", "17:00", 10, 420, 0, 0, 1, now),
-    )
+            INSERT INTO shifts (
+                id, tenant_id, name, code, start_time, end_time, grace_minutes,
+                minimum_work_minutes, is_overnight, is_off_day, is_active, created_at,
+                scope_type, site_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SITE', ?)
+            """,
+            (50600, 50100, "Day Shift", "DAY", "08:00", "17:00", 10, 420, 0, 0, 1, now, 50300),
+        )
     conn.execute(
         """
         INSERT INTO assignments (

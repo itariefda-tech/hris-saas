@@ -30,6 +30,12 @@ Shift master, work-mode policy, assignment fallback, roster, and Rotation/Crew g
 
 `employee_rosters` is the canonical dated schedule. The resolver may use governed assignment fallback when no roster exists. Rotation/Crew is a deterministic authoring/preview/batch facility whose accepted result is applied to the roster.
 
+Shift master ownership is explicit and tenant-scoped: `EMPLOYEE`, `SITE`, or
+`CLIENT`, with operational precedence Employee → Site → Client for authoring choices.
+`SITE` means the canonical Site/Branch/Project identity. This ownership controls where
+a Shift master may be selected; it does not become a dated schedule authority and does
+not override an existing `employee_rosters` row.
+
 `roster_publications` dan `roster_publication_items` adalah lifecycle evidence
 untuk membuktikan scope/periode Roster yang telah difinalisasi. Keduanya tidak
 menjadi schedule owner dan Attendance tetap membaca detail jadwal hanya dari

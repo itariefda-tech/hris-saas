@@ -846,3 +846,23 @@ def test_bulk_start_date_fallback_rolls_back_when_join_date_missing(
         assert conn.execute("SELECT COUNT(*) FROM assignments").fetchone()[0] == 0
     finally:
         conn.close()
+
+
+def test_assignment_edit_same_start_replacement_is_atomic_and_not_500(assignment_phase_d_db):
+    conn = sqlite3.connect(assignment_phase_d_db)
+    conn.execute("INSERT INTO sites(id,client_id,name,address,is_active,tenant_id,created_at) VALUES(812,811,'Phase D Site B','Address',1,1,CURRENT_TIMESTAMP)")
+    conn.commit(); conn.close()
+    flask_app = presensi.create_app(); flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        _post_assignment(client, 81101, start_date="2026-08-24")
+        conn = sqlite3.connect(assignment_phase_d_db)
+        old_id = int(conn.execute("SELECT id FROM assignments").fetchone()[0]); conn.close()
+        response = client.post(f"/dashboard/admin/assignments/{old_id}/update", data={
+            "csrf_token":"csrf-phase-d", "employee_id":"81101", "site_id":"812",
+            "position_id":"", "start_date":"2026-08-24", "end_date":"", "status":"ACTIVE",
+        })
+    assert response.status_code == 302
+    conn = sqlite3.connect(assignment_phase_d_db)
+    rows = conn.execute("SELECT id,site_id,start_date,status FROM assignments ORDER BY id").fetchall(); conn.close()
+    assert rows == [(old_id,811,"2026-08-24","ENDED"),(old_id+1,812,"2026-08-24","ACTIVE")]

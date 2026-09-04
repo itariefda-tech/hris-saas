@@ -27,31 +27,6 @@ def shift3_db(tmp_path, monkeypatch):
         presensi.TENANT_ORG_OUTSOURCING,
         slug="resolver-tenant-b",
     )
-    shift_a = presensi._create_shift(
-        "Resolver Shift A",
-        "08:00",
-        "17:00",
-        5,
-        tenant_id=tenant_a,
-        minimum_work_minutes=420,
-    )
-    shift_b = presensi._create_shift(
-        "Resolver Shift B",
-        "09:00",
-        "18:00",
-        5,
-        tenant_id=tenant_b,
-        minimum_work_minutes=420,
-    )
-    inactive_shift = presensi._create_shift(
-        "Resolver Inactive",
-        "07:00",
-        "16:00",
-        5,
-        tenant_id=tenant_a,
-        minimum_work_minutes=420,
-        is_active=0,
-    )
     conn = presensi._db_connect()
     try:
         conn.execute(
@@ -106,6 +81,18 @@ def shift3_db(tmp_path, monkeypatch):
         conn.commit()
     finally:
         conn.close()
+    shift_a = presensi._create_shift(
+        "Resolver Shift A", "08:00", "17:00", 5, tenant_id=tenant_a,
+        minimum_work_minutes=420, scope_type="SITE", site_id=9101,
+    )
+    shift_b = presensi._create_shift(
+        "Resolver Shift B", "09:00", "18:00", 5, tenant_id=tenant_b,
+        minimum_work_minutes=420, scope_type="SITE", site_id=9201,
+    )
+    inactive_shift = presensi._create_shift(
+        "Resolver Inactive", "07:00", "16:00", 5, tenant_id=tenant_a,
+        minimum_work_minutes=420, is_active=0, scope_type="SITE", site_id=9101,
+    )
     return {
         "tenant_a": tenant_a,
         "tenant_b": tenant_b,

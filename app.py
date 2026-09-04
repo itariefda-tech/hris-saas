@@ -21320,6 +21320,11 @@ def _sync_employee_schedules_to_rosters(
                 )
                 """
             )
+            conn.execute(
+                """UPDATE shifts SET code=upper(replace(name,' ','_')) || '_ST_' || site_id
+                   WHERE tenant_id IS NOT NULL AND scope_type='SITE' AND site_id IS NOT NULL
+                     AND (upper(code) LIKE '%_PR' OR upper(code) LIKE '%_PMR')"""
+            )
             params.extend([tenant_id, tenant_id])
         rows = conn.execute(
             f"""
@@ -32747,6 +32752,58 @@ def _create_assignment_with_log(
     )
     return assignment_id
 
+def _replace_assignment_with_log(
+    *,
+    assignment_id: int,
+    actor: User | None,
+    employee_id: int,
+    site_id: int,
+    job_title: str | None,
+    position_id: int | None,
+    start_date: str,
+    end_date: str | None,
+    status: str,
+    previous: dict,
+) -> int:
+    from services.assignment import AssignmentRepository
+
+    conn = _db_connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        AssignmentRepository(conn).end(assignment_id, end_date=start_date)
+        new_assignment_id = _create_assignment_with_conn(
+            conn,
+            employee_user_id=None,
+            employee_id=employee_id,
+            site_id=site_id,
+            shift_id=None,
+            job_title=job_title,
+            start_date=start_date,
+            end_date=end_date,
+            status=status,
+            position_id=position_id,
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    _log_audit_event(
+        entity_type="assignment", entity_id=assignment_id, action="END", actor=actor,
+        summary=f"Assignment ditutup untuk employee_id {previous.get('employee_id')}.",
+        details={"before": previous, "end_date": start_date},
+    )
+    _log_audit_event(
+        entity_type="assignment", entity_id=new_assignment_id, action="CREATE", actor=actor,
+        summary=f"Assignment baru dibuat untuk employee_id {employee_id} ke site_id {site_id}.",
+        details={"previous_assignment_id": assignment_id, "employee_id": employee_id,
+                 "site_id": site_id, "position_id": position_id, "job_title": job_title,
+                 "start_date": start_date, "end_date": end_date, "status": status,
+                 "portal": "admin_dashboard"},
+    )
+    return new_assignment_id
+
 
 def _create_assignments_bulk_with_log(
     *,
@@ -34121,10 +34178,47 @@ def _shift_payload_from_form(form, tenant_id: int | None = None) -> tuple[dict |
         )
     except ValueError as exc:
         return None, str(exc)
+    scope_type = str(form.get("scope_type") or "").strip().upper()
+    if not scope_type:
+        return {"tenant_id": int(tenant_id or 0) or None, **payload}, None
+    if scope_type not in {"CLIENT", "SITE", "EMPLOYEE"}:
+        return None, "Scope Shift tidak valid."
+    scope_fields = {"client_id": None, "site_id": None, "employee_id": None}
+    field = {"CLIENT": "client_id", "SITE": "site_id", "EMPLOYEE": "employee_id"}[scope_type]
+    raw_scope_id = str(form.get(field) or "").strip()
+    if not raw_scope_id.isdigit() or int(raw_scope_id) <= 0:
+        return None, f"{scope_type.title()} wajib dipilih untuk scope Shift."
+    scope_fields[field] = int(raw_scope_id)
+    scope_marker = {"CLIENT": "CL", "SITE": "ST", "EMPLOYEE": "EM"}[scope_type]
+    payload["code"] = _shift_code_from_name(
+        f"{payload['name']}_{scope_marker}_{scope_fields[field]}"
+    )
     return {
         "tenant_id": int(tenant_id or 0) or None,
+        "scope_type": scope_type,
+        **scope_fields,
         **payload,
     }, None
+
+def _validate_shift_scope_with_conn(conn: sqlite3.Connection, payload: dict) -> None:
+    tenant_id = int(payload.get("tenant_id") or 0)
+    if not tenant_id:
+        return
+    scope_type = str(payload.get("scope_type") or "").upper()
+    if not scope_type:
+        return
+    table, field = {
+        "CLIENT": ("clients", "client_id"),
+        "SITE": ("sites", "site_id"),
+        "EMPLOYEE": ("employees", "employee_id"),
+    }[scope_type]
+    scope_id = int(payload.get(field) or 0)
+    row = conn.execute(
+        f"SELECT id FROM {table} WHERE id = ? AND COALESCE(tenant_id, 0) = ? LIMIT 1",
+        (scope_id, tenant_id),
+    ).fetchone()
+    if not row:
+        raise ValueError(f"{scope_type.title()} Shift tidak tersedia pada tenant ini.")
 
 
 def _list_shifts(
@@ -34139,20 +34233,27 @@ def _list_shifts(
         clauses = []
         params: list[object] = []
         if tenant_id:
-            clauses.append("(tenant_id = ? OR tenant_id IS NULL)" if include_global else "tenant_id = ?")
+            clauses.append("(sh.tenant_id = ? OR sh.tenant_id IS NULL)" if include_global else "sh.tenant_id = ?")
             params.append(int(tenant_id))
         elif not include_global:
-            clauses.append("tenant_id IS NOT NULL")
+            clauses.append("sh.tenant_id IS NOT NULL")
         if active_only:
-            clauses.append("COALESCE(is_active, 1) = 1")
+            clauses.append("COALESCE(sh.is_active, 1) = 1")
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         cur = conn.execute(
             f"""
-            SELECT id, tenant_id, name, code, start_time, end_time, grace_minutes,
-                   minimum_work_minutes, is_overnight, is_off_day, is_active, created_at, updated_at
-            FROM shifts
+            SELECT sh.id, sh.tenant_id, sh.name, sh.code, sh.start_time, sh.end_time, sh.grace_minutes,
+                   sh.minimum_work_minutes, sh.is_overnight, sh.is_off_day, sh.is_active,
+                   sh.scope_type, sh.client_id, sh.site_id, sh.employee_id,
+                   CASE sh.scope_type WHEN 'CLIENT' THEN c.name WHEN 'SITE' THEN s.name
+                        WHEN 'EMPLOYEE' THEN COALESCE(e.full_name, e.name) END AS scope_name,
+                   sh.created_at, sh.updated_at
+            FROM shifts sh
+            LEFT JOIN clients c ON c.id = sh.client_id
+            LEFT JOIN sites s ON s.id = sh.site_id
+            LEFT JOIN employees e ON e.id = sh.employee_id
             {where}
-            ORDER BY COALESCE(tenant_id, 0) DESC, COALESCE(is_active, 1) DESC, name ASC
+            ORDER BY COALESCE(sh.tenant_id, 0) DESC, COALESCE(sh.is_active, 1) DESC, sh.name ASC
             """,
             tuple(params),
         )
@@ -34187,6 +34288,15 @@ def _insert_shift_with_conn(
     tenant_id: int | None,
     actor_user_id: int | None = None,
 ) -> int:
+    if tenant_id and not normalized.get("scope_type"):
+        sites = conn.execute(
+            "SELECT id FROM sites WHERE tenant_id = ? AND COALESCE(is_active, 1)=1 ORDER BY id",
+            (int(tenant_id),),
+        ).fetchall()
+        if not sites:
+            raise ValueError("Scope pemilik Shift wajib dipilih.")
+        normalized.update({"scope_type": "SITE", "client_id": None, "site_id": int(sites[0]["id"]), "employee_id": None})
+    _validate_shift_scope_with_conn(conn, {**normalized, "tenant_id": tenant_id})
     if _shift_code_conflict_with_conn(
         conn,
         tenant_id=tenant_id,
@@ -34222,6 +34332,10 @@ def _insert_shift_with_conn(
         _now_ts(),
         _now_ts(),
     ]
+    for scope_column in ("scope_type", "client_id", "site_id", "employee_id"):
+        if scope_column in columns:
+            insert_columns.append(scope_column)
+            values.append(normalized.get(scope_column))
     if "created_by_user_id" in columns:
         insert_columns.append("created_by_user_id")
         values.append(int(actor_user_id) if actor_user_id else None)
@@ -34249,6 +34363,10 @@ def _create_shift(
     is_off_day: int = 0,
     is_active: int = 1,
     actor_user_id: int | None = None,
+    scope_type: str | None = None,
+    client_id: int | None = None,
+    site_id: int | None = None,
+    employee_id: int | None = None,
 ) -> int:
     normalized = _normalize_shift_master_values(
         name=name,
@@ -34260,6 +34378,7 @@ def _create_shift(
         is_off_day=is_off_day,
         is_active=is_active,
     )
+    normalized.update({"scope_type": scope_type, "client_id": client_id, "site_id": site_id, "employee_id": employee_id})
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
@@ -34288,6 +34407,10 @@ def _update_shift(
     is_off_day: int = 0,
     is_active: int = 1,
     actor_user_id: int | None = None,
+    scope_type: str | None = None,
+    client_id: int | None = None,
+    site_id: int | None = None,
+    employee_id: int | None = None,
 ) -> None:
     normalized = _normalize_shift_master_values(
         name=name,
@@ -34299,16 +34422,23 @@ def _update_shift(
         is_off_day=is_off_day,
         is_active=is_active,
     )
+    normalized.update({"scope_type": scope_type, "client_id": client_id, "site_id": site_id, "employee_id": employee_id})
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
-        row = conn.execute("SELECT tenant_id FROM shifts WHERE id = ?", (shift_id,)).fetchone()
+        row = conn.execute("SELECT tenant_id, scope_type, client_id, site_id, employee_id FROM shifts WHERE id = ?", (shift_id,)).fetchone()
         if not row:
             raise ValueError("Shift tidak ditemukan.")
         if row["tenant_id"] is None and tenant_id:
             raise ValueError("Shift global tidak dapat diubah dari tenant.")
         if tenant_id and int(row["tenant_id"] or 0) != int(tenant_id):
             raise ValueError("Shift tidak berada dalam tenant Anda.")
+        if not normalized.get("scope_type"):
+            normalized.update({
+                "scope_type": row["scope_type"], "client_id": row["client_id"],
+                "site_id": row["site_id"], "employee_id": row["employee_id"],
+            })
+        _validate_shift_scope_with_conn(conn, {**normalized, "tenant_id": int(row["tenant_id"] or 0) or None})
         if _shift_code_conflict_with_conn(
             conn,
             tenant_id=int(row["tenant_id"] or 0) or None,
@@ -34318,6 +34448,7 @@ def _update_shift(
             raise ValueError("Kode shift sudah digunakan dalam tenant ini.")
         columns = _table_columns(conn, "shifts")
         actor_assignment = ", updated_by_user_id = ?" if "updated_by_user_id" in columns else ""
+        scope_assignment = ", scope_type = ?, client_id = ?, site_id = ?, employee_id = ?"
         values = [
             normalized["name"],
             normalized["code"],
@@ -34329,6 +34460,10 @@ def _update_shift(
             normalized["is_off_day"],
             normalized["is_active"],
             _now_ts(),
+            normalized["scope_type"],
+            normalized.get("client_id"),
+            normalized.get("site_id"),
+            normalized.get("employee_id"),
         ]
         if actor_assignment:
             values.append(int(actor_user_id) if actor_user_id else None)
@@ -34339,7 +34474,7 @@ def _update_shift(
                 UPDATE shifts
                 SET name = ?, code = ?, start_time = ?, end_time = ?, grace_minutes = ?,
                     minimum_work_minutes = ?, is_overnight = ?, is_off_day = ?,
-                    is_active = ?, updated_at = ?{actor_assignment}
+                    is_active = ?, updated_at = ?{scope_assignment}{actor_assignment}
                 WHERE id = ?
                 """,
                 tuple(values),
@@ -43963,6 +44098,33 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
         _ensure_column(conn, "shifts", "created_by_user_id", "created_by_user_id INTEGER")
         _ensure_column(conn, "shifts", "updated_by_user_id", "updated_by_user_id INTEGER")
         _ensure_column(conn, "shifts", "updated_at", "updated_at TEXT")
+        _ensure_column(conn, "shifts", "scope_type", "scope_type TEXT")
+        _ensure_column(conn, "shifts", "client_id", "client_id INTEGER")
+        _ensure_column(conn, "shifts", "site_id", "site_id INTEGER")
+        _ensure_column(conn, "shifts", "employee_id", "employee_id INTEGER")
+        if _table_exists(conn, "employee_rosters"):
+            ambiguous = conn.execute(
+                """
+                SELECT sh.id
+                FROM shifts sh
+                WHERE sh.tenant_id IS NOT NULL AND (sh.scope_type IS NULL OR trim(sh.scope_type)='')
+                  AND (SELECT COUNT(DISTINCT r.site_id) FROM employee_rosters r
+                       WHERE r.shift_id=sh.id AND r.site_id IS NOT NULL) <> 1
+                LIMIT 1
+                """
+            ).fetchone()
+            if ambiguous:
+                raise ValueError("Shift legacy tidak memiliki ownership Site yang tunggal.")
+            conn.execute(
+                """
+                UPDATE shifts
+                SET scope_type='SITE', client_id=NULL, employee_id=NULL,
+                    site_id=(SELECT MIN(r.site_id) FROM employee_rosters r WHERE r.shift_id=shifts.id),
+                    name=CASE WHEN lower(name) LIKE '%-pr' THEN trim(substr(name,1,length(name)-3))
+                              WHEN lower(name) LIKE '% pmr' THEN trim(substr(name,1,length(name)-4)) ELSE name END
+                WHERE tenant_id IS NOT NULL AND (scope_type IS NULL OR trim(scope_type)='')
+                """
+            )
         conn.execute(
             """
             UPDATE shifts
@@ -43979,6 +44141,29 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_shifts_tenant_active ON shifts(COALESCE(tenant_id, 0), is_active)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_shifts_owner_scope ON shifts(tenant_id, scope_type, client_id, site_id, employee_id, is_active)")
+        conn.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS trg_shifts_owner_scope_insert
+            BEFORE INSERT ON shifts
+            WHEN NEW.tenant_id IS NOT NULL AND NOT (
+              (NEW.scope_type = 'CLIENT' AND NEW.client_id IS NOT NULL AND NEW.site_id IS NULL AND NEW.employee_id IS NULL)
+              OR (NEW.scope_type = 'SITE' AND NEW.client_id IS NULL AND NEW.site_id IS NOT NULL AND NEW.employee_id IS NULL)
+              OR (NEW.scope_type = 'EMPLOYEE' AND NEW.client_id IS NULL AND NEW.site_id IS NULL AND NEW.employee_id IS NOT NULL)
+            ) BEGIN SELECT RAISE(ABORT, 'tenant shift must have exactly one owner scope'); END
+            """
+        )
+        conn.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS trg_shifts_owner_scope_update
+            BEFORE UPDATE OF tenant_id, scope_type, client_id, site_id, employee_id ON shifts
+            WHEN NEW.tenant_id IS NOT NULL AND NOT (
+              (NEW.scope_type = 'CLIENT' AND NEW.client_id IS NOT NULL AND NEW.site_id IS NULL AND NEW.employee_id IS NULL)
+              OR (NEW.scope_type = 'SITE' AND NEW.client_id IS NULL AND NEW.site_id IS NOT NULL AND NEW.employee_id IS NULL)
+              OR (NEW.scope_type = 'EMPLOYEE' AND NEW.client_id IS NULL AND NEW.site_id IS NULL AND NEW.employee_id IS NOT NULL)
+            ) BEGIN SELECT RAISE(ABORT, 'tenant shift must have exactly one owner scope'); END
+            """
+        )
         conn.execute(
             """
             CREATE UNIQUE INDEX IF NOT EXISTS idx_shifts_tenant_code_unique
@@ -79644,6 +79829,9 @@ def admin_bp() -> Blueprint:
             policy_context=policy_context,
             policy_employees=policy_employees,
             shift_master=_list_shifts(tenant_id, include_global=True) if tenant_id and user and user.role == "hr_superadmin" else [],
+            shift_scope_clients=_list_clients_for_tenant(tenant_id) if tenant_id else [],
+            shift_scope_sites=_list_sites_for_tenant(tenant_id) if tenant_id else [],
+            shift_scope_employees=_list_employees(tenant_id=tenant_id) if tenant_id else [],
             work_mode_master=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id and user and user.role == "hr_superadmin" else [],
             holidays=_list_holidays(user),
             holiday_types=sorted(HOLIDAY_TYPES),
@@ -80086,36 +80274,16 @@ def admin_bp() -> Blueprint:
                 ):
                     needs_new = True
             if needs_new:
-                if current_status == "ACTIVE":
-                    _end_assignment_with_date(assignment_id, normalized_start)
-                    _log_audit_event(
-                        entity_type="assignment",
-                        entity_id=assignment_id,
-                        action="END",
-                        actor=user,
-                        summary=f"Assignment ditutup untuk employee_id {current_employee_id}.",
-                        details={
-                            "before": current,
-                            "end_date": normalized_start,
-                        },
+                try:
+                    _replace_assignment_with_log(
+                        assignment_id=assignment_id, actor=user, employee_id=employee_id,
+                        site_id=site_id, job_title=job_title or None, position_id=position_id,
+                        start_date=normalized_start, end_date=normalized_end, status=status,
+                        previous=current,
                     )
-                new_assignment_id = _create_assignment_with_log(
-                    actor=user,
-                    employee_user_id=None,
-                    employee_id=employee_id,
-                    site_id=site_id,
-                    shift_id=assignment_defaults.get("shift_id"),
-                    job_title=job_title or None,
-                    start_date=normalized_start,
-                    end_date=normalized_end,
-                    status=status,
-                    summary=f"Assignment baru dibuat untuk employee_id {employee_id} ke site_id {site_id}.",
-                    portal="admin_dashboard",
-                    work_mode_policy_id=assignment_defaults.get("work_mode_policy_id"),
-                    default_work_mode=assignment_defaults.get("default_work_mode"),
-                    extra_details={"previous_assignment_id": assignment_id},
-                    position_id=position_id,
-                )
+                except EmployeeServiceError as exc:
+                    flash(exc.message)
+                    return redirect(url_for("admin.assignments"))
                 if shift_deprecation_warning:
                     flash(shift_deprecation_warning)
                 flash("Assignment baru dibuat (history tersimpan).")
@@ -86188,6 +86356,9 @@ def admin_bp() -> Blueprint:
             flash(error)
             return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
         payload = payload or {}
+        if not payload.get("scope_type"):
+            flash("Scope pemilik Shift wajib dipilih.")
+            return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
         try:
             shift_id = _create_shift(
                 payload["name"],
@@ -86201,6 +86372,10 @@ def admin_bp() -> Blueprint:
                 is_off_day=payload.get("is_off_day") or 0,
                 is_active=payload.get("is_active") or 0,
                 actor_user_id=user.id,
+                scope_type=payload["scope_type"],
+                client_id=payload.get("client_id"),
+                site_id=payload.get("site_id"),
+                employee_id=payload.get("employee_id"),
             )
             _log_audit_event(
                 entity_type="shift",
@@ -86227,6 +86402,9 @@ def admin_bp() -> Blueprint:
             flash(error)
             return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
         payload = payload or {}
+        if not payload.get("scope_type"):
+            flash("Scope pemilik Shift wajib dipilih.")
+            return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
         before = next((row for row in _list_shifts(tenant_id, include_global=True) if int(row.get("id") or 0) == int(shift_id)), None)
         try:
             _update_shift(
@@ -86242,6 +86420,10 @@ def admin_bp() -> Blueprint:
                 is_off_day=payload.get("is_off_day") or 0,
                 is_active=payload.get("is_active") or 0,
                 actor_user_id=user.id,
+                scope_type=payload["scope_type"],
+                client_id=payload.get("client_id"),
+                site_id=payload.get("site_id"),
+                employee_id=payload.get("employee_id"),
             )
             _log_audit_event(
                 entity_type="shift",
