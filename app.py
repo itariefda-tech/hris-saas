@@ -45826,6 +45826,39 @@ def _ensure_employee_movement_status_rehire_schema(conn: sqlite3.Connection) -> 
 
     conn.execute(
         """
+        CREATE TABLE IF NOT EXISTS employee_reprimands (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            employee_id INTEGER NOT NULL,
+            letter_number TEXT NOT NULL,
+            reprimand_type TEXT NOT NULL CHECK (
+                reprimand_type IN ('SP1', 'SP2', 'SP3', 'INITIAL_FINAL_WARNING')
+            ),
+            incident_date TEXT NOT NULL,
+            issue_date TEXT NOT NULL,
+            effective_until TEXT,
+            violation_summary TEXT NOT NULL,
+            corrective_action TEXT NOT NULL,
+            issuer_name TEXT NOT NULL,
+            issuer_title TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'ISSUED')),
+            notes TEXT,
+            created_by_user_id INTEGER,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(tenant_id, letter_number),
+            FOREIGN KEY (employee_id) REFERENCES employees(id) ON DELETE RESTRICT,
+            FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+        )
+        """
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS idx_employee_reprimands_scope
+           ON employee_reprimands(tenant_id, employee_id, issue_date DESC, id DESC)"""
+    )
+
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS employee_movement_requests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             tenant_id INTEGER,
@@ -82471,6 +82504,37 @@ def admin_bp() -> Blueprint:
             }
             rehire_filters = {key: value for key, value in rehire_filters.items() if value not in (None, "")}
             rehires = RehireService(conn).list_requests(actor, rehire_filters)
+            reprimand_filters = {
+                "employee_id": request.args.get("reprimand_employee_id"),
+                "type": str(request.args.get("reprimand_type") or "").strip().upper(),
+                "status": str(request.args.get("reprimand_status") or "").strip().upper(),
+            }
+            reprimand_clauses = ["r.tenant_id = ?"]
+            reprimand_params: list[object] = [tenant_id]
+            if str(reprimand_filters["employee_id"] or "").isdigit():
+                reprimand_clauses.append("r.employee_id = ?")
+                reprimand_params.append(int(reprimand_filters["employee_id"]))
+            if reprimand_filters["type"] in {"SP1", "SP2", "SP3", "INITIAL_FINAL_WARNING"}:
+                reprimand_clauses.append("r.reprimand_type = ?")
+                reprimand_params.append(reprimand_filters["type"])
+            if reprimand_filters["status"] in {"DRAFT", "ISSUED"}:
+                reprimand_clauses.append("r.status = ?")
+                reprimand_params.append(reprimand_filters["status"])
+            reprimands = [
+                dict(row)
+                for row in conn.execute(
+                    f"""
+                    SELECT r.*, COALESCE(e.full_name, e.name) AS employee_name,
+                           COALESCE(e.employee_number, e.nik) AS employee_number
+                    FROM employee_reprimands r
+                    JOIN employees e ON e.id = r.employee_id
+                    WHERE {' AND '.join(reprimand_clauses)}
+                    ORDER BY r.issue_date DESC, r.id DESC
+                    LIMIT 200
+                    """,
+                    tuple(reprimand_params),
+                ).fetchall()
+            ]
             employees_result = EmployeeDirectoryService(conn).search(
                 actor,
                 tenant_id=tenant_id,
@@ -82516,7 +82580,7 @@ def admin_bp() -> Blueprint:
             if employee_id:
                 selected_employee = next((item for item in employees_result.get("items", []) if int(item.get("id") or 0) == employee_id), None)
             movement_parent_tab = str(request.args.get("movement_section") or "").strip().lower()
-            if movement_parent_tab not in {"create", "list", "resign", "rehire"}:
+            if movement_parent_tab not in {"create", "list", "reprimand", "resign", "rehire"}:
                 has_rehire_filter = any(
                     request.args.get(key)
                     for key in ("rehire_employee_id", "rehire_status", "rehire_query", "rehire_page")
@@ -82544,6 +82608,8 @@ def admin_bp() -> Blueprint:
                 rehire_api_base=url_for("admin.employees_rehire_list"),
                 rehire_former_lookup_url=url_for("admin.employees_rehire_former_lookup"),
                 rehire_history_base="/dashboard/admin/employees",
+                reprimand_filters=reprimand_filters,
+                reprimands=reprimands,
                 resignation_url_template=url_for(
                     "admin.employees_resign", employee_id=0
                 ).replace("/0/resign", "/__EMPLOYEE_ID__/resign"),
@@ -82561,6 +82627,104 @@ def admin_bp() -> Blueprint:
             return _employee_core7_error_response(exc)
         finally:
             conn.close()
+
+    @bp.route("/employees/reprimands", methods=["POST"])
+    def employees_reprimand_create():
+        from services.employee import EmployeeValidationError
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+        if denied:
+            return denied
+        form = request.form
+        tenant_id = _resolve_tenant_id_for_user(user)
+        try:
+            employee_id = int(form.get("employee_id") or 0)
+        except (TypeError, ValueError):
+            employee_id = 0
+        reprimand_type = str(form.get("reprimand_type") or "").strip().upper()
+        incident_date = _normalize_date_input(form.get("incident_date") or "")
+        issue_date = _normalize_date_input(form.get("issue_date") or "")
+        effective_until_raw = str(form.get("effective_until") or "").strip()
+        effective_until = _normalize_date_input(effective_until_raw) if effective_until_raw else None
+        violation_summary = str(form.get("violation_summary") or "").strip()
+        corrective_action = str(form.get("corrective_action") or "").strip()
+        issuer_name = str(form.get("issuer_name") or "").strip()
+        issuer_title = str(form.get("issuer_title") or "").strip()
+        status = str(form.get("status") or "DRAFT").strip().upper()
+        notes = str(form.get("notes") or "").strip() or None
+        if reprimand_type not in {"SP1", "SP2", "SP3", "INITIAL_FINAL_WARNING"}:
+            flash("Jenis surat peringatan tidak valid.")
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand"))
+        if not employee_id or not incident_date or not issue_date:
+            flash("Employee, tanggal kejadian, dan tanggal surat wajib diisi.")
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand"))
+        if effective_until_raw and not effective_until:
+            flash("Tanggal berlaku sampai tidak valid.")
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand"))
+        if effective_until and effective_until < issue_date:
+            flash("Tanggal berlaku sampai tidak boleh sebelum tanggal surat.")
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand"))
+        if not violation_summary or not corrective_action or not issuer_name or not issuer_title:
+            flash("Pelanggaran, tindakan perbaikan, dan penandatangan wajib diisi.")
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand"))
+        if status not in {"DRAFT", "ISSUED"}:
+            status = "DRAFT"
+        conn = _db_connect()
+        try:
+            _ensure_employee_movement_status_rehire_schema(conn)
+            employee = conn.execute(
+                "SELECT id FROM employees WHERE id = ? AND tenant_id = ? LIMIT 1",
+                (employee_id, tenant_id),
+            ).fetchone()
+            if not employee:
+                raise EmployeeValidationError("Employee tidak tersedia pada tenant ini.")
+            year = issue_date[:4]
+            sequence = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM employee_reprimands WHERE tenant_id=? AND substr(issue_date,1,4)=?",
+                    (tenant_id, year),
+                ).fetchone()[0]
+            ) + 1
+            letter_number = f"SP/{year}/{sequence:05d}"
+            cursor = conn.execute(
+                """
+                INSERT INTO employee_reprimands (
+                    tenant_id, employee_id, letter_number, reprimand_type,
+                    incident_date, issue_date, effective_until, violation_summary,
+                    corrective_action, issuer_name, issuer_title, status, notes,
+                    created_by_user_id, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                (
+                    tenant_id, employee_id, letter_number, reprimand_type,
+                    incident_date, issue_date, effective_until, violation_summary,
+                    corrective_action, issuer_name, issuer_title, status, notes, user.id,
+                ),
+            )
+            reprimand_id = int(cursor.lastrowid)
+            conn.commit()
+            _log_audit_event(
+                entity_type="employee_reprimand",
+                entity_id=reprimand_id,
+                action="CREATE",
+                actor=user,
+                summary=f"{reprimand_type} dibuat untuk employee_id {employee_id}.",
+                details={"letter_number": letter_number, "status": status, "employee_id": employee_id},
+            )
+            flash(f"Surat peringatan {letter_number} berhasil disimpan.")
+        except Exception as exc:
+            conn.rollback()
+            flash(f"Surat peringatan gagal disimpan: {exc}")
+        finally:
+            conn.close()
+        return redirect(url_for("admin.employees_movement_status_page", movement_section="reprimand"))
 
     def _employee_rehire_response(
         service_call,

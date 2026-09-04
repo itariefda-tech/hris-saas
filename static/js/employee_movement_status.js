@@ -73,7 +73,7 @@
   const rehireCache = new Map(rehireInitialData.map((item) => [String(item.id), item]));
 
   const activateMovementParentTab = (key, { focus = false, updateUrl = true } = {}) => {
-    if (!["create", "list", "resign", "rehire"].includes(key)) return;
+    if (!["create", "list", "reprimand", "resign", "rehire"].includes(key)) return;
     movementParentTabs.forEach((tab) => {
       const active = tab.dataset.movementParentTab === key;
       tab.classList.toggle("active", active);

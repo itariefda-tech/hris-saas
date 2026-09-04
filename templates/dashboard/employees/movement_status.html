@@ -29,15 +29,21 @@
           <span class="hr-binder-tab__index">02</span>
           <span class="hr-binder-tab__label">List Movement</span>
         </button>
-        <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'resign' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'resign' else 'false' }}" aria-controls="movement-parent-panel-resign" data-movement-parent-tab="resign">
+        <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'reprimand' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'reprimand' else 'false' }}" aria-controls="movement-parent-panel-reprimand" data-movement-parent-tab="reprimand">
           <span class="hr-binder-tab__index">03</span>
+          <span class="hr-binder-tab__label">Reprimand</span>
+        </button>
+        <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'resign' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'resign' else 'false' }}" aria-controls="movement-parent-panel-resign" data-movement-parent-tab="resign">
+          <span class="hr-binder-tab__index">04</span>
           <span class="hr-binder-tab__label">Resign</span>
         </button>
         <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'rehire' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'rehire' else 'false' }}" aria-controls="movement-parent-panel-rehire" data-movement-parent-tab="rehire">
-          <span class="hr-binder-tab__index">04</span>
+          <span class="hr-binder-tab__index">05</span>
           <span class="hr-binder-tab__label">Rehire</span>
         </button>
       </nav>
+
+      {% include "dashboard/employees/_reprimand_panel.html" %}
 
       <section class="hr-binder-panel movement-parent-panel resignation-section" id="movement-parent-panel-resign" role="tabpanel" data-movement-parent-panel="resign" aria-label="Resign employee" {% if movement_parent_tab != 'resign' %}hidden{% endif %}>
         <div class="movement-section-head">

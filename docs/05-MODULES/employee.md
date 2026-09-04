@@ -184,6 +184,13 @@ mengambil readiness terbaru, meminta konfirmasi, lalu memakai activation endpoin
 canonical dengan readiness version (CAS); bila ada blocker, Employee tidak dimutasi.
 Setelah aktivasi sukses, aksi tersebut dan editor posisi hilang dari baris.
 
+Movement & Status memiliki binder berurutan Create Movement, List Movement,
+Reprimand, Resign, dan Rehire. Reprimand adalah transaksi Employee-only untuk SP 1,
+SP 2, SP 3, serta Surat Peringatan Awal dan Terakhir. Record tenant-scoped menyimpan
+nomor surat tahunan, tanggal kejadian/terbit/berlaku, uraian pelanggaran, tindakan
+perbaikan, penandatangan, status Draft/Issued, catatan internal, dan audit create.
+Reprimand tidak mengubah lifecycle Employee, Assignment, Attendance, atau Payroll.
+
 `positions.id` adalah identity tunggal Jabatan untuk Employee Employment dan
 Assignment aktif. Endpoint canonical
 `PUT /dashboard/admin/employees/<employee_id>/position` menerima `position_id` dan
