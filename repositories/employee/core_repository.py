@@ -168,6 +168,22 @@ class EmployeeCore7Repository:
                 """
             )
             params.append(int(filters["assignment_id"]))
+        if filters.get("site_id"):
+            clauses.append(
+                """
+                EXISTS (
+                    SELECT 1 FROM assignments site_filter
+                    WHERE site_filter.site_id = ?
+                      AND site_filter.employee_id = e.id
+                      AND site_filter.tenant_id = COALESCE(ee.tenant_id, e.tenant_id)
+                      AND upper(COALESCE(site_filter.status, '')) = 'ACTIVE'
+                      AND site_filter.archived_at IS NULL
+                      AND date(site_filter.start_date) <= date('now')
+                      AND (site_filter.end_date IS NULL OR trim(site_filter.end_date) = '' OR date(site_filter.end_date) >= date('now'))
+                )
+                """
+            )
+            params.append(int(filters["site_id"]))
         if filters.get("join_from"):
             clauses.append("date(COALESCE(ee.join_date,e.created_at)) >= date(?)")
             params.append(filters["join_from"])
