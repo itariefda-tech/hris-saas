@@ -123,15 +123,15 @@ def r1b_db(tmp_path, monkeypatch):
             INSERT INTO shifts (
                 id, tenant_id, name, code, start_time, end_time,
                 grace_minutes, minimum_work_minutes, is_overnight,
-                is_off_day, is_active, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?)
+                is_off_day, is_active, created_at, scope_type, site_id
+            ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?)
             """,
             (
-                (91500, 91000, "R1B Day", "R1B-DAY", "08:00", "17:00", 1, now),
-                (91501, 91000, "R1B Alt", "R1B-ALT", "09:00", "18:00", 1, now),
-                (91502, 91000, "R1B Retired", "R1B-OLD", "07:00", "16:00", 0, now),
-                (92500, 92000, "R1B Tenant B", "R1B-B", "08:00", "17:00", 1, now),
-                (90500, None, "R1B Global", "R1B-GLOBAL", "10:00", "19:00", 1, now),
+                (91500, 91000, "R1B Day", "R1B-DAY", "08:00", "17:00", 1, now, "SITE", 91200),
+                (91501, 91000, "R1B Alt", "R1B-ALT", "09:00", "18:00", 1, now, "SITE", 91200),
+                (91502, 91000, "R1B Retired", "R1B-OLD", "07:00", "16:00", 0, now, "SITE", 91200),
+                (92500, 92000, "R1B Tenant B", "R1B-B", "08:00", "17:00", 1, now, "SITE", 92200),
+                (90500, None, "R1B Global", "R1B-GLOBAL", "10:00", "19:00", 1, now, None, None),
             ),
         )
         conn.execute(

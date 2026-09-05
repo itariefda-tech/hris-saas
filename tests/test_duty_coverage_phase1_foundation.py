@@ -112,10 +112,10 @@ def duty_coverage_app(tmp_path, monkeypatch):
             """
             INSERT INTO shifts(
                 name, code, start_time, end_time, is_active, tenant_id,
-                is_overnight, is_off_day, created_at, updated_at
-            ) VALUES (?, ?, '07:00', '15:00', 1, ?, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                scope_type, site_id, is_overnight, is_off_day, created_at, updated_at
+            ) VALUES (?, ?, '07:00', '15:00', 1, ?, 'SITE', ?, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
             """,
-            (f"Duty Shift {suffix.upper()}", f"DC-{suffix.upper()}", tenant_id),
+            (f"Duty Shift {suffix.upper()}", f"DC-{suffix.upper()}", tenant_id, int(site["id"])),
         )
         shift_id = int(shift.lastrowid)
         roster = conn.execute(

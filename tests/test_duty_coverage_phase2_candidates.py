@@ -145,21 +145,21 @@ def _prepare_phase2(db_path, context, *, create_case=True):
         """
         INSERT INTO shifts(
             name, code, start_time, end_time, is_active, tenant_id,
-            is_overnight, is_off_day, created_at, updated_at
-        ) VALUES ('Duty Coverage Off', 'DC-OFF', '00:00', '00:00', 1, ?, 0, 1,
+            scope_type, site_id, is_overnight, is_off_day, created_at, updated_at
+        ) VALUES ('Duty Coverage Off', 'DC-OFF', '00:00', '00:00', 1, ?, 'SITE', ?, 0, 1,
                   CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
         """,
-        (context["tenant_id"],),
+        (context["tenant_id"], context["site_id"]),
     )
     overnight_shift = conn.execute(
         """
         INSERT INTO shifts(
             name, code, start_time, end_time, is_active, tenant_id,
-            is_overnight, is_off_day, created_at, updated_at
-        ) VALUES ('Duty Coverage Night', 'DC-NIGHT', '23:00', '08:00', 1, ?, 1, 0,
+            scope_type, site_id, is_overnight, is_off_day, created_at, updated_at
+        ) VALUES ('Duty Coverage Night', 'DC-NIGHT', '23:00', '08:00', 1, ?, 'SITE', ?, 1, 0,
                   CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
         """,
-        (context["tenant_id"],),
+        (context["tenant_id"], context["site_id"]),
     )
     for candidate, roster_date, shift_id in (
         (off_day, "2026-08-20", int(off_shift.lastrowid)),

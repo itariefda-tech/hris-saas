@@ -85,6 +85,9 @@ Compatibility Shift tenant tanpa owner telah dihapus: migration hanya menerima l
 Shift dengan bukti tepat satu Site dari binding/Roster, memetakannya ke scope `SITE`,
 membersihkan suffix nama/kode proyek lama, dan gagal bila evidence hilang atau ambigu.
 Trigger database mewajibkan tepat satu owner pada setiap insert/update Shift tenant.
+Fixture integrasi yang memakai schema runtime juga harus mengisi owner eksplisit,
+termasuk Shift off-day dan overnight. Fixture Duty Coverage dan R1B memakai `SITE`
+dengan `sites.id` tenant terkait; Shift global R1B tetap tanpa tenant/owner.
 
 HR Management exposes `Work Rules` and `Work Schedule` as permission-aware sidebar
 children. Attendance Policies, Shift, Work Mode, Holiday Calendar, Leave Policy, and
