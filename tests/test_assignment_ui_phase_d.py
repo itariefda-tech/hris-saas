@@ -539,6 +539,9 @@ def test_create_selector_excludes_active_assignment_and_reallows_ended_history(
 
     assert created.status_code == 302
     assert '<option value="81101">' not in selector.get_data(as_text=True)
+    assert 'data-assignment-excluded-employee="81101"' not in selector.get_data(as_text=True)
+    assert 'data-assignment-excluded-employee="81103"' in selector.get_data(as_text=True)
+    assert '2 Employee belum memenuhi syarat Assignment' in selector.get_data(as_text=True)
     assert 81101 not in {row["employee_id"] for row in candidates["eligible"]}
     excluded = next(row for row in candidates["excluded"] if row["employee_id"] == 81101)
     assert excluded["assignment_eligible"] is True

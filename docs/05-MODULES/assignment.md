@@ -64,7 +64,9 @@ serta jumlah per alasan canonical: status Employee belum memenuhi syarat, field 
 belum valid, kelengkapan profil di bawah batas, dan Assignment aktif/terjadwal yang
 sudah ada. Kategori dapat tumpang tindih; setiap Employee dihitung sekali per kategori.
 KPI mengikuti scope kandidat pengguna, tetap terlihat saat nol, dan menyediakan detail
-Employee beserta alasan validasinya. Status akun login bukan blocker Assignment.
+Employee beserta alasan validasinya. Daftar detail hanya menampilkan Employee dengan
+`assignment_eligible=false`; Employee yang eligible tetapi sudah memiliki Assignment
+aktif/terjadwal tidak masuk daftar detail. Status akun login bukan blocker Assignment.
 
 Form Tambah Assignment menerima pemilihan bulk Employee dengan checkbox, pilih semua,
 dan jumlah pilihan. Site, jabatan, dan periode menjadi satu konteks yang

@@ -150,11 +150,12 @@
         <div><dt>Sudah memiliki Assignment aktif / terjadwal</dt><dd data-assignment-kpi="assigned">{{ kpi.assigned }}</dd></div>
       </dl>
       <p class="muted small">Satu Employee dapat memiliki beberapa alasan. Total menghitung Employee unik dalam scope akses Anda. Akun login belum terdaftar atau nonaktif bukan penghalang Assignment.</p>
-    {% if excluded_employees %}
+    {% set ineligible_employees = excluded_employees|rejectattr('assignment_eligible')|list %}
+    {% if ineligible_employees %}
     <details>
-      <summary><strong>Lihat Employee dan alasan yang perlu ditangani</strong></summary>
+      <summary><strong>{{ ineligible_employees|length }} Employee belum memenuhi syarat Assignment</strong></summary>
       <div class="stack" style="margin-top: 12px;">
-        {% for e in excluded_employees %}
+        {% for e in ineligible_employees %}
         <div class="form-row" data-assignment-excluded-employee="{{ e.employee_id }}">
           <strong>{{ e.full_name or e.employee_number }} · {{ e.employee_number or '-' }}</strong>
           <span class="muted">
@@ -162,7 +163,7 @@
             · {% if e.account.status == 'active' %}Akun aktif{% elif e.account.status == 'not_available' %}Akun belum tersedia{% elif e.account.status == 'inactive' %}Akun nonaktif{% else %}Akun ambigu{% endif %}
           </span>
           <ul>
-            {% for reason in e.exclusion_reasons %}
+            {% for reason in e.exclusion_reasons if reason.code != 'employee_already_has_active_assignment' %}
             <li>{{ reason.message }}</li>
             {% endfor %}
           </ul>
@@ -171,7 +172,7 @@
       </div>
     </details>
     {% else %}
-      <p class="muted">Tidak ada Employee yang terhalang untuk Assignment baru dalam scope akses Anda.</p>
+      <p class="muted">Tidak ada Employee yang belum memenuhi syarat Assignment dalam scope akses Anda.</p>
     {% endif %}
     </section>
 </div>
