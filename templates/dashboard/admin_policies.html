@@ -30,10 +30,11 @@
 {% set policy_child_tab = request.args.get('policy_child_tab') or 'list' %}
 {% set shift_child_tab = request.args.get('shift_tab') or 'shift-setup' %}
 <style>
-  .work-rules-tabs-header { display:flex; align-items:center; gap:12px; }
+  .work-rules-tabs-header { display:flex; align-items:center; gap:16px; padding-right:16px; }
   .work-rules-tabs-header .work-rules-parent-tabs { flex:1; min-width:0; }
-  .work-mode-info-button { flex:0 0 36px; width:36px; height:36px; padding:0; border-radius:50%; }
-  #work-mode-info { width:min(760px, calc(100vw - 32px)); max-height:85vh; overflow:auto; box-sizing:border-box; padding:20px; border:1px solid var(--border); border-radius:14px; background:var(--surface, #182333); color:var(--text); }
+  .work-mode-info-button { flex:0 0 36px; width:36px; height:36px; padding:0; margin-block:12px; border-radius:50%; }
+  #work-mode-info { width:min(760px, calc(100vw - 32px)); max-height:85vh; overflow:auto; box-sizing:border-box; padding:20px; border:1px solid var(--border); border-radius:18px; background:linear-gradient(180deg, rgba(17,24,39,.98), rgba(11,16,32,.98)); color:#e2e8f0; box-shadow:0 22px 48px rgba(2,6,23,.55); }
+  html[data-theme="light"] #work-mode-info { background:var(--card-light); color:var(--ink); border-color:rgba(15,23,42,.18); }
   #work-mode-info::backdrop { background:rgba(0,0,0,.55); }
 
   .work-rules-shell { display:grid; gap:16px; }
