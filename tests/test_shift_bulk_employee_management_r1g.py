@@ -351,10 +351,9 @@ def test_r1g_ui_is_employee_centric_with_preview_and_apply():
         assert marker in daily_section
     assert 'name="assignment_ids"' not in daily_section
     assert "Default assignment" not in daily_section
-    copy_section = template.split('{% elif daily_view == "copy" %}', 1)[1].split(
-        '{% elif roster_tab == "rotation" %}', 1
-    )[0]
-    assert 'name="employee_ids"' in copy_section
+    copy_section = template.split('id="rosterCopyTargetModal"', 1)[1].split('id="rosterCopyProgressModal"', 1)[0]
+    assert 'name="copy_mode" value="selected"' in copy_section
+    assert 'data-copy-selected-inputs' in copy_section
     assert 'name="assignment_ids"' not in copy_section
     assert "employee_id, roster_date" in template
 

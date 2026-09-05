@@ -79,12 +79,13 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     assert ">Salin Roster</span>" not in parent_nav
     assert ">Import Roster</span>" not in parent_nav
     daily_nav = body.split('aria-label="Roster Harian Child Tabs"', 1)[1].split("</nav>", 1)[0]
-    daily_tabs = [">Daftar Roster</span>", ">Salin Roster</span>"]
+    daily_tabs = [">Daftar Roster</span>"]
     assert [daily_nav.index(label) for label in daily_tabs] == sorted(
         daily_nav.index(label) for label in daily_tabs
     )
     assert 'daily_view=list' in daily_nav
-    assert 'daily_view=copy' in daily_nav
+    assert 'daily_view=copy' not in daily_nav
+    assert 'data-roster-select-toggle' in body
     assert 'daily_view=import' not in daily_nav
     assert 'data-modal-open="rosterImportModal"' in body
     assert daily_nav.index("active") < daily_nav.index(">Daftar Roster</span>")
@@ -115,9 +116,9 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     assert "roster-list-panel" in legacy_body
     assert "roster-list-table" in legacy_body
     assert copy_child.status_code == 200
-    assert "data-roster-form" not in copy_child.get_data(as_text=True)
+    assert "data-roster-form" in copy_child.get_data(as_text=True)
     assert "data-roster-copy" in copy_child.get_data(as_text=True)
-    assert '<section class="card roster-list-panel">' not in copy_child.get_data(as_text=True)
+    assert '<section class="card roster-list-panel">' in copy_child.get_data(as_text=True)
     assert import_legacy.status_code == 200
     assert "data-roster-form" in import_legacy.get_data(as_text=True)
     assert 'data-open-on-load="true"' in import_legacy.get_data(as_text=True)

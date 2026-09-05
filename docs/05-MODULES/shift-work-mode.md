@@ -271,3 +271,15 @@ Import Roster memakai modal dari tombol `Import` sebelum tombol info `!` pada ba
 aksi Daftar Roster, bukan child binder. URL import lama membuka modal di atas daftar;
 upload CSV, download template, endpoint, dan validasi existing tetap dipertahankan.
 Modal mendukung Escape, fokus keyboard, dan scroll pada layar kecil.
+
+Salin Roster terintegrasi di Daftar Roster. Tombol `Pilih` di toolbar daftar baru
+aktif setelah filter Bulan + Site diterapkan (Employee opsional). Mode Pilih
+mengganti tampilan aksi baris dengan checkbox; pilihan dibersihkan dan mode diblokir
+kembali bila filter berubah sebelum Apply. Menu `⋮` → `Salin` membuka modal tanggal
+target mulai. Hanya ID roster yang dicentang disalin, dengan jarak hari relatif
+terhadap tanggal sumber paling awal. Server memvalidasi seluruh ID terhadap tenant,
+Site, bulan, dan filter Employee sebelum mutation; maksimal 100 Employee/3.100 baris.
+Target yang sudah ada dipertahankan, termasuk target locked, dan dilaporkan lewat
+hasil existing Copy. Source tetap utuh; hasil menggunakan `source=copy` dengan
+referensi ID source. Parser/endpoint copy legacy dipertahankan, sedangkan URL/tab
+Salin lama membuka Daftar Roster. Tidak ada child tab/form Salin terpisah.

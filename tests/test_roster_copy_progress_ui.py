@@ -38,16 +38,15 @@ def test_roster_list_compacts_status_and_source_metadata():
     assert 'aria-label="Pilih bulan roster"' in template
 
 
-def test_roster_copy_form_prioritizes_employee_and_groups_target_below_source_dates():
-    root = Path(presensi.__file__).resolve().parent
-    template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
-
-    assert ".roster-copy-form-grid { grid-template-columns:minmax(0, 2fr) repeat(2, minmax(0, 1fr)); }" in template
-    assert ".roster-copy-employee { grid-row:span 2; }" in template
-    assert ".roster-copy-target { grid-column:2 / -1; }" in template
-    assert 'class="roster-holiday-form-grid roster-copy-form-grid"' in template
-    assert 'class="form-row roster-copy-employee"' in template
-    assert 'class="form-row roster-copy-target"' in template
+def test_roster_copy_target_modal_uses_selected_rows():
+    template = (Path(presensi.__file__).resolve().parent / "templates/dashboard/admin_rosters.html").read_text()
+    assert 'id="rosterCopyTargetModal"' in template
+    assert 'name="copy_mode" value="selected"' in template
+    assert 'name="target_from" required' in template
+    assert 'data-roster-select-toggle' in template
+    assert 'data-roster-select-row' in template
+    assert 'data-roster-copy-selected' in template
+    assert 'id="copy-employee-ids"' not in template
 
 
 def test_bulk_shift_uses_daily_form_mode_and_employee_selection():

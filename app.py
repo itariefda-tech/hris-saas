@@ -58720,6 +58720,8 @@ def _upsert_employee_roster(payload: dict, actor: User | None = None) -> int:
         if compatibility_existing and not existing:
             raise ValueError("employee_user_id sudah terhubung ke roster Employee lain pada tanggal ini.")
         existing = existing or compatibility_existing
+        if existing and payload.get("preserve_existing"):
+            raise ValueError("Roster target sudah ada dan dipertahankan. Pilih tanggal target lain.")
         if existing and _row_get(existing, "locked_at"):
             raise ValueError("Roster sudah locked dan tidak bisa diubah.")
         now = _now_ts()
@@ -62934,34 +62936,70 @@ def _roster_bulk_generate_from_form(form: dict, actor: User | None = None) -> di
 
 
 def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
-    if _parse_roster_assignment_ids(form):
-        raise ValueError(
-            "Payload assignment_ids untuk copy roster sudah deprecated. Gunakan employee_ids."
+    selected_copy = form.get("copy_mode") == "selected"
+    if selected_copy:
+        tenant_id = _resolve_tenant_id_for_user(actor)
+        month = str(form.get("month") or "")
+        site_raw = str(form.get("site_id") or "")
+        if not tenant_id or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month) or not site_raw.isdigit() or int(site_raw) <= 0:
+            raise ValueError("Terapkan filter Bulan dan Site sebelum memilih roster.")
+        raw_ids = form.getlist("roster_ids") if hasattr(form, "getlist") else form.get("roster_ids", [])
+        if not isinstance(raw_ids, (list, tuple)) or not raw_ids or len(raw_ids) > 3100 or any(not str(value).isdigit() for value in raw_ids):
+            raise ValueError("Pilih 1–3.100 roster yang akan disalin.")
+        selected_ids = {int(value) for value in raw_ids}
+        _, date_from, date_to = _roster_month_bounds(month)
+        source_rows = _list_employee_rosters(tenant_id=tenant_id, site_id=int(site_raw), date_from=date_from, date_to=date_to)
+        source_rows = [row for row in source_rows if int(row["id"]) in selected_ids]
+        if {int(row["id"]) for row in source_rows} != selected_ids:
+            raise ValueError("Roster terpilih tidak lagi tersedia dalam scope filter. Muat ulang daftar.")
+        employee_filter = str(form.get("employee_user_id") or "")
+        for row in source_rows:
+            _assert_employee_roster_mutation_scope(row, actor)
+            if employee_filter and (not employee_filter.isdigit() or int(row.get("employee_user_id") or 0) != int(employee_filter)):
+                raise ValueError("Roster terpilih berada di luar filter Employee.")
+        employee_ids = sorted({int(row["employee_id"]) for row in source_rows})
+        if len(employee_ids) > 100:
+            raise ValueError("Maksimal 100 Employee per copy roster.")
+        source_dates = sorted({row["roster_date"] for row in source_rows})
+        target_start_key = _normalize_date_input(form.get("target_from"))
+        if not target_start_key:
+            raise ValueError("Tanggal target copy roster tidak valid.")
+        target_start = datetime.strptime(target_start_key, "%Y-%m-%d").date()
+        source_start = datetime.strptime(source_dates[0], "%Y-%m-%d").date()
+        try:
+            target_start + timedelta(days=(datetime.strptime(source_dates[-1], "%Y-%m-%d").date() - source_start).days)
+        except OverflowError as exc:
+            raise ValueError("Periode target copy roster tidak valid.") from exc
+        rows_by_key = {(int(row["employee_id"]), row["roster_date"]): row for row in source_rows}
+    else:
+        if _parse_roster_assignment_ids(form):
+            raise ValueError(
+                "Payload assignment_ids untuk copy roster sudah deprecated. Gunakan employee_ids."
+            )
+        employee_ids = _parse_roster_employee_ids(form)
+        if not employee_ids:
+            raise ValueError("Pilih minimal satu Employee untuk copy roster.")
+        if len(employee_ids) > 100:
+            raise ValueError("Maksimal 100 Employee per copy roster.")
+        source_dates = _date_keys_between(form.get("source_from") or "", form.get("source_to") or "", limit_days=62)
+        target_start_key = _normalize_date_input(form.get("target_from"))
+        if not target_start_key:
+            raise ValueError("Tanggal target copy roster tidak valid.")
+        target_start = datetime.strptime(target_start_key, "%Y-%m-%d").date()
+        source_start = datetime.strptime(source_dates[0], "%Y-%m-%d").date()
+        source_end = source_dates[-1]
+        tenant_id = _resolve_tenant_id_for_user(actor)
+        source_rows = _list_employee_rosters(
+            tenant_id=tenant_id,
+            date_from=source_dates[0],
+            date_to=source_end,
         )
-    employee_ids = _parse_roster_employee_ids(form)
-    if not employee_ids:
-        raise ValueError("Pilih minimal satu Employee untuk copy roster.")
-    if len(employee_ids) > 100:
-        raise ValueError("Maksimal 100 Employee per copy roster.")
-    source_dates = _date_keys_between(form.get("source_from") or "", form.get("source_to") or "", limit_days=62)
-    target_start_key = _normalize_date_input(form.get("target_from"))
-    if not target_start_key:
-        raise ValueError("Tanggal target copy roster tidak valid.")
-    target_start = datetime.strptime(target_start_key, "%Y-%m-%d").date()
-    source_start = datetime.strptime(source_dates[0], "%Y-%m-%d").date()
-    source_end = source_dates[-1]
-    tenant_id = _resolve_tenant_id_for_user(actor)
-    source_rows = _list_employee_rosters(
-        tenant_id=tenant_id,
-        date_from=source_dates[0],
-        date_to=source_end,
-    )
-    employee_set = set(employee_ids)
-    rows_by_key = {
-        (int(row.get("employee_id") or 0), row.get("roster_date")): row
-        for row in source_rows
-        if int(row.get("employee_id") or 0) in employee_set
-    }
+        employee_set = set(employee_ids)
+        rows_by_key = {
+            (int(row.get("employee_id") or 0), row.get("roster_date")): row
+            for row in source_rows
+            if int(row.get("employee_id") or 0) in employee_set
+        }
     copied = 0
     target_dates: list[str] = []
     errors: list[str] = []
@@ -62991,6 +63029,9 @@ def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
             if error:
                 errors.append(f"Employee {employee_id} {target_date}: {error}")
                 continue
+            if selected_copy and payload:
+                payload["preserve_existing"] = True
+                payload["source_reference"] = f"roster:{row['id']}"
             try:
                 _upsert_employee_roster(payload or {}, actor)
                 copied += 1
@@ -79156,7 +79197,9 @@ def admin_bp() -> Blueprint:
             roster_tab = "daily"
         elif roster_tab in {"list", "bulk"}:
             roster_tab = "daily"
-        if daily_view not in {"list", "copy", "import"}:
+        if daily_view == "copy":
+            daily_view = "list"
+        if daily_view not in {"list", "import"}:
             daily_view = "list"
         client_scope = _client_admin_client_id(user)
         tenant_id = _resolve_tenant_id_for_user(user)

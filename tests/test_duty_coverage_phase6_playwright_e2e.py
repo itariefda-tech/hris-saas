@@ -98,16 +98,11 @@ def test_roster_daily_child_workflow_defaults_and_scopes_form_to_list(phase6_bro
             "[data-roster-form]"
         ).bounding_box()["y"]
 
-        daily_tabs.get_by_role("link", name="Salin Roster").click()
-        page.wait_for_load_state("networkidle")
-        assert "daily_view=copy" in page.url
-        assert page.locator("[data-roster-form]").count() == 0
-        assert page.get_by_role("button", name="Lihat status publikasi roster").count() == 0
-        assert page.locator("[data-roster-copy]").is_visible()
-        assert page.locator(".roster-list-panel").count() == 0
-
-        page.get_by_role("navigation", name="Roster Harian Child Tabs").get_by_role("link", name="Daftar Roster").click()
-        page.wait_for_load_state("networkidle")
+        assert daily_tabs.get_by_role("link", name="Salin Roster").count() == 0
+        assert page.locator('[data-roster-select-toggle]').is_disabled()
+        page.goto(f"{base_url}/dashboard/admin/rosters?roster_tab=daily&daily_view=copy&month=2026-08", wait_until="networkidle")
+        assert page.locator("[data-roster-form]").is_visible()
+        assert page.locator("#rosterCopyTargetModal").is_hidden()
         page.get_by_role("button", name="Import", exact=True).click()
         page.locator("#rosterImportModal").wait_for(state="visible")
         assert page.locator("[data-roster-form]").count() == 1
