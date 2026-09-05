@@ -109,6 +109,9 @@ Form Create memiliki Bulan Roster sendiri, default bulan berjalan, yang membatas
 tanggal dan Assignment yang dapat dipilih; filter bulan/Site/Employee daftar tidak
 mengendalikan form Create. Create selalu menyimpan `scheduled`; kontrol
 `scheduled`/`cancelled` tetap tersedia di Edit.
+Form Create desktop tetap memakai grid lima kolom: baris pertama Pilih Bulan, Client,
+dan Site; baris kedua Tanggal, Employee, Shift, dan Work Mode; baris ketiga Notes
+selebar form. Layout turun menjadi dua kolom pada tablet dan satu kolom pada mobile.
 
 Daftar Roster menyediakan Edit dan Hapus hanya untuk roster yang belum Final,
 belum dipakai oleh snapshot Attendance, dan bukan hasil flow `Penggantian`.

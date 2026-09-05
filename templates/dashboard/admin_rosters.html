@@ -10,6 +10,7 @@
   .roster-form-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; align-items:end; }
   .roster-form-grid .full { grid-column:1 / -1; }
   .roster-daily-form-grid { grid-template-columns:repeat(5, minmax(0, 1fr)); align-items:start; }
+  .roster-daily-editor .roster-create-date-row { grid-column:1; }
   .roster-daily-form-grid .form-row { grid-template-columns:1fr; gap:6px; align-content:start; }
   .roster-daily-form-grid .btn-row > .btn { flex:0 0 auto; width:auto; min-width:140px; }
   .roster-holiday-form-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; align-items:start; }
@@ -236,7 +237,7 @@
       <form class="roster-form-grid roster-daily-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="form-row">
-          <label class="label" for="roster-create-month">Bulan Roster</label>
+          <label class="label" for="roster-create-month">Pilih Bulan</label>
           <input class="input roster-month-picker" id="roster-create-month" type="month" name="month" value="{{ today[:7] }}" required />
         </div>
         <div class="form-row">
@@ -257,6 +258,10 @@
             {% endfor %}
           </select>
         </div>
+        <div class="form-row roster-create-date-row">
+          <label class="label" for="roster-date">Tanggal</label>
+          <input class="input" id="roster-date" type="date" name="roster_date" min="{{ date_from }}" max="{{ date_to }}" required />
+        </div>
         <div class="form-row">
           <label class="label" for="roster-assignment">Employee</label>
           <select class="input" id="roster-assignment" name="assignment_id" data-roster-employee-filter disabled required>
@@ -265,10 +270,6 @@
             <option value="{{ item.assignment_id }}" data-client-id="{{ item.client_id or '' }}" data-site-id="{{ item.site_id or '' }}" data-start-date="{{ item.start_date }}" data-end-date="{{ item.end_date or '' }}">{{ item.employee_name or item.employee_email }}</option>
             {% endfor %}
           </select>
-        </div>
-        <div class="form-row">
-          <label class="label" for="roster-date">Tanggal</label>
-          <input class="input" id="roster-date" type="date" name="roster_date" min="{{ date_from }}" max="{{ date_to }}" required />
         </div>
         <div class="form-row" data-roster-shift-ui>
           <label class="label" for="roster-shift">Shift</label>
