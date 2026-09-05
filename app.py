@@ -62465,15 +62465,23 @@ def _shift_r1g_request_from_form(form: dict, actor: User | None) -> dict:
         raise ValueError("Pilih minimal satu Employee untuk bulk Shift.")
     if len(employee_ids) > 100:
         raise ValueError("Maksimal 100 Employee per batch.")
+    daily_bulk = form.get("roster_mode") == "bulk"
+    if daily_bulk:
+        date_key = _normalize_date_input(form.get("roster_date"))
+        if not date_key or date_key[:7] != str(form.get("month") or ""):
+            raise ValueError("Tanggal roster harus sesuai bulan pada form Create Roster.")
+        if any(not str(form.get(field) or "").isdigit() or int(form.get(field)) <= 0
+               for field in ("site_filter_id", "client_id")):
+            raise ValueError("Client dan Site wajib dipilih untuk bulk roster harian.")
     date_keys = _date_keys_between(
-        form.get("date_from") or "",
-        form.get("date_to") or "",
+        date_key if daily_bulk else form.get("date_from") or "",
+        date_key if daily_bulk else form.get("date_to") or "",
         limit_days=31,
     )
     pattern_values: list[object] = []
-    if hasattr(form, "getlist"):
+    if not daily_bulk and hasattr(form, "getlist"):
         pattern_values.extend(form.getlist("shift_pattern_ids"))
-    pattern_raw = str(form.get("shift_pattern_ids") or "").strip()
+    pattern_raw = "" if daily_bulk else str(form.get("shift_pattern_ids") or "").strip()
     if pattern_raw:
         pattern_values.extend(re.split(r"[\s,;]+", pattern_raw))
     pattern_ids = [
@@ -62491,13 +62499,13 @@ def _shift_r1g_request_from_form(form: dict, actor: User | None) -> dict:
     if not policy_raw.isdigit() or int(policy_raw) <= 0:
         raise ValueError("Work Mode bulk roster wajib dipilih secara eksplisit.")
     site_raw = str(form.get("site_filter_id") or "").strip()
-    status = str(form.get("status") or "scheduled").strip().lower()
+    status = "scheduled" if daily_bulk else str(form.get("status") or "scheduled").strip().lower()
     if status not in {"scheduled", "cancelled"}:
         raise ValueError("Status bulk roster tidak valid.")
     tenant_id = _resolve_tenant_id_for_user(actor)
     if not tenant_id:
         raise ValueError("Tenant actor bulk roster tidak ditemukan.")
-    return {
+    payload = {
         "tenant_id": int(tenant_id),
         "employee_ids": employee_ids,
         "date_from": date_keys[0],
@@ -62508,6 +62516,10 @@ def _shift_r1g_request_from_form(form: dict, actor: User | None) -> dict:
         "status": status,
         "notes": _clean_company_profile_text(form.get("notes"), 500) or None,
     }
+    if daily_bulk:
+        payload["daily_roster"] = True
+        payload["client_id"] = int(form.get("client_id"))
+    return payload
 
 
 def _shift_r1g_preview(request_payload: dict, actor: User | None) -> dict:
@@ -62526,6 +62538,24 @@ def _shift_r1g_preview(request_payload: dict, actor: User | None) -> dict:
         client_id=client_scope,
         site_id=request_payload.get("site_filter_id"),
     )
+    daily_assignments = {}
+    if request_payload.get("daily_roster"):
+        requested_client = int(request_payload.get("client_id") or 0)
+        if client_scope and requested_client != client_scope:
+            raise ValueError("Client bulk roster berada di luar scope akun.")
+        options = _list_roster_assignment_options(
+            tenant_id=tenant_id, client_id=requested_client,
+            site_id=request_payload.get("site_filter_id"),
+            date_from=date_keys[0], date_to=date_keys[-1],
+        )
+        grouped = {}
+        for option in options:
+            grouped.setdefault(int(option.get("employee_id") or 0), []).append(option)
+        daily_assignments = {key: values[0] for key, values in grouped.items() if key and len(values) == 1}
+        employee_options = [
+            {**item, "name": item.get("employee_name"), "email": item.get("employee_email")}
+            for item in daily_assignments.values()
+        ]
     employee_map = {
         int(item["employee_id"]): item
         for item in employee_options
@@ -62609,6 +62639,9 @@ def _shift_r1g_preview(request_payload: dict, actor: User | None) -> dict:
                     "created_by_user_id": actor.id if actor else None,
                     "updated_by_user_id": actor.id if actor else None,
                 }
+                if request_payload.get("daily_roster"):
+                    payload["assignment_id"] = daily_assignments[employee_id]["assignment_id"]
+                    payload["validate_daily_shift_scope"] = True
                 error = None
                 action = "would_create"
                 message = "Record roster individual akan dibuat."
@@ -62679,6 +62712,10 @@ def _shift_r1g_preview(request_payload: dict, actor: User | None) -> dict:
                         "existing_locked_at": _row_get(existing, "locked_at"),
                         "candidate_shift_id": shift_id,
                         "candidate_action": action,
+                        **({"candidate_assignment_id": payload.get("assignment_id"),
+                            "candidate_client_id": payload.get("client_id"),
+                            "candidate_site_id": payload.get("site_id")}
+                           if request_payload.get("daily_roster") else {}),
                     }
                 )
         checksum_payload = {
@@ -79117,7 +79154,7 @@ def admin_bp() -> Blueprint:
         if roster_tab in {"copy", "import"}:
             daily_view = roster_tab
             roster_tab = "daily"
-        elif roster_tab == "list":
+        elif roster_tab in {"list", "bulk"}:
             roster_tab = "daily"
         if daily_view not in {"list", "copy", "import"}:
             daily_view = "list"
@@ -79170,7 +79207,7 @@ def admin_bp() -> Blueprint:
         )
         bulk_batch = (
             _shift_r1g_get_batch(request.args.get("batch_key") or "", user)
-            if roster_tab == "bulk"
+            if roster_tab == "daily" and request.args.get("batch_key")
             else None
         )
         rotation_context = (
@@ -79370,6 +79407,17 @@ def admin_bp() -> Blueprint:
     def rosters_save():
         user = _current_user()
         _require_hr_or_client_admin(user)
+        if request.form.get("roster_mode") == "bulk":
+            month_key = (request.form.get("month") or _today_key()[:7]).strip()
+            try:
+                result = _roster_bulk_generate_from_form(request.form, user)
+                return redirect(url_for(
+                    "admin.rosters", roster_tab="daily", daily_view="list",
+                    month=month_key, roster_mode="bulk", batch_key=result["batch_key"],
+                ))
+            except ValueError as err:
+                flash(str(err))
+                return redirect(url_for("admin.rosters", roster_tab="daily", month=month_key))
         create_form = request.form.copy()
         create_form["status"] = "scheduled"
         payload, error = _roster_payload_from_form(create_form, user)
@@ -79447,14 +79495,14 @@ def admin_bp() -> Blueprint:
             return redirect(
                 url_for(
                     "admin.rosters",
-                    roster_tab="bulk",
+                    roster_tab="daily", roster_mode="bulk",
                     month=month_key,
                     batch_key=result["batch_key"],
                 )
             )
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", roster_tab="bulk", month=month_key))
+        return redirect(url_for("admin.rosters", roster_tab="daily", roster_mode="bulk", month=month_key))
 
     @bp.route("/rosters/bulk-apply", methods=["POST"])
     def rosters_bulk_apply():
@@ -79478,7 +79526,7 @@ def admin_bp() -> Blueprint:
         return redirect(
             url_for(
                 "admin.rosters",
-                roster_tab="bulk",
+                roster_tab="daily", roster_mode="bulk",
                 month=month_key,
                 batch_key=batch_key,
             )

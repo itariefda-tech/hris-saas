@@ -1791,19 +1791,18 @@ def test_shift_workmode_phase7b_bulk_ui_markers():
     root = Path(presensi.__file__).resolve().parent
     roster_template = (root / "templates" / "dashboard" / "admin_rosters.html").read_text(encoding="utf-8")
 
-    assert "data-roster-bulk-tools" in roster_template
-    assert "data-roster-bulk-generate" in roster_template
+    assert 'id="roster-mode"' in roster_template
+    assert 'id="roster-bulk-field" hidden' in roster_template
+    assert 'data-r1g-employee-selection' in roster_template
+    assert 'admin.rosters_save' in roster_template
+    assert 'admin.rosters_bulk_apply' in roster_template
+    assert 'data-r1g-bulk-preview' in roster_template
     assert "data-roster-copy" in roster_template
     assert "data-roster-import" in roster_template
     assert "data-roster-lock" in roster_template
-    assert 'class="card roster-filter-grid roster-holiday-form-grid roster-bulk-filter-grid"' in roster_template
-    assert '.roster-bulk-filter-grid { grid-template-columns:minmax(220px, 1fr) minmax(280px, 1fr) max-content; }' in roster_template
-    assert 'class="roster-form-grid roster-holiday-form-grid roster-bulk-schedule-grid"' in roster_template
     assert roster_template.count('class="roster-form-grid roster-holiday-form-grid"') >= 1
     assert '.roster-holiday-form-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; align-items:start; }' in roster_template
-    assert '.roster-bulk-schedule-grid { grid-template-columns:minmax(160px, 1fr) minmax(0, 2fr) minmax(160px, 1fr); }' in roster_template
     assert '.roster-holiday-form-grid .form-row { grid-template-columns:1fr; gap:6px; align-content:start; }' in roster_template
-    assert "admin.rosters_bulk_generate" in roster_template
     assert "admin.rosters_copy" in roster_template
     assert "admin.rosters_import" in roster_template
     assert "admin.rosters_import_template" in roster_template
@@ -1818,6 +1817,7 @@ def test_shift_workmode_phase7b_bulk_ui_markers():
     assert "Siap Attendance" in roster_template
     assert "data-roster-publication-history" in roster_template
     assert "{% if not publish_readiness.ready %}disabled" not in roster_template
+
 
 
 def test_shift_workmode_phase8_employee_v2_readiness_work_plan_summary(workforce_saas_baseline_db):

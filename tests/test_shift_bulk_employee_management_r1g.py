@@ -337,22 +337,20 @@ def test_r1g_ui_is_employee_centric_with_preview_and_apply():
         / "dashboard"
         / "admin_rosters.html"
     ).read_text(encoding="utf-8")
-    bulk_section = template.split('{% elif roster_tab == "bulk" %}', 1)[1].split(
-        '{% elif roster_tab == "lock" %}', 1
-    )[0]
-
+    assert "roster_tab='bulk'" not in template
+    assert '{% elif roster_tab == "bulk" %}' not in template
+    daily_section = template.split('<section class="roster-daily-editor"', 1)[1].split('{% elif daily_view == "copy" %}', 1)[0]
     for marker in (
-        "data-r1g-employee-filter",
+        'id="roster-mode"',
         "data-r1g-employee-selection",
         'name="employee_ids"',
         "data-r1g-bulk-preview",
-        "Lihat Preview",
         "data-r1g-bulk-apply",
         "admin.rosters_bulk_apply",
     ):
-        assert marker in bulk_section
-    assert 'name="assignment_ids"' not in bulk_section
-    assert "Default assignment" not in bulk_section
+        assert marker in daily_section
+    assert 'name="assignment_ids"' not in daily_section
+    assert "Default assignment" not in daily_section
     copy_section = template.split('{% elif daily_view == "copy" %}', 1)[1].split(
         '{% elif daily_view == "import" %}', 1
     )[0]

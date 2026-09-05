@@ -15,10 +15,9 @@
   .roster-daily-form-grid .btn-row > .btn { flex:0 0 auto; width:auto; min-width:140px; }
   .roster-holiday-form-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; align-items:start; }
   .roster-holiday-form-grid .form-row { grid-template-columns:1fr; gap:6px; align-content:start; }
-  .roster-bulk-filter-grid { grid-template-columns:minmax(220px, 1fr) minmax(280px, 1fr) max-content; }
-  .roster-bulk-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:8px; width:max-content; }
-  .roster-bulk-filter-grid .btn-row > .btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:auto; min-width:0; text-align:center; }
   .roster-list-panel { display:grid; gap:14px; }
+  .roster-daily-editor [hidden] { display:none !important; }
+  .roster-daily-editor .roster-bulk-selection { max-height:180px; }
   .roster-daily-editor { display:grid; gap:12px; padding-bottom:18px; border-bottom:1px solid var(--border); }
   .roster-daily-tabs-row { display:flex; align-items:flex-start; gap:12px; }
   .roster-daily-tabs-row > .roster-daily-binder-tabs { flex:1 1 auto; min-width:0; }
@@ -48,13 +47,6 @@
   .roster-row-actions form { margin:0; display:contents; }
   .roster-action-btn.btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 32px; width:32px; min-width:32px; height:32px; padding:0; border-radius:8px; }
   .roster-action-btn svg { width:16px; height:16px; }
-  .roster-bulk-schedule-grid { grid-template-columns:minmax(160px, 1fr) minmax(0, 2fr) minmax(160px, 1fr); }
-  .roster-bulk-date-from { grid-column:1; grid-row:1; }
-  .roster-bulk-date-to { grid-column:1; grid-row:2; }
-  .roster-bulk-pattern { grid-column:2; grid-row:1 / span 2; }
-  .roster-bulk-pattern select[multiple] { min-height:132px; height:100%; }
-  .roster-bulk-work-mode { grid-column:3; grid-row:1; }
-  .roster-bulk-status { grid-column:3; grid-row:2; }
   .roster-holiday-form-grid .btn-row > .btn,
   .roster-tool-card > .btn-row > .btn { flex:0 0 auto; width:auto; min-width:140px; }
   .roster-tools-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
@@ -125,19 +117,10 @@
     .roster-tools-grid,
     .roster-bulk-summary { grid-template-columns:1fr; }
     .roster-daily-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-    .roster-bulk-schedule-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-    .roster-bulk-date-from { grid-column:1; grid-row:1; }
-    .roster-bulk-date-to { grid-column:2; grid-row:1; }
-    .roster-bulk-pattern { grid-column:1 / -1; grid-row:2; }
-    .roster-bulk-work-mode { grid-column:1; grid-row:3; }
-    .roster-bulk-status { grid-column:2; grid-row:3; }
-    .roster-bulk-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
     .roster-list-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
     .roster-daily-form-grid { grid-template-columns:1fr; }
-    .roster-bulk-schedule-grid { grid-template-columns:1fr; }
-    .roster-bulk-filter-grid { grid-template-columns:1fr; }
     .roster-list-filter-grid { grid-template-columns:1fr; }
     .roster-list-head { align-items:stretch; flex-direction:column; }
     .roster-daily-tabs-row { align-items:stretch; flex-direction:column; }
@@ -147,12 +130,6 @@
     .roster-copy-form-grid { grid-template-columns:1fr; }
     .roster-copy-employee,
     .roster-copy-target { grid-column:auto; grid-row:auto; }
-    .roster-bulk-date-from,
-    .roster-bulk-date-to,
-    .roster-bulk-pattern,
-    .roster-bulk-work-mode,
-    .roster-bulk-status { grid-column:auto; grid-row:auto; }
-    .roster-bulk-pattern select[multiple] { height:auto; }
   }
 </style>
 
@@ -167,8 +144,6 @@
     <a class="tab-btn hr-binder-tab {% if roster_tab == 'rotation' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='templates') }}" title="Generate roster dari pola shift dan pembagian regu" {% if roster_tab == 'rotation' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Rotasi &amp; Regu</span></a>
     {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
     {% if user.role != 'client_admin' %}
-    <a class="tab-btn hr-binder-tab {% if roster_tab == 'bulk' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}" title="Atur shift banyak employee sekaligus" {% if roster_tab == 'bulk' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Bulk Shift</span></a>
-    {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
     <a class="tab-btn hr-binder-tab {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" title="Periksa kesiapan lalu lock roster untuk operasional" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Lock Roster</span></a>
     {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
     {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
@@ -242,7 +217,7 @@
         </div>
         <div class="form-row">
           <label class="label" for="roster-client-filter">Client</label>
-          <select class="input" id="roster-client-filter" data-roster-client-filter>
+          <select class="input" id="roster-client-filter" data-roster-client-filter name="client_id">
             <option value="">Pilih Client</option>
             {% for client in roster_clients %}
             <option value="{{ client.id }}">{{ client.name }}</option>
@@ -251,11 +226,18 @@
         </div>
         <div class="form-row">
           <label class="label" for="roster-site-filter">Site</label>
-          <select class="input" id="roster-site-filter" data-roster-site-filter disabled>
+          <select class="input" id="roster-site-filter" data-roster-site-filter disabled name="site_filter_id">
             <option value="">Pilih Client terlebih dahulu</option>
             {% for site in sites %}
             <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}">{{ site.name }}</option>
             {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="roster-mode">Mode Roster</label>
+          <select class="input" id="roster-mode" name="roster_mode">
+            <option value="per_employee">Per-employee</option>
+            <option value="bulk">Bulk</option>
           </select>
         </div>
         <div class="form-row roster-create-date-row">
@@ -267,7 +249,7 @@
           <select class="input" id="roster-assignment" name="assignment_id" data-roster-employee-filter disabled required>
             <option value="">Pilih Site terlebih dahulu</option>
             {% for item in daily_assignments %}
-            <option value="{{ item.assignment_id }}" data-client-id="{{ item.client_id or '' }}" data-site-id="{{ item.site_id or '' }}" data-start-date="{{ item.start_date }}" data-end-date="{{ item.end_date or '' }}">{{ item.employee_name or item.employee_email }}</option>
+            <option value="{{ item.assignment_id }}" data-client-id="{{ item.client_id or '' }}" data-site-id="{{ item.site_id or '' }}" data-employee-id="{{ item.employee_id }}" data-start-date="{{ item.start_date }}" data-end-date="{{ item.end_date or '' }}">{{ item.employee_name or item.employee_email }}</option>
             {% endfor %}
           </select>
         </div>
@@ -289,6 +271,21 @@
             {% endfor %}
           </select>
         </div>
+        <div class="form-row" id="roster-bulk-field" hidden>
+          <span class="label" id="roster-bulk-label">Bulk Employee</span>
+          <label class="roster-bulk-option">
+            <input type="checkbox" id="roster-bulk-all" disabled /> Pilih semua
+          </label>
+          <div class="roster-bulk-selection" data-r1g-employee-selection role="group" aria-labelledby="roster-bulk-label">
+            {% for employee_id, items in daily_assignments|groupby('employee_id') %}
+            <label class="roster-bulk-option" hidden>
+              <input type="checkbox" name="employee_ids" value="{{ employee_id }}" disabled />
+              <span>{{ items[0].employee_name or items[0].employee_email }}</span>
+            </label>
+            {% endfor %}
+          </div>
+          <span class="muted" id="roster-bulk-empty" role="status">Pilih Client dan Site terlebih dahulu.</span>
+        </div>
         <div class="form-row full">
           <label class="label" for="roster-notes">Notes</label>
           <input class="input" id="roster-notes" name="notes" placeholder="Opsional" />
@@ -299,6 +296,50 @@
         </div>
       </form>
     </section>
+    {% if bulk_batch %}
+    {% set preview = bulk_batch.preview %}
+    <section class="card roster-tool-card" data-r1g-bulk-preview>
+      <div style="font-weight:700;">Preview Batch {{ bulk_batch.batch_key }}</div>
+      <div class="roster-bulk-summary">
+        <div><strong>{{ preview.summary.selected_employee_count }}</strong><br><span class="muted">Employee</span></div>
+        <div><strong>{{ preview.summary.candidate_count }}</strong><br><span class="muted">Employee/tanggal</span></div>
+        <div><strong>{{ preview.summary.would_create }}</strong><br><span class="muted">Akan dibuat</span></div>
+        <div><strong>{{ preview.summary.existing_preserved + preview.summary.unchanged }}</strong><br><span class="muted">Existing dipertahankan</span></div>
+      </div>
+      <div class="table-wrap">
+        <table class="table table-wide" aria-label="Preview bulk Employee Shift">
+          <thead><tr><th>Employee</th><th>Tanggal</th><th>Shift</th><th>Hasil</th></tr></thead>
+          <tbody>
+            {% for row in preview.rows[:200] %}
+            <tr>
+              <td><strong>{{ row.employee_name }}</strong><br><span class="muted">{{ row.site_name or "-" }}</span></td>
+              <td>{{ row.roster_date|ddmmyyyy }}</td>
+              <td>{{ row.shift_name or ("#" ~ row.shift_id) }}</td>
+              <td><strong>{{ row.action }}</strong><br><span class="muted">{{ row.message }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if preview.rows|length > 200 %}
+      <div class="muted">Menampilkan 200 dari {{ preview.rows|length }} hasil preview.</div>
+      {% endif %}
+      {% if bulk_batch.status == "dry_run_completed" %}
+      <form method="post" action="{{ url_for('admin.rosters_bulk_apply') }}" data-r1g-bulk-apply onsubmit="return confirm('Terapkan batch ini sebagai roster Employee individual?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="month" value="{{ month_key }}" />
+        <input type="hidden" name="batch_key" value="{{ bulk_batch.batch_key }}" />
+        <input type="hidden" name="source_checksum" value="{{ bulk_batch.source_checksum }}" />
+        <button class="btn primary" type="submit">Apply Batch</button>
+      </form>
+      {% elif bulk_batch.status == "applied" %}
+      <div class="alert info">Batch sudah diterapkan. Replay aman dan tidak membuat duplikasi.</div>
+      {% else %}
+      <div class="alert info">Batch tidak dapat diterapkan. Perbaiki error lalu buat preview baru.</div>
+      {% endif %}
+    </section>
+    {% endif %}
+
     <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ url_for('admin.rosters') }}">
       <input type="hidden" name="roster_tab" value="daily" />
       <div class="form-row">
@@ -546,137 +587,6 @@
     <section class="card"><div class="alert info">Fitur Penggantian belum aktif atau akun Anda tidak memiliki permission lihat.</div></section>
     {% endif %}
 
-  {% elif roster_tab == "bulk" %}
-    <form class="card roster-filter-grid roster-holiday-form-grid roster-bulk-filter-grid" method="get" action="{{ url_for('admin.rosters') }}" data-r1g-employee-filter>
-      <input type="hidden" name="roster_tab" value="bulk" />
-      <input type="hidden" name="month" value="{{ month_key }}" />
-      <div class="form-row">
-        <label class="label" for="bulk-site-filter">Filter Site</label>
-        <select class="input" id="bulk-site-filter" name="bulk_site_id">
-          <option value="">Semua site</option>
-          {% for site in sites %}
-          <option value="{{ site.id }}" {% if bulk_filters.site_id == site.id %}selected{% endif %}>{{ site.client_name or "-" }} - {{ site.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="form-row">
-        <label class="label" for="bulk-query">Cari Employee</label>
-        <input class="input" id="bulk-query" name="bulk_query" value="{{ bulk_filters.query or '' }}" placeholder="Nama, email, NIK, atau site" />
-      </div>
-      <div class="btn-row">
-        <button class="btn secondary" type="submit">Terapkan Filter</button>
-        <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='bulk', month=month_key) }}">Reset</a>
-      </div>
-    </form>
-    <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_bulk_generate') }}" data-roster-bulk-tools data-roster-bulk-generate>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <input type="hidden" name="month" value="{{ month_key }}" />
-      <input type="hidden" name="site_filter_id" value="{{ bulk_filters.site_id or '' }}" />
-      <div style="font-weight:700;">Bulk Shift · Preview</div>
-      <div class="muted">Site hanya digunakan untuk filter dan konteks lokasi. Setiap hasil tetap dibuat sebagai record Employee/tanggal individual.</div>
-      <label class="roster-bulk-option">
-        <input type="checkbox" data-r1g-select-all />
-        <strong>Pilih semua hasil filter</strong>
-        <span>{{ bulk_employees|length }} Employee</span>
-      </label>
-      <div class="roster-bulk-selection" data-r1g-employee-selection>
-        {% for item in bulk_employees %}
-        <label class="roster-bulk-option">
-          <input type="checkbox" name="employee_ids" value="{{ item.employee_id }}" />
-          <span><strong>{{ item.name or item.email }}</strong><br><span class="muted">{{ item.nik or "-" }} · {{ item.email }}</span></span>
-          <span>{{ item.site_name or "Tanpa site" }}</span>
-        </label>
-        {% else %}
-        <div class="muted" style="padding:12px;">Tidak ada Employee canonical dengan mapping akun yang valid pada filter ini.</div>
-        {% endfor %}
-      </div>
-      <div class="roster-form-grid roster-holiday-form-grid roster-bulk-schedule-grid">
-        <div class="form-row roster-bulk-date-from">
-          <label class="label" for="bulk-date-from">Mulai</label>
-          <input class="input" id="bulk-date-from" type="date" name="date_from" value="{{ date_from }}" required />
-        </div>
-        <div class="form-row roster-bulk-date-to">
-          <label class="label" for="bulk-date-to">Sampai</label>
-          <input class="input" id="bulk-date-to" type="date" name="date_to" value="{{ date_to }}" required />
-        </div>
-        <div class="form-row roster-bulk-pattern">
-          <label class="label" for="bulk-pattern">Pattern Shift</label>
-          <select class="input" id="bulk-pattern" name="shift_pattern_ids" multiple required>
-            {% for sh in shift_options %}
-            <option value="{{ sh.id }}">{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="form-row roster-bulk-work-mode">
-          <label class="label" for="bulk-work-mode">Work Mode</label>
-          <select class="input" id="bulk-work-mode" name="work_mode_policy_id" required>
-            <option value="">Pilih Work Mode</option>
-            {% for wm in work_mode_options %}
-            <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="form-row roster-bulk-status">
-          <label class="label" for="bulk-status">Status</label>
-          <select class="input" id="bulk-status" name="status">
-            <option value="scheduled">Scheduled</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-        </div>
-        <div class="form-row full">
-          <label class="label" for="bulk-notes">Catatan Batch</label>
-          <input class="input" id="bulk-notes" name="notes" placeholder="Opsional" />
-        </div>
-      </div>
-      <div class="btn-row">
-        <button class="btn primary" type="submit">Lihat Preview</button>
-      </div>
-    </form>
-
-    {% if bulk_batch %}
-    {% set preview = bulk_batch.preview %}
-    <section class="card roster-tool-card" data-r1g-bulk-preview>
-      <div style="font-weight:700;">Preview Batch {{ bulk_batch.batch_key }}</div>
-      <div class="roster-bulk-summary">
-        <div><strong>{{ preview.summary.selected_employee_count }}</strong><br><span class="muted">Employee</span></div>
-        <div><strong>{{ preview.summary.candidate_count }}</strong><br><span class="muted">Employee/tanggal</span></div>
-        <div><strong>{{ preview.summary.would_create }}</strong><br><span class="muted">Akan dibuat</span></div>
-        <div><strong>{{ preview.summary.existing_preserved + preview.summary.unchanged }}</strong><br><span class="muted">Existing dipertahankan</span></div>
-      </div>
-      <div class="table-wrap">
-        <table class="table table-wide" aria-label="Preview bulk Employee Shift">
-          <thead><tr><th>Employee</th><th>Tanggal</th><th>Shift</th><th>Hasil</th></tr></thead>
-          <tbody>
-            {% for row in preview.rows[:200] %}
-            <tr>
-              <td><strong>{{ row.employee_name }}</strong><br><span class="muted">{{ row.site_name or "-" }}</span></td>
-              <td>{{ row.roster_date|ddmmyyyy }}</td>
-              <td>{{ row.shift_name or ("#" ~ row.shift_id) }}</td>
-              <td><strong>{{ row.action }}</strong><br><span class="muted">{{ row.message }}</span></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% if preview.rows|length > 200 %}
-      <div class="muted">Menampilkan 200 dari {{ preview.rows|length }} hasil preview.</div>
-      {% endif %}
-      {% if bulk_batch.status == "dry_run_completed" %}
-      <form method="post" action="{{ url_for('admin.rosters_bulk_apply') }}" data-r1g-bulk-apply onsubmit="return confirm('Terapkan batch ini sebagai roster Employee individual?');">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <input type="hidden" name="month" value="{{ month_key }}" />
-        <input type="hidden" name="batch_key" value="{{ bulk_batch.batch_key }}" />
-        <input type="hidden" name="source_checksum" value="{{ bulk_batch.source_checksum }}" />
-        <button class="btn primary" type="submit">Apply Batch</button>
-      </form>
-      {% elif bulk_batch.status == "applied" %}
-      <div class="alert info">Batch sudah diterapkan. Replay aman dan tidak membuat duplikasi.</div>
-      {% else %}
-      <div class="alert info">Batch tidak dapat diterapkan. Perbaiki error lalu buat preview baru.</div>
-      {% endif %}
-    </section>
-    {% endif %}
-
   {% elif roster_tab == "lock" %}
     {% if readiness_detail_visible %}
     <div class="modal" id="rosterReadinessModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterReadinessTitle">
@@ -841,15 +751,6 @@
 </div>
 <script>
   (function () {
-    const selectAll = document.querySelector("[data-r1g-select-all]");
-    const selection = document.querySelector("[data-r1g-employee-selection]");
-    if (!selectAll || !selection) return;
-    const boxes = Array.from(selection.querySelectorAll('input[name="employee_ids"]'));
-    selectAll.addEventListener("change", () => {
-      boxes.forEach((box) => { box.checked = selectAll.checked; });
-    });
-  })();
-  (function () {
     const clientSelect = document.querySelector("[data-roster-client-filter]");
     const siteSelect = document.querySelector("[data-roster-site-filter]");
     const employeeSelect = document.querySelector("[data-roster-employee-filter]");
@@ -870,8 +771,20 @@
     const help = document.getElementById("roster-shift-help");
     const submit = shift.form.querySelector('[type="submit"]');
     const choices = {{ daily_shift_choices|tojson }};
+    const mode = document.getElementById("roster-mode");
+    const bulkField = document.getElementById("roster-bulk-field");
+    const bulkBoxes = Array.from(bulkField.querySelectorAll('[name="employee_ids"]'));
+    const selectAll = document.getElementById("roster-bulk-all");
+    const empty = document.getElementById("roster-bulk-empty");
+    const selectedAssignments = () => mode.value === "bulk"
+      ? bulkBoxes.filter(box => box.checked && !box.disabled).map(box => box.dataset.assignmentId)
+      : employeeSelect.value ? [employeeSelect.value] : [];
+
     const syncShift = () => {
-      const allowed = choices[employeeSelect.value] || [];
+      const selected = selectedAssignments();
+      const allowed = selected.length ? (choices[selected[0]] || []).filter(
+        id => selected.every(assignment => (choices[assignment] || []).includes(id))
+      ) : [];
       Array.from(shift.options).forEach((option, index) => {
         if (!index) return;
         const matches = allowed.includes(Number(option.value));
@@ -880,8 +793,10 @@
       });
       if (shift.selectedOptions[0]?.disabled) shift.value = "";
       shift.disabled = !allowed.length;
-      submit.disabled = !allowed.length;
-      help.textContent = !employeeSelect.value ? "Pilih Employee untuk melihat Shift yang tersedia." :
+      submit.disabled = !allowed.length || selected.length > 100;
+      submit.textContent = mode.value === "bulk" ? "Lihat Preview" : "Simpan Roster";
+      help.textContent = !selected.length ? "Pilih Employee untuk melihat Shift yang tersedia." :
+        mode.value === "bulk" && !allowed.length ? "Tidak ada Shift yang berlaku untuk seluruh Employee terpilih. Pilih kelompok Employee dengan setup Shift yang sama atau lengkapi setup Shift." :
         !allowed.length ? "Employee belum memiliki setup Shift pada Employee, Site, atau Client. Lengkapi setup Shift terlebih dahulu." :
         "Pilihan Shift mengikuti prioritas Employee → Site → Client.";
     };
@@ -899,9 +814,35 @@
         if (outside) { option.hidden = true; option.disabled = true; option.style.display = "none"; }
       });
       if (employeeSelect.selectedOptions[0]?.disabled) employeeSelect.value = "";
-      employeeSelect.disabled = !siteSelect.value || !month.value;
+      const bulk = mode.value === "bulk";
+      employeeSelect.disabled = bulk || !siteSelect.value || !month.value;
+      employeeSelect.required = !bulk;
+      bulkField.hidden = !bulk;
+      const candidates = Array.from(employeeSelect.options).slice(1).filter(option => !option.disabled &&
+        (!date.value || (option.dataset.startDate <= date.value && (!option.dataset.endDate || option.dataset.endDate >= date.value))));
+      bulkBoxes.forEach(box => {
+        const matches = candidates.filter(option => option.dataset.employeeId === box.value);
+        box.disabled = !bulk || matches.length !== 1;
+        box.closest("label").hidden = matches.length !== 1;
+        box.dataset.assignmentId = matches.length === 1 ? matches[0].value : "";
+        if (box.disabled) box.checked = false;
+      });
+      const visible = bulkBoxes.filter(box => !box.disabled);
+      selectAll.disabled = !bulk || !visible.length;
+      selectAll.checked = Boolean(visible.length) && visible.every(box => box.checked);
+      selectAll.indeterminate = visible.some(box => box.checked) && !selectAll.checked;
+      empty.textContent = !siteSelect.value ? "Pilih Client dan Site terlebih dahulu." :
+        !visible.length ? "Tidak ada Employee dengan Assignment tunggal pada tanggal/periode dan Site ini." :
+        `${visible.filter(box => box.checked).length} dari ${visible.length} Employee dipilih (maksimal 100).`;
       syncShift();
     };
+    mode.addEventListener("change", sync);
+    date.addEventListener("change", sync);
+    bulkBoxes.forEach(box => box.addEventListener("change", sync));
+    selectAll.addEventListener("change", () => {
+      bulkBoxes.filter(box => !box.disabled).forEach(box => { box.checked = selectAll.checked; });
+      sync();
+    });
     month.addEventListener("change", sync);
     employeeSelect.addEventListener("change", syncShift);
     clientSelect.addEventListener("change", () => {
@@ -913,6 +854,19 @@
       employeeSelect.value = "";
       sync();
     });
+    const batchRequest = {{ (bulk_batch.request if bulk_batch and bulk_batch.request.daily_roster else {})|tojson }};
+    if (batchRequest.daily_roster) {
+      mode.value = "bulk";
+      month.value = batchRequest.date_from.slice(0, 7);
+      date.value = batchRequest.date_from;
+      clientSelect.value = String(batchRequest.client_id);
+      siteSelect.value = String(batchRequest.site_filter_id);
+      sync();
+      bulkBoxes.forEach(box => { box.checked = !box.disabled && batchRequest.employee_ids.includes(Number(box.value)); });
+      shift.value = String(batchRequest.shift_pattern_ids[0]);
+      document.getElementById("roster-work-mode").value = String(batchRequest.work_mode_policy_id);
+      document.getElementById("roster-notes").value = batchRequest.notes || "";
+    }
     sync();
   })();
   (function () {

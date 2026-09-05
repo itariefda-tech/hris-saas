@@ -1,0 +1,170 @@
+import pytest
+from werkzeug.datastructures import MultiDict
+
+import app as presensi
+from tests.test_shift_employee_canonical_r1b import r1b_db, _actor
+from tests.test_daily_roster_shift_contract import _shift
+from tests.test_shift_rotation_routes_rcr3a import _enable_http_actor, _login
+from tests.test_shift_rotation_ui_rcr3b import _flask_app
+from tests.test_outsource_enterprise_playwright_smoke import (
+    _ServerThread, _free_port, _launch_chromium, _login_browser_context, sync_playwright,
+)
+
+
+def _setup():
+    conn = presensi._db_connect()
+    conn.execute("INSERT INTO assignments(id,tenant_id,employee_id,employee_user_id,client_id,site_id,start_date,status,created_at) VALUES(91601,91000,91301,91401,91100,91200,'2026-07-01','ACTIVE',CURRENT_TIMESTAMP)")
+    conn.commit(); conn.close()
+
+
+def _form(**extra):
+    data = MultiDict({
+        'roster_mode': 'bulk', 'month': '2026-09', 'roster_date': '2026-09-10',
+        'client_id': '91100', 'site_filter_id': '91200', 'shift_id': '91500',
+        'work_mode_policy_id': '1', 'notes': 'Daily bulk', 'status': 'cancelled',
+        **extra,
+    })
+    data.setlist('employee_ids', ['91300', '91301'])
+    return data
+
+
+def test_daily_bulk_preview_apply_and_replay_use_dated_assignment(r1b_db):
+    _setup()
+    preview = presensi._roster_bulk_generate_from_form(_form(), _actor())
+    assert preview['status'] == 'dry_run_completed'
+    assert preview['summary']['would_create'] == 2
+    assert preview['request']['status'] == 'scheduled'
+    conn = presensi._db_connect()
+    assert conn.execute('SELECT COUNT(*) FROM employee_rosters').fetchone()[0] == 0
+    conn.close()
+    result = presensi._shift_r1g_apply_batch(preview['batch_key'], preview['source_checksum'], _actor())
+    assert result['processed'] == 2 and result['error_count'] == 0
+    assert presensi._shift_r1g_apply_batch(preview['batch_key'], preview['source_checksum'], _actor())['idempotent_replay']
+    conn = presensi._db_connect()
+    rows = conn.execute('SELECT employee_id,assignment_id,site_id,client_id,status,roster_date,source FROM employee_rosters ORDER BY employee_id').fetchall()
+    assert [tuple(row) for row in rows] == [
+        (91300, 91600, 91200, 91100, 'scheduled', '2026-09-10', 'bulk_employee_shift'),
+        (91301, 91601, 91200, 91100, 'scheduled', '2026-09-10', 'bulk_employee_shift'),
+    ]
+    conn.close()
+    preserved = presensi._roster_bulk_generate_from_form(_form(shift_id='91501'), _actor())
+    assert preserved['summary']['existing_preserved'] == 2
+    assert preserved['summary']['would_create'] == 0
+
+
+def test_daily_bulk_rejects_scope_date_and_shift_mismatches(r1b_db):
+    _setup()
+    for override in ({'client_id': '92100'}, {'site_filter_id': '92200'}, {'roster_date': '2026-06-10', 'month': '2026-06'}):
+        preview = presensi._roster_bulk_generate_from_form(_form(**override), _actor())
+        assert preview['status'] == 'blocked'
+        with pytest.raises(ValueError, match='belum siap'):
+            presensi._shift_r1g_apply_batch(preview['batch_key'], preview['source_checksum'], _actor())
+    foreign = _form()
+    foreign.setlist('employee_ids', ['91300', '92300'])
+    assert presensi._roster_bulk_generate_from_form(foreign, _actor())['status'] == 'blocked'
+    for invalid_scope in ({'client_id': '0'}, {'site_filter_id': '0'}):
+        with pytest.raises(ValueError, match='Client dan Site wajib'):
+            presensi._roster_bulk_generate_from_form(_form(**invalid_scope), _actor())
+    with pytest.raises(ValueError, match='sesuai bulan'):
+        presensi._roster_bulk_generate_from_form(_form(month='2026-08'), _actor())
+    _shift('EMPLOYEE', 91300, 'SPECIAL-BULK')
+    preview = presensi._roster_bulk_generate_from_form(_form(), _actor())
+    assert preview['status'] == 'blocked'
+    assert preview['summary']['error'] == 1
+    assert 'prioritas' in preview['rows'][0]['message']
+    conn = presensi._db_connect()
+    assert conn.execute('SELECT COUNT(*) FROM employee_rosters').fetchone()[0] == 0
+    conn.close()
+
+
+def test_daily_bulk_rechecks_setup_at_apply(r1b_db):
+    _setup()
+    preview = presensi._roster_bulk_generate_from_form(_form(), _actor())
+    _shift('EMPLOYEE', 91301, 'SPECIAL-AFTER-PREVIEW')
+    with pytest.raises(ValueError, match='berubah setelah preview'):
+        presensi._shift_r1g_apply_batch(preview['batch_key'], preview['source_checksum'], _actor())
+    conn = presensi._db_connect()
+    assert conn.execute('SELECT COUNT(*) FROM employee_rosters').fetchone()[0] == 0
+    conn.close()
+
+
+def test_daily_bulk_http_csrf_and_legacy_tab_handoff(r1b_db):
+    _setup(); _enable_http_actor()
+    with _flask_app().test_client() as client:
+        _login(client)
+        assert client.post('/dashboard/admin/rosters/save', data=_form()).status_code == 403
+        response = client.post('/dashboard/admin/rosters/save', data=_form(csrf_token='csrf-rcr3a'))
+        assert response.status_code == 302
+        assert 'roster_tab=daily' in response.location and 'batch_key=' in response.location
+        html = client.get(response.location).get_data(as_text=True)
+        assert 'data-r1g-bulk-preview' in html and 'Apply Batch' in html
+        legacy = client.get('/dashboard/admin/rosters?roster_tab=bulk')
+        assert legacy.status_code == 200
+        assert 'id="roster-mode"' in legacy.get_data(as_text=True)
+        assert 'Bulk Shift</span></a>' not in html
+
+
+@pytest.mark.skipif(sync_playwright is None, reason='Playwright unavailable')
+def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
+    _setup(); _enable_http_actor()
+    presensi._create_user(name='Daily Bulk Admin', email='daily.bulk@test.local', role='hr_superadmin',
+                          password='secret123', tenant_id=91000, tier='enterprise')
+    port = _free_port(); server = _ServerThread(_flask_app(), port); server.start()
+    base_url = f'http://127.0.0.1:{port}'
+    try:
+        with sync_playwright() as playwright:
+            browser = _launch_chromium(playwright)
+            context = browser.new_context(base_url=base_url, viewport={'width': 1360, 'height': 960})
+            _login_browser_context(context, base_url, 'daily.bulk@test.local')
+            page = context.new_page(); errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto('/dashboard/admin/rosters?month=2026-08')
+            assert page.locator('#roster-mode').input_value() == 'per_employee'
+            assert page.locator('#roster-bulk-field').is_hidden()
+            assert page.locator('.hr-binder-tab').filter(has_text='Bulk Shift').count() == 0
+            page.locator('#roster-create-month').fill('2026-09')
+            page.locator('#roster-client-filter').select_option('91100')
+            page.locator('#roster-site-filter').select_option('91200')
+            page.locator('#roster-date').fill('2026-09-10')
+            page.locator('#roster-assignment').select_option('91600')
+            page.locator('#roster-mode').select_option('bulk')
+            assert page.locator('#roster-assignment').is_disabled()
+            assert page.locator('#roster-bulk-field').is_visible()
+            boxes = page.locator('#roster-bulk-field [name=employee_ids]:not([disabled])')
+            assert boxes.evaluate_all('(boxes) => boxes.map(b => b.value)') == ['91300', '91301']
+            assert page.locator('#roster-bulk-field .roster-bulk-selection').inner_text().splitlines() == ['Alice', 'Bob']
+            page.locator('#roster-bulk-all').check()
+            assert boxes.evaluate_all('(boxes) => boxes.every(b => b.checked)')
+            page.locator('#roster-shift').select_option('91500')
+            page.locator('#roster-work-mode').select_option('1')
+            page.locator('#roster-mode').select_option('per_employee')
+            assert page.locator('#roster-bulk-field').is_hidden()
+            assert page.locator('#roster-assignment').is_enabled()
+            page.locator('#roster-mode').select_option('bulk')
+            page.locator('#roster-bulk-all').check()
+            page.locator('#roster-shift').select_option('91500')
+            page.locator('[data-roster-form] button[type=submit]').click()
+            page.wait_for_url('**batch_key=*')
+            assert page.locator('[data-r1g-bulk-preview]').is_visible()
+            assert page.locator('#roster-mode').input_value() == 'bulk'
+            assert page.locator('#roster-shift').input_value() == '91500'
+            page.once('dialog', lambda dialog: dialog.accept())
+            page.locator('[data-r1g-bulk-apply] button').click()
+            page.reload()
+            assert page.locator('.roster-list-table tbody tr').count() == 2
+            page.set_viewport_size({'width': 390, 'height': 844})
+            assert page.locator('#roster-bulk-field').is_visible()
+            _shift('EMPLOYEE', 91301, 'BULK-BROWSER-SPECIAL')
+            page.reload()
+            assert page.locator('[data-roster-form] button[type=submit]').is_disabled()
+            assert 'Tidak ada Shift yang berlaku' in page.locator('#roster-shift-help').inner_text()
+            page.locator('#roster-bulk-field [name=employee_ids][value="91301"]').uncheck()
+            assert page.locator('[data-roster-form] button[type=submit]').is_enabled()
+            assert page.locator('#roster-client-filter option[value="92100"]').count() == 0
+            page.locator('#roster-client-filter').select_option('')
+            assert boxes.count() == 0
+            assert page.locator('[data-roster-form] button[type=submit]').is_disabled()
+            assert not errors
+            browser.close()
+    finally:
+        server.stop()

@@ -92,7 +92,7 @@ dengan `sites.id` tenant terkait; Shift global R1B tetap tanpa tenant/owner.
 HR Management exposes `Work Rules` and `Work Schedule` as permission-aware sidebar
 children. Attendance Policies, Shift, Holiday Calendar, Leave Policy, and
 Break Time are parent binder tabs inside Work Rules. Roster Harian, Rotasi & Regu,
-Bulk Shift, Lock Roster, and feature-gated Penggantian are parent binder tabs inside
+Lock Roster, and feature-gated Penggantian are parent binder tabs inside
 Work Schedule. Existing third-level navigation under Roster Harian and Rotasi & Regu
 uses child binders. This grouping is presentation-only and does not change canonical
 Roster, policy, Work Mode, Assignment, or Attendance ownership contracts.
@@ -104,14 +104,29 @@ menjadi fallback. Bila ketiganya kosong, create diblokir dengan arahan melengkap
 setup Shift. Server memvalidasi ulang pilihan dengan identitas Employee canonical,
 tenant, dan konteks Assignment sebelum penyimpanan; tanggal harus berada dalam
 periode Assignment aktif. Kontrak ini berlaku pada authoring harian, bukan fallback
-runtime Attendance atau perubahan aturan generator Rotation/Bulk.
+runtime Attendance atau perubahan aturan generator Rotation maupun request Bulk legacy.
 Form Create memiliki Bulan Roster sendiri, default bulan berjalan, yang membatasi
 tanggal dan Assignment yang dapat dipilih; filter bulan/Site/Employee daftar tidak
 mengendalikan form Create. Create selalu menyimpan `scheduled`; kontrol
 `scheduled`/`cancelled` tetap tersedia di Edit.
 Form Create desktop tetap memakai grid lima kolom: baris pertama Pilih Bulan, Client,
-dan Site; baris kedua Tanggal, Employee, Shift, dan Work Mode; baris ketiga Notes
+Site, dan Mode Roster; baris kedua Tanggal, Employee, Shift, dan Work Mode; baris ketiga Notes
 selebar form. Layout turun menjadi dua kolom pada tablet dan satu kolom pada mobile.
+Mode Roster default `Per-employee`. Mode `Bulk` menonaktifkan Employee tunggal dan
+menampilkan checkbox Bulk Employee di kolom kelima baris kedua, dengan label nama
+Employee saja. Pilihan berasal dari Assignment canonical aktif pada Client/Site dan
+tanggal terpilih, bukan placement master Employee. Pilih semua hanya mencakup opsi
+eligible; perubahan filter membersihkan pilihan yang tidak lagi eligible. Maksimal
+100 Employee per batch. Shift hanya menawarkan irisan pilihan yang valid untuk setiap
+Employee menurut prioritas Employee → Site → Client; irisan kosong memblokir preview.
+
+Bulk terintegrasi memakai tanggal, Shift, Work Mode, dan Notes form harian yang sama,
+selalu `scheduled`, serta mempertahankan owner batch R1G Preview → Apply. Preview
+persisted muncul di Daftar Roster, apply merevalidasi Assignment/scope/Shift/checksum,
+roster existing dipertahankan, dan replay tidak menduplikasi hasil. Tidak ada tab atau
+form Bulk Shift terpisah. Deep link `roster_tab=bulk` membuka Daftar Roster; endpoint
+bulk-generate/bulk-apply serta request legacy rentang tanggal/pattern tetap kompatibel.
+
 
 Daftar Roster menyediakan Edit dan Hapus hanya untuk roster yang belum Final,
 belum dipakai oleh snapshot Attendance, dan bukan hasil flow `Penggantian`.
