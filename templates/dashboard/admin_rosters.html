@@ -8,8 +8,12 @@
 {% if open_roster_import %}{% set daily_view = "list" %}{% endif %}
 <style>
   .roster-selection-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+  .roster-selection-toolbar > [data-roster-selection-count] { flex:1 1 220px; min-width:0; line-height:1.5; }
+  .roster-selection-buttons { display:flex; align-items:center; gap:8px; margin-left:auto; flex-shrink:0; }
+  .roster-selection-buttons > .btn { flex:0 0 auto; width:auto; }
+  .roster-select-all-label { display:inline-flex; flex-direction:column; align-items:center; gap:6px; cursor:pointer; }
   .roster-selection-menu-wrap { position:relative; }
-  .roster-selection-menu { position:absolute; top:calc(100% + 6px); left:0; z-index:20; min-width:140px; padding:6px; border:1px solid var(--border); border-radius:10px; background:var(--card, #111827); box-shadow:0 8px 24px rgba(0,0,0,.18); }
+  .roster-selection-menu { position:absolute; top:calc(100% + 6px); right:0; z-index:20; min-width:140px; padding:6px; border:1px solid var(--border); border-radius:10px; background:var(--card, #111827); box-shadow:0 8px 24px rgba(0,0,0,.18); }
   .roster-selection-menu .btn { width:100%; }
   .roster-list-panel [hidden] { display:none !important; }
   .roster-shell { display:grid; gap:12px; }
@@ -395,14 +399,16 @@
       </div>
     </form>
     <div class="roster-selection-toolbar">
+      <span class="muted" data-roster-selection-count role="status">{{ 'Klik Pilih untuk memilih roster.' if filters.site_id else 'Terapkan filter Bulan dan Site terlebih dahulu.' }}</span>
+      <div class="roster-selection-buttons">
       <button class="btn secondary" type="button" data-roster-select-toggle aria-pressed="false" {% if not filters.site_id %}disabled{% endif %}>Pilih</button>
-      <div class="roster-selection-menu-wrap">
+      <div class="roster-selection-menu-wrap" hidden>
         <button class="btn secondary" type="button" data-roster-selection-menu-toggle aria-label="Opsi roster terpilih" aria-expanded="false" aria-controls="rosterSelectionMenu" disabled>⋮</button>
         <div id="rosterSelectionMenu" class="roster-selection-menu" hidden>
           <button class="btn secondary" type="button" data-roster-copy-selected>Salin</button>
         </div>
       </div>
-      <span class="muted" data-roster-selection-count role="status">{{ 'Klik Pilih untuk memilih roster.' if filters.site_id else 'Terapkan filter Bulan dan Site terlebih dahulu.' }}</span>
+    </div>
     </div>
     <div class="table-wrap roster-list-table">
       <table class="table table-wide" aria-label="Roster list">
@@ -419,7 +425,13 @@
             <th>Employee<br><span class="attendance-head-sub">Site</span></th>
             <th>Shift<br><span class="attendance-head-sub">Jam</span></th>
             <th>Work Mode<br><span class="attendance-head-sub">Source</span></th>
-            <th>Aksi</th>
+            <th>
+              <span data-roster-action-heading>Aksi</span>
+              <label class="roster-select-all-label" data-roster-select-all-label hidden>
+                <span>Semua</span>
+                <input type="checkbox" data-roster-select-all aria-label="Pilih semua roster pada daftar ini" />
+              </label>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -781,6 +793,10 @@
     const actions = document.querySelectorAll('[data-roster-normal-actions]');
     const menuButton = document.querySelector('[data-roster-selection-menu-toggle]');
     const menu = document.getElementById('rosterSelectionMenu');
+    const menuWrap = menuButton.closest('.roster-selection-menu-wrap');
+    const heading = document.querySelector('[data-roster-action-heading]');
+    const allLabel = document.querySelector('[data-roster-select-all-label]');
+    const selectAll = document.querySelector('[data-roster-select-all]');
     const counter = document.querySelector('[data-roster-selection-count]');
     const modal = document.getElementById('rosterCopyTargetModal');
     const form = modal.querySelector('form');
@@ -792,12 +808,23 @@
       actions.forEach(action => { action.hidden = selecting; });
       toggle.textContent = selecting ? 'Batal Pilih' : 'Pilih';
       toggle.setAttribute('aria-pressed', String(selecting));
+      menuWrap.hidden = !selecting;
+      heading.hidden = selecting;
+      allLabel.hidden = !selecting;
+      selectAll.disabled = !selecting || !boxes.length;
+      selectAll.checked = selecting && boxes.length > 0 && selected().length === boxes.length;
+      selectAll.indeterminate = selecting && selected().length > 0 && selected().length < boxes.length;
       menuButton.disabled = !selecting || !selected().length;
       counter.textContent = selecting ? `${selected().length} roster dipilih` : toggle.disabled ? 'Terapkan filter Bulan dan Site terlebih dahulu.' : 'Klik Pilih untuk memilih roster.';
       closeMenu();
     };
     toggle.addEventListener('click', () => { selecting = !selecting; sync(); });
     boxes.forEach(box => box.addEventListener('change', sync));
+    selectAll.addEventListener('change', () => {
+      if (!selecting) return;
+      boxes.forEach(box => { box.checked = selectAll.checked; });
+      sync();
+    });
     menuButton.addEventListener('click', () => { menu.hidden = !menu.hidden; menuButton.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) menu.querySelector('button').focus(); });
     document.addEventListener('click', event => { if (!event.target.closest('.roster-selection-menu-wrap')) closeMenu(); });
     document.querySelector('[data-roster-copy-selected]').addEventListener('click', () => {

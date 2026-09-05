@@ -283,3 +283,8 @@ Target yang sudah ada dipertahankan, termasuk target locked, dan dilaporkan lewa
 hasil existing Copy. Source tetap utuh; hasil menggunakan `source=copy` dengan
 referensi ID source. Parser/endpoint copy legacy dipertahankan, sedangkan URL/tab
 Salin lama membuka Daftar Roster. Tidak ada child tab/form Salin terpisah.
+
+Toolbar pilihan roster menempatkan petunjuk/jumlah pilihan di kiri dan tombol Pilih
+di kanan. Menu `⋮` tersembunyi sampai mode Pilih aktif. Header Aksi berganti menjadi
+label Semua + checkbox untuk memilih/melepas seluruh baris daftar yang tampil,
+dengan indikator indeterminate saat hanya sebagian dipilih.
