@@ -60,13 +60,17 @@ diulang saat submit untuk menutup stale form/race. Assignment `ENDED` atau `ARCH
 tetap menjadi history dan tidak mengunci Employee dari Assignment baru.
 
 Form Tambah Assignment menerima pemilihan bulk Employee dengan checkbox, pilih semua,
-dan jumlah pilihan. Site, jabatan, periode, serta status menjadi satu konteks yang
+dan jumlah pilihan. Site, jabatan, dan periode menjadi satu konteks yang
 diterapkan ke setiap Employee terpilih sebagai record Assignment individual. Backend
 mendeduplikasi Employee ID lalu mengulang tenant scope dan readiness/availability guard
 untuk seluruh pilihan di dalam satu transaksi `BEGIN IMMEDIATE`; satu kegagalan
 membatalkan seluruh batch sehingga Assignment parsial tidak terbentuk. Endpoint masih
 menerima satu `employee_id` sebagai compatibility input, tetapi form canonical mengirim
 `employee_ids`.
+
+Status pada form Create Assignment dikirim sebagai hidden input dengan nilai
+`ACTIVE`, sehingga operator tidak perlu memilih status saat membuat penempatan.
+Pilihan `ACTIVE` dan `ENDED` tetap tersedia pada form Edit Assignment.
 
 Setiap baris selector bulk hanya menampilkan nama Employee di kiri dan `Divisi Project`
 dari Work Information (`employee_employments.project_or_division_name`) di kanan. NIP,

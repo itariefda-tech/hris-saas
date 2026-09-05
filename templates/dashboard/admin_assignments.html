@@ -113,13 +113,7 @@
       <label class="label" for="assignment-end">Selesai :</label>
       <input class="input" id="assignment-end" type="date" name="end_date" aria-label="Pilih tanggal selesai assignment" />
     </div>
-    <div class="form-row">
-      <label class="label" for="assignment-status">Status :</label>
-      <select class="input" id="assignment-status" name="status">
-        <option value="ACTIVE" selected>ACTIVE</option>
-        <option value="ENDED">ENDED</option>
-      </select>
-    </div>
+    <input type="hidden" id="assignment-status" name="status" value="ACTIVE" />
     <div class="form-row single assignment-form-actions">
       <div class="form-inline">
         <button class="btn primary btn-fixed-100" type="submit" data-assignment-create-submit disabled>Simpan</button>

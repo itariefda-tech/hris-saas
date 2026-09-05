@@ -89,6 +89,10 @@ def test_phase_f_browser_activation_hard_reload_and_optional_account_contract(
             "link", name="Assignment", exact=True
         ).get_attribute("aria-current") == "page"
         assert page.locator("#add-assignment").is_visible()
+        create_status = page.locator("#assignment-create-form [name='status']")
+        assert create_status.get_attribute("type") == "hidden"
+        assert create_status.input_value() == "ACTIVE"
+        assert not create_status.is_visible()
         assert page.locator("input[name='employee_ids'][value='81101']").count() == 1
         assert page.locator("input[name='employee_ids'][value='81102']").count() == 1
         assert page.locator("input[name='employee_ids'][value='81103']").count() == 0
@@ -143,6 +147,13 @@ def test_phase_f_browser_activation_hard_reload_and_optional_account_contract(
         assert "Eligible No Account" in assignment_text
         assert "Eligible With Account" in assignment_text
         assert "Akun aktif" in assignment_text
+        edit_statuses = page.locator("select[id^='assignment-status-']")
+        assert edit_statuses.count() == 2
+        for status_select in edit_statuses.all():
+            assert status_select.locator("option").evaluate_all(
+                "options => options.map(option => option.value)"
+            ) == ["ACTIVE", "ENDED"]
+            assert status_select.input_value() == "ACTIVE"
         assert page_errors == []
         browser.close()
 
@@ -164,6 +175,9 @@ def test_phase_f_browser_activation_hard_reload_and_optional_account_contract(
         assert conn.execute(
             "SELECT COUNT(*) FROM assignments WHERE employee_id=81103"
         ).fetchone()[0] == 0
+        assert conn.execute(
+            "SELECT COUNT(*) FROM assignments WHERE status='ACTIVE'"
+        ).fetchone()[0] == 2
         assert conn.execute(
             """
             SELECT COUNT(*) FROM employee_employment_histories
