@@ -235,7 +235,10 @@
     <section class="roster-daily-editor" data-roster-form>
       <form class="roster-form-grid roster-daily-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <input type="hidden" name="month" value="{{ month_key }}" />
+        <div class="form-row">
+          <label class="label" for="roster-create-month">Bulan Roster</label>
+          <input class="input roster-month-picker" id="roster-create-month" type="month" name="month" value="{{ today[:7] }}" required />
+        </div>
         <div class="form-row">
           <label class="label" for="roster-client-filter">Client</label>
           <select class="input" id="roster-client-filter" data-roster-client-filter>
@@ -258,8 +261,8 @@
           <label class="label" for="roster-assignment">Employee</label>
           <select class="input" id="roster-assignment" name="assignment_id" data-roster-employee-filter disabled required>
             <option value="">Pilih Site terlebih dahulu</option>
-            {% for item in assignments %}
-            <option value="{{ item.assignment_id }}" data-client-id="{{ item.client_id or '' }}" data-site-id="{{ item.site_id or '' }}">{{ item.employee_name or item.employee_email }}</option>
+            {% for item in daily_assignments %}
+            <option value="{{ item.assignment_id }}" data-client-id="{{ item.client_id or '' }}" data-site-id="{{ item.site_id or '' }}" data-start-date="{{ item.start_date }}" data-end-date="{{ item.end_date or '' }}">{{ item.employee_name or item.employee_email }}</option>
             {% endfor %}
           </select>
         </div>
@@ -269,7 +272,7 @@
         </div>
         <div class="form-row" data-roster-shift-ui>
           <label class="label" for="roster-shift">Shift</label>
-          <select class="input" id="roster-shift" name="shift_id">
+          <select class="input" id="roster-shift" name="shift_id" required disabled>
             <option value="">Pilih Shift</option>
             {% for sh in shift_options %}
             <option value="{{ sh.id }}">{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}{% if sh.is_off_day %} · Off Day{% endif %}</option>
@@ -285,17 +288,11 @@
             {% endfor %}
           </select>
         </div>
-        <div class="form-row">
-          <label class="label" for="roster-status">Status</label>
-          <select class="input" id="roster-status" name="status">
-            <option value="scheduled">Scheduled</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-        </div>
         <div class="form-row full">
           <label class="label" for="roster-notes">Notes</label>
           <input class="input" id="roster-notes" name="notes" placeholder="Opsional" />
         </div>
+        <p class="muted full" id="roster-shift-help" role="status" aria-live="polite"></p>
         <div class="btn-row full">
           <button class="btn primary" type="submit">Simpan Roster</button>
         </div>
@@ -308,8 +305,8 @@
         <input class="input roster-month-picker" id="roster-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" />
       </div>
       <div class="form-row">
-        <label class="label" for="roster-site-filter">Site</label>
-        <select class="input" id="roster-site-filter" name="site_id">
+        <label class="label" for="roster-list-site-filter">Site</label>
+        <select class="input" id="roster-list-site-filter" name="site_id">
           <option value="">Semua site</option>
           {% for site in sites %}
           <option value="{{ site.id }}" {% if filters.site_id == site.id %}selected{% endif %}>{{ site.client_name or "-" }} - {{ site.name }}</option>
@@ -443,7 +440,7 @@
           <label class="label" for="roster-edit-assignment">Employee</label>
           <select class="input" id="roster-edit-assignment" name="assignment_id" required>
             <option value="">Pilih Employee</option>
-            {% for item in assignments %}
+            {% for item in daily_assignments %}
             <option value="{{ item.assignment_id }}">{{ item.employee_name or item.employee_email }} · {{ item.site_name or "-" }}</option>
             {% endfor %}
           </select>
@@ -866,12 +863,46 @@
       });
       if (select.selectedOptions[0]?.disabled || select.selectedOptions[0]?.hidden) select.value = "";
     };
+    const month = document.getElementById("roster-create-month");
+    const date = document.getElementById("roster-date");
+    const shift = document.getElementById("roster-shift");
+    const help = document.getElementById("roster-shift-help");
+    const submit = shift.form.querySelector('[type="submit"]');
+    const choices = {{ daily_shift_choices|tojson }};
+    const syncShift = () => {
+      const allowed = choices[employeeSelect.value] || [];
+      Array.from(shift.options).forEach((option, index) => {
+        if (!index) return;
+        const matches = allowed.includes(Number(option.value));
+        option.hidden = !matches;
+        option.disabled = !matches;
+      });
+      if (shift.selectedOptions[0]?.disabled) shift.value = "";
+      shift.disabled = !allowed.length;
+      submit.disabled = !allowed.length;
+      help.textContent = !employeeSelect.value ? "Pilih Employee untuk melihat Shift yang tersedia." :
+        !allowed.length ? "Employee belum memiliki setup Shift pada Employee, Site, atau Client. Lengkapi setup Shift terlebih dahulu." :
+        "Pilihan Shift mengikuti prioritas Employee → Site → Client.";
+    };
     const sync = () => {
+      const [year, monthNumber] = month.value.split("-").map(Number);
+      date.min = month.value ? `${month.value}-01` : "";
+      date.max = month.value ? `${month.value}-${new Date(year, monthNumber, 0).getDate()}` : "";
+      if (date.value && (date.value < date.min || date.value > date.max)) date.value = "";
       filterOptions(siteSelect, "clientId", clientSelect.value);
       siteSelect.disabled = !clientSelect.value;
       filterOptions(employeeSelect, "siteId", siteSelect.value);
-      employeeSelect.disabled = !siteSelect.value;
+      Array.from(employeeSelect.options).slice(1).forEach((option) => {
+        const outside = !month.value || option.dataset.startDate > date.max ||
+          (option.dataset.endDate && option.dataset.endDate < date.min);
+        if (outside) { option.hidden = true; option.disabled = true; option.style.display = "none"; }
+      });
+      if (employeeSelect.selectedOptions[0]?.disabled) employeeSelect.value = "";
+      employeeSelect.disabled = !siteSelect.value || !month.value;
+      syncShift();
     };
+    month.addEventListener("change", sync);
+    employeeSelect.addEventListener("change", syncShift);
     clientSelect.addEventListener("change", () => {
       siteSelect.value = "";
       employeeSelect.value = "";
@@ -930,12 +961,24 @@
       notes: document.getElementById("roster-edit-notes"),
       updatedAt: document.getElementById("roster-edit-updated-at"),
     };
+    const syncEditShifts = () => {
+      const allowed = ({{ daily_shift_choices|tojson }})[fields.assignment.value] || [];
+      Array.from(fields.shift.options).forEach((option, index) => {
+        if (!index) return;
+        option.hidden = !allowed.includes(Number(option.value));
+        option.disabled = option.hidden;
+      });
+      if (fields.shift.selectedOptions[0]?.disabled) fields.shift.value = "";
+    };
+    fields.assignment.addEventListener("change", syncEditShifts);
     document.querySelectorAll("[data-roster-edit]").forEach((button) => {
       button.addEventListener("click", () => {
         form.action = button.dataset.rosterEditUrl || "";
         fields.assignment.value = button.dataset.rosterAssignmentId || "";
         fields.date.value = button.dataset.rosterDate || "";
+        syncEditShifts();
         fields.shift.value = button.dataset.rosterShiftId || "";
+        if (fields.shift.selectedOptions[0]?.disabled) fields.shift.value = "";
         fields.workMode.value = button.dataset.rosterWorkModePolicyId || "";
         fields.status.value = button.dataset.rosterStatus || "scheduled";
         fields.notes.value = button.dataset.rosterNotes || "";

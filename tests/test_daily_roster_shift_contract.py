@@ -1,0 +1,147 @@
+import pytest
+from werkzeug.datastructures import MultiDict
+
+import app as presensi
+from tests.test_shift_employee_canonical_r1b import r1b_db, _actor
+from tests.test_shift_rotation_routes_rcr3a import _enable_http_actor, _login
+from tests.test_shift_rotation_ui_rcr3b import _flask_app
+from tests.test_outsource_enterprise_playwright_smoke import (
+    _ServerThread, _free_port, _launch_chromium, _login_browser_context, sync_playwright,
+)
+
+
+def _shift(scope, owner, code):
+    conn = presensi._db_connect()
+    field = {'EMPLOYEE': 'employee_id', 'SITE': 'site_id', 'CLIENT': 'client_id'}[scope]
+    shift_id = conn.execute(
+        f"INSERT INTO shifts(tenant_id,name,code,start_time,end_time,is_active,scope_type,{field},created_at) VALUES(91000,?,?,'08:00','17:00',1,?,?,CURRENT_TIMESTAMP)",
+        (code, code, scope, owner),
+    ).lastrowid
+    conn.commit(); conn.close()
+    return shift_id
+
+
+def _form(shift_id, **extra):
+    return MultiDict({'assignment_id': '91600', 'roster_date': '2026-09-10',
+                      'month': '2026-09', 'shift_id': str(shift_id),
+                      'work_mode_policy_id': '1', **extra})
+
+
+def test_daily_precedence_and_empty_scope_block_atomic_write(r1b_db):
+    client_shift = _shift('CLIENT', 91100, 'CLIENT-DAY')
+    employee_shift = _shift('EMPLOYEE', 91300, 'EMP-DAY')
+    for allowed, denied in [(employee_shift, 91500), (91500, client_shift), (client_shift, 90500)]:
+        payload, error = presensi._roster_payload_from_form(_form(denied), _actor())
+        assert error is None
+        with pytest.raises(ValueError, match='prioritas'):
+            presensi._upsert_employee_roster(payload, _actor())
+        payload, error = presensi._roster_payload_from_form(_form(allowed), _actor())
+        assert error is None
+        presensi._upsert_employee_roster(payload, _actor())
+        conn = presensi._db_connect()
+        row = conn.execute('SELECT shift_id,status FROM employee_rosters WHERE employee_id=91300').fetchone()
+        assert tuple(row) == (allowed, 'scheduled')
+        scope = 'EMPLOYEE' if allowed == employee_shift else 'SITE' if allowed == 91500 else 'CLIENT'
+        conn.execute('UPDATE shifts SET is_active=0 WHERE tenant_id=91000 AND scope_type=?', (scope,))
+        conn.commit(); conn.close()
+    payload, _ = presensi._roster_payload_from_form(_form(90500), _actor())
+    with pytest.raises(ValueError, match='belum memiliki setup Shift'):
+        presensi._upsert_employee_roster(payload, _actor())
+    conn = presensi._db_connect()
+    assert conn.execute('SELECT COUNT(*) FROM employee_rosters').fetchone()[0] == 1
+    assert conn.execute('SELECT shift_id FROM employee_rosters').fetchone()[0] == client_shift
+    conn.close()
+
+
+def test_create_status_month_and_edit_cancel_http(r1b_db):
+    _enable_http_actor()
+    app = _flask_app()
+    with app.test_client() as client:
+        _login(client)
+        with client.session_transaction() as session:
+            session['csrf_token'] = 'daily-csrf'
+        data = dict(_form(91500, csrf_token='daily-csrf', status='cancelled'))
+        assert client.post('/dashboard/admin/rosters/save', data={**data, 'month': '2026-08'}).status_code == 302
+        conn = presensi._db_connect()
+        assert conn.execute('SELECT COUNT(*) FROM employee_rosters').fetchone()[0] == 0
+        conn.close()
+        assert client.post('/dashboard/admin/rosters/save', data=data).status_code == 302
+        conn = presensi._db_connect()
+        row = dict(conn.execute('SELECT * FROM employee_rosters').fetchone()); conn.close()
+        assert row['status'] == 'scheduled'
+        assert client.post(f"/dashboard/admin/rosters/{row['id']}/edit", data={**data, 'expected_updated_at': row['updated_at']}).status_code == 302
+        conn = presensi._db_connect()
+        assert conn.execute('SELECT status FROM employee_rosters').fetchone()[0] == 'cancelled'
+        conn.close()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason='Playwright unavailable')
+def test_daily_browser_month_shift_save_reload_edit(r1b_db):
+    _enable_http_actor()
+    employee_shift = _shift('EMPLOYEE', 91300, 'EMP-ONLY')
+    client_shift = _shift('CLIENT', 91100, 'CLIENT-ONLY')
+    presensi._create_user(name='Daily Admin', email='daily.browser@test.local', role='hr_superadmin',
+                          password='secret123', tenant_id=91000, tier='enterprise')
+    port = _free_port()
+    server = _ServerThread(_flask_app(), port)
+    server.start()
+    base_url = f'http://127.0.0.1:{port}'
+    try:
+        with sync_playwright() as playwright:
+            browser = _launch_chromium(playwright)
+            context = browser.new_context(base_url=base_url, viewport={'width': 1360, 'height': 960})
+            _login_browser_context(context, base_url, 'daily.browser@test.local')
+            page = context.new_page()
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto('/dashboard/admin/rosters?month=2026-08&site_id=92200')
+            page.locator('#roster-create-month').fill('2026-09')
+            assert page.locator('#roster-month').input_value() == '2026-08'
+            page.locator('#roster-client-filter').select_option('91100')
+            page.locator('#roster-site-filter').select_option('91200')
+            page.locator('#roster-assignment').select_option('91600')
+            assert page.locator('#roster-shift option:not([disabled])').evaluate_all('(options) => options.map(o => o.value)') == ['', str(employee_shift)]
+            assert page.locator('#roster-status').count() == 0
+            page.locator('#roster-date').fill('2026-09-10')
+            page.locator('#roster-shift').select_option(str(employee_shift))
+            page.locator('#roster-work-mode').select_option('1')
+            page.locator('[data-roster-form] button[type=submit]').click()
+            page.reload()
+            page.locator('[data-roster-edit]').first.click()
+            assert page.locator('#roster-edit-shift').input_value() == str(employee_shift)
+            page.locator('#roster-edit-status').select_option('cancelled')
+            page.locator('#rosterEditForm button[type=submit]').click()
+            page.reload()
+            assert page.locator('.roster-status.is-cancelled').count() == 1
+            page.set_viewport_size({'width': 390, 'height': 844})
+            assert page.locator('#roster-create-month').is_visible()
+            for scope, expected in [('EMPLOYEE', ['91500', '91501']), ('SITE', [str(client_shift)]), ('CLIENT', [])]:
+                conn = presensi._db_connect()
+                conn.execute('UPDATE shifts SET is_active=0 WHERE tenant_id=91000 AND scope_type=?', (scope,))
+                conn.commit(); conn.close()
+                page.reload()
+                page.locator('#roster-create-month').fill('2026-09')
+                page.locator('#roster-client-filter').select_option('91100')
+                page.locator('#roster-site-filter').select_option('91200')
+                page.locator('#roster-assignment').select_option('91600')
+                actual = page.locator('#roster-shift option:not([disabled])').evaluate_all('(options) => options.map(o => o.value).filter(Boolean)')
+                assert sorted(actual) == sorted(expected)
+                assert page.locator('[data-roster-form] button[type=submit]').is_disabled() == (not expected)
+            assert 'belum memiliki setup Shift' in page.locator('#roster-shift-help').inner_text()
+            assert not errors
+            browser.close()
+    finally:
+        server.stop()
+
+
+def test_shift_choices_do_not_mix_other_employee_site_client_or_inactive():
+    rows = [
+        {"id": 1, "scope_type": "EMPLOYEE", "employee_id": 99, "is_active": 1},
+        {"id": 2, "scope_type": "SITE", "site_id": 88, "is_active": 1},
+        {"id": 3, "scope_type": "CLIENT", "client_id": 77, "is_active": 1},
+        {"id": 4, "scope_type": "EMPLOYEE", "employee_id": 1, "is_active": 0},
+        {"id": 5, "scope_type": "CLIENT", "client_id": 3, "is_active": 1},
+    ]
+    assert [row["id"] for row in presensi._daily_roster_shift_choices(
+        rows, employee_id=1, site_id=2, client_id=3,
+    )] == [5]

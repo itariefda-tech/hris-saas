@@ -58165,6 +58165,20 @@ def _roster_month_bounds(value: object | None = None) -> tuple[str, str, str]:
     return current.strftime("%Y-%m"), first, last
 
 
+def _daily_roster_shift_choices(shifts, *, employee_id, site_id, client_id):
+    """Use only the first configured active owner tier; never mix owner scopes."""
+    for scope, field, owner in (("EMPLOYEE", "employee_id", employee_id),
+                                ("SITE", "site_id", site_id),
+                                ("CLIENT", "client_id", client_id)):
+        matches = [row for row in shifts if owner
+                   and row.get("scope_type") == scope
+                   and int(row.get(field) or 0) == int(owner)
+                   and int(row.get("is_active") or 0) == 1]
+        if matches:
+            return matches
+    return []
+
+
 def _list_roster_assignment_options(
     *,
     tenant_id: int | None = None,
@@ -58197,6 +58211,7 @@ def _list_roster_assignment_options(
             f"""
             SELECT
                 a.id AS assignment_id,
+                a.employee_id,
                 a.employee_user_id,
                 u.name AS employee_name,
                 u.email AS employee_email,
@@ -58292,7 +58307,9 @@ def _list_employee_rosters(
         conn.close()
 
 
-def _roster_payload_from_form(form: dict, actor: User | None = None) -> tuple[dict | None, str | None]:
+def _roster_payload_from_form(
+    form: dict, actor: User | None = None, *, validate_daily_shift_scope: bool = True,
+) -> tuple[dict | None, str | None]:
     assignment_raw = (form.get("assignment_id") or "").strip()
     employee_raw = (form.get("employee_id") or "").strip()
     employee_user_raw = (form.get("employee_user_id") or "").strip()
@@ -58373,6 +58390,7 @@ def _roster_payload_from_form(form: dict, actor: User | None = None) -> tuple[di
         "created_by_user_id": actor.id if actor else None,
         "updated_by_user_id": actor.id if actor else None,
         "expected_updated_at": form.get("expected_updated_at"),
+        "validate_daily_shift_scope": validate_daily_shift_scope,
     }, None
 
 
@@ -58488,6 +58506,24 @@ def _validate_employee_roster_payload_with_conn(conn: sqlite3.Connection, payloa
             raise ValueError("Context Client tidak ditemukan.")
         if int(_row_get(client, "tenant_id") or 0) != identity["tenant_id"]:
             raise ValueError("Context Client berasal dari tenant berbeda.")
+    if normalized.get("validate_daily_shift_scope"):
+        if assignment and (
+            str(_row_get(assignment, "status") or "").upper() != "ACTIVE"
+            or roster_date < str(_row_get(assignment, "start_date") or "")
+            or (_row_get(assignment, "end_date") and roster_date > str(assignment["end_date"]))
+        ):
+            raise ValueError("Tanggal roster harus berada dalam periode Assignment aktif.")
+        shifts = [dict(row) for row in conn.execute(
+            "SELECT * FROM shifts WHERE tenant_id = ? AND is_active = 1",
+            (identity["tenant_id"],),
+        ).fetchall()]
+        choices = _daily_roster_shift_choices(
+            shifts, employee_id=identity["employee_id"], site_id=site_id, client_id=client_id,
+        )
+        if not choices:
+            raise ValueError("Employee belum memiliki setup Shift pada Employee, Site, atau Client. Lengkapi setup Shift sebelum membuat roster.")
+        if shift_id not in {int(row["id"]) for row in choices}:
+            raise ValueError("Shift tidak sesuai prioritas Employee → Site → Client yang dipilih.")
     normalized["assignment_id"] = assignment_id
     normalized["site_id"] = site_id
     normalized["client_id"] = client_id
@@ -62847,6 +62883,7 @@ def _roster_payload_from_values(
             "notes": notes or "",
         },
         actor,
+        validate_daily_shift_scope=False,
     )
     if payload:
         payload["source"] = source
@@ -79229,6 +79266,16 @@ def admin_bp() -> Blueprint:
             if tenant_id and roster_tab == "lock"
             else None
         )
+        daily_assignments = _list_roster_assignment_options(
+            tenant_id=tenant_id, client_id=client_scope,
+        )
+        daily_shifts = _list_shifts(tenant_id, include_global=False, active_only=True) if tenant_id else []
+        daily_shift_choices = {
+            str(item["assignment_id"]): [int(shift["id"]) for shift in _daily_roster_shift_choices(
+                daily_shifts, employee_id=item.get("employee_id"),
+                site_id=item.get("site_id"), client_id=item.get("client_id"),
+            )] for item in daily_assignments
+        }
         return render_template(
             "dashboard/admin_rosters.html",
             user=user,
@@ -79247,6 +79294,8 @@ def admin_bp() -> Blueprint:
             roster_clients=roster_clients,
             sites=sites,
             assignments=assignments,
+            daily_assignments=daily_assignments,
+            daily_shift_choices=daily_shift_choices,
             rosters=rosters,
             shift_options=(
                 _list_shifts(tenant_id, include_global=True, active_only=True)
@@ -79321,8 +79370,12 @@ def admin_bp() -> Blueprint:
     def rosters_save():
         user = _current_user()
         _require_hr_or_client_admin(user)
-        payload, error = _roster_payload_from_form(request.form, user)
+        create_form = request.form.copy()
+        create_form["status"] = "scheduled"
+        payload, error = _roster_payload_from_form(create_form, user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        if not error and str((payload or {}).get("roster_date") or "")[:7] != month_key:
+            error = "Tanggal roster harus sesuai bulan pada form Create Roster."
         if error:
             flash(error)
             return redirect(url_for("admin.rosters", roster_tab="daily", month=month_key))

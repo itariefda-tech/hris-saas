@@ -97,6 +97,19 @@ Work Schedule. Existing third-level navigation under Roster Harian and Rotasi & 
 uses child binders. This grouping is presentation-only and does not change canonical
 Roster, policy, Work Mode, Assignment, or Attendance ownership contracts.
 
+Create dan Edit pada Daftar Roster Harian hanya menawarkan Shift aktif dari tier
+pertama yang tersedia: milik Employee terpilih → milik Site Assignment terpilih →
+milik Client terpilih. Opsi antar-tier tidak digabung, Shift global/tanpa owner tidak
+menjadi fallback. Bila ketiganya kosong, create diblokir dengan arahan melengkapi
+setup Shift. Server memvalidasi ulang pilihan dengan identitas Employee canonical,
+tenant, dan konteks Assignment sebelum penyimpanan; tanggal harus berada dalam
+periode Assignment aktif. Kontrak ini berlaku pada authoring harian, bukan fallback
+runtime Attendance atau perubahan aturan generator Rotation/Bulk.
+Form Create memiliki Bulan Roster sendiri, default bulan berjalan, yang membatasi
+tanggal dan Assignment yang dapat dipilih; filter bulan/Site/Employee daftar tidak
+mengendalikan form Create. Create selalu menyimpan `scheduled`; kontrol
+`scheduled`/`cancelled` tetap tersedia di Edit.
+
 Daftar Roster menyediakan Edit dan Hapus hanya untuk roster yang belum Final,
 belum dipakai oleh snapshot Attendance, dan bukan hasil flow `Penggantian`.
 Edit memakai version check dan dapat memindahkan tanggal typo tanpa membuat duplikasi;
