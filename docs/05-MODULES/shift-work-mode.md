@@ -266,3 +266,8 @@ Work Mode ditampilkan sebagai modal informasi read-only melalui tombol `!` di ka
 baris tab Work Rules untuk HR Superadmin. Modal menampilkan master dan ketentuan
 existing tanpa form setup/edit. URL lama `shift_tab=work-mode` membuka modal di atas
 Shift; endpoint backend existing tetap dipertahankan.
+
+Import Roster memakai modal dari tombol `Import` sebelum tombol info `!` pada baris
+aksi Daftar Roster, bukan child binder. URL import lama membuka modal di atas daftar;
+upload CSV, download template, endpoint, dan validasi existing tetap dipertahankan.
+Modal mendukung Escape, fokus keyboard, dan scroll pada layar kecil.

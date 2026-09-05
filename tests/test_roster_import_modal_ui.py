@@ -33,9 +33,9 @@ def test_import_modal_upload_template_keyboard_mobile_and_legacy_link(r1b_db):
                 assert abs(a['y']+a['height']/2-b['y']-b['height']/2)<2
             trigger.click()
             modal = page.locator('#rosterImportModal')
-            assert modal.is_visible()
+            modal.wait_for(state="visible")
             page.keyboard.press('Escape')
-            assert modal.is_hidden()
+            modal.wait_for(state="hidden")
             assert trigger.evaluate('(el) => el === document.activeElement')
             trigger.click()
             with page.expect_download() as download:
@@ -50,11 +50,11 @@ def test_import_modal_upload_template_keyboard_mobile_and_legacy_link(r1b_db):
             assert tuple(conn.execute('SELECT employee_id,roster_date,source FROM employee_rosters').fetchone()) == (91300,'2026-09-10','import')
             conn.close()
             page.goto('/dashboard/admin/rosters?roster_tab=import&month=2026-09')
-            assert modal.is_visible()
+            modal.wait_for(state="visible")
             page.locator('#roster-csv').set_input_files({'name':'invalid.csv','mimeType':'text/csv','buffer':b'invalid\n'})
             modal.locator('button[type=submit]').click()
             page.wait_for_url('**daily_view=import*')
-            assert modal.is_visible()
+            modal.wait_for(state="visible")
             assert modal.locator('.alert').count() >= 1
             assert not errors
             browser.close()

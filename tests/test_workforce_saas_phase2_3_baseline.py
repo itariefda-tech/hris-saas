@@ -1480,16 +1480,16 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert "Create / Update" not in roster_template
     parent_nav = roster_template.split('aria-label="Work Schedule Workspace Tabs"', 1)[1].split("</nav>", 1)[0]
     assert parent_nav.index(">Roster Harian</span>") < parent_nav.index(">Rotasi &amp; Regu</span>")
-    assert parent_nav.index(">Rotasi &amp; Regu</span>") < parent_nav.index(">Bulk Shift</span>")
-    assert parent_nav.index(">Bulk Shift</span>") < parent_nav.index(">Lock Roster</span>")
+    assert parent_nav.index(">Rotasi &amp; Regu</span>") < parent_nav.index(">Lock Roster</span>")
+    assert ">Bulk Shift</span>" not in parent_nav
     assert ">Salin Roster</span>" not in parent_nav
     assert ">Import Roster</span>" not in parent_nav
     daily_nav = roster_template.split('aria-label="Roster Harian Child Tabs"', 1)[1].split("</nav>", 1)[0]
     assert daily_nav.index(">Daftar Roster</span>") < daily_nav.index(">Salin Roster</span>")
-    assert daily_nav.index(">Salin Roster</span>") < daily_nav.index(">Import Roster</span>")
+    assert ">Import Roster</span>" not in daily_nav
     assert "daily_view == 'list'" in daily_nav
     assert "daily_view == 'copy'" in daily_nav
-    assert "daily_view == 'import'" in daily_nav
+    assert 'data-modal-open="rosterImportModal"' in roster_template
     assert "Gunakan roster periode sebelumnya sebagai pola" in roster_template
     assert "roster sudah disiapkan di luar sistem" in roster_template
     assert "Kunci roster yang sudah siap" in roster_template

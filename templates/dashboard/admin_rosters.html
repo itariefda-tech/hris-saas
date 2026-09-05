@@ -4,6 +4,8 @@
 {% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
 
 {% block body %}
+{% set open_roster_import = daily_view == "import" %}
+{% if open_roster_import %}{% set daily_view = "list" %}{% endif %}
 <style>
   .roster-shell { display:grid; gap:12px; }
   .roster-filter-grid,
@@ -23,6 +25,12 @@
   .roster-daily-editor .roster-bulk-selection { max-height:180px; border-color:var(--border); }
   .roster-daily-editor .roster-bulk-selection .roster-bulk-option { border-bottom-color:var(--border); }
   .roster-daily-editor { display:grid; gap:12px; padding-bottom:18px; border-bottom:1px solid var(--border); }
+  .roster-daily-actions { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+  .roster-daily-actions > .btn { flex:0 0 auto; width:auto; min-width:0; }
+  .roster-import-modal-card { width:min(640px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow-y:auto; }
+  .roster-import-modal-card h3 { margin:0; }
+  .roster-import-modal-card .form-row { grid-template-columns:1fr; min-width:0; }
+  .roster-import-modal-card input[type="file"] { min-width:0; max-width:100%; }
   .roster-daily-tabs-row { display:flex; align-items:flex-start; gap:12px; }
   .roster-daily-tabs-row > .roster-daily-binder-tabs { flex:1 1 auto; min-width:0; }
   .roster-publication-trigger { display:inline-flex; align-items:center; justify-content:center; flex:0 0 38px; width:38px; min-width:38px; height:32px; padding:0 8px; border:1px solid var(--border); border-radius:999px; cursor:pointer; font-size:16px; font-weight:900; line-height:1; }
@@ -128,7 +136,7 @@
     .roster-list-filter-grid { grid-template-columns:1fr; }
     .roster-list-head { align-items:stretch; flex-direction:column; }
     .roster-daily-tabs-row { align-items:stretch; flex-direction:column; }
-    .roster-publication-trigger { align-self:flex-end; }
+    .roster-daily-actions { align-self:flex-end; }
     .roster-list-count { align-self:flex-start; }
     .roster-readiness-blocker { grid-template-columns:1fr; gap:14px; }
     .roster-copy-form-grid { grid-template-columns:1fr; }
@@ -171,15 +179,32 @@
     <a class="tab-btn hr-management-child-tab {% if daily_view == 'copy' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='copy', month=month_key) }}" {% if daily_view == 'copy' %}aria-current="page"{% endif %}>
       <span>Salin Roster</span>
     </a>
-    <a class="tab-btn hr-management-child-tab {% if daily_view == 'import' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='import', month=month_key) }}" {% if daily_view == 'import' %}aria-current="page"{% endif %}>
-      <span>Import Roster</span>
-    </a>
   </nav>
   {% if daily_view == "list" %}
+  <div class="roster-daily-actions">
+  <button class="btn secondary" type="button" data-modal-open="rosterImportModal">Import</button>
   <button class="badge roster-publication-trigger {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><span aria-hidden="true">!</span></button>
+  </div>
   {% endif %}
   </div>
 
+  <div class="modal" id="rosterImportModal" aria-hidden="true" data-open-on-load="{{ 'true' if open_roster_import else 'false' }}">
+    <div class="modal-card roster-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterImportTitle" tabindex="-1">
+      <div class="modal-head"><h3 id="rosterImportTitle">Import Roster</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Import Roster">×</button></div>
+      {% if open_roster_import %}{% for msg in get_flashed_messages() %}<div class="alert info" role="status">{{ msg }}</div>{% endfor %}{% endif %}
+    <form class="roster-tool-card" method="post" action="{{ url_for('admin.rosters_import') }}" enctype="multipart/form-data" data-roster-import>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="month" value="{{ month_key }}" />
+      <div class="muted">Gunakan ketika roster sudah disiapkan di luar sistem dan perlu dimasukkan melalui file CSV.</div>
+      <div class="btn-row"><a class="btn secondary" href="{{ url_for('admin.rosters_import_template') }}">Download Template CSV</a></div>
+      <div class="form-row"><label class="label" for="roster-csv">CSV</label><input class="input" id="roster-csv" type="file" name="roster_csv" accept=".csv,text/csv" required /></div>
+      <div class="muted">Kolom: employee_id, roster_date, shift_id, work_mode_policy_id, status, notes.</div>
+      <div class="muted">Isi satu baris untuk setiap employee dan tanggal. Setelah import berhasil, hasil langsung dibuka di Roster Harian.</div>
+      <div class="btn-row"><button class="btn secondary" type="submit">Import Roster</button></div>
+    </form>
+      <div class="modal-footer"><button class="btn secondary" type="button" data-modal-close>Tutup</button></div>
+    </div>
+  </div>
   {% if daily_view == "list" %}
   {% if active_roster_publication %}
   {% set roster_publication_message_class = 'success' if active_roster_publication.consistency.ok else 'danger' %}
@@ -568,17 +593,6 @@
       </div>
     </div>
 
-  {% elif daily_view == "import" %}
-    <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_import') }}" enctype="multipart/form-data" data-roster-import>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <input type="hidden" name="month" value="{{ month_key }}" />
-      <div class="muted">Gunakan ketika roster sudah disiapkan di luar sistem dan perlu dimasukkan melalui file CSV.</div>
-      <div class="btn-row"><a class="btn secondary" href="{{ url_for('admin.rosters_import_template') }}">Download Template CSV</a></div>
-      <div class="form-row"><label class="label" for="roster-csv">CSV</label><input class="input" id="roster-csv" type="file" name="roster_csv" accept=".csv,text/csv" required /></div>
-      <div class="muted">Kolom: employee_id, roster_date, shift_id, work_mode_policy_id, status, notes.</div>
-      <div class="muted">Isi satu baris untuk setiap employee dan tanggal. Setelah import berhasil, hasil langsung dibuka di Roster Harian.</div>
-      <div class="btn-row"><button class="btn secondary" type="submit">Import Roster</button></div>
-    </form>
   {% endif %}
 
   {% elif roster_tab == "rotation" %}
@@ -754,6 +768,33 @@
 </div>
 </div>
 <script>
+  (function () {
+    const modal = document.getElementById("rosterImportModal");
+    const trigger = document.querySelector('[data-modal-open="rosterImportModal"]');
+    if (!modal) return;
+    const card = modal.querySelector('[role="dialog"]');
+    const close = () => {
+      modal.classList.remove("show"); modal.setAttribute("aria-hidden", "true"); trigger?.focus();
+    };
+    trigger?.addEventListener("click", () => {
+      modal.classList.add("show"); modal.setAttribute("aria-hidden", "false"); card.focus();
+    });
+    modal.querySelectorAll('[data-modal-close]').forEach(button => button.addEventListener("click", close));
+    modal.addEventListener("click", event => { if (event.target === modal) close(); });
+    document.addEventListener("keydown", event => {
+      if (!modal.classList.contains("show")) return;
+      if (event.key === "Escape") { event.preventDefault(); close(); }
+      if (event.key !== "Tab") return;
+      const controls = Array.from(card.querySelectorAll('button, a[href], input')).filter(el => !el.disabled);
+      const first = controls[0], last = controls[controls.length - 1];
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === card)) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    });
+    if (modal.dataset.openOnLoad === "true") {
+      modal.classList.add("show"); modal.setAttribute("aria-hidden", "false"); card.focus();
+    }
+  })();
   (function () {
     const clientSelect = document.querySelector("[data-roster-client-filter]");
     const siteSelect = document.querySelector("[data-roster-site-filter]");

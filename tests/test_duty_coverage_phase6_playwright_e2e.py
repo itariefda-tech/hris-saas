@@ -106,13 +106,12 @@ def test_roster_daily_child_workflow_defaults_and_scopes_form_to_list(phase6_bro
         assert page.locator("[data-roster-copy]").is_visible()
         assert page.locator(".roster-list-panel").count() == 0
 
-        page.get_by_role("navigation", name="Roster Harian Child Tabs").get_by_role(
-            "link", name="Import Roster"
-        ).click()
+        page.get_by_role("navigation", name="Roster Harian Child Tabs").get_by_role("link", name="Daftar Roster").click()
         page.wait_for_load_state("networkidle")
-        assert "daily_view=import" in page.url
-        assert page.locator("[data-roster-form]").count() == 0
-        assert page.get_by_role("button", name="Lihat status publikasi roster").count() == 0
+        page.get_by_role("button", name="Import", exact=True).click()
+        page.locator("#rosterImportModal").wait_for(state="visible")
+        assert page.locator("[data-roster-form]").count() == 1
+        assert page.get_by_role("button", name="Lihat status publikasi roster").count() == 1
         assert page.locator("[data-roster-import]").is_visible()
         assert page.get_by_role("link", name="Download Template CSV").is_visible()
 

@@ -352,7 +352,7 @@ def test_r1g_ui_is_employee_centric_with_preview_and_apply():
     assert 'name="assignment_ids"' not in daily_section
     assert "Default assignment" not in daily_section
     copy_section = template.split('{% elif daily_view == "copy" %}', 1)[1].split(
-        '{% elif daily_view == "import" %}', 1
+        '{% elif roster_tab == "rotation" %}', 1
     )[0]
     assert 'name="employee_ids"' in copy_section
     assert 'name="assignment_ids"' not in copy_section
