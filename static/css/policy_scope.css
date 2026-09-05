@@ -13,3 +13,23 @@
 .policy-scope-toggle label { display: inline-flex; align-items: center; gap: 5px; min-width: 0; margin-right: 12px; white-space: nowrap; font-size: 13px; }
 .policy-scope-toggle label:last-child { margin-right: 0; }
 .policy-scope-source { display: none !important; }
+
+/* Name fields occupy one of four 14px-gap form columns, anchored right. */
+@media (min-width: 681px) {
+  [data-holiday-form] > .policy-scope-header > .policy-scope-name-field,
+  [data-leave-policy-form] > .policy-scope-header > .policy-scope-name-field,
+  [data-break-form] > .policy-scope-header > .policy-scope-name-field {
+    flex: 0 0 calc((100% - 42px) / 4);
+    width: calc((100% - 42px) / 4);
+    min-width: 0;
+    max-width: calc((100% - 42px) / 4);
+    margin-left: auto;
+  }
+  [data-holiday-form] > .policy-scope-header > .policy-scope-name-field .input,
+  [data-leave-policy-form] > .policy-scope-header > .policy-scope-name-field .input,
+  [data-break-form] > .policy-scope-header > .policy-scope-name-field .input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+}
