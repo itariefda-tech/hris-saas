@@ -149,6 +149,7 @@
     <div class="assignment-filter-row">
       <fieldset class="assignment-filter-toggle">
         <legend class="label">Scope</legend>
+        <label><input type="radio" name="scope" value="all" {% if assignment_filters.scope == 'all' %}checked{% endif %} /> Semua</label>
         <label><input type="radio" name="scope" value="client" {% if assignment_filters.scope == 'client' %}checked{% endif %} /> Client</label>
         <label><input type="radio" name="scope" value="site" {% if assignment_filters.scope == 'site' %}checked{% endif %} /> Site</label>
       </fieldset>
@@ -271,6 +272,11 @@
       {% endfor %}
     </tbody>
   </table>
+  <nav class="btn-row" aria-label="Paginasi Assignment">
+    {% if assignment_previous_url %}<a class="btn secondary" href="{{ assignment_previous_url }}">Sebelumnya</a>{% endif %}
+    <span>Halaman {{ assignment_page }} · Maksimal 10 assignment</span>
+    {% if assignment_next_url %}<a class="btn secondary" href="{{ assignment_next_url }}">Berikutnya</a>{% endif %}
+  </nav>
 </div>
 </div>
 {% else %}
@@ -435,6 +441,10 @@
       const syncSite = () => {
         const scope = listFilter.querySelector('input[name="scope"]:checked')?.value || "client";
         const clientId = clientSelect?.value || "";
+        if (clientSelect) {
+          clientSelect.required = scope !== "all";
+          clientSelect.disabled = scope === "all" || {{ (user.role == 'client_admin')|tojson }};
+        }
         if (siteRow) siteRow.hidden = scope !== "site";
         if (siteSelect) {
           siteSelect.disabled = scope !== "site" || !clientId;

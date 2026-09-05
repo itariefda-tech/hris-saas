@@ -104,7 +104,13 @@ dan ditampilkan sebagai business error, bukan HTTP 500. Replacement dengan tangg
 mulai yang sama diperbolehkan karena record lama sudah berstatus `ENDED` di dalam
 transaksi sebelum overlap guard mengevaluasi record baru.
 
-Tab Daftar Assignment memakai filter server-side tenant-safe. Scope `Client` mewajibkan
+Tab Daftar Assignment memakai filter server-side tenant-safe.
+Default scope `Semua` menampilkan seluruh status Assignment dalam tenant/scope akses
+pengguna tanpa filter periode, dengan 10 item per halaman. Navigasi Sebelumnya/Berikutnya
+mempertahankan filter; Apply dan Reset kembali ke halaman pertama. Urutan terbaru
+memakai `created_at DESC, id DESC` agar pagination deterministik.
+
+Scope `Client` mewajibkan
 Client dan mengunci Site sehingga seluruh Assignment pada site milik Client tersebut
 ditampilkan. Scope `Site` mewajibkan Client terlebih dahulu, lalu hanya menerima Site
 yang benar-benar dimiliki Client terpilih. Filter periode Tanggal, Bulan, dan Tahun

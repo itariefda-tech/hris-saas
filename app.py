@@ -30004,7 +30004,7 @@ def _list_assignments(
             params.extend([period_end, period_start])
         if clauses:
             base_query += " WHERE " + " AND ".join(clauses)
-        base_query += " ORDER BY a.created_at DESC"
+        base_query += " ORDER BY a.created_at DESC, a.id DESC"
         if limit:
             base_query += " LIMIT ? OFFSET ?"
             params.extend([limit, offset])
@@ -77982,9 +77982,9 @@ def admin_bp() -> Blueprint:
         if client_scope:
             clients = [client for client in clients if int(client.get("id") or 0) == client_scope]
 
-        list_scope = (request.args.get("scope") or "client").strip().lower()
-        if list_scope not in {"client", "site"}:
-            list_scope = "client"
+        list_scope = (request.args.get("scope") or "all").strip().lower()
+        if list_scope not in {"all", "client", "site"}:
+            list_scope = "all"
         selected_client_id = client_scope
         selected_site_id = None
         try:
@@ -77995,9 +77995,9 @@ def admin_bp() -> Blueprint:
             requested_site_id = None
         allowed_client_ids = {int(client["id"]) for client in clients}
         allowed_sites = {int(site["id"]): site for site in sites}
-        if not client_scope and requested_client_id in allowed_client_ids:
+        if list_scope != "all" and not client_scope and requested_client_id in allowed_client_ids:
             selected_client_id = requested_client_id
-        elif not client_scope and len(allowed_client_ids) == 1:
+        elif list_scope != "all" and not client_scope and len(allowed_client_ids) == 1:
             selected_client_id = next(iter(allowed_client_ids))
         if list_scope == "site" and selected_client_id and requested_site_id in allowed_sites:
             selected_site = allowed_sites[requested_site_id]
@@ -78033,15 +78033,30 @@ def admin_bp() -> Blueprint:
             period_end = None
 
         can_list_assignments = bool(
-            selected_client_id and (list_scope == "client" or selected_site_id)
+            tenant_id is not None
+            and (
+                list_scope == "all"
+                or (selected_client_id and (list_scope == "client" or selected_site_id))
+            )
         )
+        assignment_page = max(1, request.args.get("page", 1, type=int))
         assignments = _list_assignments(
+            limit=11,
+            offset=(assignment_page - 1) * 10,
             client_id=selected_client_id,
             site_id=selected_site_id,
             tenant_id=tenant_id,
             period_start=period_start,
             period_end=period_end,
         ) if can_list_assignments else []
+        assignment_has_next = len(assignments) > 10
+        assignments = assignments[:10]
+        page_args = {
+            "tab": "list", "scope": list_scope,
+            "client_id": selected_client_id, "site_id": selected_site_id,
+            "date_mode": date_mode, "filter_date": filter_date,
+            "filter_month": filter_month, "filter_year": filter_year,
+        }
         employee_readiness = _assignment_employee_candidates(user, tenant_id=tenant_id)
         assignment_positions = _assignment_structure_positions(user, tenant_id=tenant_id)
         pkwt_employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
@@ -78064,6 +78079,9 @@ def admin_bp() -> Blueprint:
             clients=clients,
             sites=sites,
             assignments=assignments,
+            assignment_page=assignment_page,
+            assignment_previous_url=url_for("admin.assignments", **page_args, page=assignment_page - 1) if assignment_page > 1 else None,
+            assignment_next_url=url_for("admin.assignments", **page_args, page=assignment_page + 1) if assignment_has_next else None,
             pkwt_employees=pkwt_employees,
             pkwt_assignments=pkwt_assignments,
             assignment_filters={

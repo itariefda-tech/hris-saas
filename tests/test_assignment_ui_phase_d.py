@@ -866,3 +866,38 @@ def test_assignment_edit_same_start_replacement_is_atomic_and_not_500(assignment
     conn = sqlite3.connect(assignment_phase_d_db)
     rows = conn.execute("SELECT id,site_id,start_date,status FROM assignments ORDER BY id").fetchall(); conn.close()
     assert rows == [(old_id,811,"2026-08-24","ENDED"),(old_id+1,812,"2026-08-24","ACTIVE")]
+
+
+def test_assignment_default_all_and_ten_item_pagination(assignment_phase_d_db):
+    import re
+
+    application = presensi.create_app()
+    application.config.update(TESTING=True)
+    with application.test_client() as client:
+        _login(client)
+        assert _post_assignment(client, 81101).status_code == 302
+        conn = sqlite3.connect(assignment_phase_d_db)
+        try:
+            for index in range(11):
+                conn.execute(
+                    """INSERT INTO assignments
+                    (tenant_id, employee_id, client_id, site_id, start_date,
+                     end_date, status, created_at)
+                    VALUES (1, 81102, 811, 811, '2025-01-01', '2025-01-02',
+                            'ENDED', '2025-01-01 00:00:00')"""
+                )
+            conn.commit()
+        finally:
+            conn.close()
+        first = client.get('/dashboard/admin/assignments?tab=list').get_data(as_text=True)
+        second = client.get('/dashboard/admin/assignments?tab=list&page=2').get_data(as_text=True)
+        ids = lambda html: re.findall(r'data-assignment-row="(\d+)"', html)
+        assert len(ids(first)) == 10
+        assert len(ids(second)) == 2
+        assert not set(ids(first)) & set(ids(second))
+        assert 'name="scope" value="all" checked' in first
+        assert 'Berikutnya</a>' in first
+        assert 'Berikutnya</a>' not in second
+        assert 'Sebelumnya</a>' in second
+        assert 'ENDED' in first
+        assert 'ACTIVE' in first
