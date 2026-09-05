@@ -17,7 +17,11 @@
   .roster-holiday-form-grid .form-row { grid-template-columns:1fr; gap:6px; align-content:start; }
   .roster-list-panel { display:grid; gap:14px; }
   .roster-daily-editor [hidden] { display:none !important; }
-  .roster-daily-editor .roster-bulk-selection { max-height:180px; }
+  .roster-daily-editor #roster-bulk-field { min-width:0; padding:14px 16px; border:1px solid var(--border); border-radius:12px; gap:10px; }
+  .roster-daily-editor #roster-bulk-field > .label { margin:0; font-weight:700; }
+  .roster-daily-editor #roster-bulk-field > .roster-bulk-option { padding:8px 0 10px; border-bottom:1px solid var(--border); }
+  .roster-daily-editor .roster-bulk-selection { max-height:180px; border-color:var(--border); }
+  .roster-daily-editor .roster-bulk-selection .roster-bulk-option { border-bottom-color:var(--border); }
   .roster-daily-editor { display:grid; gap:12px; padding-bottom:18px; border-bottom:1px solid var(--border); }
   .roster-daily-tabs-row { display:flex; align-items:flex-start; gap:12px; }
   .roster-daily-tabs-row > .roster-daily-binder-tabs { flex:1 1 auto; min-width:0; }
