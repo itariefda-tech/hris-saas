@@ -28,7 +28,7 @@
     <div class="field-group">
       <label class="label" for="breakSite">{{ policy_site_label }}</label>
       <select class="input" id="breakSite" name="site_id">
-        <option value="">Tidak spesifik site</option>
+        <option value="">Pilih site</option>
         {% for site in sites %}
         <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}">{{ site.name }}{% if site.client_name %} - {{ site.client_name }}{% endif %}</option>
         {% endfor %}
@@ -37,7 +37,7 @@
     <div class="field-group">
       <label class="label" for="breakEmployee">Employee</label>
       <select class="input" id="breakEmployee" name="employee_id">
-        <option value="">Tidak spesifik employee</option>
+        <option value="">Pilih employee</option>
         {% for employee in policy_employees or [] %}
         <option value="{{ employee.employee_id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.nik or '-' }} - {{ employee.name or employee.email }}</option>
         {% endfor %}
