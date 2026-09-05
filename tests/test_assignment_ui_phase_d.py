@@ -896,8 +896,8 @@ def test_assignment_default_all_and_ten_item_pagination(assignment_phase_d_db):
         assert len(ids(second)) == 2
         assert not set(ids(first)) & set(ids(second))
         assert 'name="scope" value="all" checked' in first
-        assert 'Berikutnya</a>' in first
-        assert 'Berikutnya</a>' not in second
-        assert 'Sebelumnya</a>' in second
+        assert 'next</a>' in first
+        assert 'next</a>' not in second
+        assert 'before</a>' in second
         assert 'ENDED' in first
         assert 'ACTIVE' in first

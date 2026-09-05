@@ -16,6 +16,8 @@
   .assignment-workspace { display:grid; gap:18px; }
   .assignment-workspace > .card { margin:0; }
   .assignment-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:9px; }
+  .assignment-pagination { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .assignment-pagination .btn { flex:0 0 auto; width:auto; min-width:0; padding:5px 10px; }
   @media (min-width: 901px) { #assignment-create-form { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
   .assignment-form-grid .form-row { display:grid; grid-template-columns:1fr; gap:5px; align-items:normal; }
   .assignment-form-grid .form-row .label { font-size:12px; color:var(--muted); font-weight:700; }
@@ -272,10 +274,10 @@
       {% endfor %}
     </tbody>
   </table>
-  <nav class="btn-row" aria-label="Paginasi Assignment">
-    {% if assignment_previous_url %}<a class="btn secondary" href="{{ assignment_previous_url }}">Sebelumnya</a>{% endif %}
-    <span>Halaman {{ assignment_page }} · Maksimal 10 assignment</span>
-    {% if assignment_next_url %}<a class="btn secondary" href="{{ assignment_next_url }}">Berikutnya</a>{% endif %}
+  <nav class="assignment-pagination" aria-label="Paginasi Assignment">
+    {% if assignment_previous_url %}<a class="btn secondary" href="{{ assignment_previous_url }}">before</a>{% endif %}
+    <span>Halaman {{ assignment_page }}</span>
+    {% if assignment_next_url %}<a class="btn secondary" href="{{ assignment_next_url }}">next</a>{% endif %}
   </nav>
 </div>
 </div>
