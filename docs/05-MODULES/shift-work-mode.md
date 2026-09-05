@@ -113,8 +113,8 @@ Form Create desktop tetap memakai grid lima kolom: baris pertama Pilih Bulan, Cl
 Site, dan Mode Roster; baris kedua Tanggal, Employee, Shift, dan Work Mode; baris ketiga Notes
 selebar form. Layout turun menjadi dua kolom pada tablet dan satu kolom pada mobile.
 Mode Roster default `Per-employee`. Mode `Bulk` menonaktifkan Employee tunggal dan
-menampilkan checkbox Bulk Employee di kolom kelima baris kedua, dengan label nama
-Employee saja. Pilihan berasal dari Assignment canonical aktif pada Client/Site dan
+menampilkan checkbox Bulk Employee pada baris tersendiri selebar form sebelum Notes,
+dengan label nama Employee saja. Pilihan berasal dari Assignment canonical aktif pada Client/Site dan
 tanggal terpilih, bukan placement master Employee. Pilih semua hanya mencakup opsi
 eligible; perubahan filter membersihkan pilihan yang tidak lagi eligible. Maksimal
 100 Employee per batch. Shift hanya menawarkan irisan pilihan yang valid untuk setiap
