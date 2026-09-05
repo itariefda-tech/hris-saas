@@ -90,7 +90,7 @@ termasuk Shift off-day dan overnight. Fixture Duty Coverage dan R1B memakai `SIT
 dengan `sites.id` tenant terkait; Shift global R1B tetap tanpa tenant/owner.
 
 HR Management exposes `Work Rules` and `Work Schedule` as permission-aware sidebar
-children. Attendance Policies, Shift, Work Mode, Holiday Calendar, Leave Policy, and
+children. Attendance Policies, Shift, Holiday Calendar, Leave Policy, and
 Break Time are parent binder tabs inside Work Rules. Roster Harian, Rotasi & Regu,
 Bulk Shift, Lock Roster, and feature-gated Penggantian are parent binder tabs inside
 Work Schedule. Existing third-level navigation under Roster Harian and Rotasi & Regu
@@ -230,3 +230,8 @@ membuat draft Overtime idempotent hanya setelah Timesheet approved/locked,
 merevalidasi source aktif sebelum approval, dan mewajibkan calculation serta period
 lock sebelum Payroll. Workspace Penggantian tetap hanya menjalankan pemeriksaan
 evidence read-only; aksi tersebut tidak membuat Overtime/Payroll.
+
+Work Mode ditampilkan sebagai modal informasi read-only melalui tombol `!` di kanan
+baris tab Work Rules untuk HR Superadmin. Modal menampilkan master dan ketentuan
+existing tanpa form setup/edit. URL lama `shift_tab=work-mode` membuka modal di atas
+Shift; endpoint backend existing tetap dipertahankan.

@@ -22,6 +22,7 @@
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
 <script src="{{ url_for('static', filename='js/policy_scope.js') }}?v={{ boot_id|default('') }}" defer></script>
+
 {% endblock %}
 
 {% block body %}
@@ -29,6 +30,12 @@
 {% set policy_child_tab = request.args.get('policy_child_tab') or 'list' %}
 {% set shift_child_tab = request.args.get('shift_tab') or 'shift-setup' %}
 <style>
+  .work-rules-tabs-header { display:flex; align-items:center; gap:12px; }
+  .work-rules-tabs-header .work-rules-parent-tabs { flex:1; min-width:0; }
+  .work-mode-info-button { flex:0 0 36px; width:36px; height:36px; padding:0; border-radius:50%; }
+  #work-mode-info { width:min(760px, calc(100vw - 32px)); max-height:85vh; overflow:auto; box-sizing:border-box; padding:20px; border:1px solid var(--border); border-radius:14px; background:var(--surface, #182333); color:var(--text); }
+  #work-mode-info::backdrop { background:rgba(0,0,0,.55); }
+
   .work-rules-shell { display:grid; gap:16px; }
   .work-rules-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
   .work-rules-head h4 { margin:0; font-size:18px; }
@@ -149,16 +156,16 @@
   }
 </style>
 
+{% if shift_child_tab == 'work-mode' %}{% set shift_child_tab = 'shift-setup' %}{% endif %}
 <div class="hr-settings-shell">
 <div class="card hr-binder">
   {% set work_rules_tab = namespace(index=1) %}
+  <div class="work-rules-tabs-header">
   <nav class="tabs hr-binder-tabs work-rules-parent-tabs" aria-label="Work Rules Workspace Tabs" data-legacy-route-label="Schedule Rules">
     <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list') }}" {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Policies</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     {% if user.role == "hr_superadmin" %}
     <a class="tab-btn hr-binder-tab {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='shift-setup') }}" {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Shift</span></a>
-    {% set work_rules_tab.index = work_rules_tab.index + 1 %}
-    <a class="tab-btn hr-binder-tab {% if policy_tab == 'shift' and shift_child_tab == 'work-mode' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='work-mode') }}" {% if policy_tab == 'shift' and shift_child_tab == 'work-mode' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Work Mode</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     <a class="tab-btn hr-binder-tab {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='holiday-calendar') }}" {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Holiday Calendar</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
@@ -167,6 +174,10 @@
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='break-management') }}" {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Break Time</span></a>
   </nav>
+  {% if user.role == "hr_superadmin" %}
+  <button type="button" class="btn secondary work-mode-info-button" aria-label="Informasi Work Mode" title="Informasi Work Mode" aria-haspopup="dialog" data-work-mode-info-open>!</button>
+  {% endif %}
+  </div>
   <div class="hr-binder-panel">
 
 {% if user.role == "hr_superadmin" and policy_tab == "shift" %}
@@ -312,52 +323,6 @@
       {% endfor %}
     </section>
 
-  {% elif shift_child_tab == "work-mode" %}
-    <section class="card work-rules-section" id="work-mode-setup" data-work-mode-policy-ui>
-      <div class="work-rules-list">
-        {% for wm in work_mode_master %}
-        {% set is_global = not wm.tenant_id %}
-        <article class="work-rules-row">
-          <div class="work-rules-row-head">
-            <div class="work-rules-title">
-              <strong>{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</strong>
-              <span class="muted">{{ wm.key }} · {{ wm.description or '-' }}</span>
-              <span class="muted">Source {{ 'Global master' if is_global else 'Master Akun Bisnis' }} · Version {{ wm.current_version or '-' }} · ID #{{ wm.current_version_id or '-' }}</span>
-            </div>
-            <div class="work-rules-badges">
-              <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Akun Bisnis' }}</span>
-              <span class="work-rules-badge {{ 'ok' if wm.is_active else 'warn' }}">{{ 'Active' if wm.is_active else 'Inactive' }}</span>
-              {% if wm.requires_site_geofence %}<span class="work-rules-badge warn">Geofence</span>{% endif %}
-              {% if wm.allows_mobile_gps %}<span class="work-rules-badge ok">Mobile GPS</span>{% endif %}
-            </div>
-          </div>
-          <div class="muted">Selfie {{ 'yes' if wm.requires_selfie else 'no' }} · Task {{ 'yes' if wm.requires_task_context else 'no' }} · Client {{ 'yes' if wm.requires_client_context else 'no' }}</div>
-          {% if not is_global %}
-          <details>
-            <summary>Edit work mode</summary>
-            <form class="work-rules-form" method="post" action="{{ url_for('admin.settings_work_mode_policy_update', policy_id=wm.id) }}" style="margin-top:10px;">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-              <div class="form-row"><label class="label" for="wm-key-{{ wm.id }}">Key</label><input class="input" id="wm-key-{{ wm.id }}" name="key" value="{{ wm.key }}" readonly required /></div>
-              <div class="form-row"><label class="label" for="wm-name-{{ wm.id }}">Nama</label><input class="input" id="wm-name-{{ wm.id }}" name="name" value="{{ wm.name }}" required /></div>
-              <div class="form-row full"><label class="label" for="wm-desc-{{ wm.id }}">Deskripsi</label><input class="input" id="wm-desc-{{ wm.id }}" name="description" value="{{ wm.description or '' }}" /></div>
-              <div class="work-rules-checks full">
-                <label class="check"><input type="checkbox" name="requires_site_geofence" value="1" {% if wm.requires_site_geofence %}checked{% endif %} /><span>Requires site geofence</span></label>
-                <label class="check"><input type="checkbox" name="allows_mobile_gps" value="1" {% if wm.allows_mobile_gps %}checked{% endif %} /><span>Allows mobile GPS</span></label>
-                <label class="check"><input type="checkbox" name="requires_selfie" value="1" {% if wm.requires_selfie %}checked{% endif %} /><span>Requires selfie</span></label>
-                <label class="check"><input type="checkbox" name="requires_task_context" value="1" {% if wm.requires_task_context %}checked{% endif %} /><span>Requires task context</span></label>
-                <label class="check"><input type="checkbox" name="requires_client_context" value="1" {% if wm.requires_client_context %}checked{% endif %} /><span>Requires client context</span></label>
-                <label class="check"><input type="checkbox" name="is_active" value="1" {% if wm.is_active %}checked{% endif %} /><span>Active</span></label>
-              </div>
-              <div class="btn-row full"><button class="btn secondary" type="submit">Simpan Work Mode</button></div>
-            </form>
-          </details>
-          {% endif %}
-        </article>
-        {% else %}
-        <div class="muted">Belum ada work mode policy.</div>
-        {% endfor %}
-      </div>
-    </section>
   {% else %}
     {% include "dashboard/_holiday_calendar_panel.html" %}
   {% endif %}
@@ -1134,4 +1099,50 @@
     });
   })();
 </script>
+
+{% if user.role == "hr_superadmin" %}
+<dialog id="work-mode-info" aria-labelledby="work-mode-info-title">
+  <h2 id="work-mode-info-title">Informasi Work Mode</h2>
+      <div class="work-rules-list">
+        {% for wm in work_mode_master %}
+        {% set is_global = not wm.tenant_id %}
+        <article class="work-rules-row">
+          <div class="work-rules-row-head">
+            <div class="work-rules-title">
+              <strong>{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</strong>
+              <span class="muted">{{ wm.key }} · {{ wm.description or '-' }}</span>
+              <span class="muted">Source {{ 'Global master' if is_global else 'Master Akun Bisnis' }} · Version {{ wm.current_version or '-' }} · ID #{{ wm.current_version_id or '-' }}</span>
+            </div>
+            <div class="work-rules-badges">
+              <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Akun Bisnis' }}</span>
+              <span class="work-rules-badge {{ 'ok' if wm.is_active else 'warn' }}">{{ 'Active' if wm.is_active else 'Inactive' }}</span>
+              {% if wm.requires_site_geofence %}<span class="work-rules-badge warn">Geofence</span>{% endif %}
+              {% if wm.allows_mobile_gps %}<span class="work-rules-badge ok">Mobile GPS</span>{% endif %}
+            </div>
+          </div>
+          <div class="muted">Selfie {{ 'yes' if wm.requires_selfie else 'no' }} · Task {{ 'yes' if wm.requires_task_context else 'no' }} · Client {{ 'yes' if wm.requires_client_context else 'no' }}</div>
+
+        </article>
+        {% else %}
+        <div class="muted">Belum ada work mode policy.</div>
+        {% endfor %}
+      </div>
+
+  <form method="dialog"><button class="btn secondary" autofocus>Tutup</button></form>
+</dialog>
+<script>
+(() => {
+  const modal = document.getElementById('work-mode-info');
+  const button = document.querySelector('[data-work-mode-info-open]');
+  button?.addEventListener('click', () => modal.showModal());
+  modal?.addEventListener('click', (event) => {
+    if (event.target !== modal) return;
+    const rect = modal.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) modal.close();
+  });
+  if (new URLSearchParams(window.location.search).get('shift_tab') === 'work-mode') modal?.showModal();
+})();
+</script>
+{% endif %}
+
 {% endblock %}

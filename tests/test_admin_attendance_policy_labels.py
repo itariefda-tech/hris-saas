@@ -213,3 +213,16 @@ def test_leave_policy_save_buttons_align_left():
     source = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
     assert ".leave-policy-form-grid .btn-fixed-100 { margin-left:0; }" in source
+
+
+def test_work_mode_is_information_dialog_outside_binder_tabs():
+    from jinja2 import Environment
+    root = Path(__file__).resolve().parents[1]
+    source = (root / 'templates/dashboard/admin_policies.html').read_text()
+    Environment().parse(source)
+    assert 'hr-binder-tab__label">Work Mode</span>' not in source
+    assert 'aria-label="Informasi Work Mode"' in source
+    assert source.count('<dialog id="work-mode-info"') == 1
+    assert 'modal.showModal()' in source
+    assert 'settings_work_mode_policy_update' not in source
+    assert 'Simpan Work Mode' not in source
