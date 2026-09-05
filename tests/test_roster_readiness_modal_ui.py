@@ -35,3 +35,17 @@ def test_finalization_page_compacts_coverage_and_publication_history():
     assert "roster-attendance-status" in template
     assert "roster-publication-actions" in template
     assert "checksum {{ item.source_checksum[:12] }}" not in template
+
+def test_daily_roster_employee_picker_filters_by_client_and_site():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
+
+    assert 'id="roster-client-filter" data-roster-client-filter' in template
+    assert 'id="roster-site-filter" data-roster-site-filter disabled' in template
+    assert 'id="roster-assignment" name="assignment_id" data-roster-employee-filter disabled required' in template
+    assert '<label class="label" for="roster-assignment">Employee</label>' in template
+    assert 'data-client-id="{{ site.client_id or \'\' }}"' in template
+    assert 'data-site-id="{{ item.site_id or \'\' }}"' in template
+    assert 'filterOptions(siteSelect, "clientId", clientSelect.value);' in template
+    assert 'filterOptions(employeeSelect, "siteId", siteSelect.value);' in template
+    assert 'option.style.display = matches ? "" : "none";' in template

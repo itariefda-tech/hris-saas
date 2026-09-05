@@ -63,6 +63,24 @@ Selector owner berada dalam satu row berurutan Client → Site → Employee. Sco
 hanya membuka Client; scope Site membuka Client lalu Site setelah Client dipilih;
 scope Employee membuka ketiganya secara bertahap setelah parent sebelumnya dipilih.
 Pilihan Site difilter berdasarkan Client dan Employee difilter berdasarkan Site.
+Opsi Employee pada form Shift berasal dari Employee yang memiliki mapping akun tunggal
+dan Assignment aktif canonical; atribut Client/Site untuk filter UI tidak lagi membaca
+kolom placement legacy pada master Employee. Karena itu pemilihan Site hanya menampilkan
+Employee yang Assignment aktifnya berada pada Site tersebut.
+Cascade scope pada Shift, Attendance Policy, Leave Policy, dan Break Time memakai
+urutan yang sama: Client selalu dipilih lebih dulu untuk scope Site/Employee, pilihan
+Site dibatasi ke Client tersebut, lalu pilihan Employee dibatasi ke Site tersebut.
+Opsi yang tidak cocok dibuat hidden sekaligus disabled agar perilaku konsisten lintas
+browser dan nilai scope lama tidak dapat ikut terkirim.
+Form Create/Edit Shift mengikuti formasi Leave Policy: header satu baris menempatkan
+toggle Scope di kiri dan Nama Shift di kanan, sedangkan Client, Site, Employee, kode,
+waktu, serta field operasional lain memakai grid empat kolom yang turun responsif pada
+viewport sempit.
+Holiday Calendar memakai formasi visual yang sama: toggle Scope di kiri, Nama Holiday
+di kanan, dan field berikutnya dalam grid empat kolom responsif. Scope Holiday tetap
+mengikuti model runtime existing tenant-wide, `Client`, atau `Site`; tenant-wide
+ditampilkan sebagai label UI `Semua` tanpa mengubah value internal. Pilihan Site
+dibuka setelah Client dan hanya menampilkan Site milik Client tersebut.
 Compatibility Shift tenant tanpa owner telah dihapus: migration hanya menerima legacy
 Shift dengan bukti tepat satu Site dari binding/Roster, memetakannya ke scope `SITE`,
 membersihkan suffix nama/kode proyek lama, dan gagal bila evidence hilang atau ambigu.

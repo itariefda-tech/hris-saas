@@ -79129,6 +79129,12 @@ def admin_bp() -> Blueprint:
         )
         rotation_clients = []
         rotation_sites = []
+        roster_clients = []
+        if client_scope:
+            client_row = _get_client_by_id(client_scope)
+            roster_clients = [dict(client_row)] if client_row else []
+        elif tenant_id:
+            roster_clients = _list_clients_for_tenant(tenant_id)
         if roster_tab == "rotation":
             if client_scope:
                 client_row = _get_client_by_id(client_scope)
@@ -79220,6 +79226,7 @@ def admin_bp() -> Blueprint:
             rotation=rotation_context,
             rotation_clients=rotation_clients,
             rotation_sites=rotation_sites,
+            roster_clients=roster_clients,
             sites=sites,
             assignments=assignments,
             rosters=rosters,
@@ -79838,7 +79845,11 @@ def admin_bp() -> Blueprint:
             shift_master=_list_shifts(tenant_id, include_global=True) if tenant_id and user and user.role == "hr_superadmin" else [],
             shift_scope_clients=_list_clients_for_tenant(tenant_id) if tenant_id else [],
             shift_scope_sites=_list_sites_for_tenant(tenant_id) if tenant_id else [],
-            shift_scope_employees=_list_employees(tenant_id=tenant_id) if tenant_id else [],
+            shift_scope_employees=(
+                _list_roster_employee_options(tenant_id=tenant_id)
+                if tenant_id
+                else []
+            ),
             work_mode_master=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id and user and user.role == "hr_superadmin" else [],
             holidays=_list_holidays(user),
             holiday_types=sorted(HOLIDAY_TYPES),

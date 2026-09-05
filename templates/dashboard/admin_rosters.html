@@ -237,11 +237,29 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="month" value="{{ month_key }}" />
         <div class="form-row">
-          <label class="label" for="roster-assignment">Assignment</label>
-          <select class="input" id="roster-assignment" name="assignment_id" required>
-            <option value="">Pilih assignment aktif</option>
+          <label class="label" for="roster-client-filter">Client</label>
+          <select class="input" id="roster-client-filter" data-roster-client-filter>
+            <option value="">Pilih Client</option>
+            {% for client in roster_clients %}
+            <option value="{{ client.id }}">{{ client.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="roster-site-filter">Site</label>
+          <select class="input" id="roster-site-filter" data-roster-site-filter disabled>
+            <option value="">Pilih Client terlebih dahulu</option>
+            {% for site in sites %}
+            <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}">{{ site.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="roster-assignment">Employee</label>
+          <select class="input" id="roster-assignment" name="assignment_id" data-roster-employee-filter disabled required>
+            <option value="">Pilih Site terlebih dahulu</option>
             {% for item in assignments %}
-            <option value="{{ item.assignment_id }}">{{ item.employee_name or item.employee_email }} · {{ item.site_name or "-" }}</option>
+            <option value="{{ item.assignment_id }}" data-client-id="{{ item.client_id or '' }}" data-site-id="{{ item.site_id or '' }}">{{ item.employee_name or item.employee_email }}</option>
             {% endfor %}
           </select>
         </div>
@@ -422,9 +440,9 @@
         <input type="hidden" name="month" value="{{ month_key }}" />
         <input type="hidden" name="expected_updated_at" id="roster-edit-updated-at" />
         <div class="form-row">
-          <label class="label" for="roster-edit-assignment">Assignment</label>
+          <label class="label" for="roster-edit-assignment">Employee</label>
           <select class="input" id="roster-edit-assignment" name="assignment_id" required>
-            <option value="">Pilih assignment aktif</option>
+            <option value="">Pilih Employee</option>
             {% for item in assignments %}
             <option value="{{ item.assignment_id }}">{{ item.employee_name or item.employee_email }} · {{ item.site_name or "-" }}</option>
             {% endfor %}
@@ -832,6 +850,38 @@
     selectAll.addEventListener("change", () => {
       boxes.forEach((box) => { box.checked = selectAll.checked; });
     });
+  })();
+  (function () {
+    const clientSelect = document.querySelector("[data-roster-client-filter]");
+    const siteSelect = document.querySelector("[data-roster-site-filter]");
+    const employeeSelect = document.querySelector("[data-roster-employee-filter]");
+    if (!clientSelect || !siteSelect || !employeeSelect) return;
+    const filterOptions = (select, key, value) => {
+      Array.from(select.options).forEach((option, index) => {
+        if (index === 0) return;
+        const matches = Boolean(value) && option.dataset[key] === String(value);
+        option.hidden = !matches;
+        option.disabled = !matches;
+        option.style.display = matches ? "" : "none";
+      });
+      if (select.selectedOptions[0]?.disabled || select.selectedOptions[0]?.hidden) select.value = "";
+    };
+    const sync = () => {
+      filterOptions(siteSelect, "clientId", clientSelect.value);
+      siteSelect.disabled = !clientSelect.value;
+      filterOptions(employeeSelect, "siteId", siteSelect.value);
+      employeeSelect.disabled = !siteSelect.value;
+    };
+    clientSelect.addEventListener("change", () => {
+      siteSelect.value = "";
+      employeeSelect.value = "";
+      sync();
+    });
+    siteSelect.addEventListener("change", () => {
+      employeeSelect.value = "";
+      sync();
+    });
+    sync();
   })();
   (function () {
     const modals = Array.from(document.querySelectorAll(".modal"));

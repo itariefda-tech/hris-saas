@@ -221,19 +221,24 @@
     const clientId = clientSelect.value;
     Array.from(siteSelect.options).forEach((option) => {
       if (!option.value) return;
-      option.hidden = Boolean(clientId) && option.dataset.clientId !== clientId;
+      const matches = Boolean(clientId) && option.dataset.clientId === clientId;
+      option.hidden = !matches;
+      option.disabled = !matches;
+      option.style.display = matches ? '' : 'none';
     });
-    if (siteSelect.options[siteSelect.selectedIndex]?.hidden) siteSelect.value = '';
+    if (siteSelect.options[siteSelect.selectedIndex]?.hidden || siteSelect.options[siteSelect.selectedIndex]?.disabled) siteSelect.value = '';
     const siteId = siteSelect.value;
     Array.from(employeeSelect.options).forEach((option) => {
       if (!option.value) return;
-      option.hidden = (Boolean(clientId) && option.dataset.clientId !== clientId) || (Boolean(siteId) && option.dataset.siteId !== siteId);
+      const matches = Boolean(siteId) && option.dataset.siteId === siteId;
+      option.hidden = !matches;
+      option.disabled = !matches;
+      option.style.display = matches ? '' : 'none';
     });
-    if (employeeSelect.options[employeeSelect.selectedIndex]?.hidden) employeeSelect.value = '';
-    clientSelect.disabled = scope === 'SITE';
-    siteSelect.disabled = scope === 'CLIENT' || (scope === 'EMPLOYEE' && !clientId);
+    if (employeeSelect.options[employeeSelect.selectedIndex]?.hidden || employeeSelect.options[employeeSelect.selectedIndex]?.disabled) employeeSelect.value = '';
+    clientSelect.disabled = false;
+    siteSelect.disabled = scope === 'CLIENT' || !clientId;
     employeeSelect.disabled = scope !== 'EMPLOYEE' || !clientId || !siteId;
-    if (clientSelect.disabled) clientSelect.value = '';
     if (siteSelect.disabled) siteSelect.value = '';
     if (employeeSelect.disabled) employeeSelect.value = '';
   }

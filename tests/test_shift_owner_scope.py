@@ -90,15 +90,22 @@ def test_shift_scope_route_renders_owner_and_allows_same_name_per_scope(tmp_path
         assert 'class="work-rules-form shift-master-form"' in html
         assert 'class="shift-scope-layout"' in html
         assert 'class="shift-scope-toggle-row"' in html
+        assert 'class="shift-scope-name-row"' in html
         assert 'class="shift-scope-owner-row"' in html
         assert 'data-shift-owner-client' in html
         assert 'data-shift-owner-site disabled' in html
         assert 'data-shift-owner-employee disabled' in html
-        assert 'data-client-id=' in html and 'data-site-id=' in html
+        assert 'data-client-id=' in html
         assert 'const clientOpen = true;' in html
         assert 'const siteOpen = scope !== "CLIENT" && Boolean(clientSelect?.value);' in html
         assert 'const employeeOpen = scope === "EMPLOYEE" && Boolean(siteSelect?.value);' in html
+        assert 'option.disabled = !matches;' in html
+        assert 'option.style.display = matches ? "" : "none";' in html
         assert ".shift-master-form { grid-template-columns:repeat(4, minmax(0, 1fr)); }" in html
+        assert ".shift-scope-layout { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 1fr);" in html
+        assert ".shift-scope-toggle-row { display:flex; min-width:0; justify-content:flex-start; }" in html
+        assert ".shift-scope-name-row .label { text-align:right; }" in html
+        assert ".shift-scope-owner-row { display:contents; }" in html
         assert ".shift-master-form > .form-row," in html
         assert "grid-template-columns:1fr; align-content:start; align-items:stretch;" in html
         assert ".shift-master-form > .form-row > .label," in html
@@ -114,6 +121,51 @@ def test_shift_scope_route_renders_owner_and_allows_same_name_per_scope(tmp_path
     conn=sqlite3.connect(db_path); rows=conn.execute("SELECT name,scope_type,client_id,site_id,code FROM shifts WHERE name='Shift Malam' ORDER BY scope_type").fetchall(); conn.close()
     assert len(rows)==2 and {row[1] for row in rows}=={"CLIENT","SITE"}
     assert len({row[4] for row in rows})==2
+
+def test_shift_employee_scope_options_use_active_assignment_site(tmp_path, monkeypatch):
+    db_path = tmp_path / "shift-employee-options.db"
+    monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
+    monkeypatch.setenv("FLASK_SECRET", "shift-employee-options")
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+    presensi._init_db()
+    tenant_id = presensi._default_tenant_id()
+    presensi._activate_tenant_subscription(tenant_id, presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE, source="test")
+    conn = presensi._db_connect()
+    client_id, site_id, employee_id = _owners(conn, tenant_id, "assigned")
+    other_site_id = int(conn.execute(
+        "INSERT INTO sites(client_id,name,is_active,tenant_id,created_at) VALUES(?,?,1,?,CURRENT_TIMESTAMP)",
+        (client_id, "Other Site", tenant_id),
+    ).lastrowid)
+    employee_user_id = int(conn.execute(
+        "INSERT INTO users(email,name,role,password_hash,is_active,tier,tenant_id,created_at) VALUES(?,?, 'employee','hash',1,'enterprise',?,CURRENT_TIMESTAMP)",
+        ("employee-assigned@test.local", "Employee assigned", tenant_id),
+    ).lastrowid)
+    conn.execute(
+        "UPDATE employees SET email=? WHERE id=?",
+        ("employee-assigned@test.local", employee_id),
+    )
+    conn.execute(
+        "INSERT INTO assignments(tenant_id,employee_user_id,employee_id,client_id,site_id,start_date,status,created_at) VALUES(?,?,?,?,?,date('now','-1 day'),'ACTIVE',CURRENT_TIMESTAMP)",
+        (tenant_id, employee_user_id, employee_id, client_id, site_id),
+    )
+    conn.execute(
+        "INSERT INTO users(id,email,name,role,password_hash,is_active,tier,tenant_id,created_at) VALUES(9902,'shift.options@test.local','Shift Options','hr_superadmin','hash',1,'enterprise',?,CURRENT_TIMESTAMP)",
+        (tenant_id,),
+    )
+    conn.commit()
+    conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {"id": 9902, "email": "shift.options@test.local", "name": "Shift Options", "role": "hr_superadmin", "tier": "enterprise", "tenant_id": tenant_id}
+        response = client.get("/dashboard/admin/policies?tab=shift&shift_tab=shift-setup")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert f'value="{employee_id}" data-client-id="{client_id}" data-site-id="{site_id}"' in html
+    assert f'value="{employee_id}" data-client-id="{client_id}" data-site-id="{other_site_id}"' not in html
 
 
 def test_shift_scope_migration_backfills_and_enforces_owner(tmp_path):
