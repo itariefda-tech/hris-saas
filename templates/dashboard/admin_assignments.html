@@ -16,6 +16,7 @@
   .assignment-workspace { display:grid; gap:18px; }
   .assignment-workspace > .card { margin:0; }
   .assignment-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:9px; }
+  @media (min-width: 901px) { #assignment-create-form { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
   .assignment-form-grid .form-row { display:grid; grid-template-columns:1fr; gap:5px; align-items:normal; }
   .assignment-form-grid .form-row .label { font-size:12px; color:var(--muted); font-weight:700; }
   .assignment-form-grid .assignment-form-actions { grid-column:1 / -1; }
