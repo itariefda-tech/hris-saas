@@ -142,11 +142,14 @@ def test_phase_f_browser_activation_hard_reload_and_optional_account_contract(
         page.wait_for_url("**/dashboard/admin/assignments?tab=list")
         page.reload(wait_until="networkidle")
         assert "Eligible No Account" in page.locator("#assignment-list").inner_text()
-        assert "Akun belum tersedia" in page.locator("#assignment-list").inner_text()
         assignment_text = page.locator("#assignment-list").inner_text()
         assert "Eligible No Account" in assignment_text
         assert "Eligible With Account" in assignment_text
-        assert "Akun aktif" in assignment_text
+        employee_cells = page.locator("#assignment-list tbody tr[data-assignment-row] td:first-child").all_inner_texts()
+        for cell in employee_cells:
+            assert "Akun" not in cell
+            assert "ACTIVE" not in cell
+            assert "INACTIVE" not in cell
         edit_statuses = page.locator("select[id^='assignment-status-']")
         assert edit_statuses.count() == 2
         for status_select in edit_statuses.all():
