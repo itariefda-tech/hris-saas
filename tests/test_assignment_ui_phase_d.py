@@ -270,6 +270,8 @@ def test_phase_d_selector_is_employee_owned_and_explains_exclusions(assignment_p
     assert "Eligible With Account" in bulk_html
     assert "Project Alpha" in bulk_html
     assert "Project Beta" in bulk_html
+    assert "Tanggal gabung: 01-08-2026" in bulk_html
+    assert all(row["join_date"] == "2026-08-01" for row in payload["eligible"])
     assert "PHD-NO-ACCOUNT" not in bulk_html
     assert "PHD-ACCOUNT" not in bulk_html
     assert "Akun aktif" not in bulk_html

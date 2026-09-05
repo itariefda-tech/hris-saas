@@ -83,7 +83,7 @@
         <label class="assignment-employee-bulk-option">
           <input type="checkbox" name="employee_ids" value="{{ e.employee_id }}" data-assignment-employee-checkbox />
           <span class="assignment-employee-bulk-name"><strong>{{ e.full_name or '-' }}</strong></span>
-          <span class="assignment-employee-bulk-division">{{ e.project_or_division_name or '-' }}</span>
+          <span class="assignment-employee-bulk-division">{{ e.project_or_division_name or '-' }}<br>Tanggal gabung: {{ e.join_date|ddmmyyyy if e.join_date else '-' }}</span>
         </label>
         {% else %}
         <div class="assignment-employee-bulk-empty">Tidak ada pegawai yang tersedia untuk Assignment baru.</div>

@@ -101,6 +101,10 @@ class EmployeeReadinessService:
                  FROM employee_employments ee
                  WHERE ee.employee_id=e.id AND ee.deleted_at IS NULL
                  ORDER BY ee.id DESC LIMIT 1) AS project_or_division_name,
+                (SELECT NULLIF(trim(ee.join_date), '')
+                 FROM employee_employments ee
+                 WHERE ee.employee_id=e.id AND ee.deleted_at IS NULL
+                 ORDER BY ee.id DESC LIMIT 1) AS join_date,
                 lower(trim(COALESCE(
                     (SELECT NULLIF(ee.work_email, '')
                      FROM employee_employments ee

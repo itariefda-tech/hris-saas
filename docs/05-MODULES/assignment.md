@@ -72,8 +72,10 @@ Status pada form Create Assignment dikirim sebagai hidden input dengan nilai
 `ACTIVE`, sehingga operator tidak perlu memilih status saat membuat penempatan.
 Pilihan `ACTIVE` dan `ENDED` tetap tersedia pada form Edit Assignment.
 
-Setiap baris selector bulk hanya menampilkan nama Employee di kiri dan `Divisi Project`
-dari Work Information (`employee_employments.project_or_division_name`) di kanan. NIP,
+Setiap baris selector bulk menampilkan nama Employee di kiri, serta `Divisi Project`
+dari Work Information (`employee_employments.project_or_division_name`) dan tanggal
+gabung (`employee_employments.join_date`) di kanan. Tanggal ditampilkan DD-MM-YYYY;
+nilai yang belum tersedia ditampilkan `-`. NIP,
 persentase readiness, employment status, dan status akun tidak dirender pada baris
 selector; atribut tersebut tetap menjadi input backend untuk eligibility dan guard saat
 submit.
