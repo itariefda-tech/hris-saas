@@ -258,6 +258,10 @@ def test_phase_d_selector_is_employee_owned_and_explains_exclusions(assignment_p
     html = response.get_data(as_text=True)
     payload = candidates.get_json()["data"]
     assert response.status_code == 200
+    assert 'data-assignment-kpi="total">2</dd>' in html
+    assert 'data-assignment-kpi="status">1</dd>' in html
+    assert 'data-assignment-kpi="fields">1</dd>' in html
+    assert 'data-assignment-kpi="assigned">0</dd>' in html
     assert 'name="employee_ids"' in html
     assert 'data-assignment-employee-select-all' in html
     assert 'data-assignment-employee-count' in html

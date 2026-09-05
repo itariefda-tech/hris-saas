@@ -59,6 +59,13 @@ memiliki Assignment `ACTIVE` yang masih berlaku atau terjadwal. Validasi yang sa
 diulang saat submit untuk menutup stale form/race. Assignment `ENDED` atau `ARCHIVED`
 tetap menjadi history dan tidak mengunci Employee dari Assignment baru.
 
+Panel KPI Create Assignment menampilkan total Employee unik yang tidak tersedia,
+serta jumlah per alasan canonical: status Employee belum memenuhi syarat, field utama
+belum valid, kelengkapan profil di bawah batas, dan Assignment aktif/terjadwal yang
+sudah ada. Kategori dapat tumpang tindih; setiap Employee dihitung sekali per kategori.
+KPI mengikuti scope kandidat pengguna, tetap terlihat saat nol, dan menyediakan detail
+Employee beserta alasan validasinya. Status akun login bukan blocker Assignment.
+
 Form Tambah Assignment menerima pemilihan bulk Employee dengan checkbox, pilih semua,
 dan jumlah pilihan. Site, jabatan, dan periode menjadi satu konteks yang
 diterapkan ke setiap Employee terpilih sebagai record Assignment individual. Backend

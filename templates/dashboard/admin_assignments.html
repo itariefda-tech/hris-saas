@@ -16,6 +16,10 @@
   .assignment-workspace { display:grid; gap:18px; }
   .assignment-workspace > .card { margin:0; }
   .assignment-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:9px; }
+  .assignment-readiness-kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin:12px 0; }
+  .assignment-readiness-kpis > div { padding:12px; border:1px solid var(--border); border-radius:10px; }
+  .assignment-readiness-kpis dt { color:var(--muted); font-size:13px; }
+  .assignment-readiness-kpis dd { margin:6px 0 0; font-size:24px; font-weight:700; }
   .assignment-pagination { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
   .assignment-pagination .btn { flex:0 0 auto; width:auto; min-width:0; padding:5px 10px; }
   @media (min-width: 901px) { #assignment-create-form { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
@@ -123,9 +127,32 @@
       </div>
     </div>
     </form>
+    {% set kpi = namespace(status=0, fields=0, profile=0, assigned=0) %}
+    {% for e in excluded_employees %}
+      {% set flags = namespace(status=false, fields=false, profile=false) %}
+      {% for reason in e.exclusion_reasons %}
+        {% if reason.code in ['employee_not_activated', 'employee_root_inactive', 'employment_status_not_activatable'] %}{% set flags.status = true %}{% endif %}
+        {% if reason.code.startswith('critical_') %}{% set flags.fields = true %}{% endif %}
+        {% if reason.code == 'profile_completeness_below_threshold' %}{% set flags.profile = true %}{% endif %}
+      {% endfor %}
+      {% if flags.status %}{% set kpi.status = kpi.status + 1 %}{% endif %}
+      {% if flags.fields %}{% set kpi.fields = kpi.fields + 1 %}{% endif %}
+      {% if flags.profile %}{% set kpi.profile = kpi.profile + 1 %}{% endif %}
+      {% if e.has_active_assignment %}{% set kpi.assigned = kpi.assigned + 1 %}{% endif %}
+    {% endfor %}
+    <section aria-labelledby="assignment-readiness-heading" style="margin-top:16px;">
+      <h3 id="assignment-readiness-heading">Employee belum bisa diassignment</h3>
+      <dl class="assignment-readiness-kpis">
+        <div><dt>Total Employee</dt><dd data-assignment-kpi="total">{{ excluded_employees|length }}</dd></div>
+        <div><dt>Status Employee belum memenuhi syarat</dt><dd data-assignment-kpi="status">{{ kpi.status }}</dd></div>
+        <div><dt>Field utama belum lengkap / valid</dt><dd data-assignment-kpi="fields">{{ kpi.fields }}</dd></div>
+        <div><dt>Kelengkapan profil belum memenuhi batas</dt><dd data-assignment-kpi="profile">{{ kpi.profile }}</dd></div>
+        <div><dt>Sudah memiliki Assignment aktif / terjadwal</dt><dd data-assignment-kpi="assigned">{{ kpi.assigned }}</dd></div>
+      </dl>
+      <p class="muted small">Satu Employee dapat memiliki beberapa alasan. Total menghitung Employee unik dalam scope akses Anda. Akun login belum terdaftar atau nonaktif bukan penghalang Assignment.</p>
     {% if excluded_employees %}
-    <details class="card" style="margin-top: 16px;">
-      <summary><strong>{{ excluded_employees|length }} Employee tidak tersedia untuk Assignment baru</strong></summary>
+    <details>
+      <summary><strong>Lihat Employee dan alasan yang perlu ditangani</strong></summary>
       <div class="stack" style="margin-top: 12px;">
         {% for e in excluded_employees %}
         <div class="form-row" data-assignment-excluded-employee="{{ e.employee_id }}">
@@ -143,7 +170,10 @@
         {% endfor %}
       </div>
     </details>
+    {% else %}
+      <p class="muted">Tidak ada Employee yang terhalang untuk Assignment baru dalam scope akses Anda.</p>
     {% endif %}
+    </section>
 </div>
 <div class="card" id="assignment-list">
   <form class="assignment-list-filter" method="get" action="{{ url_for('admin.assignments') }}" data-assignment-list-filter>
