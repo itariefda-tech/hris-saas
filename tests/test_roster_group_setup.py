@@ -146,7 +146,8 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             form.locator('#setup-client').select_option('91100')
             form.locator('#setup-site').select_option('91200')
             assert form.locator('#setup-client option:checked').text_content() == 'R1B Client A'
-            form.locator('#setup-start').fill('2026-09-01'); form.locator('#setup-end').fill('2026-09-08')
+            form.locator('#setup-start').fill('2026-09-01')
+            assert form.locator('#setup-name, #setup-end').count() == 0
             form.locator('#setup-mode').select_option('1')
             form.locator('[data-setup-pattern] select').select_option('91500')
             form.locator('[data-setup-pattern] input').fill('2')
@@ -168,7 +169,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             assert counts() == before
             assert form.get_by_role('table',name='Preview tanggal dan regu').is_visible()
             page.screenshot(path='/tmp/roster-group-setup-desktop.png', full_page=True)
-            form.locator('#setup-name').fill('Browser Site Setup')
+            cards.nth(0).locator('[data-crew-name]').fill('Browser Regu A')
             assert form.get_by_role('button',name='Simpan Setup').is_disabled()
             page.set_viewport_size({"width":390,"height":844})
             form.get_by_role('button',name='Preview Susunan',exact=True).click()
@@ -185,6 +186,12 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             selected_template = generated.locator('[name="template_id"]').input_value()
             assert selected_template == page.url.split('template_id=')[1].split('&')[0]
             assert generated.locator('[name="crew_ids"]:checked').count() == 1
+            conn = presensi._db_connect()
+            try:
+                saved = conn.execute('SELECT name, effective_to FROM shift_rotation_templates WHERE id=?', (selected_template,)).fetchone()
+                assert tuple(saved) == ('R1B Site A — Rotasi', None)
+            finally:
+                conn.close()
             assert counts()['shift_rotation_templates'] == before['shift_rotation_templates']+1
             assert counts()['employee_rosters'] == before['employee_rosters']
             context.close(); browser.close()

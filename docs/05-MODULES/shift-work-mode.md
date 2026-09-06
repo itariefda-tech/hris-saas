@@ -103,6 +103,10 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
 
 - Site dipilih sekali; Client diturunkan dari `sites.client_id`. Tanggal efektif dan
   Work Mode menjadi default bersama, terpisah dari periode Generate Roster.
+  Form tidak menampilkan Nama Pola atau Tanggal Selesai: nama dibuat server dari
+  nama Site (`<Site> — Rotasi`) dan setup berlaku tanpa tanggal akhir. Periode anggota
+  tetap dapat disesuaikan agar berada dalam Assignment; kontrak API optional existing
+  dipertahankan.
 - Pengguna menyusun urutan Shift/Off Day dan durasi setiap bagian. Total siklus
   dihitung dari pola (1–366 hari), bukan dari jumlah Shift/regu saja. Pilihan Shift
   bersama memakai owner Site aktif, atau Client bila Site tidak memiliki Shift;

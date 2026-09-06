@@ -5,7 +5,7 @@
   form.dataset.bound = 'true';
   const data = JSON.parse(document.querySelector('[data-setup-data]').textContent);
   const q = (selector) => form.querySelector(selector);
-  const client = q('#setup-client'), site = q('#setup-site'), start = q('#setup-start'), end = q('#setup-end');
+  const client = q('#setup-client'), site = q('#setup-site'), start = q('#setup-start');
   const patternBox = q('[data-setup-pattern]'), crewsBox = q('[data-setup-crews]');
   const preview = q('[data-setup-preview]'), save = q('[data-setup-save]'), message = q('[data-setup-message]');
   const requestKey = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
@@ -55,15 +55,15 @@
     const list = card.querySelector('[data-member-list]');
     const kept = new Map(Array.from(list.querySelectorAll('[data-member]:checked')).map(box => [box.value, {start: box.closest('[data-member-row]').querySelector('[data-member-start]').value, end: box.closest('[data-member-row]').querySelector('[data-member-end]').value}]));
     list.replaceChildren();
-    const candidates = data.assignments.filter(a => a.site_id === Number(site.value) && start.value && (!end.value || a.start_date <= end.value) && (!a.end_date || a.end_date >= start.value));
+    const candidates = data.assignments.filter(a => a.site_id === Number(site.value) && start.value && (!a.end_date || a.end_date >= start.value));
     for (const a of candidates) {
       const row = elem('div', '', 'rotation-setup-member'); row.dataset.memberRow = ''; row.dataset.search = (a.employee_name + ' ' + (a.employee_nik || '')).toLowerCase();
       const box = input('checkbox'); box.className=''; box.value=a.assignment_id; box.dataset.member=''; box.dataset.employeeId=a.employee_id; box.dataset.employeeName=a.employee_name;
       box.checked=kept.has(box.value);
       const label = elem('label', '', 'rotation-setup-member-label'); label.append(box, elem('span', a.employee_name + ' · ' + (a.employee_nik || ''))); row.append(label);
       const details = elem('details'); details.append(elem('summary', 'Periode anggota · Assignment ' + a.start_date + ' – ' + (a.end_date || 'tanpa akhir')));
-      const from = input('date', kept.get(box.value)?.start); from.dataset.memberStart=''; from.min=start.value; if(end.value) from.max=end.value;
-      const to = input('date', kept.get(box.value)?.end); to.dataset.memberEnd=''; to.min=start.value; if(end.value) to.max=end.value;
+      const from = input('date', kept.get(box.value)?.start); from.dataset.memberStart=''; from.min=start.value;
+      const to = input('date', kept.get(box.value)?.end); to.dataset.memberEnd=''; to.min=start.value;
       field(details, 'Mulai anggota (kosong: mengikuti setup)', from); field(details, 'Selesai anggota (kosong: mengikuti setup)', to); row.append(details);
       box.addEventListener('change', () => updateLeader(card)); list.append(row);
     }
@@ -89,8 +89,8 @@
     updateCycle(); invalidate();
   }
   function payload() {
-    return {request_key: requestKey, site_id:Number(site.value), name:q('#setup-name').value,
-      effective_from:start.value, effective_to:end.value, work_mode_policy_id:Number(q('#setup-mode').value), pattern:pattern(),
+    return {request_key: requestKey, site_id:Number(site.value),
+      effective_from:start.value, work_mode_policy_id:Number(q('#setup-mode').value), pattern:pattern(),
       crews:Array.from(crewsBox.children).map(card => ({name:card.querySelector('[data-crew-name]').value, phase_offset_days:Number(card.querySelector('[data-phase]').value), leader_employee_id:Number(card.querySelector('[data-leader]').value),
         members:Array.from(card.querySelectorAll('[data-member]:checked')).map(box => { const row=box.closest('[data-member-row]'); return {employee_id:Number(box.dataset.employeeId), assignment_id:Number(box.value), effective_from:row.querySelector('[data-member-start]').value, effective_to:row.querySelector('[data-member-end]').value}; })}))};
   }
@@ -139,7 +139,6 @@
     site.disabled = !clientId;
   }
   function refreshSiteContext() {
-    const selected=site.selectedOptions[0]; q('#setup-name').value=selected?.dataset.siteName ? selected.dataset.siteName+' — Rotasi' : '';
     patternBox.querySelectorAll('select').forEach(select=>{select.replaceChildren(option('','Pilih Shift / Libur'));shifts().forEach(s=>select.append(option(s.id,s.name+(s.is_off_day?' · Libur':''))));});
     crewsBox.querySelectorAll('[data-member]:checked').forEach(box=>{box.checked=false;});
     Array.from(crewsBox.children).forEach(populateMembers); updateCycle();
@@ -147,6 +146,6 @@
   }
   client.addEventListener('change',()=>{ syncSites(); refreshSiteContext(); });
   site.addEventListener('change',refreshSiteContext);
-  [start,end].forEach(control=>control.addEventListener('change',()=>{end.min=start.value;Array.from(crewsBox.children).forEach(populateMembers);}));
+  start.addEventListener('change',()=>{Array.from(crewsBox.children).forEach(populateMembers);});
   syncSites(); syncCrews(); addPattern();
 })();

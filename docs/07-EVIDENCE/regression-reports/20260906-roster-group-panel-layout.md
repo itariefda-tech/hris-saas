@@ -35,3 +35,9 @@ Executed checks:
 - JavaScript syntax checks and `git diff --check`: PASS.
 
 No full-suite green claim: three unique known broader-suite failures remain (one UI assertion and two fixture failures). Promotion proceeds under the user's explicit instruction to publish all changes with limited testing. Follow-up priority: align old downstream Shift fixtures with canonical ownership and update the stale child-tab expectation. No deployment or production database mutation was requested or executed.
+
+## Remove optional setup name and end-date fields
+
+Removed Nama Pola and the shared optional Tanggal Selesai from the setup form and JavaScript payload. Existing server defaults generate `<Site> — Rotasi` and an open-ended setup. Per-member dates and the existing API contract remain available; Assignment containment is unchanged. The main row now has five fields.
+
+Focused verification: setup Preview/Save/reload plus layout/modal desktop/mobile tests — 2 PASS, 0 FAIL, 0 SKIP (95.47s). The browser test verifies persisted automatic name and NULL setup end date, zero roster writes on setup save, and input-change preview invalidation. Node syntax and `git diff --check` passed. Prior unrelated regression gaps above remain separate.
