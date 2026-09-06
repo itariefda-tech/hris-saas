@@ -21,6 +21,50 @@ def _flask_app():
     return flask_app
 
 
+def test_roster_group_missing_schema_recovers_after_explicit_migrations(r1b_db):
+    _enable_http_actor()
+    flask_app = _flask_app()
+    url = "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=templates"
+    with flask_app.test_client() as client:
+        _login(client)
+        response = client.get(url)
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert '<span class="hr-binder-tab__label">Roster Group</span>' in html
+        assert "Schema Rotation &amp; Crew belum siap" in html
+        assert 'data-rotation-template-create' not in html
+        assert 'id="rotationTemplateModal"' not in html
+        conn = presensi._db_connect()
+        try:
+            assert all(not presensi._table_exists(conn, name)
+                       for name in presensi.SHIFT_ROTATION_DOMAIN_TABLES)
+        finally:
+            conn.close()
+
+        _apply_schema()
+        conn = presensi._db_connect()
+        try:
+            preflight = presensi._shift_scheduled_change_migration_preflight_with_conn(conn)
+            result = presensi._shift_scheduled_change_apply_migration_with_conn(
+                conn, apply_changes=True,
+                expected_source_checksum=preflight["source_checksum"],
+            )
+            assert result["applied"] is True
+            assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+        finally:
+            conn.close()
+
+        for view in ("templates", "crews", "generate", "scheduled_changes", "history"):
+            response = client.get(url.replace("rotation_view=templates", f"rotation_view={view}"))
+            assert response.status_code == 200
+            html = response.get_data(as_text=True)
+            assert "Schema Rotation &amp; Crew belum siap" not in html
+            assert "Schema Perubahan Terjadwal belum siap" not in html
+        response = client.get(url)
+        assert 'data-rotation-template-create' in response.get_data(as_text=True)
+        assert 'data-open-on-load="true"' in response.get_data(as_text=True)
+
+
 def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db):
     setup = _setup_rotation(date_to="2026-09-02")
     _enable_http_actor()
@@ -38,14 +82,14 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert 'data-rotation-ui' in html
-    assert 'aria-label="Rotasi dan Regu Child Tabs"' in html
+    assert 'aria-label="Roster Group Child Tabs"' not in html
     assert 'aria-current="page"' in html
     assert setup["template_id"]
     assert "RCR2 3 Shift 4 Regu" in html
     assert "R1B Tenant B" not in html
     assert "roster_rotation.js" in html
-    assert "Susun pola berulang, anggota regu efektif" not in html
-    assert "Maks. 31 hari per batch" not in html
+    assert "Susun pola berulang, anggota regu efektif" in html
+    assert "Maks. 31 hari per batch" in html
     crews_html = crews_response.get_data(as_text=True)
     assert "Jadwal pada Tanggal Mulai" in crews_html
     assert "Phase Offset" not in crews_html
@@ -53,6 +97,7 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert "Mulai R1B Day · urutan 1" in crews_html
     assert "Susun pola berulang, anggota regu efektif" in crews_html
     assert "Maks. 31 hari per batch" in crews_html
+    assert 'data-modal-open="rotationTemplateModal"' in crews_html
 
     partial = Path("templates/dashboard/_roster_rotation.html").read_text(encoding="utf-8")
     assert 'style="' not in partial
@@ -65,7 +110,7 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert 'class="rotation-form-grid rotation-crew-form-grid"' in partial
     assert 'class="rotation-form-grid rotation-membership-form-grid"' in partial
     assert 'class="rotation-form-grid rotation-generate-form-grid"' in partial
-    assert partial.index("{% elif rotation_view == 'crews' %}") < partial.index('class="rotation-intro"')
+    assert partial.index('class="rotation-intro"') < partial.index('class="rotation-generate-layout"')
     assert partial.count('class="rotation-intro"') == 1
     assert 'class="form-row rotation-form-span-2"' not in partial
     assert "data-rotation-crew-template" in partial
@@ -85,7 +130,9 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert ".rotation-generate-form-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}" in styles
     assert ".rotation-template-form-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}" in styles
     assert ".rotation-form-grid > .form-row {\n  grid-template-columns: 1fr;\n  gap: 6px;" in styles
-    assert 'class="tabs hr-management-child-tabs rotation-child-tabs"' in partial
+    assert 'class="tabs hr-management-child-tabs rotation-child-tabs"' not in partial
+    assert 'id="rotationTemplateModal"' in partial
+    assert 'data-open-on-load' in partial
     assert ".tab-btn.hr-management-child-tab.active" in styles
     assert "html[data-theme=\"light\"] .hr-settings-shell .tab-btn.hr-management-child-tab.active" in styles
     assert "rgba(14,165,233,.16), rgba(34,197,94,.1) 52%, rgba(250,204,21,.12)" in styles
@@ -198,8 +245,8 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             page.wait_for_load_state("networkidle")
             assert template_card.locator(".badge.success").get_by_text("ACTIVE").is_visible()
 
-            page.get_by_role("link", name="Crew & Membership").click()
-            page.wait_for_load_state("networkidle")
+            page.get_by_role("button", name="Tutup Template Rotasi").click()
+            assert page.locator("#rotationTemplateModal").get_attribute("aria-hidden") == "true"
             crew = page.locator("[data-rotation-crew-create]")
             crew.locator('[name="name"]').fill("Regu Browser")
             crew.locator('[name="code"]').fill("REGU-BROWSER")
@@ -224,8 +271,6 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             page.wait_for_load_state("networkidle")
             assert page.get_by_role("table", name="Daftar membership crew").get_by_text("Alice").is_visible()
 
-            page.get_by_role("link", name="Generate Roster").click()
-            page.wait_for_load_state("networkidle")
             preview_form = page.locator("[data-rotation-preview-form]")
             preview_form.locator('[name="template_id"]').select_option(label="Browser 2/2 Rotation · v1")
             preview_form.locator('[name="date_from"]').fill("2026-09-01")
@@ -261,7 +306,7 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             assert page.get_by_text("Batch sudah diterapkan").is_visible()
             assert page.locator("[data-rotation-apply]").count() == 0
             page.set_viewport_size({"width": 390, "height": 844})
-            assert page.locator(".rotation-child-tabs").is_visible()
+            assert page.get_by_role("heading", name="Batch History").is_visible()
             body_widths = page.evaluate(
                 "() => ({ scroll: document.body.scrollWidth, client: document.documentElement.clientWidth })"
             )

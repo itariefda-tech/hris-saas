@@ -91,11 +91,17 @@ dengan `sites.id` tenant terkait; Shift global R1B tetap tanpa tenant/owner.
 
 HR Management exposes `Work Rules` and `Work Schedule` as permission-aware sidebar
 children. Attendance Policies, Shift, Holiday Calendar, Leave Policy, and
-Break Time are parent binder tabs inside Work Rules. Roster Harian, Rotasi & Regu,
+Break Time are parent binder tabs inside Work Rules. Roster Harian, Roster Group,
 Lock Roster, and feature-gated Penggantian are parent binder tabs inside
-Work Schedule. Roster Harian langsung menampilkan form dan daftar tanpa child binder;
-Rotasi & Regu tetap memakai child binder. This grouping is presentation-only and does not change canonical
-Roster, policy, Work Mode, Assignment, or Attendance ownership contracts.
+Work Schedule. Roster Harian langsung menampilkan form dan daftar tanpa child binder.
+Roster Group sekarang menjadi satu workspace tanpa child binder. Crew & Membership
+menjadi bagian utama; Generate Roster dan Batch History berada berurutan di bagian
+bawahnya. Template Rotasi dan Perubahan Terjadwal dikelola melalui modal dari header
+workspace agar setup dan perubahan tetap dekat dengan Crew. Deep link lama
+`rotation_view=templates` dan `rotation_view=scheduled_changes` tetap membuka modal
+masing-masing di atas workspace yang sama.
+This grouping is presentation-only and does not change canonical Roster, policy,
+Work Mode, Assignment, or Attendance ownership contracts.
 
 Create dan Edit pada Daftar Roster Harian hanya menawarkan Shift aktif dari tier
 pertama yang tersedia: milik Employee terpilih → milik Site Assignment terpilih →
@@ -167,8 +173,17 @@ Owner tetap ditolak dari route Roster tenant. Check-in fisik belum tersedia.
 
 Rotation/Crew is a deterministic planning tool: template and effective membership produce preview/checksum/batch output, which applies into the canonical roster with existing-data precedence and tenant/site scope. It cannot become a second schedule authority.
 
+Roster Group membutuhkan schema RCR-1 melalui `shift-rotation-schema-migrate`;
+child Perubahan Terjadwal juga membutuhkan `shift-scheduled-change-schema-migrate`.
+Keduanya merupakan migration eksplisit dengan preflight/checksum, bukan schema
+yang otomatis dibuat saat halaman dibuka. Database baru atau hasil reset perlu
+diperiksa tersendiri; status deployment sebelumnya tidak membuktikan kesiapan
+database lokal. Bila schema belum tersedia, halaman tetap memblokir form. Rehearsal
+wajib memakai database disposable sebelum penerapan pada database operasional
+yang telah diotorisasi, dengan backup dan verifikasi integrity/FK.
+
 Perubahan rutin anggota/regu ke depan dimiliki oleh child workflow
-`Rotasi & Regu -> Perubahan Terjadwal`, bukan oleh Penggantian insidental dan bukan
+`Roster Group -> Perubahan Terjadwal`, bukan oleh Penggantian insidental dan bukan
 oleh schedule table paralel. Release pertama menangani satu atau banyak perpindahan
 membership pada satu Client/Site, termasuk pertukaran dua arah. Request menyimpan
 sumber alasan Client/SO/refresh operasional, tanggal efektif, horizon revisi roster

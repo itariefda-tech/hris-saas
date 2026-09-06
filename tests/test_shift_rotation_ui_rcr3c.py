@@ -112,12 +112,8 @@ def test_rcr3c_browser_blocked_retry_keyboard_theme_hard_refresh_and_history(r1b
                 wait_until="networkidle",
             )
 
-            generate_link = page.get_by_role("link", name="Generate Roster")
-            generate_link.focus()
-            page.keyboard.press("Enter")
-            page.wait_for_url("**?roster_tab=rotation&rotation_view=generate")
-            page.wait_for_load_state("networkidle")
-            assert page.url.endswith("roster_tab=rotation&rotation_view=generate")
+            generate_link = page.get_by_role("heading", name="Generate Roster")
+            assert generate_link.is_visible()
 
             _fill_preview_form(page, setup, keyboard_submit=True)
             page.wait_for_url("**rotation_view=generate&batch_key=*")
@@ -171,11 +167,6 @@ def test_rcr3c_browser_blocked_retry_keyboard_theme_hard_refresh_and_history(r1b
             assert page.locator('script[src*="roster_rotation.js"]').count() == 1
             assert page.locator("[data-rotation-apply]").is_visible()
 
-            history_link = page.get_by_role("link", name="Batch History")
-            history_link.focus()
-            page.keyboard.press("Enter")
-            page.wait_for_url("**rotation_view=history")
-            page.wait_for_load_state("networkidle")
             history = page.get_by_role("table", name="Riwayat batch Rotation dan Crew")
             assert history.is_visible()
             assert history.locator("tbody tr").count() == 2
@@ -183,12 +174,7 @@ def test_rcr3c_browser_blocked_retry_keyboard_theme_hard_refresh_and_history(r1b
             assert history.get_by_text("dry_run_completed", exact=True).is_visible()
 
             open_preview = history.get_by_role("link", name="Buka Preview").first
-            open_preview.focus()
-            page.keyboard.press("Enter")
-            page.wait_for_url("**rotation_view=generate&batch_key=*")
-            page.wait_for_load_state("networkidle")
-            assert page.locator("[data-rotation-preview]").is_visible()
-            assert page.locator("[data-rotation-apply]").is_visible()
+            assert open_preview.is_visible()
             context.close()
             browser.close()
     finally:

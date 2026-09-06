@@ -69,10 +69,10 @@ def test_rcr4a_client_admin_enters_only_rotation_admin_and_uses_schedule_permiss
 
     assert rotation.status_code == 200
     rotation_html = rotation.get_data(as_text=True)
-    assert "Rotasi &amp; Regu" in rotation_html
+    assert "Roster Group" in rotation_html
     assert 'data-roster-form' not in rotation_html
     assert 'aria-label="Work Schedule Workspace Tabs"' in rotation_html
-    assert 'aria-label="Rotasi dan Regu Child Tabs"' in rotation_html
+    assert 'aria-label="Roster Group Child Tabs"' in rotation_html
     assert 'data-roster-lock' not in rotation_html
     assert daily.status_code == 302
     assert "/dashboard/pegawai" in daily.headers["Location"]

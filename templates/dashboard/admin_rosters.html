@@ -153,7 +153,7 @@
     <a class="tab-btn hr-binder-tab {% if roster_tab == 'daily' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', month=month_key) }}" title="Atur dan periksa roster per employee dan tanggal" {% if roster_tab == 'daily' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Roster Harian</span></a>
     {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
     {% endif %}
-    <a class="tab-btn hr-binder-tab {% if roster_tab == 'rotation' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='templates') }}" title="Generate roster dari pola shift dan pembagian regu" {% if roster_tab == 'rotation' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Rotasi &amp; Regu</span></a>
+    <a class="tab-btn hr-binder-tab {% if roster_tab == 'rotation' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='crews') }}" title="Kelola Crew, Membership, dan pola roster" {% if roster_tab == 'rotation' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Roster Group</span></a>
     {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
     {% if user.role != 'client_admin' %}
     <a class="tab-btn hr-binder-tab {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" title="Periksa kesiapan lalu lock roster untuk operasional" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Lock Roster</span></a>
@@ -987,13 +987,17 @@
   (function () {
     const modals = Array.from(document.querySelectorAll(".modal"));
     const menus = Array.from(document.querySelectorAll("[data-rotation-crew-menu]"));
+    const openModal = (modal) => {
+      if (!modal) return;
+      modal.setAttribute("aria-hidden", "false");
+      modal.classList.add("show");
+      modal.querySelector('[role="dialog"]')?.focus();
+      menus.forEach((menu) => menu.removeAttribute("open"));
+    };
     document.querySelectorAll("[data-modal-open]").forEach((button) => {
       button.addEventListener("click", () => {
         const modal = document.getElementById(button.getAttribute("data-modal-open"));
-        if (!modal) return;
-        modal.setAttribute("aria-hidden", "false");
-        modal.classList.add("show");
-        menus.forEach((menu) => menu.removeAttribute("open"));
+        openModal(modal);
       });
     });
     document.querySelectorAll("[data-modal-close]").forEach((button) => {
@@ -1017,6 +1021,7 @@
         menus.forEach((other) => { if (other !== menu) other.removeAttribute("open"); });
       });
     });
+    modals.filter((modal) => modal.dataset.openOnLoad === "true").forEach(openModal);
   })();
   (function () {
     const modal = document.getElementById("rosterEditModal");

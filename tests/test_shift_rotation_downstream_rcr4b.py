@@ -405,7 +405,7 @@ def test_rcr4b_client_admin_browser_transfer_preview_apply_reload_persists(r1b_d
                 wait_until="networkidle",
             )
             assert page.locator("[data-rotation-ui]").is_visible()
-            assert page.get_by_role("link", name="Rotasi & Regu").is_visible()
+            assert page.get_by_role("link", name="Roster Group").is_visible()
             assert page.get_by_role("link", name="Daftar Roster").count() == 0
 
             create = page.locator("[data-rotation-template-create]")

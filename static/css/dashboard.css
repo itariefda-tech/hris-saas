@@ -4480,6 +4480,19 @@ html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.activ
   gap: 14px;
 }
 
+.rotation-intro-actions{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:10px;
+  flex-wrap:wrap;
+}
+
+.rotation-template-modal .modal-card{
+  max-height:calc(100vh - 40px);
+  overflow:auto;
+}
+
 .rotation-intro h3,
 .rotation-card-head h3 {
   margin: 4px 0;
