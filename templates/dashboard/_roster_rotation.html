@@ -1,6 +1,7 @@
 {% set rotation_view = request.args.get('rotation_view') or 'crews' %}
 {% set template_modal_open = rotation_view == 'templates' %}
 {% set scheduled_change_modal_open = rotation_view == 'scheduled_changes' %}
+{% set history_modal_open = rotation_view == 'history' %}
 {% set rotation_view = 'crews' %}
 <section class="rotation-shell" data-rotation-ui>
   {% if not rotation or not rotation.schema_ready %}
@@ -139,7 +140,7 @@
     <div>
       <p class="muted">Susun pola berulang, anggota regu efektif, lalu preview sebelum membuat roster individual.</p>
     </div>
-    <div class="rotation-intro-actions"><button class="btn secondary" type="button" data-modal-open="rotationTemplateModal" aria-haspopup="dialog">Template Rotasi</button><button class="btn secondary" type="button" data-modal-open="scheduledChangeModal" aria-haspopup="dialog">Perubahan Terjadwal</button><span class="badge info">Maks. 31 hari per batch</span></div>
+    <div class="rotation-intro-actions"><button class="btn secondary" type="button" data-modal-open="rotationTemplateModal" aria-haspopup="dialog">Template Rotasi</button><button class="btn secondary" type="button" data-modal-open="scheduledChangeModal" aria-haspopup="dialog">Perubahan Terjadwal</button><button class="btn secondary" type="button" data-modal-open="rotationHistoryModal" aria-haspopup="dialog">Batch History</button><span class="badge info">Maks. 31 hari per batch</span></div>
   </div>
   <div class="rotation-layout rotation-crews-layout">
     <div class="rotation-stack">
@@ -293,13 +294,15 @@
     </div>
   </div>
 
-  <section class="rotation-history-section rotation-workspace-section" aria-labelledby="rotationHistoryTitle">
-    <div class="section-head"><div><h3 id="rotationHistoryTitle">Batch History</h3><p>Riwayat dry-run dan apply akun bisnis ini, termasuk checksum dan ringkasan konflik.</p></div></div>
+  <div class="modal" id="rotationHistoryModal" aria-hidden="{{ 'false' if history_modal_open else 'true' }}" data-open-on-load="{{ 'true' if history_modal_open else 'false' }}">
+    <div class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="rotationHistoryTitle" tabindex="-1">
+      <div class="modal-head"><h3 id="rotationHistoryTitle">Batch History</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Batch History">×</button></div>
   <section class="card rotation-card">
     <div class="section-head"><div><p>Riwayat dry-run dan apply akun bisnis ini, termasuk checksum dan ringkasan konflik.</p></div></div>
     <div class="table-wrap"><table class="table table-wide" aria-label="Riwayat batch Rotation dan Crew"><thead><tr><th>Batch</th><th>Periode</th><th>Ringkasan</th><th>Actor / Status</th><th>Action</th></tr></thead><tbody>{% for batch in rotation.batches %}<tr><td><strong>{{ batch.batch_key }}</strong><br><span class="muted">{{ batch.source_checksum[:12] }}…</span></td><td>{{ batch.request.date_from|ddmmyyyy }} – {{ batch.request.date_to|ddmmyyyy }}</td><td>{{ batch.summary.would_create or 0 }} create · {{ batch.summary.error or 0 }} error</td><td>{{ batch.actor_name or '-' }}<br><span class="badge {% if batch.status == 'applied' %}success{% elif batch.status == 'dry_run_completed' %}info{% else %}warning{% endif %}">{{ batch.status }}</span></td><td><a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='generate', batch_key=batch.batch_key) }}">Buka Preview</a></td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada batch Rotation &amp; Crew.</td></tr>{% endfor %}</tbody></table></div>
   </section>
-  </section>
+    </div>
+  </div>
   {% endif %}
 </section>
 <script src="{{ url_for('static', filename='js/roster_rotation.js') }}?v={{ boot_id|default('') }}" defer></script>

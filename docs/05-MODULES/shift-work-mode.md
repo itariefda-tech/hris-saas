@@ -95,8 +95,11 @@ Break Time are parent binder tabs inside Work Rules. Roster Harian, Roster Group
 Lock Roster, and feature-gated Penggantian are parent binder tabs inside
 Work Schedule. Roster Harian langsung menampilkan form dan daftar tanpa child binder.
 Roster Group sekarang menjadi satu workspace tanpa child binder. Crew & Membership
-menjadi bagian utama; Generate Roster dan Batch History berada berurutan di bagian
-bawahnya. Template Rotasi dan Perubahan Terjadwal dikelola melalui modal dari header
+menjadi bagian utama; Generate Roster berada di bagian bawahnya. Batch History
+menjadi modal dari tombol header Roster Group, berisi riwayat Preview/Apply
+pembuatan roster, bukan riwayat finalisasi Lock Roster. Deep link
+`rotation_view=history` membuka modal riwayat tersebut.
+Template Rotasi dan Perubahan Terjadwal dikelola melalui modal dari header
 workspace agar setup dan perubahan tetap dekat dengan Crew. Deep link lama
 `rotation_view=templates` dan `rotation_view=scheduled_changes` tetap membuka modal
 masing-masing di atas workspace yang sama.

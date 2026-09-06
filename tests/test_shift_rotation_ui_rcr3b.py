@@ -306,7 +306,17 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             assert page.get_by_text("Batch sudah diterapkan").is_visible()
             assert page.locator("[data-rotation-apply]").count() == 0
             page.set_viewport_size({"width": 390, "height": 844})
-            assert page.get_by_role("heading", name="Batch History").is_visible()
+            assert not page.get_by_role("heading", name="Batch History").is_visible()
+            page.get_by_role("button", name="Batch History", exact=True).click()
+            history_dialog = page.get_by_role("dialog", name="Batch History", exact=True)
+            history_dialog.wait_for(state="visible")
+            assert history_dialog.is_visible()
+            assert history_dialog.get_by_role("link", name="Buka Preview").first.is_visible()
+            history_dialog.get_by_role("button", name="Tutup Batch History").click()
+            history_dialog.wait_for(state="hidden")
+            assert not history_dialog.is_visible()
+            page.goto(base_url + "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=history", wait_until="networkidle")
+            assert page.get_by_role("dialog", name="Batch History", exact=True).is_visible()
             body_widths = page.evaluate(
                 "() => ({ scroll: document.body.scrollWidth, client: document.documentElement.clientWidth })"
             )
