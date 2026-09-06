@@ -72,7 +72,8 @@ def test_roster_daily_child_workflow_defaults_and_scopes_form_to_list(phase6_bro
         daily_tabs = page.get_by_role("navigation", name="Roster Harian Child Tabs")
         assert parent_tabs.get_by_role("link", name="Salin Roster").count() == 0
         assert parent_tabs.get_by_role("link", name="Import Roster").count() == 0
-        assert daily_tabs.get_by_role("link", name="Daftar Roster").get_attribute("aria-current") == "page"
+        assert daily_tabs.count() == 0
+        assert parent_tabs.get_by_role("link", name="Roster Harian").get_attribute("aria-current") == "page"
         assert page.locator("[data-roster-form]").is_visible()
         assert page.locator(".roster-list-panel").is_visible()
         publication_button = page.get_by_role("button", name="Lihat status publikasi roster")
@@ -89,11 +90,6 @@ def test_roster_daily_child_workflow_defaults_and_scopes_form_to_list(phase6_bro
         )
         publication_modal.get_by_role("button", name="Tutup").click()
         assert publication_modal.get_attribute("aria-hidden") == "true"
-        daily_tab_boxes = daily_tabs.get_by_role("link").evaluate_all(
-            "tabs => tabs.map(tab => tab.getBoundingClientRect().toJSON())"
-        )
-        assert all(179 <= box["width"] <= 181 for box in daily_tab_boxes)
-        assert daily_tabs.bounding_box()["y"] < page.locator(".roster-list-panel").bounding_box()["y"]
         assert page.locator(".roster-list-panel").bounding_box()["y"] < page.locator(
             "[data-roster-form]"
         ).bounding_box()["y"]

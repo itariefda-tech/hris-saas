@@ -40,8 +40,6 @@
   .roster-import-modal-card h3 { margin:0; }
   .roster-import-modal-card .form-row { grid-template-columns:1fr; min-width:0; }
   .roster-import-modal-card input[type="file"] { min-width:0; max-width:100%; }
-  .roster-daily-tabs-row { display:flex; align-items:flex-start; gap:12px; }
-  .roster-daily-tabs-row > .roster-daily-binder-tabs { flex:1 1 auto; min-width:0; }
   .roster-publication-trigger { display:inline-flex; align-items:center; justify-content:center; flex:0 0 38px; width:38px; min-width:38px; height:32px; padding:0 8px; border:1px solid var(--border); border-radius:999px; cursor:pointer; font-size:16px; font-weight:900; line-height:1; }
   .roster-publication-trigger.is-attention { border-color:rgba(245,158,11,.72); color:#f59e0b; animation:roster-publication-glow 1.8s ease-in-out infinite; }
   .roster-publication-trigger.is-ready { color:var(--accent2); }
@@ -141,7 +139,6 @@
     .roster-daily-form-grid { grid-template-columns:1fr; }
     .roster-list-filter-grid { grid-template-columns:1fr; }
     .roster-list-head { align-items:stretch; flex-direction:column; }
-    .roster-daily-tabs-row { align-items:stretch; flex-direction:column; }
     .roster-daily-actions { align-self:flex-end; }
     .roster-list-count { align-self:flex-start; }
     .roster-readiness-blocker { grid-template-columns:1fr; gap:14px; }
@@ -174,20 +171,6 @@
 
   {% if roster_tab == "daily" %}
   {% set roster_publication_attention = not active_roster_publication or not active_roster_publication.consistency.ok %}
-  <div class="roster-daily-tabs-row">
-  <nav class="tabs hr-management-child-tabs roster-daily-binder-tabs" aria-label="Roster Harian Child Tabs">
-    <a class="tab-btn hr-management-child-tab {% if daily_view == 'list' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" {% if daily_view == 'list' %}aria-current="page"{% endif %}>
-      <span>Daftar Roster</span>
-    </a>
-  </nav>
-  {% if daily_view == "list" %}
-  <div class="roster-daily-actions">
-  <button class="btn secondary" type="button" data-modal-open="rosterImportModal">Import</button>
-  <button class="badge roster-publication-trigger {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><span aria-hidden="true">!</span></button>
-  </div>
-  {% endif %}
-  </div>
-
   <div class="modal" id="rosterImportModal" aria-hidden="true" data-open-on-load="{{ 'true' if open_roster_import else 'false' }}">
     <div class="modal-card roster-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterImportTitle" tabindex="-1">
       <div class="modal-head"><h3 id="rosterImportTitle">Import Roster</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Import Roster">×</button></div>
@@ -235,7 +218,11 @@
       <div>
         <p class="muted">Atur, cari, dan lihat roster berdasarkan bulan, site, dan employee.</p>
       </div>
-      <span class="roster-list-count">{{ rosters|length }} roster</span>
+      <div class="roster-daily-actions">
+        <span class="roster-list-count">{{ rosters|length }} roster</span>
+        <button class="btn secondary" type="button" data-modal-open="rosterImportModal">Import</button>
+        <button class="badge roster-publication-trigger {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><span aria-hidden="true">!</span></button>
+      </div>
     </header>
     <section class="roster-daily-editor" data-roster-form>
       <form class="roster-form-grid roster-daily-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}">

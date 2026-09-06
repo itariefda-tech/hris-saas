@@ -93,8 +93,8 @@ HR Management exposes `Work Rules` and `Work Schedule` as permission-aware sideb
 children. Attendance Policies, Shift, Holiday Calendar, Leave Policy, and
 Break Time are parent binder tabs inside Work Rules. Roster Harian, Rotasi & Regu,
 Lock Roster, and feature-gated Penggantian are parent binder tabs inside
-Work Schedule. Existing third-level navigation under Roster Harian and Rotasi & Regu
-uses child binders. This grouping is presentation-only and does not change canonical
+Work Schedule. Roster Harian langsung menampilkan form dan daftar tanpa child binder;
+Rotasi & Regu tetap memakai child binder. This grouping is presentation-only and does not change canonical
 Roster, policy, Work Mode, Assignment, or Attendance ownership contracts.
 
 Create dan Edit pada Daftar Roster Harian hanya menawarkan Shift aktif dari tier
@@ -288,3 +288,7 @@ Toolbar pilihan roster menempatkan petunjuk/jumlah pilihan di kiri dan tombol Pi
 di kanan. Menu `⋮` tersembunyi sampai mode Pilih aktif. Header Aksi berganti menjadi
 label Semua + checkbox untuk memilih/melepas seluruh baris daftar yang tampil,
 dengan indikator indeterminate saat hanya sebagian dipilih.
+
+Header daftar Roster Harian memuat jumlah roster, tombol Import, dan info `!`
+dalam satu baris, langsung di bawah parent binder dengan padding panel normal;
+tidak ada baris/tab Daftar Roster tambahan.

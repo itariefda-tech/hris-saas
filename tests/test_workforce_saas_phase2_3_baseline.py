@@ -1466,9 +1466,7 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert "Tanggal sumber paling awal dipindahkan ke tanggal target." in roster_template
     assert "Gunakan ketika roster sudah disiapkan di luar sistem dan perlu dimasukkan melalui file CSV." in roster_template
     assert 'class="card roster-list-panel"' in roster_template
-    assert roster_template.index('aria-label="Roster Harian Child Tabs"') < roster_template.index(
-        'class="card roster-list-panel"'
-    )
+    assert 'Roster Harian Child Tabs' not in roster_template
     assert roster_template.index('class="card roster-list-panel"') < roster_template.index(
         'class="roster-daily-editor" data-roster-form'
     )
@@ -1484,11 +1482,7 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert ">Bulk Shift</span>" not in parent_nav
     assert ">Salin Roster</span>" not in parent_nav
     assert ">Import Roster</span>" not in parent_nav
-    daily_nav = roster_template.split('aria-label="Roster Harian Child Tabs"', 1)[1].split("</nav>", 1)[0]
-    assert ">Daftar Roster</span>" in daily_nav
-    assert ">Salin Roster</span>" not in daily_nav
-    assert ">Import Roster</span>" not in daily_nav
-    assert "daily_view == 'list'" in daily_nav
+    assert 'roster-daily-binder-tabs' not in roster_template
     assert 'data-roster-copy-selected' in roster_template
     assert 'data-modal-open="rosterImportModal"' in roster_template
     assert "Jarak antarhari tetap sama" in roster_template

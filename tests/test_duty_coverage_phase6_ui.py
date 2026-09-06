@@ -78,22 +78,11 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     )
     assert ">Salin Roster</span>" not in parent_nav
     assert ">Import Roster</span>" not in parent_nav
-    daily_nav = body.split('aria-label="Roster Harian Child Tabs"', 1)[1].split("</nav>", 1)[0]
-    daily_tabs = [">Daftar Roster</span>"]
-    assert [daily_nav.index(label) for label in daily_tabs] == sorted(
-        daily_nav.index(label) for label in daily_tabs
-    )
-    assert 'daily_view=list' in daily_nav
-    assert 'daily_view=copy' not in daily_nav
+    assert 'Roster Harian Child Tabs' not in body
     assert 'data-roster-select-toggle' in body
-    assert 'daily_view=import' not in daily_nav
     assert 'data-modal-open="rosterImportModal"' in body
-    assert daily_nav.index("active") < daily_nav.index(">Daftar Roster</span>")
     assert ">Penggantian</span>" in body
     assert "roster_tab=duty-coverage" in body
-    assert body.index('aria-label="Roster Harian Child Tabs"') < body.index(
-        '<section class="card roster-list-panel">'
-    )
     assert body.index('<section class="card roster-list-panel">') < body.index(
         '<section class="roster-daily-editor" data-roster-form'
     )
