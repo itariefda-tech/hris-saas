@@ -1181,15 +1181,20 @@ def test_shift_workmode_phase5_minimum_work_defaults_off_and_delete_ui():
     assert "settings_shift_master_delete" in policies_template
     assert 'class="table shift-table"' in policies_template
     assert "<th>Action</th>" in policies_template
+    shift_table_markup = policies_template.split('<table class="table shift-table"', 1)[1].split("</table>", 1)[0]
+    assert shift_table_markup.count('<col class="shift-col-') == 8
     assert '<col class="shift-col-name" />' in policies_template
+    assert '<col class="shift-col-scope" />' in policies_template
     assert '<col class="shift-col-actions" />' in policies_template
     assert "shift-action-btn" in policies_template
     assert 'aria-label="Edit shift {{ sh.name }}"' in policies_template
     assert 'aria-label="Hapus shift {{ sh.name }}"' in policies_template
-    assert ".shift-table .shift-col-name{\n  width:16%;" in dashboard_styles
-    assert ".shift-table .shift-col-status{\n  width:28%;" in dashboard_styles
-    assert ".shift-table .shift-status-cell .work-rules-badges{\n  flex-wrap:nowrap;" in dashboard_styles
+    assert ".shift-table .shift-col-name{\n  width:15%;" in dashboard_styles
+    assert ".shift-table .shift-col-scope{\n  width:17%;" in dashboard_styles
+    assert ".shift-table .shift-col-status{\n  width:18%;" in dashboard_styles
+    assert ".shift-table .shift-status-cell .work-rules-badges{\n  flex-wrap:wrap;" in dashboard_styles
     assert ".shift-table .shift-col-actions{\n  width:84px;" in dashboard_styles
+    assert '<span class="work-rules-badge {{ \'global\' if is_global else \'ok\' }}">Global</span>' in policies_template
 
 
 def test_shift_workmode_phase5_admin_settings_ui_markers():

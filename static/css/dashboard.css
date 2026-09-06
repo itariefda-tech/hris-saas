@@ -2575,26 +2575,29 @@ html[data-theme="light"] .calendar-stat-grid div{
   min-width:720px;
 }
 .shift-table .shift-col-name{
-  width:16%;
-}
-.shift-table .shift-col-code{
-  width:11%;
-}
-.shift-table .shift-col-time{
   width:15%;
 }
-.shift-table .shift-col-grace{
-  width:10%;
+.shift-table .shift-col-scope{
+  width:17%;
 }
-.shift-table .shift-col-minimum{
+.shift-table .shift-col-code{
+  width:9%;
+}
+.shift-table .shift-col-time{
   width:13%;
 }
+.shift-table .shift-col-grace{
+  width:8%;
+}
+.shift-table .shift-col-minimum{
+  width:11%;
+}
 .shift-table .shift-col-status{
-  width:28%;
+  width:18%;
 }
 .shift-table .shift-status-cell .work-rules-badges{
-  flex-wrap:nowrap;
-  white-space:nowrap;
+  flex-wrap:wrap;
+  white-space:normal;
 }
 .shift-table .shift-col-actions{
   width:84px;

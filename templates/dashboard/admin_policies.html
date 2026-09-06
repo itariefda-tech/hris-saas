@@ -218,6 +218,7 @@
         <table class="table shift-table" aria-label="Daftar shift">
           <colgroup>
             <col class="shift-col-name" />
+            <col class="shift-col-scope" />
             <col class="shift-col-code" />
             <col class="shift-col-time" />
             <col class="shift-col-grace" />
@@ -249,7 +250,7 @@
               <td>{% if sh.minimum_work_minutes %}{{ sh.minimum_work_minutes }} mnt{% else %}OFF{% endif %}</td>
               <td class="shift-status-cell">
                 <div class="work-rules-badges">
-                  <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">{{ 'Global' if is_global else 'Akun Bisnis' }}</span>
+                  <span class="work-rules-badge {{ 'global' if is_global else 'ok' }}">Global</span>
                   <span class="work-rules-badge {{ 'ok' if sh.is_active else 'warn' }}">{{ 'Active' if sh.is_active else 'Inactive' }}</span>
                   {% if sh.is_off_day %}<span class="work-rules-badge warn">Off Day</span>{% endif %}
                   {% if sh.is_overnight %}<span class="work-rules-badge warn">Overnight</span>{% endif %}
