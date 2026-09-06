@@ -386,9 +386,9 @@
       </div>
     </form>
     <div class="roster-selection-toolbar">
-      <span class="muted" data-roster-selection-count role="status">{{ 'Klik Pilih untuk memilih roster.' if filters.site_id else 'Terapkan filter Bulan dan Site terlebih dahulu.' }}</span>
+      <span class="muted" data-roster-selection-count role="status">{{ 'Klik Pilih untuk memilih roster.' if filters.site_id else 'Pilih bulan dan Site terlebih dulu untuk copy roster / schedule' }}</span>
       <div class="roster-selection-buttons">
-      <button class="btn secondary" type="button" data-roster-select-toggle aria-pressed="false" {% if not filters.site_id %}disabled{% endif %}>Pilih</button>
+      <button class="btn secondary" type="button" data-roster-select-toggle aria-pressed="false" {% if not filters.site_id %}disabled{% endif %}>Copy Roster</button>
       <div class="roster-selection-menu-wrap" hidden>
         <button class="btn secondary" type="button" data-roster-selection-menu-toggle aria-label="Opsi roster terpilih" aria-expanded="false" aria-controls="rosterSelectionMenu" disabled>⋮</button>
         <div id="rosterSelectionMenu" class="roster-selection-menu" hidden>
@@ -793,7 +793,7 @@
     const sync = () => {
       boxes.forEach(box => { box.hidden = !selecting; if (!selecting) box.checked = false; });
       actions.forEach(action => { action.hidden = selecting; });
-      toggle.textContent = selecting ? 'Batal Pilih' : 'Pilih';
+      toggle.textContent = selecting ? 'Batal Pilih' : 'Copy Roster';
       toggle.setAttribute('aria-pressed', String(selecting));
       menuWrap.hidden = !selecting;
       heading.hidden = selecting;
@@ -802,7 +802,7 @@
       selectAll.checked = selecting && boxes.length > 0 && selected().length === boxes.length;
       selectAll.indeterminate = selecting && selected().length > 0 && selected().length < boxes.length;
       menuButton.disabled = !selecting || !selected().length;
-      counter.textContent = selecting ? `${selected().length} roster dipilih` : toggle.disabled ? 'Terapkan filter Bulan dan Site terlebih dahulu.' : 'Klik Pilih untuk memilih roster.';
+      counter.textContent = selecting ? `${selected().length} roster dipilih` : toggle.disabled ? 'Pilih bulan dan Site terlebih dulu untuk copy roster / schedule' : 'Klik Pilih untuk memilih roster.';
       closeMenu();
     };
     toggle.addEventListener('click', () => { selecting = !selecting; sync(); });
