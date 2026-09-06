@@ -28,7 +28,7 @@ Shift master, work-mode policy, assignment fallback, roster, and Rotation/Crew g
 
 ## Decision
 
-`employee_rosters` is the canonical dated schedule. The resolver may use governed assignment fallback when no roster exists. Rotation/Crew is a deterministic authoring/preview/batch facility whose accepted result is applied to the roster.
+`employee_rosters` is the canonical dated schedule. The runtime resolver does not use Assignment or legacy Site Shift fallback when no roster exists; a missing dated roster remains a blocker. Rotation/Crew is a deterministic authoring/preview/batch facility whose accepted result is applied to the roster.
 
 Shift master ownership is explicit and tenant-scoped: `EMPLOYEE`, `SITE`, or
 `CLIENT`, with operational precedence Employee → Site → Client for authoring choices.

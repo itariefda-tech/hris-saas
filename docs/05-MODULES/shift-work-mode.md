@@ -94,17 +94,48 @@ children. Attendance Policies, Shift, Holiday Calendar, Leave Policy, and
 Break Time are parent binder tabs inside Work Rules. Roster Harian, Roster Group,
 Lock Roster, and feature-gated Penggantian are parent binder tabs inside
 Work Schedule. Roster Harian langsung menampilkan form dan daftar tanpa child binder.
-Roster Group sekarang menjadi satu workspace tanpa child binder. Crew & Membership
-menjadi bagian utama; Generate Roster berada di bagian bawahnya. Batch History
-menjadi modal dari tombol header Roster Group, berisi riwayat Preview/Apply
-pembuatan roster, bukan riwayat finalisasi Lock Roster. Deep link
-`rotation_view=history` membuka modal riwayat tersebut.
-Template Rotasi dan Perubahan Terjadwal dikelola melalui modal dari header
-workspace agar setup dan perubahan tetap dekat dengan Crew. Deep link lama
-`rotation_view=templates` dan `rotation_view=scheduled_changes` tetap membuka modal
-masing-masing di atas workspace yang sama.
-This grouping is presentation-only and does not change canonical Roster, policy,
-Work Mode, Assignment, or Attendance ownership contracts.
+Roster Group memiliki form utama **Buat Roster Group** berbasis Site. Form memakai
+satu panel tanpa tiga wrapper/judul langkah; susunan field memakai style Roster Harian
+(lima kolom desktop, label di atas input tanpa inset tambahan), mengikuti grid responsif
+Roster Harian pada layar kecil.
+Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan:
+
+
+- Site dipilih sekali; Client diturunkan dari `sites.client_id`. Tanggal efektif dan
+  Work Mode menjadi default bersama, terpisah dari periode Generate Roster.
+- Pengguna menyusun urutan Shift/Off Day dan durasi setiap bagian. Total siklus
+  dihitung dari pola (1–366 hari), bukan dari jumlah Shift/regu saja. Pilihan Shift
+  bersama memakai owner Site aktif, atau Client bila Site tidak memiliki Shift;
+  Shift global, Site lain, dan pengecualian Employee tidak masuk pilihan pola bersama.
+  Kontrak ini terbatas pada setup gabungan; generator existing tidak diubah.
+- Jumlah regu membentuk panel nama, posisi awal dalam siklus, pemilihan banyak anggota
+  dari Assignment canonical, dan pilihan Danru dari anggota regu. Periode anggota
+  mengikuti setup kecuali disesuaikan, tetap harus berada dalam Assignment dan Crew.
+- `POST /rosters/rotations/setup/preview` memvalidasi menggunakan writer domain existing
+  dalam transaksi yang di-rollback, termasuk audit. Preview menampilkan matriks satu
+  siklus (dibatasi tanggal akhir bila lebih pendek); tidak menyimpan setup atau roster.
+- `POST /rosters/rotations/setup/save` membutuhkan token preview bertanda tangan yang
+  mengikat payload, actor, tenant, dan masa berlaku 30 menit. Validasi diulang, lalu
+  Template aktif, day slots, Crew, Membership, dan audit disimpan atomik. Request key
+  dan kode otomatis membuat retry payload yang sama idempotent tanpa tabel baru.
+- Simpan Setup mengarahkan pengguna ke Generate Roster dengan regu pertama dan Template
+  hasil setup terpilih, termasuk setelah reload. Pilihan regu menyelaraskan Template
+  tersembunyi dan checkbox regu; regu dari Template berbeda dinonaktifkan.
+  Generate tetap Preview → Apply (maksimal 31 hari) ke `employee_rosters`.
+- Input dipertahankan saat validasi/server gagal; perubahan susunan membatalkan preview.
+  Tidak ada perubahan otomatis pada roster existing, publication, atau Assignment.
+
+Pengelolaan regu/keanggotaan existing berada dalam panel expandable terpisah.
+Tombol Kelola Template pada panel expandable membuka modal Template tersimpan;
+endpoint dan deep link lama
+`rotation_view=templates`/`crews` dipertahankan. Perubahan keanggotaan operasional
+setelah roster berjalan tetap mengikuti Perubahan Terjadwal.
+Tombol Perubahan Terjadwal dan Batch History berada di header kartu Buat Roster Group,
+berjajar di desktop dan membungkus di layar sempit tanpa label pengantar.
+Batas 31 hari per batch ditampilkan pada panel Generate Roster.
+Batch History merupakan modal dari header Roster Group, berisi riwayat Preview/Apply
+pembuatan roster, bukan finalisasi Lock Roster. `rotation_view=history` membuka modal
+riwayat tersebut; `rotation_view=scheduled_changes` membuka Perubahan Terjadwal.
 
 Create dan Edit pada Daftar Roster Harian hanya menawarkan Shift aktif dari tier
 pertama yang tersedia: milik Employee terpilih → milik Site Assignment terpilih →

@@ -48,13 +48,15 @@ def _record_browser_failures(page, base_url: str, failures: list[str]) -> None:
 
 def _fill_preview_form(page, setup: dict, *, keyboard_submit: bool = False) -> None:
     form = page.locator("[data-rotation-preview-form]")
-    form.locator('[name="template_id"]').select_option(str(setup["template_id"]))
+    form.locator('[data-rotation-generate-crew]').select_option(str(setup["crew_id"]))
     form.locator('[name="date_from"]').fill("2026-09-01")
     form.locator('[name="date_to"]').fill("2026-09-02")
     form.locator('[name="work_mode_policy_id"]').select_option("1")
     crew_checkbox = form.locator(f'input[name="crew_ids"][value="{setup["crew_id"]}"]')
+    crew_checkbox.uncheck()
     crew_checkbox.focus()
     page.keyboard.press("Space")
+    assert crew_checkbox.is_checked()
     submit = form.locator('button[type="submit"]')
     if keyboard_submit:
         submit.focus()
@@ -108,7 +110,7 @@ def test_rcr3c_browser_blocked_retry_keyboard_theme_hard_refresh_and_history(r1b
             page = context.new_page()
             _record_browser_failures(page, base_url, failures)
             page.goto(
-                f"{base_url}/dashboard/admin/rosters?roster_tab=rotation&rotation_view=templates",
+                f"{base_url}/dashboard/admin/rosters?roster_tab=rotation&rotation_view=generate",
                 wait_until="networkidle",
             )
 
@@ -167,6 +169,8 @@ def test_rcr3c_browser_blocked_retry_keyboard_theme_hard_refresh_and_history(r1b
             assert page.locator('script[src*="roster_rotation.js"]').count() == 1
             assert page.locator("[data-rotation-apply]").is_visible()
 
+            page.get_by_role("button", name="Batch History", exact=True).click()
+            page.get_by_role("dialog", name="Batch History", exact=True).wait_for(state="visible")
             history = page.get_by_role("table", name="Riwayat batch Rotation dan Crew")
             assert history.is_visible()
             assert history.locator("tbody tr").count() == 2
@@ -216,7 +220,7 @@ def test_rcr3c_slow_preview_double_submit_creates_one_batch(r1b_db, monkeypatch)
                 wait_until="networkidle",
             )
             form = page.locator("[data-rotation-preview-form]")
-            form.locator('[name="template_id"]').select_option(str(setup["template_id"]))
+            form.locator('[data-rotation-generate-crew]').select_option(str(setup["crew_id"]))
             form.locator('[name="date_from"]').fill("2026-09-01")
             form.locator('[name="date_to"]').fill("2026-09-02")
             form.locator('[name="work_mode_policy_id"]').select_option("1")

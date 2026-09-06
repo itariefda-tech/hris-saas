@@ -88,14 +88,15 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert "RCR2 3 Shift 4 Regu" in html
     assert "R1B Tenant B" not in html
     assert "roster_rotation.js" in html
-    assert "Susun pola berulang, anggota regu efektif" in html
+    assert "Susun pola berulang, anggota regu efektif" not in html
     assert "Maks. 31 hari per batch" in html
     crews_html = crews_response.get_data(as_text=True)
-    assert "Jadwal pada Tanggal Mulai" in crews_html
+    assert 'id="setup-start"' in crews_html
+    assert 'data-setup-crews' in crews_html
     assert "Phase Offset" not in crews_html
-    assert "Pilih template terlebih dahulu" in crews_html
+    assert 'data-roster-group-setup' in crews_html
     assert "Mulai R1B Day · urutan 1" in crews_html
-    assert "Susun pola berulang, anggota regu efektif" in crews_html
+    assert "Susun pola berulang, anggota regu efektif" not in crews_html
     assert "Maks. 31 hari per batch" in crews_html
     assert 'data-modal-open="rotationTemplateModal"' in crews_html
 
@@ -107,14 +108,15 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert 'class="rotation-layout rotation-crews-layout"' in partial
     assert 'class="rotation-layout rotation-template-layout"' in partial
     assert 'class="rotation-form-grid rotation-template-form-grid"' in partial
-    assert 'class="rotation-form-grid rotation-crew-form-grid"' in partial
-    assert 'class="rotation-form-grid rotation-membership-form-grid"' in partial
+    assert 'aria-label="Daftar crew rotasi"' in partial
+    assert 'aria-label="Daftar membership crew"' in partial
     assert 'class="rotation-form-grid rotation-generate-form-grid"' in partial
-    assert partial.index('class="rotation-intro"') < partial.index('class="rotation-generate-layout"')
-    assert partial.count('class="rotation-intro"') == 1
+    assert 'class="rotation-intro"' not in partial
+    assert partial.index('_roster_group_setup.html') < partial.index('id="rotationGenerate"')
     assert 'class="form-row rotation-form-span-2"' not in partial
-    assert "data-rotation-crew-template" in partial
-    assert "data-rotation-start-position" in partial
+    setup_partial = Path("templates/dashboard/_roster_group_setup.html").read_text(encoding="utf-8")
+    assert 'data-roster-group-setup' in setup_partial
+    assert 'data-setup-crews' in setup_partial
 
     script = Path("static/js/roster_rotation.js").read_text(encoding="utf-8")
     assert 'option.value = String(index)' in script
@@ -247,36 +249,35 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
 
             page.get_by_role("button", name="Tutup Template Rotasi").click()
             assert page.locator("#rotationTemplateModal").get_attribute("aria-hidden") == "true"
-            crew = page.locator("[data-rotation-crew-create]")
-            crew.locator('[name="name"]').fill("Regu Browser")
-            crew.locator('[name="code"]').fill("REGU-BROWSER")
-            crew.locator('[name="template_id"]').select_option(label="Browser 2/2 Rotation · v1")
-            start_position = crew.locator('[name="phase_offset_days"]')
-            assert "R1B Day · urutan 1" in start_position.locator("option").first.text_content()
-            assert "R1B Day · urutan 2" in start_position.locator("option").nth(1).text_content()
-            start_position.select_option("0")
-            crew.locator('[name="client_id"]').select_option("91100")
-            crew.locator('[name="site_id"]').select_option("91200")
-            crew.locator('[name="effective_from"]').fill("2026-09-01")
-            crew.locator('button[type="submit"]').click()
-            page.wait_for_load_state("networkidle")
-
-            membership = page.locator("[data-rotation-membership-create]")
-            membership.locator('[name="crew_id"]').select_option(label="Regu Browser · R1B Client A / R1B Site A")
-            membership.locator('[name="assignment_ref"]').select_option("91600:91300")
-            membership.locator('[name="role"]').select_option("leader")
-            membership.locator('[name="effective_from"]').fill("2026-09-01")
-            membership.locator('[name="effective_to"]').fill("2026-09-02")
-            membership.locator('button[type="submit"]').click()
-            page.wait_for_load_state("networkidle")
-            assert page.get_by_role("table", name="Daftar membership crew").get_by_text("Alice").is_visible()
-
+            setup_form = page.locator('[data-roster-group-setup]')
+            setup_form.locator('#setup-client').select_option('91100')
+            setup_form.locator('#setup-site').select_option('91200')
+            setup_form.locator('#setup-name').fill('Browser Group Setup')
+            setup_form.locator('#setup-start').fill('2026-09-01')
+            setup_form.locator('#setup-end').fill('2026-09-02')
+            setup_form.locator('#setup-mode').select_option('1')
+            setup_form.locator('[data-setup-pattern] select').select_option('91500')
+            setup_form.locator('[data-setup-pattern] input').fill('2')
+            setup_form.get_by_role('button', name='Tambah bagian pola').click()
+            setup_form.locator('[data-setup-pattern] select').nth(1).select_option('91501')
+            setup_form.locator('[data-setup-pattern] input').nth(1).fill('2')
+            card = setup_form.locator('.rotation-setup-crew')
+            card.locator('[data-crew-name]').fill('Regu Browser')
+            card.locator('[data-phase]').select_option('0')
+            card.locator('[data-member][data-employee-id="91300"]').check()
+            card.locator('[data-leader]').select_option('91300')
+            setup_form.get_by_role('button', name='Preview Susunan', exact=True).click()
+            setup_form.locator('[data-setup-result]').wait_for(state='visible')
+            setup_form.get_by_role('button', name='Simpan Setup', exact=True).click()
+            page.wait_for_url('**/rosters?**template_id=*', wait_until='networkidle')
+            page.reload(wait_until='networkidle')
             preview_form = page.locator("[data-rotation-preview-form]")
-            preview_form.locator('[name="template_id"]').select_option(label="Browser 2/2 Rotation · v1")
+            assert preview_form.locator('[data-rotation-generate-crew] option:checked').text_content().startswith('Regu Browser')
+            assert preview_form.locator('[name="crew_ids"]:checked').count() == 1
             preview_form.locator('[name="date_from"]').fill("2026-09-01")
             preview_form.locator('[name="date_to"]').fill("2026-09-02")
             preview_form.locator('[name="work_mode_policy_id"]').select_option("1")
-            preview_form.get_by_text("Regu Browser").click()
+            assert preview_form.locator('[name="crew_ids"]:checked').count() == 1
             preview_form.locator('button[type="submit"]').click()
             page.wait_for_load_state("networkidle")
 

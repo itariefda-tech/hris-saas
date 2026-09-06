@@ -16,6 +16,12 @@ from tests.test_shift_rotation_routes_rcr3a import _enable_http_actor, _login
 from tests.test_shift_rotation_ui_rcr3b import _flask_app
 
 
+@pytest.fixture(autouse=True)
+def scheduled_change_clock(monkeypatch):
+    # The scenarios below use September 2026 future-dated requests.
+    monkeypatch.setattr(presensi, "_today_key", lambda: "2026-08-29")
+
+
 def _actor(user_id: int, name: str = "Scheduler"):
     return presensi.User(
         id=user_id,
@@ -535,7 +541,7 @@ def test_scheduled_change_browser_tab_is_usable_on_desktop_and_mobile(r1b_db):
                 wait_until="networkidle",
             )
             assert page.locator("[data-scheduled-change-workspace]").is_visible()
-            assert page.get_by_role("heading", name="Request Perubahan Regu Efektif").is_visible()
+            assert page.get_by_role("dialog", name="Perubahan Terjadwal", exact=True).is_visible()
             form = page.locator("[data-scheduled-change-preview]")
             assert form.locator('[name="reason_source"]').is_visible()
             assert form.locator('[name="effective_from"]').get_attribute("type") == "date"

@@ -11643,6 +11643,8 @@ ADMIN_ROLES = {"hr_superadmin", "manager_operational", "supervisor", "admin_asis
 CLIENT_ROLES = {"client_admin", "client_assistant", "client_supervisor", "client_operational"}
 CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.rosters",
+    "admin.roster_group_setup_preview",
+    "admin.roster_group_setup_save",
     "admin.roster_rotation_template_create",
     "admin.roster_rotation_template_days",
     "admin.roster_rotation_template_activate",
@@ -13558,6 +13560,8 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.rosters_import": "manage_project",
         "admin.rosters_import_template": "manage_project",
         "admin.rosters_lock": "manage_project",
+        "admin.roster_group_setup_preview": "manage_schedule",
+        "admin.roster_group_setup_save": "manage_schedule",
         "admin.roster_rotation_template_create": "manage_schedule",
         "admin.roster_rotation_template_days": "manage_schedule",
         "admin.roster_rotation_template_activate": "manage_schedule",
@@ -15736,10 +15740,12 @@ def _log_audit_event(
     actor: User | None,
     summary: str,
     details: dict | None = None,
+    *,
+    _conn: sqlite3.Connection | None = None,
 ) -> None:
     if not actor:
         return
-    conn = _db_connect()
+    conn = _conn if _conn is not None else _db_connect()
     try:
         details_payload = details or {}
         client_id = details_payload.get("client_id") if isinstance(details_payload, dict) else None
@@ -15811,8 +15817,9 @@ def _log_audit_event(
                 ),
             )
     finally:
-        conn.commit()
-        conn.close()
+        if _conn is None:
+            conn.commit()
+            conn.close()
 
 
 def _fetch_audit_logs(limit: int = 50, tenant_id: int | None = None) -> list[dict]:
@@ -16320,6 +16327,8 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.rosters_import": "rosters",
         "admin.rosters_import_template": "rosters",
         "admin.rosters_lock": "rosters",
+        "admin.roster_group_setup_preview": "rosters",
+        "admin.roster_group_setup_save": "rosters",
         "admin.roster_rotation_template_create": "rosters",
         "admin.roster_rotation_template_days": "rosters",
         "admin.roster_rotation_template_activate": "rosters",
@@ -59804,6 +59813,7 @@ def _create_shift_rotation_template(
     client_id: int | None = None,
     site_id: int | None = None,
     default_work_mode_policy_id: int | None = None,
+    _conn: sqlite3.Connection | None = None,
 ) -> int:
     tenant_id = _shift_rotation_actor_tenant(actor, tenant_id)
     normalized_name = _clean_company_profile_text(name, 120)
@@ -59817,7 +59827,7 @@ def _create_shift_rotation_template(
     if cycle_length < 1 or cycle_length > 366:
         raise ValueError("Panjang siklus rotasi wajib antara 1 dan 366 hari.")
     start, end = _shift_rotation_effective_range(effective_from, effective_to)
-    conn = _db_connect()
+    conn = _conn if _conn is not None else _db_connect()
     try:
         _shift_rotation_require_schema_with_conn(conn)
         client_id, site_id = _shift_rotation_validate_scope_with_conn(
@@ -59877,10 +59887,13 @@ def _create_shift_rotation_template(
         except sqlite3.IntegrityError as exc:
             raise ValueError("Kode dan versi template rotasi sudah digunakan.") from exc
         template_id = int(cur.lastrowid)
-        conn.commit()
+        if _conn is None:
+            conn.commit()
     finally:
-        conn.close()
+        if _conn is None:
+            conn.close()
     _log_audit_event(
+        _conn=_conn,
         entity_type="shift_rotation_template",
         entity_id=template_id,
         action="CREATE",
@@ -59901,8 +59914,10 @@ def _set_shift_rotation_template_days(
     template_id: int,
     shift_ids: list[int],
     actor: User,
+    *,
+    _conn: sqlite3.Connection | None = None,
 ) -> None:
-    conn = _db_connect()
+    conn = _conn if _conn is not None else _db_connect()
     try:
         _shift_rotation_require_schema_with_conn(conn)
         template = conn.execute(
@@ -59956,13 +59971,15 @@ def _set_shift_rotation_template_days(
             "UPDATE shift_rotation_templates SET updated_by_user_id = ?, updated_at = ? WHERE id = ?",
             (actor.id, now, template_id),
         )
-        conn.commit()
+        if _conn is None:
+            conn.commit()
     finally:
-        conn.close()
+        if _conn is None:
+            conn.close()
 
 
-def _activate_shift_rotation_template(template_id: int, actor: User) -> None:
-    conn = _db_connect()
+def _activate_shift_rotation_template(template_id: int, actor: User, *, _conn: sqlite3.Connection | None = None) -> None:
+    conn = _conn if _conn is not None else _db_connect()
     try:
         _shift_rotation_require_schema_with_conn(conn)
         template = conn.execute(
@@ -59991,10 +60008,13 @@ def _activate_shift_rotation_template(template_id: int, actor: User) -> None:
             """,
             (actor.id, now, template_id),
         )
-        conn.commit()
+        if _conn is None:
+            conn.commit()
     finally:
-        conn.close()
+        if _conn is None:
+            conn.close()
     _log_audit_event(
+        _conn=_conn,
         entity_type="shift_rotation_template",
         entity_id=template_id,
         action="ACTIVATE",
@@ -60144,6 +60164,7 @@ def _create_shift_crew(
     effective_from: str,
     actor: User,
     effective_to: str | None = None,
+    _conn: sqlite3.Connection | None = None,
 ) -> int:
     tenant_id = _shift_rotation_actor_tenant(actor, tenant_id)
     normalized_name = _clean_company_profile_text(name, 120)
@@ -60151,7 +60172,7 @@ def _create_shift_crew(
     if not normalized_name:
         raise ValueError("Nama crew/regu wajib diisi.")
     start, end = _shift_rotation_effective_range(effective_from, effective_to)
-    conn = _db_connect()
+    conn = _conn if _conn is not None else _db_connect()
     try:
         _shift_rotation_require_schema_with_conn(conn)
         client_id, site_id = _shift_rotation_validate_scope_with_conn(
@@ -60208,10 +60229,13 @@ def _create_shift_crew(
         except sqlite3.IntegrityError as exc:
             raise ValueError("Kode crew/regu sudah digunakan pada Site dan periode ini.") from exc
         crew_id = int(cur.lastrowid)
-        conn.commit()
+        if _conn is None:
+            conn.commit()
     finally:
-        conn.close()
+        if _conn is None:
+            conn.close()
     _log_audit_event(
+        _conn=_conn,
         entity_type="shift_crew",
         entity_id=crew_id,
         action="CREATE",
@@ -60370,12 +60394,13 @@ def _add_shift_crew_membership(
     effective_from: str,
     actor: User,
     effective_to: str | None = None,
+    _conn: sqlite3.Connection | None = None,
 ) -> int:
     start, end = _shift_rotation_effective_range(effective_from, effective_to)
     normalized_role = str(role or "member").strip().lower()
     if normalized_role not in {"leader", "member"}:
         raise ValueError("Role crew membership wajib leader atau member.")
-    conn = _db_connect()
+    conn = _conn if _conn is not None else _db_connect()
     try:
         _shift_rotation_require_schema_with_conn(conn)
         crew = conn.execute(
@@ -60473,10 +60498,13 @@ def _add_shift_crew_membership(
             ),
         )
         membership_id = int(cur.lastrowid)
-        conn.commit()
+        if _conn is None:
+            conn.commit()
     finally:
-        conn.close()
+        if _conn is None:
+            conn.close()
     _log_audit_event(
+        _conn=_conn,
         entity_type="shift_crew_membership",
         entity_id=membership_id,
         action="START",
@@ -61498,6 +61526,13 @@ def _shift_rotation_ui_context(
         if any(not _table_exists(conn, name) for name in SHIFT_ROTATION_DOMAIN_TABLES):
             return context
         context["schema_ready"] = True
+        context["setup_shifts"] = [dict(row) for row in conn.execute(
+            "SELECT id, name, scope_type, site_id, client_id, is_active, is_off_day FROM shifts "
+            "WHERE tenant_id=? AND is_active=1 AND scope_type IN ('SITE', 'CLIENT')", (tenant_id,)
+        ) if client_scope_id is None or int(row["client_id"] or 0) == client_scope_id
+            or (row["scope_type"] == "SITE" and conn.execute(
+                "SELECT 1 FROM sites WHERE id=? AND tenant_id=? AND client_id=?",
+                (row["site_id"], tenant_id, client_scope_id)).fetchone())]
         template_rows = conn.execute(
             """
             SELECT t.*, c.name AS client_name, s.name AS site_name,
@@ -79574,6 +79609,35 @@ def admin_bp() -> Blueprint:
                 batch_key=batch_key,
             )
         )
+
+    def _roster_group_setup_response(*, save):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        from services.roster_group_setup import execute
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return jsonify(ok=False, message="Payload setup tidak valid."), 422
+        try:
+            result = execute(sys.modules[__name__], body.get("setup"), user,
+                             secret=current_app.secret_key, save=save, token=body.get("preview_token"))
+            if save:
+                result["redirect_url"] = url_for("admin.rosters", roster_tab="rotation",
+                                                rotation_view="generate", template_id=result["template_id"])
+            return jsonify(ok=True, **result)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 422
+        except sqlite3.OperationalError as exc:
+            if "locked" in str(exc).lower():
+                return jsonify(ok=False, message="Setup sedang diproses. Coba kembali."), 409
+            raise
+
+    @bp.route("/rosters/rotations/setup/preview", methods=["POST"])
+    def roster_group_setup_preview():
+        return _roster_group_setup_response(save=False)
+
+    @bp.route("/rosters/rotations/setup/save", methods=["POST"])
+    def roster_group_setup_save():
+        return _roster_group_setup_response(save=True)
 
     @bp.route("/rosters/rotations/templates/create", methods=["POST"])
     def roster_rotation_template_create():

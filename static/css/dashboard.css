@@ -4493,6 +4493,7 @@ html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.activ
   overflow:auto;
 }
 
+
 .rotation-intro h3,
 .rotation-card-head h3 {
   margin: 4px 0;
@@ -4592,6 +4593,10 @@ html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.activ
 
 .rotation-template-form-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.rotation-setup-location-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .rotation-day-grid {
@@ -4789,7 +4794,8 @@ html[data-theme="light"] .rotation-pattern span {
   .rotation-form-grid,
   .rotation-day-grid,
   .rotation-meta-grid,
-  .rotation-summary-grid {
+  .rotation-summary-grid,
+  .rotation-setup-location-grid {
     grid-template-columns: 1fr;
   }
 
@@ -4807,4 +4813,196 @@ html[data-theme="light"] .rotation-pattern span {
     align-items: stretch;
     flex-direction: column;
   }
+}
+
+/* Site-first Roster Group setup: preserve readable member lists and matrix scrolling. */
+.rotation-setup, .rotation-setup form, .rotation-setup fieldset { min-width:0; }
+
+.rotation-setup-pattern-row { display:flex; align-items:end; gap:10px; flex-wrap:wrap; margin:12px 0; }
+.rotation-setup-pattern-row .form-row { flex:1 1 170px; }
+.rotation-setup-crews { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.rotation-setup-crew { min-width:0; display:grid; gap:12px; }
+.rotation-setup-member-list { max-height:340px; overflow:auto; }
+.rotation-setup-member { padding:10px 0; border-bottom:1px solid var(--border, #64748b); }
+.rotation-setup-member-label { display:flex; align-items:start; gap:8px; }
+.rotation-setup-member details { margin-top:8px; }
+.rotation-setup [hidden] { display:none !important; }
+@media (max-width:760px) { .rotation-setup-crews { grid-template-columns:1fr; } }
+.rotation-shell, .rotation-shell > *, .rotation-setup form > *,
+.rotation-setup .form-row, .rotation-setup [data-setup-result] { min-width:0; max-width:100%; }
+.rotation-setup .form-row { grid-template-columns:1fr; }
+.rotation-setup .input { min-width:0; max-width:100%; }
+.rotation-setup .btn-row { flex-wrap:wrap; }
+@media (max-width:760px) {
+  .rotation-shell { grid-template-columns:minmax(0,1fr); }
+  .rotation-intro { flex-direction:column; }
+  .rotation-intro-actions { justify-content:flex-start; }
+  .rotation-setup .rotation-form-grid { grid-template-columns:minmax(0,1fr); }
+  .rotation-setup-pattern-row { display:grid; grid-template-columns:minmax(0,1fr); }
+  .rotation-setup-member-label span { overflow-wrap:anywhere; }
+}
+@media (max-width:760px) {
+  main.content .roster-group-workspace .card,
+  main.content .roster-group-workspace .table-wrap { min-width:0; }
+  .roster-group-workspace .hr-binder-panel { grid-template-columns:minmax(0,1fr); min-width:0; }
+}
+
+/* Roster Group is one guided workspace, not a stack of unrelated tabs. */
+.rotation-shell {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.rotation-shell > .rotation-setup,
+.rotation-shell > .rotation-existing-setup,
+.rotation-shell > #rotationGenerate {
+  width: 100%;
+  min-width: 0;
+}
+
+.rotation-setup {
+  padding: 22px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  box-shadow: 0 12px 28px rgba(2, 6, 23, .12);
+}
+
+.rotation-setup > h3,
+.rotation-generate-layout h3 {
+  margin: 0;
+}
+
+.rotation-setup > p {
+  margin: 6px 0 18px;
+}
+
+/* One continuous form; fields reuse the daily roster grid. */
+.rotation-setup .rotation-setup-fields {
+  display: grid;
+  gap: 16px;
+  border: 0;
+  padding: 0;
+  margin: 20px 0;
+  background: transparent;
+}
+.rotation-setup-fields > .muted { margin: 0; }
+
+.rotation-existing-setup {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+}
+
+.rotation-existing-setup > summary {
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+}
+
+.rotation-existing-setup > summary::-webkit-details-marker {
+  display: none;
+}
+
+.rotation-existing-setup > summary::before {
+  content: "+";
+  display: inline-block;
+  width: 18px;
+  margin-right: 6px;
+  font-weight: 800;
+}
+
+.rotation-existing-setup[open] > summary::before {
+  content: "-";
+}
+
+.rotation-existing-setup .rotation-existing-info {
+  grid-column: 1 / -1;
+  padding: 14px 16px;
+}
+
+.rotation-existing-setup .rotation-layout {
+  gap: 14px;
+}
+
+.rotation-existing-setup .rotation-stack {
+  gap: 14px;
+}
+
+#rotationGenerate {
+  gap: 16px;
+  padding-top: 4px;
+}
+
+#rotationGenerate > .rotation-card:first-child {
+  padding: 22px;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border));
+}
+
+#rotationGenerate > .rotation-card:first-child > h3 {
+  margin-bottom: 4px;
+}
+
+#rotationGenerate .rotation-generate-form-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+#rotationGenerate .rotation-generate-form-grid > .form-row:first-child {
+  grid-column: span 2;
+}
+
+#rotationGenerate .rotation-crew-selector,
+#rotationGenerate .rotation-form-full {
+  grid-column: 1 / -1;
+}
+
+.rotation-template-modal,
+.scheduled-change-modal,
+#rotationHistoryModal {
+  z-index: 30;
+}
+
+@media (max-width: 900px) {
+  #rotationGenerate .rotation-generate-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #rotationGenerate .rotation-generate-form-grid > .form-row:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .rotation-setup {
+    padding: 16px;
+  }
+
+  .rotation-existing-setup {
+    padding-inline: 12px;
+  }
+
+  #rotationGenerate > .rotation-card:first-child {
+    padding: 16px;
+  }
+
+  #rotationGenerate .rotation-generate-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Keep Roster Group actions inside the padded setup panel. */
+.rotation-setup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.rotation-setup-head h3 { margin: 0; }
+@media (max-width: 760px) {
+  .rotation-setup-head { align-items: flex-start; flex-direction: column; }
+  .rotation-setup-head .rotation-intro-actions { justify-content: flex-start; }
 }

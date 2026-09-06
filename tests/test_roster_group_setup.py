@@ -1,0 +1,220 @@
+import copy
+import json
+import uuid
+
+import pytest
+import app as presensi
+from services.roster_group_setup import execute
+from tests.test_shift_employee_canonical_r1b import r1b_db
+from tests.test_shift_rotation_preview_rcr2 import _apply_schema, _actor_a
+from tests.test_shift_rotation_routes_rcr3a import _enable_http_actor, _login, _app
+from tests.test_outsource_enterprise_playwright_smoke import _ServerThread, _free_port, _launch_chromium, _login_browser_context, sync_playwright
+
+
+def payload():
+    return {"request_key": uuid.uuid4().hex, "site_id": 91200, "name": "Site setup",
+            "effective_from": "2026-09-01", "effective_to": "2026-09-08", "work_mode_policy_id": 1,
+            "pattern": [{"shift_id": 91500, "days": 2}, {"shift_id": 91501, "days": 2}],
+            "crews": [{"name": "Regu A", "phase_offset_days": 0, "leader_employee_id": 91300,
+                       "members": [{"employee_id": 91300, "assignment_id": 91600}]}]}
+
+
+def counts():
+    conn = presensi._db_connect()
+    try:
+        return {table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in
+                ("shift_rotation_templates", "shift_rotation_template_days", "shift_crews", "shift_crew_memberships", "employee_rosters", "audit_logs")}
+    finally:
+        conn.close()
+
+
+def run(p, **kw):
+    return execute(presensi, p, _actor_a(), secret="test-secret", **kw)
+
+
+def test_setup_atomic_preview_save_replay_and_generator(r1b_db):
+    _apply_schema()
+    before = counts()
+    p = payload()
+    preview = run(p)
+    assert preview["cycle_days"] == 4
+    assert [row["shifts"] for row in preview["matrix"]] == [["R1B Day"], ["R1B Day"], ["R1B Alt"], ["R1B Alt"]]
+    assert counts() == before
+    result = run(p, save=True, token=preview["preview_token"])
+    after = counts()
+    assert after["shift_rotation_templates"] == before["shift_rotation_templates"] + 1
+    assert after["shift_crews"] == before["shift_crews"] + 1
+    assert after["shift_crew_memberships"] == before["shift_crew_memberships"] + 1
+    assert after["employee_rosters"] == before["employee_rosters"]
+    assert run(p, save=True, token=preview["preview_token"])["replayed"]
+    assert counts() == after
+    conn = presensi._db_connect()
+    try:
+        member = conn.execute("SELECT * FROM shift_crew_memberships").fetchone()
+        assert member["role"] == "leader"
+        crew_id = member["crew_id"]
+        assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+    finally:
+        conn.close()
+    batch = presensi._shift_rotation_create_dry_run({"template_id": result["template_id"], "crew_ids": [crew_id], "date_from": "2026-09-01", "date_to": "2026-09-04", "work_mode_policy_id": 1}, _actor_a())
+    presensi._shift_rotation_apply_batch(batch["batch_key"], batch["source_checksum"], _actor_a())
+    assert counts()["employee_rosters"] == before["employee_rosters"] + 4
+
+
+def test_setup_rejects_invalid_scope_members_pattern_tamper_and_stale_data(r1b_db):
+    _apply_schema()
+    before = counts()
+    cases = []
+    wrong_client = presensi.User(id=91400, email="client@test.local", name="Scoped client", role="client_admin", tenant_id=91000, client_id=91101, tier="enterprise")
+    with pytest.raises(ValueError, match="Client scope"):
+        execute(presensi, payload(), wrong_client, secret="test-secret")
+    assert counts() == before
+    for field, value in (("site_id", 92200), ("work_mode_policy_id", 999999)):
+        p = payload(); p[field] = value; cases.append(p)
+    for shift in (92500, 90500, 91502):
+        p = payload(); p["pattern"][0]["shift_id"] = shift; cases.append(p)
+    p = payload(); p["pattern"][0]["days"] = 367; cases.append(p)
+    p = payload(); p["crews"][0]["phase_offset_days"] = 4; cases.append(p)
+    p = payload(); p["crews"][0]["leader_employee_id"] = 91301; cases.append(p)
+    p = payload(); p["crews"][0]["members"][0]["effective_from"] = "2026-08-01"; cases.append(p)
+    p = payload(); p["crews"].append(copy.deepcopy(p["crews"][0])); p["crews"][1]["name"] = "Regu B"; cases.append(p)
+    for p in cases:
+        with pytest.raises(ValueError): run(p)
+        assert counts() == before
+    p = payload(); preview = run(p)
+    altered = copy.deepcopy(p); altered["name"] = "Changed"
+    with pytest.raises(ValueError): run(altered, save=True, token=preview["preview_token"])
+    with pytest.raises(ValueError): run(p, save=True, token="invalid")
+    conn=presensi._db_connect()
+    try:
+        conn.execute("UPDATE assignments SET end_date='2026-09-02' WHERE id=91600"); conn.commit()
+    finally: conn.close()
+    with pytest.raises(ValueError, match="Assignment"): run(p, save=True, token=preview["preview_token"])
+    assert counts() == before
+
+
+def test_setup_http_permission_csrf_and_reload(r1b_db):
+    _apply_schema(); _enable_http_actor(); app=_app()
+    for endpoint in ("admin.roster_group_setup_preview", "admin.roster_group_setup_save"):
+        assert presensi._permission_for_admin_endpoint(endpoint) == "manage_schedule"
+        assert presensi._admin_endpoint_menu_key(endpoint) == "rosters"
+    with app.test_client() as client:
+        _login(client)
+        base="/dashboard/admin/rosters/rotations/setup/"
+        assert client.post(base+"preview", json={"setup":payload()}).status_code == 403
+        assert client.get(base+"save").status_code == 405
+        headers={"X-CSRF-Token":"csrf-rcr3a"}; p=payload()
+        preview=client.post(base+"preview", json={"setup":p}, headers=headers)
+        assert preview.status_code == 200, preview.get_data(as_text=True)
+        saved=client.post(base+"save", json={"setup":p,"preview_token":preview.json["preview_token"]},headers=headers)
+        assert saved.status_code == 200, saved.get_data(as_text=True)
+        page=client.get(saved.json["redirect_url"])
+        assert page.status_code == 200
+        assert 'data-roster-group-setup' in page.get_data(as_text=True)
+        assert 'Site setup' in page.get_data(as_text=True)
+        _login(client, user_id=91401, role="employee")
+        denied=client.post(base+"preview",json={"setup":payload()},headers=headers)
+        assert denied.status_code == 302
+        assert "/dashboard/pegawai" in denied.headers["Location"]
+        _enable_http_actor(user_id=92400, tenant_id=92000)
+        _login(client, user_id=92400, tenant_id=92000)
+        denied=client.post(base+"preview",json={"setup":payload()},headers=headers)
+        assert denied.status_code == 422
+        assert 'tenant' in denied.json['message']
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
+    _apply_schema(); _enable_http_actor()
+    conn=presensi._db_connect()
+    try:
+        conn.execute("INSERT INTO assignments (id,tenant_id,employee_id,employee_user_id,client_id,site_id,start_date,status,created_at) VALUES (91601,91000,91301,91401,91100,91200,'2026-07-01','ACTIVE',CURRENT_TIMESTAMP)")
+        conn.commit()
+    finally: conn.close()
+    presensi._create_user(name="Setup HR", email="setup.browser@test.local", role="hr_superadmin", password="secret123", tenant_id=91000, client_id=91100, site_id=91200, tier="enterprise")
+    app=_app(); port=_free_port(); server=_ServerThread(app,port); server.start(); base=f"http://127.0.0.1:{port}"
+    errors=[]
+    try:
+        with sync_playwright() as playwright:
+            browser=_launch_chromium(playwright)
+            context=browser.new_context(base_url=base,viewport={"width":1440,"height":1000})
+            _login_browser_context(context,base,"setup.browser@test.local")
+            page=context.new_page(); page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(base+"/dashboard/admin/rosters?roster_tab=rotation",wait_until="networkidle")
+            form=page.locator('[data-roster-group-setup]')
+            assert form.locator('#setup-site').is_disabled()
+            form.locator('#setup-client').select_option('91100')
+            form.locator('#setup-site').select_option('91200')
+            assert form.locator('#setup-client option:checked').text_content() == 'R1B Client A'
+            form.locator('#setup-start').fill('2026-09-01'); form.locator('#setup-end').fill('2026-09-08')
+            form.locator('#setup-mode').select_option('1')
+            form.locator('[data-setup-pattern] select').select_option('91500')
+            form.locator('[data-setup-pattern] input').fill('2')
+            form.get_by_role('button',name='Tambah bagian pola').click()
+            form.locator('[data-setup-pattern] select').nth(1).select_option('91501')
+            form.locator('[data-setup-pattern] input').nth(1).fill('2')
+            form.locator('#setup-count').fill('2')
+            form.locator('#setup-count').press('Tab')
+            form.locator('[data-phase]').nth(0).select_option('0')
+            form.locator('[data-phase]').nth(1).select_option('2')
+            cards=form.locator('.rotation-setup-crew')
+            cards.nth(0).locator('[data-member][data-employee-id="91300"]').check()
+            cards.nth(0).locator('[data-leader]').select_option('91300')
+            cards.nth(1).locator('[data-member][data-employee-id="91301"]').check()
+            cards.nth(1).locator('[data-leader]').select_option('91301')
+            before=counts()
+            form.get_by_role('button',name='Preview Susunan',exact=True).click()
+            form.locator('[data-setup-result]').wait_for(state='visible')
+            assert counts() == before
+            assert form.get_by_role('table',name='Preview tanggal dan regu').is_visible()
+            page.screenshot(path='/tmp/roster-group-setup-desktop.png', full_page=True)
+            form.locator('#setup-name').fill('Browser Site Setup')
+            assert form.get_by_role('button',name='Simpan Setup').is_disabled()
+            page.set_viewport_size({"width":390,"height":844})
+            form.get_by_role('button',name='Preview Susunan',exact=True).click()
+            form.locator('[data-setup-result]').wait_for(state='visible')
+            assert page.evaluate('document.body.scrollWidth <= document.documentElement.clientWidth + 2')
+            for control in form.locator('input:visible, select:visible, button:visible').all():
+                box=control.bounding_box()
+                assert box['x'] >= 0 and box['x']+box['width'] <= 392, control.evaluate('(el) => {const rows=[]; for(let p=el;p;p=p.parentElement) rows.push([p.className,p.getBoundingClientRect().width,getComputedStyle(p).minWidth]); return rows;}')
+            page.screenshot(path='/tmp/roster-group-setup-mobile.png', full_page=True)
+            form.get_by_role('button',name='Simpan Setup').click()
+            page.wait_for_url('**/rosters?**template_id=*',wait_until='networkidle')
+            page.reload(wait_until='networkidle')
+            generated = page.locator('[data-rotation-preview-form]')
+            selected_template = generated.locator('[name="template_id"]').input_value()
+            assert selected_template == page.url.split('template_id=')[1].split('&')[0]
+            assert generated.locator('[name="crew_ids"]:checked').count() == 1
+            assert counts()['shift_rotation_templates'] == before['shift_rotation_templates']+1
+            assert counts()['employee_rosters'] == before['employee_rosters']
+            context.close(); browser.close()
+    finally: server.stop()
+    assert not errors
+
+
+def test_setup_multiple_crews_phase_member_period_and_transaction_failure(r1b_db, monkeypatch):
+    _apply_schema()
+    conn=presensi._db_connect()
+    try:
+        conn.execute("INSERT INTO assignments (id,tenant_id,employee_id,employee_user_id,client_id,site_id,start_date,status,created_at) VALUES (91601,91000,91301,91401,91100,91200,'2026-07-01','ACTIVE',CURRENT_TIMESTAMP)")
+        conn.commit()
+    finally: conn.close()
+    p=payload(); p['crews'].append({'name':'Regu B','phase_offset_days':2,'leader_employee_id':91301,'members':[{'employee_id':91301,'assignment_id':91601,'effective_from':'2026-09-02','effective_to':'2026-09-06'}]})
+    initial=counts(); preview=run(p)
+    assert preview['matrix'][0]['shifts'] == ['R1B Day','R1B Alt']
+    assert counts() == initial
+    real=presensi._add_shift_crew_membership
+    def fail_second(**kwargs):
+        if kwargs['employee_id']==91301: raise ValueError('Injected second-member failure')
+        return real(**kwargs)
+    monkeypatch.setattr(presensi,'_add_shift_crew_membership',fail_second)
+    with pytest.raises(ValueError,match='second-member'): run(p,save=True,token=preview['preview_token'])
+    assert counts() == initial
+    monkeypatch.setattr(presensi,'_add_shift_crew_membership',real)
+    run(p,save=True,token=preview['preview_token'])
+    assert counts()['shift_crews'] == initial['shift_crews']+2
+    conn=presensi._db_connect()
+    try:
+        rows=conn.execute('SELECT effective_from,effective_to FROM shift_crew_memberships WHERE employee_id=91301').fetchall()
+        assert [tuple(row) for row in rows] == [('2026-09-02','2026-09-06')]
+    finally: conn.close()

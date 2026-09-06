@@ -361,7 +361,7 @@ def test_rcr4b_rotation_roster_flows_through_attendance_timesheet_and_payroll(
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
-def test_rcr4b_client_admin_browser_transfer_preview_apply_reload_persists(r1b_db):
+def test_rcr4b_client_admin_http_transfer_browser_preview_apply_reload_persists(r1b_db):
     _apply_schema()
     _seed_transfer_foundation()
     presensi._create_user(
@@ -430,52 +430,40 @@ def test_rcr4b_client_admin_browser_transfer_preview_apply_reload_persists(r1b_d
             template.locator('form[action$="/activate"] button').click()
             page.wait_for_load_state("networkidle")
 
-            page.get_by_role("link", name="Crew & Membership").click()
-            page.wait_for_load_state("networkidle")
-            crew_form = page.locator("[data-rotation-crew-create]")
-            for name, code, site_id, start, end in (
-                ("Browser Crew Lama", "BROWSER-OLD", "91200", WORK_DATES[0], WORK_DATES[1]),
-                ("Browser Crew Baru", "BROWSER-NEW", "91201", WORK_DATES[2], ""),
+            # Retained compatibility routes prepare the cross-Site transfer;
+            # the new guided UI deliberately owns Site-specific setup instead.
+            template_id = template.get_attribute('data-rotation-template')
+            csrf = page.locator('input[name="csrf_token"]').first.input_value()
+            crew_ids = []
+            for name, code, site_id, start, end, assignment in (
+                ("Browser Crew Lama", "BROWSER-OLD", "91200", WORK_DATES[0], WORK_DATES[1], "91600:91300"),
+                ("Browser Crew Baru", "BROWSER-NEW", "91201", WORK_DATES[2], "", "91601:91300"),
             ):
-                crew_form.locator('[name="name"]').fill(name)
-                crew_form.locator('[name="code"]').fill(code)
-                crew_form.locator('[name="template_id"]').select_option(label="RCR4B Browser Transfer · v1")
-                start_position = crew_form.get_by_label("Jadwal pada Tanggal Mulai")
-                assert start_position.locator("option").first.text_content() == (
-                    "RCR4B Overnight · urutan 1"
-                )
-                start_position.select_option(label="RCR4B Overnight · urutan 1")
-                crew_form.locator('[name="client_id"]').select_option("91100")
-                crew_form.locator('[name="site_id"]').select_option(site_id)
-                crew_form.locator('[name="effective_from"]').fill(start)
-                crew_form.locator('[name="effective_to"]').fill(end)
-                crew_form.locator('button[type="submit"]').click()
-                page.wait_for_load_state("networkidle")
-                crew_form = page.locator("[data-rotation-crew-create]")
+                created = context.request.post(base_url + '/dashboard/admin/rosters/rotations/crews/create', form={
+                    'csrf_token': csrf, 'name': name, 'code': code, 'template_id': template_id,
+                    'phase_offset_days': '0', 'client_id': '91100', 'site_id': site_id,
+                    'effective_from': start, 'effective_to': end,
+                }, max_redirects=0)
+                assert created.status == 302
+                from urllib.parse import urlparse, parse_qs
+                crew_id = parse_qs(urlparse(created.headers['location']).query)['crew_id'][0]
+                assert crew_id
+                crew_ids.append(crew_id)
+                membership = context.request.post(base_url + '/dashboard/admin/rosters/rotations/memberships/create', form={
+                    'csrf_token': csrf, 'crew_id': crew_id, 'assignment_ref': assignment,
+                    'role': 'leader', 'effective_from': start, 'effective_to': end,
+                })
+                assert membership.status == 200
+                assert 'Crew membership berhasil dibuat' in membership.text()
 
-            membership = page.locator("[data-rotation-membership-create]")
-            for crew_label, assignment, start, end in (
-                ("Browser Crew Lama · R1B Client A / R1B Site A", "91600:91300", WORK_DATES[0], WORK_DATES[1]),
-                ("Browser Crew Baru · R1B Client A / RCR4B Site Transfer", "91601:91300", WORK_DATES[2], ""),
-            ):
-                membership.locator('[name="crew_id"]').select_option(label=crew_label)
-                membership.locator('[name="assignment_ref"]').select_option(assignment)
-                membership.locator('[name="role"]').select_option("leader")
-                membership.locator('[name="effective_from"]').fill(start)
-                membership.locator('[name="effective_to"]').fill(end)
-                membership.locator('button[type="submit"]').click()
-                page.wait_for_load_state("networkidle")
-                membership = page.locator("[data-rotation-membership-create]")
-
-            page.get_by_role("link", name="Generate Roster").click()
-            page.wait_for_load_state("networkidle")
+            page.goto(base_url + '/dashboard/admin/rosters?roster_tab=rotation&rotation_view=generate', wait_until='networkidle')
             preview_form = page.locator("[data-rotation-preview-form]")
-            preview_form.locator('[name="template_id"]').select_option(label="RCR4B Browser Transfer · v1")
+            preview_form.locator('[data-rotation-generate-crew]').select_option(crew_ids[0])
             preview_form.locator('[name="date_from"]').fill(WORK_DATES[0])
             preview_form.locator('[name="date_to"]').fill(WORK_DATES[-1])
             preview_form.locator('[name="work_mode_policy_id"]').select_option("1")
-            preview_form.get_by_text("Browser Crew Lama").click()
-            preview_form.get_by_text("Browser Crew Baru").click()
+            for crew_id in crew_ids:
+                preview_form.locator(f'input[name="crew_ids"][value="{crew_id}"]').check()
             preview_form.locator('button[type="submit"]').click()
             page.wait_for_load_state("networkidle")
 
