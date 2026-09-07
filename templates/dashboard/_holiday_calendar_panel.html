@@ -4,8 +4,8 @@
     <input type="hidden" name="id" />
     <div class="policy-scope-header holiday-scope-header">
       <div class="field-group policy-scope-field">
-        <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="holiday_scope_ui" value="TENANT" checked data-holiday-scope-radio> Semua</label><label><input type="radio" name="holiday_scope_ui" value="CLIENT" data-holiday-scope-radio> Client</label><label><input type="radio" name="holiday_scope_ui" value="SITE" data-holiday-scope-radio> Site</label></fieldset>
-        <select class="input policy-scope-source" id="holidayScope" name="scope_type" required aria-hidden="true" tabindex="-1"><option value="TENANT" selected>Semua</option><option value="CLIENT">Client</option><option value="SITE">Site</option></select>
+        <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="holiday_scope_ui" value="TENANT" {% if not project_prefill_site_id %}checked{% endif %} data-holiday-scope-radio> Semua</label><label><input type="radio" name="holiday_scope_ui" value="CLIENT" data-holiday-scope-radio> Client</label><label><input type="radio" name="holiday_scope_ui" value="SITE" {% if project_prefill_site_id %}checked{% endif %} data-holiday-scope-radio> Site</label></fieldset>
+        <select class="input policy-scope-source" id="holidayScope" name="scope_type" required aria-hidden="true" tabindex="-1"><option value="TENANT" {% if not project_prefill_site_id %}selected{% endif %}>Semua</option><option value="CLIENT">Client</option><option value="SITE" {% if project_prefill_site_id %}selected{% endif %}>Site</option></select>
       </div>
       <div class="field-group policy-scope-name-field">
         <label class="label" for="holidayName">Nama Holiday</label>
@@ -17,7 +17,7 @@
       <select class="input" id="holidayClient" name="client_id">
         <option value="">Pilih Client</option>
         {% for client in clients %}
-        <option value="{{ client.id }}">{{ client.name }}</option>
+        <option value="{{ client.id }}" {% if project_prefill_client_id == client.id %}selected{% endif %}>{{ client.name }}</option>
         {% endfor %}
       </select>
     </div>
@@ -26,7 +26,7 @@
       <select class="input" id="holidaySite" name="site_id" disabled>
         <option value="">Pilih Client terlebih dahulu</option>
         {% for site in sites %}
-        <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}">{{ site.name }}{% if site.client_name %} - {{ site.client_name }}{% endif %}</option>
+        <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}{% if site.client_name %} - {{ site.client_name }}{% endif %}</option>
         {% endfor %}
       </select>
     </div>

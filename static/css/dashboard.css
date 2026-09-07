@@ -392,6 +392,13 @@ a:hover{ text-decoration:underline; }
   gap:10px;
   width: max-content;
 }
+.nav-section-label{
+  margin:8px 8px -4px;
+  color:var(--muted);
+  font-size:10px;
+  font-weight:800;
+  letter-spacing:.12em;
+}
 .nav a{
   position: relative;
   display:flex;
@@ -607,6 +614,9 @@ html[data-theme="light"] .sidebar .nav .nav-child-link[aria-current="page"]::bef
   left: 6px;
 }
 .shell.sidebar-collapsed .nav-label{
+  display:none;
+}
+.shell.sidebar-collapsed .nav-section-label{
   display:none;
 }
 .shell.sidebar-collapsed .nav-children{

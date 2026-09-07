@@ -3,8 +3,8 @@ title: Canonical Module Index
 document_type: reference
 status: ACTIVE
 module: repository
-last_verified: 2026-08-10
-verified_against_commit: 92ddc03
+last_verified: 2026-09-07
+verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/README_DOCS_MAP.md
   - docs/90-ARCHIVE/legacy-documentation/workforce-saas-core/README_WORKFORCE.md
@@ -22,6 +22,7 @@ Read only the module relevant to the task. Each module has exactly one canonical
 |---|---|---|---|---|---|---|---|
 | SaaS Platform | PARTIAL | [saas-platform.md](saas-platform.md) | tenant/package/module/access | auth, database | external production proof only | [ADR-001](../04-DECISIONS/ADR-001-tenant-scoped-saas-authority.md) | workforce core phase docs |
 | Organization | PARTIAL | [organization.md](organization.md) | hierarchy/master structure | SaaS Platform | none | ADR-001 | organization roadmap/audits |
+| Project Workspace | PARTIAL | [project-workspace.md](project-workspace.md) | validated Site context and contextual multi-entrypoint UI | Organization, Employee, Assignment, PKWT, Roster, Attendance, Timesheet & Overtime, Payroll, Reporting | [Batch 4 technical complete locally](../06-EXECUTION/active-roadmaps/project-workspace.md) | ADR-001/003/004/005 | project workspace audit/blueprint |
 | Employee | PARTIAL | [employee.md](employee.md) | identity/profile/lifecycle | Organization | none | [ADR-002](../04-DECISIONS/ADR-002-employee-identity-lifecycle-owner.md) | Employee phase roadmaps |
 | Assignment | PARTIAL | [assignment.md](assignment.md) | dated deployment | Employee, Organization | [roadmap](../06-EXECUTION/active-roadmaps/assignment-deployment.md) | [ADR-003](../04-DECISIONS/ADR-003-assignment-separate-dated-domain.md) | assignment TODO/integration plans |
 | Shift & Work Mode | PARTIAL | [shift-work-mode.md](shift-work-mode.md) | roster/schedule resolution | Assignment | [external pilot](../06-EXECUTION/active-roadmaps/shift-rotation-crew-outsource.md) | [ADR-004](../04-DECISIONS/ADR-004-roster-daily-schedule-authority.md) | roadmap 79, R0-R7, design history |

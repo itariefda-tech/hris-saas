@@ -58,6 +58,15 @@
           <span class="nav-label" data-i18n="nav.dashboard">Dashboard</span>
         </a>
         {% endif %}
+        {% if project_workspace_available and menu_visibility.get("projects", true) %}
+        <div class="nav-section-label"><span class="nav-label">PROJECT OPERATIONS</span></div>
+        <a href="{{ url_for('admin.projects') }}" class="{% if active == 'projects' %}active{% endif %}" title="Projects">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16v12H4V7Zm3-3h10v3H7V4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 11h8M8 15h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </span>
+          <span class="nav-label">Projects</span>
+        </a>
+        {% endif %}
         {% set organization_setup_visible = user.role == "hr_superadmin" or (permissions.get("manage_clients_view") and menu_visibility.get("clients", true)) or (permissions.get("manage_sites") and menu_visibility.get("sites", true)) %}
         {% if organization_setup_visible %}
           {% if user.role == "hr_superadmin" %}

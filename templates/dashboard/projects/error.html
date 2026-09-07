@@ -1,0 +1,20 @@
+{% extends "dashboard/base.html" %}
+{% set active = "projects" %}
+{% set heading = "Project Workspace" %}
+{% set subtitle = "Konteks Project tidak dapat dibuka." %}
+
+{% block body %}
+<section class="card" role="alert">
+  {% if project_error_status == 404 %}
+  <h2>Project tidak ditemukan</h2>
+  <p class="muted">Project tidak tersedia atau berada di luar tenant akun Anda.</p>
+  {% else %}
+  <h2>Akses Project ditolak</h2>
+  <p class="muted">Akun Anda tidak memiliki resource scope atau permission untuk Project ini.</p>
+  {% endif %}
+  <div class="actions">
+    <a class="btn primary" href="{{ url_for('admin.projects') }}">Kembali ke Projects</a>
+    <a class="btn secondary" href="{{ request.url }}">Coba lagi</a>
+  </div>
+</section>
+{% endblock %}

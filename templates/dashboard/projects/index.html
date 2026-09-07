@@ -1,0 +1,58 @@
+{% extends "dashboard/base.html" %}
+{% set active = "projects" %}
+{% set heading = "Projects" %}
+{% set subtitle = "Pilih lokasi operasional yang akan dikelola." %}
+
+{% block head_extra %}
+<style>
+  .project-directory{display:grid;gap:16px}.project-directory__filters{display:grid;grid-template-columns:minmax(240px,1fr) minmax(180px,.45fr) minmax(150px,.35fr) auto;gap:10px;align-items:end}.project-directory__grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px}.project-card{display:grid;gap:12px;margin:0}.project-card__identity{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.project-card__identity h3{margin:0}.project-card__client{color:var(--muted);font-size:13px}.project-card__meta{display:flex;gap:8px;flex-wrap:wrap}.project-chip{display:inline-flex;padding:5px 9px;border:1px solid var(--border);border-radius:999px;font-size:12px;font-weight:750}.project-card__actions{display:flex;justify-content:flex-end}.project-empty{padding:34px;text-align:center}.project-empty h3{margin-top:0}@media(max-width:900px){.project-directory__filters{grid-template-columns:1fr 1fr}.project-directory__filters .project-filter-search{grid-column:1/-1}}@media(max-width:600px){.project-directory__filters{grid-template-columns:1fr}.project-directory__filters .project-filter-search{grid-column:auto}.project-directory__filters .btn{width:100%}}
+</style>
+{% endblock %}
+
+{% block body %}
+<section class="project-directory">
+  <form class="card project-directory__filters" method="get" action="{{ url_for('admin.projects') }}" aria-label="Filter Projects">
+    <div class="form-row project-filter-search">
+      <label class="label" for="project-search">Cari Project</label>
+      <input class="input" id="project-search" name="q" value="{{ project_filters.q }}" placeholder="Nama Project atau Client" />
+    </div>
+    <div class="form-row">
+      <label class="label" for="project-client">Client</label>
+      <select class="input" id="project-client" name="client_id">
+        <option value="">Semua Client</option>
+        {% for client_id, client_name in project_client_options %}<option value="{{ client_id }}" {% if project_filters.client_id == client_id %}selected{% endif %}>{{ client_name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label class="label" for="project-status">Status</label>
+      <select class="input" id="project-status" name="status">
+        <option value="active" {% if project_filters.status == 'active' %}selected{% endif %}>Active</option>
+        <option value="inactive" {% if project_filters.status == 'inactive' %}selected{% endif %}>Inactive</option>
+        <option value="all" {% if project_filters.status == 'all' %}selected{% endif %}>Semua</option>
+      </select>
+    </div>
+    <button class="btn primary" type="submit">Terapkan</button>
+  </form>
+
+  {% if projects %}
+  <div class="project-directory__grid">
+    {% for project in projects %}
+    <article class="card project-card">
+      <div class="project-card__identity">
+        <div><h3>{{ project.name }}</h3><div class="project-card__client">{{ project.client_name or 'Client belum ditentukan' }}</div></div>
+        <span class="project-chip">{{ 'Active' if project.is_active else 'Inactive' }}</span>
+      </div>
+      <div class="project-card__meta"><span class="project-chip">{{ project.active_manpower }} active manpower</span><span class="project-chip">Site ID {{ project.id }}</span></div>
+      <div class="project-card__actions"><a class="btn primary" href="{{ url_for('admin.project_overview', site_id=project.id) }}">Open Project</a></div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card project-empty" role="status">
+    <h3>Project tidak ditemukan</h3>
+    <p class="muted">Tidak ada Site yang sesuai filter atau resource scope akun Anda.</p>
+    <a class="btn secondary" href="{{ url_for('admin.projects') }}">Reset filter</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,7 +1,7 @@
 ---
 title: Project Workspace Existing-State Audit
 document_type: evidence
-status: COMPLETE
+status: HISTORICAL
 module: cross-domain
 owner: architecture-audit
 last_verified: 2026-09-05

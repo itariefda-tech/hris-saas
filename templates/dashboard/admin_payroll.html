@@ -1188,6 +1188,7 @@ html[data-theme="light"] .payroll-kpi__meta {
 <script>
 (function() {
   const payrollCsrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const payrollInitialScope = new URLSearchParams(window.location.search);
   const payrollEnabled = true;
   let currentPayrollId = null;
 
@@ -1220,10 +1221,15 @@ html[data-theme="light"] .payroll-kpi__meta {
       periodSelect.add(option);
     }
     
-    // Set current period as default
+    // Preserve an explicit Project Workspace period when supplied.
     const currentPeriod = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    periodSelect.value = currentPeriod;
-    periodInput.value = currentPeriod;
+    const requestedPeriod = /^\d{4}-\d{2}$/.test(payrollInitialScope.get('period') || '')
+      ? payrollInitialScope.get('period') : currentPeriod;
+    if (![...periodSelect.options].some((option) => option.value === requestedPeriod)) {
+      periodSelect.add(new Option(requestedPeriod, requestedPeriod));
+    }
+    periodSelect.value = requestedPeriod;
+    periodInput.value = requestedPeriod;
   }
   
   // Load employees
@@ -1348,6 +1354,9 @@ html[data-theme="light"] .payroll-kpi__meta {
             option.dataset.clientId = String(s.client_id || '');
             siteSelect.add(option);
           });
+          if ([...siteSelect.options].some((option) => option.value === payrollInitialScope.get('site_id'))) {
+            siteSelect.value = payrollInitialScope.get('site_id');
+          }
           updatePayrollFilterCascade();
         }
       })
@@ -1391,6 +1400,9 @@ html[data-theme="light"] .payroll-kpi__meta {
             const option = new Option(c.name || `Client ${c.id}`, c.id);
             clientSelect.add(option);
           });
+          if ([...clientSelect.options].some((option) => option.value === payrollInitialScope.get('client_id'))) {
+            clientSelect.value = payrollInitialScope.get('client_id');
+          }
           updatePayrollFilterCascade();
         }
       })

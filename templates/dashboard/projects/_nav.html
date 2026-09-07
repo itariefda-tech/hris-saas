@@ -1,0 +1,10 @@
+<nav class="project-workspace-nav" aria-label="Project Workspace">
+  <a class="{% if project_view == 'overview' %}active{% endif %}" href="{{ url_for('admin.project_overview', site_id=project_context.site_id) }}">Overview</a>
+  {% if 'workforce' in project_context.allowed_modules %}<a class="{% if project_view.startswith('workforce') %}active{% endif %}" href="{{ url_for('admin.project_workforce', site_id=project_context.site_id) }}">Workforce</a>{% endif %}
+  {% if 'scheduling' in project_context.allowed_modules %}<a class="{% if project_view == 'scheduling' %}active{% endif %}" href="{{ url_for('admin.project_scheduling', site_id=project_context.site_id) }}">Scheduling</a>{% endif %}
+  {% if 'attendance' in project_context.allowed_modules %}<a class="{% if project_view == 'attendance' %}active{% endif %}" href="{{ url_for('admin.project_attendance', site_id=project_context.site_id) }}">Attendance</a>{% endif %}
+  {% if 'work_time' in project_context.allowed_modules %}<a class="{% if project_view == 'work-time' %}active{% endif %}" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id) }}">Work Time</a>{% endif %}
+  {% if project_payroll_available %}<a class="{% if project_view == 'payroll' %}active{% endif %}" href="{{ url_for('admin.project_payroll', site_id=project_context.site_id) }}">Payroll</a>{% endif %}
+  {% if 'reports' in project_context.allowed_modules %}<a class="{% if project_view == 'reports' %}active{% endif %}" href="{{ url_for('admin.project_reports', site_id=project_context.site_id) }}">Reports</a>{% endif %}
+  <a class="{% if project_view == 'setup' %}active{% endif %}" href="{{ url_for('admin.project_setup', site_id=project_context.site_id) }}">Project Setup</a>
+</nav>

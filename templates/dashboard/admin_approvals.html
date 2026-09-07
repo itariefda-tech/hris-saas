@@ -181,8 +181,13 @@
     });
   });
   
-  // Load initial data
-  loadAttendanceData();
+  // Load initial data, including canonical deep-links from Project Workspace.
+  const requestedTab = new URLSearchParams(window.location.search).get('tab');
+  const requestedButton = requestedTab
+    ? Array.from(tabBtns).find(btn => btn.dataset.tab === requestedTab)
+    : null;
+  if (requestedButton) requestedButton.click();
+  else loadAttendanceData();
 
   function htmlAttr(value) {
     return String(value || '-')

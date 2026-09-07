@@ -930,6 +930,7 @@
 <script src="{{ url_for('static', filename='js/dashboard_admin.js') }}"></script>
 <script>
 (function() {
+  const reportInitialScope = new URLSearchParams(window.location.search);
   const reportsParentBinder = document.querySelector("[data-reports-parent-binder]");
   const reportsParentTabs = Array.from(reportsParentBinder?.querySelectorAll("[data-reports-parent-tab]") || []);
   const reportsParentPanels = Array.from(reportsParentBinder?.querySelectorAll("[data-reports-parent-panel]") || []);
@@ -1055,8 +1056,8 @@
     const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
     const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
     
-    document.getElementById('startDate').value = firstDay.toISOString().split('T')[0];
-    document.getElementById('endDate').value = lastDay.toISOString().split('T')[0];
+    document.getElementById('startDate').value = reportInitialScope.get('start_date') || firstDay.toISOString().split('T')[0];
+    document.getElementById('endDate').value = reportInitialScope.get('end_date') || lastDay.toISOString().split('T')[0];
     if (calendarReportsEnabled) {
       document.getElementById('calendarReportStart').value = firstDay.toISOString().split('T')[0];
       document.getElementById('calendarReportEnd').value = lastDay.toISOString().split('T')[0];
@@ -1277,7 +1278,15 @@
             const option = new Option(client.name, client.id);
             clientSelect.add(option);
           });
+          if ([...clientSelect.options].some((option) => option.value === reportInitialScope.get('client_id'))) {
+            clientSelect.value = reportInitialScope.get('client_id');
+          }
+          const siteSelect = document.getElementById('siteSelect');
+          if ([...siteSelect.options].some((option) => option.value === reportInitialScope.get('site_id'))) {
+            siteSelect.value = reportInitialScope.get('site_id');
+          }
           updateReportFilterCascade();
+          if (reportInitialScope.get('start_date') || reportInitialScope.get('site_id')) generateReports();
         }
       })
       .catch(() => {
@@ -1386,6 +1395,8 @@
     });
     
     if (clientId) params.append('client_id', clientId);
+    const siteId = document.getElementById('siteSelect')?.value || '';
+    if (siteId) params.append('site_id', siteId);
     appendWorkforceScope(params);
     
     return fetch(`/api/reports/attendance?${params}`)
@@ -1408,6 +1419,8 @@
     });
     
     if (clientId) params.append('client_id', clientId);
+    const siteId = document.getElementById('siteSelect')?.value || '';
+    if (siteId) params.append('site_id', siteId);
     appendWorkforceScope(params);
     
     return fetch(`/api/reports/late?${params}`)
@@ -1431,6 +1444,8 @@
     });
     
     if (clientId) params.append('client_id', clientId);
+    const siteId = document.getElementById('siteSelect')?.value || '';
+    if (siteId) params.append('site_id', siteId);
     appendWorkforceScope(params);
     
     return fetch(`/api/reports/absent?${params}`)
@@ -1454,6 +1469,8 @@
     });
     
     if (clientId) params.append('client_id', clientId);
+    const siteId = document.getElementById('siteSelect')?.value || '';
+    if (siteId) params.append('site_id', siteId);
     appendWorkforceScope(params);
     
     return fetch(`/api/reports/summary?${params}`)

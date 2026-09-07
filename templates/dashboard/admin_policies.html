@@ -7,7 +7,7 @@
   {"value": "SITE", "label": "Site"},
   {"value": "EMPLOYEE", "label": "Employee"}
 ] %}
-{% set default_policy_scope = policy_context.default_scope or "CLIENT" %}
+{% set default_policy_scope = "SITE" if project_prefill_site_id else policy_context.default_scope or "CLIENT" %}
 {% set show_policy_client = policy_context.show_client_selector %}
 {% set show_policy_site = policy_context.show_site_selector %}
 {% set show_policy_client_column = policy_context.show_client_column %}
@@ -198,8 +198,8 @@
           </div>
         </div>
         <div class="shift-scope-owner-row">
-          <div class="form-row policy-scope-name-field"><label class="label">Client</label><select class="input" name="client_id" data-shift-owner-client><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></div>
-          <div class="form-row policy-scope-name-field"><label class="label">Site</label><select class="input" name="site_id" data-shift-owner-site disabled><option value="">Pilih Client terlebih dahulu</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}">{{ site.name }}</option>{% endfor %}</select></div>
+          <div class="form-row policy-scope-name-field"><label class="label">Client</label><select class="input" name="client_id" data-shift-owner-client><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}" {% if project_prefill_client_id == client.id %}selected{% endif %}>{{ client.name }}</option>{% endfor %}</select></div>
+          <div class="form-row policy-scope-name-field"><label class="label">Site</label><select class="input" name="site_id" data-shift-owner-site disabled><option value="">Pilih Client terlebih dahulu</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
           <div class="form-row policy-scope-name-field"><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee disabled><option value="">Pilih Site terlebih dahulu</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
         </div>
         <div class="form-row"><label class="label" for="shift-create-code">Kode (otomatis)</label><input class="input" id="shift-create-code" type="text" placeholder="Otomatis dari nama shift" data-shift-code-target disabled /></div>
@@ -348,9 +348,9 @@
     <div class="form-row">
       <label class="label" for="policy-client">{{ policy_client_label }}</label>
       <select class="input" id="policy-client" name="client_id">
-        <option value="" selected>Pilih {{ policy_client_label|lower }}</option>
+        <option value="" {% if not project_prefill_client_id %}selected{% endif %}>Pilih {{ policy_client_label|lower }}</option>
         {% for c in clients %}
-        <option value="{{ c.id }}">{{ c.name }}</option>
+        <option value="{{ c.id }}" {% if project_prefill_client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
         {% endfor %}
       </select>
     </div>
@@ -359,9 +359,9 @@
     <div class="form-row">
       <label class="label" for="policy-site">{{ policy_site_label }}</label>
       <select class="input" id="policy-site" name="site_id">
-        <option value="" selected>Pilih {{ policy_site_label|lower }}</option>
+        <option value="" {% if not project_prefill_site_id %}selected{% endif %}>Pilih {{ policy_site_label|lower }}</option>
         {% for s in sites %}
-        <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}">{% if show_policy_client_column %}{{ s.client_name or '-' }} - {% endif %}{{ s.name }}</option>
+        <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}" {% if project_prefill_site_id == s.id %}selected{% endif %}>{% if show_policy_client_column %}{{ s.client_name or '-' }} - {% endif %}{{ s.name }}</option>
         {% endfor %}
       </select>
     </div>
@@ -661,9 +661,9 @@
     <div class="form-row">
       <label class="label" for="leave-policy-client">{{ policy_client_label }}</label>
       <select class="input" id="leave-policy-client" name="client_id">
-        <option value="" selected>Pilih {{ policy_client_label|lower }}</option>
+        <option value="" {% if not project_prefill_client_id %}selected{% endif %}>Pilih {{ policy_client_label|lower }}</option>
         {% for c in clients %}
-        <option value="{{ c.id }}">{{ c.name }}</option>
+        <option value="{{ c.id }}" {% if project_prefill_client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
         {% endfor %}
       </select>
     </div>
@@ -672,9 +672,9 @@
     <div class="form-row">
       <label class="label" for="leave-policy-site">{{ policy_site_label }}</label>
       <select class="input" id="leave-policy-site" name="site_id">
-        <option value="" selected>Pilih {{ policy_site_label|lower }}</option>
+        <option value="" {% if not project_prefill_site_id %}selected{% endif %}>Pilih {{ policy_site_label|lower }}</option>
         {% for s in sites %}
-        <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}">{% if show_policy_client_column %}{{ s.client_name or '-' }} - {% endif %}{{ s.name }}</option>
+        <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}" {% if project_prefill_site_id == s.id %}selected{% endif %}>{% if show_policy_client_column %}{{ s.client_name or '-' }} - {% endif %}{{ s.name }}</option>
         {% endfor %}
       </select>
     </div>

@@ -1,7 +1,7 @@
 ---
 title: Project Workspace Implementation Roadmap
 document_type: execution
-status: IN_REVIEW
+status: ACTIVE
 module: cross-domain
 concern: project-workspace
 owner: architecture-ui
@@ -11,7 +11,7 @@ supersedes: []
 execution_mode: BATCHED_CONTINUOUS_DELIVERY
 start_authorization: START_PROJECT_WORKSPACE_REQUIRED
 source_documents:
-  - docs/05-MODULES/project-workspace-existing-state-audit.md
+  - docs/07-EVIDENCE/project-workspace-existing-state-audit.md
   - C:/Users/Administrator/Downloads/project-workspace-blueprint.md
 code_references:
   - app.py
@@ -36,7 +36,8 @@ Target utamanya:
 > Pengguna memilih Project sekali, lalu membuka aktivitas operasional di dalam konteks
 > tersebut tanpa membentuk data, service, writer, atau business rule baru.
 
-Status implementasi saat roadmap dibuat: **BELUM DIMULAI — 0/9 fase**.
+Status implementasi saat checkpoint ini: **BATCH 4 TECHNICAL_COMPLETE_LOCAL — 9/9 fase;
+MANUAL UAT DAN RELEASE GATE BELUM SELESAI**.
 
 Execution gate: implementasi hanya boleh dimulai setelah pengguna mengirim perintah
 persis `START PROJECT WORKSPACE`. Persetujuan untuk mengedit roadmap ini bukan
@@ -56,27 +57,27 @@ Baseline perencanaan:
 - [x] Canonical Site, Assignment, Roster, Attendance, Work Time, dan Payroll authority
   dipetakan.
 - [x] Strategi Batched Continuous Delivery diterapkan pada roadmap.
-- [ ] Perintah `START PROJECT WORKSPACE` diterima sebagai authorization sebelum mulai.
+- [x] Perintah pengguna untuk mulai Batch 1 diterima sebagai authorization sebelum mulai.
 
 ## 2. Kontrak arsitektur yang tidak boleh berubah
 
-- [ ] Project Workspace hanya menjadi UI/application context dan orchestration layer.
-- [ ] `sites.id`/`site_id` tetap menjadi identity Project operasional pada rollout ini.
-- [ ] `clients.id` tetap owner customer/komersial yang terpisah dari Site.
-- [ ] `employees.id` tetap identity Employee.
-- [ ] Assignment tetap dated deployment owner melalui `assignments.employee_id` dan
+- [x] Project Workspace hanya menjadi UI/application context dan orchestration layer.
+- [x] `sites.id`/`site_id` tetap menjadi identity Project operasional pada rollout ini.
+- [x] `clients.id` tetap owner customer/komersial yang terpisah dari Site.
+- [x] `employees.id` tetap identity Employee.
+- [x] Assignment tetap dated deployment owner melalui `assignments.employee_id` dan
   `assignments.site_id`.
-- [ ] `positions.id` tetap identity Position canonical.
-- [ ] `employee_rosters` tetap authority jadwal harian sesuai ADR-004.
-- [ ] Attendance tetap memakai `attendance_events` dan `attendance_calculations`.
-- [ ] Timesheet/Overtime approval dan lock tetap menjadi authority Work Time.
-- [ ] Payroll tetap mengikuti ADR-005 dan tidak boleh melewati readiness upstream.
-- [ ] Global module, URL existing, dan API existing tetap tersedia selama rollout.
-- [ ] Legacy `projects.id`, `branches.id`, dan compatibility `branch_id` tidak dipakai
+- [x] `positions.id` tetap identity Position canonical.
+- [x] `employee_rosters` tetap authority jadwal harian sesuai ADR-004.
+- [x] Attendance tetap memakai `attendance_events` dan `attendance_calculations`.
+- [x] Timesheet/Overtime approval dan lock tetap menjadi authority Work Time.
+- [x] Payroll tetap mengikuti ADR-005 dan tidak boleh melewati readiness upstream.
+- [x] Global module, URL existing, dan API existing tetap tersedia selama rollout.
+- [x] Legacy `projects.id`, `branches.id`, dan compatibility `branch_id` tidak dipakai
   sebagai identity workspace.
-- [ ] Tidak membuat tabel `project_employees`, `project_rosters`, `project_attendance`,
+- [x] Tidak membuat tabel `project_employees`, `project_rosters`, `project_attendance`,
   `project_timesheets`, `project_overtime`, atau `project_payroll`.
-- [ ] Tidak membuat service bisnis kedua seperti `ProjectRosterService` atau
+- [x] Tidak membuat service bisnis kedua seperti `ProjectRosterService` atau
   `ProjectPayrollService`.
 
 Jika satu fase ternyata membutuhkan perubahan canonical writer, schema bisnis, policy,
@@ -216,13 +217,13 @@ dibuat kecil dan hanya mengikuti file/wiring yang berubah.
 
 Pemeriksaan ringan default per fase:
 
-- [ ] `git diff --check` untuk whitespace/patch integrity.
-- [ ] syntax/import check hanya pada Python yang disentuh.
-- [ ] route registration dan `url_for` smoke untuk route yang ditambah/diubah.
-- [ ] template/static reference check untuk file yang disentuh.
-- [ ] static guard scan agar tidak muncul legacy `projects.id`, Project-specific table,
+- [x] `git diff --check` untuk whitespace/patch integrity.
+- [x] syntax/import check hanya pada Python yang disentuh.
+- [x] route registration dan `url_for` smoke untuk route yang ditambah/diubah.
+- [x] template/static reference check untuk file yang disentuh.
+- [x] static guard scan agar tidak muncul legacy `projects.id`, Project-specific table,
   atau duplicate writer.
-- [ ] satu happy-path local smoke dan satu fail-closed scope-mismatch smoke bila fase
+- [x] satu happy-path local smoke dan satu fail-closed scope-mismatch smoke bila fase
   menambah route atau adapter yang membawa `site_id`.
 
 Aturan pembatasan test:
@@ -288,30 +289,30 @@ dengan asumsi baru di tengah batch.
 
 Tujuan: membekukan keputusan minimum sebelum coding agar fase berikutnya tidak melebar.
 
-- [ ] Konfirmasi label sidebar utama: `Projects`.
-- [ ] Konfirmasi helper identity di header: Client dan Site tetap terlihat.
-- [ ] Bekukan route namespace:
+- [x] Konfirmasi label sidebar utama: `Projects`.
+- [x] Konfirmasi helper identity di header: Client dan Site tetap terlihat.
+- [x] Bekukan route namespace:
   `/dashboard/admin/projects/<site_id>/...`.
-- [ ] Bekukan URL sebagai source context; session/localStorage hanya convenience.
-- [ ] Bekukan rule payload mismatch: reject atau server-inject canonical `site_id`,
+- [x] Bekukan URL sebagai source context; session/localStorage hanya convenience.
+- [x] Bekukan rule payload mismatch: reject atau server-inject canonical `site_id`,
   tidak pernah silent cross-scope write.
-- [ ] Bekukan role/resource matrix minimum: HR/Admin, Client Admin, Manager Operasional,
+- [x] Bekukan role/resource matrix minimum: HR/Admin, Client Admin, Manager Operasional,
   Koordinator, dan Supervisor berdasarkan guard existing.
-- [ ] Catat bahwa draft `site-operations-workspace-outsource.md` bukan authority baru;
+- [x] Catat bahwa draft `site-operations-workspace-outsource.md` bukan authority baru;
   reuse hanya bagian yang konsisten dengan blueprint dan runtime terbaru.
-- [ ] Tentukan feature/menu gate untuk menampilkan entry `Projects` tanpa menghapus
+- [x] Tentukan feature/menu gate untuk menampilkan entry `Projects` tanpa menghapus
   navigation existing.
-- [ ] Sepakati bahwa tidak ada migration data untuk Phase A–B.
+- [x] Sepakati bahwa tidak ada migration data untuk Phase A–B.
 
 Pemeriksaan ringan:
 
-- [ ] review nama route, endpoint, permission helper, dan collision dengan route existing;
-- [ ] static search memastikan belum ada workspace/tabel Project canonical yang terlewat.
+- [x] review nama route, endpoint, permission helper, dan collision dengan route existing;
+- [x] static search memastikan belum ada workspace/tabel Project canonical yang terlewat.
 
 Exit gate:
 
-- [ ] kontrak singkat konsisten dengan authorization awal dan blueprint;
-- [ ] tidak ada keputusan business/domain yang masih ambigu untuk Phase A.
+- [x] kontrak singkat konsisten dengan authorization awal dan blueprint;
+- [x] tidak ada keputusan business/domain yang masih ambigu untuk Phase A.
 
 Jika gate ini lulus, lanjut otomatis ke Phase A dalam Batch 1. Gate ini bukan permintaan
 approval phase baru.
@@ -322,27 +323,27 @@ Tujuan: menghasilkan entrypoint Project yang usable dan read-only terlebih dahul
 
 ### Scope
 
-- [ ] Tambah sidebar group `PROJECT OPERATIONS` dan item `Projects` dengan gate existing.
-- [ ] Buat directory `/dashboard/admin/projects` dari authorized active Sites, bukan
+- [x] Tambah sidebar group `PROJECT OPERATIONS` dan item `Projects` dengan gate existing.
+- [x] Buat directory `/dashboard/admin/projects` dari authorized active Sites, bukan
   legacy Project rows.
-- [ ] Sediakan search, Client filter, status filter, dan tombol `Open Project`.
-- [ ] Buat `ProjectWorkspaceContextResolver` untuk tenant, Site, Client, permission,
+- [x] Sediakan search, Client filter, status filter, dan tombol `Open Project`.
+- [x] Buat `ProjectWorkspaceContextResolver` untuk tenant, Site, Client, permission,
   module, feature, dan resource scope.
-- [ ] Buat shell Project dengan header persistent, breadcrumb, navigation section,
+- [x] Buat shell Project dengan header persistent, breadcrumb, navigation section,
   `Switch Project`, `All Projects`, dan `Main HRIS`.
-- [ ] Buat Overview read-only dari canonical owner queries.
-- [ ] Readiness hanya computed projection; jangan membuat readiness table.
-- [ ] Setiap readiness/blocker deep-link ke owner canonical.
-- [ ] Tambah explicit not-found, unauthorized, empty, dan retry state.
-- [ ] Pastikan URL bookmarkable dan hard reload mengembalikan Project yang sama.
+- [x] Buat Overview read-only dari canonical owner queries.
+- [x] Readiness hanya computed projection; jangan membuat readiness table.
+- [x] Setiap readiness/blocker deep-link ke owner canonical.
+- [x] Tambah explicit not-found, unauthorized, empty, dan retry state.
+- [x] Pastikan URL bookmarkable dan hard reload mengembalikan Project yang sama.
 
 ### Pemeriksaan ringan
 
-- [ ] syntax/import dan route-map smoke;
-- [ ] `url_for`/template/static reference check;
-- [ ] satu authorized Site GET smoke;
-- [ ] satu cross-tenant/unauthorized Site denial smoke;
-- [ ] static scan bahwa query directory bersumber dari `sites` dan tidak menulis data.
+- [x] syntax/import dan route-map smoke;
+- [x] `url_for`/template/static reference check;
+- [x] satu authorized Site GET smoke;
+- [x] satu cross-tenant/unauthorized Site denial smoke;
+- [x] static scan bahwa query directory bersumber dari `sites` dan tidak menulis data.
 
 ### UAT manual pengguna
 
@@ -351,10 +352,12 @@ Tujuan: menghasilkan entrypoint Project yang usable dan read-only terlebih dahul
 - [ ] buka Project, reload, kembali ke directory, dan Switch Project;
 - [ ] periksa desktop/mobile shell dan context header.
 
+Status UAT Phase A: **PENDING MANUAL**.
+
 Exit gate:
 
-- [ ] Phase A lulus focused local verification tanpa scope/security failure.
-- [ ] Item UAT Phase A tersedia untuk dijalankan dan gap manual dicatat sebagai
+- [x] Phase A lulus focused local verification tanpa scope/security failure.
+- [x] Item UAT Phase A tersedia untuk dijalankan dan gap manual dicatat sebagai
   `PENDING MANUAL`, bukan dianggap PASS.
 
 Jika gate ini lulus dan Assignment/PKWT tetap memakai writer serta guard canonical,
@@ -367,22 +370,24 @@ Tujuan: memberi manfaat operasional cepat melalui owner yang sudah siap dipakai 
 
 ### Scope
 
-- [ ] Workforce Overview menampilkan Employee dari Assignment efektif pada `site_id`.
-- [ ] Employees menjadi project-filtered read view tanpa memindahkan Employee ownership.
-- [ ] Assignment entry memakai `AssignmentService`; Client/Site berasal dari context.
-- [ ] PKWT entry memakai `PkwtService` dan exact Employee/Assignment containment.
-- [ ] Position menjadi filtered read/quick-link ke Organization master.
-- [ ] Project Info membaca Client/Site existing tanpa tabel Project profile.
-- [ ] Access & PIC membaca dan, jika action existing aman direuse, mengarah ke owner
+- [x] Workforce Overview menampilkan Employee dari Assignment efektif pada `site_id`.
+- [x] Employees menjadi project-filtered read view tanpa memindahkan Employee ownership.
+- [x] Assignment entry memakai writer `AssignmentService` existing melalui scoped deep-link;
+  Client/Site berasal dari context dan dipilih otomatis pada form canonical.
+- [x] PKWT Project view membaca kontrak canonical dan action diarahkan ke writer
+  `PkwtService` existing yang menegakkan exact Employee/Assignment containment.
+- [x] Position menjadi filtered read/quick-link ke Organization master.
+- [x] Project Info membaca Client/Site existing tanpa tabel Project profile.
+- [x] Access & PIC membaca dan, jika action existing aman direuse, mengarah ke owner
   authorization/resource-scope existing.
-- [ ] Tidak membuat `project_employee` atau `project_position` relation baru.
+- [x] Tidak membuat `project_employee` atau `project_position` relation baru.
 
 ### Pemeriksaan ringan
 
-- [ ] static trace Project action ke `AssignmentService`/`PkwtService`;
-- [ ] one focused scope-mismatch rejection untuk Assignment context;
-- [ ] check bahwa Employee lookup memakai `employees.id`, bukan User/email/name;
-- [ ] route/template smoke untuk Employees, Assignment, PKWT, Position, dan Setup dasar.
+- [x] static trace Project action ke `AssignmentService`/`PkwtService`;
+- [x] one focused scope-mismatch rejection untuk Assignment context;
+- [x] check bahwa Employee lookup memakai `employees.id`, bukan User/email/name;
+- [x] route/template smoke untuk Employees, Assignment, PKWT, Position, dan Setup dasar.
 
 ### UAT manual pengguna
 
@@ -391,9 +396,11 @@ Tujuan: memberi manfaat operasional cepat melalui owner yang sudah siap dipakai 
 - [ ] PKWT global dan Project view menunjukkan record canonical yang sama;
 - [ ] Position tidak dapat dibuat sebagai master Project terpisah.
 
+Status UAT Phase B: **PENDING MANUAL**.
+
 Exit gate:
 
-- [ ] Workforce multi-entrypoint terbukti tidak membuat duplicate record/writer pada
+- [x] Workforce multi-entrypoint terbukti tidak membuat duplicate record/writer pada
   focused verification.
 
 Phase B menutup Batch 1. Evaluasi capacity/risk pada clean checkpoint; lanjut ke Batch 2
@@ -406,22 +413,24 @@ Project tanpa mengubah schedule authority.
 
 ### Scope
 
-- [ ] Scheduling shell memakai Project context, sedangkan month/date tetap page-local.
-- [ ] Shift Site scope memakai writer Shift existing dan canonical `SITE` owner.
-- [ ] Setup → Work Rules/Shift/Work Mode/Holiday/Leave Policy/Break hanya pre-bind
+- [x] Scheduling shell memakai Project context, sedangkan month/date tetap page-local.
+- [x] Shift Site scope memakai writer Shift existing dan canonical `SITE` owner.
+- [x] Setup → Work Rules/Shift/Work Mode/Holiday/Leave Policy/Break hanya pre-bind
   Site-scoped configuration existing.
-- [ ] Roster adapter mengarah ke canonical roster command dan `employee_rosters`.
-- [ ] Rotation/Regu/Bulk/Publication tetap memakai lifecycle existing.
-- [ ] Jangan membuat binding, fallback, atau schedule source baru hanya untuk workspace.
-- [ ] Jika roster write masih UI-coupled dan tidak dapat didelegasikan tipis, gunakan
-  scoped deep-link dahulu dan tandai extraction sebagai task terpisah.
+- [x] Roster adapter mengarah ke canonical route/writer dan `employee_rosters`.
+- [x] Rotation/Regu/Bulk/Publication tetap memakai lifecycle existing.
+- [x] Jangan membuat binding, fallback, atau schedule source baru hanya untuk workspace.
+- [x] Karena roster write masih UI-coupled, workspace menggunakan scoped deep-link;
+  extraction writer ditunda sebagai task terpisah bila kelak diperlukan.
 
 ### Pemeriksaan ringan
 
-- [ ] static trace bahwa tidak ada Project roster writer/table;
-- [ ] route/form scope check memastikan `site_id` URL tidak dapat diganti payload;
-- [ ] satu focused roster delegation smoke pada disposable local data bila write dibuka;
-- [ ] check bahwa Roster tetap satu-satunya dated schedule authority.
+- [x] static trace bahwa tidak ada Project roster writer/table;
+- [x] route/form scope check memastikan Project route memvalidasi `site_id`; workspace
+  tidak membuka payload write baru.
+- [x] focused roster read/deep-link smoke pada disposable local data; delegation write
+  tidak dijalankan karena workspace tidak membuka writer.
+- [x] check bahwa Roster tetap satu-satunya dated schedule authority.
 
 ### UAT manual pengguna
 
@@ -430,9 +439,11 @@ Project tanpa mengubah schedule authority.
 - [ ] roster hasil Project entry terlihat sama di Work Schedule global;
 - [ ] Rotation/Regu dan Publication mempertahankan state setelah reload.
 
+Status UAT Phase C: **PENDING MANUAL**.
+
 Exit gate:
 
-- [ ] tidak ada duplicate writer dan schedule authority tetap sesuai ADR-004.
+- [x] tidak ada duplicate writer dan schedule authority tetap sesuai ADR-004.
 
 Jika gate ini lulus, lanjut otomatis ke Phase D dalam Batch 2.
 
@@ -443,19 +454,19 @@ tetap dimiliki domain existing.
 
 ### Scope
 
-- [ ] Attendance overview difilter server-side oleh exact tenant + Project Site.
-- [ ] Date/business-date tetap filter lokal halaman.
-- [ ] Correction/Regularization memakai writer dan audit history existing.
-- [ ] Leave memakai request/approval lifecycle existing.
-- [ ] Employee attendance capture tidak dipindahkan ke admin Project Workspace.
-- [ ] Readiness menunjukkan blocker Assignment/Roster/Publication secara factual.
+- [x] Attendance overview difilter server-side oleh exact tenant + Project Site.
+- [x] Date/business-date tetap filter lokal halaman.
+- [x] Correction/Regularization diarahkan ke writer dan audit history existing.
+- [x] Leave diarahkan ke request/approval lifecycle existing.
+- [x] Employee attendance capture tidak dipindahkan ke admin Project Workspace.
+- [x] Readiness menunjukkan blocker Roster/Publication secara factual.
 
 ### Pemeriksaan ringan
 
-- [ ] route/read projection smoke untuk satu Site;
-- [ ] unauthorized/cross-Site request denial smoke;
-- [ ] static trace correction/Leave action ke owner existing;
-- [ ] check bahwa tidak ada Project attendance table/writer.
+- [x] route/read projection smoke untuk satu Site;
+- [x] unauthorized/cross-Site request denial smoke;
+- [x] static trace correction/Leave action ke owner existing;
+- [x] check bahwa tidak ada Project attendance table/writer.
 
 ### UAT manual pengguna
 
@@ -463,9 +474,11 @@ tetap dimiliki domain existing.
 - [ ] filter tanggal, reload, correction, dan Leave deep-link berfungsi;
 - [ ] hasil tetap terlihat pada Attendance global.
 
+Status UAT Phase D: **PENDING MANUAL**.
+
 Exit gate:
 
-- [ ] Attendance admin entrypoint diterima tanpa mengubah capture/calculation authority.
+- [x] Attendance admin entrypoint tersedia tanpa mengubah capture/calculation authority.
 
 Phase D menutup Batch 2. Evaluasi capacity/risk pada clean checkpoint; lanjut ke Batch 3
 tanpa approval baru jika seluruh continuation conditions tetap sehat.
@@ -476,19 +489,19 @@ Tujuan: menyediakan Timesheet, Overtime, Exceptions, dan Reconciliation per Proj
 
 ### Scope
 
-- [ ] Period tetap page-local dan explicit pada URL/query.
-- [ ] Timesheet memakai generate/review/submit/approve/reject/reopen/lock lifecycle existing.
-- [ ] Overtime memakai request/calculation/approval/lock lifecycle existing.
-- [ ] Exceptions dan Reconciliation tetap read projection/deep-link ke owner canonical.
-- [ ] Adapter hanya menerapkan validated Project scope dan view model.
-- [ ] Jika handler masih UI-coupled, gunakan scoped deep-link sampai boundary aman tersedia.
+- [x] Period tetap page-local dan explicit pada URL/query.
+- [x] Timesheet memakai generate/review/submit/approve/reject/reopen/lock lifecycle existing.
+- [x] Overtime memakai request/calculation/approval/lock lifecycle existing.
+- [x] Exceptions dan Reconciliation tetap read projection/deep-link ke owner canonical.
+- [x] Adapter hanya menerapkan validated Project scope dan view model.
+- [x] Jika handler masih UI-coupled, gunakan scoped deep-link sampai boundary aman tersedia.
 
 ### Pemeriksaan ringan
 
-- [ ] static trace ke Timesheet/Overtime canonical lifecycle;
-- [ ] satu context-mismatch denial smoke;
-- [ ] satu focused happy-path delegation smoke hanya bila workspace membuka write;
-- [ ] check bahwa lock, approval, version, dan effective-period field tidak di-bypass.
+- [x] static trace ke Timesheet/Overtime canonical lifecycle;
+- [x] satu context-mismatch denial smoke;
+- [x] focused happy-path delegation smoke tidak berlaku: workspace tidak membuka write;
+- [x] check bahwa lock, approval, version, dan effective-period field tidak di-bypass.
 
 ### UAT manual pengguna
 
@@ -498,7 +511,8 @@ Tujuan: menyediakan Timesheet, Overtime, Exceptions, dan Reconciliation per Proj
 
 Exit gate:
 
-- [ ] Work Time entrypoint diterima tanpa owner atau calculation baru.
+- [x] Work Time entrypoint diterima secara teknis tanpa owner atau calculation baru;
+  acceptance visual/operator tetap `PENDING MANUAL`.
 
 Jika gate ini lulus, lanjut otomatis ke Phase F dalam Batch 3.
 
@@ -508,19 +522,19 @@ Tujuan: membuka Payroll per Project tanpa mengurangi gate finansial existing.
 
 ### Scope
 
-- [ ] Payroll readiness membaca Roster, Attendance, Timesheet, dan Overtime canonical.
-- [ ] Exact blocker ditampilkan sebelum Generate Payroll tersedia.
-- [ ] Generate/review/approve/export memanggil authority resolver dan engine existing.
-- [ ] Payroll profile di Setup tetap memakai owner/configuration existing.
-- [ ] Approved Payroll tetap immutable sesuai contract existing.
-- [ ] Tidak ada shortcut dari raw Attendance atau legacy attendance table.
+- [x] Payroll readiness membaca Roster, Attendance, Timesheet, dan Overtime canonical.
+- [x] Exact blocker ditampilkan sebelum Generate Payroll tersedia.
+- [x] Generate/review/approve/export tetap melalui deep-link ke authority resolver dan engine existing.
+- [x] Payroll profile di Setup tetap memakai owner/configuration existing.
+- [x] Approved Payroll tetap immutable sesuai contract existing.
+- [x] Tidak ada shortcut dari raw Attendance atau legacy attendance table.
 
 ### Pemeriksaan ringan minimum yang tidak boleh dihapus
 
-- [ ] static trace ke `official_calculation_source=approved_timesheet_and_overtime`;
-- [ ] blocked-readiness smoke memastikan Generate tidak tersedia/diproses;
-- [ ] one focused canonical delegation smoke bila Generate dibuka dari Project;
-- [ ] check bahwa tidak ada Project Payroll calculation/writer baru.
+- [x] static trace ke `official_calculation_source=approved_timesheet_and_overtime`;
+- [x] blocked-readiness smoke memastikan Generate tidak tersedia/diproses;
+- [x] canonical delegation smoke tidak berlaku: Generate tidak dibuka dari Project;
+- [x] check bahwa tidak ada Project Payroll calculation/writer baru.
 
 ### UAT manual pengguna
 
@@ -531,7 +545,7 @@ Tujuan: membuka Payroll per Project tanpa mengurangi gate finansial existing.
 
 Exit gate:
 
-- [ ] Payroll lulus focused financial safety verification dan tidak melewati readiness,
+- [x] Payroll lulus focused financial safety verification dan tidak melewati readiness,
   approval, lock, atau immutability gate canonical.
 - [ ] UAT Payroll tetap berstatus `PENDING MANUAL` sampai ditandatangani pengguna pada
   Phase H; pemeriksaan struktur saja tidak boleh dilaporkan sebagai acceptance.
@@ -547,18 +561,18 @@ sempit pada report yang benar-benar dibuka.
 
 ### Scope
 
-- [ ] Inventaris report pertama yang dibutuhkan untuk production cepat.
-- [ ] Prioritaskan Workforce, Assignment/PKWT, Attendance, Timesheet/Overtime, lalu Payroll.
-- [ ] Reuse query/export owner existing; jangan copy SQL report secara massal.
-- [ ] Terapkan tenant, Client, Site, role, dan period scope yang sama dengan global view.
-- [ ] Report di luar prioritas ditampilkan sebagai canonical deep-link, bukan dipaksakan
+- [x] Inventaris report pertama yang dibutuhkan untuk production cepat.
+- [x] Prioritaskan Workforce, Assignment/PKWT, Attendance, Timesheet/Overtime, lalu Payroll.
+- [x] Reuse query/export owner existing; jangan copy SQL report secara massal.
+- [x] Terapkan tenant, Client, Site, role, dan period scope yang sama dengan global view.
+- [x] Report di luar prioritas ditampilkan sebagai canonical deep-link, bukan dipaksakan
   selesai dalam release pertama.
 
 ### Pemeriksaan ringan
 
-- [ ] compare parameter/scope mapping Project vs global untuk report yang diaktifkan;
-- [ ] one authorized export smoke dan one unauthorized denial smoke;
-- [ ] static check bahwa report bersifat read-only.
+- [x] compare parameter/scope mapping Project vs global untuk report yang diaktifkan;
+- [x] one authorized export smoke dan one unauthorized denial smoke;
+- [x] static check bahwa report bersifat read-only.
 
 ### UAT manual pengguna
 
@@ -568,7 +582,7 @@ sempit pada report yang benar-benar dibuka.
 
 Exit gate:
 
-- [ ] hanya report yang lulus focused scope/export verification yang disiapkan sebagai
+- [x] hanya report yang lulus focused scope/export verification yang disiapkan sebagai
   kandidat release pertama;
 - [ ] acceptance manual setiap report tetap dicatat pada Phase H.
 
@@ -581,11 +595,12 @@ release tanpa menganggap local check sebagai bukti production.
 
 ### Final light technical check
 
-- [ ] seluruh file yang berubah lulus syntax/import/reference check;
-- [ ] route map Project tidak collision;
-- [ ] scan tidak menemukan legacy Project ID atau duplicate Project writer/table;
-- [ ] no unexplained error pada focused local smoke yang benar-benar dijalankan;
-- [ ] daftar perubahan dan known limitation disiapkan untuk UAT.
+- [x] seluruh file Batch 4 lulus syntax/import/reference check; dua repository-wide debt
+  lama dicatat terpisah dan bukan regresi Project Workspace;
+- [x] route map Project tidak collision;
+- [x] scan tidak menemukan legacy Project ID atau duplicate Project writer/table;
+- [x] no unexplained error pada focused local smoke yang benar-benar dijalankan;
+- [x] daftar perubahan dan known limitation disiapkan untuk UAT.
 
 ### UAT manual pengguna
 
@@ -615,27 +630,83 @@ Deployment tidak termasuk dalam persetujuan pembuatan roadmap ini.
 
 ### Batch 1 — Foundation & Workforce
 
-- [ ] Phase 0 + Phase A + Phase B.
-- [ ] Directory, shell, context, Overview, Workforce, Assignment, dan PKWT.
-- [ ] Tidak ada migration bisnis; writer hanya melalui owner canonical.
+- [x] Phase 0 + Phase A + Phase B selesai secara lokal.
+- [x] Directory, shell, context, Overview, Workforce, Assignment, dan PKWT tersedia.
+- [x] Tidak ada migration bisnis; writer hanya melalui owner canonical.
+
+Evidence checkpoint Batch 1:
+
+- `tests/test_project_workspace.py` Batch 1: **8 PASS, 0 FAIL, 0 SKIP**.
+- Assignment UI regression `tests/test_assignment_ui_phase_d.py`: **20 PASS, 0 FAIL,
+  0 SKIP** setelah scoped Site preselection ditambahkan.
+- Python compile dan route-map smoke: PASS untuk lima route Project.
+- Template Project load/reference smoke: PASS. Suite template repository masih memiliki
+  satu failure pre-existing pada orphan `dashboard/employees/_list_binder.html`; file
+  tersebut tidak disentuh karena di luar scope.
+- Documentation validator tidak lagi melaporkan Project Workspace audit sebagai module
+  authority invalid setelah snapshot dipindah ke evidence. Validator global masih FAIL
+  pada tiga status metadata Roster evidence pre-existing yang tidak disentuh.
+- `git diff --check`: PASS; hanya terdapat warning line-ending Windows.
+- Browser/device UAT desktop-mobile: **PENDING MANUAL**.
 
 ### Batch 2 — Daily Operations
 
-- [ ] Phase C + Phase D.
-- [ ] Scheduling, Roster, Shift, Attendance, Correction, dan Leave.
-- [ ] Roster dan Attendance authority tidak berubah.
+- [x] Phase C + Phase D selesai secara lokal.
+- [x] Scheduling, Roster, Shift, Attendance, Correction, dan Leave tersedia melalui
+  read projection dan scoped canonical deep-link.
+- [x] Roster dan Attendance authority tidak berubah.
+
+Evidence checkpoint Batch 2:
+
+- `tests/test_project_workspace.py`: **12 PASS, 0 FAIL, 0 SKIP** kumulatif.
+- Regression Shift/Roster/Leave Policy/Holiday/Break: **9 PASS, 0 FAIL, 1 SKIP**;
+  skip adalah browser tooling yang tidak tersedia, bukan PASS.
+- Scheduling membaca exact tenant + Site + bulan dari `employee_rosters`, Shift owner,
+  dan `roster_publications`; Attendance membaca exact tenant + Site + tanggal dari
+  canonical event/calculation serta Leave yang terikat Assignment.
+- Tidak ada route POST, schema, migration, writer, atau fallback baru.
+- Browser/device UAT desktop-mobile dan parity Project/global: **PENDING MANUAL**.
 
 ### Batch 3 — Work Time & Payroll
 
-- [ ] Phase E + Phase F.
-- [ ] Timesheet, Overtime, Reconciliation, dan Payroll.
-- [ ] Targeted financial-safety verification wajib sebelum checkpoint ditutup.
+- [x] Phase E + Phase F selesai lokal; UAT manual tetap terbuka.
+- [x] Timesheet, Overtime, Reconciliation, dan Payroll.
+- [x] Targeted financial-safety verification selesai sebelum checkpoint ditutup.
+
+Evidence checkpoint Batch 3:
+
+- `tests/test_project_workspace.py`: **16 PASS, 0 FAIL, 0 SKIP** kumulatif.
+- Canonical Timesheet, Overtime, Payroll source, dan Work Time UI regression:
+  **19 PASS, 0 FAIL, 0 SKIP**.
+- Work Time projection membaca exact tenant + Site + periode, menampilkan version,
+  approval revision, lock, Overtime request, dan period-lock version tanpa mutation.
+- Payroll readiness membaca Roster publication, active Attendance Calculation,
+  approved/locked Timesheet, locked Overtime period, serta existing Payroll source;
+  blocked period tidak menampilkan entrypoint ke Payroll canonical.
+- Project Workspace tidak menambahkan route POST, Payroll calculation, schema, migration,
+  writer, atau source dari raw/legacy Attendance.
+- Browser UAT Project/global, desktop/mobile, hard reload, lifecycle operator, dan Payroll
+  parity: **PENDING MANUAL**.
 
 ### Batch 4 — Reports & UAT Handoff
 
-- [ ] Phase G + Phase H.
-- [ ] Report prioritas, final UAT path, known limitations, dan release-readiness handoff.
-- [ ] Production deployment tetap menunggu approval terpisah.
+- [x] Phase G dan technical portion Phase H selesai lokal; manual UAT tetap pending.
+- [x] Report prioritas, final UAT path, known limitations, dan release-readiness handoff.
+- [x] Production deployment tetap menunggu approval terpisah.
+
+Evidence checkpoint Batch 4:
+
+- Project Reports menampilkan Workforce/Assignment/PKWT, Attendance, Work Time, dan
+  Payroll authority summary langsung di dalam Project context.
+- Attendance CSV mempunyai Project endpoint GET sendiri, exact tenant + Site + tanggal,
+  serta memakai projection canonical yang sama; advanced report tetap scoped deep-link.
+- `tests/test_project_workspace.py`: **20 PASS, 0 FAIL, 0 SKIP** kumulatif, termasuk
+  authorized export, permission denial, cross-tenant opacity, unique route map, dan
+  no-business-POST assertion.
+- Reporting authority/export regression: **3 PASS, 0 FAIL, 0 SKIP**.
+- UAT handoff dan batas implementasi direkam pada
+  [Project Workspace Local Closure and UAT Handoff](../../07-EVIDENCE/regression-reports/20260907-project-workspace-local-closure-uat.md).
+- UAT visual/operator dan release: **PENDING MANUAL**; production: **NOT AUTHORIZED**.
 
 Setiap akhir batch adalah clean checkpoint untuk evaluasi context, risk, evidence, dan
 continuation state—bukan hard stop atau approval gate otomatis. Jika kondisi sehat,
@@ -670,14 +741,37 @@ Roadmap dianggap terlaksana hanya ketika:
 - [ ] gap yang belum selesai dicatat, bukan disamarkan sebagai PASS;
 - [ ] production release dilakukan hanya setelah authorization terpisah.
 
-## 17. Langkah berikutnya
+Technical implementation Batch 1–4 telah mencapai final local checkpoint. Definition
+of Done keseluruhan tetap belum terpenuhi karena acceptance manual dan release belum
+dilakukan.
 
-Priority: **P0 — tunggu authorization `START PROJECT WORKSPACE`, lalu jalankan Batch 1**.
+## 17. Roadmap lanjutan setelah final batch
 
-Alasan: Batch 1 memberi usable Project Workspace paling cepat—mulai dari context
-read-only lalu Workforce/Assignment/PKWT—tanpa migration bisnis atau writer kedua.
-Setelah authorization diterima, jalankan Phase 0 → Phase A → Phase B secara kontinu,
-update checkbox/evidence setelah setiap item, dan berhenti hanya jika stop condition
-atau clean-checkpoint capacity/risk evaluation benar-benar mengharuskannya.
+Concern berikutnya adalah **Project-owned operational Workforce experience**, bukan
+penambahan table/writer `project_*`. Rancangan berikutnya harus mengubah scoped deep-link
+yang tersisa menjadi multi-entrypoint nyata melalui reusable canonical form/action:
 
-Status sekarang: **ROADMAP UPDATED — IMPLEMENTATION NOT STARTED**.
+- create/edit/update Position dari Project Workforce, Organization module, dan row table;
+- create/update/end Assignment serta PKWT dari Project tanpa kehilangan context;
+- aksi Roster, Attendance correction, Work Time, dan Payroll yang relevan tampil di
+  Project tetapi memanggil service/endpoint canonical yang sama;
+- setiap Project mempunyai Workforce screen dan state operasional sendiri berdasarkan
+  exact `site_id`, sementara Employee identity dan master Position tetap canonical;
+- permission, tenant isolation, effective date, approval, lock, transaction, audit,
+  idempotency, dan reload parity harus sama pada seluruh entrypoint.
+
+Rancangan ini belum diimplementasikan pada roadmap sekarang dan membutuhkan contract
+freeze serta audit reusable component sebelum coding.
+
+## 18. Langkah berikutnya
+
+Priority: **P1 — jalankan UAT manual Batch 1–4, lalu susun roadmap Project-owned
+Workforce multi-entrypoint**.
+
+Alasan: final technical batch telah selesai, tetapi scoped deep-link yang tersisa belum
+memenuhi target multi-entrypoint mutation penuh. UAT manual menjaga regression safety;
+roadmap lanjutan kemudian dapat memecah reusable form/action secara bertahap tanpa
+membuat duplicate owner.
+
+Status sekarang: **BATCH 4 TECHNICAL_COMPLETE_LOCAL — PENDING MANUAL UAT — RELEASE
+BLOCKED — NOT COMMITTED/PUSHED**.

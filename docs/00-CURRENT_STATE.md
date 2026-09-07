@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-08-31
+last_verified: 2026-09-07
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/root-architecture.md
@@ -33,6 +33,16 @@ All active modules are summarized in [03-MODULE_STATUS.md](03-MODULE_STATUS.md).
 
 Current active concerns are limited to:
 
+- Project Workspace Batch 4 technical implementation is complete locally as a read-oriented application context
+  over canonical Site. It adds an authorized Projects directory, URL-carried tenant/Site/
+  Client context, Overview readiness projection, Workforce/Position views, Project Setup,
+  scoped links to existing Assignment and PKWT flows, Scheduling/Roster/publication
+  projection, exact-Site Attendance/Leave operational projection, period-local Work Time,
+  Payroll readiness over the canonical authority chain, Project operational Reports, and
+  exact-Site Attendance CSV. No business schema, migration, Project-specific writer, or
+  alternate domain owner was added. Focused tests are 20 PASS plus 19 PASS in canonical
+  Timesheet/Overtime/Payroll/UI regression;
+  desktop/mobile and operator parity UAT remain pending, and no release was performed.
 - Android Mobile Phase A1 backend foundation is implemented locally and default-off.
   `/api/v1/mobile` now exposes opaque-token login/rotation/logout/device-session,
   self/bootstrap, compatibility metadata, and same-user receipt-status primitives.

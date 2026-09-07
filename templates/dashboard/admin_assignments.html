@@ -103,9 +103,9 @@
     <div class="form-row">
       <label class="label" for="assignment-site">Site :</label>
       <select class="input" id="assignment-site" name="site_id" required data-assignment-site-select>
-        <option value="" selected>Pilih site</option>
+        <option value="" {% if not assignment_filters.site_id %}selected{% endif %}>Pilih site</option>
         {% for s in sites %}
-        <option value="{{ s.id }}">{{ s.client_name or '-' }} - {{ s.name }}</option>
+        <option value="{{ s.id }}" {% if assignment_filters.site_id == s.id %}selected{% endif %}>{{ s.client_name or '-' }} - {{ s.name }}</option>
         {% endfor %}
       </select>
     </div>

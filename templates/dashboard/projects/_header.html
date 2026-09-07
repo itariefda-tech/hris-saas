@@ -1,0 +1,11 @@
+<header class="project-context-header">
+  <div>
+    <div class="project-context-header__eyebrow">PROJECT WORKSPACE</div>
+    <h2>{{ project_context.site_name }}</h2>
+    <p>{{ project_context.client_name or 'Client belum ditentukan' }} · Site {{ project_context.site_name }}</p>
+  </div>
+  <div class="project-context-header__actions">
+    <span class="project-status-chip">{{ 'Active' if project_context.site.is_active else 'Inactive' }}</span>
+    <a class="btn secondary" href="{{ url_for('admin.projects') }}">Switch Project</a>
+  </div>
+</header>

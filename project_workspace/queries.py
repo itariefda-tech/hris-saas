@@ -1,0 +1,465 @@
+"""Read-only Project Workspace projections over canonical domain tables."""
+
+from __future__ import annotations
+
+from datetime import date
+import sqlite3
+
+
+def workforce_projection(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    site_id: int,
+    on_date: str | None = None,
+) -> list[dict]:
+    effective_date = on_date or date.today().isoformat()
+    contract_columns = {
+        str(row[1]) for row in conn.execute("PRAGMA table_info(employee_contracts)").fetchall()
+    }
+    contract_scope = ["0"]
+    if {"assignment_id", "tenant_id"}.issubset(contract_columns):
+        contract_scope = [
+            "ec2.employee_id = a.employee_id",
+            "ec2.assignment_id = a.id",
+            "ec2.tenant_id = a.tenant_id",
+        ]
+    contract_scope_sql = "\n              AND ".join(contract_scope)
+    rows = conn.execute(
+        f"""
+        SELECT
+            a.id AS assignment_id,
+            a.employee_id,
+            COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(u.name, ''), '-') AS employee_name,
+            COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, ''), '-') AS employee_number,
+            COALESCE(NULLIF(p.name, ''), NULLIF(a.job_title, ''), '-') AS position_name,
+            a.start_date,
+            a.end_date,
+            a.status AS assignment_status,
+            ec.id AS contract_id,
+            ec.contract_status,
+            ec.end_date AS contract_end_date
+        FROM assignments a
+        JOIN sites s ON s.id = a.site_id AND s.tenant_id = a.tenant_id
+        LEFT JOIN clients c ON c.id = s.client_id AND c.tenant_id = a.tenant_id
+        LEFT JOIN users u ON u.id = a.employee_user_id AND u.tenant_id = a.tenant_id
+        LEFT JOIN employees e ON e.id = a.employee_id AND e.tenant_id = a.tenant_id
+        LEFT JOIN employee_employments ee
+          ON ee.employee_id = e.id AND ee.deleted_at IS NULL
+        LEFT JOIN positions p
+          ON p.id = a.position_id AND p.tenant_id = a.tenant_id
+        LEFT JOIN employee_contracts ec ON ec.id = (
+            SELECT ec2.id
+            FROM employee_contracts ec2
+            WHERE {contract_scope_sql}
+              AND ec2.deleted_at IS NULL
+              AND upper(ec2.contract_type) = 'PKWT'
+            ORDER BY
+              CASE WHEN upper(ec2.contract_status) IN ('ACTIVE', 'EXPIRING') THEN 0 ELSE 1 END,
+              ec2.end_date DESC,
+              ec2.id DESC
+            LIMIT 1
+        )
+        WHERE a.tenant_id = ?
+          AND a.site_id = ?
+          AND (s.client_id IS NULL OR c.id IS NOT NULL)
+          AND (a.employee_user_id IS NULL OR u.id IS NOT NULL)
+          AND (a.employee_id IS NULL OR e.id IS NOT NULL)
+          AND upper(a.status) = 'ACTIVE'
+          AND date(a.start_date) <= date(?)
+          AND date(COALESCE(NULLIF(a.end_date, ''), '9999-12-31')) >= date(?)
+        ORDER BY employee_name, a.id
+        """,
+        (int(tenant_id), int(site_id), effective_date, effective_date),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def position_projection(workforce: list[dict]) -> list[dict]:
+    counts: dict[str, int] = {}
+    for item in workforce:
+        name = str(item.get("position_name") or "-")
+        counts[name] = counts.get(name, 0) + 1
+    return [
+        {"name": name, "active_manpower": count}
+        for name, count in sorted(counts.items(), key=lambda value: value[0].lower())
+    ]
+
+
+def overview_projection(context, workforce: list[dict]) -> dict:
+    active_contracts = sum(
+        1 for item in workforce if str(item.get("contract_status") or "").upper() in {"ACTIVE", "EXPIRING"}
+    )
+    project_profile_ready = bool(context.site_name and context.client_id)
+    workforce_ready = bool(workforce)
+    return {
+        "active_manpower": len(workforce),
+        "active_pkwt": active_contracts,
+        "project_profile": "READY" if project_profile_ready else "NEEDS_ATTENTION",
+        "workforce": "READY" if workforce_ready else "NOT_CONFIGURED",
+        "scheduling": "NEEDS_ATTENTION" if workforce_ready else "BLOCKED",
+        "attendance": "NEEDS_ATTENTION" if workforce_ready else "BLOCKED",
+        "work_time": "BLOCKED",
+        "payroll": "BLOCKED",
+    }
+
+
+def scheduling_projection(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    site_id: int,
+    client_id: int | None,
+    date_from: str,
+    date_to: str,
+) -> dict:
+    roster = dict(
+        conn.execute(
+            """
+            SELECT
+                COUNT(*) AS total,
+                COUNT(DISTINCT employee_id) AS employees,
+                SUM(CASE WHEN locked_at IS NOT NULL THEN 1 ELSE 0 END) AS locked,
+                SUM(CASE WHEN lower(COALESCE(status, 'scheduled')) = 'cancelled' THEN 1 ELSE 0 END) AS cancelled
+            FROM employee_rosters
+            WHERE tenant_id = ? AND site_id = ? AND roster_date BETWEEN ? AND ?
+            """,
+            (tenant_id, site_id, date_from, date_to),
+        ).fetchone()
+    )
+    shift_row = conn.execute(
+        """
+        SELECT COUNT(*) AS total
+        FROM shifts
+        WHERE tenant_id = ?
+          AND COALESCE(is_active, 1) = 1
+          AND (
+                (upper(COALESCE(scope_type, '')) = 'SITE' AND site_id = ?)
+             OR (upper(COALESCE(scope_type, '')) = 'CLIENT' AND client_id = ?)
+          )
+        """,
+        (tenant_id, site_id, client_id),
+    ).fetchone()
+    publication = conn.execute(
+        """
+        SELECT publication_key, date_from, date_to, roster_count, published_at
+        FROM roster_publications p
+        WHERE p.tenant_id = ? AND p.status = 'PUBLISHED'
+          AND p.date_from <= ? AND p.date_to >= ?
+          AND (
+              p.site_id = ?
+              OR EXISTS (
+                  SELECT 1 FROM roster_publication_items i
+                  JOIN employee_rosters r ON r.id = i.roster_id
+                  WHERE i.publication_id = p.id
+                    AND r.tenant_id = p.tenant_id AND r.site_id = ?
+              )
+          )
+        ORDER BY p.published_at DESC, p.id DESC
+        LIMIT 1
+        """,
+        (tenant_id, date_to, date_from, site_id, site_id),
+    ).fetchone()
+    rows = conn.execute(
+        """
+        SELECT r.id, r.roster_date, r.status, r.locked_at, r.source,
+               COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(u.name, ''), '-') AS employee_name,
+               COALESCE(NULLIF(sh.name, ''), '-') AS shift_name,
+               COALESCE(sh.is_off_day, 0) AS is_off_day
+        FROM employee_rosters r
+        LEFT JOIN employees e ON e.id = r.employee_id AND e.tenant_id = r.tenant_id
+        LEFT JOIN users u ON u.id = r.employee_user_id AND u.tenant_id = r.tenant_id
+        LEFT JOIN shifts sh ON sh.id = r.shift_id
+        WHERE r.tenant_id = ? AND r.site_id = ? AND r.roster_date BETWEEN ? AND ?
+        ORDER BY r.roster_date, employee_name, r.id
+        LIMIT 100
+        """,
+        (tenant_id, site_id, date_from, date_to),
+    ).fetchall()
+    roster_total = int(roster.get("total") or 0)
+    locked_total = int(roster.get("locked") or 0)
+    return {
+        "date_from": date_from,
+        "date_to": date_to,
+        "shift_count": int(shift_row["total"] or 0) if shift_row else 0,
+        "roster_count": roster_total,
+        "employee_count": int(roster.get("employees") or 0),
+        "locked_count": locked_total,
+        "cancelled_count": int(roster.get("cancelled") or 0),
+        "publication": dict(publication) if publication else None,
+        "roster_status": "NOT_CONFIGURED" if not roster_total else "READY" if locked_total == roster_total else "NEEDS_ATTENTION",
+        "publication_status": "READY" if publication else "NOT_PUBLISHED" if roster_total else "BLOCKED",
+        "rows": [dict(row) for row in rows],
+    }
+
+
+def attendance_projection(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    site_id: int,
+    date_from: str,
+    date_to: str,
+    limit: int = 100,
+) -> dict:
+    row_limit = max(1, min(int(limit), 5000))
+    events = dict(
+        conn.execute(
+            """
+            SELECT COUNT(*) AS total,
+                   COUNT(DISTINCT employee_id) AS employees,
+                   SUM(CASE WHEN lower(event_type) = 'checkin' THEN 1 ELSE 0 END) AS checkins,
+                   SUM(CASE WHEN lower(event_type) = 'checkout' THEN 1 ELSE 0 END) AS checkouts
+            FROM attendance_events
+            WHERE tenant_id = ? AND site_id = ? AND work_date BETWEEN ? AND ?
+            """,
+            (tenant_id, site_id, date_from, date_to),
+        ).fetchone()
+    )
+    calculations = conn.execute(
+        """
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN lower(COALESCE(lifecycle_status, status, '')) IN ('approved', 'locked', 'finalized') THEN 1 ELSE 0 END) AS finalized
+        FROM attendance_calculations
+        WHERE tenant_id = ? AND site_id = ? AND work_date BETWEEN ? AND ?
+          AND COALESCE(is_active, 1) = 1
+        """,
+        (tenant_id, site_id, date_from, date_to),
+    ).fetchone()
+    roster = conn.execute(
+        """
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN locked_at IS NOT NULL THEN 1 ELSE 0 END) AS locked,
+               SUM(CASE WHEN EXISTS (
+                   SELECT 1 FROM roster_publication_items i
+                   JOIN roster_publications p ON p.id = i.publication_id
+                   WHERE i.roster_id = employee_rosters.id AND p.status = 'PUBLISHED'
+               ) THEN 1 ELSE 0 END) AS published
+        FROM employee_rosters
+        WHERE tenant_id = ? AND site_id = ? AND roster_date BETWEEN ? AND ?
+          AND lower(COALESCE(status, 'scheduled')) <> 'cancelled'
+        """,
+        (tenant_id, site_id, date_from, date_to),
+    ).fetchone()
+    leave = conn.execute(
+        """
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN lower(l.status) = 'pending' THEN 1 ELSE 0 END) AS pending,
+               SUM(CASE WHEN lower(l.status) = 'approved' THEN 1 ELSE 0 END) AS approved
+        FROM leave_requests l
+        JOIN assignments a
+          ON a.id = l.assignment_id AND a.tenant_id = ? AND a.site_id = ?
+        WHERE l.date_from <= ? AND l.date_to >= ?
+        """,
+        (tenant_id, site_id, date_to, date_from),
+    ).fetchone()
+    recent = conn.execute(
+        """
+        SELECT ev.id, ev.work_date, ev.event_type, ev.event_time, ev.event_status,
+               COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(u.name, ''), '-') AS employee_name
+        FROM attendance_events ev
+        LEFT JOIN employees e ON e.id = ev.employee_id AND e.tenant_id = ev.tenant_id
+        LEFT JOIN users u ON u.id = ev.employee_user_id AND u.tenant_id = ev.tenant_id
+        WHERE ev.tenant_id = ? AND ev.site_id = ? AND ev.work_date BETWEEN ? AND ?
+        ORDER BY ev.work_date DESC, ev.event_time DESC, ev.id DESC
+        LIMIT ?
+        """,
+        (tenant_id, site_id, date_from, date_to, row_limit),
+    ).fetchall()
+    roster_total = int(roster["total"] or 0) if roster else 0
+    published_total = int(roster["published"] or 0) if roster else 0
+    event_total = int(events.get("total") or 0)
+    return {
+        "date_from": date_from,
+        "date_to": date_to,
+        "event_count": event_total,
+        "employee_count": int(events.get("employees") or 0),
+        "checkin_count": int(events.get("checkins") or 0),
+        "checkout_count": int(events.get("checkouts") or 0),
+        "calculation_count": int(calculations["total"] or 0) if calculations else 0,
+        "finalized_calculation_count": int(calculations["finalized"] or 0) if calculations else 0,
+        "roster_count": roster_total,
+        "published_roster_count": published_total,
+        "leave_pending_count": int(leave["pending"] or 0) if leave else 0,
+        "leave_approved_count": int(leave["approved"] or 0) if leave else 0,
+        "readiness": "EVIDENCE_RECORDED" if event_total else "WAITING_ATTENDANCE" if roster_total and published_total == roster_total else "BLOCKED",
+        "rows": [dict(row) for row in recent],
+    }
+
+
+def work_time_projection(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    site_id: int,
+    period_start: str,
+    period_end: str,
+) -> dict:
+    """Project-scoped read model over canonical Timesheet and Overtime owners."""
+    rows = conn.execute(
+        """
+        SELECT ts.id, ts.employee_id, ts.period_start, ts.period_end, ts.status,
+               ts.timesheet_version, ts.approval_revision, ts.locked_at,
+               COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''),
+                        NULLIF(u.name, ''), '-') AS employee_name,
+               COUNT(DISTINCT ot.id) AS overtime_count,
+               SUM(CASE WHEN lower(ot.status) IN ('draft', 'submitted') THEN 1 ELSE 0 END)
+                   AS pending_overtime_count,
+               MAX(CASE WHEN opl.status = 'locked' AND opl.is_active = 1
+                        THEN opl.lock_version END) AS overtime_lock_version,
+               MAX(CASE WHEN opl.status = 'locked' AND opl.is_active = 1
+                        THEN opl.locked_at END) AS overtime_locked_at
+        FROM timesheets ts
+        LEFT JOIN employees e ON e.id = ts.employee_id AND e.tenant_id = ts.tenant_id
+        LEFT JOIN users u ON u.id = ts.employee_user_id AND u.tenant_id = ts.tenant_id
+        LEFT JOIN overtime_requests ot
+          ON ot.timesheet_id = ts.id AND ot.tenant_id = ts.tenant_id
+        LEFT JOIN overtime_period_locks opl
+          ON opl.timesheet_id = ts.id AND opl.tenant_id = ts.tenant_id
+         AND opl.is_active = 1
+        WHERE ts.tenant_id = ? AND ts.site_id = ? AND ts.is_active = 1
+          AND ts.period_start = ? AND ts.period_end = ?
+        GROUP BY ts.id
+        ORDER BY employee_name, ts.id
+        """,
+        (tenant_id, site_id, period_start, period_end),
+    ).fetchall()
+    items = [dict(row) for row in rows]
+    approved_locked = sum(
+        1 for row in items
+        if str(row.get("status") or "").lower() == "approved" and row.get("locked_at")
+    )
+    overtime_locked = sum(1 for row in items if row.get("overtime_lock_version"))
+    pending_overtime = sum(int(row.get("pending_overtime_count") or 0) for row in items)
+    return {
+        "period_start": period_start,
+        "period_end": period_end,
+        "timesheet_count": len(items),
+        "approved_locked_count": approved_locked,
+        "overtime_locked_count": overtime_locked,
+        "pending_overtime_count": pending_overtime,
+        "status": (
+            "NOT_GENERATED" if not items else
+            "READY_FOR_PAYROLL" if approved_locked == len(items)
+            and overtime_locked == len(items) and pending_overtime == 0 else
+            "NEEDS_ATTENTION"
+        ),
+        "rows": items,
+    }
+
+
+def payroll_readiness_projection(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    site_id: int,
+    period: str,
+    period_start: str,
+    period_end: str,
+) -> dict:
+    """Explain canonical Payroll blockers without calculating or persisting Payroll."""
+    workforce = conn.execute(
+        """
+        SELECT COUNT(DISTINCT employee_id) AS total
+        FROM assignments
+        WHERE tenant_id = ? AND site_id = ? AND upper(status) = 'ACTIVE'
+          AND date(start_date) <= date(?)
+          AND date(COALESCE(NULLIF(end_date, ''), '9999-12-31')) >= date(?)
+        """,
+        (tenant_id, site_id, period_end, period_start),
+    ).fetchone()
+    roster = conn.execute(
+        """
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN EXISTS (
+                   SELECT 1 FROM roster_publication_items i
+                   JOIN roster_publications p ON p.id = i.publication_id
+                   WHERE i.roster_id = employee_rosters.id
+                     AND p.tenant_id = employee_rosters.tenant_id
+                     AND p.status = 'PUBLISHED'
+               ) THEN 1 ELSE 0 END) AS published
+        FROM employee_rosters
+        WHERE tenant_id = ? AND site_id = ? AND roster_date BETWEEN ? AND ?
+          AND lower(COALESCE(status, 'scheduled')) <> 'cancelled'
+        """,
+        (tenant_id, site_id, period_start, period_end),
+    ).fetchone()
+    attendance = conn.execute(
+        """
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN lower(COALESCE(lifecycle_status, status, ''))
+                   IN ('approved', 'locked', 'finalized') THEN 1 ELSE 0 END) AS finalized
+        FROM attendance_calculations
+        WHERE tenant_id = ? AND site_id = ? AND work_date BETWEEN ? AND ?
+          AND COALESCE(is_active, 1) = 1
+        """,
+        (tenant_id, site_id, period_start, period_end),
+    ).fetchone()
+    work_time = work_time_projection(
+        conn, tenant_id=tenant_id, site_id=site_id,
+        period_start=period_start, period_end=period_end,
+    )
+    payroll_rows = conn.execute(
+        """
+        SELECT id, employee_id, employee_email, status,
+               official_calculation_source, total_gaji
+        FROM payroll
+        WHERE site_id = ? AND period = ?
+          AND employee_id IN (SELECT id FROM employees WHERE tenant_id = ?)
+        ORDER BY employee_email, id
+        """,
+        (site_id, period, tenant_id),
+    ).fetchall()
+
+    counts = {
+        "active_workforce": int(workforce["total"] or 0),
+        "rosters": int(roster["total"] or 0),
+        "published_rosters": int(roster["published"] or 0),
+        "attendance_calculations": int(attendance["total"] or 0),
+        "finalized_attendance_calculations": int(attendance["finalized"] or 0),
+        "timesheets": int(work_time["timesheet_count"]),
+        "approved_locked_timesheets": int(work_time["approved_locked_count"]),
+        "locked_overtime_periods": int(work_time["overtime_locked_count"]),
+        "pending_overtime_requests": int(work_time["pending_overtime_count"]),
+        "payroll_records": len(payroll_rows),
+    }
+    blockers: list[dict] = []
+
+    def block(code: str, label: str, owner: str) -> None:
+        blockers.append({"code": code, "label": label, "owner": owner})
+
+    if not counts["active_workforce"]:
+        block("ACTIVE_WORKFORCE_REQUIRED", "Belum ada Assignment aktif pada periode ini.", "Assignment")
+    if not counts["rosters"] or counts["published_rosters"] != counts["rosters"]:
+        block("PUBLISHED_ROSTER_REQUIRED", "Semua Roster periode harus published.", "Roster")
+    if (
+        not counts["attendance_calculations"]
+        or counts["finalized_attendance_calculations"] != counts["attendance_calculations"]
+    ):
+        block("FINAL_ATTENDANCE_REQUIRED", "Attendance Calculation harus final.", "Attendance")
+    if (
+        not counts["active_workforce"]
+        or counts["approved_locked_timesheets"] != counts["active_workforce"]
+    ):
+        block("APPROVED_LOCKED_TIMESHEET_REQUIRED", "Setiap Employee aktif memerlukan Timesheet approved dan locked.", "Timesheet")
+    if counts["locked_overtime_periods"] != counts["approved_locked_timesheets"]:
+        block("LOCKED_OVERTIME_PERIOD_REQUIRED", "Setiap Timesheet approved memerlukan periode Overtime locked.", "Overtime")
+    if counts["pending_overtime_requests"]:
+        block("PENDING_OVERTIME_REQUEST", "Selesaikan request Overtime draft/submitted.", "Overtime")
+    noncanonical = sum(
+        1 for row in payroll_rows
+        if str(row["official_calculation_source"] or "") != "approved_timesheet_and_overtime"
+    )
+    if noncanonical:
+        block("NON_CANONICAL_PAYROLL_SOURCE", "Record Payroll existing memakai sumber non-canonical.", "Payroll")
+    return {
+        "period": period,
+        "period_start": period_start,
+        "period_end": period_end,
+        "official_calculation_source": "approved_timesheet_and_overtime",
+        "ready": not blockers,
+        "status": "READY" if not blockers else "BLOCKED",
+        "counts": counts,
+        "blockers": blockers,
+        "records": [dict(row) for row in payroll_rows],
+    }

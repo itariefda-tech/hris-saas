@@ -34,6 +34,7 @@ import click
 from flask import Flask, jsonify, render_template, request, session, Blueprint, abort, redirect, url_for, flash, g, Response, has_app_context, has_request_context, send_from_directory, current_app
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.exceptions import HTTPException
 
 from payroll_engine import (
     PAYROLL_MODE_ADVANCED,
@@ -1672,12 +1673,14 @@ def create_app() -> Flask:
                 "permissions": {},
                 "dashboard_menu_visibility": _dashboard_menu_visibility_for_user(None),
                 "employee_import_enabled": False,
+                "project_workspace_available": False,
             }
         tenant_id = _resolve_tenant_id_for_user(user)
         return {
             "permissions": _effective_permissions_for(user),
             "dashboard_menu_visibility": _dashboard_menu_visibility_for_user(user),
             "employee_import_enabled": _employee_import_feature_enabled(tenant_id),
+            "project_workspace_available": _project_workspace_available(user),
         }
 
     @app.context_processor
@@ -11642,6 +11645,17 @@ OWNER_ROLES = {OWNER_ROLE_PLATFORM}
 ADMIN_ROLES = {"hr_superadmin", "manager_operational", "supervisor", "admin_asistent"}
 CLIENT_ROLES = {"client_admin", "client_assistant", "client_supervisor", "client_operational"}
 CLIENT_ADMIN_ROTATION_ENDPOINTS = {
+    "admin.projects",
+    "admin.project_overview",
+    "admin.project_workforce",
+    "admin.project_workforce_view",
+    "admin.project_scheduling",
+    "admin.project_attendance",
+    "admin.project_work_time",
+    "admin.project_payroll",
+    "admin.project_reports",
+    "admin.project_reports_attendance_export",
+    "admin.project_setup",
     "admin.rosters",
     "admin.roster_group_setup_preview",
     "admin.roster_group_setup_save",
@@ -16201,6 +16215,7 @@ def _tenant_experience_profile(
 def _default_dashboard_menu_visibility() -> dict[str, object]:
     return {
         "overview": True,
+        "projects": True,
         "clients": True,
         "sites": True,
         "employees": True,
@@ -16228,6 +16243,7 @@ def _dashboard_menu_visibility_for_profile(profile: dict | None) -> dict[str, ob
     visibility = _default_dashboard_menu_visibility()
     profile_key = (profile or {}).get("key")
     visibility["profile_key"] = profile_key
+    visibility["projects"] = profile_key == EXPERIENCE_PROFILE_ENTERPRISE_WORKFORCE_OPS
     visibility["guard_tour"] = bool((profile or {}).get("guard_tour_active"))
     visibility["patroli_ops"] = bool((profile or {}).get("patrol_ops_active"))
     if profile_key == EXPERIENCE_PROFILE_STARTER_BASIC:
@@ -16290,6 +16306,17 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
     endpoint = _ORGANIZATION_ADMIN_ENDPOINT_ALIASES.get(endpoint, endpoint)
     mapping = {
         "admin.overview": "overview",
+        "admin.projects": "projects",
+        "admin.project_overview": "projects",
+        "admin.project_workforce": "projects",
+        "admin.project_workforce_view": "projects",
+        "admin.project_scheduling": "projects",
+        "admin.project_attendance": "projects",
+        "admin.project_work_time": "projects",
+        "admin.project_payroll": "projects",
+        "admin.project_reports": "projects",
+        "admin.project_reports_attendance_export": "projects",
+        "admin.project_setup": "projects",
         "admin.clients": "clients",
         "admin.client_profile": "clients",
         "admin.clients_create": "clients",
@@ -31054,6 +31081,107 @@ def _list_sites_for_user_scope(user: User | None, client_scope: int | None = Non
             if int(site.get("tenant_id") or 0) == int(tenant_id)
         ]
     return sites
+
+
+def _project_workspace_client_scope_id(user: User | None) -> int | None:
+    if not user:
+        return None
+    if user.role in CLIENT_ROLES:
+        return _client_user_client_id(user)
+    return _approver_client_scope_id(user)
+
+
+def _project_workspace_available(user: User | None) -> bool:
+    if not user or user.role not in ADMIN_ROLES | {"client_admin"}:
+        return False
+    visibility = _dashboard_menu_visibility_for_user(user)
+    if not visibility.get("projects", True):
+        return False
+    permissions = _effective_permissions_for(user)
+    from project_workspace.context import PROJECT_WORKSPACE_PERMISSION_KEYS
+
+    return any(permissions.get(key) for key in PROJECT_WORKSPACE_PERMISSION_KEYS)
+
+
+def _project_workspace_context_resolver():
+    from project_workspace import ProjectWorkspaceContextResolver
+
+    return ProjectWorkspaceContextResolver(
+        resolve_tenant_id=_resolve_tenant_id_for_user,
+        get_site=lambda site_id: dict(_get_site_by_id(site_id) or {}),
+        site_tenant_id=_resolve_tenant_id_for_site,
+        site_allowed=_tenant_scope_allows_site,
+        effective_permissions=_effective_permissions_for,
+        client_scope_id=_project_workspace_client_scope_id,
+        supervisor_site_ids=_get_supervisor_site_ids,
+    )
+
+
+def _resolve_project_workspace_context(user: User | None, site_id: int):
+    from project_workspace import ProjectWorkspaceContextError
+
+    if not _project_workspace_available(user):
+        abort(403)
+    try:
+        return _project_workspace_context_resolver().resolve(user, site_id)
+    except ProjectWorkspaceContextError as exc:
+        abort(exc.status_code)
+
+
+def _project_workspace_sites_for_user(user: User | None, *, include_inactive: bool = True) -> list[dict]:
+    if not _project_workspace_available(user):
+        return []
+    client_scope = _project_workspace_client_scope_id(user)
+    sites = _list_sites_for_user_scope(user, client_scope=client_scope)
+    if user and user.role == "supervisor":
+        supervisor_site_ids = _get_supervisor_site_ids(int(user.id))
+        sites = [site for site in sites if int(site.get("id") or 0) in supervisor_site_ids]
+    if not include_inactive:
+        sites = [site for site in sites if int(site.get("is_active") or 0) == 1]
+    return sites
+
+
+def _project_workspace_projection(context) -> tuple[list[dict], list[dict], dict]:
+    from project_workspace.queries import overview_projection, position_projection, workforce_projection
+
+    conn = _db_connect()
+    try:
+        workforce = workforce_projection(
+            conn,
+            tenant_id=context.tenant_id,
+            site_id=context.site_id,
+            on_date=_today_key(),
+        )
+    finally:
+        conn.close()
+    return workforce, position_projection(workforce), overview_projection(context, workforce)
+
+
+def _project_workspace_month_bounds(raw_value: str | None) -> tuple[str, str, str]:
+    month_key = (raw_value or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}", month_key):
+        month_key = _today_key()[:7]
+    try:
+        year_value, month_value = (int(value) for value in month_key.split("-"))
+        date_from = date(year_value, month_value, 1)
+    except ValueError:
+        month_key = _today_key()[:7]
+        year_value, month_value = (int(value) for value in month_key.split("-"))
+        date_from = date(year_value, month_value, 1)
+    date_to = date(year_value, month_value, calendar.monthrange(year_value, month_value)[1])
+    return month_key, date_from.isoformat(), date_to.isoformat()
+
+
+def _project_workspace_date_bounds() -> tuple[str, str]:
+    date_from = _normalize_date_input(request.args.get("from")) or _today_key()
+    date_to = _normalize_date_input(request.args.get("to")) or date_from
+    if date_to < date_from:
+        date_from, date_to = date_to, date_from
+    start = date.fromisoformat(date_from)
+    end = date.fromisoformat(date_to)
+    if (end - start).days > 30:
+        date_to = (start + timedelta(days=30)).isoformat()
+    return date_from, date_to
 
 
 def _default_assignment_site_for_user(user: User | None) -> dict | None:
@@ -78233,6 +78361,383 @@ def admin_bp() -> Blueprint:
             company_profile_readiness=_company_profile_readiness_status(site_context.get("tenant_id")),
         )
 
+    @bp.route("/projects", methods=["GET"])
+    def projects():
+        user = _current_user()
+        if not _project_workspace_available(user):
+            abort(403)
+        query = (request.args.get("q") or "").strip().lower()
+        status = (request.args.get("status") or "active").strip().lower()
+        if status not in {"active", "inactive", "all"}:
+            status = "active"
+        requested_client_id = request.args.get("client_id", type=int)
+        sites = _project_workspace_sites_for_user(user)
+        allowed_client_ids = {int(site.get("client_id") or 0) for site in sites if site.get("client_id")}
+        selected_client_id = requested_client_id if requested_client_id in allowed_client_ids else None
+        if selected_client_id:
+            sites = [site for site in sites if int(site.get("client_id") or 0) == selected_client_id]
+        if status != "all":
+            is_active = 1 if status == "active" else 0
+            sites = [site for site in sites if int(site.get("is_active") or 0) == is_active]
+        if query:
+            sites = [
+                site for site in sites
+                if query in str(site.get("name") or "").lower()
+                or query in str(site.get("client_name") or "").lower()
+            ]
+        assignment_counts = _active_assignment_counts(_today_key())
+        for site in sites:
+            site["active_manpower"] = assignment_counts.get(int(site.get("id") or 0), 0)
+        client_options = {
+            int(site.get("client_id") or 0): str(site.get("client_name") or "-")
+            for site in _project_workspace_sites_for_user(user)
+            if site.get("client_id")
+        }
+        return render_template(
+            "dashboard/projects/index.html",
+            user=user,
+            projects=sites,
+            project_client_options=sorted(client_options.items(), key=lambda item: item[1].lower()),
+            project_filters={"q": request.args.get("q", ""), "status": status, "client_id": selected_client_id},
+        )
+
+    def _render_project_workspace(site_id: int, view_name: str):
+        user = _current_user()
+        try:
+            context = _resolve_project_workspace_context(user, site_id)
+        except HTTPException as exc:
+            if exc.code not in {403, 404}:
+                raise
+            return render_template(
+                "dashboard/projects/error.html",
+                user=user,
+                project_error_status=exc.code,
+            ), exc.code
+        if view_name.startswith("workforce") and "workforce" not in context.allowed_modules:
+            abort(403)
+        if view_name == "scheduling" and "scheduling" not in context.allowed_modules:
+            abort(403)
+        if view_name == "attendance" and "attendance" not in context.allowed_modules:
+            abort(403)
+        if view_name == "work-time" and "work_time" not in context.allowed_modules:
+            abort(403)
+        if view_name == "payroll":
+            if "payroll" not in context.allowed_modules or not _is_pro(user) or not _payroll_enabled(user):
+                abort(403)
+        if view_name == "reports" and "reports" not in context.allowed_modules:
+            abort(403)
+        project_payroll_available = (
+            "payroll" in context.allowed_modules and _is_pro(user) and _payroll_enabled(user)
+        )
+        workforce, positions, overview = _project_workspace_projection(context)
+        scheduling = None
+        attendance = None
+        work_time = None
+        payroll_readiness = None
+        month_key, month_from, month_to = _project_workspace_month_bounds(request.args.get("month"))
+        period_key, period_from, period_to = _project_workspace_month_bounds(request.args.get("period"))
+        attendance_from, attendance_to = _project_workspace_date_bounds()
+        if view_name == "scheduling":
+            from project_workspace.queries import scheduling_projection
+
+            conn = _db_connect()
+            try:
+                scheduling = scheduling_projection(
+                    conn,
+                    tenant_id=context.tenant_id,
+                    site_id=context.site_id,
+                    client_id=context.client_id,
+                    date_from=month_from,
+                    date_to=month_to,
+                )
+            finally:
+                conn.close()
+        elif view_name == "attendance":
+            from project_workspace.queries import attendance_projection
+
+            conn = _db_connect()
+            try:
+                attendance = attendance_projection(
+                    conn,
+                    tenant_id=context.tenant_id,
+                    site_id=context.site_id,
+                    date_from=attendance_from,
+                    date_to=attendance_to,
+                )
+            finally:
+                conn.close()
+        elif view_name == "work-time":
+            from project_workspace.queries import work_time_projection
+
+            conn = _db_connect()
+            try:
+                work_time = work_time_projection(
+                    conn,
+                    tenant_id=context.tenant_id,
+                    site_id=context.site_id,
+                    period_start=period_from,
+                    period_end=period_to,
+                )
+            finally:
+                conn.close()
+        elif view_name == "payroll":
+            from project_workspace.queries import payroll_readiness_projection
+
+            conn = _db_connect()
+            try:
+                payroll_readiness = payroll_readiness_projection(
+                    conn,
+                    tenant_id=context.tenant_id,
+                    site_id=context.site_id,
+                    period=period_key,
+                    period_start=period_from,
+                    period_end=period_to,
+                )
+            finally:
+                conn.close()
+        elif view_name == "reports":
+            from project_workspace.queries import (
+                attendance_projection,
+                payroll_readiness_projection,
+                position_projection,
+                workforce_projection,
+                work_time_projection,
+            )
+
+            conn = _db_connect()
+            try:
+                workforce = workforce_projection(
+                    conn,
+                    tenant_id=context.tenant_id,
+                    site_id=context.site_id,
+                    on_date=attendance_to,
+                )
+                positions = position_projection(workforce)
+                attendance = attendance_projection(
+                    conn,
+                    tenant_id=context.tenant_id,
+                    site_id=context.site_id,
+                    date_from=attendance_from,
+                    date_to=attendance_to,
+                )
+                work_time = work_time_projection(
+                    conn,
+                    tenant_id=context.tenant_id,
+                    site_id=context.site_id,
+                    period_start=period_from,
+                    period_end=period_to,
+                )
+                if project_payroll_available:
+                    payroll_readiness = payroll_readiness_projection(
+                        conn,
+                        tenant_id=context.tenant_id,
+                        site_id=context.site_id,
+                        period=period_key,
+                        period_start=period_from,
+                        period_end=period_to,
+                    )
+            finally:
+                conn.close()
+        assignment_url = url_for(
+            "admin.assignments",
+            tab="assignment",
+            scope="site",
+            client_id=context.client_id,
+            site_id=context.site_id,
+        )
+        canonical_urls = {
+            "employees": url_for("admin.employees", site_id=context.site_id),
+            "assignments": assignment_url,
+            "pkwt": url_for("admin.assignments", tab="pkwt"),
+            "positions": f"{url_for('organization.structure')}#org-positions",
+            "sites": url_for("organization.locations"),
+            "work_rules": url_for(
+                "admin.policies", tab="shift", shift_tab="shift-setup",
+                client_id=context.client_id, site_id=context.site_id,
+            ),
+            "attendance_policy": url_for(
+                "admin.policies", tab="policies", policy_child_tab="list",
+                client_id=context.client_id, site_id=context.site_id,
+            ),
+            "holiday": url_for(
+                "admin.policies", tab="shift", shift_tab="holiday-calendar",
+                client_id=context.client_id, site_id=context.site_id,
+            ),
+            "leave_policy": url_for(
+                "admin.policies", tab="policies", policy_child_tab="leave-policy",
+                client_id=context.client_id, site_id=context.site_id,
+            ),
+            "break_time": url_for(
+                "admin.policies", tab="policies", policy_child_tab="break-management",
+                client_id=context.client_id, site_id=context.site_id,
+            ),
+            "roster_daily": url_for(
+                "admin.rosters", roster_tab="daily", month=month_key,
+                site_id=context.site_id,
+            ),
+            "roster_list": url_for(
+                "admin.rosters", roster_tab="list", month=month_key,
+                site_id=context.site_id,
+            ),
+            "roster_group": url_for(
+                "admin.rosters", roster_tab="rotation", rotation_view="crews",
+                crew_site_id=context.site_id,
+            ),
+            "attendance": url_for(
+                "admin.attendance", site_id=context.site_id,
+                **{"from": attendance_from, "to": attendance_to},
+            ),
+            "attendance_correction": url_for(
+                "admin.attendance", site_id=context.site_id,
+                mr_status="pending", **{"from": attendance_from, "to": attendance_to},
+                _anchor="manual-attendance-requests",
+            ),
+            "leave": url_for("admin.approvals", tab="leave"),
+            "timesheets": url_for(
+                "admin.timesheets", period_start=period_from, period_end=period_to,
+                client_id=context.client_id, site_id=context.site_id,
+            ),
+            "overtime": url_for(
+                "admin.overtime", period_start=period_from, period_end=period_to,
+                client_id=context.client_id, site_id=context.site_id,
+            ),
+            "work_time_exceptions": url_for(
+                "admin.work_time_review", period_start=period_from, period_end=period_to,
+                client_id=context.client_id, site_id=context.site_id,
+            ),
+            "work_time_reconciliation": url_for(
+                "admin.work_time_reconciliation", period_start=period_from, period_end=period_to,
+                client_id=context.client_id, site_id=context.site_id,
+            ),
+            "payroll": url_for(
+                "admin.payroll", period=period_key,
+                client_id=context.client_id, site_id=context.site_id,
+            ),
+            "reports": url_for(
+                "admin.reports", start_date=attendance_from, end_date=attendance_to,
+                client_id=context.client_id, site_id=context.site_id,
+            ),
+            "attendance_export": url_for(
+                "admin.project_reports_attendance_export", site_id=context.site_id,
+                **{"from": attendance_from, "to": attendance_to},
+            ),
+            "main_hris": url_for("admin.overview"),
+        }
+        return render_template(
+            "dashboard/projects/workspace.html",
+            user=user,
+            project_context=context,
+            project_view=view_name,
+            project_workforce=workforce,
+            project_positions=positions,
+            project_overview=overview,
+            project_scheduling=scheduling,
+            project_attendance=attendance,
+            project_work_time=work_time,
+            project_payroll=payroll_readiness,
+            project_payroll_available=project_payroll_available,
+            project_month=month_key,
+            project_period=period_key,
+            project_attendance_from=attendance_from,
+            project_attendance_to=attendance_to,
+            project_urls=canonical_urls,
+        )
+
+    @bp.route("/projects/<int:site_id>", methods=["GET"])
+    def project_overview(site_id: int):
+        return _render_project_workspace(site_id, "overview")
+
+    @bp.route("/projects/<int:site_id>/workforce", methods=["GET"])
+    def project_workforce(site_id: int):
+        return _render_project_workspace(site_id, "workforce")
+
+    @bp.route("/projects/<int:site_id>/workforce/<view_name>", methods=["GET"])
+    def project_workforce_view(site_id: int, view_name: str):
+        if view_name not in {"employees", "assignments", "pkwt", "positions"}:
+            abort(404)
+        return _render_project_workspace(site_id, f"workforce-{view_name}")
+
+    @bp.route("/projects/<int:site_id>/scheduling", methods=["GET"])
+    def project_scheduling(site_id: int):
+        return _render_project_workspace(site_id, "scheduling")
+
+    @bp.route("/projects/<int:site_id>/attendance", methods=["GET"])
+    def project_attendance(site_id: int):
+        return _render_project_workspace(site_id, "attendance")
+
+    @bp.route("/projects/<int:site_id>/work-time", methods=["GET"])
+    def project_work_time(site_id: int):
+        return _render_project_workspace(site_id, "work-time")
+
+    @bp.route("/projects/<int:site_id>/payroll", methods=["GET"])
+    def project_payroll(site_id: int):
+        return _render_project_workspace(site_id, "payroll")
+
+    @bp.route("/projects/<int:site_id>/reports", methods=["GET"])
+    def project_reports(site_id: int):
+        return _render_project_workspace(site_id, "reports")
+
+    @bp.route("/projects/<int:site_id>/reports/attendance.csv", methods=["GET"])
+    def project_reports_attendance_export(site_id: int):
+        user = _current_user()
+        try:
+            context = _resolve_project_workspace_context(user, site_id)
+        except HTTPException:
+            raise
+        if "reports" not in context.allowed_modules:
+            abort(403)
+        from project_workspace.queries import attendance_projection
+
+        date_from, date_to = _project_workspace_date_bounds()
+        conn = _db_connect()
+        try:
+            projection = attendance_projection(
+                conn,
+                tenant_id=context.tenant_id,
+                site_id=context.site_id,
+                date_from=date_from,
+                date_to=date_to,
+                limit=REPORT_EXPORT_MAX_ROWS,
+            )
+        finally:
+            conn.close()
+        def report_cell(value):
+            text = "" if value is None else str(value)
+            return f"'{text}" if text.startswith(("=", "+", "-", "@")) else text
+
+        rows = [
+            {
+                "work_date": report_cell(item.get("work_date")),
+                "employee": report_cell(item.get("employee_name")),
+                "event_type": report_cell(item.get("event_type")),
+                "event_time": report_cell(item.get("event_time")),
+                "event_status": report_cell(item.get("event_status")),
+                "tenant_id": context.tenant_id,
+                "site_id": context.site_id,
+            }
+            for item in projection["rows"]
+        ]
+        _audit_sensitive_route_event(
+            "report_export",
+            user,
+            target_resource=f"project:{context.site_id}:attendance",
+            action="project_attendance_report_export",
+            entity_type="report",
+            client_id=context.client_id,
+            site_id=context.site_id,
+            extra={"from": date_from, "to": date_to},
+        )
+        return _csv_response(
+            f"project-{context.site_id}-attendance-{date_from}-{date_to}.csv",
+            rows,
+            identity=_tenant_document_identity(context.tenant_id, site_id=context.site_id),
+            title="Project Attendance Report",
+        )
+
+    @bp.route("/projects/<int:site_id>/setup", methods=["GET"])
+    def project_setup(site_id: int):
+        return _render_project_workspace(site_id, "setup")
+
     @bp.route("/assignments", methods=["GET"])
     def assignments():
         user = _current_user()
@@ -80252,6 +80757,16 @@ def admin_bp() -> Blueprint:
         client_row = _get_client_by_id(client_scope) if client_scope else None
         policy_context = _admin_policy_context_for_user(user)
         tenant_id = _resolve_tenant_id_for_user(user)
+        prefill_site_id = request.args.get("site_id", type=int)
+        prefill_site = next(
+            (
+                site for site in policy_context.get("sites", [])
+                if int(site.get("id") or 0) == int(prefill_site_id or 0)
+            ),
+            None,
+        )
+        prefill_site_id = int(prefill_site.get("id") or 0) if prefill_site else None
+        prefill_client_id = int(prefill_site.get("client_id") or 0) if prefill_site else None
         policy_employees = _list_roster_employee_options(
             tenant_id=tenant_id,
             client_id=client_scope,
@@ -80286,6 +80801,8 @@ def admin_bp() -> Blueprint:
             leave_policy_type_options=LEAVE_TYPE_OPTIONS,
             leave_policy_statuses=["active", "inactive"],
             leave_policy_scopes=list(policy_context["scope_options"]),
+            project_prefill_site_id=prefill_site_id,
+            project_prefill_client_id=prefill_client_id,
         )
 
     @bp.route("/holidays", methods=["GET"])
