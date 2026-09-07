@@ -14,7 +14,7 @@
        <div class="form-row"><label class="label" for="setup-client">Client</label><select class="input" id="setup-client" required><option value="">Pilih Client</option>{% for client in rotation_clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></div>
        <div class="form-row"><label class="label" for="setup-site">Site / Penempatan</label><select class="input" id="setup-site" required disabled><option value="">Pilih Client terlebih dahulu</option>{% for site in rotation_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id }}" data-client-name="{{ site.client_name or '' }}" data-site-name="{{ site.name }}">{{ site.name }}</option>{% endfor %}</select></div>
        <div class="form-row"><label class="label" for="setup-start">Tanggal mulai berlaku</label><input class="input" type="date" id="setup-start" required /></div>
-        <div class="form-row"><label class="label" for="setup-mode">Work Mode</label><select class="input" id="setup-mode" required><option value="">Pilih Work Mode</option>{% for wm in work_mode_options %}<option value="{{ wm.id }}">{{ wm.name }}</option>{% endfor %}</select></div>
+        <div class="form-row"><label class="label" for="setup-mode">Work Mode</label><select class="input" id="setup-mode" required><option value="">Pilih Work Mode</option>{% for wm in work_mode_options %}<option value="{{ wm.id }}"{% if wm.key == "ONSITE" %} selected{% endif %}>{{ wm.name }}</option>{% endfor %}</select></div>
 
         <div class="form-row"><label class="label" for="setup-count">Jumlah regu</label><input class="input" id="setup-count" type="number" min="1" max="100" value="1" required /></div>
       </div>

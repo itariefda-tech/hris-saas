@@ -58,7 +58,7 @@
           <label class="label" for="rotation-template-work-mode">Default Work Mode</label>
           <select class="input" id="rotation-template-work-mode" name="default_work_mode_policy_id">
             <option value="">Pilih saat generate</option>
-            {% for wm in work_mode_options %}<option value="{{ wm.id }}">{{ wm.name }}</option>{% endfor %}
+            {% for wm in work_mode_options %}<option value="{{ wm.id }}"{% if wm.key == "ONSITE" %} selected{% endif %}>{{ wm.name }}</option>{% endfor %}
           </select>
         </div>
         <div class="btn-row rotation-form-actions">
@@ -250,7 +250,7 @@
         <div class="form-row"><label class="label" for="scheduled-change-reason-source">Sumber Permintaan</label><select class="input" id="scheduled-change-reason-source" name="reason_source" required><option value="">Pilih sumber</option><option value="client_request">Permintaan Client</option><option value="so_request">Permintaan SO</option><option value="operational_refresh">Refresh Operasional</option></select></div>
         <div class="form-row"><label class="label" for="scheduled-change-effective">Efektif Mulai</label><input class="input" id="scheduled-change-effective" type="date" name="effective_from" min="{{ scheduled_change_min_date }}" required /></div>
         <div class="form-row"><label class="label" for="scheduled-change-revision-to">Revisi Roster Sampai</label><input class="input" id="scheduled-change-revision-to" type="date" name="revision_to" min="{{ scheduled_change_min_date }}" required /><small class="muted">Maksimal 31 hari dari tanggal efektif.</small></div>
-        <div class="form-row"><label class="label" for="scheduled-change-work-mode">Work Mode</label><select class="input" id="scheduled-change-work-mode" name="work_mode_policy_id" required><option value="">Pilih Work Mode</option>{% for wm in work_mode_options %}<option value="{{ wm.id }}">{{ wm.name }}</option>{% endfor %}</select></div>
+        <div class="form-row"><label class="label" for="scheduled-change-work-mode">Work Mode</label><select class="input" id="scheduled-change-work-mode" name="work_mode_policy_id" required><option value="">Pilih Work Mode</option>{% for wm in work_mode_options %}<option value="{{ wm.id }}"{% if wm.key == "ONSITE" %} selected{% endif %}>{{ wm.name }}</option>{% endfor %}</select></div>
         <div class="form-row rotation-form-full"><label class="label" for="scheduled-change-reason-note">Alasan / Referensi Permintaan</label><textarea class="input" id="scheduled-change-reason-note" name="reason_note" maxlength="500" placeholder="Contoh: permintaan refresh Regu dari Client pada briefing 28 Agustus" required></textarea></div>
         <fieldset class="rotation-form-full scheduled-change-moves" data-scheduled-change-moves><legend>Perpindahan Anggota</legend>
           <div class="scheduled-change-move-row" data-scheduled-change-move-row data-move-index="1">
