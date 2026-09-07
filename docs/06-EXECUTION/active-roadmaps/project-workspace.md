@@ -1,12 +1,15 @@
 ---
 title: Project Workspace Implementation Roadmap
 document_type: execution
-status: DRAFT_FOR_REVIEW
+status: IN_REVIEW
 module: cross-domain
 concern: project-workspace
 owner: architecture-ui
 last_verified: 2026-09-07
 verified_against_commit: worktree
+supersedes: []
+execution_mode: BATCHED_CONTINUOUS_DELIVERY
+start_authorization: START_PROJECT_WORKSPACE_REQUIRED
 source_documents:
   - docs/05-MODULES/project-workspace-existing-state-audit.md
   - C:/Users/Administrator/Downloads/project-workspace-blueprint.md
@@ -24,8 +27,9 @@ code_references:
 ## 1. Status dan tujuan
 
 Roadmap ini menerjemahkan `Project Workspace Blueprint` menjadi urutan kerja cepat,
-bertahap, dan tetap aman. Dokumen ini belum memberi otorisasi untuk memulai coding,
-migration, deployment, atau perubahan production.
+bertahap, dan tetap aman dengan model **Batched Continuous Delivery**. Dokumen ini
+belum memberi otorisasi untuk memulai coding, migration, deployment, atau perubahan
+production.
 
 Target utamanya:
 
@@ -33,6 +37,10 @@ Target utamanya:
 > tersebut tanpa membentuk data, service, writer, atau business rule baru.
 
 Status implementasi saat roadmap dibuat: **BELUM DIMULAI — 0/9 fase**.
+
+Execution gate: implementasi hanya boleh dimulai setelah pengguna mengirim perintah
+persis `START PROJECT WORKSPACE`. Persetujuan untuk mengedit roadmap ini bukan
+persetujuan memulai implementasi.
 
 Legenda progress:
 
@@ -47,7 +55,8 @@ Baseline perencanaan:
 - [x] Blueprint dibaca sebagai sumber desain, bukan sebagai otorisasi eksekusi.
 - [x] Canonical Site, Assignment, Roster, Attendance, Work Time, dan Payroll authority
   dipetakan.
-- [ ] Roadmap disetujui pengguna sebagai dasar mulai implementasi.
+- [x] Strategi Batched Continuous Delivery diterapkan pada roadmap.
+- [ ] Perintah `START PROJECT WORKSPACE` diterima sebagai authorization sebelum mulai.
 
 ## 2. Kontrak arsitektur yang tidak boleh berubah
 
@@ -75,7 +84,7 @@ atau authority chain, fase tersebut harus dihentikan dan dipisahkan menjadi task
 yang membutuhkan persetujuan pengguna. Perubahan semacam itu tidak lagi termasuk
 “multi-entrypoint ringan”.
 
-## 3. Strategi delivery cepat
+## 3. Strategi Batched Continuous Delivery
 
 Urutan delivery memakai prinsip berikut:
 
@@ -86,6 +95,67 @@ Urutan delivery memakai prinsip berikut:
 5. pertahankan filter waktu sebagai page-local state;
 6. serahkan acceptance alur operasional lengkap kepada UAT manual pengguna;
 7. deployment production tetap menjadi langkah terpisah setelah persetujuan eksplisit.
+
+Roadmap phase dipakai untuk control dan traceability, sedangkan eksekusi default
+berjalan dalam logical batch berikut:
+
+### Batch 1 — Foundation & Workforce
+
+```text
+Phase 0 → Phase A → Phase B
+```
+
+Target usable: Projects directory, Project Workspace, Overview, Workforce,
+Assignment, dan PKWT.
+
+### Batch 2 — Daily Operations
+
+```text
+Phase C → Phase D
+```
+
+Target usable: Scheduling, Roster, Shift, Attendance, Correction, dan Leave dalam
+validated Project context.
+
+### Batch 3 — Work Time & Payroll
+
+```text
+Phase E → Phase F
+```
+
+Target usable: Timesheet, Overtime, Reconciliation, dan Payroll tanpa mengubah
+financial authority atau readiness gate canonical.
+
+### Batch 4 — Reports & UAT Handoff
+
+```text
+Phase G → Phase H
+```
+
+Target usable: report prioritas, final UAT path, known limitations, dan
+production-readiness handoff.
+
+### Aturan kelanjutan otomatis
+
+Setelah satu phase selesai, lanjut ke phase berikutnya dalam batch yang sama tanpa
+meminta approval baru apabila:
+
+- context dan kapasitas kerja masih sehat;
+- perubahan tetap lokal dan berada dalam scope roadmap;
+- tidak ada architecture conflict atau kebutuhan schema migration;
+- tidak ada canonical writer, permission, security, atau tenant-isolation blocker;
+- seluruh focused verification yang wajib untuk phase tersebut tidak mempunyai
+  unexplained failure.
+
+Batch boundary adalah clean checkpoint, bukan hard stop. Jika kapasitas masih sehat
+dan batch berikutnya jelas, pekerjaan boleh langsung berlanjut. Berhenti di checkpoint
+hanya jika context terlalu berat, domain berikutnya membutuhkan analisis baru yang
+material, kualitas berisiko turun, atau salah satu stop condition arsitektur muncul.
+Selesainya satu phase atau tulisan `Exit gate` saja bukan alasan meminta approval baru.
+
+User approval hanya diperlukan sebelum mulai, atau kembali diperlukan bila architecture
+boundary berubah, migration dibutuhkan, tindakan destructive dibutuhkan, atau deployment
+akan dilakukan.
 
 Target struktur konseptual, hanya dibuat bila benar-benar diperlukan:
 
@@ -119,11 +189,30 @@ templates/dashboard/projects/
 Struktur final mengikuti pola repository saat implementasi; daftar ini bukan izin untuk
 membuat seluruh folder di awal.
 
+### Pola kerja di dalam setiap phase
+
+```text
+inspect directly relevant path
+→ identify canonical reuse point
+→ implement minimum adapter/UI
+→ perform light verification
+→ update roadmap checkbox/evidence
+→ continue
+```
+
+Working UI melalui thin adapter atau safe scoped deep-link diprioritaskan dibanding
+refactor internal yang panjang, selama canonical writer, security, tenant isolation,
+dan single-source data tetap terjaga. Safe scoped deep-link dihitung sebagai delivery
+intermediate yang sah bila UI existing belum aman untuk di-embed.
+
+Checkbox dan evidence diperbarui segera setelah item terbukti selesai, tidak menunggu
+seluruh batch, agar roadmap selalu dapat menjadi continuation state.
+
 ## 4. Profil verification yang disepakati
 
 Roadmap ini sengaja tidak merencanakan full-suite pytest, browser E2E besar, atau
-regression lintas seluruh aplikasi pada setiap fase. Pemeriksaan otomatis dibuat kecil
-dan hanya mengikuti file/wiring yang berubah.
+regression lintas seluruh aplikasi pada setiap fase atau batch. Pemeriksaan otomatis
+dibuat kecil dan hanya mengikuti file/wiring yang berubah.
 
 Pemeriksaan ringan default per fase:
 
@@ -147,6 +236,53 @@ Aturan pembatasan test:
   diabaikan; scope harus dihentikan atau verification dinaikkan secara terarah.
 - UAT manual pengguna adalah acceptance gate utama untuk desktop/mobile, perpindahan
   Project, hard reload, form, dan alur operasional end-to-end.
+
+Batch 3 tetap lebih hati-hati karena dampak finansial Payroll, tetapi verification
+tetap targeted. Memasuki Phase F saja bukan alasan menjalankan seluruh test repository.
+
+### Continuation handoff wajib
+
+Jika eksekusi berhenti pada clean checkpoint sebelum roadmap selesai, update checkbox
+dan evidence roadmap, lalu isi blok berikut pada bagian progress aktif:
+
+```text
+LAST COMPLETED:
+Batch:
+Phase:
+Checkbox progress:
+
+CURRENT STATE:
+- files changed
+- routes added
+- canonical services reused
+- unresolved issue
+
+NEXT EXACT ACTION:
+...
+
+DO NOT REDO:
+...
+
+UAT AVAILABLE NOW:
+...
+```
+
+Session lanjutan membaca blueprint, active roadmap, latest Git diff, file yang berubah
+pada batch sebelumnya, dan canonical domain file yang langsung relevan. Repository-wide
+rediscovery tidak diulang kecuali ditemukan conflict atau baseline terbukti berubah.
+
+### Stop conditions arsitektur
+
+Eksekusi segera berhenti dan dilaporkan untuk keputusan pengguna jika ditemukan bahwa:
+
+- Project harus menjadi canonical entity baru atau `sites.id` tidak lagi cukup;
+- business schema migration wajib dilakukan;
+- canonical writer atau Payroll authority harus diubah;
+- permission existing tidak dapat menjamin tenant dan Project isolation;
+- perubahan destructive atau deployment diperlukan.
+
+Kondisi tersebut berada di luar multi-entrypoint ringan dan tidak boleh diselesaikan
+dengan asumsi baru di tengah batch.
 
 ## 5. Phase 0 — Contract freeze dan implementation boundary
 
@@ -174,8 +310,11 @@ Pemeriksaan ringan:
 
 Exit gate:
 
-- [ ] kontrak singkat disetujui pengguna;
+- [ ] kontrak singkat konsisten dengan authorization awal dan blueprint;
 - [ ] tidak ada keputusan business/domain yang masih ambigu untuk Phase A.
+
+Jika gate ini lulus, lanjut otomatis ke Phase A dalam Batch 1. Gate ini bukan permintaan
+approval phase baru.
 
 ## 6. Phase A — Foundation: directory, context, shell, overview
 
@@ -214,7 +353,13 @@ Tujuan: menghasilkan entrypoint Project yang usable dan read-only terlebih dahul
 
 Exit gate:
 
-- [ ] Phase A diterima manual sebelum workspace menerima action writable.
+- [ ] Phase A lulus focused local verification tanpa scope/security failure.
+- [ ] Item UAT Phase A tersedia untuk dijalankan dan gap manual dicatat sebagai
+  `PENDING MANUAL`, bukan dianggap PASS.
+
+Jika gate ini lulus dan Assignment/PKWT tetap memakai writer serta guard canonical,
+lanjut otomatis ke Phase B dalam Batch 1. Manual UAT tetap dicatat untuk Phase H dan
+tidak menjadi hard stop internal antar-phase.
 
 ## 7. Phase B — Workforce dan Project Setup dasar
 
@@ -248,7 +393,11 @@ Tujuan: memberi manfaat operasional cepat melalui owner yang sudah siap dipakai 
 
 Exit gate:
 
-- [ ] Workforce multi-entrypoint diterima tanpa duplicate record/writer.
+- [ ] Workforce multi-entrypoint terbukti tidak membuat duplicate record/writer pada
+  focused verification.
+
+Phase B menutup Batch 1. Evaluasi capacity/risk pada clean checkpoint; lanjut ke Batch 2
+tanpa approval baru jika seluruh continuation conditions tetap sehat.
 
 ## 8. Phase C — Scheduling dan Work Rules
 
@@ -285,6 +434,8 @@ Exit gate:
 
 - [ ] tidak ada duplicate writer dan schedule authority tetap sesuai ADR-004.
 
+Jika gate ini lulus, lanjut otomatis ke Phase D dalam Batch 2.
+
 ## 9. Phase D — Attendance dan Leave
 
 Tujuan: menyediakan Attendance operational view per Project dengan correction dan Leave
@@ -316,6 +467,9 @@ Exit gate:
 
 - [ ] Attendance admin entrypoint diterima tanpa mengubah capture/calculation authority.
 
+Phase D menutup Batch 2. Evaluasi capacity/risk pada clean checkpoint; lanjut ke Batch 3
+tanpa approval baru jika seluruh continuation conditions tetap sehat.
+
 ## 10. Phase E — Work Time
 
 Tujuan: menyediakan Timesheet, Overtime, Exceptions, dan Reconciliation per Project.
@@ -346,6 +500,8 @@ Exit gate:
 
 - [ ] Work Time entrypoint diterima tanpa owner atau calculation baru.
 
+Jika gate ini lulus, lanjut otomatis ke Phase F dalam Batch 3.
+
 ## 11. Phase F — Payroll
 
 Tujuan: membuka Payroll per Project tanpa mengurangi gate finansial existing.
@@ -375,7 +531,14 @@ Tujuan: membuka Payroll per Project tanpa mengurangi gate finansial existing.
 
 Exit gate:
 
-- [ ] user menandatangani UAT Payroll; tidak cukup hanya pemeriksaan struktur.
+- [ ] Payroll lulus focused financial safety verification dan tidak melewati readiness,
+  approval, lock, atau immutability gate canonical.
+- [ ] UAT Payroll tetap berstatus `PENDING MANUAL` sampai ditandatangani pengguna pada
+  Phase H; pemeriksaan struktur saja tidak boleh dilaporkan sebagai acceptance.
+
+Phase F menutup Batch 3. Evaluasi capacity/risk pada clean checkpoint; lanjut ke Batch 4
+tanpa approval baru jika seluruh continuation conditions tetap sehat. Production tetap
+tidak boleh dimulai tanpa approval terpisah.
 
 ## 12. Phase G — Reports
 
@@ -405,7 +568,11 @@ sempit pada report yang benar-benar dibuka.
 
 Exit gate:
 
-- [ ] hanya report yang lulus UAT dimasukkan ke release pertama.
+- [ ] hanya report yang lulus focused scope/export verification yang disiapkan sebagai
+  kandidat release pertama;
+- [ ] acceptance manual setiap report tetap dicatat pada Phase H.
+
+Jika gate ini lulus, lanjut otomatis ke Phase H dalam Batch 4.
 
 ## 13. Phase H — UAT pengguna dan production release gate
 
@@ -444,30 +611,38 @@ release tanpa menganggap local check sebagai bukti production.
 
 Deployment tidak termasuk dalam persetujuan pembuatan roadmap ini.
 
-## 14. Urutan release tercepat yang direkomendasikan
+## 14. Batch dan clean checkpoint eksekusi
 
-Untuk mengejar production tanpa big-bang, gunakan tiga checkpoint:
+### Batch 1 — Foundation & Workforce
 
-### Checkpoint 1 — Read-only Project mode
+- [ ] Phase 0 + Phase A + Phase B.
+- [ ] Directory, shell, context, Overview, Workforce, Assignment, dan PKWT.
+- [ ] Tidak ada migration bisnis; writer hanya melalui owner canonical.
 
-- [ ] Phase 0 + Phase A.
-- [ ] Directory, shell, context, Overview, switching.
-- [ ] Tidak ada write baru dan tidak ada migration bisnis.
+### Batch 2 — Daily Operations
 
-### Checkpoint 2 — Operational daily use
+- [ ] Phase C + Phase D.
+- [ ] Scheduling, Roster, Shift, Attendance, Correction, dan Leave.
+- [ ] Roster dan Attendance authority tidak berubah.
 
-- [ ] Phase B + Phase C + Phase D.
-- [ ] Workforce, Assignment/PKWT, Scheduling, Attendance.
-- [ ] Writer hanya melalui owner canonical.
+### Batch 3 — Work Time & Payroll
 
-### Checkpoint 3 — Financial closure
+- [ ] Phase E + Phase F.
+- [ ] Timesheet, Overtime, Reconciliation, dan Payroll.
+- [ ] Targeted financial-safety verification wajib sebelum checkpoint ditutup.
 
-- [ ] Phase E + Phase F + report prioritas Phase G.
-- [ ] Work Time, Payroll, dan laporan penting.
-- [ ] Membutuhkan UAT manual paling ketat karena dampak finansial.
+### Batch 4 — Reports & UAT Handoff
 
-Setiap checkpoint dapat direlease terpisah hanya setelah persetujuan pengguna; checkpoint
-berikutnya tidak perlu menahan nilai operasional checkpoint sebelumnya.
+- [ ] Phase G + Phase H.
+- [ ] Report prioritas, final UAT path, known limitations, dan release-readiness handoff.
+- [ ] Production deployment tetap menunggu approval terpisah.
+
+Setiap akhir batch adalah clean checkpoint untuk evaluasi context, risk, evidence, dan
+continuation state—bukan hard stop atau approval gate otomatis. Jika kondisi sehat,
+lanjut ke batch berikutnya. Jika harus berhenti, roadmap wajib memuat continuation
+handoff lengkap. Release parsial hanya dapat dilakukan setelah UAT scope terkait dan
+persetujuan release/deployment terpisah; batch berikutnya tidak perlu menahan nilai
+operasional batch sebelumnya.
 
 ## 15. Non-scope release pertama
 
@@ -497,9 +672,12 @@ Roadmap dianggap terlaksana hanya ketika:
 
 ## 17. Langkah berikutnya
 
-Priority: **P0 — review dan setujui Phase 0/Phase A**.
+Priority: **P0 — tunggu authorization `START PROJECT WORKSPACE`, lalu jalankan Batch 1**.
 
-Alasan: Phase A memberi nilai paling cepat dengan risiko terendah karena read-only,
-tidak membuat migration bisnis, dan belum membuka writer kedua. Setelah disetujui,
-implementasi sebaiknya dimulai hanya dari Phase 0 lalu Phase A; fase lain tetap belum
-dimulai sampai checkpoint tersebut selesai dan diterima melalui UAT manual.
+Alasan: Batch 1 memberi usable Project Workspace paling cepat—mulai dari context
+read-only lalu Workforce/Assignment/PKWT—tanpa migration bisnis atau writer kedua.
+Setelah authorization diterima, jalankan Phase 0 → Phase A → Phase B secara kontinu,
+update checkbox/evidence setelah setiap item, dan berhenti hanya jika stop condition
+atau clean-checkpoint capacity/risk evaluation benar-benar mengharuskannya.
+
+Status sekarang: **ROADMAP UPDATED — IMPLEMENTATION NOT STARTED**.
