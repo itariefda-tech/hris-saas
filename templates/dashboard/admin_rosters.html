@@ -135,6 +135,21 @@
   .roster-attendance-status { color:#166534; font-weight:700; }
   .roster-attendance-status.is-superseded { color:#a16207; }
   .roster-publication-actions { line-height:1.55; white-space:nowrap; }
+  .roster-table-collapse-toggle {
+    width:100%;
+    padding:0;
+    border:0;
+    background:transparent;
+    color:inherit;
+    font:inherit;
+    text-align:left;
+    cursor:pointer;
+  }
+  .roster-table-collapse-toggle:focus-visible { outline:2px solid var(--accent); outline-offset:4px; border-radius:6px; }
+  .roster-table-collapse-status { display:flex; align-items:center; gap:8px; }
+  .roster-table-collapse-icon { font-size:15px; line-height:1; transition:transform .2s ease; }
+  .roster-table-collapse-toggle[aria-expanded="true"] .roster-table-collapse-icon { transform:rotate(180deg); }
+  [data-roster-collapsible-content][hidden] { display:none !important; }
   @media (max-width: 980px) {
     .roster-filter-grid:not(.roster-holiday-form-grid),
     .roster-form-grid:not(.roster-daily-form-grid):not(.roster-holiday-form-grid),
@@ -385,7 +400,7 @@
         <select class="input" id="roster-list-site-filter" name="site_id">
           <option value="">Semua site</option>
           {% for site in sites %}
-          <option value="{{ site.id }}" {% if filters.site_id == site.id %}selected{% endif %}>{{ site.client_name or "-" }} - {{ site.name }}</option>
+          <option value="{{ site.id }}" {% if filters.site_id == site.id %}selected{% endif %}>{{ site.name }}</option>
           {% endfor %}
         </select>
       </div>
@@ -748,16 +763,19 @@
       </div>
     </div>
     <section class="card roster-tool-card" data-roster-attendance-coverage>
-      <div class="card-header-actions roster-panel-header">
+      <button class="card-header-actions roster-panel-header roster-table-collapse-toggle" type="button" data-roster-collapse-toggle aria-expanded="false" aria-controls="rosterAttendanceCoverageTable">
         <div>
           <strong>Coverage Roster → Attendance per Site</strong>
           <div class="muted">Event Attendance tercatat pada {{ attendance_coverage.date_from|ddmmyyyy }}–{{ attendance_coverage.date_to|ddmmyyyy }}. Gap perlu dibaca sesuai jam operasional.</div>
         </div>
-        <span class="badge {{ 'pending' if attendance_coverage.summary.provenance_mismatch_count or attendance_coverage.summary.publication_missing_days else 'approved' }}">
-          {{ attendance_coverage.summary.evidenced_employee_days }}/{{ attendance_coverage.summary.expected_employee_days }} employee-day tercatat
+        <span class="roster-table-collapse-status">
+          <span class="badge {{ 'pending' if attendance_coverage.summary.provenance_mismatch_count or attendance_coverage.summary.publication_missing_days else 'approved' }}">
+            {{ attendance_coverage.summary.evidenced_employee_days }}/{{ attendance_coverage.summary.expected_employee_days }} employee-day tercatat
+          </span>
+          <span class="roster-table-collapse-icon" aria-hidden="true">⌄</span>
         </span>
-      </div>
-      <div class="table-wrap">
+      </button>
+      <div class="table-wrap" id="rosterAttendanceCoverageTable" data-roster-collapsible-content hidden>
         <table class="table table-wide" aria-label="Coverage Roster ke Attendance per site">
           <thead><tr><th>Site</th><th>Publication</th><th>Coverage event</th><th>Gap</th><th>Alert provenance</th></tr></thead>
           <tbody>
@@ -777,16 +795,19 @@
       </div>
     </section>
     <section class="card roster-tool-card" data-roster-publication-history>
-      <div class="card-header-actions roster-publication-header">
+      <button class="card-header-actions roster-publication-header roster-table-collapse-toggle" type="button" data-roster-collapse-toggle aria-expanded="false" aria-controls="rosterPublicationHistoryTable">
         <div>
           <strong>Riwayat Publikasi Work Schedule</strong>
           <div class="muted">Catatan resmi bahwa roster periode telah dikunci dan siap dikonsumsi Attendance.</div>
         </div>
-        <span class="badge {{ 'approved' if roster_publication_gate_enabled else 'pending' }}">
-          Attendance gate {{ 'aktif' if roster_publication_gate_enabled else 'compatibility' }}
+        <span class="roster-table-collapse-status">
+          <span class="badge {{ 'approved' if roster_publication_gate_enabled else 'pending' }}">
+            Attendance gate {{ 'aktif' if roster_publication_gate_enabled else 'compatibility' }}
+          </span>
+          <span class="roster-table-collapse-icon" aria-hidden="true">⌄</span>
         </span>
-      </div>
-      <div class="table-wrap">
+      </button>
+      <div class="table-wrap" id="rosterPublicationHistoryTable" data-roster-collapsible-content hidden>
         <table class="table table-wide roster-publication-table" aria-label="Riwayat publikasi Work Schedule">
           <thead><tr><th>Periode</th><th>Scope</th><th>Data Tersimpan</th><th>Status Attendance</th><th>Publikasi</th><th>Aksi</th></tr></thead>
           <tbody>
@@ -813,6 +834,17 @@
 </div>
 </div>
 <script>
+  (function () {
+    document.querySelectorAll('[data-roster-collapse-toggle]').forEach(toggle => {
+      const content = document.getElementById(toggle.getAttribute('aria-controls'));
+      if (!content) return;
+      toggle.addEventListener('click', () => {
+        const willOpen = content.hidden;
+        content.hidden = !willOpen;
+        toggle.setAttribute('aria-expanded', String(willOpen));
+      });
+    });
+  })();
   (function () {
     const toggle = document.querySelector('[data-roster-select-toggle]');
     if (!toggle) return;
