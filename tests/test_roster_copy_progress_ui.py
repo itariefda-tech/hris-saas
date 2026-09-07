@@ -63,10 +63,11 @@ def test_roster_copy_target_modal_uses_selected_rows():
 def test_bulk_shift_uses_daily_form_mode_and_employee_selection():
     root = Path(presensi.__file__).resolve().parent
     template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
-    form = template.split('<section class="roster-daily-editor"', 1)[1].split('</section>', 1)[0]
-    assert form.index('id="roster-site-filter"') < form.index('id="roster-mode"') < form.index('id="roster-date"')
-    assert '<option value="per_employee">Per-employee</option>' in form
-    assert '<option value="bulk">Bulk</option>' in form
+    form = template.split('<section class="roster-daily-editor card"', 1)[1].split('</section>', 1)[0]
+    assert 'name="site_filter_id" value="{{ daily_project.id if daily_project else \'\' }}"' in form
+    assert form.index('name="site_filter_id"') < form.index('id="roster-mode"') < form.index('id="roster-date"')
+    assert '<option value="per_employee"{% if daily_roster_mode != "bulk" %} selected{% endif %}>Per-employee</option>' in form
+    assert '<option value="bulk"{% if daily_roster_mode == "bulk" %} selected{% endif %}>Bulk</option>' in form
     assert 'id="roster-bulk-field" hidden' in form
     assert 'name="employee_ids"' in form
     assert 'id="roster-work-mode"' in form

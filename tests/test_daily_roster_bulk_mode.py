@@ -101,7 +101,12 @@ def test_daily_bulk_http_csrf_and_legacy_tab_handoff(r1b_db):
         legacy = client.get('/dashboard/admin/rosters?roster_tab=bulk')
         assert legacy.status_code == 302
         assert 'roster_tab=daily' in legacy.location and 'roster_mode=bulk' in legacy.location
-        assert 'id="roster-mode"' in client.get(legacy.location).get_data(as_text=True)
+        legacy_html = client.get(legacy.location).get_data(as_text=True)
+        assert 'class="roster-daily-form-fieldset" disabled' in legacy_html
+        assert 'id="roster-mode"' in legacy_html
+        assert 'name="roster_mode" value="bulk"' in legacy_html
+        scoped_html = client.get(f'{legacy.location}&site_id=91200').get_data(as_text=True)
+        assert '<option value="bulk" selected>Bulk</option>' in scoped_html
         assert 'Bulk Shift</span></a>' not in html
 
 
@@ -119,13 +124,10 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             _login_browser_context(context, base_url, 'daily.bulk@test.local')
             page = context.new_page(); errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
-            page.goto('/dashboard/admin/rosters?month=2026-08')
+            page.goto('/dashboard/admin/rosters?month=2026-09&site_id=91200')
             assert page.locator('#roster-mode').input_value() == 'per_employee'
             assert page.locator('#roster-bulk-field').is_hidden()
             assert page.locator('.hr-binder-tab').filter(has_text='Bulk Shift').count() == 0
-            page.locator('#roster-create-month').fill('2026-09')
-            page.locator('#roster-client-filter').select_option('91100')
-            page.locator('#roster-site-filter').select_option('91200')
             page.locator('#roster-date').fill('2026-09-10')
             page.locator('#roster-assignment').select_option('91600')
             page.locator('#roster-mode').select_option('bulk')
@@ -161,10 +163,6 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             assert 'Tidak ada Shift yang berlaku' in page.locator('#roster-shift-help').inner_text()
             page.locator('#roster-bulk-field [name=employee_ids][value="91301"]').uncheck()
             assert page.locator('[data-roster-form] button[type=submit]').is_enabled()
-            assert page.locator('#roster-client-filter option[value="92100"]').count() == 0
-            page.locator('#roster-client-filter').select_option('')
-            assert boxes.count() == 0
-            assert page.locator('[data-roster-form] button[type=submit]').is_disabled()
             assert not errors
             browser.close()
     finally:

@@ -34,21 +34,22 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 grid = setup.locator('.roster-daily-form-grid')
                 if width > 760:
                     assert grid.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 5
-                client_box = setup.locator('#setup-client').bounding_box()
-                row_box = setup.locator('#setup-client').locator('..').bounding_box()
-                assert abs(client_box['x'] - row_box['x']) < 2
-                assert abs(client_box['width'] - row_box['width']) < 2
-                site_box = setup.locator('#setup-site').bounding_box()
+                filter_panel = panel.locator('.rotation-setup-filter-panel')
+                project_box = filter_panel.locator('#roster-group-project-filter').bounding_box()
+                month_box = filter_panel.locator('#roster-group-month').bounding_box()
                 if width > 760:
-                    assert abs(client_box['y'] - site_box['y']) < 2
-                    assert site_box['x'] > client_box['x'] + client_box['width']
+                    assert project_box['x'] < month_box['x']
+                    assert month_box['x'] + month_box['width'] <= filter_panel.bounding_box()['x'] + filter_panel.bounding_box()['width'] - 10
                 else:
-                    assert site_box['y'] > client_box['y']
-                    assert abs(client_box['x'] - site_box['x']) < 2
-                setup.locator('#setup-client').select_option('91100')
-                setup.locator('#setup-site').select_option('91200')
-                setup.get_by_role('button', name='Tambah bagian pola').click()
-                assert setup.locator('[data-setup-pattern] select').count() == 2
+                    assert month_box['y'] > project_box['y']
+                assert setup.locator('.rotation-setup-fields').is_disabled()
+                filter_panel.locator('#roster-group-project-filter').select_option('91200')
+                page.wait_for_load_state('networkidle')
+                setup = panel.locator('.rotation-setup')
+                assert setup.locator('#setup-site').input_value() == '91200'
+                setup.locator('#setup-shift-count').fill('2')
+                setup.locator('#setup-shift-count').press('Tab')
+                assert setup.locator('.rotation-setup-shift-row').count() == 2
                 pb, sb = panel.bounding_box(), setup.bounding_box()
                 assert sb['x'] >= pb['x'] + 10
                 assert sb['x'] + sb['width'] <= pb['x'] + pb['width'] - 10

@@ -40,16 +40,33 @@ def test_finalization_page_compacts_coverage_and_publication_history():
     assert "roster-publication-actions" in template
     assert "checksum {{ item.source_checksum[:12] }}" not in template
 
-def test_daily_roster_employee_picker_filters_by_client_and_site():
+def test_daily_roster_filter_panel_scopes_form_by_project_and_month():
     root = Path(presensi.__file__).resolve().parent
     template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
 
-    assert 'id="roster-client-filter" data-roster-client-filter' in template
-    assert 'id="roster-site-filter" data-roster-site-filter disabled' in template
+    assert 'data-roster-daily-filter' in template
+    assert 'id="roster-daily-project-filter" name="site_id" data-roster-project-filter aria-label="Pilih Project"' in template
+    assert 'id="roster-create-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" required' in template
+    assert 'Filter Roster Harian</h3>' not in template
+    assert '<label class="label" for="roster-daily-project-filter">Project</label>' not in template
+    assert '>Terapkan</button>' not in template
+    daily_filter = template.split('data-roster-daily-filter', 1)[1].split('</form>', 1)[0]
+    assert '>Reset</a>' not in daily_filter
+    assert 'class="card roster-daily-filter-panel"' in template
+    assert 'class="roster-daily-editor card" data-roster-form' in template
+    assert '.roster-daily-filter-grid { display:grid; width:100%; grid-template-columns:minmax(0, 516px) 172px; justify-content:space-between;' in template
+    assert '.roster-daily-filter-grid .form-row { display:block; width:100%; }' in template
+    assert '.roster-daily-filter-grid .input { width:100%; min-width:0; }' in template
+    assert 'Pilih Project untuk menampilkan form Roster Harian.' not in template
+    assert 'class="roster-daily-form-fieldset"{% if not daily_project %} disabled{% endif %}' in template
+    assert 'name="site_filter_id" value="{{ daily_project.id if daily_project else \'\' }}"' in template
+    assert 'name="client_id" value="{{ daily_project.client_id if daily_project else \'\' }}"' in template
+    assert 'id="roster-client-filter"' not in template
+    assert 'id="roster-site-filter"' not in template
     assert 'id="roster-assignment" name="assignment_id" data-roster-employee-filter disabled required' in template
     assert '<label class="label" for="roster-assignment">Employee</label>' in template
-    assert 'data-client-id="{{ site.client_id or \'\' }}"' in template
     assert 'data-site-id="{{ item.site_id or \'\' }}"' in template
-    assert 'filterOptions(siteSelect, "clientId", clientSelect.value);' in template
-    assert 'filterOptions(employeeSelect, "siteId", siteSelect.value);' in template
-    assert 'option.style.display = matches ? "" : "none";' in template
+    assert 'const projectSelect = document.querySelector("[data-roster-project-filter]");' in template
+    assert 'projectSelect.addEventListener("change", () => dailyFilter.requestSubmit());' in template
+    assert 'month.addEventListener("change", () => dailyFilter.requestSubmit());' in template
+    assert 'employeeSelect.disabled = bulk || !projectSelect.value || !month.value;' in template

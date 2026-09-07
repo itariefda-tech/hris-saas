@@ -1,12 +1,18 @@
 (function () {
   'use strict';
+  const filter = document.querySelector('[data-roster-group-filter]');
+  if (filter) {
+    filter.querySelectorAll('#roster-group-project-filter, #roster-group-month').forEach(control => {
+      control.addEventListener('change', () => filter.requestSubmit());
+    });
+  }
   const form = document.querySelector('[data-roster-group-setup]');
   if (!form || form.dataset.bound) return;
   form.dataset.bound = 'true';
   const data = JSON.parse(document.querySelector('[data-setup-data]').textContent);
   const q = (selector) => form.querySelector(selector);
-  const client = q('#setup-client'), site = q('#setup-site'), start = q('#setup-start');
-  const patternBox = q('[data-setup-pattern]'), crewsBox = q('[data-setup-crews]');
+  const site = q('#setup-site'), start = q('#setup-start');
+  const crewsBox = q('[data-setup-crews]'), setupShiftsBox = q('[data-setup-shifts]');
   const preview = q('[data-setup-preview]'), save = q('[data-setup-save]'), message = q('[data-setup-message]');
   const requestKey = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
   let token = null, busy = false, serial = 0, revision = 0;
@@ -20,10 +26,55 @@
   function shifts() {
     const id = Number(site.value), client = Number(site.selectedOptions[0]?.dataset.clientId);
     const local = data.shifts.filter(s => s.scope_type === 'SITE' && s.site_id === id);
-    return id ? (local.length ? local : data.shifts.filter(s => s.scope_type === 'CLIENT' && s.client_id === client)) : [];
+    const created = setupShiftEntries().filter(entry => entry.name && (entry.is_off_day || (entry.start_time && entry.end_time)))
+      .map(entry => ({id: entry.key, name: entry.name, is_off_day: entry.is_off_day, scope_type: 'SITE', site_id: id}));
+    return id ? (local.length || created.length ? [...local, ...created] : data.shifts.filter(s => s.scope_type === 'CLIENT' && s.client_id === client)) : [];
+  }
+  function setupShiftEntries() {
+    return Array.from(setupShiftsBox.children).map((row, index) => ({
+      key: 'setup-' + index,
+      name: row.querySelector('[data-setup-shift-name]').value.trim(),
+      start_time: row.querySelector('[data-setup-shift-start]').value,
+      end_time: row.querySelector('[data-setup-shift-end]').value,
+      grace_minutes: row.querySelector('[data-setup-shift-grace]').value,
+      minimum_work_minutes: row.querySelector('[data-setup-shift-minimum]').value,
+      is_off_day: row.querySelector('[data-setup-shift-kind]').getAttribute('aria-checked') === 'true',
+      duration_days: row.querySelector('[data-setup-shift-duration]').value,
+    }));
+  }
+  function syncSetupShifts() {
+    const count = Number(q('#setup-shift-count').value);
+    if (!Number.isInteger(count) || count < 1 || count > 20) return;
+    const saved = setupShiftEntries();
+    setupShiftsBox.replaceChildren();
+    setupShiftsBox.hidden = false;
+    for (let index = 0; index < count; index++) {
+      const row = elem('div', '', 'rotation-setup-shift-row');
+      const item = saved[index] || {};
+      const kind = elem('button', '', 'rotation-setup-shift-kind'); kind.type = 'button'; kind.dataset.setupShiftKind = ''; kind.setAttribute('role', 'switch');
+      kind.append(elem('span', 'Work', 'rotation-setup-shift-kind-work'), elem('span', 'Off', 'rotation-setup-shift-kind-off'));
+      const name = input('text', item.name || ''); name.required = true; name.maxLength = 120; name.placeholder = 'Nama Shift'; name.dataset.setupShiftName = '';
+      const startTime = input('time', item.start_time || ''); startTime.required = true; startTime.dataset.setupShiftStart = '';
+      const endTime = input('time', item.end_time || ''); endTime.required = true; endTime.dataset.setupShiftEnd = '';
+      const grace = input('number', item.grace_minutes || 0); grace.min = 0; grace.max = 1440; grace.dataset.setupShiftGrace = '';
+      const minimum = input('number', item.minimum_work_minutes || 0); minimum.min = 0; minimum.max = 1440; minimum.dataset.setupShiftMinimum = '';
+      const duration = input('number', item.duration_days || 1); duration.min = 1; duration.max = 366; duration.required = true; duration.dataset.setupShiftDuration = '';
+      const applyKind = (isOff) => {
+        kind.setAttribute('aria-checked', isOff ? 'true' : 'false'); kind.setAttribute('aria-label', 'Jenis Shift: ' + (isOff ? 'Off' : 'Work'));
+        [startTime, endTime, grace, minimum].forEach(control => { control.disabled = isOff; });
+      };
+      kind.addEventListener('click', () => { applyKind(kind.getAttribute('aria-checked') !== 'true'); refreshSiteContext(); invalidate(); });
+      applyKind(Boolean(item.is_off_day));
+      [
+        field(row, 'Jenis', kind), field(row, 'Nama Shift', name), field(row, 'Mulai', startTime), field(row, 'Selesai', endTime),
+        field(row, 'Grace (mnt)', grace), field(row, 'Minimum Work (mnt)', minimum), field(row, 'Durasi (hari)', duration),
+      ].forEach(control => control.closest('.form-row').querySelector('.label').classList.toggle('sr-only', index > 0));
+      setupShiftsBox.append(row);
+    }
+    refreshSiteContext(); invalidate();
   }
   function pattern() {
-    return Array.from(patternBox.children).map(row => ({shift_id: Number(row.querySelector('select').value), days: Number(row.querySelector('input').value)}));
+    return setupShiftEntries().map(entry => ({shift_id: entry.key, days: Number(entry.duration_days)}));
   }
   function updateCycle() {
     const days = [];
@@ -31,22 +82,9 @@
     q('[data-setup-cycle]').textContent = 'Total siklus: ' + days.length + ' hari';
     crewsBox.querySelectorAll('[data-phase]').forEach(select => {
       const old = select.value; select.replaceChildren(option('', 'Pilih jadwal awal'));
-      days.forEach((d, i) => select.append(option(i, (shifts().find(s => s.id === d.id)?.name || 'Pilih Shift') + ' · hari ' + d.day + ' (posisi ' + (i+1) + ')')));
+      days.forEach((d, i) => select.append(option(i, (shifts().find(s => String(s.id) === String(d.id))?.name || 'Pilih Shift') + ' · hari ' + d.day + ' (posisi ' + (i+1) + ')')));
       select.value = old;
     });
-  }
-  function addPattern() {
-    const row = elem('div', '', 'rotation-setup-pattern-row');
-    const select = elem('select', '', 'input'); select.required = true; select.append(option('', 'Pilih Shift / Off')); shifts().forEach(s => select.append(option(s.id, s.name + (s.is_off_day ? ' · Off' : ''))));
-    field(row, 'Shift / Off', select);
-    const days = input('number', 1); days.min=1; days.max=366; days.required=true; field(row, 'Durasi (hari)', days);
-    const up = button('↑', () => { if (row.previousElementSibling) patternBox.insertBefore(row, row.previousElementSibling); updateCycle(); invalidate(); });
-    const down = button('↓', () => { if (row.nextElementSibling) patternBox.insertBefore(row.nextElementSibling, row); updateCycle(); invalidate(); });
-    const remove = button('🗑', () => { row.remove(); updateCycle(); invalidate(); });
-    [[up, 'Naikkan bagian pola'], [down, 'Turunkan bagian pola'], [remove, 'Hapus bagian pola']].forEach(([control, label]) => { control.classList.add('rotation-pattern-icon-btn'); control.setAttribute('aria-label', label); control.title = label; });
-    remove.classList.add('danger');
-    row.append(up, down, remove);
-    patternBox.append(row); updateCycle(); invalidate();
   }
   function updateLeader(card) {
     const selected = Array.from(card.querySelectorAll('[data-member]:checked'));
@@ -54,7 +92,12 @@
     leader.replaceChildren(option('', 'Belum ditentukan'));
     selected.forEach(box => leader.append(option(box.dataset.employeeId, box.dataset.employeeName)));
     leader.value = old;
-    card.querySelector('[data-member-count]').textContent = selected.length + ' anggota';
+    const names = selected.map(box => box.dataset.employeeName).filter(Boolean);
+    const summary = card.querySelector('[data-member-count]');
+    summary.replaceChildren(
+      elem('strong', selected.length + ' anggota'),
+      ...(names.length ? [elem('span', '· ' + names.join(', '), 'rotation-setup-member-names')] : [])
+    );
   }
   function populateMembers(card) {
     const list = card.querySelector('[data-member-list]');
@@ -65,11 +108,10 @@
       const row = elem('div', '', 'rotation-setup-member'); row.dataset.memberRow = ''; row.dataset.search = (a.employee_name + ' ' + (a.employee_nik || '')).toLowerCase();
       const box = input('checkbox'); box.className=''; box.value=a.assignment_id; box.dataset.member=''; box.dataset.employeeId=a.employee_id; box.dataset.employeeName=a.employee_name;
       box.checked=kept.has(box.value);
-      const label = elem('label', '', 'rotation-setup-member-label'); label.append(box, elem('span', a.employee_name + ' · ' + (a.employee_nik || ''))); row.append(label);
-      const details = elem('details'); details.append(elem('summary', 'Periode anggota · Assignment ' + a.start_date + ' – ' + (a.end_date || 'tanpa akhir')));
+      const label = elem('label', '', 'rotation-setup-member-label'); label.append(box, elem('span', a.employee_name)); row.append(label);
       const from = input('date', kept.get(box.value)?.start); from.dataset.memberStart=''; from.min=start.value;
       const to = input('date', kept.get(box.value)?.end); to.dataset.memberEnd=''; to.min=start.value;
-      field(details, 'Mulai anggota (kosong: mengikuti setup)', from); field(details, 'Selesai anggota (kosong: mengikuti setup)', to); row.append(details);
+      from.hidden = true; to.hidden = true; row.append(from, to);
       box.addEventListener('change', () => updateLeader(card)); list.append(row);
     }
     if (!candidates.length) list.append(elem('p', 'Tidak ada Assignment sesuai Site dan periode terpilih.', 'muted'));
@@ -82,12 +124,14 @@
     while(crewsBox.children.length>n) crewsBox.lastElementChild.remove();
     while(crewsBox.children.length<n) {
       const i = crewsBox.children.length, card=elem('section', '', 'card rotation-setup-crew');
-      const name=input('text', 'Regu ' + (i<26 ? String.fromCharCode(65+i) : i+1)); name.required=true; name.maxLength=120; name.dataset.crewName=''; field(card, 'Nama regu', name);
-      const phase=elem('select', '', 'input'); phase.required=true; phase.dataset.phase=''; field(card, 'Jadwal pada tanggal mulai', phase);
-      const search=input('search'); field(card, 'Cari anggota', search);
+      const fields=elem('div', '', 'rotation-setup-crew-fields');
+      const name=input('text', 'Regu ' + (i<26 ? String.fromCharCode(65+i) : i+1)); name.required=true; name.maxLength=120; name.dataset.crewName=''; field(fields, 'Nama regu', name);
+      const phase=elem('select', '', 'input'); phase.required=true; phase.dataset.phase=''; field(fields, 'Jadwal pada tanggal mulai', phase);
+      const search=input('search'); field(fields, 'Cari anggota', search);
+      const leader=elem('select', '', 'input'); leader.dataset.leader=''; field(fields, 'Danru / Leader (opsional)', leader);
+      card.append(fields);
       const list=elem('div', '', 'rotation-setup-member-list'); list.dataset.memberList=''; card.append(list);
-      const leader=elem('select', '', 'input'); leader.dataset.leader=''; field(card, 'Danru / Leader', leader);
-      const count=elem('output'); count.dataset.memberCount=''; card.append(count);
+      const count=elem('output', '', 'rotation-setup-member-summary'); count.dataset.memberCount=''; card.append(count);
       search.addEventListener('input', () => list.querySelectorAll('[data-member-row]').forEach(r => { r.hidden=!r.dataset.search.includes(search.value.toLowerCase()); }));
       crewsBox.append(card); populateMembers(card);
     }
@@ -96,7 +140,8 @@
   function payload() {
     return {request_key: requestKey, site_id:Number(site.value),
       effective_from:start.value, work_mode_policy_id:Number(q('#setup-mode').value), pattern:pattern(),
-      crews:Array.from(crewsBox.children).map(card => ({name:card.querySelector('[data-crew-name]').value, phase_offset_days:Number(card.querySelector('[data-phase]').value), leader_employee_id:Number(card.querySelector('[data-leader]').value),
+      setup_shifts:setupShiftEntries(),
+      crews:Array.from(crewsBox.children).map(card => ({name:card.querySelector('[data-crew-name]').value, phase_offset_days:Number(card.querySelector('[data-phase]').value), leader_employee_id:card.querySelector('[data-leader]').value ? Number(card.querySelector('[data-leader]').value) : null,
         members:Array.from(card.querySelectorAll('[data-member]:checked')).map(box => { const row=box.closest('[data-member-row]'); return {employee_id:Number(box.dataset.employeeId), assignment_id:Number(box.value), effective_from:row.querySelector('[data-member-start]').value, effective_to:row.querySelector('[data-member-end]').value}; })}))};
   }
   function showResult(result) {
@@ -128,29 +173,17 @@
   form.addEventListener('submit', e => {e.preventDefault(); submit(false);});
   form.addEventListener('input', invalidate);
   form.addEventListener('change', invalidate);
-  patternBox.addEventListener('input',updateCycle); patternBox.addEventListener('change',updateCycle);
-  q('[data-setup-add-pattern]').addEventListener('click',addPattern); save.addEventListener('click',()=>submit(true));
+  save.addEventListener('click',()=>submit(true));
   q('#setup-count').addEventListener('change',syncCrews);
-  function syncSites() {
-    const clientId = client.value;
-    Array.from(site.options).forEach((option, index) => {
-      if (!index) return;
-      const matches = Boolean(clientId) && option.dataset.clientId === clientId;
-      option.hidden = !matches;
-      option.disabled = !matches;
-      option.style.display = matches ? '' : 'none';
-    });
-    if (!site.value || site.selectedOptions[0]?.disabled) site.value = '';
-    site.disabled = !clientId;
-  }
+  q('#setup-shift-count').addEventListener('change', syncSetupShifts);
+  setupShiftsBox.addEventListener('input', refreshSiteContext);
+  setupShiftsBox.addEventListener('change', refreshSiteContext);
   function refreshSiteContext() {
-    patternBox.querySelectorAll('select').forEach(select=>{select.replaceChildren(option('','Pilih Shift / Libur'));shifts().forEach(s=>select.append(option(s.id,s.name+(s.is_off_day?' · Libur':''))));});
     crewsBox.querySelectorAll('[data-member]:checked').forEach(box=>{box.checked=false;});
     Array.from(crewsBox.children).forEach(populateMembers); updateCycle();
-     if(!shifts().length) notify('Belum ada Shift aktif untuk Site ini. Lengkapi Shift sebelum menyusun pola.',true);
+     if(site.value && !shifts().length) notify('Belum ada Shift aktif untuk Site ini. Lengkapi Shift sebelum menyusun pola.',true);
   }
-  client.addEventListener('change',()=>{ syncSites(); refreshSiteContext(); });
   site.addEventListener('change',refreshSiteContext);
   start.addEventListener('change',()=>{Array.from(crewsBox.children).forEach(populateMembers);});
-  syncSites(); syncCrews(); addPattern();
+  syncSetupShifts(); syncCrews(); updateCycle();
 })();

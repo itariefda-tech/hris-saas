@@ -61,6 +61,46 @@ def test_setup_atomic_preview_save_replay_and_generator(r1b_db):
     assert counts()["employee_rosters"] == before["employee_rosters"] + 4
 
 
+def test_setup_allows_crew_without_leader(r1b_db):
+    _apply_schema()
+    p = payload()
+    p["crews"][0].pop("leader_employee_id")
+    preview = run(p)
+    assert preview["crews"][0]["member_details"][0]["leader"] is False
+    run(p, save=True, token=preview["preview_token"])
+    conn = presensi._db_connect()
+    try:
+        assert conn.execute("SELECT role FROM shift_crew_memberships").fetchone()["role"] == "member"
+    finally:
+        conn.close()
+
+
+def test_setup_creates_site_shifts_from_compact_entries(r1b_db):
+    _apply_schema()
+    p = payload()
+    p["setup_shifts"] = [
+        {"key": "setup-0", "name": "Setup Pagi", "start_time": "07:00", "end_time": "15:00", "grace_minutes": 10, "minimum_work_minutes": 420, "is_off_day": False, "duration_days": 1},
+        {"key": "setup-1", "name": "Setup Off", "start_time": "", "end_time": "", "grace_minutes": 20, "minimum_work_minutes": 480, "is_off_day": True, "duration_days": 1},
+    ]
+    p["pattern"] = [{"shift_id": "setup-0", "days": 1}, {"shift_id": "setup-1", "days": 1}]
+    before = counts()
+    preview = run(p)
+    assert [row["shifts"] for row in preview["matrix"]] == [["Setup Pagi"], ["Setup Off"]]
+    assert counts() == before
+    run(p, save=True, token=preview["preview_token"])
+    conn = presensi._db_connect()
+    try:
+        rows = conn.execute(
+            "SELECT name, start_time, end_time, grace_minutes, minimum_work_minutes, is_off_day, scope_type, site_id FROM shifts WHERE name LIKE 'Setup %' ORDER BY name"
+        ).fetchall()
+        assert [tuple(row) for row in rows] == [
+            ("Setup Off", "00:00", "00:00", 0, 0, 1, "SITE", 91200),
+            ("Setup Pagi", "07:00", "15:00", 10, 420, 0, "SITE", 91200),
+        ]
+    finally:
+        conn.close()
+
+
 def test_setup_rejects_invalid_scope_members_pattern_tamper_and_stale_data(r1b_db):
     _apply_schema()
     before = counts()
@@ -123,6 +163,28 @@ def test_setup_http_permission_csrf_and_reload(r1b_db):
         assert 'tenant' in denied.json['message']
 
 
+def test_roster_daily_and_group_lists_are_split_by_source(r1b_db):
+    _apply_schema()
+    _enable_http_actor()
+    common = {
+        "tenant_id": 91000, "employee_id": 91300, "employee_user_id": 91400,
+        "assignment_id": 91600, "client_id": 91100, "site_id": 91200,
+        "shift_id": 91500, "work_mode_policy_id": 1, "work_mode": "ONSITE",
+        "status": "scheduled", "created_by_user_id": 91400, "updated_by_user_id": 91400,
+    }
+    presensi._upsert_employee_roster({**common, "roster_date": "2026-09-05", "source": "manual"}, _actor_a())
+    presensi._upsert_employee_roster({**common, "roster_date": "2026-09-06", "source": "rotation_template"}, _actor_a())
+    app = _app()
+    with app.test_client() as client:
+        _login(client)
+        daily = client.get("/dashboard/admin/rosters?roster_tab=daily&site_id=91200&month=2026-09").get_data(as_text=True)
+        group = client.get("/dashboard/admin/rosters?roster_tab=rotation&site_id=91200&month=2026-09").get_data(as_text=True)
+    assert "Daftar Roster Harian" in daily
+    assert "05-09-2026" in daily and "06-09-2026" not in daily
+    assert "Daftar Roster Group" in group
+    assert "06-09-2026" in group and "05-09-2026" not in group
+
+
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
 def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
     _apply_schema(); _enable_http_actor()
@@ -142,18 +204,24 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             page=context.new_page(); page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(base+"/dashboard/admin/rosters?roster_tab=rotation",wait_until="networkidle")
             form=page.locator('[data-roster-group-setup]')
-            assert form.locator('#setup-site').is_disabled()
-            form.locator('#setup-client').select_option('91100')
-            form.locator('#setup-site').select_option('91200')
-            assert form.locator('#setup-client option:checked').text_content() == 'R1B Client A'
+            assert form.locator('.rotation-setup-fields').is_disabled()
+            page.locator('#roster-group-project-filter').select_option('91200')
+            page.wait_for_load_state('networkidle')
+            form=page.locator('[data-roster-group-setup]')
+            assert form.locator('#setup-site').input_value() == '91200'
             form.locator('#setup-start').fill('2026-09-01')
             assert form.locator('#setup-name, #setup-end').count() == 0
             form.locator('#setup-mode').select_option('1')
-            form.locator('[data-setup-pattern] select').select_option('91500')
-            form.locator('[data-setup-pattern] input').fill('2')
-            form.get_by_role('button',name='Tambah bagian pola').click()
-            form.locator('[data-setup-pattern] select').nth(1).select_option('91501')
-            form.locator('[data-setup-pattern] input').nth(1).fill('2')
+            form.locator('#setup-shift-count').fill('2')
+            form.locator('#setup-shift-count').press('Tab')
+            form.locator('[data-setup-shift-name]').nth(0).fill('Browser Day')
+            form.locator('[data-setup-shift-start]').nth(0).fill('07:00')
+            form.locator('[data-setup-shift-end]').nth(0).fill('15:00')
+            form.locator('[data-setup-shift-duration]').nth(0).fill('2')
+            form.locator('[data-setup-shift-name]').nth(1).fill('Browser Night')
+            form.locator('[data-setup-shift-start]').nth(1).fill('15:00')
+            form.locator('[data-setup-shift-end]').nth(1).fill('23:00')
+            form.locator('[data-setup-shift-duration]').nth(1).fill('2')
             form.locator('#setup-count').fill('2')
             form.locator('#setup-count').press('Tab')
             form.locator('[data-phase]').nth(0).select_option('0')
@@ -180,12 +248,12 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
                 assert box['x'] >= 0 and box['x']+box['width'] <= 392, control.evaluate('(el) => {const rows=[]; for(let p=el;p;p=p.parentElement) rows.push([p.className,p.getBoundingClientRect().width,getComputedStyle(p).minWidth]); return rows;}')
             page.screenshot(path='/tmp/roster-group-setup-mobile.png', full_page=True)
             form.get_by_role('button',name='Simpan Setup').click()
-            page.wait_for_url('**/rosters?**template_id=*',wait_until='networkidle')
+            page.wait_for_url('**/rosters?**site_id=91200*',wait_until='networkidle')
             page.reload(wait_until='networkidle')
-            generated = page.locator('[data-rotation-preview-form]')
+            generated = page.locator('[data-rotation-preview-form]').first
             selected_template = generated.locator('[name="template_id"]').input_value()
-            assert selected_template == page.url.split('template_id=')[1].split('&')[0]
-            assert generated.locator('[name="crew_ids"]:checked').count() == 1
+            assert selected_template
+            assert generated.locator('[name="crew_ids"]').input_value()
             conn = presensi._db_connect()
             try:
                 saved = conn.execute('SELECT name, effective_to FROM shift_rotation_templates WHERE id=?', (selected_template,)).fetchone()

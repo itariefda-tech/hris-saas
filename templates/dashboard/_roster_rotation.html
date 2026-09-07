@@ -1,5 +1,4 @@
 {% set rotation_view = request.args.get('rotation_view') or 'crews' %}
-{% set template_modal_open = rotation_view == 'templates' %}
 {% set scheduled_change_modal_open = rotation_view == 'scheduled_changes' %}
 {% set history_modal_open = rotation_view == 'history' %}
 {% set rotation_view = 'crews' %}
@@ -9,143 +8,9 @@
     Schema Rotation &amp; Crew belum siap. Jalankan migration ledger RCR-1 sebelum memakai UI ini.
   </div>
   {% else %}
-  <div class="modal rotation-template-modal" id="rotationTemplateModal" aria-hidden="true" data-open-on-load="{{ 'true' if template_modal_open else 'false' }}">
-    <div class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="rotationTemplateModalTitle" tabindex="-1">
-      <div class="modal-head"><h3 id="rotationTemplateModalTitle">Template Rotasi</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Template Rotasi">×</button></div>
-      <p class="muted">Template menentukan pola Shift berulang. Template baru belum menghasilkan roster sampai diaktifkan dan dipakai pada preview.</p>
-  <div class="rotation-layout rotation-template-layout">
-    <section class="card rotation-card">
-      <div class="section-head">
-        <div><p>Template baru belum menghasilkan roster sampai diaktifkan dan dipakai pada preview.</p></div>
-      </div>
-      <form method="post" action="{{ url_for('admin.roster_rotation_template_create') }}" class="rotation-form-grid rotation-template-form-grid" data-rotation-template-create>
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <div class="form-row">
-          <label class="label" for="rotation-template-name">Nama Template</label>
-          <input class="input" id="rotation-template-name" name="name" placeholder="3 Shift - 4 Regu" required />
-        </div>
-        <div class="form-row">
-          <label class="label" for="rotation-template-code">Kode</label>
-          <input class="input" id="rotation-template-code" name="code" placeholder="3S4R" required />
-        </div>
-        <div class="form-row">
-          <label class="label" for="rotation-cycle-length">Panjang Siklus</label>
-          <input class="input" id="rotation-cycle-length" type="number" min="1" max="366" name="cycle_length_days" value="8" required />
-        </div>
-        <div class="form-row">
-          <label class="label" for="rotation-template-start">Efektif Mulai</label>
-          <input class="input" id="rotation-template-start" type="date" name="effective_from" required />
-        </div>
-        <div class="form-row">
-          <label class="label" for="rotation-template-end">Efektif Selesai</label>
-          <input class="input" id="rotation-template-end" type="date" name="effective_to" />
-        </div>
-        <div class="form-row">
-          <label class="label" for="rotation-template-client">Client Scope</label>
-          <select class="input" id="rotation-template-client" name="client_id">
-            <option value="">Seluruh client</option>
-            {% for client in rotation_clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="form-row">
-          <label class="label" for="rotation-template-site">Site Scope</label>
-          <select class="input" id="rotation-template-site" name="site_id">
-            <option value="">Seluruh site</option>
-            {% for site in rotation_sites %}<option value="{{ site.id }}">{{ site.client_name or '-' }} · {{ site.name }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="form-row">
-          <label class="label" for="rotation-template-work-mode">Default Work Mode</label>
-          <select class="input" id="rotation-template-work-mode" name="default_work_mode_policy_id">
-            <option value="">Pilih saat generate</option>
-            {% for wm in work_mode_options %}<option value="{{ wm.id }}"{% if wm.key == "ONSITE" %} selected{% endif %}>{{ wm.name }}</option>{% endfor %}
-          </select>
-        </div>
-        <div class="btn-row rotation-form-actions">
-          <button class="btn primary" type="submit">Buat Template Draft</button>
-        </div>
-      </form>
-    </section>
-
-    <section class="rotation-stack" aria-label="Daftar template rotasi">
-      {% for template in rotation.templates %}
-      <article class="card rotation-card" data-rotation-template="{{ template.id }}">
-        <div class="rotation-card-head">
-          <div>
-            <h3>{{ template.name }}</h3>
-            <p class="muted">{{ template.code }} · v{{ template.version }} · {{ template.client_name or 'Semua client' }} / {{ template.site_name or 'Semua site' }}</p>
-          </div>
-          <span class="badge {% if template.status == 'active' %}success{% elif template.status == 'draft' %}warning{% else %}secondary{% endif %}">{{ template.status|upper }}</span>
-        </div>
-        <div class="rotation-meta-grid">
-          <div><span>Siklus</span><strong>{{ template.cycle_length_days }} hari</strong></div>
-          <div><span>Efektif</span><strong>{{ template.effective_from|ddmmyyyy }}{% if template.effective_to %} – {{ template.effective_to|ddmmyyyy }}{% endif %}</strong></div>
-          <div><span>Work Mode</span><strong>{{ template.work_mode_name or 'Saat generate' }}</strong></div>
-          <div><span>Day slot</span><strong>{{ template.days|length }}/{{ template.cycle_length_days }}</strong></div>
-        </div>
-        {% if template.status == 'draft' %}
-        <form method="post" action="{{ url_for('admin.roster_rotation_template_days', template_id=template.id) }}" class="rotation-day-form" data-rotation-day-form>
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <div class="rotation-day-grid">
-            {% for day_index in range(template.cycle_length_days) %}
-            {% set current_day = template.days[day_index] if template.days|length > day_index else none %}
-            <div class="form-row">
-              <label class="label" for="rotation-day-{{ template.id }}-{{ day_index }}">Hari {{ day_index + 1 }}</label>
-              <select class="input" id="rotation-day-{{ template.id }}-{{ day_index }}" name="shift_ids" required>
-                <option value="">Pilih Shift</option>
-                {% for shift in shift_options %}
-                <option value="{{ shift.id }}" {% if current_day and current_day.shift_id == shift.id %}selected{% endif %}>{{ shift.code or shift.name }} · {{ shift.name }}{% if shift.is_off_day %} · Off{% endif %}</option>
-                {% endfor %}
-              </select>
-            </div>
-            {% endfor %}
-          </div>
-          <div class="btn-row rotation-form-actions">
-            <button class="btn secondary" type="submit">Simpan Day Slot</button>
-          </div>
-        </form>
-        <form method="post" action="{{ url_for('admin.roster_rotation_template_activate', template_id=template.id) }}" class="rotation-inline-form" data-confirm="Aktifkan template? Day slot tidak dapat diubah setelah aktif.">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <button class="btn primary" type="submit" {% if template.days|length != template.cycle_length_days %}disabled{% endif %}>Aktifkan Template</button>
-        </form>
-        {% elif template.status == 'active' %}
-        <div class="rotation-pattern" aria-label="Pola shift {{ template.name }}">
-          {% for day in template.days %}<span title="Hari {{ day.day_index + 1 }} · {{ day.shift_name }}">{{ day.shift_code or day.shift_name }}</span>{% endfor %}
-        </div>
-        <div class="rotation-action-row">
-          <form method="post" action="{{ url_for('admin.roster_rotation_template_version', template_id=template.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <button class="btn secondary" type="submit">Buat Versi Baru</button>
-          </form>
-          <form method="post" action="{{ url_for('admin.roster_rotation_template_archive', template_id=template.id) }}" data-confirm="Arsipkan template ini?">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <button class="btn secondary" type="submit">Arsipkan</button>
-          </form>
-        </div>
-        {% else %}
-        <div class="rotation-pattern" aria-label="Pola shift arsip">
-          {% for day in template.days %}<span>{{ day.shift_code or day.shift_name }}</span>{% endfor %}
-        </div>
-        {% endif %}
-      </article>
-      {% else %}
-      <div class="card rotation-empty"><strong>Belum ada template rotasi.</strong><span class="muted">Buat template draft untuk menyiapkan pola Shift.</span></div>
-      {% endfor %}
-    </section>
-  </div>
-    </div>
-  </div>
-
   {% include "dashboard/_roster_group_setup.html" %}
-  <section class="rotation-existing-setup">
-  <div class="rotation-existing-toolbar">
-  <form class="rotation-existing-filter" method="get" action="{{ url_for('admin.rosters') }}">
-    <input type="hidden" name="roster_tab" value="rotation" />
-    <div class="form-row"><label class="label" for="rotation-existing-project">Project</label><select class="input" id="rotation-existing-project" name="crew_site_id" data-rotation-existing-project onchange="this.form.submit()"><option value="">Pilih Project</option>{% for site in rotation_sites %}<option value="{{ site.id }}" {% if rotation.existing_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
-  </form>
-  <button class="btn secondary" type="button" data-rotation-existing-summary aria-expanded="{{ 'true' if rotation.existing_site_id and request.args.get('rotation_view') == 'crews' else 'false' }}" aria-controls="rotationExistingContent" {% if not rotation.existing_site_id %}disabled title="Pilih Project terlebih dahulu"{% else %}title="Lihat regu dan keanggotaan untuk Project terpilih"{% endif %}>Preview Group</button>
-  </div>
-  <div class="rotation-layout rotation-crews-layout" id="rotationExistingContent" {% if not rotation.existing_site_id or request.args.get("rotation_view") != "crews" %}hidden{% endif %}>
+  <section class="rotation-existing-setup"{% if not rotation.existing_crews %} hidden{% endif %}>
+  <div class="rotation-layout rotation-crews-layout" id="rotationExistingContent">
     <div class="rotation-stack">
       <section class="card rotation-card rotation-existing-info">
         <div class="section-head"><div><p>Pembuatan Crew dan Membership dilakukan melalui satu form Buat Roster Group di atas. Bagian ini hanya untuk melihat dan mengelola data yang sudah tersimpan.</p></div></div>
@@ -154,10 +19,42 @@
 
     <div class="rotation-stack">
       <section class="card rotation-card rotation-crew-list-card">
-        <div class="section-head"><div><p>Ringkasan phase, template, scope, dan anggota aktif.</p></div></div>
-        <div class="table-wrap"><table class="table" aria-label="Daftar crew rotasi"><thead><tr><th>Crew</th><th>Template / Phase</th><th>Scope</th><th>Anggota</th><th>Aksi</th></tr></thead><tbody>
-          {% for crew in rotation.existing_crews %}<tr><td><strong>{{ crew.name }}</strong></td><td>{{ crew.template_name }} v{{ crew.template_version }}<br><span class="muted">Mulai {{ crew.start_position_label }}</span></td><td>{{ crew.client_name }}<br><span class="muted">{{ crew.site_name }}</span></td><td><strong>{{ crew.active_membership_count or 0 }}</strong><br><span class="muted">aktif</span></td><td><details class="dropdown" data-rotation-crew-menu><summary class="btn secondary icon-btn" aria-label="Aksi {{ crew.name }}"><span></span><span></span><span></span></summary><div class="dropdown-menu">{% if crew.status == 'active' %}<button class="btn secondary" type="button" data-modal-open="rotation-crew-generate-{{ crew.id }}" aria-haspopup="dialog">Generate roster</button>{% endif %}<button class="btn secondary" type="button" data-modal-open="rotation-crew-edit-{{ crew.id }}">Edit</button><form method="post" action="{{ url_for('admin.roster_rotation_crew_delete', crew_id=crew.id) }}" onsubmit="return confirm('Hapus Crew zero-use ini? Crew yang memiliki membership atau batch akan ditolak.');"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="btn danger" type="submit">Hapus</button></form></div></details></td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada Crew pada Project terpilih.</td></tr>{% endfor %}
-        </tbody></table></div>
+        <div class="section-head"><div><p>Ringkasan posisi pola dan anggota aktif.</p></div></div>
+        <div class="table-wrap"><table class="table rotation-crew-table" aria-label="Daftar crew rotasi">
+          <thead><tr>
+            <th>Crew</th><th>Pola / Posisi</th><th>Anggota</th>
+            <th class="rotation-crew-bulk-column">
+              <div class="rotation-crew-bulk-head">
+                <label>All <input type="checkbox" data-rotation-crew-select-all aria-label="Pilih semua Crew" /></label>
+                <details class="dropdown rotation-crew-bulk-menu" data-rotation-crew-menu data-rotation-crew-bulk-menu hidden>
+                  <summary class="btn secondary icon-btn" aria-label="Aksi Crew terpilih" title="Aksi Crew terpilih"><span aria-hidden="true">⋮</span></summary>
+                  <div class="dropdown-menu">
+                    <button class="btn secondary" type="button" data-rotation-crew-bulk-generate>Generate roster</button>
+                    <form method="post" action="{{ url_for('admin.roster_rotation_crews_bulk_delete') }}" data-rotation-crew-bulk-delete data-confirm="Hapus Crew terpilih yang masih zero-use?">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                      <input type="hidden" name="site_id" value="{{ rotation.existing_site_id or '' }}" />
+                      <input type="hidden" name="month" value="{{ month_key }}" />
+                      <span data-rotation-crew-bulk-delete-ids></span>
+                      <button class="btn danger" type="submit">Hapus</button>
+                    </form>
+                  </div>
+                </details>
+              </div>
+            </th>
+            <th>Aksi</th>
+          </tr></thead>
+          <tbody>
+          {% for crew in rotation.existing_crews %}
+            <tr data-rotation-crew-row>
+              <td><strong>{{ crew.name }}</strong></td>
+              <td>Pola v{{ crew.template_version }}<br><span class="muted">Mulai {{ crew.start_position_label }}</span></td>
+              <td><strong>{{ crew.active_membership_count or 0 }}</strong><br><span class="muted">aktif</span></td>
+              <td class="rotation-crew-bulk-column"><input type="checkbox" value="{{ crew.id }}" data-rotation-crew-select data-template-id="{{ crew.template_id }}" data-crew-status="{{ crew.status }}" aria-label="Pilih {{ crew.name }}" /></td>
+              <td><details class="dropdown" data-rotation-crew-menu><summary class="btn secondary icon-btn" aria-label="Aksi {{ crew.name }}"><span></span><span></span><span></span></summary><div class="dropdown-menu">{% if crew.status == 'active' %}<button class="btn secondary" type="button" data-modal-open="rotation-crew-generate-{{ crew.id }}" aria-haspopup="dialog">Generate roster</button>{% endif %}<button class="btn secondary" type="button" data-modal-open="rotation-crew-edit-{{ crew.id }}">Edit</button><form method="post" action="{{ url_for('admin.roster_rotation_crew_delete', crew_id=crew.id) }}" onsubmit="return confirm('Hapus Crew zero-use ini? Crew yang memiliki membership atau batch akan ditolak.');"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="btn danger" type="submit">Hapus</button></form></div></details></td>
+            </tr>
+          {% else %}<tr><td colspan="5" class="muted">Belum ada Crew pada Project terpilih.</td></tr>{% endfor %}
+          </tbody>
+        </table></div>
       </section>
       <section class="card rotation-card rotation-membership-list-card">
         <div class="section-head"><div><p>Riwayat efektif tetap terlihat setelah membership diakhiri.</p></div></div>
@@ -167,8 +64,13 @@
       </section>
     </div>
   </div>
-
   </section>
+
+  {% set roster_scoped_list_id = 'groupRosterListTitle' %}
+  {% set roster_scoped_list_title = 'Daftar Roster Group' %}
+  {% set roster_scoped_rows = rotation_rosters %}
+  {% set roster_scoped_project = rotation_project %}
+  {% include 'dashboard/_roster_scoped_list.html' %}
 
   {% for crew in rotation.existing_crews %}
   <div class="modal" id="rotation-crew-edit-{{ crew.id }}" aria-hidden="true">
@@ -179,7 +81,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="form-row"><label class="label" for="rotation-crew-edit-name-{{ crew.id }}">Nama Regu</label><input class="input" id="rotation-crew-edit-name-{{ crew.id }}" name="name" value="{{ crew.name }}" required /></div>
         <div class="form-row"><label class="label" for="rotation-crew-edit-code-{{ crew.id }}">Kode</label><input class="input" id="rotation-crew-edit-code-{{ crew.id }}" name="code" value="{{ crew.code }}" required /></div>
-        <div class="muted">Template, scope, phase offset, dan periode tetap dipertahankan.</div>
+        <div class="muted">Pola, posisi awal, dan periode tetap dipertahankan.</div>
         <div class="btn-row"><button class="btn primary" type="submit">Simpan</button><button class="btn secondary" type="button" data-modal-close>Tutup</button></div>
       </form>
     </div>
@@ -206,9 +108,9 @@
     <div class="modal-card rotation-crew-generate-modal" role="dialog" aria-modal="true" aria-labelledby="rotation-crew-generate-title-{{ crew.id }}" tabindex="-1">
       <div class="modal-head"><h3 id="rotation-crew-generate-title-{{ crew.id }}">Generate Roster</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup">×</button></div>
       <p class="muted"><strong>{{ crew.name }}</strong> · {{ crew.client_name }} / {{ crew.site_name }} · {{ crew.active_membership_count or 0 }} anggota</p>
-      <p class="muted">Work Mode mengikuti Template: {{ crew.template_work_mode_name or '-' }}. Dry-run tersimpan wajib sebelum Apply.</p>
+      <p class="muted">Work Mode mengikuti pola: {{ crew.template_work_mode_name or '-' }}. Dry-run tersimpan wajib sebelum Apply.</p>
       <form method="post" action="{{ url_for('admin.roster_rotation_preview') }}" class="rotation-form-grid rotation-crew-generate-form" data-rotation-preview-form>
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="template_id" value="{{ crew.template_id }}" /><input type="hidden" name="crew_ids" value="{{ crew.id }}" />
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="template_id" value="{{ crew.template_id }}" /><input type="hidden" name="crew_ids" value="{{ crew.id }}" /><input type="hidden" name="site_id" value="{{ rotation.existing_site_id or '' }}" /><input type="hidden" name="month" value="{{ month_key }}" />
         <div class="form-row"><label class="label" for="rotation-crew-generate-from-{{ crew.id }}">Tanggal Mulai</label><input class="input" id="rotation-crew-generate-from-{{ crew.id }}" type="date" name="date_from" value="{{ crew.effective_from }}" min="{{ crew.effective_from }}" required /></div>
         <div class="form-row"><label class="label" for="rotation-crew-generate-to-{{ crew.id }}">Tanggal Selesai</label><input class="input" id="rotation-crew-generate-to-{{ crew.id }}" type="date" name="date_to" min="{{ crew.effective_from }}" {% if crew.effective_to %}max="{{ crew.effective_to }}"{% endif %} required /><small class="muted">Maks. 31 hari per batch.</small></div>
         <div class="form-row rotation-form-full"><label class="label" for="rotation-crew-generate-notes-{{ crew.id }}">Catatan Batch</label><input class="input" id="rotation-crew-generate-notes-{{ crew.id }}" name="notes" placeholder="Opsional" /></div>
@@ -217,6 +119,23 @@
     </div>
   </div>
   {% endfor %}
+
+  <div class="modal" id="rotationCrewBulkGenerateModal" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rotationCrewBulkGenerateTitle" tabindex="-1">
+      <div class="modal-head"><h3 id="rotationCrewBulkGenerateTitle">Generate Roster</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup">×</button></div>
+      <form method="post" action="{{ url_for('admin.roster_rotation_preview') }}" class="rotation-form-grid rotation-crew-generate-form" data-rotation-crew-bulk-generate-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="template_id" data-rotation-crew-bulk-template />
+        <input type="hidden" name="site_id" value="{{ rotation.existing_site_id or '' }}" />
+        <input type="hidden" name="month" value="{{ month_key }}" />
+        <span data-rotation-crew-bulk-generate-ids></span>
+        <div class="form-row"><label class="label" for="rotation-crew-bulk-from">Tanggal Mulai</label><input class="input" id="rotation-crew-bulk-from" type="date" name="date_from" value="{{ date_from }}" min="{{ date_from }}" max="{{ date_to }}" required /></div>
+        <div class="form-row"><label class="label" for="rotation-crew-bulk-to">Tanggal Selesai</label><input class="input" id="rotation-crew-bulk-to" type="date" name="date_to" value="{{ date_to }}" min="{{ date_from }}" max="{{ date_to }}" required /><small class="muted">Maks. 31 hari per batch.</small></div>
+        <div class="form-row rotation-form-full"><label class="label" for="rotation-crew-bulk-notes">Catatan Batch</label><input class="input" id="rotation-crew-bulk-notes" name="notes" placeholder="Opsional" /></div>
+        <div class="btn-row rotation-form-actions"><button class="btn primary" type="submit">Preview Dry-run</button></div>
+      </form>
+    </div>
+  </div>
 
   {% if rotation.selected_batch %}
     {% set batch = rotation.selected_batch %}{% set preview = batch.preview %}

@@ -1,0 +1,28 @@
+<section class="card roster-scoped-list" aria-labelledby="{{ roster_scoped_list_id }}">
+  <header class="roster-list-head">
+    <div><h3 id="{{ roster_scoped_list_id }}">{{ roster_scoped_list_title }}</h3></div>
+    <span class="roster-list-count">{{ roster_scoped_rows|length }} roster</span>
+  </header>
+  {% if not roster_scoped_project %}
+  <p class="muted">Pilih Project dan bulan untuk menampilkan roster.</p>
+  {% elif roster_scoped_rows %}
+  <div class="table-wrap roster-scoped-table">
+    <table class="table" aria-label="{{ roster_scoped_list_title }}">
+      <thead><tr><th>Tanggal</th><th>Employee</th><th>Shift</th><th>Work Mode</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for row in roster_scoped_rows %}
+        <tr>
+          <td>{{ row.roster_date|ddmmyyyy }}</td>
+          <td><strong>{{ row.employee_name or row.employee_email }}</strong></td>
+          <td>{{ row.shift_name or '-' }}{% if row.is_off_day %} · Off{% endif %}<br><span class="muted">{{ row.start_time or '-' }} – {{ row.end_time or '-' }}</span></td>
+          <td>{% if row.work_mode_key == 'CLIENT_VISIT' %}Visit{% elif row.work_mode_key == 'REMOTE' %}Remote{% else %}Office{% endif %}</td>
+          <td><span class="badge {% if row.locked_at %}success{% elif row.status == 'cancelled' %}rejected{% else %}info{% endif %}">{{ 'Final' if row.locked_at else row.status|title }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">Belum ada roster pada Project dan bulan terpilih.</p>
+  {% endif %}
+</section>

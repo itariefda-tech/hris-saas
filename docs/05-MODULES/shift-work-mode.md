@@ -94,58 +94,82 @@ children. Attendance Policies, Shift, Holiday Calendar, Leave Policy, and
 Break Time are parent binder tabs inside Work Rules. Roster Harian, Roster Group,
 Daftar Roster, and feature-gated Penggantian are parent binder tabs inside
 Work Schedule. Roster Harian hanya memiliki authoring per-Employee/Bulk beserta
-preview Apply; Daftar Roster menjadi daftar canonical lintas sumber dan memiliki
+preview Apply serta daftar read-only source-local; Daftar Roster menjadi daftar canonical lintas sumber dan memiliki
 aksi Lock Roster berbasis scope/periode.
-Roster Group memiliki form utama **Buat Roster Group** berbasis Site. Form memakai
+Roster Group memiliki dua card berbasis Site/Project: card filter terpisah di atas
+memuat Project di kiri dan Pilih Bulan di kanan, tanpa selector Client; card form
+**Buat Roster Group** di bawahnya memakai Project tersebut. Form memakai
 satu panel tanpa tiga wrapper/judul langkah; susunan field memakai style Roster Harian
 (lima kolom desktop, label di atas input tanpa inset tambahan), mengikuti grid responsif
 Roster Harian pada layar kecil.
 Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan:
 
 
-- Site dipilih sekali; Client diturunkan dari `sites.client_id`. Tanggal efektif dan
-  Work Mode menjadi default bersama, terpisah dari periode Generate Roster.
+- Project dipilih sekali pada card filter; Client diturunkan dari `sites.client_id`.
+  Seluruh form setup terkunci sampai Project dipilih. Pilih Bulan membatasi tanggal
+  efektif, sedangkan Work Mode menjadi default bersama, terpisah dari periode Generate Roster.
   Form tidak menampilkan Nama Pola atau Tanggal Selesai: nama dibuat server dari
   nama Site (`<Site> — Rotasi`) dan setup berlaku tanpa tanggal akhir. Periode anggota
   tetap dapat disesuaikan agar berada dalam Assignment; kontrak API optional existing
   dipertahankan.
-- Pengguna menyusun urutan Shift/Off Day dan durasi setiap bagian. Total siklus
-  dihitung dari pola (1–366 hari), bukan dari jumlah Shift/regu saja. Pilihan Shift
-  bersama memakai owner Site aktif, atau Client bila Site tidak memiliki Shift;
-  Shift global, Site lain, dan pengecualian Employee tidak masuk pilihan pola bersama.
-  Kontrak ini terbatas pada setup gabungan; generator existing tidak diubah.
-- Jumlah regu membentuk panel nama, posisi awal dalam siklus, pemilihan banyak anggota
-  dari Assignment canonical, dan pilihan Danru dari anggota regu. Periode anggota
-  mengikuti setup kecuali disesuaikan, tetap harus berada dalam Assignment dan Crew.
+- Jumlah Shift adalah input ringkas wajib di sebelah Jumlah Regu. Nilai `N` membuka
+  `N` baris Setup Shift sebelum pola, masing-masing memiliki toggle Work/Off, Nama Shift,
+  Mulai, Selesai, Grace, Minimum Work, dan Durasi. Urutan baris Setup Shift adalah urutan
+  pola; tidak ada panel pola kedua atau aksi tambah/naik/turun. Nama Shift dibatasi ringkas agar tujuh field
+  tetap satu baris desktop. Label hanya terlihat pada baris pertama dan tetap tersedia secara aksesibel
+  pada baris berikutnya.
+  Pada Simpan Setup, setiap baris valid dibuat atomik sebagai master Shift aktif scope
+  `SITE` milik Project dengan kode dan overnight dari fallback canonical. Off mengabaikan
+  jam, Grace, serta Minimum Work sesuai kontrak master Shift. Preview memakai transaksi rollback sehingga tidak
+  menyimpan Shift; pola dapat langsung memakai Shift baru maupun pilihan yang sudah ada.
+- Total siklus dihitung dari jumlah Durasi seluruh baris Setup Shift (1–366 hari),
+  bukan dari jumlah Shift atau regu. Kontrak ini terbatas pada setup gabungan;
+  generator existing tidak diubah.
+- Jumlah regu membentuk panel horizontal berisi nama, posisi awal dalam siklus, cari
+  anggota, dan pilihan Danru opsional dari anggota regu. Jika Danru tidak dipilih,
+  regu tetap valid dan semua anggotanya disimpan sebagai `member`. Daftar anggota hanya menampilkan nama,
+  dengan footer yang menampilkan total sekaligus nama anggota terpilih;
+  dibatasi lima baris terlihat dengan scroll untuk sisanya; periode tetap mengikuti
+  Assignment/setup canonical dan payload optional existing dipertahankan.
 - `POST /rosters/rotations/setup/preview` memvalidasi menggunakan writer domain existing
   dalam transaksi yang di-rollback, termasuk audit. Preview menampilkan matriks satu
   siklus (dibatasi tanggal akhir bila lebih pendek); tidak menyimpan setup atau roster.
 - `POST /rosters/rotations/setup/save` membutuhkan token preview bertanda tangan yang
   mengikat payload, actor, tenant, dan masa berlaku 30 menit. Validasi diulang, lalu
-  Template aktif, day slots, Crew, Membership, dan audit disimpan atomik. Request key
-  dan kode otomatis membuat retry payload yang sama idempotent tanpa tabel baru.
-- Simpan Setup mengarahkan pengguna ke Generate Roster dengan regu pertama dan Template
-  hasil setup terpilih, termasuk setelah reload. Pilihan regu menyelaraskan Template
-  tersembunyi dan checkbox regu; regu dari Template berbeda dinonaktifkan.
-  Generate tetap Preview → Apply (maksimal 31 hari) ke `employee_rosters`.
+  snapshot pola aktif, day slots, Crew, Membership, dan audit disimpan atomik. Request
+  key dan kode otomatis membuat retry payload yang sama idempotent tanpa tabel baru.
+- Form setup adalah satu-satunya jalur UI untuk membuat pola. UI pengelolaan Template
+  lama dihilangkan; tabel `shift_rotation_templates` dan foreign key `template_id`
+  tetap dipertahankan sebagai persistence compatibility internal untuk pola, Crew,
+  checksum, dan generator. Tidak ada variabel pola baru. Generate tetap Preview →
+  Apply (maksimal 31 hari) ke `employee_rosters`.
+- Di bawah form setup terdapat Daftar Roster Group read-only yang otomatis memakai
+  Project dan bulan pada filter Roster Group dan hanya menampilkan source
+  `rotation_template`.
 - Input dipertahankan saat validasi/server gagal; perubahan susunan membatalkan preview.
   Tidak ada perubahan otomatis pada roster existing, publication, atau Assignment.
 
-Pengelolaan regu/keanggotaan existing berada dalam panel expandable terpisah.
-Panel ini memiliki filter Site canonical berlabel `Project`. Tombol expandable
-berlabel `Preview Group` dan disabled sampai Project dipilih; setelah dipilih,
-daftar Crew, Membership, serta
-modal Edit/Generate/Akhiri hanya dirender untuk `site_id` tersebut. Filter tidak
-mengubah ownership: Project tetap merupakan label UI untuk Site operational.
-Tombol Kelola Template pada panel expandable membuka modal Template tersimpan;
-endpoint dan deep link lama
-`rotation_view=templates`/`crews` dipertahankan. Perubahan keanggotaan operasional
-setelah roster berjalan tetap mengikuti Perubahan Terjadwal.
+Pengelolaan regu/keanggotaan existing berada dalam panel terpisah.
+Panel ini berada tepat setelah form setup dan sebelum Daftar Roster Group. Panel
+memakai Project dari filter utama Roster Group, tanpa tombol atau state collapsed.
+Setelah Setup disimpan, pengguna kembali ke panel tersebut dalam keadaan terbuka;
+Project yang sudah memiliki Group juga langsung menampilkannya, sedangkan Project
+tanpa Group belum menampilkan panel tersebut. Daftar Crew,
+Membership, serta modal Edit/Generate/Akhiri hanya dirender untuk `site_id` tersebut.
+Project tetap merupakan label UI untuk Site operational. Endpoint Template lama tetap
+dipertahankan sebagai compatibility path tanpa kontrol navigasi pada UI. Perubahan
+keanggotaan operasional setelah roster berjalan tetap mengikuti Perubahan Terjadwal.
+Tabel Crew tidak mengulang kolom Scope atau nama Project pada Pola/Posisi karena
+seluruh baris sudah mengikuti Project filter utama. Kolom pilihan sebelum Aksi memakai
+`All` untuk memilih seluruh Crew. Menu bulk `⋮` hanya muncul saat ada pilihan dan
+berisi Generate Roster serta Hapus; Edit tetap hanya tersedia per Crew. Generate bulk
+mewajibkan Crew aktif dengan snapshot pola yang sama. Hapus bulk bersifat atomik dan
+tetap mengikuti guard zero-use existing.
 Tombol Perubahan Terjadwal dan Log History berada di header kartu Buat Roster Group,
 berjajar di desktop dan membungkus di layar sempit tanpa label pengantar.
 Generate Roster ditempelkan sebagai aksi pada setiap Crew aktif. Modal tidak meminta
-Crew atau Work Mode ulang: Crew berasal dari baris aksi dan Work Mode mengikuti
-default Template; operator hanya menentukan batas batch maksimal 31 hari.
+Crew atau Work Mode ulang: Crew berasal dari baris aksi dan Work Mode mengikuti pola
+tersimpan; operator hanya menentukan batas batch maksimal 31 hari.
 Log History merupakan modal dari header Roster Group, berisi tabel `Riwayat Generate
 Roster` untuk riwayat Preview/Apply, bukan finalisasi Lock Roster. Identifier batch
 dan checksum tetap internal untuk audit/idempotensi dan tidak ditampilkan sebagai
@@ -160,13 +184,19 @@ setup Shift. Server memvalidasi ulang pilihan dengan identitas Employee canonica
 tenant, dan konteks Assignment sebelum penyimpanan; tanggal harus berada dalam
 periode Assignment aktif. Kontrak ini berlaku pada authoring harian, bukan fallback
 runtime Attendance atau perubahan aturan generator Rotation maupun request Bulk legacy.
-Form Create memiliki Bulan Roster sendiri, default bulan berjalan, yang membatasi
-tanggal dan Assignment yang dapat dipilih; filter bulan/Site/Employee daftar tidak
-mengendalikan form Create. Create selalu menyimpan `scheduled`; kontrol
+Roster Harian memiliki dua card terpisah di bawah binder. Card pertama hanya memuat
+filter tanpa label visual: Project (identity canonical `Site`) di kiri dengan lebar
+tiga kali kontrol Pilih Bulan di kanan. Card kedua selalu menampilkan form Create,
+tetapi seluruh kontrolnya disabled sampai Project dipilih. Tidak ada selector Client pada
+flow ini; Project membawa konteks Client-nya secara canonical. Filter menjadi bagian
+dari URL dan membatasi tanggal serta Assignment yang dapat dipilih oleh form Create.
+Di bawah form terdapat Daftar Roster Harian read-only yang otomatis memakai Project
+dan bulan yang sama serta mengecualikan source `rotation_template`.
+Create selalu menyimpan `scheduled`; kontrol
 `scheduled`/`cancelled` tetap tersedia di Edit.
-Form Create desktop tetap memakai grid lima kolom: baris pertama Pilih Bulan, Client,
-Site, dan Mode Roster; baris kedua Tanggal, Employee, Shift, dan Work Mode; baris ketiga Notes
-selebar form. Layout turun menjadi dua kolom pada tablet dan satu kolom pada mobile.
+Form Create desktop tetap memakai grid lima kolom: Mode Roster, Tanggal, Employee,
+Shift, dan Work Mode; Notes selebar form. Layout turun menjadi dua kolom pada tablet
+dan satu kolom pada mobile.
 Mode Roster default `Per-employee`. Mode `Bulk` menonaktifkan Employee tunggal dan
 menampilkan checkbox Bulk Employee pada baris tersendiri selebar form sebelum Notes,
 dengan label nama Employee saja. Pilihan berasal dari Assignment canonical aktif pada Client/Site dan

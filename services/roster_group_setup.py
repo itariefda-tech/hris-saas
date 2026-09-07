@@ -57,12 +57,52 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
             return {"template_id": existing["id"], "replayed": True}
         site = conn.execute("SELECT name FROM sites WHERE id=?", (site_id,)).fetchone()
         name = str(payload.get("name") or f"{site['name']} — Rotasi").strip()
-        segments = payload.get("pattern")
+        segments = payload.get("pattern") or []
         crews = payload.get("crews")
-        if not isinstance(segments, list) or not 1 <= len(segments) <= 366:
-            raise ValueError("Isi urutan Shift/Libur, maksimal 366 bagian.")
         if not isinstance(crews, list) or not 1 <= len(crews) <= 100:
             raise ValueError("Isi 1–100 regu.")
+        setup_shifts = payload.get("setup_shifts") or []
+        if not isinstance(setup_shifts, list) or len(setup_shifts) > 20:
+            raise ValueError("Setup Shift maksimal 20 baris.")
+        created_shift_ids = []
+        setup_shift_ids = {}
+        setup_names = set()
+        setup_code_prefix = runtime._shift_code_from_name(
+            f"RG_{site_id}_{str(payload.get('request_key') or '')[-8:]}"
+        )
+        for index, entry in enumerate(setup_shifts):
+            if not isinstance(entry, dict):
+                raise ValueError("Baris Setup Shift tidak valid.")
+            key = str(entry.get("key") or "")
+            if key != f"setup-{index}" or key in setup_shift_ids:
+                raise ValueError("Identitas baris Setup Shift tidak valid.")
+            normalized = runtime._normalize_shift_master_values(
+                name=entry.get("name"), start_time=entry.get("start_time"),
+                end_time=entry.get("end_time"), grace_minutes=entry.get("grace_minutes") or 0,
+                minimum_work_minutes=entry.get("minimum_work_minutes") or 0,
+                is_off_day=1 if entry.get("is_off_day") else 0, is_active=1,
+            )
+            name_key = normalized["name"].casefold()
+            if name_key in setup_names:
+                raise ValueError("Nama pada Setup Shift tidak boleh sama.")
+            setup_names.add(name_key)
+            normalized.update({
+                "code": runtime._shift_code_from_name(f"{setup_code_prefix}_{index + 1}"),
+                "scope_type": "SITE", "client_id": None, "site_id": site_id,
+                "employee_id": None,
+            })
+            shift_id = runtime._insert_shift_with_conn(
+                conn, normalized, tenant_id=tenant, actor_user_id=actor.id,
+            )
+            setup_shift_ids[key] = shift_id
+            created_shift_ids.append(shift_id)
+        if setup_shifts:
+            segments = [
+                {"shift_id": entry.get("key"), "days": entry.get("duration_days")}
+                for entry in setup_shifts
+            ]
+        if not isinstance(segments, list) or not 1 <= len(segments) <= 366:
+            raise ValueError("Isi Setup Shift beserta durasinya, maksimal 366 baris.")
         # Shared site schedule choices: exact Site first, Client if Site has none.
         shifts = [dict(row) for row in conn.execute("SELECT * FROM shifts WHERE tenant_id=? AND is_active=1", (tenant,))]
         choices = runtime._daily_roster_shift_choices(shifts, employee_id=None, site_id=site_id, client_id=client_id)
@@ -71,7 +111,10 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
         for segment in segments:
             if not isinstance(segment, dict):
                 raise ValueError("Bagian pola tidak valid.")
-            shift_id = _integer(segment.get("shift_id"), "Shift", maximum=2**63-1)
+            selected_shift = segment.get("shift_id")
+            shift_id = setup_shift_ids.get(str(selected_shift))
+            if shift_id is None:
+                shift_id = _integer(selected_shift, "Shift", maximum=2**63-1)
             if shift_id not in shift_map:
                 raise ValueError("Shift tidak aktif atau tidak tersedia untuk Site terpilih.")
             pattern.extend([shift_id] * _integer(segment.get("days"), "Durasi Shift"))
@@ -137,10 +180,15 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
                   "effective_from": start, "effective_to": end, "cycle_days": len(pattern),
                   "crews": summaries, "member_count": total_members, "matrix": matrix}
         if save:
+            for shift_id in created_shift_ids:
+                runtime._log_audit_event("shift", shift_id, "CREATE", actor,
+                    "Master shift dibuat dari Setup Roster Group.",
+                    {"tenant_id": tenant, "site_id": site_id, "source": "roster_group_setup"}, _conn=conn)
             runtime._log_audit_event("roster_group_setup", template_id, "CREATE", actor,
                 "Setup Roster Group disimpan atomik.",
                 {"tenant_id": tenant, "site_id": site_id, "client_id": client_id,
-                 "request_digest": signature["digest"], "crew_count": len(crews), "member_count": total_members}, _conn=conn)
+                 "request_digest": signature["digest"], "crew_count": len(crews), "member_count": total_members,
+                 "setup_shift_count": len(created_shift_ids)}, _conn=conn)
             conn.commit()
         else:
             conn.rollback()

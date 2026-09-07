@@ -94,11 +94,9 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
             page = context.new_page()
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
-            page.goto('/dashboard/admin/rosters?month=2026-08&site_id=92200')
-            page.locator('#roster-create-month').fill('2026-09')
-            assert page.locator('#roster-month').input_value() == '2026-08'
-            page.locator('#roster-client-filter').select_option('91100')
-            page.locator('#roster-site-filter').select_option('91200')
+            page.goto('/dashboard/admin/rosters?month=2026-09&site_id=91200')
+            assert page.locator('#roster-daily-project-filter').input_value() == '91200'
+            assert page.locator('#roster-create-month').input_value() == '2026-09'
             page.locator('#roster-assignment').select_option('91600')
             assert page.locator('#roster-shift option:not([disabled])').evaluate_all('(options) => options.map(o => o.value)') == ['', str(employee_shift)]
             assert page.locator('#roster-status').count() == 0
@@ -120,9 +118,6 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
                 conn.execute('UPDATE shifts SET is_active=0 WHERE tenant_id=91000 AND scope_type=?', (scope,))
                 conn.commit(); conn.close()
                 page.reload()
-                page.locator('#roster-create-month').fill('2026-09')
-                page.locator('#roster-client-filter').select_option('91100')
-                page.locator('#roster-site-filter').select_option('91200')
                 page.locator('#roster-assignment').select_option('91600')
                 actual = page.locator('#roster-shift option:not([disabled])').evaluate_all('(options) => options.map(o => o.value).filter(Boolean)')
                 assert sorted(actual) == sorted(expected)

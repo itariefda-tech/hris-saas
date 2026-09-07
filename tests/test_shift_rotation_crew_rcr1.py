@@ -469,6 +469,65 @@ def test_rcr1_crew_action_ui_has_menu_edit_modal_and_delete_guard():
     assert "admin.roster_rotation_crew_update" in template
     assert "admin.roster_rotation_crew_delete" in template
     assert "Crew yang memiliki membership atau batch akan ditolak" in template
+    assert "<th>Scope</th>" not in template
+    assert "{{ crew.template_name }}" not in template
+    assert "Pola v{{ crew.template_version }}" in template
+    assert "data-rotation-crew-select-all" in template
+    assert "data-rotation-crew-select" in template
+    assert "data-rotation-crew-bulk-menu" in template
+    assert "data-rotation-crew-bulk-generate" in template
+    assert "admin.roster_rotation_crews_bulk_delete" in template
+
+
+def test_rcr1_bulk_delete_is_atomic_and_keeps_existing_zero_use_guard(r1b_db):
+    _apply_schema()
+    template_id, _ = _active_template()
+    crew_ids = [
+        presensi._create_shift_crew(
+            tenant_id=91000,
+            client_id=91100,
+            site_id=91200,
+            template_id=template_id,
+            name=name,
+            code=code,
+            phase_offset_days=index,
+            effective_from="2026-09-01",
+            actor=_actor_a(),
+        )
+        for index, (name, code) in enumerate(
+            (("Bulk Aman A", "BULK-A"), ("Bulk Aman B", "BULK-B"), ("Bulk Terpakai", "BULK-USED"))
+        )
+    ]
+    presensi._add_shift_crew_membership(
+        crew_id=crew_ids[2],
+        employee_id=91300,
+        assignment_id=91600,
+        role="member",
+        effective_from="2026-09-01",
+        actor=_actor_a(),
+    )
+
+    with pytest.raises(ValueError, match="riwayat membership"):
+        presensi._delete_unused_shift_crews([crew_ids[0], crew_ids[2]], _actor_a())
+    conn = presensi._db_connect()
+    try:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM shift_crews WHERE id IN (?, ?, ?)",
+            tuple(crew_ids),
+        ).fetchone()[0] == 3
+    finally:
+        conn.close()
+
+    assert presensi._delete_unused_shift_crews(crew_ids[:2], _actor_a()) == 2
+    conn = presensi._db_connect()
+    try:
+        remaining = conn.execute(
+            "SELECT id FROM shift_crews WHERE id IN (?, ?, ?) ORDER BY id",
+            tuple(crew_ids),
+        ).fetchall()
+    finally:
+        conn.close()
+    assert [row["id"] for row in remaining] == [crew_ids[2]]
 
 
 def test_rcr1_membership_end_ui_uses_compact_trigger_and_date_modal():

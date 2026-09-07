@@ -10,44 +10,6 @@
     if (button.dataset.idleLabel) button.textContent = button.dataset.idleLabel;
   }
 
-  function bindCrewStartPosition(shell) {
-    var templateSelect = shell.querySelector("[data-rotation-crew-template]");
-    var positionSelect = shell.querySelector("[data-rotation-start-position]");
-    if (!templateSelect || !positionSelect || positionSelect.dataset.bound === "true") return;
-    positionSelect.dataset.bound = "true";
-
-    function updatePositions() {
-      var selected = templateSelect.options[templateSelect.selectedIndex];
-      var pattern = [];
-      try {
-        pattern = JSON.parse((selected && selected.dataset.pattern) || "[]");
-      } catch (_error) {
-        pattern = [];
-      }
-      positionSelect.replaceChildren();
-      if (!pattern.length) {
-        var emptyOption = document.createElement("option");
-        emptyOption.value = "";
-        emptyOption.textContent = "Pilih template terlebih dahulu";
-        positionSelect.appendChild(emptyOption);
-        return;
-      }
-      var occurrenceByShift = {};
-      pattern.forEach(function (day, index) {
-        var shiftKey = String(day.shift_id || day.shift_code || day.shift_name || index);
-        occurrenceByShift[shiftKey] = (occurrenceByShift[shiftKey] || 0) + 1;
-        var option = document.createElement("option");
-        option.value = String(index);
-        option.textContent = (day.shift_name || day.shift_code || "Shift")
-          + " · urutan " + occurrenceByShift[shiftKey];
-        positionSelect.appendChild(option);
-      });
-    }
-
-    templateSelect.addEventListener("change", updatePositions);
-    updatePositions();
-  }
-
   function bindScheduledChangeMoves(shell) {
     var fieldset = shell.querySelector("[data-scheduled-change-moves]");
     var addButton = shell.querySelector("[data-scheduled-change-add]");
@@ -104,19 +66,69 @@
     });
   }
 
+  function bindCrewBulk(shell) {
+    var boxes = Array.from(shell.querySelectorAll("[data-rotation-crew-select]"));
+    var selectAll = shell.querySelector("[data-rotation-crew-select-all]");
+    var menu = shell.querySelector("[data-rotation-crew-bulk-menu]");
+    var generateButton = shell.querySelector("[data-rotation-crew-bulk-generate]");
+    var generateForm = shell.querySelector("[data-rotation-crew-bulk-generate-form]");
+    var deleteForm = shell.querySelector("[data-rotation-crew-bulk-delete]");
+    if (!boxes.length || !selectAll || !menu || !generateButton || !generateForm || !deleteForm) return;
+
+    var selected = function () { return boxes.filter(function (box) { return box.checked; }); };
+    var fillCrewIds = function (container, selectedBoxes) {
+      container.replaceChildren.apply(container, selectedBoxes.map(function (box) {
+        var input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "crew_ids";
+        input.value = box.value;
+        return input;
+      }));
+    };
+    var sync = function () {
+      var chosen = selected();
+      selectAll.checked = chosen.length === boxes.length;
+      selectAll.indeterminate = chosen.length > 0 && chosen.length < boxes.length;
+      menu.hidden = chosen.length === 0;
+      if (!chosen.length) menu.removeAttribute("open");
+      fillCrewIds(deleteForm.querySelector("[data-rotation-crew-bulk-delete-ids]"), chosen);
+      boxes.forEach(function (box) {
+        box.closest("[data-rotation-crew-row]").classList.toggle("is-selected", box.checked);
+      });
+    };
+
+    boxes.forEach(function (box) { box.addEventListener("change", sync); });
+    selectAll.addEventListener("change", function () {
+      boxes.forEach(function (box) { box.checked = selectAll.checked; });
+      sync();
+    });
+    generateButton.addEventListener("click", function () {
+      var chosen = selected();
+      var templates = new Set(chosen.map(function (box) { return box.dataset.templateId; }));
+      if (chosen.some(function (box) { return box.dataset.crewStatus !== "active"; })) {
+        window.alert("Generate Roster hanya tersedia untuk Crew aktif.");
+        return;
+      }
+      if (templates.size !== 1) {
+        window.alert("Generate Roster bulk hanya dapat dilakukan untuk Crew dengan pola yang sama.");
+        return;
+      }
+      generateForm.querySelector("[data-rotation-crew-bulk-template]").value = chosen[0].dataset.templateId;
+      fillCrewIds(generateForm.querySelector("[data-rotation-crew-bulk-generate-ids]"), chosen);
+      menu.removeAttribute("open");
+      var modal = document.getElementById("rotationCrewBulkGenerateModal");
+      modal.setAttribute("aria-hidden", "false");
+      modal.classList.add("show");
+      modal.querySelector('[role="dialog"]').focus();
+    });
+    sync();
+  }
+
   function bindRotationForms() {
     var shell = document.querySelector("[data-rotation-ui]");
     if (!shell || shell.dataset.rotationBound === "true") return;
     shell.dataset.rotationBound = "true";
-    var existingSummary = shell.querySelector("[data-rotation-existing-summary]");
-    var existingContent = shell.querySelector("#rotationExistingContent");
-    if (existingSummary && existingContent) {
-      existingSummary.addEventListener("click", function () {
-        var willOpen = existingContent.hidden;
-        existingContent.hidden = !willOpen;
-        existingSummary.setAttribute("aria-expanded", String(willOpen));
-      });
-    }
+    bindCrewBulk(shell);
     bindScheduledChangeMoves(shell);
     shell.querySelectorAll("form").forEach(function (form) {
       if (form.hasAttribute("data-roster-group-setup")) return;

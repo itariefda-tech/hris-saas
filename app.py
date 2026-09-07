@@ -11667,6 +11667,7 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.roster_rotation_crew_create",
     "admin.roster_rotation_crew_update",
     "admin.roster_rotation_crew_delete",
+    "admin.roster_rotation_crews_bulk_delete",
     "admin.roster_rotation_membership_create",
     "admin.roster_rotation_membership_end",
     "admin.roster_rotation_preview",
@@ -13585,6 +13586,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.roster_rotation_crew_create": "manage_schedule",
         "admin.roster_rotation_crew_update": "manage_schedule",
         "admin.roster_rotation_crew_delete": "manage_schedule",
+        "admin.roster_rotation_crews_bulk_delete": "manage_schedule",
         "admin.roster_rotation_membership_create": "manage_schedule",
         "admin.roster_rotation_membership_end": "manage_schedule",
         "admin.roster_rotation_preview": "manage_schedule",
@@ -16366,6 +16368,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.roster_rotation_crew_create": "rosters",
         "admin.roster_rotation_crew_update": "rosters",
         "admin.roster_rotation_crew_delete": "rosters",
+        "admin.roster_rotation_crews_bulk_delete": "rosters",
         "admin.roster_rotation_membership_create": "rosters",
         "admin.roster_rotation_membership_end": "rosters",
         "admin.roster_rotation_preview": "rosters",
@@ -60475,24 +60478,38 @@ def _update_shift_crew_identity(
     )
 
 
-def _delete_unused_shift_crew(crew_id: int, actor: User) -> None:
+def _delete_unused_shift_crews(crew_ids: list[int], actor: User) -> int:
+    normalized_ids = sorted({int(value) for value in crew_ids if int(value) > 0})
+    if not normalized_ids:
+        raise ValueError("Pilih minimal satu Crew/regu.")
+    if len(normalized_ids) > 100:
+        raise ValueError("Maksimal 100 Crew/regu dalam satu aksi bulk.")
     conn = _db_connect()
     try:
         _shift_rotation_require_schema_with_conn(conn)
-        crew = conn.execute("SELECT * FROM shift_crews WHERE id = ?", (crew_id,)).fetchone()
-        if not crew:
-            raise ValueError("Crew/regu tidak ditemukan.")
-        tenant_id = _shift_rotation_actor_tenant(actor, crew["tenant_id"])
-        _shift_rotation_require_actor_client_scope(actor, crew["client_id"])
-        membership_count = int(
-            conn.execute(
-                "SELECT COUNT(*) FROM shift_crew_memberships WHERE crew_id = ?",
-                (crew_id,),
-            ).fetchone()[0]
-        )
+        placeholders = ",".join("?" for _ in normalized_ids)
+        crews = conn.execute(
+            f"SELECT * FROM shift_crews WHERE id IN ({placeholders}) ORDER BY id",
+            tuple(normalized_ids),
+        ).fetchall()
+        if len(crews) != len(normalized_ids):
+            raise ValueError("Sebagian Crew/regu tidak ditemukan.")
+        tenant_ids = {
+            _shift_rotation_actor_tenant(actor, crew["tenant_id"])
+            for crew in crews
+        }
+        if len(tenant_ids) != 1:
+            raise ValueError("Crew/regu bulk wajib berada dalam tenant yang sama.")
+        tenant_id = tenant_ids.pop()
+        for crew in crews:
+            _shift_rotation_require_actor_client_scope(actor, crew["client_id"])
+        membership_count = int(conn.execute(
+            f"SELECT COUNT(*) FROM shift_crew_memberships WHERE crew_id IN ({placeholders})",
+            tuple(normalized_ids),
+        ).fetchone()[0])
         if membership_count:
             raise ValueError(
-                "Crew/regu tidak dapat dihapus karena sudah memiliki riwayat membership."
+                "Crew/regu terpilih tidak dapat dihapus karena sudah memiliki riwayat membership."
             )
         if _table_exists(conn, "shift_r1g_bulk_batches"):
             batch_rows = conn.execute(
@@ -60508,39 +60525,50 @@ def _delete_unused_shift_crew(crew_id: int, actor: User) -> None:
                     request_payload = json.loads(row["request_json"] or "{}")
                 except (TypeError, ValueError):
                     request_payload = {}
-                if crew_id in {
+                if set(normalized_ids) & {
                     int(value)
                     for value in request_payload.get("crew_ids", [])
                     if str(value).isdigit()
                 }:
                     raise ValueError(
-                        "Crew/regu tidak dapat dihapus karena sudah memiliki riwayat preview/batch."
+                        "Crew/regu terpilih tidak dapat dihapus karena sudah memiliki riwayat preview/batch."
                     )
-        details = {
-            "tenant_id": tenant_id,
-            "client_id": int(crew["client_id"]),
-            "site_id": int(crew["site_id"]),
-            "deleted": {
-                "name": crew["name"],
-                "code": crew["code"],
-                "template_id": int(crew["template_id"]),
-                "phase_offset_days": int(crew["phase_offset_days"]),
-                "effective_from": crew["effective_from"],
-                "effective_to": crew["effective_to"],
-            },
-        }
-        conn.execute("DELETE FROM shift_crews WHERE id = ?", (crew_id,))
+        for crew in crews:
+            details = {
+                "tenant_id": tenant_id,
+                "client_id": int(crew["client_id"]),
+                "site_id": int(crew["site_id"]),
+                "deleted": {
+                    "name": crew["name"],
+                    "code": crew["code"],
+                    "template_id": int(crew["template_id"]),
+                    "phase_offset_days": int(crew["phase_offset_days"]),
+                    "effective_from": crew["effective_from"],
+                    "effective_to": crew["effective_to"],
+                },
+                "bulk_count": len(crews),
+            }
+            conn.execute("DELETE FROM shift_crews WHERE id = ?", (int(crew["id"]),))
+            _log_audit_event(
+                entity_type="shift_crew",
+                entity_id=int(crew["id"]),
+                action="DELETE",
+                actor=actor,
+                summary="Crew/regu zero-use dihapus.",
+                details=details,
+                _conn=conn,
+            )
         conn.commit()
+        return len(crews)
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
-    _log_audit_event(
-        entity_type="shift_crew",
-        entity_id=crew_id,
-        action="DELETE",
-        actor=actor,
-        summary="Crew/regu zero-use dihapus.",
-        details=details,
-    )
+
+
+def _delete_unused_shift_crew(crew_id: int, actor: User) -> None:
+    _delete_unused_shift_crews([crew_id], actor)
 
 
 def _add_shift_crew_membership(
@@ -79869,6 +79897,11 @@ def admin_bp() -> Blueprint:
             return redirect(url_for("admin.rosters", **canonical_args))
         legacy_lock_tab = False
         daily_view = daily_view_raw or "list"
+        daily_roster_mode = (
+            "bulk"
+            if (request.args.get("roster_mode") or "").strip().lower() == "bulk"
+            else "per_employee"
+        )
         if roster_tab not in {"daily", "rotation", "list", "duty-coverage"}:
             roster_tab = "daily"
         if daily_view == "copy":
@@ -79879,6 +79912,10 @@ def admin_bp() -> Blueprint:
         tenant_id = _resolve_tenant_id_for_user(user)
         month_key, date_from, date_to = _roster_month_bounds(request.args.get("month"))
         site_raw = (request.args.get("site_id") or "").strip()
+        # Keep older Workspace deep links working while the Rotation UI now has
+        # one canonical Project filter (`site_id`) for setup and Preview Group.
+        if roster_tab == "rotation" and not site_raw:
+            site_raw = (request.args.get("crew_site_id") or "").strip()
         employee_raw = (request.args.get("employee_user_id") or "").strip()
         bulk_site_raw = (request.args.get("bulk_site_id") or "").strip()
         bulk_query = (request.args.get("bulk_query") or "").strip()
@@ -79938,12 +79975,7 @@ def admin_bp() -> Blueprint:
         )
         rotation_clients = []
         rotation_sites = []
-        roster_clients = []
-        if client_scope:
-            client_row = _get_client_by_id(client_scope)
-            roster_clients = [dict(client_row)] if client_row else []
-        elif tenant_id:
-            roster_clients = _list_clients_for_tenant(tenant_id)
+        rotation_project = None
         if roster_tab == "rotation":
             if client_scope:
                 client_row = _get_client_by_id(client_scope)
@@ -79952,25 +79984,26 @@ def admin_bp() -> Blueprint:
             else:
                 rotation_clients = _list_clients_for_tenant(tenant_id)
                 rotation_sites = _list_sites_for_tenant(tenant_id)
-            crew_site_raw = (request.args.get("crew_site_id") or "").strip()
-            rotation_site_ids = {int(_row_get(row, "id") or 0) for row in rotation_sites}
-            crew_site_id = (
-                int(crew_site_raw)
-                if crew_site_raw.isdigit() and int(crew_site_raw) in rotation_site_ids
-                else None
+            rotation_project = next(
+                (
+                    dict(row) for row in rotation_sites
+                    if int(_row_get(row, "id") or 0) == int(site_id or 0)
+                ),
+                None,
             )
-            rotation_context["existing_site_id"] = crew_site_id
+            existing_site_id = int(_row_get(rotation_project, "id") or 0) or None
+            rotation_context["existing_site_id"] = existing_site_id
             rotation_context["existing_crews"] = [
                 row for row in rotation_context["crews"]
-                if crew_site_id and int(row.get("site_id") or 0) == crew_site_id
+                if existing_site_id and int(row.get("site_id") or 0) == existing_site_id
             ]
             rotation_context["existing_active_crews"] = [
                 row for row in rotation_context["active_crews"]
-                if crew_site_id and int(row.get("site_id") or 0) == crew_site_id
+                if existing_site_id and int(row.get("site_id") or 0) == existing_site_id
             ]
             rotation_context["existing_memberships"] = [
                 row for row in rotation_context["memberships"]
-                if crew_site_id and int(row.get("site_id") or 0) == crew_site_id
+                if existing_site_id and int(row.get("site_id") or 0) == existing_site_id
             ]
         site_shift_availability = _site_shift_availability_map(tenant_id)
         if client_scope:
@@ -80044,9 +80077,17 @@ def admin_bp() -> Blueprint:
             if tenant_id and roster_tab == "list"
             else None
         )
-        daily_assignments = _list_roster_assignment_options(
-            tenant_id=tenant_id, client_id=client_scope,
+        daily_project = next(
+            (dict(site) for site in sites if int(site.get("id") or 0) == int(site_id or 0)),
+            None,
         )
+        daily_assignments = _list_roster_assignment_options(
+            tenant_id=tenant_id,
+            client_id=client_scope,
+            site_id=site_id,
+            date_from=date_from,
+            date_to=date_to,
+        ) if daily_project else []
         daily_shifts = _list_shifts(tenant_id, include_global=False, active_only=True) if tenant_id else []
         daily_shift_choices = {
             str(item["assignment_id"]): [int(shift["id"]) for shift in _daily_roster_shift_choices(
@@ -80054,12 +80095,28 @@ def admin_bp() -> Blueprint:
                 site_id=item.get("site_id"), client_id=item.get("client_id"),
             )] for item in daily_assignments
         }
+        daily_rosters = [
+            item for item in rosters
+            if daily_project and str(item.get("source") or "").lower() != "rotation_template"
+        ]
+        rotation_rosters = []
+        if roster_tab == "rotation" and rotation_project:
+            rotation_rosters = [
+                item for item in _list_employee_rosters(
+                    tenant_id=tenant_id,
+                    site_id=int(rotation_project["id"]),
+                    date_from=date_from,
+                    date_to=date_to,
+                )
+                if str(item.get("source") or "").lower() == "rotation_template"
+            ]
         return render_template(
             "dashboard/admin_rosters.html",
             user=user,
             roster_tab=roster_tab,
             month_key=month_key,
             daily_view=daily_view,
+            daily_roster_mode=daily_roster_mode,
             date_from=date_from,
             date_to=date_to,
             lock_date_from=lock_date_from,
@@ -80072,11 +80129,14 @@ def admin_bp() -> Blueprint:
             rotation=rotation_context,
             rotation_clients=rotation_clients,
             rotation_sites=rotation_sites,
-            roster_clients=roster_clients,
+            rotation_project=rotation_project,
             sites=sites,
+            daily_project=daily_project,
             assignments=assignments,
             daily_assignments=daily_assignments,
             daily_shift_choices=daily_shift_choices,
+            daily_rosters=daily_rosters,
+            rotation_rosters=rotation_rosters,
             rosters=rosters,
             shift_options=(
                 _list_shifts(tenant_id, include_global=True, active_only=True)
@@ -80153,15 +80213,16 @@ def admin_bp() -> Blueprint:
         _require_hr_or_client_admin(user)
         if request.form.get("roster_mode") == "bulk":
             month_key = (request.form.get("month") or _today_key()[:7]).strip()
+            site_id = (request.form.get("site_filter_id") or "").strip()
             try:
                 result = _roster_bulk_generate_from_form(request.form, user)
                 return redirect(url_for(
                     "admin.rosters", roster_tab="daily",
-                    month=month_key, roster_mode="bulk", batch_key=result["batch_key"],
+                    month=month_key, site_id=site_id, roster_mode="bulk", batch_key=result["batch_key"],
                 ))
             except ValueError as err:
                 flash(str(err))
-                return redirect(url_for("admin.rosters", roster_tab="daily", month=month_key))
+                return redirect(url_for("admin.rosters", roster_tab="daily", month=month_key, site_id=site_id))
         create_form = request.form.copy()
         create_form["status"] = "scheduled"
         payload, error = _roster_payload_from_form(create_form, user)
@@ -80170,7 +80231,10 @@ def admin_bp() -> Blueprint:
             error = "Tanggal roster harus sesuai bulan pada form Create Roster."
         if error:
             flash(error)
-            return redirect(url_for("admin.rosters", roster_tab="daily", month=month_key))
+            return redirect(url_for(
+                "admin.rosters", roster_tab="daily", month=month_key,
+                site_id=(request.form.get("site_filter_id") or "").strip(),
+            ))
         payload = payload or {}
         if user and user.role == "client_admin" and payload.get("site_id"):
             _require_client_admin_site(user, payload.get("site_id"))
@@ -80179,7 +80243,10 @@ def admin_bp() -> Blueprint:
             flash("Roster harian berhasil disimpan.")
         except ValueError as err:
             flash(str(err))
-            return redirect(url_for("admin.rosters", roster_tab="daily", month=month_key))
+            return redirect(url_for(
+                "admin.rosters", roster_tab="daily", month=month_key,
+                site_id=(request.form.get("site_filter_id") or "").strip(),
+            ))
         return redirect(
             url_for(
                 "admin.rosters",
@@ -80321,8 +80388,12 @@ def admin_bp() -> Blueprint:
             result = execute(sys.modules[__name__], body.get("setup"), user,
                              secret=current_app.secret_key, save=save, token=body.get("preview_token"))
             if save:
-                result["redirect_url"] = url_for("admin.rosters", roster_tab="rotation",
-                                                rotation_view="generate", template_id=result["template_id"])
+                result["redirect_url"] = url_for(
+                    "admin.rosters",
+                    roster_tab="rotation",
+                    rotation_view="crews",
+                    site_id=(body.get("setup") or {}).get("site_id"),
+                )
             return jsonify(ok=True, **result)
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc)), 422
@@ -80453,6 +80524,30 @@ def admin_bp() -> Blueprint:
             flash(str(err))
         return redirect(url_for("admin.rosters", roster_tab="rotation", rotation_view="crews"))
 
+    @bp.route("/rosters/rotations/crews/bulk-delete", methods=["POST"])
+    def roster_rotation_crews_bulk_delete():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        crew_ids = [
+            int(value)
+            for value in request.form.getlist("crew_ids")
+            if str(value).isdigit() and int(value) > 0
+        ]
+        try:
+            deleted = _delete_unused_shift_crews(crew_ids, user)
+            flash(f"{deleted} Crew/regu zero-use berhasil dihapus.")
+        except ValueError as err:
+            flash(str(err))
+        return redirect(
+            url_for(
+                "admin.rosters",
+                roster_tab="rotation",
+                rotation_view="crews",
+                site_id=(request.form.get("site_id") or "").strip(),
+                month=(request.form.get("month") or "").strip(),
+            )
+        )
+
     @bp.route("/rosters/rotations/memberships/create", methods=["POST"])
     def roster_rotation_membership_create():
         user = _current_user()
@@ -80494,11 +80589,21 @@ def admin_bp() -> Blueprint:
                     roster_tab="rotation",
                     rotation_view="generate",
                     batch_key=result["batch_key"],
+                    site_id=(request.form.get("site_id") or "").strip(),
+                    month=(request.form.get("month") or "").strip(),
                 )
             )
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", roster_tab="rotation", rotation_view="generate"))
+        return redirect(
+            url_for(
+                "admin.rosters",
+                roster_tab="rotation",
+                rotation_view="generate",
+                site_id=(request.form.get("site_id") or "").strip(),
+                month=(request.form.get("month") or "").strip(),
+            )
+        )
 
     @bp.route("/rosters/rotations/apply", methods=["POST"])
     def roster_rotation_apply():

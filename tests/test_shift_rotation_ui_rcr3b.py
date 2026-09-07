@@ -61,8 +61,10 @@ def test_roster_group_missing_schema_recovers_after_explicit_migrations(r1b_db):
             assert "Schema Rotation &amp; Crew belum siap" not in html
             assert "Schema Perubahan Terjadwal belum siap" not in html
         response = client.get(url)
-        assert 'data-rotation-template-create' in response.get_data(as_text=True)
-        assert 'data-open-on-load="true"' in response.get_data(as_text=True)
+        html = response.get_data(as_text=True)
+        assert 'data-roster-group-setup' in html
+        assert 'data-rotation-template-create' not in html
+        assert 'id="rotationTemplateModal"' not in html
 
 
 def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db):
@@ -98,42 +100,40 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert "Mulai R1B Day · urutan 1" in crews_html
     assert "Susun pola berulang, anggota regu efektif" not in crews_html
     assert "Maks. 31 hari per batch" in crews_html
-    assert 'data-modal-open="rotationTemplateModal"' in crews_html
+    assert 'data-modal-open="rotationTemplateModal"' not in crews_html
 
     partial = Path("templates/dashboard/_roster_rotation.html").read_text(encoding="utf-8")
     assert 'style="' not in partial
-    assert "admin.roster_rotation_template_create" in partial
+    assert "admin.roster_rotation_template_create" not in partial
     assert "admin.roster_rotation_preview" in partial
     assert "admin.roster_rotation_apply" in partial
     assert 'class="rotation-layout rotation-crews-layout"' in partial
-    assert 'class="rotation-layout rotation-template-layout"' in partial
-    assert 'class="rotation-form-grid rotation-template-form-grid"' in partial
+    assert 'class="rotation-layout rotation-template-layout"' not in partial
+    assert 'class="rotation-form-grid rotation-template-form-grid"' not in partial
     assert 'aria-label="Daftar crew rotasi"' in partial
     assert 'aria-label="Daftar membership crew"' in partial
-    assert 'class="rotation-form-grid rotation-generate-form-grid"' in partial
     assert 'class="rotation-intro"' not in partial
-    assert partial.index('_roster_group_setup.html') < partial.index('id="rotationGenerate"')
     assert 'class="form-row rotation-form-span-2"' not in partial
     setup_partial = Path("templates/dashboard/_roster_group_setup.html").read_text(encoding="utf-8")
     assert 'data-roster-group-setup' in setup_partial
     assert 'data-setup-crews' in setup_partial
 
     script = Path("static/js/roster_rotation.js").read_text(encoding="utf-8")
-    assert 'option.value = String(index)' in script
-    assert '" · urutan "' in script
+    assert 'data-rotation-crew-template' not in script
+    assert 'Pilih template terlebih dahulu' not in script
 
     styles = Path("static/css/dashboard.css").read_text(encoding="utf-8")
-    assert ".rotation-template-layout,\n.rotation-crews-layout {\n  grid-template-columns: 1fr;\n}" in styles
+    assert ".rotation-crews-layout {\n  grid-template-columns: 1fr;\n}" in styles
     assert ".rotation-crews-layout > .rotation-stack {\n  display: contents;\n}" in styles
     assert ".rotation-crew-list-card { order: 2; }" in styles
     assert ".rotation-membership-form-card { order: 3; }" in styles
     assert ".rotation-crew-form-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}" in styles
     assert ".rotation-membership-form-grid {\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n}" in styles
     assert ".rotation-generate-form-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}" in styles
-    assert ".rotation-template-form-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}" in styles
+    assert ".rotation-template-form-grid" not in styles
     assert ".rotation-form-grid > .form-row {\n  grid-template-columns: 1fr;\n  gap: 6px;" in styles
     assert 'class="tabs hr-management-child-tabs rotation-child-tabs"' not in partial
-    assert 'id="rotationTemplateModal"' in partial
+    assert 'id="rotationTemplateModal"' not in partial
     assert 'data-open-on-load' in partial
     assert ".tab-btn.hr-management-child-tab.active" in styles
     assert "html[data-theme=\"light\"] .hr-settings-shell .tab-btn.hr-management-child-tab.active" in styles
@@ -219,46 +219,24 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
                 wait_until="networkidle",
             )
             assert page.locator("[data-rotation-ui]").is_visible()
-            create = page.locator("[data-rotation-template-create]")
-            create.locator('[name="name"]').fill("Browser 2/2 Rotation")
-            create.locator('[name="code"]').fill("BROWSER22")
-            create.locator('[name="cycle_length_days"]').fill("4")
-            create.locator('[name="effective_from"]').fill("2026-09-01")
-            create.locator('[name="client_id"]').select_option("91100")
-            create.locator('[name="site_id"]').select_option("91200")
-            create.locator('[name="default_work_mode_policy_id"]').select_option("1")
-            create.locator('button[type="submit"]').click()
-            page.wait_for_load_state("networkidle")
-
-            template_card = page.locator("[data-rotation-template]").filter(has_text="Browser 2/2 Rotation")
-            assert template_card.is_visible()
-            day_selects = template_card.locator('[data-rotation-day-form] select[name="shift_ids"]')
-            assert day_selects.count() == 4
-            day_selects.nth(0).select_option("91500")
-            day_selects.nth(1).select_option("91500")
-            day_selects.nth(2).select_option("91501")
-            day_selects.nth(3).select_option("91501")
-            template_card.locator('[data-rotation-day-form] button[type="submit"]').click()
-            page.wait_for_load_state("networkidle")
-
-            template_card = page.locator("[data-rotation-template]").filter(has_text="Browser 2/2 Rotation")
-            page.once("dialog", lambda dialog: dialog.accept())
-            template_card.locator('form[action$="/activate"] button').click()
-            page.wait_for_load_state("networkidle")
-            assert template_card.locator(".badge.success").get_by_text("ACTIVE").is_visible()
-
-            page.get_by_role("button", name="Tutup Template Rotasi").click()
-            assert page.locator("#rotationTemplateModal").get_attribute("aria-hidden") == "true"
+            assert page.locator("#rotationTemplateModal").count() == 0
+            assert page.locator("[data-rotation-template-create]").count() == 0
+            page.locator('#roster-group-project-filter').select_option('91200')
+            page.wait_for_load_state('networkidle')
             setup_form = page.locator('[data-roster-group-setup]')
-            setup_form.locator('#setup-client').select_option('91100')
-            setup_form.locator('#setup-site').select_option('91200')
+            assert setup_form.locator('#setup-site').input_value() == '91200'
             setup_form.locator('#setup-start').fill('2026-09-01')
             setup_form.locator('#setup-mode').select_option('1')
-            setup_form.locator('[data-setup-pattern] select').select_option('91500')
-            setup_form.locator('[data-setup-pattern] input').fill('2')
-            setup_form.get_by_role('button', name='Tambah bagian pola').click()
-            setup_form.locator('[data-setup-pattern] select').nth(1).select_option('91501')
-            setup_form.locator('[data-setup-pattern] input').nth(1).fill('2')
+            setup_form.locator('#setup-shift-count').fill('2')
+            setup_form.locator('#setup-shift-count').press('Tab')
+            setup_form.locator('[data-setup-shift-name]').nth(0).fill('Browser Day')
+            setup_form.locator('[data-setup-shift-start]').nth(0).fill('07:00')
+            setup_form.locator('[data-setup-shift-end]').nth(0).fill('15:00')
+            setup_form.locator('[data-setup-shift-duration]').nth(0).fill('2')
+            setup_form.locator('[data-setup-shift-name]').nth(1).fill('Browser Night')
+            setup_form.locator('[data-setup-shift-start]').nth(1).fill('15:00')
+            setup_form.locator('[data-setup-shift-end]').nth(1).fill('23:00')
+            setup_form.locator('[data-setup-shift-duration]').nth(1).fill('2')
             card = setup_form.locator('.rotation-setup-crew')
             card.locator('[data-crew-name]').fill('Regu Browser')
             card.locator('[data-phase]').select_option('0')
@@ -267,15 +245,14 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             setup_form.get_by_role('button', name='Preview Susunan', exact=True).click()
             setup_form.locator('[data-setup-result]').wait_for(state='visible')
             setup_form.get_by_role('button', name='Simpan Setup', exact=True).click()
-            page.wait_for_url('**/rosters?**template_id=*', wait_until='networkidle')
+            page.wait_for_url('**/rosters?**site_id=91200*', wait_until='networkidle')
             page.reload(wait_until='networkidle')
-            preview_form = page.locator("[data-rotation-preview-form]")
-            assert preview_form.locator('[data-rotation-generate-crew] option:checked').text_content().startswith('Regu Browser')
-            assert preview_form.locator('[name="crew_ids"]:checked').count() == 1
+            assert page.get_by_text('Regu Browser', exact=True).first.is_visible()
+            page.get_by_role('button', name='Generate roster', exact=True).first.click()
+            preview_form = page.locator("[data-rotation-preview-form]").first
             preview_form.locator('[name="date_from"]').fill("2026-09-01")
             preview_form.locator('[name="date_to"]').fill("2026-09-02")
-            preview_form.locator('[name="work_mode_policy_id"]').select_option("1")
-            assert preview_form.locator('[name="crew_ids"]:checked').count() == 1
+            assert preview_form.locator('[name="crew_ids"]').input_value() != ''
             preview_form.locator('button[type="submit"]').click()
             page.wait_for_load_state("networkidle")
 

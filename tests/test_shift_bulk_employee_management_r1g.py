@@ -339,7 +339,7 @@ def test_r1g_ui_is_employee_centric_with_preview_and_apply():
     ).read_text(encoding="utf-8")
     assert "roster_tab='bulk'" not in template
     assert '{% elif roster_tab == "bulk" %}' not in template
-    daily_section = template.split('<section class="roster-daily-editor"', 1)[1].split('{% elif daily_view == "copy" %}', 1)[0]
+    daily_section = template.split('<section class="roster-daily-editor card"', 1)[1].split('{% elif daily_view == "copy" %}', 1)[0]
     for marker in (
         'id="roster-mode"',
         "data-r1g-employee-selection",

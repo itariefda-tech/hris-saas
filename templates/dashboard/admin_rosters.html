@@ -33,7 +33,13 @@
   .roster-daily-editor #roster-bulk-field > .roster-bulk-option { padding:8px 0 10px; border-bottom:1px solid var(--border); }
   .roster-daily-editor .roster-bulk-selection { max-height:180px; border-color:var(--border); }
   .roster-daily-editor .roster-bulk-selection .roster-bulk-option { border-bottom-color:var(--border); }
-  .roster-daily-editor { display:grid; gap:12px; padding-bottom:18px; border-bottom:1px solid var(--border); }
+  .roster-daily-editor { display:grid; gap:12px; }
+  .roster-daily-form-fieldset { display:contents; }
+  .roster-daily-filter-panel { padding-block:14px; }
+  .roster-daily-filter-grid { display:grid; width:100%; grid-template-columns:minmax(0, 516px) 172px; justify-content:space-between; gap:12px; align-items:end; }
+  .roster-daily-filter-grid .form-row { display:block; width:100%; }
+  .roster-daily-filter-grid .input { width:100%; min-width:0; }
+  .roster-daily-filter-grid .form-row:last-of-type { justify-self:end; }
   .roster-daily-actions { display:flex; align-items:center; gap:8px; flex-shrink:0; }
   .roster-daily-actions > .btn { flex:0 0 auto; width:auto; min-width:0; }
   .roster-import-modal-card { width:min(640px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow-y:auto; }
@@ -160,6 +166,9 @@
   }
   @media (max-width: 640px) {
     .roster-daily-form-grid { grid-template-columns:1fr; }
+    .roster-daily-filter-panel { padding-block:12px; }
+    .roster-daily-filter-grid { grid-template-columns:1fr; }
+    .roster-daily-filter-grid .form-row:last-of-type { justify-self:stretch; }
     .roster-list-filter-grid { grid-template-columns:1fr; }
     .roster-list-head { align-items:stretch; flex-direction:column; }
     .roster-daily-actions { align-self:flex-end; }
@@ -241,50 +250,37 @@
     </div>
   </div>
   {% endif %}
-  <section class="card roster-list-panel">
-    {% if roster_tab == "list" %}
-    <header class="roster-list-head">
-      <div>
-        <p class="muted">Atur, cari, dan lihat roster berdasarkan bulan, site, dan employee.</p>
-      </div>
-      <div class="roster-daily-actions">
-        <span class="roster-list-count">{{ rosters|length }} roster</span>
-        <button class="btn secondary" type="button" data-modal-open="rosterImportModal">Import</button>
-        <button class="badge roster-publication-trigger {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><span aria-hidden="true">!</span></button>
-      </div>
-    </header>
-    {% endif %}
-    {% if roster_tab == "daily" %}
-    <section class="roster-daily-editor" data-roster-form>
+  {% if roster_tab == "daily" %}
+    <section class="card roster-daily-filter-panel" aria-label="Filter Roster Harian">
+      <form class="roster-daily-filter-grid" method="get" action="{{ url_for('admin.rosters') }}" data-roster-daily-filter>
+        <input type="hidden" name="roster_tab" value="daily" />
+        {% if daily_roster_mode == "bulk" %}<input type="hidden" name="roster_mode" value="bulk" />{% endif %}
+        <div class="form-row">
+          <select class="input" id="roster-daily-project-filter" name="site_id" data-roster-project-filter aria-label="Pilih Project">
+            <option value="">Pilih Project</option>
+            {% for site in sites %}
+            <option value="{{ site.id }}" {% if filters.site_id == site.id %}selected{% endif %}>{{ site.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <input class="input roster-month-picker" id="roster-create-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" required />
+        </div>
+      </form>
+    </section>
+    <section class="roster-daily-editor card" data-roster-form>
       <form class="roster-form-grid roster-daily-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <div class="form-row">
-          <label class="label" for="roster-create-month">Pilih Bulan</label>
-          <input class="input roster-month-picker" id="roster-create-month" type="month" name="month" value="{{ today[:7] }}" required />
-        </div>
-        <div class="form-row">
-          <label class="label" for="roster-client-filter">Client</label>
-          <select class="input" id="roster-client-filter" data-roster-client-filter name="client_id">
-            <option value="">Pilih Client</option>
-            {% for client in roster_clients %}
-            <option value="{{ client.id }}">{{ client.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="form-row">
-          <label class="label" for="roster-site-filter">Site</label>
-          <select class="input" id="roster-site-filter" data-roster-site-filter disabled name="site_filter_id">
-            <option value="">Pilih Client terlebih dahulu</option>
-            {% for site in sites %}
-            <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}">{{ site.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
+        <input type="hidden" name="month" value="{{ month_key }}" />
+        <input type="hidden" name="site_filter_id" value="{{ daily_project.id if daily_project else '' }}" />
+        <input type="hidden" name="site_id" value="{{ daily_project.id if daily_project else '' }}" />
+        <input type="hidden" name="client_id" value="{{ daily_project.client_id if daily_project else '' }}" />
+        <fieldset class="roster-daily-form-fieldset"{% if not daily_project %} disabled{% endif %}>
         <div class="form-row">
           <label class="label" for="roster-mode">Mode Roster</label>
           <select class="input" id="roster-mode" name="roster_mode">
-            <option value="per_employee">Per-employee</option>
-            <option value="bulk">Bulk</option>
+            <option value="per_employee"{% if daily_roster_mode != "bulk" %} selected{% endif %}>Per-employee</option>
+            <option value="bulk"{% if daily_roster_mode == "bulk" %} selected{% endif %}>Bulk</option>
           </select>
         </div>
         <div class="form-row roster-create-date-row">
@@ -331,7 +327,7 @@
             </label>
             {% endfor %}
           </div>
-          <span class="muted" id="roster-bulk-empty" role="status">Pilih Client dan Site terlebih dahulu.</span>
+          <span class="muted" id="roster-bulk-empty" role="status">Pilih Project terlebih dahulu.</span>
         </div>
         <div class="form-row full">
           <label class="label" for="roster-notes">Notes</label>
@@ -341,8 +337,14 @@
         <div class="btn-row full">
           <button class="btn primary" type="submit">Simpan Roster</button>
         </div>
+        </fieldset>
       </form>
     </section>
+    {% set roster_scoped_list_id = 'dailyRosterListTitle' %}
+    {% set roster_scoped_list_title = 'Daftar Roster Harian' %}
+    {% set roster_scoped_rows = daily_rosters %}
+    {% set roster_scoped_project = daily_project %}
+    {% include 'dashboard/_roster_scoped_list.html' %}
     {% if bulk_batch %}
     {% set preview = bulk_batch.preview %}
     <section class="card roster-tool-card" data-r1g-bulk-preview>
@@ -387,8 +389,18 @@
     </section>
     {% endif %}
 
-    {% else %}
-
+  {% else %}
+    <section class="card roster-list-panel">
+    <header class="roster-list-head">
+      <div>
+        <p class="muted">Atur, cari, dan lihat roster berdasarkan bulan, site, dan employee.</p>
+      </div>
+      <div class="roster-daily-actions">
+        <span class="roster-list-count">{{ rosters|length }} roster</span>
+        <button class="btn secondary" type="button" data-modal-open="rosterImportModal">Import</button>
+        <button class="badge roster-publication-trigger {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><span aria-hidden="true">!</span></button>
+      </div>
+    </header>
     <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ url_for('admin.rosters') }}">
       <input type="hidden" name="roster_tab" value="list" />
       <div class="form-row">
@@ -546,8 +558,8 @@
         </tbody>
       </table>
     </div>
-    {% endif %}
-  </section>
+    </section>
+  {% endif %}
 
   <div class="modal" id="rosterEditModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterEditModalTitle">
     <div class="modal-card">
@@ -949,21 +961,14 @@
     }
   })();
   (function () {
-    const clientSelect = document.querySelector("[data-roster-client-filter]");
-    const siteSelect = document.querySelector("[data-roster-site-filter]");
-    const employeeSelect = document.querySelector("[data-roster-employee-filter]");
-    if (!clientSelect || !siteSelect || !employeeSelect) return;
-    const filterOptions = (select, key, value) => {
-      Array.from(select.options).forEach((option, index) => {
-        if (index === 0) return;
-        const matches = Boolean(value) && option.dataset[key] === String(value);
-        option.hidden = !matches;
-        option.disabled = !matches;
-        option.style.display = matches ? "" : "none";
-      });
-      if (select.selectedOptions[0]?.disabled || select.selectedOptions[0]?.hidden) select.value = "";
-    };
+    const projectSelect = document.querySelector("[data-roster-project-filter]");
+    const dailyFilter = document.querySelector("[data-roster-daily-filter]");
     const month = document.getElementById("roster-create-month");
+    if (!projectSelect || !dailyFilter || !month) return;
+    projectSelect.addEventListener("change", () => dailyFilter.requestSubmit());
+    month.addEventListener("change", () => dailyFilter.requestSubmit());
+    const employeeSelect = document.querySelector("[data-roster-employee-filter]");
+    if (!employeeSelect) return;
     const date = document.getElementById("roster-date");
     const shift = document.getElementById("roster-shift");
     const help = document.getElementById("roster-shift-help");
@@ -1003,9 +1008,6 @@
       date.min = month.value ? `${month.value}-01` : "";
       date.max = month.value ? `${month.value}-${new Date(year, monthNumber, 0).getDate()}` : "";
       if (date.value && (date.value < date.min || date.value > date.max)) date.value = "";
-      filterOptions(siteSelect, "clientId", clientSelect.value);
-      siteSelect.disabled = !clientSelect.value;
-      filterOptions(employeeSelect, "siteId", siteSelect.value);
       Array.from(employeeSelect.options).slice(1).forEach((option) => {
         const outside = !month.value || option.dataset.startDate > date.max ||
           (option.dataset.endDate && option.dataset.endDate < date.min);
@@ -1013,7 +1015,7 @@
       });
       if (employeeSelect.selectedOptions[0]?.disabled) employeeSelect.value = "";
       const bulk = mode.value === "bulk";
-      employeeSelect.disabled = bulk || !siteSelect.value || !month.value;
+      employeeSelect.disabled = bulk || !projectSelect.value || !month.value;
       employeeSelect.required = !bulk;
       bulkField.hidden = !bulk;
       const candidates = Array.from(employeeSelect.options).slice(1).filter(option => !option.disabled &&
@@ -1029,8 +1031,8 @@
       selectAll.disabled = !bulk || !visible.length;
       selectAll.checked = Boolean(visible.length) && visible.every(box => box.checked);
       selectAll.indeterminate = visible.some(box => box.checked) && !selectAll.checked;
-      empty.textContent = !siteSelect.value ? "Pilih Client dan Site terlebih dahulu." :
-        !visible.length ? "Tidak ada Employee dengan Assignment tunggal pada tanggal/periode dan Site ini." :
+      empty.textContent = !projectSelect.value ? "Pilih Project terlebih dahulu." :
+        !visible.length ? "Tidak ada Employee dengan Assignment tunggal pada tanggal/periode dan Project ini." :
         `${visible.filter(box => box.checked).length} dari ${visible.length} Employee dipilih (maksimal 100).`;
       syncShift();
     };
@@ -1041,24 +1043,11 @@
       bulkBoxes.filter(box => !box.disabled).forEach(box => { box.checked = selectAll.checked; });
       sync();
     });
-    month.addEventListener("change", sync);
     employeeSelect.addEventListener("change", syncShift);
-    clientSelect.addEventListener("change", () => {
-      siteSelect.value = "";
-      employeeSelect.value = "";
-      sync();
-    });
-    siteSelect.addEventListener("change", () => {
-      employeeSelect.value = "";
-      sync();
-    });
     const batchRequest = {{ (bulk_batch.request if bulk_batch and bulk_batch.request.daily_roster else {})|tojson }};
     if (batchRequest.daily_roster) {
       mode.value = "bulk";
-      month.value = batchRequest.date_from.slice(0, 7);
       date.value = batchRequest.date_from;
-      clientSelect.value = String(batchRequest.client_id);
-      siteSelect.value = String(batchRequest.site_filter_id);
       sync();
       bulkBoxes.forEach(box => { box.checked = !box.disabled && batchRequest.employee_ids.includes(Number(box.value)); });
       shift.value = String(batchRequest.shift_pattern_ids[0]);
