@@ -13556,6 +13556,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.rosters_delete": "manage_project",
         "admin.rosters_bulk_generate": "manage_project",
         "admin.rosters_bulk_apply": "manage_project",
+        "admin.rosters_selected_action": "manage_project",
         "admin.rosters_copy": "manage_project",
         "admin.rosters_import": "manage_project",
         "admin.rosters_import_template": "manage_project",
@@ -16323,6 +16324,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.rosters_delete": "rosters",
         "admin.rosters_bulk_generate": "rosters",
         "admin.rosters_bulk_apply": "rosters",
+        "admin.rosters_selected_action": "rosters",
         "admin.rosters_copy": "rosters",
         "admin.rosters_import": "rosters",
         "admin.rosters_import_template": "rosters",
@@ -58295,7 +58297,23 @@ def _list_employee_rosters(
                 approver.name AS approved_by_name,
                 approver.email AS approved_by_email,
                 updater.name AS updated_by_name,
-                updater.email AS updated_by_email
+                updater.email AS updated_by_email,
+                (
+                    SELECT rp.publication_key
+                    FROM roster_publication_items rpi
+                    JOIN roster_publications rp ON rp.id = rpi.publication_id
+                    WHERE rpi.roster_id = r.id AND rp.status = 'PUBLISHED'
+                    ORDER BY rp.id DESC
+                    LIMIT 1
+                ) AS active_publication_key,
+                (
+                    SELECT rpi.roster_updated_at
+                    FROM roster_publication_items rpi
+                    JOIN roster_publications rp ON rp.id = rpi.publication_id
+                    WHERE rpi.roster_id = r.id AND rp.status = 'PUBLISHED'
+                    ORDER BY rp.id DESC
+                    LIMIT 1
+                ) AS publication_roster_updated_at
             FROM employee_rosters r
             JOIN users u ON u.id = r.employee_user_id
             LEFT JOIN users approver ON approver.id = r.approved_by_user_id
@@ -58310,7 +58328,19 @@ def _list_employee_rosters(
             """,
             tuple(params),
         ).fetchall()
-        return [dict(row) for row in rows]
+        result = []
+        for row in rows:
+            item = dict(row)
+            if not item.get("locked_at"):
+                item["lock_state"] = "unlocked"
+            elif not item.get("active_publication_key"):
+                item["lock_state"] = "locked_unpublished"
+            elif str(item.get("publication_roster_updated_at") or "") != str(item.get("updated_at") or ""):
+                item["lock_state"] = "drifted"
+            else:
+                item["lock_state"] = "published"
+            result.append(item)
+        return result
     finally:
         conn.commit()
         conn.close()
@@ -61580,14 +61610,16 @@ def _shift_rotation_ui_context(
         crew_rows = conn.execute(
             """
             SELECT c.*, t.name AS template_name, t.code AS template_code,
-                   t.version AS template_version, cl.name AS client_name,
-                   s.name AS site_name,
+                   t.version AS template_version,
+                   t.default_work_mode_policy_id, wmp.name AS template_work_mode_name,
+                   cl.name AS client_name, s.name AS site_name,
                    COUNT(m.id) AS membership_count,
                    SUM(CASE WHEN m.status = 'active' THEN 1 ELSE 0 END) AS active_membership_count
             FROM shift_crews c
             JOIN shift_rotation_templates t ON t.id = c.template_id
             JOIN clients cl ON cl.id = c.client_id
             JOIN sites s ON s.id = c.site_id
+            LEFT JOIN work_mode_policies wmp ON wmp.id = t.default_work_mode_policy_id
             LEFT JOIN shift_crew_memberships m ON m.crew_id = c.id
             WHERE c.tenant_id = ?
             GROUP BY c.id
@@ -61628,7 +61660,7 @@ def _shift_rotation_ui_context(
             dict(row)
             for row in conn.execute(
                 """
-                SELECT m.*, c.client_id AS client_id,
+                SELECT m.*, c.client_id AS client_id, c.site_id AS site_id,
                        c.name AS crew_name, c.code AS crew_code,
                        e.name AS employee_name, e.nik AS employee_nik,
                        s.name AS site_name, cl.name AS client_name
@@ -62970,6 +63002,91 @@ def _roster_bulk_generate_from_form(form: dict, actor: User | None = None) -> di
     return _shift_r1g_create_dry_run(form, actor)
 
 
+def _parse_selected_roster_ids(form: dict) -> list[int]:
+    raw_ids = form.getlist("roster_ids") if hasattr(form, "getlist") else form.get("roster_ids", [])
+    if not isinstance(raw_ids, (list, tuple)) or not raw_ids or len(raw_ids) > 3100:
+        raise ValueError("Pilih 1–3.100 roster untuk aksi Bulk.")
+    if any(not str(value).isdigit() or int(value) <= 0 for value in raw_ids):
+        raise ValueError("Pilihan roster untuk aksi Bulk tidak valid.")
+    return list(dict.fromkeys(int(value) for value in raw_ids))
+
+
+def _selected_roster_rows_from_form(form: dict, actor: User | None) -> list[dict]:
+    tenant_id = _resolve_tenant_id_for_user(actor)
+    month = str(form.get("month") or "").strip()
+    site_raw = str(form.get("site_id") or "").strip()
+    employee_raw = str(form.get("employee_user_id") or "").strip()
+    if (
+        not tenant_id
+        or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month)
+        or not site_raw.isdigit()
+        or int(site_raw) <= 0
+    ):
+        raise ValueError("Terapkan filter Bulan dan Site sebelum menjalankan aksi Bulk.")
+    if employee_raw and (not employee_raw.isdigit() or int(employee_raw) <= 0):
+        raise ValueError("Filter Employee untuk aksi Bulk tidak valid.")
+    selected_ids = set(_parse_selected_roster_ids(form))
+    _, date_from, date_to = _roster_month_bounds(month)
+    rows = _list_employee_rosters(
+        tenant_id=tenant_id,
+        site_id=int(site_raw),
+        employee_user_id=int(employee_raw) if employee_raw else None,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    selected_rows = [row for row in rows if int(row["id"]) in selected_ids]
+    if {int(row["id"]) for row in selected_rows} != selected_ids:
+        raise ValueError("Roster terpilih tidak lagi tersedia dalam scope filter. Muat ulang daftar.")
+    for row in selected_rows:
+        _assert_employee_roster_mutation_scope(row, actor)
+    return selected_rows
+
+
+def _roster_selected_action_from_form(form: dict, actor: User | None) -> dict:
+    action = str(form.get("bulk_action") or "").strip().lower()
+    if action not in {"delete", "lock"}:
+        raise ValueError("Aksi Bulk roster tidak dikenali.")
+    rows = _selected_roster_rows_from_form(form, actor)
+    tenant_id = _resolve_tenant_id_for_user(actor)
+    processed = 0
+    skipped_reasons: dict[str, int] = {}
+
+    def skip(reason: str) -> None:
+        skipped_reasons[reason] = skipped_reasons.get(reason, 0) + 1
+
+    for row in rows:
+        try:
+            if action == "delete":
+                _delete_employee_roster_by_id(int(row["id"]), actor=actor)
+            else:
+                if row.get("locked_at"):
+                    skip("sudah di-lock")
+                    continue
+                site_id = int(row.get("site_id") or 0) or None
+                employee_user_id = int(row.get("employee_user_id") or 0) or None
+                if not site_id or not employee_user_id:
+                    skip("scope Site/Employee belum lengkap")
+                    continue
+                _publish_employee_rosters(
+                    tenant_id=int(tenant_id),
+                    site_id=site_id,
+                    employee_user_id=employee_user_id,
+                    date_from=row["roster_date"],
+                    date_to=row["roster_date"],
+                    actor=actor,
+                )
+            processed += 1
+        except ValueError as err:
+            skip(str(err))
+    return {
+        "action": action,
+        "selected": len(rows),
+        "processed": processed,
+        "skipped": len(rows) - processed,
+        "skipped_reasons": skipped_reasons,
+    }
+
+
 def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
     selected_copy = form.get("copy_mode") == "selected"
     if selected_copy:
@@ -62978,10 +63095,7 @@ def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
         site_raw = str(form.get("site_id") or "")
         if not tenant_id or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month) or not site_raw.isdigit() or int(site_raw) <= 0:
             raise ValueError("Terapkan filter Bulan dan Site sebelum memilih roster.")
-        raw_ids = form.getlist("roster_ids") if hasattr(form, "getlist") else form.get("roster_ids", [])
-        if not isinstance(raw_ids, (list, tuple)) or not raw_ids or len(raw_ids) > 3100 or any(not str(value).isdigit() for value in raw_ids):
-            raise ValueError("Pilih 1–3.100 roster yang akan disalin.")
-        selected_ids = {int(value) for value in raw_ids}
+        selected_ids = set(_parse_selected_roster_ids(form))
         _, date_from, date_to = _roster_month_bounds(month)
         source_rows = _list_employee_rosters(tenant_id=tenant_id, site_id=int(site_raw), date_from=date_from, date_to=date_to)
         source_rows = [row for row in source_rows if int(row["id"]) in selected_ids]
@@ -79226,11 +79340,31 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_or_client_admin(user)
         roster_tab = (request.args.get("roster_tab") or "daily").strip().lower()
-        daily_view = (request.args.get("daily_view") or "list").strip().lower()
-        if roster_tab in {"copy", "import"}:
-            daily_view = roster_tab
-            roster_tab = "daily"
-        elif roster_tab in {"list", "bulk"}:
+        daily_view_raw = (request.args.get("daily_view") or "").strip().lower()
+        legacy_target = None
+        if roster_tab == "lock":
+            legacy_target = ("list", True)
+        elif roster_tab in {"copy", "import"}:
+            legacy_target = ("list", False)
+        elif roster_tab == "bulk":
+            legacy_target = ("daily", False)
+        elif roster_tab == "daily" and daily_view_raw in {"list", "copy", "import"}:
+            legacy_target = ("list", False)
+        if legacy_target:
+            canonical_args = request.args.to_dict(flat=True)
+            canonical_args["roster_tab"] = legacy_target[0]
+            if roster_tab == "import" or daily_view_raw == "import":
+                canonical_args["daily_view"] = "import"
+            else:
+                canonical_args.pop("daily_view", None)
+            if roster_tab == "bulk":
+                canonical_args["roster_mode"] = "bulk"
+            if legacy_target[1]:
+                canonical_args["open_lock"] = "1"
+            return redirect(url_for("admin.rosters", **canonical_args))
+        legacy_lock_tab = False
+        daily_view = daily_view_raw or "list"
+        if roster_tab not in {"daily", "rotation", "list", "duty-coverage"}:
             roster_tab = "daily"
         if daily_view == "copy":
             daily_view = "list"
@@ -79313,6 +79447,26 @@ def admin_bp() -> Blueprint:
             else:
                 rotation_clients = _list_clients_for_tenant(tenant_id)
                 rotation_sites = _list_sites_for_tenant(tenant_id)
+            crew_site_raw = (request.args.get("crew_site_id") or "").strip()
+            rotation_site_ids = {int(_row_get(row, "id") or 0) for row in rotation_sites}
+            crew_site_id = (
+                int(crew_site_raw)
+                if crew_site_raw.isdigit() and int(crew_site_raw) in rotation_site_ids
+                else None
+            )
+            rotation_context["existing_site_id"] = crew_site_id
+            rotation_context["existing_crews"] = [
+                row for row in rotation_context["crews"]
+                if crew_site_id and int(row.get("site_id") or 0) == crew_site_id
+            ]
+            rotation_context["existing_active_crews"] = [
+                row for row in rotation_context["active_crews"]
+                if crew_site_id and int(row.get("site_id") or 0) == crew_site_id
+            ]
+            rotation_context["existing_memberships"] = [
+                row for row in rotation_context["memberships"]
+                if crew_site_id and int(row.get("site_id") or 0) == crew_site_id
+            ]
         site_shift_availability = _site_shift_availability_map(tenant_id)
         if client_scope:
             site_shift_availability = {
@@ -79320,12 +79474,16 @@ def admin_bp() -> Blueprint:
                 for key, value in site_shift_availability.items()
                 if int(key) in allowed_site_ids
             }
+        lock_date_from = _normalize_date_input(request.args.get("lock_date_from")) or date_from
+        lock_date_to = _normalize_date_input(request.args.get("lock_date_to")) or date_to
+        if lock_date_to < lock_date_from:
+            lock_date_from, lock_date_to = date_from, date_to
         publish_readiness = _work_mode_roster_publish_readiness(
             tenant_id=tenant_id,
             site_id=site_id,
             employee_user_id=employee_user_id,
-            date_from=date_from,
-            date_to=date_to,
+            date_from=lock_date_from,
+            date_to=lock_date_to,
         )
         duty_coverage_permissions = {
             key.rsplit(".", 1)[-1]: bool(
@@ -79378,7 +79536,7 @@ def admin_bp() -> Blueprint:
                     else None
                 ),
             )
-            if tenant_id and roster_tab == "lock"
+            if tenant_id and roster_tab == "list"
             else None
         )
         daily_assignments = _list_roster_assignment_options(
@@ -79399,6 +79557,9 @@ def admin_bp() -> Blueprint:
             daily_view=daily_view,
             date_from=date_from,
             date_to=date_to,
+            lock_date_from=lock_date_from,
+            lock_date_to=lock_date_to,
+            open_roster_lock=legacy_lock_tab or (request.args.get("open_lock") or "") == "1",
             filters={"site_id": site_id, "employee_user_id": employee_user_id},
             bulk_filters={"site_id": bulk_site_id, "query": bulk_query},
             bulk_employees=bulk_employees,
@@ -79490,7 +79651,7 @@ def admin_bp() -> Blueprint:
             try:
                 result = _roster_bulk_generate_from_form(request.form, user)
                 return redirect(url_for(
-                    "admin.rosters", roster_tab="daily", daily_view="list",
+                    "admin.rosters", roster_tab="daily",
                     month=month_key, roster_mode="bulk", batch_key=result["batch_key"],
                 ))
             except ValueError as err:
@@ -79513,10 +79674,11 @@ def admin_bp() -> Blueprint:
             flash("Roster harian berhasil disimpan.")
         except ValueError as err:
             flash(str(err))
+            return redirect(url_for("admin.rosters", roster_tab="daily", month=month_key))
         return redirect(
             url_for(
                 "admin.rosters",
-                roster_tab="daily",
+                roster_tab="list",
                 month=month_key,
                 site_id=payload.get("site_id") or "",
                 employee_user_id=payload.get("employee_user_id") or "",
@@ -79531,14 +79693,14 @@ def admin_bp() -> Blueprint:
         payload, error = _roster_payload_from_form(request.form, user)
         if error:
             flash(error)
-            return redirect(url_for("admin.rosters", roster_tab="daily", daily_view="list", month=month_key))
+            return redirect(url_for("admin.rosters", roster_tab="list", month=month_key))
         try:
             _update_employee_roster_by_id(roster_id, payload or {}, user)
             flash("Roster harian berhasil diperbarui.")
             month_key = str((payload or {}).get("roster_date") or month_key)[:7]
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", roster_tab="daily", daily_view="list", month=month_key))
+        return redirect(url_for("admin.rosters", roster_tab="list", month=month_key))
 
     @bp.route("/rosters/<int:roster_id>/delete", methods=["POST"])
     def rosters_delete(roster_id: int):
@@ -79554,7 +79716,39 @@ def admin_bp() -> Blueprint:
             flash("Roster harian berhasil dihapus.")
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", roster_tab="daily", daily_view="list", month=month_key))
+        return redirect(url_for("admin.rosters", roster_tab="list", month=month_key))
+
+    @bp.route("/rosters/selected-action", methods=["POST"])
+    def rosters_selected_action():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        site_id = (request.form.get("site_id") or "").strip()
+        employee_user_id = (request.form.get("employee_user_id") or "").strip()
+        try:
+            result = _roster_selected_action_from_form(request.form, user)
+            label = "Hapus" if result["action"] == "delete" else "Lock Roster"
+            message = (
+                f"Bulk {label}: {result['processed']} dari {result['selected']} roster berhasil diproses."
+            )
+            if result["skipped"]:
+                reasons = "; ".join(
+                    f"{count} {reason}"
+                    for reason, count in list(result["skipped_reasons"].items())[:4]
+                )
+                message += f" {result['skipped']} dilewati: {reasons}."
+            flash(message)
+        except ValueError as err:
+            flash(str(err))
+        return redirect(
+            url_for(
+                "admin.rosters",
+                roster_tab="list",
+                month=month_key,
+                site_id=site_id,
+                employee_user_id=employee_user_id,
+            )
+        )
 
     @bp.route("/rosters/bulk-generate", methods=["POST"])
     def rosters_bulk_generate():
@@ -79599,6 +79793,7 @@ def admin_bp() -> Blueprint:
                 f"Bulk Employee Shift diterapkan: {result['processed']} roster individual"
                 f"{replay_label}. {result['error_count']} error."
             )
+            return redirect(url_for("admin.rosters", roster_tab="list", month=month_key))
         except ValueError as err:
             flash(str(err))
         return redirect(
@@ -79805,6 +80000,7 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_or_client_admin(user)
         batch_key = (request.form.get("batch_key") or "").strip()
+        month_key = (request.form.get("month") or _today_key()[:7]).strip()
         try:
             result = _shift_rotation_apply_batch(
                 batch_key,
@@ -79813,6 +80009,7 @@ def admin_bp() -> Blueprint:
             )
             replay_label = " (idempotent replay)" if result.get("idempotent_replay") else ""
             flash(f"Rotation & Crew diterapkan: {result['processed']} roster{replay_label}.")
+            return redirect(url_for("admin.rosters", roster_tab="list", month=month_key))
         except ValueError as err:
             flash(str(err))
         return redirect(
@@ -79906,8 +80103,7 @@ def admin_bp() -> Blueprint:
             result = _roster_copy_from_form(request.form, user)
             redirect_url = url_for(
                 "admin.rosters",
-                roster_tab="daily",
-                daily_view="list",
+                roster_tab="list",
                 month=result["target_from"][:7],
             )
             message = "Penyalinan roster berhasil. Silakan cek di Daftar Roster."
@@ -79936,7 +80132,7 @@ def admin_bp() -> Blueprint:
         return redirect(
             url_for(
                 "admin.rosters",
-                roster_tab="daily",
+                roster_tab="list",
                 daily_view="copy",
                 month=month_key,
             )
@@ -79981,7 +80177,7 @@ def admin_bp() -> Blueprint:
                 return redirect(
                     url_for(
                         "admin.rosters",
-                        roster_tab="daily",
+                        roster_tab="list",
                         month=result["target_from"][:7],
                     )
                 )
@@ -79990,7 +80186,7 @@ def admin_bp() -> Blueprint:
         return redirect(
             url_for(
                 "admin.rosters",
-                roster_tab="daily",
+                roster_tab="list",
                 daily_view="import",
                 month=month_key,
             )
@@ -80013,7 +80209,7 @@ def admin_bp() -> Blueprint:
         employee_user_id = int(employee_raw) if employee_raw.isdigit() else None
         if user and user.role == "client_admin" and not site_id:
             flash("Client admin wajib memilih site untuk lock roster.")
-            return redirect(url_for("admin.rosters", roster_tab="lock", month=month_key))
+            return redirect(url_for("admin.rosters", roster_tab="list", month=month_key, open_lock="1"))
         if user and user.role == "client_admin" and site_id:
             _require_client_admin_site(user, site_id)
         try:
@@ -80047,7 +80243,7 @@ def admin_bp() -> Blueprint:
             )
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", roster_tab="lock", month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))
+        return redirect(url_for("admin.rosters", roster_tab="list", month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))
 
     @bp.route("/policies", methods=["GET"])
     def policies():

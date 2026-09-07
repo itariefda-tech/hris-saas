@@ -19,7 +19,7 @@
     {% if not publication.consistency.ok %}<div class="alert danger">Drift terdeteksi: {{ publication.consistency.issue_count }} roster tidak cocok dengan snapshot publication.</div>{% endif %}
     <div class="btn-row">
       <a class="btn secondary" href="{{ url_for('admin.roster_publication_export', publication_key=publication.publication_key) }}">Export Data Tersimpan (CSV)</a>
-      <a class="btn primary" href="{{ url_for('admin.rosters', roster_tab='lock', month=publication.date_from[:7], site_id=publication.site_id or '') }}">Lock Roster Ulang</a>
+      <a class="btn primary" href="{{ url_for('admin.rosters', roster_tab='list', month=publication.date_from[:7], site_id=publication.site_id or '', lock_date_from=publication.date_from, lock_date_to=publication.date_to, open_lock='1') }}">Lock Roster Ulang</a>
       <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='daily', month=publication.date_from[:7], site_id=publication.site_id or '') }}">Lihat Roster</a>
     </div>
   </section>

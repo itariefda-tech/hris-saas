@@ -109,6 +109,16 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
     assert published["roster_count"] == 1
     assert published["idempotent_replay"] is False
 
+    listed = presensi._list_employee_rosters(
+        tenant_id=tenant_id,
+        site_id=context["site_id"],
+        employee_user_id=context["employee_user_id"],
+        date_from="2026-08-20",
+        date_to="2026-08-20",
+    )
+    assert listed[0]["lock_state"] == "published"
+    assert listed[0]["active_publication_key"] == published["publication_key"]
+
     replay = presensi._publish_employee_rosters(
         tenant_id=tenant_id,
         site_id=context["site_id"],
@@ -180,8 +190,11 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
             "/dashboard/admin/rosters?roster_tab=lock&month=2026-08"
             f"&site_id={context['site_id']}"
         )
-    history_html = history_page.get_data(as_text=True)
-    assert history_page.status_code == 200
+    assert history_page.status_code == 302
+    assert "roster_tab=list" in history_page.location and "open_lock=1" in history_page.location
+    with application.test_client() as client:
+        _login(client, context, role="hr_superadmin")
+        history_html = client.get(history_page.location).get_data(as_text=True)
     assert "Riwayat Publikasi Work Schedule" in history_html
     assert published["publication_key"] in history_html
     assert "Siap Attendance" in history_html
@@ -195,7 +208,7 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
             f"/dashboard/admin/rosters/publications/{published['publication_key']}/export.csv"
         )
         daily = client.get(
-            "/dashboard/admin/rosters?roster_tab=daily&month=2026-08"
+            "/dashboard/admin/rosters?roster_tab=list&month=2026-08"
             f"&site_id={context['site_id']}"
         )
     assert detail.status_code == 200
@@ -414,8 +427,11 @@ def test_p2_chain_verifier_waits_without_fake_attendance(duty_coverage_app):
         dashboard = client.get(
             "/dashboard/admin/rosters?roster_tab=lock&month=2026-08"
         )
-    dashboard_html = dashboard.get_data(as_text=True)
-    assert dashboard.status_code == 200
+    assert dashboard.status_code == 302
+    assert "roster_tab=list" in dashboard.location and "open_lock=1" in dashboard.location
+    with application.test_client() as client:
+        _login(client, context, role="hr_superadmin")
+        dashboard_html = client.get(dashboard.location).get_data(as_text=True)
     assert "Coverage Roster → Attendance per Site" in dashboard_html
     assert "1/1 employee-day tercatat" in dashboard_html
 

@@ -471,6 +471,20 @@ def test_rcr1_crew_action_ui_has_menu_edit_modal_and_delete_guard():
     assert "Crew yang memiliki membership atau batch akan ditolak" in template
 
 
+def test_rcr1_membership_end_ui_uses_compact_trigger_and_date_modal():
+    template = open(
+        "templates/dashboard/_roster_rotation.html",
+        encoding="utf-8",
+    ).read()
+
+    assert 'data-modal-open="rotation-membership-end-' in template
+    assert 'class="btn secondary icon-btn rotation-membership-end-trigger"' in template
+    assert 'aria-label="Akhiri membership {{ membership.employee_name }}"' in template
+    assert 'id="rotation-membership-end-date-{{ membership.id }}"' in template
+    assert ">Akhiri Membership</button>" in template
+    assert "Tindakan ini tidak mengubah roster yang telah dibuat atau difinalisasi." in template
+
+
 def test_rcr1_tenant_scope_fails_closed_for_template_shift_and_actor(r1b_db):
     _apply_schema()
 

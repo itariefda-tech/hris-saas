@@ -92,8 +92,10 @@ dengan `sites.id` tenant terkait; Shift global R1B tetap tanpa tenant/owner.
 HR Management exposes `Work Rules` and `Work Schedule` as permission-aware sidebar
 children. Attendance Policies, Shift, Holiday Calendar, Leave Policy, and
 Break Time are parent binder tabs inside Work Rules. Roster Harian, Roster Group,
-Lock Roster, and feature-gated Penggantian are parent binder tabs inside
-Work Schedule. Roster Harian langsung menampilkan form dan daftar tanpa child binder.
+Daftar Roster, and feature-gated Penggantian are parent binder tabs inside
+Work Schedule. Roster Harian hanya memiliki authoring per-Employee/Bulk beserta
+preview Apply; Daftar Roster menjadi daftar canonical lintas sumber dan memiliki
+aksi Lock Roster berbasis scope/periode.
 Roster Group memiliki form utama **Buat Roster Group** berbasis Site. Form memakai
 satu panel tanpa tiga wrapper/judul langkah; susunan field memakai style Roster Harian
 (lima kolom desktop, label di atas input tanpa inset tambahan), mengikuti grid responsif
@@ -130,16 +132,25 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   Tidak ada perubahan otomatis pada roster existing, publication, atau Assignment.
 
 Pengelolaan regu/keanggotaan existing berada dalam panel expandable terpisah.
+Panel ini memiliki filter Site canonical berlabel `Project`. Tombol expandable
+berlabel `Preview Group` dan disabled sampai Project dipilih; setelah dipilih,
+daftar Crew, Membership, serta
+modal Edit/Generate/Akhiri hanya dirender untuk `site_id` tersebut. Filter tidak
+mengubah ownership: Project tetap merupakan label UI untuk Site operational.
 Tombol Kelola Template pada panel expandable membuka modal Template tersimpan;
 endpoint dan deep link lama
 `rotation_view=templates`/`crews` dipertahankan. Perubahan keanggotaan operasional
 setelah roster berjalan tetap mengikuti Perubahan Terjadwal.
-Tombol Perubahan Terjadwal dan Batch History berada di header kartu Buat Roster Group,
+Tombol Perubahan Terjadwal dan Log History berada di header kartu Buat Roster Group,
 berjajar di desktop dan membungkus di layar sempit tanpa label pengantar.
-Batas 31 hari per batch ditampilkan pada panel Generate Roster.
-Batch History merupakan modal dari header Roster Group, berisi riwayat Preview/Apply
-pembuatan roster, bukan finalisasi Lock Roster. `rotation_view=history` membuka modal
-riwayat tersebut; `rotation_view=scheduled_changes` membuka Perubahan Terjadwal.
+Generate Roster ditempelkan sebagai aksi pada setiap Crew aktif. Modal tidak meminta
+Crew atau Work Mode ulang: Crew berasal dari baris aksi dan Work Mode mengikuti
+default Template; operator hanya menentukan batas batch maksimal 31 hari.
+Log History merupakan modal dari header Roster Group, berisi tabel `Riwayat Generate
+Roster` untuk riwayat Preview/Apply, bukan finalisasi Lock Roster. Identifier batch
+dan checksum tetap internal untuk audit/idempotensi dan tidak ditampilkan sebagai
+kolom pengguna. `rotation_view=history` membuka modal riwayat tersebut;
+`rotation_view=scheduled_changes` membuka Perubahan Terjadwal.
 
 Create dan Edit pada Daftar Roster Harian hanya menawarkan Shift aktif dari tier
 pertama yang tersedia: milik Employee terpilih → milik Site Assignment terpilih →
@@ -166,10 +177,19 @@ Employee menurut prioritas Employee → Site → Client; irisan kosong memblokir
 
 Bulk terintegrasi memakai tanggal, Shift, Work Mode, dan Notes form harian yang sama,
 selalu `scheduled`, serta mempertahankan owner batch R1G Preview → Apply. Preview
-persisted muncul di Daftar Roster, apply merevalidasi Assignment/scope/Shift/checksum,
+persisted muncul di Roster Harian, apply merevalidasi Assignment/scope/Shift/checksum,
 roster existing dipertahankan, dan replay tidak menduplikasi hasil. Tidak ada tab atau
-form Bulk Shift terpisah. Deep link `roster_tab=bulk` membuka Daftar Roster; endpoint
-bulk-generate/bulk-apply serta request legacy rentang tanggal/pattern tetap kompatibel.
+form Bulk Shift terpisah. Deep link `roster_tab=bulk` membuka authoring Roster Harian
+dalam mode Bulk; endpoint bulk-generate/bulk-apply serta request legacy rentang
+tanggal/pattern tetap kompatibel.
+
+Setelah berhasil, Create, Bulk Apply, Import, Copy, Generate Roster Group, Edit,
+Delete, dan Lock mengarahkan operator ke `roster_tab=list`; kegagalan validasi tetap
+kembali ke form atau preview asal. `roster_tab=list` adalah URL canonical daftar.
+URL lama dinormalisasi dengan redirect: `roster_tab=lock` menuju Daftar Roster dan
+membuka modal Lock, `roster_tab=copy` serta `daily_view=list|copy` menuju Daftar
+Roster, `roster_tab=import` serta `daily_view=import` menuju Daftar Roster dengan
+modal Import terbuka, dan `roster_tab=bulk` menuju authoring Roster Harian mode Bulk.
 
 
 Daftar Roster menyediakan Edit dan Hapus hanya untuk roster yang belum Final,
@@ -177,6 +197,24 @@ belum dipakai oleh snapshot Attendance, dan bukan hasil flow `Penggantian`.
 Edit memakai version check dan dapat memindahkan tanggal typo tanpa membuat duplikasi;
 hapus menyimpan audit snapshot. Roster Final tetap harus melalui Finalisasi Ulang atau
 owner correction yang sesuai agar bukti publikasi dan downstream tetap konsisten.
+Mode seleksi daftar memakai tombol `Bulk` dan menu aksi `Salin`, `Hapus`, serta
+`Lock Roster`. Hapus dan Lock memvalidasi ulang setiap roster di server: item eligible
+tetap diproses, sedangkan roster Final, roster Penggantian, roster yang sudah dipakai
+Attendance, roster yang sudah di-lock, atau item yang gagal readiness dilewati dan
+diringkas melalui alert. Seluruh ID pilihan harus tetap berada dalam filter Bulan,
+Site, Employee, tenant, dan Client aktif; pelanggaran scope menolak request sebelum
+ada item yang diproses. Bulk Lock memublikasikan hanya employee/tanggal terpilih dan
+tidak memperluas lock ke roster lain dalam bulan yang sama.
+Kolom Aksi memakai lebar tetap 126 px untuk maksimal tiga tombol ikon 32 px (Edit,
+Hapus, dan status Lock). Setiap ikon memiliki `title`, `aria-label`, dan focus outline;
+menu Bulk menggunakan semantics menu serta status pilihan `aria-live`. Tombol Bulk
+disabled sampai filter Site diterapkan dan menjelaskan prasyarat melalui tooltip.
+Pada layar maksimal 640 px tabel mempertahankan lebar minimum 820 px di dalam
+container horizontal-scroll agar isi kolom dan target sentuh tidak dipadatkan.
+Modal Work Schedule mengambil stacking layer binder saat terbuka sehingga tab aktif
+tidak muncul di atas backdrop. Modal yang ditambahkan pada flow Roster Harian,
+Daftar Roster, dan Roster Group memakai tombol `×` absolut di sudut kanan atas kartu;
+aksi `Batal` dalam form tetap dipertahankan sebagai pembatalan workflow.
 
 Assignment Phase E mengubah Work Plan read resolver agar memilih Roster dengan
 canonical `employee_id`; `employee_user_id` hanya compatibility/account metadata.
@@ -342,6 +380,9 @@ di kanan. Menu `⋮` tersembunyi sampai mode Pilih aktif. Header Aksi berganti m
 label Semua + checkbox untuk memilih/melepas seluruh baris daftar yang tampil,
 dengan indikator indeterminate saat hanya sebagian dipilih.
 
-Header daftar Roster Harian memuat jumlah roster, tombol Import, dan info `!`
-dalam satu baris, langsung di bawah parent binder dengan padding panel normal;
-tidak ada baris/tab Daftar Roster tambahan.
+Header Daftar Roster memuat jumlah roster, tombol Import, dan info publication `!`.
+Daftar ini menampilkan seluruh sumber roster canonical. Kolom Aksi menampilkan status
+gembok: terbuka untuk roster belum Final, tertutup untuk publication aktif, dan status
+peringatan untuk locked roster yang belum memiliki publication aktif atau mengalami
+drift. Klik status membuka modal Lock Roster atau detail publication; tidak tersedia
+aksi unlock langsung.

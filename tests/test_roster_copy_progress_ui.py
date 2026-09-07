@@ -30,7 +30,13 @@ def test_roster_list_compacts_status_and_source_metadata():
     assert ".roster-list-table col:nth-child(1) { width:19%; }" in template
     assert ".roster-list-table col:nth-child(2) { width:31%; }" in template
     assert ".roster-list-table col:nth-child(3) { width:18%; }" in template
-    assert ".roster-list-table col:nth-child(5) { width:88px; }" in template
+    assert ".roster-list-table col:nth-child(5) { width:126px; }" in template
+    assert ".roster-list-table { max-width:100%; overflow-x:auto;" in template
+    assert ".roster-list-table table { min-width:820px; }" in template
+    assert 'id="rosterBulkStatus"' in template
+    assert 'aria-describedby="rosterBulkStatus"' in template
+    assert 'role="menu" aria-label="Aksi roster terpilih"' in template
+    assert 'role="menuitem" data-roster-lock-selected' in template
     assert "<colgroup>" in template
     assert ".roster-proof { display:flex; flex-wrap:wrap;" in template
     assert '<label class="label" for="roster-month">Pilih Bulan</label>' in template
@@ -46,6 +52,11 @@ def test_roster_copy_target_modal_uses_selected_rows():
     assert 'data-roster-select-toggle' in template
     assert 'data-roster-select-row' in template
     assert 'data-roster-copy-selected' in template
+    assert '>Bulk</button>' in template
+    assert 'data-roster-lock-selected' in template
+    assert 'data-roster-delete-selected' in template
+    assert "url_for('admin.rosters_selected_action')" in template
+    assert 'data-roster-selected-action-inputs' in template
     assert 'id="copy-employee-ids"' not in template
 
 
@@ -94,5 +105,5 @@ def test_roster_copy_async_success_returns_notification_and_list_redirect(
         "ok": True,
         "message": "Penyalinan roster berhasil. Silakan cek di Daftar Roster.",
         "processed": 6,
-        "redirect_url": "/dashboard/admin/rosters?roster_tab=daily&daily_view=list&month=2026-09",
+        "redirect_url": "/dashboard/admin/rosters?roster_tab=list&month=2026-09",
     }

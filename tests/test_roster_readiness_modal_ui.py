@@ -11,6 +11,10 @@ def test_roster_readiness_details_are_restricted_to_owner_modal():
     assert 'readiness_detail_visible=bool(user and user.role == "hr_superadmin")' in source
     assert '{% if readiness_detail_visible %}' in template
     assert 'id="rosterReadinessModal"' in template
+    assert 'id="rosterLockModal"' in template
+    assert 'data-open-on-load="{{ \'true\' if open_roster_lock else \'false\' }}"' in template
+    assert 'row.lock_state == "published"' in template
+    assert 'row.lock_state in ["locked_unpublished", "drifted"]' in template
     assert 'data-modal-open="rosterReadinessModal"' in template
     assert 'class="btn secondary roster-readiness-trigger' in template
     assert 'Informasi internal untuk pemilik Work Schedule.' in template

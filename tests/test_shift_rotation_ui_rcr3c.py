@@ -169,9 +169,9 @@ def test_rcr3c_browser_blocked_retry_keyboard_theme_hard_refresh_and_history(r1b
             assert page.locator('script[src*="roster_rotation.js"]').count() == 1
             assert page.locator("[data-rotation-apply]").is_visible()
 
-            page.get_by_role("button", name="Batch History", exact=True).click()
-            page.get_by_role("dialog", name="Batch History", exact=True).wait_for(state="visible")
-            history = page.get_by_role("table", name="Riwayat batch Rotation dan Crew")
+            page.get_by_role("button", name="Log History", exact=True).click()
+            page.get_by_role("dialog", name="Log History", exact=True).wait_for(state="visible")
+            history = page.get_by_role("table", name="Riwayat Generate Roster")
             assert history.is_visible()
             assert history.locator("tbody tr").count() == 2
             assert history.get_by_text("blocked", exact=True).is_visible()

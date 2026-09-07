@@ -43,7 +43,7 @@ def test_import_modal_upload_template_keyboard_mobile_and_legacy_link(r1b_db):
             assert download.value.suggested_filename == 'template_import_roster.csv'
             page.locator('#roster-csv').set_input_files({'name':'roster.csv','mimeType':'text/csv','buffer':b'employee_id,roster_date,shift_id,work_mode_policy_id,status,notes\n91300,2026-09-10,91500,1,scheduled,Modal test\n'})
             modal.locator('button[type=submit]').click()
-            page.wait_for_url('**roster_tab=daily&month=2026-09')
+            page.wait_for_url('**roster_tab=list&month=2026-09')
             page.reload()
             assert page.locator('.roster-list-table tbody tr').count() == 1
             conn=presensi._db_connect()

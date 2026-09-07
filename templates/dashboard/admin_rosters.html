@@ -55,17 +55,25 @@
   .roster-list-filter-grid .btn-row > .btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:auto; min-width:0; padding-inline:12px; text-align:center; }
   .roster-month-picker { min-width:172px; cursor:pointer; }
   .roster-month-picker::-webkit-calendar-picker-indicator { cursor:pointer; }
-  /* Fit the list to its panel; the fixed table layout keeps each field readable without a desktop-only horizontal scroll. */
+  /* Desktop remains compact; narrow screens keep readable columns through horizontal scrolling. */
+  .roster-list-table { max-width:100%; overflow-x:auto; overscroll-behavior-inline:contain; }
   .roster-list-table table { width:100%; table-layout:fixed; min-width:0; }
   .roster-list-table col:nth-child(1) { width:19%; } /* Tanggal, status, dan lock */
   .roster-list-table col:nth-child(2) { width:31%; } /* Nama employee dan site */
   .roster-list-table col:nth-child(3) { width:18%; } /* Shift dan jam */
-  .roster-list-table col:nth-child(5) { width:88px; } /* Dua tombol aksi */
+  .roster-list-table col:nth-child(5) { width:126px; } /* Edit, hapus, dan status lock */
   .roster-list-table th:last-child, .roster-list-table td:last-child { padding-inline:8px; text-align:center; }
   .roster-row-actions { display:flex; align-items:center; justify-content:center; gap:6px; }
   .roster-row-actions form { margin:0; display:contents; }
   .roster-action-btn.btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 32px; width:32px; min-width:32px; height:32px; padding:0; border-radius:8px; }
   .roster-action-btn svg { width:16px; height:16px; }
+  .roster-action-btn:focus-visible,
+  [data-roster-selection-menu-toggle]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .roster-selection-buttons .btn:disabled { opacity:.55; cursor:not-allowed; }
+  .roster-lock-action.is-published { color:var(--success); }
+  .roster-lock-action.is-warning { color:var(--warning); }
+  .roster-lock-action.is-unlocked { color:var(--muted); }
+  .roster-lock-modal-card { width:min(760px, calc(100vw - 32px)); }
   .roster-holiday-form-grid .btn-row > .btn,
   .roster-tool-card > .btn-row > .btn { flex:0 0 auto; width:auto; min-width:140px; }
   .roster-tools-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
@@ -142,6 +150,10 @@
     .roster-daily-actions { align-self:flex-end; }
     .roster-list-count { align-self:flex-start; }
     .roster-readiness-blocker { grid-template-columns:1fr; gap:14px; }
+    .roster-selection-toolbar { align-items:flex-start; }
+    .roster-selection-buttons { margin-left:0; }
+    .roster-list-table table { min-width:820px; }
+    .roster-list-table col:nth-child(5) { width:126px; }
   }
 </style>
 
@@ -156,7 +168,7 @@
     <a class="tab-btn hr-binder-tab {% if roster_tab == 'rotation' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='crews') }}" title="Kelola Crew, Membership, dan pola roster" {% if roster_tab == 'rotation' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Roster Group</span></a>
     {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
     {% if user.role != 'client_admin' %}
-    <a class="tab-btn hr-binder-tab {% if roster_tab == 'lock' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='lock', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" title="Periksa kesiapan lalu lock roster untuk operasional" {% if roster_tab == 'lock' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Lock Roster</span></a>
+    <a class="tab-btn hr-binder-tab {% if roster_tab == 'list' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" title="Lihat seluruh roster dan kelola status lock" {% if roster_tab == 'list' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Daftar Roster</span></a>
     {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
     {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
     <a class="tab-btn hr-binder-tab {% if roster_tab == 'duty-coverage' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='duty-coverage', month=month_key) }}" title="Kelola employee pengganti saat roster tidak dapat dijalankan" {% if roster_tab == 'duty-coverage' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Penggantian</span></a>
@@ -169,8 +181,9 @@
   <div class="alert info" role="status" aria-live="polite">{{ msg }}</div>
   {% endfor %}
 
-  {% if roster_tab == "daily" %}
+  {% if roster_tab in ["daily", "list"] %}
   {% set roster_publication_attention = not active_roster_publication or not active_roster_publication.consistency.ok %}
+  {% if roster_tab == "list" %}
   <div class="modal" id="rosterImportModal" aria-hidden="true" data-open-on-load="{{ 'true' if open_roster_import else 'false' }}">
     <div class="modal-card roster-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterImportTitle" tabindex="-1">
       <div class="modal-head"><h3 id="rosterImportTitle">Import Roster</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Import Roster">×</button></div>
@@ -182,13 +195,14 @@
       <div class="btn-row"><a class="btn secondary" href="{{ url_for('admin.rosters_import_template') }}">Download Template CSV</a></div>
       <div class="form-row"><label class="label" for="roster-csv">CSV</label><input class="input" id="roster-csv" type="file" name="roster_csv" accept=".csv,text/csv" required /></div>
       <div class="muted">Kolom: employee_id, roster_date, shift_id, work_mode_policy_id, status, notes.</div>
-      <div class="muted">Isi satu baris untuk setiap employee dan tanggal. Setelah import berhasil, hasil langsung dibuka di Roster Harian.</div>
+      <div class="muted">Isi satu baris untuk setiap employee dan tanggal. Setelah import berhasil, hasil langsung dibuka di Daftar Roster.</div>
       <div class="btn-row"><button class="btn secondary" type="submit">Import Roster</button></div>
     </form>
-      <div class="modal-footer"><button class="btn secondary" type="button" data-modal-close>Tutup</button></div>
     </div>
   </div>
+  {% endif %}
   {% if daily_view == "list" %}
+  {% if roster_tab == "list" %}
   {% if active_roster_publication %}
   {% set roster_publication_message_class = 'success' if active_roster_publication.consistency.ok else 'danger' %}
   {% set roster_publication_message_title = 'sudah aktif' if active_roster_publication.consistency.ok else 'perlu Lock Roster Ulang' %}
@@ -198,6 +212,7 @@
   {% endif %}
   <div class="modal" id="rosterPublicationInfoModal" aria-hidden="true">
     <div class="modal-card roster-publication-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterPublicationInfoModalTitle">
+      <button class="mini-btn" type="button" data-modal-close aria-label="Tutup Status Publikasi Roster">×</button>
       <div class="modal-title" id="rosterPublicationInfoModalTitle">Status Publikasi Roster</div>
       {% if active_roster_publication %}
       <section class="alert {{ roster_publication_message_class }}" data-roster-publication-banner>
@@ -208,12 +223,11 @@
       {% else %}
       <section class="alert {{ roster_publication_message_class }}" data-roster-publication-banner><strong>Work Schedule periode ini belum dipublikasikan.</strong> {{ 'Attendance gate belum memiliki publication aktif yang tercatat.' if roster_publication_gate_enabled else 'Akun bisnis masih dalam mode compatibility; lakukan publication sebelum gate diaktifkan.' }}</section>
       {% endif %}
-      <div class="modal-footer">
-        <button class="btn secondary" type="button" data-modal-close>Tutup</button>
-      </div>
     </div>
   </div>
+  {% endif %}
   <section class="card roster-list-panel">
+    {% if roster_tab == "list" %}
     <header class="roster-list-head">
       <div>
         <p class="muted">Atur, cari, dan lihat roster berdasarkan bulan, site, dan employee.</p>
@@ -224,6 +238,8 @@
         <button class="badge roster-publication-trigger {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><span aria-hidden="true">!</span></button>
       </div>
     </header>
+    {% endif %}
+    {% if roster_tab == "daily" %}
     <section class="roster-daily-editor" data-roster-form>
       <form class="roster-form-grid roster-daily-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -356,8 +372,10 @@
     </section>
     {% endif %}
 
+    {% else %}
+
     <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ url_for('admin.rosters') }}">
-      <input type="hidden" name="roster_tab" value="daily" />
+      <input type="hidden" name="roster_tab" value="list" />
       <div class="form-row">
         <label class="label" for="roster-month">Pilih Bulan</label>
         <input class="input roster-month-picker" id="roster-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" />
@@ -382,21 +400,31 @@
       </div>
       <div class="btn-row">
         <button class="btn primary" type="submit">Apply</button>
-        <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='daily') }}">Reset</a>
+        <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='list') }}">Reset</a>
       </div>
     </form>
     <div class="roster-selection-toolbar">
-      <span class="muted" data-roster-selection-count role="status">{{ 'Klik Pilih untuk memilih roster.' if filters.site_id else 'Pilih bulan dan Site terlebih dulu untuk copy roster / schedule' }}</span>
+      <span class="muted" id="rosterBulkStatus" data-roster-selection-count role="status" aria-live="polite">{{ 'Klik Bulk untuk memilih roster.' if filters.site_id else 'Pilih bulan dan Site terlebih dulu untuk aksi Bulk' }}</span>
       <div class="roster-selection-buttons">
-      <button class="btn secondary" type="button" data-roster-select-toggle aria-pressed="false" {% if not filters.site_id %}disabled{% endif %}>Copy Roster</button>
+      <button class="btn secondary" type="button" data-roster-select-toggle aria-pressed="false" aria-describedby="rosterBulkStatus" title="{{ 'Pilih beberapa roster untuk Salin, Lock, atau Hapus' if filters.site_id else 'Terapkan filter Site untuk mengaktifkan Bulk' }}" {% if not filters.site_id %}disabled{% endif %}>Bulk</button>
       <div class="roster-selection-menu-wrap" hidden>
-        <button class="btn secondary" type="button" data-roster-selection-menu-toggle aria-label="Opsi roster terpilih" aria-expanded="false" aria-controls="rosterSelectionMenu" disabled>⋮</button>
-        <div id="rosterSelectionMenu" class="roster-selection-menu" hidden>
-          <button class="btn secondary" type="button" data-roster-copy-selected>Salin</button>
+        <button class="btn secondary" type="button" data-roster-selection-menu-toggle aria-label="Buka aksi untuk roster terpilih" title="Pilih minimal satu roster" aria-expanded="false" aria-controls="rosterSelectionMenu" disabled>⋮</button>
+        <div id="rosterSelectionMenu" class="roster-selection-menu" role="menu" aria-label="Aksi roster terpilih" hidden>
+          <button class="btn secondary" type="button" role="menuitem" data-roster-copy-selected title="Salin roster terpilih ke periode lain">Salin</button>
+          <button class="btn secondary" type="button" role="menuitem" data-roster-lock-selected title="Lock roster eligible; roster lain akan dilewati">Lock Roster</button>
+          <button class="btn danger" type="button" role="menuitem" data-roster-delete-selected title="Hapus roster eligible; roster Final atau terpakai akan dilewati">Hapus</button>
         </div>
       </div>
     </div>
     </div>
+    <form method="post" action="{{ url_for('admin.rosters_selected_action') }}" data-roster-selected-action-form hidden>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="month" value="{{ month_key }}" />
+      <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
+      <input type="hidden" name="employee_user_id" value="{{ filters.employee_user_id or '' }}" />
+      <input type="hidden" name="bulk_action" value="" data-roster-bulk-action />
+      <div data-roster-selected-action-inputs></div>
+    </form>
     <div class="table-wrap roster-list-table">
       <table class="table table-wide" aria-label="Roster list">
         <colgroup>
@@ -456,19 +484,15 @@
             <td>
               <div class="attendance-cell-pair">
                 <div class="attendance-cell-main roster-mode-label">{% if (row.work_mode or row.work_mode_key) == "CLIENT_VISIT" %}Visit{% elif (row.work_mode or row.work_mode_key) == "REMOTE" %}Remote{% else %}Office{% endif %}</div>
-                <div class="attendance-cell-sub roster-source" title="Policy v{{ row.work_mode_policy_version or '-' }} · #{{ row.work_mode_policy_version_id or '-' }}"><strong>Sumber · {% if row.source == "copy" %}Salin Roster{% elif row.source == "import" %}Import Roster{% elif row.source == "rotation_template" %}Rotasi &amp; Regu{% elif row.source == "bulk_employee_shift" %}Bulk Shift{% elif row.source == "duty_coverage" %}Penggantian{% else %}Roster Harian{% endif %}</strong><span class="roster-source-extra"> · v{{ row.work_mode_policy_version or "-" }} · #{{ row.work_mode_policy_version_id or "-" }}</span></div>
+                <div class="attendance-cell-sub roster-source" title="Policy v{{ row.work_mode_policy_version or '-' }} · #{{ row.work_mode_policy_version_id or '-' }}"><strong>Sumber · {% if row.source == "copy" %}Salin Roster{% elif row.source == "import" %}Import Roster{% elif row.source == "rotation_template" %}Roster Group{% elif row.source == "bulk_employee_shift" %}Bulk Shift{% elif row.source == "duty_coverage" %}Penggantian{% else %}Roster Harian{% endif %}</strong><span class="roster-source-extra"> · v{{ row.work_mode_policy_version or "-" }} · #{{ row.work_mode_policy_version_id or "-" }}</span></div>
                 <div class="attendance-cell-sub roster-source-audit">Dicatat {{ row.updated_at or row.created_at }}{% if row.updated_by_name or row.updated_by_email %} · {{ row.updated_by_name or row.updated_by_email }}{% endif %}</div>
               </div>
             </td>
             <td>
               <input type="checkbox" data-roster-select-row value="{{ row.id }}" data-date="{{ row.roster_date }}" aria-label="Pilih roster {{ row.employee_name or row.employee_email }} {{ row.roster_date }}" hidden />
               <div data-roster-normal-actions>
-              {% if row.locked_at %}
-                  <span class="muted">Locked<br />Gunakan Lock Roster Ulang</span>
-              {% elif row.source == "duty_coverage" %}
-              <span class="muted">Kelola dari<br />Penggantian</span>
-              {% else %}
               <div class="roster-row-actions">
+                {% if not row.locked_at and row.source != "duty_coverage" %}
                 <button
                   class="btn secondary roster-action-btn"
                   type="button"
@@ -491,8 +515,15 @@
                   <input type="hidden" name="expected_updated_at" value="{{ row.updated_at or '' }}" />
                   <button class="btn danger roster-action-btn" type="submit" aria-label="Hapus roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Hapus roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 7h14M10 11v5M14 11v5M9 7V4h6v3m-8 0 1 13h8l1-13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 </form>
+                {% endif %}
+                {% if row.lock_state == "published" %}
+                <a class="btn secondary roster-action-btn roster-lock-action is-published" href="{{ url_for('admin.roster_publication_detail', publication_key=row.active_publication_key) }}" aria-label="Roster sudah di-lock dan dipublikasikan" title="Sudah di-lock · buka bukti publication"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+                {% elif row.lock_state in ["locked_unpublished", "drifted"] %}
+                <a class="btn secondary roster-action-btn roster-lock-action is-warning" href="{{ url_for('admin.rosters', roster_tab='list', month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Roster perlu Lock Roster Ulang" title="Perlu Lock Roster Ulang"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+                {% else %}
+                <a class="btn secondary roster-action-btn roster-lock-action is-unlocked" href="{{ url_for('admin.rosters', roster_tab='list', month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Lock roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Belum di-lock · buka Lock Roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M16 10V7a4 4 0 0 0-7.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+                {% endif %}
               </div>
-              {% endif %}
               </div>
             </td>
           </tr>
@@ -500,6 +531,7 @@
         </tbody>
       </table>
     </div>
+    {% endif %}
   </section>
 
   <div class="modal" id="rosterEditModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterEditModalTitle">
@@ -567,6 +599,7 @@
 
   <div class="modal" id="rosterCopyTargetModal" aria-hidden="true">
     <div class="modal-card roster-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterCopyTargetTitle" tabindex="-1">
+      <button class="mini-btn" type="button" data-modal-close aria-label="Tutup Salin Roster">×</button>
       <h3 id="rosterCopyTargetTitle">Salin Roster Terpilih</h3>
       <form class="roster-tool-card" method="post" action="{{ url_for('admin.rosters_copy') }}" data-roster-copy>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -610,7 +643,9 @@
     <section class="card"><div class="alert info">Fitur Penggantian belum aktif atau akun Anda tidak memiliki permission lihat.</div></section>
     {% endif %}
 
-  {% elif roster_tab == "lock" %}
+  {% endif %}
+
+  {% if roster_tab == "list" %}
     {% if readiness_detail_visible %}
     <div class="modal" id="rosterReadinessModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterReadinessTitle">
       <div class="modal-card roster-readiness-modal-card" data-work-mode-publish-readiness aria-live="polite">
@@ -648,11 +683,11 @@
           <div class="roster-readiness-action">
             <span class="roster-readiness-kicker">Agar status menjadi siap</span>
             {% if blocker.code == "roster_publish_target_empty" %}
-            <p>Buat minimal satu roster Scheduled untuk periode yang sama, lalu kembali ke Lock Roster dan gunakan Site serta Employee yang sesuai.</p>
+            <p>Buat minimal satu roster Scheduled untuk periode yang sama, lalu kembali ke Daftar Roster dan gunakan Site serta Employee yang sesuai.</p>
             <a class="btn primary" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Buka Roster Harian</a>
             {% else %}
             <p>{{ blocker.action }}</p>
-            <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Periksa Roster Harian</a>
+            <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Periksa Daftar Roster</a>
             {% endif %}
           </div>
         </section>
@@ -663,14 +698,17 @@
       </div>
     </div>
     {% endif %}
-    <form class="card roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
+    <div class="modal" id="rosterLockModal" aria-hidden="{{ 'false' if open_roster_lock else 'true' }}" data-open-on-load="{{ 'true' if open_roster_lock else 'false' }}">
+      <div class="modal-card roster-lock-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterLockModalTitle" tabindex="-1">
+    <form class="roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
       <div class="card-header-actions roster-panel-header">
         <div>
-          <div style="font-weight:700;">Lock Roster</div>
+          <div id="rosterLockModalTitle" style="font-weight:700;">Lock Roster</div>
           <div class="muted">Kunci roster yang sudah siap agar menjadi jadwal operasional dan tidak berubah tanpa proses yang sesuai.</div>
         </div>
+        <button class="mini-btn" type="button" data-modal-close aria-label="Tutup Lock Roster">×</button>
         {% if readiness_detail_visible %}
         <button class="btn secondary roster-readiness-trigger {{ 'is-ready' if publish_readiness.ready else 'is-blocked' }}" type="button" data-modal-open="rosterReadinessModal" aria-label="Buka kesiapan Lock Roster: {{ 'siap di-lock' if publish_readiness.ready else publish_readiness.blocker_count ~ ' blocker' }}" title="Kesiapan Lock Roster: {{ 'siap di-lock' if publish_readiness.ready else publish_readiness.blocker_count ~ ' blocker' }}" aria-haspopup="dialog">{{ '✓' if publish_readiness.ready else '!' }}</button>
         {% endif %}
@@ -696,17 +734,19 @@
         </div>
         <div class="form-row">
           <label class="label" for="lock-date-from">Mulai</label>
-          <input class="input" id="lock-date-from" type="date" name="date_from" value="{{ date_from }}" required />
+          <input class="input" id="lock-date-from" type="date" name="date_from" value="{{ lock_date_from }}" required />
         </div>
         <div class="form-row">
           <label class="label" for="lock-date-to">Sampai</label>
-          <input class="input" id="lock-date-to" type="date" name="date_to" value="{{ date_to }}" required />
+          <input class="input" id="lock-date-to" type="date" name="date_to" value="{{ lock_date_to }}" required />
         </div>
       </div>
       <div class="btn-row">
         <button class="btn danger" type="submit">Submit Roster</button>
       </div>
     </form>
+      </div>
+    </div>
     <section class="card roster-tool-card" data-roster-attendance-coverage>
       <div class="card-header-actions roster-panel-header">
         <div>
@@ -756,7 +796,7 @@
               <td>{{ item.client_name or "Semua client" }}<br><span class="muted">{{ item.site_name or "Semua site" }}</span></td>
               <td><strong>{{ item.employee_count }} employee · {{ item.roster_count }} roster</strong><br><span class="muted">{{ item.workday_count }} kerja · {{ item.offday_count }} off</span></td>
               <td><span class="roster-attendance-status {{ 'is-superseded' if item.status != 'PUBLISHED' else '' }}">{{ 'Siap Attendance' if item.status == 'PUBLISHED' else 'Digantikan' }}</span><br><span class="muted">{{ item.locked_count }} locked · {{ item.approved_count }} approved</span></td>
-              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span>{% if not item.consistency.ok %}<br><a href="{{ url_for('admin.rosters', roster_tab='lock', month=item.date_from[:7], site_id=item.site_id or '') }}">Lock Roster Ulang</a>{% endif %}</td>
+              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span>{% if not item.consistency.ok %}<br><a href="{{ url_for('admin.rosters', roster_tab='list', month=item.date_from[:7], site_id=item.site_id or '', lock_date_from=item.date_from, lock_date_to=item.date_to, open_lock='1') }}">Lock Roster Ulang</a>{% endif %}</td>
               <td class="roster-publication-actions"><a href="{{ url_for('admin.roster_publication_detail', publication_key=item.publication_key) }}">Detail</a><br><a href="{{ url_for('admin.roster_publication_export', publication_key=item.publication_key) }}">Export</a></td>
             </tr>
             {% else %}
@@ -793,7 +833,7 @@
     const sync = () => {
       boxes.forEach(box => { box.hidden = !selecting; if (!selecting) box.checked = false; });
       actions.forEach(action => { action.hidden = selecting; });
-      toggle.textContent = selecting ? 'Batal Pilih' : 'Copy Roster';
+      toggle.textContent = selecting ? 'Batal Pilih' : 'Bulk';
       toggle.setAttribute('aria-pressed', String(selecting));
       menuWrap.hidden = !selecting;
       heading.hidden = selecting;
@@ -802,7 +842,8 @@
       selectAll.checked = selecting && boxes.length > 0 && selected().length === boxes.length;
       selectAll.indeterminate = selecting && selected().length > 0 && selected().length < boxes.length;
       menuButton.disabled = !selecting || !selected().length;
-      counter.textContent = selecting ? `${selected().length} roster dipilih` : toggle.disabled ? 'Pilih bulan dan Site terlebih dulu untuk copy roster / schedule' : 'Klik Pilih untuk memilih roster.';
+      menuButton.title = selected().length ? `Buka aksi untuk ${selected().length} roster terpilih` : 'Pilih minimal satu roster';
+      counter.textContent = selecting ? `${selected().length} roster dipilih` : toggle.disabled ? 'Pilih bulan dan Site terlebih dulu untuk aksi Bulk' : 'Klik Bulk untuk memilih roster.';
       closeMenu();
     };
     toggle.addEventListener('click', () => { selecting = !selecting; sync(); });
@@ -822,6 +863,16 @@
       form.querySelector('[data-copy-selection-summary]').textContent = `${chosen.length} roster · sumber ${dates[0]} sampai ${dates[dates.length - 1]}`;
       closeMenu(); modal.classList.add('show'); modal.setAttribute('aria-hidden','false'); document.getElementById('copy-target-from').focus();
     });
+    const actionForm = document.querySelector('[data-roster-selected-action-form]');
+    const submitSelectedAction = (action, confirmation) => {
+      const chosen = selected(); if (!chosen.length || !window.confirm(confirmation)) return;
+      const inputs = actionForm.querySelector('[data-roster-selected-action-inputs]'); inputs.replaceChildren();
+      chosen.forEach(box => { const input = document.createElement('input'); input.type = 'hidden'; input.name = 'roster_ids'; input.value = box.value; inputs.append(input); });
+      actionForm.querySelector('[data-roster-bulk-action]').value = action;
+      closeMenu(); actionForm.requestSubmit();
+    };
+    document.querySelector('[data-roster-lock-selected]').addEventListener('click', () => submitSelectedAction('lock', 'Lock roster yang memenuhi syarat? Roster yang tidak dapat di-lock akan dilewati.'));
+    document.querySelector('[data-roster-delete-selected]').addEventListener('click', () => submitSelectedAction('delete', 'Hapus roster yang memenuhi syarat? Roster Final, hasil Penggantian, atau yang sudah dipakai Attendance akan dilewati.'));
     document.querySelector('.roster-list-filter-grid').addEventListener('change', () => { selecting = false; toggle.disabled = true; sync(); });
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape') {

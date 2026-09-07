@@ -53,7 +53,7 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 assert sb['x'] >= pb['x'] + 10
                 assert sb['x'] + sb['width'] <= pb['x'] + pb['width'] - 10
                 assert page.get_by_text('Susun pola berulang, anggota regu efektif', exact=False).count() == 0
-                for label in ('Perubahan Terjadwal', 'Batch History'):
+                for label in ('Perubahan Terjadwal', 'Log History'):
                     button = setup.get_by_role('button', name=label, exact=True)
                     box = button.bounding_box()
                     assert box['x'] >= sb['x'] and box['x'] + box['width'] <= sb['x'] + sb['width']

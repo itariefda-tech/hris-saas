@@ -1751,6 +1751,10 @@ html[data-theme="light"] .policy-status-badge.is-expiring{
     linear-gradient(180deg, rgba(255,255,255,.025), transparent 120px),
     var(--panel);
 }
+/* A shown modal must own the complete binder layer, including its active tab. */
+.hr-settings-shell:has(.modal.show) .hr-binder-panel{
+  z-index:40;
+}
 html[data-theme="light"] .hr-binder.card{
   background:
     radial-gradient(900px 180px at 18% 0%, rgba(37,99,235,.10), transparent 56%),
@@ -4756,22 +4760,77 @@ html[data-theme="light"] .rotation-pattern span {
   border-color: var(--border);
 }
 
-.rotation-end-form {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 0;
+.rotation-membership-end-trigger {
+  width: 34px;
+  min-width: 34px;
+  padding-inline: 0;
+  font-size: 20px;
+  line-height: 1;
 }
 
-.rotation-end-form .input {
-  width: 142px;
-  min-width: 142px;
+/* Scoped close placement for the recently added Work Schedule modals. */
+.roster-shell .modal-card,
+.rotation-shell .modal-card{
+  position:relative;
+}
+.roster-shell .modal-card > .mini-btn[data-modal-close],
+.roster-shell .modal-card .modal-head > .mini-btn[data-modal-close],
+.roster-shell .modal-card .roster-panel-header > .mini-btn[data-modal-close],
+.rotation-shell .modal-card > .mini-btn[data-modal-close],
+.rotation-shell .modal-card .modal-head > .mini-btn[data-modal-close]{
+  position:absolute;
+  top:12px;
+  right:12px;
+  z-index:3;
+  display:grid;
+  place-items:center;
+  width:32px;
+  min-width:32px;
+  height:32px;
+  padding:0;
+  border:1px solid var(--border);
+  border-radius:8px;
+  background:color-mix(in srgb, var(--panel) 86%, transparent);
+  color:var(--text);
+  cursor:pointer;
+  font:700 18px/1 system-ui, sans-serif;
+  box-shadow:0 4px 12px rgba(15,23,42,.14);
+}
+.roster-shell .modal-card .mini-btn[data-modal-close]:hover,
+.roster-shell .modal-card .mini-btn[data-modal-close]:focus-visible,
+.rotation-shell .modal-card .mini-btn[data-modal-close]:hover,
+.rotation-shell .modal-card .mini-btn[data-modal-close]:focus-visible{
+  border-color:var(--accent);
+  outline:none;
+}
+.roster-shell .modal-card .modal-head,
+.roster-shell .modal-card .roster-panel-header,
+.rotation-shell .modal-card .modal-head{
+  padding-right:42px;
 }
 
-.rotation-end-form .btn {
-  width: auto;
-  min-width: 0;
-  padding-inline: 10px;
+.rotation-intro-icon {
+  width: 38px;
+  min-width: 38px;
+  padding-inline: 0;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.rotation-membership-end-modal {
+  max-width: 460px;
+}
+
+.rotation-membership-end-form {
+  margin-top: 18px;
+}
+
+.rotation-crew-generate-modal {
+  max-width: 620px;
+}
+
+.rotation-crew-generate-form {
+  margin-top: 18px;
 }
 
 .sr-only {
@@ -4821,8 +4880,12 @@ html[data-theme="light"] .rotation-pattern span {
 /* Site-first Roster Group setup: preserve readable member lists and matrix scrolling. */
 .rotation-setup, .rotation-setup form, .rotation-setup fieldset { min-width:0; }
 
-.rotation-setup-pattern-row { display:flex; align-items:end; gap:10px; flex-wrap:wrap; margin:12px 0; }
-.rotation-setup-pattern-row .form-row { flex:1 1 170px; }
+[data-setup-pattern] { width:min(720px, 100%); }
+.rotation-setup-pattern-row { display:grid; grid-template-columns:minmax(260px, 340px) 140px repeat(3, 36px); align-items:end; gap:10px; margin:12px 0; }
+.rotation-setup-pattern-row .form-row { min-width:0; }
+.rotation-setup-pattern-row .rotation-pattern-icon-btn { display:inline-grid; place-items:center; width:36px; min-width:36px; height:36px; padding:0; font-size:17px; line-height:1; }
+.rotation-setup-fields > .btn-row { justify-content:flex-start; width:min(720px, 100%); }
+.rotation-setup-fields > .btn-row > .btn { flex:0 0 auto; width:auto; }
 .rotation-setup-crews { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
 .rotation-setup-crew { min-width:0; display:grid; gap:12px; }
 .rotation-setup-member-list { max-height:340px; overflow:auto; }
@@ -4841,7 +4904,8 @@ html[data-theme="light"] .rotation-pattern span {
   .rotation-intro { flex-direction:column; }
   .rotation-intro-actions { justify-content:flex-start; }
   .rotation-setup .rotation-form-grid { grid-template-columns:minmax(0,1fr); }
-  .rotation-setup-pattern-row { display:grid; grid-template-columns:minmax(0,1fr); }
+  .rotation-setup-pattern-row { grid-template-columns:minmax(0,1fr) 110px repeat(3, 36px); }
+  .rotation-setup-pattern-row .form-row:first-child { grid-column:1 / -1; }
   .rotation-setup-member-label span { overflow-wrap:anywhere; }
 }
 @media (max-width:760px) {
@@ -4899,6 +4963,39 @@ html[data-theme="light"] .rotation-pattern span {
   border-radius: 14px;
   background: color-mix(in srgb, var(--panel) 90%, transparent);
 }
+
+.rotation-existing-filter {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  flex: 1 1 280px;
+}
+
+.rotation-existing-filter .form-row {
+  grid-template-columns: 1fr;
+  width: min(360px, 100%);
+  gap: 6px;
+}
+
+.rotation-existing-toolbar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rotation-existing-toolbar > .btn {
+  flex: 0 0 auto;
+  width: auto;
+  margin-bottom: 1px;
+}
+
+.rotation-existing-toolbar > .btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.rotation-existing-setup [hidden] { display: none !important; }
 
 .rotation-existing-setup > summary {
   width: fit-content;
@@ -4985,6 +5082,20 @@ html[data-theme="light"] .rotation-pattern span {
 
   .rotation-existing-setup {
     padding-inline: 12px;
+  }
+
+  .rotation-existing-filter,
+  .rotation-existing-filter .form-row {
+    width: 100%;
+  }
+
+  .rotation-existing-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .rotation-existing-toolbar > .btn {
+    align-self: flex-start;
   }
 
   #rotationGenerate > .rotation-card:first-child {

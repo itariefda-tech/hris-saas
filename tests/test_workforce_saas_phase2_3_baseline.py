@@ -1472,9 +1472,8 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert "Gunakan ketika roster sudah disiapkan di luar sistem dan perlu dimasukkan melalui file CSV." in roster_template
     assert 'class="card roster-list-panel"' in roster_template
     assert 'Roster Harian Child Tabs' not in roster_template
-    assert roster_template.index('class="card roster-list-panel"') < roster_template.index(
-        'class="roster-daily-editor" data-roster-form'
-    )
+    assert '{% if roster_tab == "daily" %}' in roster_template
+    assert '{% else %}' in roster_template
     assert ".hr-settings-shell .roster-daily-binder-tabs" in dashboard_css
     assert "width:180px;" in dashboard_css
     assert '{{ rosters|length }} roster' in roster_template
@@ -1482,8 +1481,9 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert "Belum ada roster pada filter yang dipilih." in roster_template
     assert "Create / Update" not in roster_template
     parent_nav = roster_template.split('aria-label="Work Schedule Workspace Tabs"', 1)[1].split("</nav>", 1)[0]
-    assert parent_nav.index(">Roster Harian</span>") < parent_nav.index(">Rotasi &amp; Regu</span>")
-    assert parent_nav.index(">Rotasi &amp; Regu</span>") < parent_nav.index(">Lock Roster</span>")
+    assert parent_nav.index(">Roster Harian</span>") < parent_nav.index(">Roster Group</span>")
+    assert parent_nav.index(">Roster Group</span>") < parent_nav.index(">Daftar Roster</span>")
+    assert ">Lock Roster</span>" not in parent_nav
     assert ">Bulk Shift</span>" not in parent_nav
     assert ">Salin Roster</span>" not in parent_nav
     assert ">Import Roster</span>" not in parent_nav

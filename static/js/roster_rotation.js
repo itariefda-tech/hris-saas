@@ -108,26 +108,16 @@
     var shell = document.querySelector("[data-rotation-ui]");
     if (!shell || shell.dataset.rotationBound === "true") return;
     shell.dataset.rotationBound = "true";
-    bindScheduledChangeMoves(shell);
-    var generateCrew = shell.querySelector('[data-rotation-generate-crew]');
-    var generateTemplate = shell.querySelector('[data-rotation-generate-template]');
-    if (generateCrew && generateTemplate) {
-      function syncGenerateCrew() {
-        generateTemplate.value = generateCrew.selectedOptions[0]?.dataset.templateId || '';
-        shell.querySelectorAll('input[name="crew_ids"]').forEach(function (box) {
-          box.disabled = box.dataset.templateId !== generateTemplate.value;
-          box.checked = !box.disabled && box.value === generateCrew.value;
-        });
-      }
-      var requestedTemplate = new URLSearchParams(window.location.search).get('template_id');
-      var initialCrew = Array.from(generateCrew.options).find(function (option) {
-        return requestedTemplate && option.dataset.templateId === requestedTemplate;
+    var existingSummary = shell.querySelector("[data-rotation-existing-summary]");
+    var existingContent = shell.querySelector("#rotationExistingContent");
+    if (existingSummary && existingContent) {
+      existingSummary.addEventListener("click", function () {
+        var willOpen = existingContent.hidden;
+        existingContent.hidden = !willOpen;
+        existingSummary.setAttribute("aria-expanded", String(willOpen));
       });
-      if (initialCrew) generateCrew.value = initialCrew.value;
-      generateCrew.addEventListener('change', syncGenerateCrew);
-      syncGenerateCrew();
     }
-
+    bindScheduledChangeMoves(shell);
     shell.querySelectorAll("form").forEach(function (form) {
       if (form.hasAttribute("data-roster-group-setup")) return;
       form.addEventListener("submit", function (event) {

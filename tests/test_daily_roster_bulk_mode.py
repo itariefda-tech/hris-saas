@@ -99,8 +99,9 @@ def test_daily_bulk_http_csrf_and_legacy_tab_handoff(r1b_db):
         html = client.get(response.location).get_data(as_text=True)
         assert 'data-r1g-bulk-preview' in html and 'Apply Batch' in html
         legacy = client.get('/dashboard/admin/rosters?roster_tab=bulk')
-        assert legacy.status_code == 200
-        assert 'id="roster-mode"' in legacy.get_data(as_text=True)
+        assert legacy.status_code == 302
+        assert 'roster_tab=daily' in legacy.location and 'roster_mode=bulk' in legacy.location
+        assert 'id="roster-mode"' in client.get(legacy.location).get_data(as_text=True)
         assert 'Bulk Shift</span></a>' not in html
 
 

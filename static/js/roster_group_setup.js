@@ -12,7 +12,7 @@
   let token = null, busy = false, serial = 0, revision = 0;
   const elem = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
   const input = (type, value) => { const e = elem('input', '', 'input'); e.type = type; e.value = value || ''; return e; };
-  const field = (parent, label, control) => { const id = 'setup-field-' + (++serial); control.id = id; const wrap = elem('div', '', 'form-row'); const l = elem('label', label); l.htmlFor = id; wrap.append(l, control); parent.append(wrap); return control; };
+  const field = (parent, label, control) => { const id = 'setup-field-' + (++serial); control.id = id; const wrap = elem('div', '', 'form-row'); const l = elem('label', label, 'label'); l.htmlFor = id; wrap.append(l, control); parent.append(wrap); return control; };
   const button = (label, action) => { const b = elem('button', label, 'btn secondary'); b.type = 'button'; b.addEventListener('click', action); return b; };
   const option = (value, label) => { const o = elem('option', label); o.value = value; return o; };
   const notify = (text, error=false) => { message.hidden = false; message.textContent = text; message.className = 'alert ' + (error ? 'error' : 'info'); };
@@ -37,10 +37,15 @@
   }
   function addPattern() {
     const row = elem('div', '', 'rotation-setup-pattern-row');
-    const select = elem('select', '', 'input'); select.required = true; select.append(option('', 'Pilih Shift / Libur')); shifts().forEach(s => select.append(option(s.id, s.name + (s.is_off_day ? ' · Libur' : ''))));
-    field(row, 'Shift / Libur', select);
+    const select = elem('select', '', 'input'); select.required = true; select.append(option('', 'Pilih Shift / Off')); shifts().forEach(s => select.append(option(s.id, s.name + (s.is_off_day ? ' · Off' : ''))));
+    field(row, 'Shift / Off', select);
     const days = input('number', 1); days.min=1; days.max=366; days.required=true; field(row, 'Durasi (hari)', days);
-    row.append(button('Naik', () => { if (row.previousElementSibling) patternBox.insertBefore(row, row.previousElementSibling); updateCycle(); invalidate(); }), button('Turun', () => { if (row.nextElementSibling) patternBox.insertBefore(row.nextElementSibling, row); updateCycle(); invalidate(); }), button('Hapus bagian', () => { row.remove(); updateCycle(); invalidate(); }));
+    const up = button('↑', () => { if (row.previousElementSibling) patternBox.insertBefore(row, row.previousElementSibling); updateCycle(); invalidate(); });
+    const down = button('↓', () => { if (row.nextElementSibling) patternBox.insertBefore(row.nextElementSibling, row); updateCycle(); invalidate(); });
+    const remove = button('🗑', () => { row.remove(); updateCycle(); invalidate(); });
+    [[up, 'Naikkan bagian pola'], [down, 'Turunkan bagian pola'], [remove, 'Hapus bagian pola']].forEach(([control, label]) => { control.classList.add('rotation-pattern-icon-btn'); control.setAttribute('aria-label', label); control.title = label; });
+    remove.classList.add('danger');
+    row.append(up, down, remove);
     patternBox.append(row); updateCycle(); invalidate();
   }
   function updateLeader(card) {
