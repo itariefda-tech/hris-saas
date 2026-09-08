@@ -119,6 +119,7 @@
   .employee-table-wrap [data-column-key="account-state"] { width: 15%; }
   .employee-table-wrap [data-column-key="join-date"] { width: 10%; white-space: nowrap; }
   .employee-table-wrap th:last-child, .employee-table-wrap td:last-child { width: 6%; min-width: 68px; white-space: nowrap; }
+  .employee-assignment-value { font-size: 12px; color: #4b5563; }
   .employee-table-wrap .employee-status-badge { white-space: nowrap; }
   .employee-status-badge { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(148,163,184,.16); color: var(--muted); }
   .employee-status-badge.is-active, .employee-status-badge.is-permanent { background: rgba(34,197,94,.16); color: #16a34a; }
@@ -479,7 +480,7 @@
               </td>
               <td data-column-key="position">
                 <span class="employee-inline-placement-display" data-inline-placement-display="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee_position_id or "-" }}</span>
-                <div class="muted">{{ employee.directory_assignment_label or "Unassigned" }}</div>
+                <div class="employee-assignment-value">{{ employee.directory_assignment_label or "Unassigned" }}</div>
                 <select class="input employee-inline-placement-select" data-inline-placement-position aria-label="Position {{ employee_name }}" hidden>
                   <option value="">Pilih Position</option>
                   {% for position in positions %}<option value="{{ position.id }}" data-department-id="{{ position.department_id or '' }}" {% if employee_position_id and employee_position_id|int == position.id|int %}selected{% endif %}>{{ position.name }}</option>{% endfor %}
