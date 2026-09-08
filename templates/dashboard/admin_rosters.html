@@ -484,46 +484,53 @@
     {% if bulk_batch %}
     {% set preview = bulk_batch.preview %}
     <section class="card roster-tool-card" data-r1g-bulk-preview>
-      <div style="font-weight:700;">Preview Batch {{ bulk_batch.batch_key }}</div>
-      <div class="roster-bulk-summary">
-        <div><strong>{{ preview.summary.selected_employee_count }}</strong><br><span class="muted">Employee</span></div>
-        <div><strong>{{ preview.summary.candidate_count }}</strong><br><span class="muted">Employee/tanggal</span></div>
-        <div><strong>{{ preview.summary.would_create }}</strong><br><span class="muted">Akan dibuat</span></div>
-        <div><strong>{{ preview.summary.existing_preserved + preview.summary.unchanged }}</strong><br><span class="muted">Existing dipertahankan</span></div>
+      <button type="button" class="roster-table-collapse-toggle" aria-expanded="false" aria-controls="rosterBulkBatchPreview" data-roster-collapse-toggle>
+        <div class="roster-table-collapse-status">
+          <div style="font-weight:700;">Preview Batch {{ bulk_batch.batch_key }}</div>
+          <div class="roster-table-collapse-icon" aria-hidden="true">⌄</div>
+        </div>
+      </button>
+      <div id="rosterBulkBatchPreview" data-roster-collapsible-content hidden>
+        <div class="roster-bulk-summary">
+          <div><strong>{{ preview.summary.selected_employee_count }}</strong><br><span class="muted">Employee</span></div>
+          <div><strong>{{ preview.summary.candidate_count }}</strong><br><span class="muted">Employee/tanggal</span></div>
+          <div><strong>{{ preview.summary.would_create }}</strong><br><span class="muted">Akan dibuat</span></div>
+          <div><strong>{{ preview.summary.existing_preserved + preview.summary.unchanged }}</strong><br><span class="muted">Existing dipertahankan</span></div>
+        </div>
+        <div class="table-wrap">
+          <table class="table table-wide" aria-label="Preview bulk Employee Shift">
+            <thead><tr><th>Employee</th><th>Tanggal</th><th>Shift</th><th>Hasil</th></tr></thead>
+            <tbody>
+              {% for row in preview.rows[:200] %}
+              <tr>
+                <td><strong>{{ row.employee_name }}</strong><br><span class="muted">{{ row.site_name or "-" }}</span></td>
+                <td>{{ row.roster_date|ddmmyyyy }}</td>
+                <td>{{ row.shift_name or ("#" ~ row.shift_id) }}</td>
+                <td><strong>{{ row.action }}</strong><br><span class="muted">{{ row.message }}</span></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if preview.rows|length > 200 %}
+        <div class="muted">Menampilkan 200 dari {{ preview.rows|length }} hasil preview.</div>
+        {% endif %}
+        {% if bulk_batch.status == "dry_run_completed" %}
+        <form method="post" action="{{ url_for('admin.rosters_bulk_apply') }}" data-r1g-bulk-apply onsubmit="return confirm('Terapkan batch ini sebagai roster Employee individual?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="return_roster_tab" value="daily" />
+          <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
+          <input type="hidden" name="month" value="{{ month_key }}" />
+          <input type="hidden" name="batch_key" value="{{ bulk_batch.batch_key }}" />
+          <input type="hidden" name="source_checksum" value="{{ bulk_batch.source_checksum }}" />
+          <button class="btn primary" type="submit">Apply Batch</button>
+        </form>
+        {% elif bulk_batch.status == "applied" %}
+        <div class="alert info">Batch sudah diterapkan. Replay aman dan tidak membuat duplikasi.</div>
+        {% else %}
+        <div class="alert info">Batch tidak dapat diterapkan. Perbaiki error lalu buat preview baru.</div>
+        {% endif %}
       </div>
-      <div class="table-wrap">
-        <table class="table table-wide" aria-label="Preview bulk Employee Shift">
-          <thead><tr><th>Employee</th><th>Tanggal</th><th>Shift</th><th>Hasil</th></tr></thead>
-          <tbody>
-            {% for row in preview.rows[:200] %}
-            <tr>
-              <td><strong>{{ row.employee_name }}</strong><br><span class="muted">{{ row.site_name or "-" }}</span></td>
-              <td>{{ row.roster_date|ddmmyyyy }}</td>
-              <td>{{ row.shift_name or ("#" ~ row.shift_id) }}</td>
-              <td><strong>{{ row.action }}</strong><br><span class="muted">{{ row.message }}</span></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% if preview.rows|length > 200 %}
-      <div class="muted">Menampilkan 200 dari {{ preview.rows|length }} hasil preview.</div>
-      {% endif %}
-      {% if bulk_batch.status == "dry_run_completed" %}
-      <form method="post" action="{{ url_for('admin.rosters_bulk_apply') }}" data-r1g-bulk-apply onsubmit="return confirm('Terapkan batch ini sebagai roster Employee individual?');">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <input type="hidden" name="return_roster_tab" value="daily" />
-        <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
-        <input type="hidden" name="month" value="{{ month_key }}" />
-        <input type="hidden" name="batch_key" value="{{ bulk_batch.batch_key }}" />
-        <input type="hidden" name="source_checksum" value="{{ bulk_batch.source_checksum }}" />
-        <button class="btn primary" type="submit">Apply Batch</button>
-      </form>
-      {% elif bulk_batch.status == "applied" %}
-      <div class="alert info">Batch sudah diterapkan. Replay aman dan tidak membuat duplikasi.</div>
-      {% else %}
-      <div class="alert info">Batch tidak dapat diterapkan. Perbaiki error lalu buat preview baru.</div>
-      {% endif %}
     </section>
     {% endif %}
 
@@ -1011,6 +1018,7 @@
     const help = document.getElementById("roster-shift-help");
     const submit = shift.form.querySelector('[type="submit"]');
     const choices = {{ daily_shift_choices|tojson }};
+    const sharedChoices = {{ daily_shared_shift_choices|tojson }};
     const mode = document.getElementById("roster-mode");
     const bulkField = document.getElementById("roster-bulk-field");
     const bulkBoxes = Array.from(bulkField.querySelectorAll('[name="employee_ids"]'));
@@ -1024,7 +1032,7 @@
       const selected = selectedAssignments();
       const allowed = selected.length ? (choices[selected[0]] || []).filter(
         id => selected.every(assignment => (choices[assignment] || []).includes(id))
-      ) : [];
+      ) : mode.value === "bulk" ? sharedChoices : [];
       Array.from(shift.options).forEach((option, index) => {
         if (!index) return;
         const matches = allowed.includes(Number(option.value));
@@ -1033,9 +1041,11 @@
       });
       if (shift.selectedOptions[0]?.disabled) shift.value = "";
       shift.disabled = !allowed.length;
-      submit.disabled = !allowed.length || selected.length > 100;
+      submit.disabled = !selected.length || !allowed.length || selected.length > 100;
       submit.textContent = mode.value === "bulk" ? "Lihat Preview" : "Simpan Roster";
-      help.textContent = !selected.length ? "Pilih Employee untuk melihat Shift yang tersedia." :
+      help.textContent = !selected.length && mode.value === "bulk"
+        ? (allowed.length ? "Shift bersama untuk Project ini tersedia. Centang Bulk Employee sebelum Preview; pilihan Shift akan diperiksa untuk seluruh Employee terpilih." : "Project ini belum memiliki Shift bersama aktif. Lengkapi Setup Shift atau pilih Employee untuk melihat Shift khususnya.")
+        : !selected.length ? "Pilih Employee untuk melihat Shift yang tersedia." :
         mode.value === "bulk" && !allowed.length ? "Tidak ada Shift yang berlaku untuk seluruh Employee terpilih. Pilih kelompok Employee dengan setup Shift yang sama atau lengkapi setup Shift." :
         !allowed.length ? "Employee belum memiliki setup Shift pada Employee, Site, atau Client. Lengkapi setup Shift terlebih dahulu." :
         "Pilihan Shift mengikuti prioritas Employee → Site → Client.";

@@ -80117,6 +80117,10 @@ def admin_bp() -> Blueprint:
                 site_id=item.get("site_id"), client_id=item.get("client_id"),
             )] for item in daily_assignments
         }
+        daily_shared_shift_choices = [int(shift["id"]) for shift in _daily_roster_shift_choices(
+            daily_shifts, employee_id=None, site_id=site_id,
+            client_id=daily_project.get("client_id") if daily_project else None,
+        )] if daily_project else []
         daily_rosters = [
             item for item in rosters
             if daily_project and str(item.get("source") or "").lower() != "rotation_template"
@@ -80157,6 +80161,7 @@ def admin_bp() -> Blueprint:
             assignments=assignments,
             daily_assignments=daily_assignments,
             daily_shift_choices=daily_shift_choices,
+            daily_shared_shift_choices=daily_shared_shift_choices,
             daily_rosters=daily_rosters,
             rotation_rosters=rotation_rosters,
             rosters=rosters,
@@ -80453,6 +80458,7 @@ def admin_bp() -> Blueprint:
                     "admin.rosters", roster_tab="daily",
                     month=(setup or {}).get("month") or _today_key()[:7],
                     site_id=(setup or {}).get("site_id") or "",
+                    **({"roster_mode": "bulk"} if body.get("roster_mode") == "bulk" else {}),
                 )
             return jsonify(ok=True, **result)
         except ValueError as exc:

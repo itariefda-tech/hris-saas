@@ -54,7 +54,7 @@
     if (busy || !form.reportValidity() || (isSave && !token)) return;
     busy = true; preview.disabled = true; save.disabled = true; form.setAttribute('aria-busy', 'true'); notify(isSave ? 'Menyimpan Setup Shift…' : 'Memeriksa Setup Shift…');
     try {
-      const response = await fetch(isSave ? form.dataset.saveUrl : form.dataset.previewUrl, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': q('[name="csrf_token"]').value }, body: JSON.stringify({ setup: payload(), preview_token: token }) });
+      const response = await fetch(isSave ? form.dataset.saveUrl : form.dataset.previewUrl, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': q('[name="csrf_token"]').value }, body: JSON.stringify({ setup: payload(), preview_token: token, roster_mode: document.getElementById('roster-mode')?.value || 'per_employee' }) });
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.message || 'Setup Shift gagal.');
       if (isSave) { window.location.assign(result.redirect_url); return; }

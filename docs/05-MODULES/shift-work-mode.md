@@ -219,6 +219,12 @@ tanggal terpilih, bukan placement master Employee. Pilih semua hanya mencakup op
 eligible; perubahan filter membersihkan pilihan yang tidak lagi eligible. Maksimal
 100 Employee per batch. Shift hanya menawarkan irisan pilihan yang valid untuk setiap
 Employee menurut prioritas Employee → Site → Client; irisan kosong memblokir preview.
+Sebelum checkbox Employee dicentang, mode Bulk menampilkan Shift bersama aktif dari
+Site terpilih (atau Client bila Site belum memiliki Shift), sehingga master Shift
+baru tetap dapat ditemukan tanpa ikatan Employee. Preview tetap disabled sampai
+Employee dipilih; setelah pemilihan, opsi kembali memakai irisan tier canonical
+setiap Employee. Simpan Setup Shift mempertahankan mode Bulk, Project, dan bulan
+pada redirect; reload memuat master Shift terbaru.
 
 Bulk terintegrasi memakai tanggal, Shift, Work Mode, dan Notes form harian yang sama,
 selalu `scheduled`, serta mempertahankan owner batch R1G Preview → Apply. Preview

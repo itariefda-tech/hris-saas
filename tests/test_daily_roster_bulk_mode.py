@@ -128,6 +128,24 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             assert page.locator('#roster-mode').input_value() == 'per_employee'
             assert page.locator('#roster-bulk-field').is_hidden()
             assert page.locator('.hr-binder-tab').filter(has_text='Bulk Shift').count() == 0
+            page.locator('#roster-mode').select_option('bulk')
+            setup = page.locator('[data-daily-roster-shift-setup]')
+            setup.locator('[data-setup-shift-name]').fill('New Shared Bulk Shift')
+            setup.locator('[data-setup-shift-start]').fill('08:00')
+            setup.locator('[data-setup-shift-end]').fill('17:00')
+            setup.locator('[data-daily-shift-setup-preview]').click()
+            setup.locator('[data-daily-shift-setup-save]').click()
+            page.wait_for_url('**roster_mode=bulk')
+            page.reload()
+            assert page.locator('#roster-mode').input_value() == 'bulk'
+            conn = presensi._db_connect()
+            new_shift = dict(conn.execute("SELECT id,scope_type,employee_id FROM shifts WHERE name='New Shared Bulk Shift'").fetchone())
+            conn.close()
+            assert new_shift['scope_type'] == 'SITE' and new_shift['employee_id'] is None
+            assert not page.locator('#roster-bulk-field [name=employee_ids]:checked').count()
+            assert page.locator(f'#roster-shift option[value="{new_shift["id"]}"]').is_enabled()
+            assert page.locator('[data-roster-form] form.roster-form-grid button[type=submit]').is_disabled()
+            page.locator('#roster-mode').select_option('per_employee')
             page.locator('#roster-date').fill('2026-09-10')
             page.locator('#roster-assignment').select_option('91600')
             page.locator('#roster-mode').select_option('bulk')
@@ -138,6 +156,7 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             assert page.locator('#roster-bulk-field .roster-bulk-selection').inner_text().splitlines() == ['Alice', 'Bob']
             page.locator('#roster-bulk-all').check()
             assert boxes.evaluate_all('(boxes) => boxes.every(b => b.checked)')
+            assert page.locator(f'#roster-shift option[value="{new_shift["id"]}"]').is_enabled()
             page.locator('#roster-shift').select_option('91500')
             page.locator('#roster-work-mode').select_option('1')
             page.locator('#roster-mode').select_option('per_employee')
@@ -151,6 +170,10 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             assert page.locator('[data-r1g-bulk-preview]').is_visible()
             assert page.locator('#roster-mode').input_value() == 'bulk'
             assert page.locator('#roster-shift').input_value() == '91500'
+            preview_toggle = page.locator('[data-r1g-bulk-preview] [data-roster-collapse-toggle]')
+            assert preview_toggle.get_attribute('aria-expanded') == 'false'
+            preview_toggle.click()
+            assert preview_toggle.get_attribute('aria-expanded') == 'true'
             page.once('dialog', lambda dialog: dialog.accept())
             page.locator('[data-r1g-bulk-apply] button').click()
             page.reload()
