@@ -21,6 +21,8 @@ Attendance owns proof/readiness, check-in/out and breaks, immutable `attendance_
 
 Daily schedule/work-mode context is consumed from the Shift & Work Mode owner. Approved leave/corrections affect eligibility or calculation through their own workflow. The legacy `attendance` table may remain for compatibility but is not Payroll authority.
 
+Untuk aksi Attendance live tanpa `date` eksplisit, business date dihitung dari timezone Site pada Assignment aktif. Fallback `Asia/Jakarta` hanya dipakai untuk mencari Assignment awal, sehingga host UTC tidak memilih roster hari sebelumnya. Request historical/read-only dengan tanggal eksplisit tetap memakai tanggal tersebut.
+
 Status is `PARTIAL`: local automated flows exist, but physical GPS/camera/device behavior, deployment scheduler registration, and target-environment operations require separate evidence.
 
 Assignment Phase E membuat resolver context Employee-first. Login User hanya dapat

@@ -1,6 +1,6 @@
 import sqlite3
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -232,6 +232,43 @@ def test_employee_v2_resolves_employee_first_assignment_after_account_link(
     assert resolved is not None
     assert int(resolved["id"]) == assignment_id
     assert resolved["employee_user_id"] is None
+
+
+def test_attendance_readiness_uses_assigned_site_timezone_for_live_business_date(
+    employee_v2_db,
+    monkeypatch,
+):
+    _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name="Attendance Site Timezone Tenant",
+    )
+    _seed_employee_v2_roster(employee_v2_db)
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        conn.execute("UPDATE sites SET timezone='Asia/Tokyo' WHERE id=1")
+        conn.execute("UPDATE employee_rosters SET roster_date='2026-09-09' WHERE employee_user_id=10")
+        conn.commit()
+    finally:
+        conn.close()
+
+    requested_timezones = []
+
+    def local_now(timezone_name=None):
+        requested_timezones.append(timezone_name)
+        return datetime(2026, 9, 9, 0, 5, 0) if timezone_name == "Asia/Tokyo" else datetime(2026, 9, 8, 22, 5, 0)
+
+    monkeypatch.setattr(presensi, "_today_key", lambda: "2026-09-08")
+    monkeypatch.setattr(presensi, "_attendance_local_now", local_now)
+    employee_user = presensi.User(id=10, email="guard@acme.test", role="employee", name="Guard Acme", tier="basic")
+
+    readiness = presensi._attendance_readiness_for_user(employee_user, action="checkin", method="gps")
+
+    assert readiness["date"] == "2026-09-09"
+    assert readiness["work_plan"]["source"] == "roster"
+    assert "employee_roster_missing" not in {item["code"] for item in readiness["blockers"]}
+    assert requested_timezones == ["Asia/Jakarta", "Asia/Tokyo"]
 
 
 def test_employee_v2_canonical_employee_resolution_never_depends_on_matching_email(

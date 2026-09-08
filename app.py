@@ -25813,7 +25813,7 @@ def _onboard_tenant_organization(
         conn.close()
 
 
-def _get_active_assignment(user_id: int) -> dict | None:
+def _get_active_assignment(user_id: int, date_key: str | None = None) -> dict | None:
     conn = _db_connect()
     try:
         if not _table_exists(conn, "assignments"):
@@ -25873,7 +25873,7 @@ def _get_active_assignment(user_id: int) -> dict | None:
         rows = [dict(row) for row in cur.fetchall()]
         if not rows:
             return None
-        today = datetime.fromisoformat(_today_key()).date()
+        today = _date_from_input(date_key) or datetime.fromisoformat(_today_key()).date()
         for row in rows:
             start_dt = _date_from_input(_row_get(row, "start_date"))
             if not start_dt:
@@ -25912,7 +25912,7 @@ def _get_assignment_by_id(assignment_id: int) -> dict | None:
 def _active_assignment_context(user: User | None, date_key: str | None = None) -> tuple[dict | None, dict | None, dict | None, dict | None, dict]:
     if not user:
         return None, None, None, None, _policy_with_defaults(None)
-    assignment = _get_active_assignment(user.id)
+    assignment = _get_active_assignment(user.id, date_key)
     if not assignment:
         return None, None, None, None, _policy_with_defaults(None)
     if date_key:
@@ -25938,6 +25938,18 @@ def _active_assignment_context(user: User | None, date_key: str | None = None) -
     policy = _attendance_policy_with_owner_method_override(policy)
     return assignment, site, client, employee, policy
 
+
+def _attendance_business_date_for_user(user: User | None, date_key: str | None = None) -> str:
+    """Resolve a live Attendance date from the assigned Site timezone."""
+    explicit_date = _normalize_date_input(date_key)
+    if explicit_date:
+        return explicit_date
+    fallback_date = _attendance_local_now("Asia/Jakarta").date().isoformat()
+    _assignment, site, _client, _employee, _policy = _active_assignment_context(user, fallback_date)
+    timezone_name = _row_get(site, "timezone") if site else None
+    return _attendance_local_now(timezone_name or "Asia/Jakarta").date().isoformat()
+
+
 def _attendance_readiness_for_user(
     user: User | None,
     *,
@@ -25947,7 +25959,7 @@ def _attendance_readiness_for_user(
 ) -> dict:
     action_norm = _normalize_attendance_action(action or ATTENDANCE_ACTION_CHECKIN)
     method_norm = _normalize_attendance_method(method or "gps")
-    target_date = _normalize_date_input(date_key) or _today_key()
+    target_date = _attendance_business_date_for_user(user, date_key)
     blockers: list[dict[str, str]] = []
     warnings: list[dict[str, str]] = []
 
@@ -26188,7 +26200,7 @@ def _attendance_break_readiness_for_user(
 ) -> dict:
     action_norm = _normalize_attendance_action(action or ATTENDANCE_ACTION_BREAK_START)
     method_norm = _normalize_attendance_method(method or "gps")
-    target_date = _normalize_date_input(date_key) or _today_key()
+    target_date = _attendance_business_date_for_user(user, date_key)
     blockers: list[dict[str, str]] = []
     warnings: list[dict[str, str]] = []
 
