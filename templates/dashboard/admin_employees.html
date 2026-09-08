@@ -249,10 +249,6 @@
                   <span>Project</span>
                   <span class="employee-filter-arrow" aria-hidden="true">›</span>
                 </button>
-                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="organization" aria-controls="employee-filter-section-organization">
-                  <span>Organization</span>
-                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
-                </button>
                 <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="job-position" aria-controls="employee-filter-section-job-position">
                   <span>Job position</span>
                   <span class="employee-filter-arrow" aria-hidden="true">›</span>
@@ -299,16 +295,6 @@
                       <option value="">Semua Project</option>
                       {% for assignment in assignment_options %}
                       <option value="{{ assignment.id }}" {% if request.args.get('site_id') == assignment.id|string %}selected{% endif %}>{{ assignment.site_name }}</option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                </section>
-                <section class="employee-filter-section" id="employee-filter-section-organization" role="tabpanel" data-employee-filter-section="organization" hidden>
-                  <label class="form-row">Organization
-                    <select class="input" name="department_id">
-                      <option value="">All Organizations</option>
-                      {% for department in departments %}
-                      <option value="{{ department.id }}" {% if request.args.get('department_id') == department.id|string %}selected{% endif %}>{{ department.name }}</option>
                       {% endfor %}
                     </select>
                   </label>
