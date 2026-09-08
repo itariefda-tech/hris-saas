@@ -1,0 +1,123 @@
+"""Daily/global table parity and real actions on disposable SQLite."""
+import pytest
+
+import app as presensi
+from tests.test_shift_employee_canonical_r1b import r1b_db
+from tests.test_roster_selected_copy import _sources
+from tests.test_shift_rotation_routes_rcr3a import _enable_http_actor
+from tests.test_shift_rotation_ui_rcr3b import _flask_app
+from tests.test_outsource_enterprise_playwright_smoke import (
+    _ServerThread, _free_port, _launch_chromium, _login_browser_context, sync_playwright,
+)
+
+
+@pytest.mark.skipif(sync_playwright is None, reason='Playwright unavailable')
+def test_daily_global_table_parity_and_bulk_actions(r1b_db):
+    ids = _sources()
+    _enable_http_actor()
+    presensi._create_user(name='Parity Admin', email='roster.parity@test.local',
+                          role='hr_superadmin', password='secret123', tenant_id=91000, tier='enterprise')
+    server = _ServerThread(_flask_app(), _free_port())
+    server.start()
+    base = f'http://127.0.0.1:{server.server.server_port}'
+    daily = '/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200'
+    try:
+        with sync_playwright() as pw:
+            browser = _launch_chromium(pw)
+            context = browser.new_context(base_url=base, viewport={'width': 1360, 'height': 960})
+            _login_browser_context(context, base, 'roster.parity@test.local')
+            page = context.new_page()
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto(daily.replace('roster_tab=daily', 'roster_tab=list'))
+            global_rows = page.locator('.roster-list-table tbody').text_content()
+            page.goto(daily)
+            assert page.locator('.roster-list-table tbody').text_content() == global_rows
+            assert page.locator('[data-roster-edit]').count() == 3
+            page.get_by_role('button', name='Import', exact=True).click()
+            assert page.locator('#rosterImportModal').is_visible()
+            page.keyboard.press('Escape')
+            page.set_viewport_size({'width': 390, 'height': 844})
+            assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+            def select(rid):
+                page.locator('[data-roster-select-toggle]').click()
+                page.locator(f'[data-roster-select-row][value="{rid}"]').check()
+                page.locator('[data-roster-selection-menu-toggle]').click()
+                assert page.locator('#dailyRosterSelectionMenu').is_visible()
+
+            select(ids[0])
+            page.locator('[data-roster-copy-selected]').click()
+            page.locator('#copy-target-from').fill('2026-10-10')
+            page.locator('#rosterCopyTargetModal button[type=submit]').click()
+            page.wait_for_url('**roster_tab=daily&month=2026-10&site_id=91200', timeout=60000)
+            conn = presensi._db_connect()
+            assert conn.execute("SELECT COUNT(*) FROM employee_rosters WHERE roster_date='2026-10-10' AND source='copy'").fetchone()[0] == 1
+            conn.close()
+            page.goto(daily)
+            select(ids[0])
+            page.once('dialog', lambda dialog: dialog.accept())
+            with page.expect_navigation():
+                page.locator('[data-roster-delete-selected]').click()
+            page.goto(daily)
+            page.reload()
+            assert page.locator(f'[data-roster-select-row][value="{ids[0]}"]').count() == 0
+            assert page.locator('.roster-list-table tbody tr').count() == 2
+            select(ids[1])
+            page.once('dialog', lambda dialog: dialog.accept())
+            with page.expect_navigation():
+                page.locator('[data-roster-lock-selected]').click()
+            page.goto(daily)
+            page.reload()
+            conn = presensi._db_connect()
+            assert conn.execute('SELECT locked_at FROM employee_rosters WHERE id=?', (ids[1],)).fetchone()[0]
+            assert not conn.execute('SELECT locked_at FROM employee_rosters WHERE id=?', (ids[2],)).fetchone()[0]
+            conn.close()
+            assert page.locator('.roster-lock-action.is-published').count() == 1
+            assert not errors
+            browser.close()
+    finally:
+        server.stop()
+
+
+def test_daily_bulk_delete_keeps_final_and_rejects_foreign_scope(r1b_db):
+    from werkzeug.datastructures import MultiDict
+    from tests.test_shift_employee_canonical_r1b import _actor
+    from tests.test_shift_rotation_routes_rcr3a import _login
+
+    ids = _sources()
+    actor = _actor()
+    actor.id = 91400
+    presensi._publish_employee_rosters(
+        tenant_id=91000, site_id=91200, employee_user_id=91400,
+        date_from='2026-09-01', date_to='2026-09-01', actor=actor,
+    )
+    form = MultiDict({'month': '2026-09', 'site_id': '91200', 'return_roster_tab': 'daily', 'bulk_action': 'delete'})
+    form.setlist('roster_ids', [str(ids[0]), str(ids[1])])
+    _enable_http_actor()
+    with _flask_app().test_client() as client:
+        _login(client)
+        assert client.post('/dashboard/admin/rosters/selected-action', data=form).status_code == 403
+        form['csrf_token'] = 'csrf-rcr3a'
+        form['site_id'] = '92200'
+        response = client.post('/dashboard/admin/rosters/selected-action', data=form)
+        assert response.status_code == 302
+        conn = presensi._db_connect()
+        assert conn.execute('SELECT COUNT(*) FROM employee_rosters').fetchone()[0] == 3
+        conn.close()
+        form['site_id'] = '91200'
+        response = client.post('/dashboard/admin/rosters/selected-action', data=form)
+        assert 'roster_tab=daily' in response.location and 'site_id=91200' in response.location
+    conn = presensi._db_connect()
+    assert [row[0] for row in conn.execute('SELECT id FROM employee_rosters ORDER BY id')] == [ids[0], ids[2]]
+    assert conn.execute('SELECT locked_at FROM employee_rosters WHERE id=?', (ids[0],)).fetchone()[0]
+    conn.execute("UPDATE employee_rosters SET source='rotation_template' WHERE id=?", (ids[2],))
+    conn.commit()
+    conn.close()
+    with _flask_app().test_client() as client:
+        _login(client)
+        daily = client.get('/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200').get_data(as_text=True)
+        global_list = client.get('/dashboard/admin/rosters?roster_tab=list&month=2026-09&site_id=91200').get_data(as_text=True)
+    selection = f'data-roster-select-row value="{ids[2]}"'
+    assert selection not in daily
+    assert selection in global_list

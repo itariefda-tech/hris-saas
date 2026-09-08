@@ -19,7 +19,10 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
             browser = _launch_chromium(playwright)
             context = browser.new_context(base_url=base)
             _login_browser_context(context, base, 'layout@test.local')
+            from playwright.sync_api import expect
             page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
             for width in (1440, 390):
                 page.set_viewport_size({'width': width, 'height': 900})
                 page.goto(base + '/dashboard/admin/rosters?roster_tab=rotation', wait_until='networkidle')
@@ -42,14 +45,17 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                     assert month_box['x'] + month_box['width'] <= filter_panel.bounding_box()['x'] + filter_panel.bounding_box()['width'] - 10
                 else:
                     assert month_box['y'] > project_box['y']
-                assert setup.locator('.rotation-setup-fields').is_disabled()
+                assert setup.locator('.rotation-setup-fields').evaluate('(element) => element.disabled')
+                assert setup.locator('#setup-start').is_disabled()
                 filter_panel.locator('#roster-group-project-filter').select_option('91200')
+                page.wait_for_url('**site_id=91200*')
                 page.wait_for_load_state('networkidle')
                 setup = panel.locator('.rotation-setup')
                 assert setup.locator('#setup-site').input_value() == '91200'
                 setup.locator('#setup-shift-count').fill('2')
                 setup.locator('#setup-shift-count').press('Tab')
-                assert setup.locator('.rotation-setup-shift-row').count() == 2
+                assert not errors
+                expect(setup.locator('.rotation-setup-shift-row')).to_have_count(2)
                 pb, sb = panel.bounding_box(), setup.bounding_box()
                 assert sb['x'] >= pb['x'] + 10
                 assert sb['x'] + sb['width'] <= pb['x'] + pb['width'] - 10

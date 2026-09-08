@@ -94,7 +94,7 @@ children. Attendance Policies, Shift, Holiday Calendar, Leave Policy, and
 Break Time are parent binder tabs inside Work Rules. Roster Harian, Roster Group,
 Daftar Roster, and feature-gated Penggantian are parent binder tabs inside
 Work Schedule. Roster Harian hanya memiliki authoring per-Employee/Bulk beserta
-preview Apply serta daftar read-only source-local; Daftar Roster menjadi daftar canonical lintas sumber dan memiliki
+preview Apply serta daftar source-local dengan aksi canonical; Daftar Roster menjadi daftar canonical lintas sumber dan memiliki
 aksi Lock Roster berbasis scope/periode.
 Roster Group memiliki dua card berbasis Site/Project: card filter terpisah di atas
 memuat Project di kiri dan Pilih Bulan di kanan, tanpa selector Client; card form
@@ -195,8 +195,14 @@ flow ini; Project membawa konteks Client-nya secara canonical. Filter menjadi ba
 dari URL dan membatasi tanggal serta Assignment yang dapat dipilih oleh form Create.
 Di bawah form terdapat Daftar Roster Harian yang otomatis memakai Project
 dan bulan yang sama serta mengecualikan source `rotation_template`. Daftar scoped ini
-memakai Bulk dengan aksi Salin dan Lock Roster yang sama dengan Daftar Roster canonical;
-aksi tetap dibatasi ke Project/bulan yang sedang dipilih.
+memakai komponen tabel yang sama dengan Daftar Roster canonical: tanggal/status/lock,
+Employee dan Client–Site, Shift/jam, Work Mode/sumber, serta Edit/Hapus dan status
+publikasi per baris. Import membuka modal canonical; Bulk menyediakan Salin, Lock
+Roster, dan Hapus melalui handler/endpoint existing. Menu Bulk mengikuti ID menu
+aktif agar daftar harian dapat memilih dan mengeksekusi aksi. Aksi pilihan tetap
+dibatasi ke Project/bulan yang sedang dipilih; guard Final, Penggantian, Attendance,
+version, permission, dan tenant tetap dimiliki server. Tampilan tabel dan horizontal
+scroll mobile mengikuti daftar global; filter authoring tetap Project/bulan.
 Create selalu menyimpan `scheduled`; kontrol
 `scheduled`/`cancelled` tetap tersedia di Edit.
 Form Create desktop tetap memakai grid lima kolom: Mode Roster, Tanggal, Employee,
@@ -218,9 +224,11 @@ form Bulk Shift terpisah. Deep link `roster_tab=bulk` membuka authoring Roster H
 dalam mode Bulk; endpoint bulk-generate/bulk-apply serta request legacy rentang
 tanggal/pattern tetap kompatibel.
 
-Setelah berhasil, Create, Bulk Apply, Import, Copy, Generate Roster Group, Edit,
-Delete, dan Lock mengarahkan operator ke `roster_tab=list`; kegagalan validasi tetap
-kembali ke form atau preview asal. `roster_tab=list` adalah URL canonical daftar.
+Create, Bulk Apply, Copy, Edit, Delete, dan aksi Bulk dari Roster Harian
+mempertahankan `roster_tab=daily` serta konteks Site/bulan pada redirect. Aksi dari
+daftar global tetap kembali ke `roster_tab=list`; Import dan Generate Roster Group
+menggunakan daftar canonical sesuai kontrak endpoint existing. Kegagalan validasi
+kembali ke form atau preview asal. `roster_tab=list` adalah URL canonical daftar lintas sumber.
 URL lama dinormalisasi dengan redirect: `roster_tab=lock` menuju Daftar Roster dan
 membuka modal Lock, `roster_tab=copy` serta `daily_view=list|copy` menuju Daftar
 Roster, `roster_tab=import` serta `daily_view=import` menuju Daftar Roster dengan

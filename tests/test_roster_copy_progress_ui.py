@@ -106,5 +106,5 @@ def test_roster_copy_async_success_returns_notification_and_list_redirect(
         "ok": True,
         "message": "Penyalinan roster berhasil. Silakan cek di Daftar Roster.",
         "processed": 6,
-        "redirect_url": "/dashboard/admin/rosters?roster_tab=list&month=2026-09",
+        "redirect_url": "/dashboard/admin/rosters?roster_tab=list&month=2026-09&site_id=",
     }

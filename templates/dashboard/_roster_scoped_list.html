@@ -3,6 +3,7 @@
     <div><h3 id="{{ roster_scoped_list_id }}">{{ roster_scoped_list_title }}</h3></div>
     <div class="roster-daily-actions">
       <span class="roster-list-count">{{ roster_scoped_rows|length }} roster</span>
+      {% if roster_tab == "daily" %}<button class="btn secondary" type="button" data-modal-open="rosterImportModal">Import</button>{% endif %}
       {% if roster_scoped_project %}<button class="btn primary" type="button" data-modal-open="rosterLockModal">Lock / Publish</button>{% endif %}
       <button class="badge roster-publication-trigger {% if not active_roster_publication or not active_roster_publication.consistency.ok %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><span aria-hidden="true">!</span></button>
     </div>
@@ -13,12 +14,13 @@
   <div class="roster-selection-toolbar" data-daily-roster-selection>
     <span class="muted" data-roster-selection-count role="status" aria-live="polite">Klik Bulk untuk memilih roster.</span>
     <div class="roster-selection-buttons">
-      <button class="btn secondary" type="button" data-roster-select-toggle aria-pressed="false" title="{{ 'Pilih beberapa roster untuk Salin atau Lock' if roster_scoped_rows else 'Belum ada roster untuk dipilih' }}"{% if not roster_scoped_rows %} disabled{% endif %}>Bulk</button>
+      <button class="btn secondary" type="button" data-roster-select-toggle aria-pressed="false" title="{{ ('Pilih beberapa roster untuk Salin, Lock, atau Hapus' if roster_tab == 'daily' else 'Pilih beberapa roster untuk Salin atau Lock') if roster_scoped_rows else 'Belum ada roster untuk dipilih' }}"{% if not roster_scoped_rows %} disabled{% endif %}>Bulk</button>
       <div class="roster-selection-menu-wrap" hidden>
         <button class="btn secondary" type="button" data-roster-selection-menu-toggle aria-label="Buka aksi untuk roster terpilih" title="Pilih minimal satu roster" aria-expanded="false" aria-controls="dailyRosterSelectionMenu" disabled>⋮</button>
         <div id="dailyRosterSelectionMenu" class="roster-selection-menu" role="menu" aria-label="Aksi roster harian terpilih" hidden>
           <button class="btn secondary" type="button" role="menuitem" data-roster-copy-selected>Salin</button>
           <button class="btn secondary" type="button" role="menuitem" data-roster-lock-selected>Lock Roster</button>
+          {% if roster_tab == "daily" %}<button class="btn danger" type="button" role="menuitem" data-roster-delete-selected title="Hapus roster eligible; roster Final atau terpakai akan dilewati">Hapus</button>{% endif %}
         </div>
       </div>
     </div>
@@ -28,10 +30,14 @@
     <input type="hidden" name="month" value="{{ month_key }}" />
     <input type="hidden" name="site_id" value="{{ roster_scoped_project.id }}" />
     <input type="hidden" name="return_roster_tab" value="daily" />
+    <input type="hidden" name="employee_user_id" value="{{ filters.employee_user_id or '' }}" />
     <input type="hidden" name="bulk_action" value="" data-roster-bulk-action />
     <div data-roster-selected-action-inputs></div>
   </form>
-  {% if roster_scoped_rows %}
+  {% if roster_scoped_rows or roster_tab == "daily" %}
+  {% if roster_tab == "daily" %}
+  {{ roster_table(roster_scoped_rows, roster_scoped_list_title) }}
+  {% else %}
   <div class="table-wrap roster-scoped-table">
     <table class="table" aria-label="{{ roster_scoped_list_title }}">
       <thead><tr><th>Tanggal</th><th>Employee</th><th>Shift</th><th>Work Mode</th><th>Status</th><th><span data-roster-action-heading>Aksi</span><label class="roster-select-all-label" data-roster-select-all-label hidden><span>Semua</span><input type="checkbox" data-roster-select-all aria-label="Pilih semua roster harian pada daftar ini" /></label></th></tr></thead>
@@ -58,6 +64,7 @@
       </tbody>
     </table>
   </div>
+  {% endif %}
   {% else %}
   <p class="muted">Belum ada roster pada Project dan bulan terpilih.</p>
   {% endif %}

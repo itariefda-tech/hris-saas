@@ -4,6 +4,116 @@
 {% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
 
 {% block body %}
+{% macro roster_table(rosters, table_label) %}
+    <div class="table-wrap roster-list-table">
+      <table class="table table-wide" aria-label="{{ table_label }}">
+        <colgroup>
+          <col />
+          <col />
+          <col />
+          <col />
+          <col />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Tanggal<br><span class="attendance-head-sub">Status &amp; lock</span></th>
+            <th>Employee<br><span class="attendance-head-sub">Site</span></th>
+            <th>Shift<br><span class="attendance-head-sub">Jam</span></th>
+            <th>Work Mode<br><span class="attendance-head-sub">Source</span></th>
+            <th>
+              <span data-roster-action-heading>Aksi</span>
+              <label class="roster-select-all-label" data-roster-select-all-label hidden>
+                <span>Semua</span>
+                <input type="checkbox" data-roster-select-all aria-label="Pilih semua roster pada daftar ini" />
+              </label>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if not rosters %}
+          <tr><td colspan="5" class="muted">Belum ada roster pada filter yang dipilih.</td></tr>
+          {% endif %}
+          {% for row in rosters %}
+          <tr>
+            <td>
+              <div class="attendance-cell-pair">
+                <div class="attendance-cell-main"><strong>{{ row.roster_date|ddmmyyyy }}</strong></div>
+                <div class="attendance-cell-sub roster-proof">
+                  <span class="roster-status {% if row.status == 'cancelled' %}is-cancelled{% endif %}">{{ row.status|title }}</span>
+                  {% if row.locked_at %}
+                  <span class="roster-status is-locked">Locked</span>
+                  <span>Dikunci {{ row.locked_at }}{% if row.approved_by_name or row.approved_by_email %} · {{ row.approved_by_name or row.approved_by_email }}{% endif %}</span>
+                  {% else %}
+                  <span>Belum di-lock</span>
+                  {% endif %}
+                </div>
+              </div>
+            </td>
+            <td>
+              <div class="attendance-cell-pair">
+                <div class="attendance-cell-main"><strong>{{ row.employee_name or row.employee_email }}</strong></div>
+                <div class="attendance-cell-sub"><strong>{{ row.client_name or "-" }} · {{ row.site_name or "-" }}</strong></div>
+              </div>
+            </td>
+            <td>
+              <div class="attendance-cell-pair">
+                <div class="attendance-cell-main"><strong>{{ row.shift_name or "-" }}{% if row.is_off_day %} · Off Day{% endif %}</strong></div>
+                <div class="attendance-cell-sub"><strong>{{ row.start_time or "-" }} - {{ row.end_time or "-" }}</strong></div>
+              </div>
+            </td>
+            <td>
+              <div class="attendance-cell-pair">
+                <div class="attendance-cell-main roster-mode-label">{% if (row.work_mode or row.work_mode_key) == "CLIENT_VISIT" %}Visit{% elif (row.work_mode or row.work_mode_key) == "REMOTE" %}Remote{% else %}Office{% endif %}</div>
+                <div class="attendance-cell-sub roster-source" title="Policy v{{ row.work_mode_policy_version or '-' }} · #{{ row.work_mode_policy_version_id or '-' }}"><strong>Sumber · {% if row.source == "copy" %}Salin Roster{% elif row.source == "import" %}Import Roster{% elif row.source == "rotation_template" %}Roster Group{% elif row.source == "bulk_employee_shift" %}Bulk Shift{% elif row.source == "duty_coverage" %}Penggantian{% else %}Roster Harian{% endif %}</strong><span class="roster-source-extra"> · v{{ row.work_mode_policy_version or "-" }} · #{{ row.work_mode_policy_version_id or "-" }}</span></div>
+                <div class="attendance-cell-sub roster-source-audit">Dicatat {{ row.updated_at or row.created_at }}{% if row.updated_by_name or row.updated_by_email %} · {{ row.updated_by_name or row.updated_by_email }}{% endif %}</div>
+              </div>
+            </td>
+            <td>
+              <input type="checkbox" data-roster-select-row value="{{ row.id }}" data-date="{{ row.roster_date }}" aria-label="Pilih roster {{ row.employee_name or row.employee_email }} {{ row.roster_date }}" hidden />
+              <div data-roster-normal-actions>
+              <div class="roster-row-actions">
+                {% if not row.locked_at and row.source != "duty_coverage" %}
+                <button
+                  class="btn secondary roster-action-btn"
+                  type="button"
+                  aria-label="Edit roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}"
+                  title="Edit roster"
+                  data-roster-edit
+                  data-roster-edit-url="{{ url_for('admin.rosters_edit', roster_id=row.id) }}"
+                  data-roster-id="{{ row.id }}"
+                  data-roster-assignment-id="{{ row.assignment_id or '' }}"
+                  data-roster-date="{{ row.roster_date }}"
+                  data-roster-shift-id="{{ row.shift_id or '' }}"
+                  data-roster-work-mode-policy-id="{{ row.work_mode_policy_id or '' }}"
+                  data-roster-status="{{ row.status }}"
+                  data-roster-notes="{{ (row.notes or '')|e }}"
+                  data-roster-updated-at="{{ row.updated_at or '' }}"
+                ><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M14.7 5.2a4 4 0 0 0-5.4 5.3L4.2 15.7a2.1 2.1 0 1 0 3 3l5.1-5.2a4 4 0 0 0 5.4-5.3l-2.8 2.7-2.2-2.2 2-3.5Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <form method="post" action="{{ url_for('admin.rosters_delete', roster_id=row.id) }}" onsubmit="return confirm('Hapus roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}? Tindakan ini tidak dapat dibatalkan.');">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="month" value="{{ month_key }}" />
+                  <input type="hidden" name="expected_updated_at" value="{{ row.updated_at or '' }}" />
+                  <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
+                  <input type="hidden" name="return_roster_tab" value="{{ 'daily' if roster_tab == 'daily' else 'list' }}" />
+                  <button class="btn danger roster-action-btn" type="submit" aria-label="Hapus roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Hapus roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 7h14M10 11v5M14 11v5M9 7V4h6v3m-8 0 1 13h8l1-13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                </form>
+                {% endif %}
+                {% if row.lock_state == "published" %}
+                <a class="btn secondary roster-action-btn roster-lock-action is-published" href="{{ url_for('admin.roster_publication_detail', publication_key=row.active_publication_key) }}" aria-label="Roster sudah di-lock dan dipublikasikan" title="Sudah di-lock · buka bukti publication"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+                {% elif row.lock_state in ["locked_unpublished", "drifted"] %}
+                <a class="btn secondary roster-action-btn roster-lock-action is-warning" href="{{ url_for('admin.rosters', roster_tab='list', month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Roster perlu Lock Roster Ulang" title="Perlu Lock Roster Ulang"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+                {% else %}
+                <a class="btn secondary roster-action-btn roster-lock-action is-unlocked" href="{{ url_for('admin.rosters', roster_tab='list', month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Lock roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Belum di-lock · buka Lock Roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M16 10V7a4 4 0 0 0-7.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+                {% endif %}
+              </div>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+{% endmacro %}
 {% set open_roster_import = daily_view == "import" %}
 {% if open_roster_import %}{% set daily_view = "list" %}{% endif %}
 <style>
@@ -480,112 +590,7 @@
       <input type="hidden" name="bulk_action" value="" data-roster-bulk-action />
       <div data-roster-selected-action-inputs></div>
     </form>
-    <div class="table-wrap roster-list-table">
-      <table class="table table-wide" aria-label="Roster list">
-        <colgroup>
-          <col />
-          <col />
-          <col />
-          <col />
-          <col />
-        </colgroup>
-        <thead>
-          <tr>
-            <th>Tanggal<br><span class="attendance-head-sub">Status &amp; lock</span></th>
-            <th>Employee<br><span class="attendance-head-sub">Site</span></th>
-            <th>Shift<br><span class="attendance-head-sub">Jam</span></th>
-            <th>Work Mode<br><span class="attendance-head-sub">Source</span></th>
-            <th>
-              <span data-roster-action-heading>Aksi</span>
-              <label class="roster-select-all-label" data-roster-select-all-label hidden>
-                <span>Semua</span>
-                <input type="checkbox" data-roster-select-all aria-label="Pilih semua roster pada daftar ini" />
-              </label>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {% if not rosters %}
-          <tr><td colspan="5" class="muted">Belum ada roster pada filter yang dipilih.</td></tr>
-          {% endif %}
-          {% for row in rosters %}
-          <tr>
-            <td>
-              <div class="attendance-cell-pair">
-                <div class="attendance-cell-main"><strong>{{ row.roster_date|ddmmyyyy }}</strong></div>
-                <div class="attendance-cell-sub roster-proof">
-                  <span class="roster-status {% if row.status == 'cancelled' %}is-cancelled{% endif %}">{{ row.status|title }}</span>
-                  {% if row.locked_at %}
-                  <span class="roster-status is-locked">Locked</span>
-                  <span>Dikunci {{ row.locked_at }}{% if row.approved_by_name or row.approved_by_email %} · {{ row.approved_by_name or row.approved_by_email }}{% endif %}</span>
-                  {% else %}
-                  <span>Belum di-lock</span>
-                  {% endif %}
-                </div>
-              </div>
-            </td>
-            <td>
-              <div class="attendance-cell-pair">
-                <div class="attendance-cell-main"><strong>{{ row.employee_name or row.employee_email }}</strong></div>
-                <div class="attendance-cell-sub"><strong>{{ row.client_name or "-" }} · {{ row.site_name or "-" }}</strong></div>
-              </div>
-            </td>
-            <td>
-              <div class="attendance-cell-pair">
-                <div class="attendance-cell-main"><strong>{{ row.shift_name or "-" }}{% if row.is_off_day %} · Off Day{% endif %}</strong></div>
-                <div class="attendance-cell-sub"><strong>{{ row.start_time or "-" }} - {{ row.end_time or "-" }}</strong></div>
-              </div>
-            </td>
-            <td>
-              <div class="attendance-cell-pair">
-                <div class="attendance-cell-main roster-mode-label">{% if (row.work_mode or row.work_mode_key) == "CLIENT_VISIT" %}Visit{% elif (row.work_mode or row.work_mode_key) == "REMOTE" %}Remote{% else %}Office{% endif %}</div>
-                <div class="attendance-cell-sub roster-source" title="Policy v{{ row.work_mode_policy_version or '-' }} · #{{ row.work_mode_policy_version_id or '-' }}"><strong>Sumber · {% if row.source == "copy" %}Salin Roster{% elif row.source == "import" %}Import Roster{% elif row.source == "rotation_template" %}Roster Group{% elif row.source == "bulk_employee_shift" %}Bulk Shift{% elif row.source == "duty_coverage" %}Penggantian{% else %}Roster Harian{% endif %}</strong><span class="roster-source-extra"> · v{{ row.work_mode_policy_version or "-" }} · #{{ row.work_mode_policy_version_id or "-" }}</span></div>
-                <div class="attendance-cell-sub roster-source-audit">Dicatat {{ row.updated_at or row.created_at }}{% if row.updated_by_name or row.updated_by_email %} · {{ row.updated_by_name or row.updated_by_email }}{% endif %}</div>
-              </div>
-            </td>
-            <td>
-              <input type="checkbox" data-roster-select-row value="{{ row.id }}" data-date="{{ row.roster_date }}" aria-label="Pilih roster {{ row.employee_name or row.employee_email }} {{ row.roster_date }}" hidden />
-              <div data-roster-normal-actions>
-              <div class="roster-row-actions">
-                {% if not row.locked_at and row.source != "duty_coverage" %}
-                <button
-                  class="btn secondary roster-action-btn"
-                  type="button"
-                  aria-label="Edit roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}"
-                  title="Edit roster"
-                  data-roster-edit
-                  data-roster-edit-url="{{ url_for('admin.rosters_edit', roster_id=row.id) }}"
-                  data-roster-id="{{ row.id }}"
-                  data-roster-assignment-id="{{ row.assignment_id or '' }}"
-                  data-roster-date="{{ row.roster_date }}"
-                  data-roster-shift-id="{{ row.shift_id or '' }}"
-                  data-roster-work-mode-policy-id="{{ row.work_mode_policy_id or '' }}"
-                  data-roster-status="{{ row.status }}"
-                  data-roster-notes="{{ (row.notes or '')|e }}"
-                  data-roster-updated-at="{{ row.updated_at or '' }}"
-                ><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M14.7 5.2a4 4 0 0 0-5.4 5.3L4.2 15.7a2.1 2.1 0 1 0 3 3l5.1-5.2a4 4 0 0 0 5.4-5.3l-2.8 2.7-2.2-2.2 2-3.5Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-                <form method="post" action="{{ url_for('admin.rosters_delete', roster_id=row.id) }}" onsubmit="return confirm('Hapus roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}? Tindakan ini tidak dapat dibatalkan.');">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                  <input type="hidden" name="month" value="{{ month_key }}" />
-                  <input type="hidden" name="expected_updated_at" value="{{ row.updated_at or '' }}" />
-                  <button class="btn danger roster-action-btn" type="submit" aria-label="Hapus roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Hapus roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 7h14M10 11v5M14 11v5M9 7V4h6v3m-8 0 1 13h8l1-13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-                </form>
-                {% endif %}
-                {% if row.lock_state == "published" %}
-                <a class="btn secondary roster-action-btn roster-lock-action is-published" href="{{ url_for('admin.roster_publication_detail', publication_key=row.active_publication_key) }}" aria-label="Roster sudah di-lock dan dipublikasikan" title="Sudah di-lock · buka bukti publication"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
-                {% elif row.lock_state in ["locked_unpublished", "drifted"] %}
-                <a class="btn secondary roster-action-btn roster-lock-action is-warning" href="{{ url_for('admin.rosters', roster_tab='list', month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Roster perlu Lock Roster Ulang" title="Perlu Lock Roster Ulang"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
-                {% else %}
-                <a class="btn secondary roster-action-btn roster-lock-action is-unlocked" href="{{ url_for('admin.rosters', roster_tab='list', month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Lock roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Belum di-lock · buka Lock Roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M16 10V7a4 4 0 0 0-7.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
-                {% endif %}
-              </div>
-              </div>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    {{ roster_table(rosters, "Roster list") }}
     </section>
   {% endif %}
 
@@ -891,17 +896,17 @@
   })();
   (function () {
     const toggle = document.querySelector('[data-roster-select-toggle]');
-    if (!toggle) return;
+    const modal = document.getElementById('rosterCopyTargetModal');
+    if (!toggle || !modal) return;
     const boxes = Array.from(document.querySelectorAll('[data-roster-select-row]'));
     const actions = document.querySelectorAll('[data-roster-normal-actions]');
     const menuButton = document.querySelector('[data-roster-selection-menu-toggle]');
-    const menu = document.getElementById('rosterSelectionMenu');
+    const menu = document.getElementById(menuButton.getAttribute('aria-controls'));
     const menuWrap = menuButton.closest('.roster-selection-menu-wrap');
     const heading = document.querySelector('[data-roster-action-heading]');
     const allLabel = document.querySelector('[data-roster-select-all-label]');
     const selectAll = document.querySelector('[data-roster-select-all]');
     const counter = document.querySelector('[data-roster-selection-count]');
-    const modal = document.getElementById('rosterCopyTargetModal');
     const form = modal.querySelector('form');
     let selecting = false;
     const selected = () => boxes.filter(box => box.checked);

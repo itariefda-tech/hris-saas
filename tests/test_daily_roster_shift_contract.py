@@ -155,13 +155,14 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
             page.goto('/dashboard/admin/rosters?month=2026-09&site_id=91200')
             assert page.locator('#roster-daily-project-filter').input_value() == '91200'
             assert page.locator('#roster-create-month').input_value() == '2026-09'
+            page.locator('#roster-date').fill('2026-09-10')
             page.locator('#roster-assignment').select_option('91600')
             assert page.locator('#roster-shift option:not([disabled])').evaluate_all('(options) => options.map(o => o.value)') == ['', str(employee_shift)]
             assert page.locator('#roster-status').count() == 0
             page.locator('#roster-date').fill('2026-09-10')
             page.locator('#roster-shift').select_option(str(employee_shift))
             page.locator('#roster-work-mode').select_option('1')
-            page.locator('[data-roster-form] button[type=submit]').click()
+            page.locator('[data-roster-form] form.roster-form-grid button[type=submit]').click()
             page.reload()
             page.locator('[data-roster-edit]').first.click()
             assert page.locator('#roster-edit-shift').input_value() == str(employee_shift)
@@ -176,10 +177,11 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
                 conn.execute('UPDATE shifts SET is_active=0 WHERE tenant_id=91000 AND scope_type=?', (scope,))
                 conn.commit(); conn.close()
                 page.reload()
+                page.locator('#roster-date').fill('2026-09-10')
                 page.locator('#roster-assignment').select_option('91600')
                 actual = page.locator('#roster-shift option:not([disabled])').evaluate_all('(options) => options.map(o => o.value).filter(Boolean)')
                 assert sorted(actual) == sorted(expected)
-                assert page.locator('[data-roster-form] button[type=submit]').is_disabled() == (not expected)
+                assert page.locator('[data-roster-form] form.roster-form-grid button[type=submit]').is_disabled() == (not expected)
             assert 'belum memiliki setup Shift' in page.locator('#roster-shift-help').inner_text()
             assert not errors
             browser.close()
