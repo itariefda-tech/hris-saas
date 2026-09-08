@@ -79935,6 +79935,10 @@ def admin_bp() -> Blueprint:
         if roster_tab == "rotation" and not site_raw:
             site_raw = (request.args.get("crew_site_id") or "").strip()
         employee_raw = (request.args.get("employee_user_id") or "").strip()
+        # Daily authoring exposes only Project/month filters. Old save redirects
+        # must not silently hide other Employees behind an invisible filter.
+        if roster_tab == "daily":
+            employee_raw = ""
         bulk_site_raw = (request.args.get("bulk_site_id") or "").strip()
         bulk_query = (request.args.get("bulk_query") or "").strip()
         site_id = int(site_raw) if site_raw.isdigit() else None
@@ -80272,7 +80276,8 @@ def admin_bp() -> Blueprint:
                 roster_tab=return_tab,
                 month=month_key,
                 site_id=payload.get("site_id") or "",
-                employee_user_id=payload.get("employee_user_id") or "",
+                **({"employee_user_id": payload.get("employee_user_id") or ""}
+                   if return_tab == "list" else {}),
             )
         )
 
@@ -80391,7 +80396,10 @@ def admin_bp() -> Blueprint:
                 f"Bulk Employee Shift diterapkan: {result['processed']} roster individual"
                 f"{replay_label}. {result['error_count']} error."
             )
-            return redirect(url_for("admin.rosters", roster_tab=return_tab, month=month_key, site_id=site_id))
+            return redirect(url_for(
+                "admin.rosters", roster_tab=return_tab, month=month_key, site_id=site_id,
+                **({"roster_mode": "bulk", "batch_key": batch_key} if return_tab == "daily" else {}),
+            ))
         except ValueError as err:
             flash(str(err))
         return redirect(
@@ -80400,6 +80408,7 @@ def admin_bp() -> Blueprint:
                 roster_tab="daily", roster_mode="bulk",
                 month=month_key,
                 batch_key=batch_key,
+                site_id=site_id,
             )
         )
 

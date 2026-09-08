@@ -1,5 +1,7 @@
 """Daily/global table parity and real actions on disposable SQLite."""
 import pytest
+from html.parser import HTMLParser
+from urllib.parse import parse_qs, urlsplit
 
 import app as presensi
 from tests.test_shift_employee_canonical_r1b import r1b_db
@@ -9,6 +11,40 @@ from tests.test_shift_rotation_ui_rcr3b import _flask_app
 from tests.test_outsource_enterprise_playwright_smoke import (
     _ServerThread, _free_port, _launch_chromium, _login_browser_context, sync_playwright,
 )
+
+
+def test_daily_list_keeps_project_and_does_not_inherit_hidden_employee_filter(r1b_db):
+    from tests.test_shift_employee_canonical_r1b import _actor, _payload
+    from tests.test_shift_rotation_routes_rcr3a import _login
+
+    ids = _sources()
+    bob = presensi._upsert_employee_roster(
+        _payload(employee_id=91301, date='2026-09-05', site_id=91200, client_id=91100), _actor(),
+    )
+    _enable_http_actor()
+    url = '/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200&employee_user_id=91400'
+    with _flask_app().test_client() as client:
+        _login(client)
+        html = client.get(url).get_data(as_text=True)
+        assert f'data-roster-select-row value="{bob}"' in html
+        for roster_id in ids:
+            assert f'data-roster-select-row value="{roster_id}"' in html
+        global_html = client.get(url.replace('roster_tab=daily', 'roster_tab=list')).get_data(as_text=True)
+        assert f'data-roster-select-row value="{bob}"' not in global_html
+
+        class Tabs(HTMLParser):
+            links = []
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if tag == 'a' and 'hr-binder-tab' in attrs.get('class', ''):
+                    self.links.append(attrs['href'])
+
+        tabs = Tabs()
+        tabs.feed(global_html)
+        daily_link = next(link for link in tabs.links if parse_qs(urlsplit(link).query).get('roster_tab') == ['daily'])
+        assert parse_qs(urlsplit(daily_link).query)['site_id'] == ['91200']
+        reloaded = client.get(daily_link).get_data(as_text=True)
+        assert f'data-roster-select-row value="{bob}"' in reloaded
 
 
 @pytest.mark.skipif(sync_playwright is None, reason='Playwright unavailable')

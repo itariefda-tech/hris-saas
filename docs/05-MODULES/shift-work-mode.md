@@ -195,6 +195,10 @@ flow ini; Project membawa konteks Client-nya secara canonical. Filter menjadi ba
 dari URL dan membatasi tanggal serta Assignment yang dapat dipilih oleh form Create.
 Di bawah form terdapat Daftar Roster Harian yang otomatis memakai Project
 dan bulan yang sama serta mengecualikan source `rotation_template`. Daftar scoped ini
+tidak menerapkan filter Employee tersembunyi dari URL lama atau redirect Save.
+Filter Employee tetap tersedia pada Daftar Roster global. Navigasi kembali melalui
+tab Roster Harian mempertahankan Project dan bulan yang sedang dipilih.
+Daftar scoped ini
 memakai komponen tabel yang sama dengan Daftar Roster canonical: tanggal/status/lock,
 Employee dan Client–Site, Shift/jam, Work Mode/sumber, serta Edit/Hapus dan status
 publikasi per baris. Import membuka modal canonical; Bulk menyediakan Salin, Lock
@@ -225,7 +229,10 @@ dalam mode Bulk; endpoint bulk-generate/bulk-apply serta request legacy rentang
 tanggal/pattern tetap kompatibel.
 
 Create, Bulk Apply, Copy, Edit, Delete, dan aksi Bulk dari Roster Harian
-mempertahankan `roster_tab=daily` serta konteks Site/bulan pada redirect. Aksi dari
+mempertahankan `roster_tab=daily` serta konteks Site/bulan pada redirect.
+Bulk Apply juga mempertahankan mode Bulk dan batch yang sudah diproses agar pilihan
+tetap dapat diperiksa setelah reload; kegagalan Apply mempertahankan Site asal.
+Aksi dari
 daftar global tetap kembali ke `roster_tab=list`; Import dan Generate Roster Group
 menggunakan daftar canonical sesuai kontrak endpoint existing. Kegagalan validasi
 kembali ke form atau preview asal. `roster_tab=list` adalah URL canonical daftar lintas sumber.

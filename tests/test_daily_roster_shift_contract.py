@@ -164,6 +164,12 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
             page.locator('#roster-work-mode').select_option('1')
             page.locator('[data-roster-form] form.roster-form-grid button[type=submit]').click()
             page.reload()
+            assert 'employee_user_id=91400' not in page.url
+            page.locator('a.hr-binder-tab').filter(has_text='Daftar Roster').click()
+            page.locator('a.hr-binder-tab').filter(has_text='Roster Harian').click()
+            page.reload()
+            assert page.locator('#roster-daily-project-filter').input_value() == '91200'
+            assert page.locator('[data-roster-edit]').count() == 1
             page.locator('[data-roster-edit]').first.click()
             assert page.locator('#roster-edit-shift').input_value() == str(employee_shift)
             page.locator('#roster-edit-status').select_option('cancelled')

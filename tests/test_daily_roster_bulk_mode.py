@@ -146,7 +146,7 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             page.locator('#roster-mode').select_option('bulk')
             page.locator('#roster-bulk-all').check()
             page.locator('#roster-shift').select_option('91500')
-            page.locator('[data-roster-form] button[type=submit]').click()
+            page.locator('[data-roster-form] form.roster-form-grid button[type=submit]').click()
             page.wait_for_url('**batch_key=*')
             assert page.locator('[data-r1g-bulk-preview]').is_visible()
             assert page.locator('#roster-mode').input_value() == 'bulk'
@@ -159,10 +159,10 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             assert page.locator('#roster-bulk-field').is_visible()
             _shift('EMPLOYEE', 91301, 'BULK-BROWSER-SPECIAL')
             page.reload()
-            assert page.locator('[data-roster-form] button[type=submit]').is_disabled()
+            assert page.locator('[data-roster-form] form.roster-form-grid button[type=submit]').is_disabled()
             assert 'Tidak ada Shift yang berlaku' in page.locator('#roster-shift-help').inner_text()
             page.locator('#roster-bulk-field [name=employee_ids][value="91301"]').uncheck()
-            assert page.locator('[data-roster-form] button[type=submit]').is_enabled()
+            assert page.locator('[data-roster-form] form.roster-form-grid button[type=submit]').is_enabled()
             assert not errors
             browser.close()
     finally:
