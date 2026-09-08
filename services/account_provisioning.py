@@ -23,7 +23,7 @@ from services.employee.permissions import EmployeeActor
 ACCOUNT_BATCH_LIMIT = 50
 ACCOUNT_PREVIEW_TTL_MINUTES = 30
 TEMPORARY_CREDENTIAL_TTL_HOURS = 72
-TEMPORARY_CREDENTIAL_LENGTH = 16
+TEMPORARY_CREDENTIAL_LENGTH = 8
 _EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 AuditHook = Callable[[dict], None]
 PasswordHasher = Callable[[str], str]

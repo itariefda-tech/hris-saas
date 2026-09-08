@@ -113,7 +113,7 @@ boundaries returned 302/403, and recent runtime error markers were zero.
 
 Employee assisted-account Phase K kini mempunyai Platform/Auth credential owner secara
 lokal. Service membuat exact-tenant User Employee melalui atomic batch dengan password
-acak unik 16 karakter yang berlaku 72 jam, mengembalikan plaintext sekali dengan
+acak unik 8 karakter yang berlaku 72 jam, mengembalikan plaintext sekali dengan
 response `no-store`, dan hanya menyimpan hash/expiry/revision/audit metadata. Audited
 reissue menghasilkan kode baru, merevoke kode dan session lama, dan tidak membaca
 password existing. Shared Employee password, reversible password storage, dan password

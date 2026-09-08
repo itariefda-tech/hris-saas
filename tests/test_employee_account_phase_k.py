@@ -160,7 +160,7 @@ def test_phase_k_bulk_create_one_time_credentials_and_no_domain_side_effect(empl
         assert result["credentials_one_time"] is True
         credential = result["credentials"][0]
         password = credential["temporary_password"]
-        assert len(password) >= 12
+        assert len(password) == 8
         user = conn.execute(
             "SELECT * FROM users WHERE id=?",
             (credential["user_id"],),
@@ -633,7 +633,7 @@ def test_phase_k_browser_preview_execute_reveal_reload_and_reissue(
         credential.get_by_role("button", name="Tampilkan & salin").click()
         assert credential.locator("code").is_visible()
         password = credential.locator("code").inner_text()
-        assert len(password) == 16
+        assert len(password) == 8
         page.get_by_role("button", name="Muat ulang daftar Employee").click()
         page.wait_for_load_state("networkidle")
 

@@ -51,7 +51,7 @@ def test_registered_reset_api_login_completion_and_one_time_replay(employee_acco
     assert 'no-store' in reset.headers['Cache-Control']
     result = reset.get_json()['data']
     password = result['temporary_password']
-    assert len(password) == 16 and password != created['temporary_password']
+    assert len(password) == 8 and password != created['temporary_password']
     replay = admin.post(endpoint, json={}, headers=headers)
     assert replay.status_code == 200
     assert replay.get_json()['data']['temporary_password'] is None
@@ -133,7 +133,7 @@ def test_registered_three_dot_reset_browser(employee_account_phase_k_browser):
         card = page.locator('.employee-account-credential')
         assert card.locator('code').is_hidden()
         card.get_by_role('button', name='Tampilkan & salin').click()
-        assert len(card.locator('code').inner_text()) == 16
+        assert len(card.locator('code').inner_text()) == 8
         page.get_by_role('button', name='Muat ulang daftar Employee').click()
         page.wait_for_load_state('networkidle')
         assert row.get_by_text('Registered - Setup pending', exact=True).is_visible()
