@@ -34,6 +34,17 @@
   .roster-daily-editor .roster-bulk-selection { max-height:180px; border-color:var(--border); }
   .roster-daily-editor .roster-bulk-selection .roster-bulk-option { border-bottom-color:var(--border); }
   .roster-daily-editor { display:grid; gap:12px; }
+  .daily-shift-setup { display:grid; gap:12px; padding-bottom:14px; border-bottom:1px solid var(--border); }
+  .daily-shift-setup-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+  .daily-shift-setup-head h3, .daily-shift-setup-head p { margin:0; }
+  .daily-shift-setup fieldset { display:grid; gap:12px; margin:0; padding:0; border:0; }
+  .daily-shift-setup fieldset > .form-row { display:grid; grid-template-columns:auto calc(5ch + 15px); gap:10px; align-items:center; width:fit-content; }
+  #daily-setup-shift-count { width:calc(5ch + 15px); min-width:calc(5ch + 15px); }
+  .daily-shift-setup .btn-row { justify-content:flex-start; }
+  .daily-shift-setup .btn-row > .btn { flex:0 0 auto; width:auto; min-width:0; }
+  .daily-shift-setup-rows { display:grid; gap:10px; }
+  .daily-shift-setup-row { display:grid; grid-template-columns:112px minmax(96px, 1fr) repeat(2, minmax(112px, .8fr)) minmax(92px, .65fr) minmax(122px, .9fr); gap:10px; align-items:end; }
+  .daily-shift-setup-row .form-row { display:grid; grid-template-columns:1fr; gap:6px; align-content:start; min-width:0; }
   .roster-daily-form-fieldset { display:contents; }
   .roster-daily-filter-panel { padding-block:14px; }
   .roster-daily-filter-grid { display:grid; width:100%; grid-template-columns:minmax(0, 516px) 172px; justify-content:space-between; gap:12px; align-items:end; }
@@ -162,10 +173,12 @@
     .roster-tools-grid,
     .roster-bulk-summary { grid-template-columns:1fr; }
     .roster-daily-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .daily-shift-setup-row { grid-template-columns:repeat(3, minmax(0, 1fr)); }
     .roster-list-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
     .roster-daily-form-grid { grid-template-columns:1fr; }
+    .daily-shift-setup-row { grid-template-columns:1fr; }
     .roster-daily-filter-panel { padding-block:12px; }
     .roster-daily-filter-grid { grid-template-columns:1fr; }
     .roster-daily-filter-grid .form-row:last-of-type { justify-self:stretch; }
@@ -207,7 +220,7 @@
 
   {% if roster_tab in ["daily", "list"] %}
   {% set roster_publication_attention = not active_roster_publication or not active_roster_publication.consistency.ok %}
-  {% if roster_tab == "list" %}
+  {% if roster_tab in ["daily", "list"] %}
   <div class="modal" id="rosterImportModal" aria-hidden="true" data-open-on-load="{{ 'true' if open_roster_import else 'false' }}">
     <div class="modal-card roster-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterImportTitle" tabindex="-1">
       <div class="modal-head"><h3 id="rosterImportTitle">Import Roster</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Import Roster">×</button></div>
@@ -226,7 +239,7 @@
   </div>
   {% endif %}
   {% if daily_view == "list" %}
-  {% if roster_tab == "list" %}
+  {% if roster_tab in ["daily", "list"] %}
   {% if active_roster_publication %}
   {% set roster_publication_message_class = 'success' if active_roster_publication.consistency.ok else 'danger' %}
   {% set roster_publication_message_title = 'sudah aktif' if active_roster_publication.consistency.ok else 'perlu Lock Roster Ulang' %}
@@ -269,8 +282,21 @@
       </form>
     </section>
     <section class="roster-daily-editor card" data-roster-form>
+      <form class="daily-shift-setup" data-daily-roster-shift-setup data-preview-url="{{ url_for('admin.daily_roster_shift_setup_preview') }}" data-save-url="{{ url_for('admin.daily_roster_shift_setup_save') }}">
+        <div class="daily-shift-setup-head"><div><h3>Setup Shift</h3><p class="muted">Buat master Shift aktif untuk Project ini. Setup tidak membuat durasi maupun pola roster.</p></div></div>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" data-daily-shift-setup-site value="{{ daily_project.id if daily_project else '' }}" />
+        <input type="hidden" data-daily-shift-setup-month value="{{ month_key }}" />
+        <fieldset{% if not daily_project %} disabled{% endif %}>
+          <div class="form-row"><label class="label" for="daily-setup-shift-count">Jumlah Shift</label><input class="input" id="daily-setup-shift-count" type="number" min="1" max="20" value="1" required /></div>
+          <div class="daily-shift-setup-rows" data-daily-shift-setup-rows hidden></div>
+        </fieldset>
+        <div class="alert" data-daily-shift-setup-message role="status" tabindex="-1" hidden></div>
+        <div class="btn-row"><button class="btn secondary" type="submit" data-daily-shift-setup-preview{% if not daily_project %} disabled{% endif %}>Preview Shift</button><button class="btn primary" type="button" data-daily-shift-setup-save disabled>Simpan Shift</button></div>
+      </form>
       <form class="roster-form-grid roster-daily-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="return_roster_tab" value="daily" />
         <input type="hidden" name="month" value="{{ month_key }}" />
         <input type="hidden" name="site_filter_id" value="{{ daily_project.id if daily_project else '' }}" />
         <input type="hidden" name="site_id" value="{{ daily_project.id if daily_project else '' }}" />
@@ -376,6 +402,8 @@
       {% if bulk_batch.status == "dry_run_completed" %}
       <form method="post" action="{{ url_for('admin.rosters_bulk_apply') }}" data-r1g-bulk-apply onsubmit="return confirm('Terapkan batch ini sebagai roster Employee individual?');">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="return_roster_tab" value="daily" />
+        <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
         <input type="hidden" name="month" value="{{ month_key }}" />
         <input type="hidden" name="batch_key" value="{{ bulk_batch.batch_key }}" />
         <input type="hidden" name="source_checksum" value="{{ bulk_batch.source_checksum }}" />
@@ -574,6 +602,8 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="month" value="{{ month_key }}" />
         <input type="hidden" name="expected_updated_at" id="roster-edit-updated-at" />
+        <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
+        <input type="hidden" name="return_roster_tab" value="{{ 'daily' if roster_tab == 'daily' else 'list' }}" />
         <div class="form-row">
           <label class="label" for="roster-edit-assignment">Employee</label>
           <select class="input" id="roster-edit-assignment" name="assignment_id" required>
@@ -634,6 +664,7 @@
         <input type="hidden" name="month" value="{{ month_key }}" />
         <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
         <input type="hidden" name="employee_user_id" value="{{ filters.employee_user_id or '' }}" />
+        <input type="hidden" name="return_roster_tab" value="{{ 'daily' if roster_tab == 'daily' else 'list' }}" />
         <div data-copy-selected-inputs></div>
         <p class="muted" data-copy-selection-summary></p>
         <p class="muted">Tanggal sumber paling awal dipindahkan ke tanggal target. Jarak antarhari tetap sama; roster target yang sudah ada dipertahankan.</p>
@@ -672,7 +703,7 @@
 
   {% endif %}
 
-  {% if roster_tab == "list" %}
+  {% if roster_tab in ["daily", "list"] %}
     {% if readiness_detail_visible %}
     <div class="modal" id="rosterReadinessModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterReadinessTitle">
       <div class="modal-card roster-readiness-modal-card" data-work-mode-publish-readiness aria-live="polite">
@@ -730,6 +761,7 @@
     <form class="roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
+      <input type="hidden" name="return_roster_tab" value="{{ 'daily' if roster_tab == 'daily' else 'list' }}" />
       <div class="card-header-actions roster-panel-header">
         <div>
           <div id="rosterLockModalTitle" style="font-weight:700;">Lock Roster</div>
@@ -829,7 +861,7 @@
               <td>{{ item.client_name or "Semua client" }}<br><span class="muted">{{ item.site_name or "Semua site" }}</span></td>
               <td><strong>{{ item.employee_count }} employee · {{ item.roster_count }} roster</strong><br><span class="muted">{{ item.workday_count }} kerja · {{ item.offday_count }} off</span></td>
               <td><span class="roster-attendance-status {{ 'is-superseded' if item.status != 'PUBLISHED' else '' }}">{{ 'Siap Attendance' if item.status == 'PUBLISHED' else 'Digantikan' }}</span><br><span class="muted">{{ item.locked_count }} locked · {{ item.approved_count }} approved</span></td>
-              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span>{% if not item.consistency.ok %}<br><a href="{{ url_for('admin.rosters', roster_tab='list', month=item.date_from[:7], site_id=item.site_id or '', lock_date_from=item.date_from, lock_date_to=item.date_to, open_lock='1') }}">Lock Roster Ulang</a>{% endif %}</td>
+              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span>{% if not item.consistency.ok %}<br><a href="{{ url_for('admin.rosters', roster_tab=roster_tab, month=item.date_from[:7], site_id=item.site_id or '', lock_date_from=item.date_from, lock_date_to=item.date_to, open_lock='1') }}">Lock Roster Ulang</a>{% endif %}</td>
               <td class="roster-publication-actions"><a href="{{ url_for('admin.roster_publication_detail', publication_key=item.publication_key) }}">Detail</a><br><a href="{{ url_for('admin.roster_publication_export', publication_key=item.publication_key) }}">Export</a></td>
             </tr>
             {% else %}
@@ -916,8 +948,8 @@
       closeMenu(); actionForm.requestSubmit();
     };
     document.querySelector('[data-roster-lock-selected]').addEventListener('click', () => submitSelectedAction('lock', 'Lock roster yang memenuhi syarat? Roster yang tidak dapat di-lock akan dilewati.'));
-    document.querySelector('[data-roster-delete-selected]').addEventListener('click', () => submitSelectedAction('delete', 'Hapus roster yang memenuhi syarat? Roster Final, hasil Penggantian, atau yang sudah dipakai Attendance akan dilewati.'));
-    document.querySelector('.roster-list-filter-grid').addEventListener('change', () => { selecting = false; toggle.disabled = true; sync(); });
+    document.querySelector('[data-roster-delete-selected]')?.addEventListener('click', () => submitSelectedAction('delete', 'Hapus roster yang memenuhi syarat? Roster Final, hasil Penggantian, atau yang sudah dipakai Attendance akan dilewati.'));
+    document.querySelector('.roster-list-filter-grid')?.addEventListener('change', () => { selecting = false; toggle.disabled = true; sync(); });
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape') {
         closeMenu();
@@ -1225,6 +1257,9 @@
     });
   })();
 </script>
+{% if roster_tab == "daily" %}
+<script src="{{ url_for('static', filename='js/daily_roster_shift_setup.js') }}?v={{ boot_id|default('') }}" defer></script>
+{% endif %}
 {% if roster_tab == "duty-coverage" and duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/duty_coverage_phase6.css') }}?v={{ boot_id|default('') }}" />
 <script id="dutyCoverageBootstrap" type="application/json">{{ {

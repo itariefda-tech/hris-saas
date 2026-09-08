@@ -2,6 +2,7 @@ import pytest
 from werkzeug.datastructures import MultiDict
 
 import app as presensi
+from services.daily_roster_shift_setup import execute as execute_daily_shift_setup
 from tests.test_shift_employee_canonical_r1b import r1b_db, _actor
 from tests.test_shift_rotation_routes_rcr3a import _enable_http_actor, _login
 from tests.test_shift_rotation_ui_rcr3b import _flask_app
@@ -25,6 +26,63 @@ def _form(shift_id, **extra):
     return MultiDict({'assignment_id': '91600', 'roster_date': '2026-09-10',
                       'month': '2026-09', 'shift_id': str(shift_id),
                       'work_mode_policy_id': '1', **extra})
+
+
+def _daily_shift_setup_payload():
+    return {
+        'request_key': '123e4567-e89b-12d3-a456-426614174000', 'site_id': 91200, 'month': '2026-09',
+        'setup_shifts': [
+            {'key': 'setup-0', 'name': 'Daily Setup Pagi', 'start_time': '07:00', 'end_time': '15:00', 'grace_minutes': 10, 'minimum_work_minutes': 420, 'is_off_day': False},
+            {'key': 'setup-1', 'name': 'Daily Setup Libur', 'start_time': '', 'end_time': '', 'grace_minutes': 10, 'minimum_work_minutes': 420, 'is_off_day': True},
+        ],
+    }
+
+
+def test_daily_shift_setup_preview_save_creates_site_scoped_masters(r1b_db):
+    payload = _daily_shift_setup_payload()
+    conn = presensi._db_connect()
+    before = conn.execute("SELECT COUNT(*) FROM shifts WHERE name LIKE 'Daily Setup %'").fetchone()[0]
+    conn.close()
+    preview = execute_daily_shift_setup(presensi, payload, _actor(), secret='daily-setup-secret')
+    assert preview['shift_count'] == 2
+    assert 'preview_token' in preview
+    conn = presensi._db_connect()
+    assert conn.execute("SELECT COUNT(*) FROM shifts WHERE name LIKE 'Daily Setup %'").fetchone()[0] == before
+    conn.close()
+    saved = execute_daily_shift_setup(presensi, payload, _actor(), secret='daily-setup-secret', save=True, token=preview['preview_token'])
+    assert saved['shift_count'] == 2
+    conn = presensi._db_connect()
+    rows = conn.execute("SELECT name, start_time, end_time, grace_minutes, minimum_work_minutes, is_off_day, scope_type, site_id FROM shifts WHERE name LIKE 'Daily Setup %' ORDER BY name").fetchall()
+    conn.close()
+    assert [tuple(row) for row in rows] == [
+        ('Daily Setup Libur', '00:00', '00:00', 0, 0, 1, 'SITE', 91200),
+        ('Daily Setup Pagi', '07:00', '15:00', 10, 420, 0, 'SITE', 91200),
+    ]
+
+
+def test_daily_shift_setup_http_and_daily_form_contract(r1b_db):
+    _enable_http_actor()
+    app = _flask_app()
+    assert presensi._permission_for_admin_endpoint('admin.daily_roster_shift_setup_preview') == 'manage_schedule'
+    assert presensi._admin_endpoint_menu_key('admin.daily_roster_shift_setup_save') == 'rosters'
+    with app.test_client() as client:
+        _login(client)
+        headers = {'X-CSRF-Token': 'csrf-rcr3a'}
+        assert client.post('/dashboard/admin/rosters/daily/shift-setup/preview', json={'setup': _daily_shift_setup_payload()}).status_code == 403
+        preview = client.post('/dashboard/admin/rosters/daily/shift-setup/preview', json={'setup': _daily_shift_setup_payload()}, headers=headers)
+        assert preview.status_code == 200, preview.get_data(as_text=True)
+        saved = client.post('/dashboard/admin/rosters/daily/shift-setup/save', json={'setup': _daily_shift_setup_payload(), 'preview_token': preview.json['preview_token']}, headers=headers)
+        assert saved.status_code == 200, saved.get_data(as_text=True)
+        page = client.get(saved.json['redirect_url'])
+    html = page.get_data(as_text=True)
+    assert 'data-daily-roster-shift-setup' in html
+    assert 'Setup Shift' in html
+    assert 'Setup tidak membuat durasi maupun pola roster.' in html
+    assert 'daily_roster_shift_setup.js' in html
+    assert 'data-daily-roster-selection' in html
+    assert 'Aksi roster harian terpilih' in html
+    assert 'data-roster-copy-selected' in html
+    assert 'data-roster-lock-selected' in html
 
 
 def test_daily_precedence_and_empty_scope_block_atomic_write(r1b_db):

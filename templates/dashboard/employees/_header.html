@@ -16,6 +16,10 @@
     <span>Profile completeness</span>
   </div>
   <div class="employee-detail-actions">
+    <a class="btn secondary employee-detail-edit-action" href="{{ url_for('admin.employees_edit', employee_id=employee_id) }}" aria-label="Edit Employee" title="Edit Employee">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="m4 16.5-.7 4.2 4.2-.7L18.4 9.1a2.6 2.6 0 0 0-3.6-3.6L4 16.5Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="m13.4 6.9 3.7 3.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span class="sr-only">Edit Employee</span>
+    </a>
     <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id) }}">Create Movement</a>
     <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id, status='APPLIED') }}">Movement History</a>
   </div>

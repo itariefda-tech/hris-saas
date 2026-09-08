@@ -418,6 +418,8 @@ def test_employee_data_tab6_dedicated_detail_has_six_binder_tabs_and_lazy_state(
     assert 'data-action-upload="/dashboard/admin/employees/9131/documents/upload"' in html
     assert 'data-csrf-token=' in html
     assert "employee_data_tab6_detail.js" in html
+    assert 'href="/dashboard/admin/employees/9131/edit" aria-label="Edit Employee" title="Edit Employee">' in html
+    assert 'class="btn secondary employee-detail-edit-action"' in html
     assert all(label in html for label in (
         "Personal", "Employment", "Education &amp; Experience",
         "Payroll &amp; Finance", "Legal &amp; Compliance", "Add On",

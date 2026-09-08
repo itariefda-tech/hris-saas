@@ -11657,6 +11657,8 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.project_reports_attendance_export",
     "admin.project_setup",
     "admin.rosters",
+    "admin.daily_roster_shift_setup_preview",
+    "admin.daily_roster_shift_setup_save",
     "admin.roster_group_setup_preview",
     "admin.roster_group_setup_save",
     "admin.roster_rotation_template_create",
@@ -13576,6 +13578,8 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.rosters_import": "manage_project",
         "admin.rosters_import_template": "manage_project",
         "admin.rosters_lock": "manage_project",
+        "admin.daily_roster_shift_setup_preview": "manage_schedule",
+        "admin.daily_roster_shift_setup_save": "manage_schedule",
         "admin.roster_group_setup_preview": "manage_schedule",
         "admin.roster_group_setup_save": "manage_schedule",
         "admin.roster_rotation_template_create": "manage_schedule",
@@ -16358,6 +16362,8 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.rosters_import": "rosters",
         "admin.rosters_import_template": "rosters",
         "admin.rosters_lock": "rosters",
+        "admin.daily_roster_shift_setup_preview": "rosters",
+        "admin.daily_roster_shift_setup_save": "rosters",
         "admin.roster_group_setup_preview": "rosters",
         "admin.roster_group_setup_save": "rosters",
         "admin.roster_rotation_template_create": "rosters",
@@ -80086,7 +80092,7 @@ def admin_bp() -> Blueprint:
                     else None
                 ),
             )
-            if tenant_id and roster_tab == "list"
+            if tenant_id and roster_tab in {"daily", "list"}
             else None
         )
         daily_project = next(
@@ -80223,6 +80229,7 @@ def admin_bp() -> Blueprint:
     def rosters_save():
         user = _current_user()
         _require_hr_or_client_admin(user)
+        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
         if request.form.get("roster_mode") == "bulk":
             month_key = (request.form.get("month") or _today_key()[:7]).strip()
             site_id = (request.form.get("site_filter_id") or "").strip()
@@ -80262,7 +80269,7 @@ def admin_bp() -> Blueprint:
         return redirect(
             url_for(
                 "admin.rosters",
-                roster_tab="list",
+                roster_tab=return_tab,
                 month=month_key,
                 site_id=payload.get("site_id") or "",
                 employee_user_id=payload.get("employee_user_id") or "",
@@ -80274,23 +80281,27 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_or_client_admin(user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
+        site_id = (request.form.get("site_id") or "").strip()
         payload, error = _roster_payload_from_form(request.form, user)
         if error:
             flash(error)
-            return redirect(url_for("admin.rosters", roster_tab="list", month=month_key))
+            return redirect(url_for("admin.rosters", roster_tab=return_tab, month=month_key, site_id=site_id))
         try:
             _update_employee_roster_by_id(roster_id, payload or {}, user)
             flash("Roster harian berhasil diperbarui.")
             month_key = str((payload or {}).get("roster_date") or month_key)[:7]
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", roster_tab="list", month=month_key))
+        return redirect(url_for("admin.rosters", roster_tab=return_tab, month=month_key, site_id=site_id))
 
     @bp.route("/rosters/<int:roster_id>/delete", methods=["POST"])
     def rosters_delete(roster_id: int):
         user = _current_user()
         _require_hr_or_client_admin(user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
+        site_id = (request.form.get("site_id") or "").strip()
         try:
             _delete_employee_roster_by_id(
                 roster_id,
@@ -80300,7 +80311,7 @@ def admin_bp() -> Blueprint:
             flash("Roster harian berhasil dihapus.")
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", roster_tab="list", month=month_key))
+        return redirect(url_for("admin.rosters", roster_tab=return_tab, month=month_key, site_id=site_id))
 
     @bp.route("/rosters/selected-action", methods=["POST"])
     def rosters_selected_action():
@@ -80309,6 +80320,7 @@ def admin_bp() -> Blueprint:
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
         site_id = (request.form.get("site_id") or "").strip()
         employee_user_id = (request.form.get("employee_user_id") or "").strip()
+        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
         try:
             result = _roster_selected_action_from_form(request.form, user)
             label = "Hapus" if result["action"] == "delete" else "Lock Roster"
@@ -80327,7 +80339,7 @@ def admin_bp() -> Blueprint:
         return redirect(
             url_for(
                 "admin.rosters",
-                roster_tab="list",
+                roster_tab=return_tab,
                 month=month_key,
                 site_id=site_id,
                 employee_user_id=employee_user_id,
@@ -80365,6 +80377,8 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_or_client_admin(user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
+        site_id = (request.form.get("site_id") or "").strip()
         batch_key = (request.form.get("batch_key") or "").strip()
         try:
             result = _shift_r1g_apply_batch(
@@ -80377,7 +80391,7 @@ def admin_bp() -> Blueprint:
                 f"Bulk Employee Shift diterapkan: {result['processed']} roster individual"
                 f"{replay_label}. {result['error_count']} error."
             )
-            return redirect(url_for("admin.rosters", roster_tab="list", month=month_key))
+            return redirect(url_for("admin.rosters", roster_tab=return_tab, month=month_key, site_id=site_id))
         except ValueError as err:
             flash(str(err))
         return redirect(
@@ -80413,6 +80427,39 @@ def admin_bp() -> Blueprint:
             if "locked" in str(exc).lower():
                 return jsonify(ok=False, message="Setup sedang diproses. Coba kembali."), 409
             raise
+
+    def _daily_roster_shift_setup_response(*, save):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        from services.daily_roster_shift_setup import execute
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return jsonify(ok=False, message="Payload Setup Shift tidak valid."), 422
+        try:
+            setup = body.get("setup")
+            result = execute(sys.modules[__name__], setup, user,
+                             secret=current_app.secret_key, save=save, token=body.get("preview_token"))
+            if save:
+                result["redirect_url"] = url_for(
+                    "admin.rosters", roster_tab="daily",
+                    month=(setup or {}).get("month") or _today_key()[:7],
+                    site_id=(setup or {}).get("site_id") or "",
+                )
+            return jsonify(ok=True, **result)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 422
+        except sqlite3.OperationalError as exc:
+            if "locked" in str(exc).lower():
+                return jsonify(ok=False, message="Setup Shift sedang diproses. Coba kembali."), 409
+            raise
+
+    @bp.route("/rosters/daily/shift-setup/preview", methods=["POST"])
+    def daily_roster_shift_setup_preview():
+        return _daily_roster_shift_setup_response(save=False)
+
+    @bp.route("/rosters/daily/shift-setup/save", methods=["POST"])
+    def daily_roster_shift_setup_save():
+        return _daily_roster_shift_setup_response(save=True)
 
     @bp.route("/rosters/rotations/setup/preview", methods=["POST"])
     def roster_group_setup_preview():
@@ -80721,12 +80768,15 @@ def admin_bp() -> Blueprint:
         _require_hr_or_client_admin(user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
         is_async_request = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
+        site_id = (request.form.get("site_id") or "").strip()
         try:
             result = _roster_copy_from_form(request.form, user)
             redirect_url = url_for(
                 "admin.rosters",
-                roster_tab="list",
+                roster_tab=return_tab,
                 month=result["target_from"][:7],
+                site_id=site_id,
             )
             message = "Penyalinan roster berhasil. Silakan cek di Daftar Roster."
             if result["error_count"]:
@@ -80754,9 +80804,10 @@ def admin_bp() -> Blueprint:
         return redirect(
             url_for(
                 "admin.rosters",
-                roster_tab="list",
+                roster_tab=return_tab,
                 daily_view="copy",
                 month=month_key,
+                site_id=site_id,
             )
         )
 
@@ -80829,9 +80880,10 @@ def admin_bp() -> Blueprint:
         employee_raw = (request.form.get("employee_user_id") or "").strip()
         site_id = int(site_raw) if site_raw.isdigit() else None
         employee_user_id = int(employee_raw) if employee_raw.isdigit() else None
+        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
         if user and user.role == "client_admin" and not site_id:
             flash("Client admin wajib memilih site untuk lock roster.")
-            return redirect(url_for("admin.rosters", roster_tab="list", month=month_key, open_lock="1"))
+            return redirect(url_for("admin.rosters", roster_tab=return_tab, month=month_key, open_lock="1"))
         if user and user.role == "client_admin" and site_id:
             _require_client_admin_site(user, site_id)
         try:
@@ -80865,7 +80917,7 @@ def admin_bp() -> Blueprint:
             )
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.rosters", roster_tab="list", month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))
+        return redirect(url_for("admin.rosters", roster_tab=return_tab, month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))
 
     @bp.route("/policies", methods=["GET"])
     def policies():

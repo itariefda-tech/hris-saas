@@ -180,7 +180,10 @@ Create dan Edit pada Daftar Roster Harian hanya menawarkan Shift aktif dari tier
 pertama yang tersedia: milik Employee terpilih → milik Site Assignment terpilih →
 milik Client terpilih. Opsi antar-tier tidak digabung, Shift global/tanpa owner tidak
 menjadi fallback. Bila ketiganya kosong, create diblokir dengan arahan melengkapi
-setup Shift. Server memvalidasi ulang pilihan dengan identitas Employee canonical,
+setup Shift. Form Roster Harian menyediakan Setup Shift dengan kontrak master yang
+sama untuk nama, Work/Off, mulai, selesai, Grace, dan Minimum Work; Preview → Simpan
+membuat master Shift aktif scope Site secara atomik dan audited. Setup ini tidak
+membuat durasi maupun pola Roster Group. Server memvalidasi ulang pilihan dengan identitas Employee canonical,
 tenant, dan konteks Assignment sebelum penyimpanan; tanggal harus berada dalam
 periode Assignment aktif. Kontrak ini berlaku pada authoring harian, bukan fallback
 runtime Attendance atau perubahan aturan generator Rotation maupun request Bulk legacy.
@@ -190,8 +193,10 @@ tiga kali kontrol Pilih Bulan di kanan. Card kedua selalu menampilkan form Creat
 tetapi seluruh kontrolnya disabled sampai Project dipilih. Tidak ada selector Client pada
 flow ini; Project membawa konteks Client-nya secara canonical. Filter menjadi bagian
 dari URL dan membatasi tanggal serta Assignment yang dapat dipilih oleh form Create.
-Di bawah form terdapat Daftar Roster Harian read-only yang otomatis memakai Project
-dan bulan yang sama serta mengecualikan source `rotation_template`.
+Di bawah form terdapat Daftar Roster Harian yang otomatis memakai Project
+dan bulan yang sama serta mengecualikan source `rotation_template`. Daftar scoped ini
+memakai Bulk dengan aksi Salin dan Lock Roster yang sama dengan Daftar Roster canonical;
+aksi tetap dibatasi ke Project/bulan yang sedang dipilih.
 Create selalu menyimpan `scheduled`; kontrol
 `scheduled`/`cancelled` tetap tersedia di Edit.
 Form Create desktop tetap memakai grid lima kolom: Mode Roster, Tanggal, Employee,
