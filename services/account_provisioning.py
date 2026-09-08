@@ -290,17 +290,20 @@ class AccountProvisioningService:
                    lower(COALESCE(NULLIF(ee.employment_status,''),'inactive')) AS employment_status,
                    COALESCE(NULLIF(ee.employee_number,''),NULLIF(e.employee_number,''),e.nik) AS employee_number
             FROM employee_account_provisionings p
-            JOIN users u ON u.id=p.user_id
-            JOIN employees e ON e.id=p.employee_id AND e.deleted_at IS NULL
+            JOIN users u ON u.id=p.user_id AND u.tenant_id=p.tenant_id
+            JOIN employees e ON e.id=p.employee_id AND e.tenant_id=p.tenant_id AND e.deleted_at IS NULL
             LEFT JOIN employee_employments ee ON ee.employee_id=e.id AND ee.deleted_at IS NULL
             WHERE p.employee_id=? AND p.tenant_id=?
             LIMIT 1
             """,
             (employee_id, tenant_id),
         ).fetchone()
-        if not provisioning_row:
-            raise EmployeeServiceNotFound("Assisted account Employee tidak ditemukan.")
-        provisioning = dict(provisioning_row)
+        if provisioning_row:
+            provisioning = dict(provisioning_row)
+        else:
+            provisioning = self._registered_reset_target(actor_user, tenant_id, employee_id)
+        if provisioning["status"] == "READY" and actor_user.role not in {"hr_superadmin", "owner"}:
+            raise EmployeeServiceForbidden("Reset akun Registered hanya tersedia untuk superadmin.")
         replay = self.conn.execute(
             """
             SELECT id,credential_version,expires_at FROM employee_account_credential_issues
@@ -321,8 +324,8 @@ class AccountProvisioningService:
                 "temporary_password": None,
                 "idempotent_replay": True,
             }
-        if provisioning["status"] != "SETUP_PENDING":
-            raise EmployeeValidationError("Password sementara hanya dapat dibuat ulang untuk akun Setup pending.")
+        if provisioning["status"] not in {"SETUP_PENDING", "READY"}:
+            raise EmployeeValidationError("Akun nonaktif tidak dapat direset.")
         if str(provisioning.get("role") or "").lower() != "employee" or int(provisioning.get("is_active") or 0) != 1:
             raise EmployeeValidationError("Akun Employee tidak aktif atau identity-nya tidak valid.")
         if int(provisioning.get("employee_is_active") or 0) != 1 or provisioning.get("employment_status") not in LOGIN_ELIGIBLE_STATUSES:
@@ -333,6 +336,19 @@ class AccountProvisioningService:
         now = now_dt.isoformat(timespec="seconds")
         expires_at = (now_dt + timedelta(hours=TEMPORARY_CREDENTIAL_TTL_HOURS)).isoformat(timespec="seconds")
         version = int(provisioning["credential_version"] or 0) + 1
+        if provisioning["id"] is None:
+            cursor = self.conn.execute(
+                """
+                INSERT INTO employee_account_provisionings (
+                    tenant_id,employee_id,user_id,status,credential_version,
+                    credential_issued_at,credential_expires_at,created_by_user_id,
+                    updated_by_user_id,created_at,updated_at
+                ) VALUES (?,?,?,'SETUP_PENDING',0,?,?,?,?,?,?)
+                """,
+                (tenant_id,employee_id,provisioning["user_id"],now,expires_at,
+                 actor_user.user_id,actor_user.user_id,now,now),
+            )
+            provisioning["id"] = int(cursor.lastrowid)
         self.conn.execute(
             """
             UPDATE employee_account_credential_issues
@@ -348,7 +364,7 @@ class AccountProvisioningService:
         self.conn.execute(
             """
             UPDATE employee_account_provisionings
-            SET credential_version=?,credential_issued_at=?,credential_expires_at=?,
+            SET status='SETUP_PENDING',credential_version=?,credential_issued_at=?,credential_expires_at=?,
                 updated_by_user_id=?,updated_at=? WHERE id=?
             """,
             (version, now, expires_at, actor_user.user_id, now, provisioning["id"]),
@@ -392,8 +408,9 @@ class AccountProvisioningService:
                 "entity_id": int(provisioning["id"]),
                 "action": "employee_temporary_credential_reissued",
                 "actor_user_id": actor_user.user_id,
-                "before": {"credential_version": int(provisioning["credential_version"])},
+                "before": {"credential_version": int(provisioning["credential_version"]), "status": provisioning["status"]},
                 "after": {
+                    "status": "SETUP_PENDING",
                     "employee_id": employee_id,
                     "user_id": int(provisioning["user_id"]),
                     "credential_version": version,
@@ -403,6 +420,48 @@ class AccountProvisioningService:
             }
         )
         return result
+
+    def _registered_reset_target(self, actor: EmployeeActor, tenant_id: int, employee_id: int) -> dict:
+        """Bind a legacy registered account once, using the Directory contract."""
+        if actor.role not in {"hr_superadmin", "owner"}:
+            raise EmployeeServiceForbidden("Reset akun Registered hanya tersedia untuk superadmin.")
+        # An existing assisted identity is authoritative; never replace a broken
+        # or foreign-tenant relation by resolving its email again.
+        if self.conn.execute(
+            "SELECT 1 FROM employee_account_provisionings WHERE employee_id=?", (employee_id,),
+        ).fetchone():
+            raise EmployeeValidationError("Identity akun Employee tidak valid.")
+        rows = self.conn.execute(
+            """
+            SELECT u.id AS user_id,u.email,u.name,u.role,u.is_active,
+                   e.is_active AS employee_is_active,
+                   lower(COALESCE(NULLIF(ee.employment_status,''),'inactive')) AS employment_status,
+                   COALESCE(NULLIF(ee.employee_number,''),NULLIF(e.employee_number,''),e.nik) AS employee_number
+            FROM employees e
+            LEFT JOIN employee_employments ee ON ee.employee_id=e.id AND ee.deleted_at IS NULL
+            JOIN users u ON u.tenant_id=e.tenant_id AND u.role='employee'
+              AND lower(trim(u.email))=lower(trim(COALESCE(NULLIF(ee.work_email,''),NULLIF(e.email,''),'')))
+            WHERE e.id=? AND e.tenant_id=? AND e.deleted_at IS NULL
+              AND (ee.tenant_id IS NULL OR ee.tenant_id=e.tenant_id)
+            """,
+            (employee_id,tenant_id),
+        ).fetchall()
+        if len(rows) != 1:
+            raise EmployeeValidationError("Akun Registered Employee tidak ditemukan atau mapping ambigu.")
+        target = dict(rows[0])
+        owners = self.conn.execute(
+            """
+            SELECT DISTINCT e.id FROM employees e
+            LEFT JOIN employee_employments ee ON ee.employee_id=e.id AND ee.deleted_at IS NULL
+            WHERE e.tenant_id=? AND e.deleted_at IS NULL
+              AND lower(trim(COALESCE(NULLIF(ee.work_email,''),NULLIF(e.email,''),'')))=lower(trim(?))
+            """, (tenant_id,target["email"]),
+        ).fetchall()
+        if len(owners) != 1 or self.conn.execute(
+            "SELECT 1 FROM employee_account_provisionings WHERE user_id=?", (target["user_id"],),
+        ).fetchone():
+            raise EmployeeValidationError("Mapping akun Registered Employee ambigu.")
+        return {**target, "id": None, "status": "READY", "credential_version": 0}
 
 
 class EmployeeBulkAccountCoordinator:

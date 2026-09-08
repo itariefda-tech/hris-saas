@@ -241,6 +241,16 @@ dan session lama; password existing tidak dapat dibaca. Status Directory membeda
 `Unregistered`, `Registered - Setup pending`, `Registered - Ready`, dan
 `Registered - Disabled`.
 
+Superadmin dengan permission `employee_account.provision` dapat menjalankan
+`Reset password` dari menu tiga titik List Employee untuk akun aktif `Registered - Ready`
+atau `Registered - Setup pending`, termasuk akun registered lama tanpa provisioning.
+Platform/Auth memvalidasi mapping satu Employee ke satu User Employee exact-tenant;
+mapping ambigu, akun nonaktif, dan lifecycle tidak eligible ditolak. Reset tidak
+mengirim email: password sementara 72 jam tampil sekali untuk disampaikan privat,
+password dan sesi lama dicabut, dan status kembali `Setup pending` sampai Employee
+mengganti password. Foto referensi existing dipertahankan. Akun registered lama
+diikat ke owner provisioning existing secara atomik tanpa membuat User baru.
+
 Istilah fase implementasi tidak ditampilkan pada UI operator. Copy publik menjelaskan
 status akun, masa berlaku password sementara, dan kewajiban login pertama dengan bahasa
 operasional yang kontekstual.

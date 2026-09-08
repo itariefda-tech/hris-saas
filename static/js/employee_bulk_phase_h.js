@@ -680,7 +680,7 @@
     lastFocused = button;
     oneTimeCredentials = [];
     if (modalTitle) modalTitle.textContent = 'Membuat ulang password sementara';
-    if (modalState) modalState.textContent = 'Memproses dan mencabut password sementara sebelumnya…';
+    if (modalState) modalState.textContent = 'Memproses dan mencabut password sebelumnya…';
     if (modalSummary) modalSummary.hidden = true;
     if (movementExecutePanel) movementExecutePanel.hidden = true;
     if (lifecycleExecutePanel) lifecycleExecutePanel.hidden = true;
@@ -704,7 +704,7 @@
       if (!response.ok || !payload.ok) throw new Error(payload.message || 'Password sementara tidak dapat dibuat ulang.');
       const result = payload.data || {};
       if (modalState) modalState.textContent = 'Password sebelumnya dan sesi aktif telah dicabut. Password baru hanya tersedia pada response ini.';
-      if (phaseNote) phaseNote.textContent = 'Sampaikan password baru melalui jalur privat. Employee tetap berstatus Setup pending sampai foto referensi dan penggantian password saat login pertama selesai.';
+      if (phaseNote) phaseNote.textContent = 'Sampaikan password sementara melalui jalur privat; email tidak dikirim. Employee kembali berstatus Setup pending dan wajib mengganti password saat login berikutnya. Foto referensi yang sudah ada tetap digunakan.';
       renderCredentialCards([result], 'Password sementara berhasil dibuat ulang');
     } catch (error) {
       if (modalTitle) modalTitle.textContent = 'Buat ulang password gagal';

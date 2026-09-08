@@ -511,7 +511,7 @@
                       {% if employee_status|lower == "draft" %}<button type="button" role="menuitem" data-inline-activation-trigger {% if not (employee_department_id and employee_position_id) %}hidden{% endif %}>Aktifkan Kesiapan</button>{% endif %}
                       <a href="{{ url_for('admin.employees_movement_status_page', employee_id=employee.id) }}" role="menuitem">Create Movement</a>
                       <a href="{{ url_for('admin.employees_movement_status_page', movement_section='resign', employee_id=employee.id) }}" role="menuitem">Resign</a>
-                      {% if employee_bulk_capabilities.account_provision and employee.directory_assisted_provisioning_id and employee_account_state == "registered_setup_pending" %}
+                      {% if employee_bulk_capabilities.account_provision and ((employee.directory_assisted_provisioning_id and employee_account_state == "registered_setup_pending") or (user.role in ["hr_superadmin", "owner"] and employee_account_state in ["registered_setup_pending", "registered_ready"])) %}
                       <button
                         type="button"
                         role="menuitem"

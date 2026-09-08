@@ -119,6 +119,13 @@ reissue menghasilkan kode baru, merevoke kode dan session lama, dan tidak membac
 password existing. Shared Employee password, reversible password storage, dan password
 retrieval API dilarang. Employee-owned selection/eligibility tetap memasok identity
 snapshot; provisioning tidak mengambil alih Employee lifecycle atau Assignment.
+Reset oleh superadmin juga menerima akun `READY` dan registered legacy yang aktif.
+Legacy identity harus cocok secara unik berdasarkan work email canonical, role
+Employee, dan tenant sebelum ditambahkan ke `employee_account_provisionings` dalam
+transaksi reset yang sama. Relasi assisted existing tetap authoritative dan tidak
+di-resolve ulang lewat email bila invalid. Reset mengembalikan `SETUP_PENDING`,
+mempertahankan foto, mencabut sesi/password lama, dan mengeluarkan password sementara
+sekali tanpa email; onboarding existing mewajibkan password baru sebelum akses operasi.
 Platform/Auth Phase L kini menyediakan onboarding-only allowlist untuk assisted User
 `SETUP_PENDING`. First landing meminta reference photo via camera/upload sebelum forced
 password change; completion mengonsumsi credential, menandai provisioning `READY`,
