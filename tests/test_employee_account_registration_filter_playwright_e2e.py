@@ -100,6 +100,16 @@ def test_employee_account_registration_filter_browser_apply_and_reload(
         page.wait_for_url("**/dashboard/admin/employees?*account_registration=unregistered*")
         page.get_by_text("Unregistered Browser Employee", exact=True).wait_for()
         assert page.get_by_text("Registered Browser Employee", exact=True).count() == 0
+        assert page.locator("[data-employee-filter-count]").inner_text() == "1"
+        assert (
+            page.locator("[data-employee-filter-toggle]").get_attribute(
+                "data-applied-filter-count"
+            )
+            == "1"
+        )
+        assert page.get_by_role(
+            "link", name="Hapus filter Status Akun: Unregistered"
+        ).is_visible()
 
         page.reload(wait_until="networkidle")
         page.locator("[data-employee-filter-toggle]").click()
@@ -108,7 +118,38 @@ def test_employee_account_registration_filter_browser_apply_and_reload(
             page.locator('select[name="account_registration"]').input_value()
             == "unregistered"
         )
-        page.keyboard.press("Escape")
+        page.get_by_role("tab", name="Status", exact=True).click()
+        page.locator('select[name="status"]').select_option("active")
+        assert page.locator("[data-employee-filter-count]").inner_text() == "2"
+        assert page.locator('[data-employee-filter-category="status"]').locator(
+            "[data-employee-filter-category-mark]"
+        ).is_visible()
+        assert page.locator(
+            '[data-employee-filter-category="account-registration"]'
+        ).locator(
+            "[data-employee-filter-category-mark]"
+        ).is_visible()
+        page.locator("[data-employee-filter-panel]").get_by_role(
+            "button", name="Apply"
+        ).click()
+        page.wait_for_url("**?*status=active*account_registration=unregistered*")
+        assert page.locator("[data-employee-filter-count]").inner_text() == "2"
+        assert (
+            page.locator("[data-employee-filter-toggle]").get_attribute(
+                "data-applied-filter-count"
+            )
+            == "2"
+        )
+        assert page.get_by_role(
+            "link", name="Hapus filter Status: Active"
+        ).is_visible()
+        assert page.get_by_role(
+            "link", name="Hapus filter Status Akun: Unregistered"
+        ).is_visible()
+        page.get_by_role("link", name="Hapus filter Status: Active").click()
+        page.wait_for_url("**?*account_registration=unregistered*")
+        assert "status=active" not in page.url
+        assert page.locator("[data-employee-filter-count]").inner_text() == "1"
         employee_row = page.locator("tbody tr").filter(
             has_text="Unregistered Browser Employee"
         )

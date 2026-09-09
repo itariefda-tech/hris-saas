@@ -1113,6 +1113,113 @@ def test_staff_ho_phase4_employee_form_scope_validation_and_auto_assign(operatio
     assert presensi._employee_scope_type(outsource_employee) == presensi.WORKFORCE_SCOPE_CUSTOMER
 
 
+def test_employee_form_assignment_entry_keeps_divisi_project_separate(operational_workflow_db):
+    tenant_id = presensi._provision_tenant_foundation(
+        tenant_name="Employee Assignment Entry Tenant",
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
+        initial_admin_email="assignment.entry.owner@test.local",
+        initial_admin_name="Assignment Entry Owner",
+    )["tenant_id"]
+    _complete_company_profile(operational_workflow_db, tenant_id)
+    presensi._repair_operational_orphans(tenant_id)
+    first_scope = _create_customer_client_site(
+        operational_workflow_db, tenant_id,
+        client_name="Assignment Entry Client A", site_name="Papertech Site",
+    )
+    second_scope = _create_customer_client_site(
+        operational_workflow_db, tenant_id,
+        client_name="Assignment Entry Client B", site_name="Papertech Site 2",
+    )
+    admin_id = presensi._create_user(
+        name="Assignment Entry Admin",
+        email="assignment.entry.admin@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=tenant_id,
+        tier="enterprise",
+    )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(
+            client,
+            user_id=admin_id,
+            email="assignment.entry.admin@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        create_form = client.get("/dashboard/admin/employees/create")
+        created = client.post(
+            "/dashboard/admin/employees/create",
+            data=_employee_payload(
+                nik="NIK-ASSIGNMENT-ENTRY-001",
+                name="Employee Assignment Entry",
+                email="employee.assignment.entry@test.local",
+                no_hp="081277700001",
+                assignment_site_id=str(first_scope["site_id"]),
+                project_or_division_name="Divisi Project Import Tetap",
+                workforce_scope=presensi.WORKFORCE_SCOPE_CUSTOMER,
+                gender="Laki-laki",
+                status_nikah="Belum menikah",
+            ),
+        )
+
+        employee = dict(
+            presensi._employee_by_email(
+                "employee.assignment.entry@test.local", only_active=False
+            )
+        )
+        updated = client.post(
+            f"/dashboard/admin/employees/{employee['id']}/update",
+            data=_employee_payload(
+                nik="NIK-ASSIGNMENT-ENTRY-001",
+                name="Employee Assignment Entry",
+                email="employee.assignment.entry@test.local",
+                no_hp="081277700001",
+                assignment_site_id=str(second_scope["site_id"]),
+                project_or_division_name="Divisi Project Import Tetap",
+                workforce_scope=presensi.WORKFORCE_SCOPE_CUSTOMER,
+                gender="Laki-laki",
+                status_nikah="Belum menikah",
+            ),
+            follow_redirects=True,
+        )
+        assignment_master = client.get("/dashboard/admin/assignments?tab=list")
+
+    create_html = create_form.get_data(as_text=True)
+    assert 'id="employee-assignment" name="assignment_site_id"' in create_html
+    assert "Divisi Project" in create_html
+    assert created.status_code == 302
+    assert updated.status_code == 200
+    assert "Assignment aktif tersambung ke Master Assignment" in updated.get_data(as_text=True)
+
+    employment = _one(
+        operational_workflow_db,
+        """SELECT project_or_division_name FROM employee_employments
+           WHERE employee_id = ? AND deleted_at IS NULL LIMIT 1""",
+        (employee["id"],),
+    )
+    assignments = _all(
+        operational_workflow_db,
+        """SELECT site_id, status FROM assignments
+           WHERE employee_id = ? ORDER BY id""",
+        (employee["id"],),
+    )
+    assert employment["project_or_division_name"] == "Divisi Project Import Tetap"
+    assert [(row["site_id"], row["status"]) for row in assignments] == [
+        (first_scope["site_id"], "ENDED"),
+        (second_scope["site_id"], "ACTIVE"),
+    ]
+    employee_user = presensi._get_user_by_email("employee.assignment.entry@test.local")
+    active_assignment = presensi._get_active_assignment(int(employee_user["id"]))
+    assert int(active_assignment["site_id"]) == second_scope["site_id"]
+    assignment_html = assignment_master.get_data(as_text=True)
+    assert "Employee Assignment Entry" in assignment_html
+    assert "Papertech Site 2" in assignment_html
+
+
 def test_staff_ho_phase5_reports_and_payroll_workforce_filters(operational_workflow_db):
     tenant_id = presensi._provision_tenant_foundation(
         tenant_name="Staff HO Phase 5 Tenant",

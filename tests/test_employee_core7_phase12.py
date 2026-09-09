@@ -6,8 +6,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app as presensi
-from services.employee import EmployeeDirectoryService
-from services.organization import OrganizationUnitService
+from services.employee import EducationExperienceService, EmployeeDirectoryService, EmployeeValidationError
+from services.organization import CertificateTypeService, OrganizationUnitService
 
 
 @pytest.fixture()
@@ -44,9 +44,111 @@ def _actor():
     }
 
 
+def test_certificate_master_drives_employee_dropdown_snapshot_and_filter(phase12_db):
+    conn = sqlite3.connect(phase12_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        presensi._ensure_organization_structure_schema(conn)
+        master = CertificateTypeService(conn).create_certificate_type(
+            _actor(),
+            {
+                "certificate_code": "CERT-GP",
+                "certificate_name": "Garda Pratama",
+                "category": "SECURITY",
+                "issuing_organization": "Polda Metro Jaya",
+                "execution_date": "2026-01-10",
+                "validity_type": "PERIOD",
+                "validity_months": 36,
+                "notes": "Sertifikat dasar keamanan",
+            },
+        )
+        certification = EducationExperienceService(conn).upsert_record(
+            _actor(), 9122, "certification",
+            {"certificate_type_id": master["id"], "certificate_number": "GP-001"},
+        )
+        conn.execute(
+            """
+            INSERT INTO employee_certifications (
+                employee_id, certification_name, certificate_number, created_at
+            ) VALUES (9121, 'Garda Pratama', 'LEGACY-GP-001', CURRENT_TIMESTAMP)
+            """
+        )
+        conn.commit()
+        result = EmployeeDirectoryService(conn).search(
+            _actor(), tenant_id=1,
+            filters={"certificate_type_id": str(master["id"])},
+        )
+    finally:
+        conn.close()
+
+    assert certification["certification_name"] == "Garda Pratama"
+    assert certification["issuing_organization"] == "Polda Metro Jaya"
+    assert certification["issue_date"] == "2026-01-10"
+    assert certification["expiry_date"] == "2029-01-10"
+    assert result["total"] == 2
+    assert {item["id"] for item in result["items"]} == {9121, 9122}
+
+
+def test_certificate_master_is_tenant_scoped_and_rendered_last_in_organization(phase12_db):
+    conn = sqlite3.connect(phase12_db)
+    conn.row_factory = sqlite3.Row
+    try:
+        presensi._ensure_organization_structure_schema(conn)
+        master = CertificateTypeService(conn).create_certificate_type(
+            _actor(),
+            {
+                "certificate_code": "ENG-B1",
+                "certificate_name": "English B1",
+                "category": "LANGUAGE",
+                "validity_type": "LIFETIME",
+            },
+        )
+        conn.execute("INSERT OR IGNORE INTO tenants (id,name,slug,organization_type,status,created_at) VALUES (2,'Other','other','company','active',CURRENT_TIMESTAMP)")
+        conn.execute("INSERT INTO employees (id,nik,name,email,no_hp,address,gender,status_nikah,is_active,created_at,tenant_id,employee_number) VALUES (9199,'OTHER','Other Employee','other@test.local','081','Jl','Laki-laki','Belum Menikah',1,CURRENT_TIMESTAMP,2,'OTHER')")
+        presensi._ensure_employee_core7_phase10_schema(conn)
+        conn.commit()
+        with pytest.raises(EmployeeValidationError):
+            EducationExperienceService(conn).upsert_record(
+                {"id": 999, "role": "hr_superadmin", "tenant_id": 2},
+                9199, "certification", {"certificate_type_id": master["id"]},
+            )
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        create_response = client.post(
+            "/admin/organization/structure/certificates",
+            json={
+                "certificate_code": "ENG-C1",
+                "certificate_name": "English C1",
+                "category": "LANGUAGE",
+                "validity_type": "LIFETIME",
+            },
+            headers={"X-CSRF-Token": "csrf-p12"},
+        )
+        organization_page = client.get("/dashboard/admin/organization-structure")
+        employee_page = client.get(f"/dashboard/admin/employees?certificate_type_id={master['id']}")
+        employee_detail = client.get("/dashboard/admin/employees/9122?tab=education-experience")
+    organization_html = organization_page.get_data(as_text=True)
+    assert create_response.status_code == 201, create_response.get_data(as_text=True)
+    assert organization_page.status_code == 200, organization_html
+    assert organization_html.index('data-org-tab-target="org-chart"') < organization_html.index('data-org-tab-target="org-certificates"')
+    assert "Master Sertifikat" in organization_html
+    assert employee_page.status_code == 200
+    assert "Sertifikat" in employee_page.get_data(as_text=True)
+    assert employee_detail.status_code == 200
+    employee_detail_html = employee_detail.get_data(as_text=True)
+    assert '"certificate_code": "ENG-B1"' in employee_detail_html
+    assert '"certificate_name": "English B1"' in employee_detail_html
+
+
 def _login(client):
     with client.session_transaction() as session:
         session["user"] = {"id":912,"email":"p12@test.local","role":"hr_superadmin","name":"P12 Admin","tier":"enterprise","tenant_id":1}
+        session["csrf_token"] = "csrf-p12"
 
 
 def test_phase12_combined_filters_sort_and_server_pagination(phase12_db):

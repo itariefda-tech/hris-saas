@@ -13,6 +13,7 @@ code_references:
   - services/organization.py
   - organization/
   - migrations/20260909_client_pic_site_access.sql
+  - migrations/20260909_certificate_master.sql
   - templates/organization/clients/profile.html
   - templates/organization/locations/index.html
   - tests/test_organization_domain_routing.py
@@ -20,7 +21,7 @@ code_references:
 
 # Organization
 
-Organization owns tenant-scoped units, job levels, grades, positions, and chart relationships. `services/organization.py` is the extracted service boundary; admin routes/templates are consumers.
+Organization owns tenant-scoped units, job levels, grades, positions, certificate types, and chart relationships. `services/organization.py` is the extracted service boundary; admin routes/templates are consumers.
 
 `positions.id` is the single canonical Jabatan/Position identity. Employee Employment
 and active Assignment reference the same ID; their name fields are display and
@@ -88,5 +89,14 @@ Position is soft-deletable only when no active Employee employment and no child
 Position reporting/parent relationship refers to it. Inactive or archived Position
 records remain available for audit and reactivation in the master list, but are
 excluded from Organization Chart totals and rendering.
+
+Master Sertifikat berada sebagai child section terakhir pada Organization Structure.
+`certificate_types.id` adalah referensi tenant-scoped untuk kepemilikan sertifikat
+Employee. Master menyimpan kode, nama, kategori, penyelenggara, tanggal pelaksanaan
+default, model masa berlaku (`LIFETIME` atau `PERIOD` dalam bulan), catatan, status,
+dan urutan. Nilai Employee tetap menyimpan snapshot nama/penyelenggara serta nomor,
+tanggal aktual, tanggal kedaluwarsa aktual, dokumen, dan catatan, sehingga perubahan
+nama master tidak menulis ulang bukti historis Employee. Master tenant lain dan master
+nonaktif ditolak saat penambahan kepemilikan baru.
 
 Status is `PARTIAL` because the service foundation and tests exist, while complete browser persistence/permission coverage is only asserted when the relevant flows are exercised.

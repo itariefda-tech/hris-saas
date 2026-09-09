@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 from typing import Any
 
 from services.employee.errors import EmployeeServiceForbidden, EmployeeServiceNotFound, EmployeeValidationError
@@ -13,6 +14,8 @@ ORG_GRADE_SALARY_PERMISSIONS = {"organization.salary_range.view", "organization.
 
 UNIT_TYPES = {"COMPANY", "BUSINESS_UNIT", "DIRECTORATE", "DIVISION", "DEPARTMENT", "SECTION", "TEAM", "BRANCH", "OTHER"}
 STATUSES = {"ACTIVE", "INACTIVE", "ARCHIVED"}
+CERTIFICATE_CATEGORIES = {"LANGUAGE", "SECURITY", "SAFETY", "TECHNICAL", "PROFESSIONAL", "OTHER"}
+CERTIFICATE_VALIDITY_TYPES = {"LIFETIME", "PERIOD"}
 ORGANIZATION_GLOBAL_ROLES = {"owner", "platform_owner"}
 
 
@@ -495,6 +498,135 @@ class GradeService(_BaseOrganizationService):
                 row["minimum_salary"] = None
                 row["maximum_salary"] = None
         return rows
+
+
+class CertificateTypeService(_BaseOrganizationService):
+    """Tenant-scoped certificate catalogue used by Employee certifications."""
+
+    def _row(self, certificate_type_id: int, actor_user: EmployeeActor | None = None) -> dict:
+        row = self.conn.execute(
+            "SELECT * FROM certificate_types WHERE id = ? AND deleted_at IS NULL",
+            (certificate_type_id,),
+        ).fetchone()
+        if not row:
+            raise EmployeeServiceNotFound(
+                "Master sertifikat tidak ditemukan.",
+                details={"certificate_type_id": certificate_type_id},
+            )
+        result = dict(row)
+        if actor_user is not None:
+            self._assert_row_scope(
+                actor_user,
+                result,
+                entity="Master sertifikat",
+                entity_id=certificate_type_id,
+            )
+        return result
+
+    @staticmethod
+    def _normalized_payload(payload: dict, before: dict | None = None) -> dict:
+        before = before or {}
+        code = str(payload.get("certificate_code", before.get("certificate_code")) or "").strip().upper()
+        name = str(payload.get("certificate_name", before.get("certificate_name")) or "").strip()
+        category = str(payload.get("category", before.get("category") or "OTHER") or "OTHER").strip().upper()
+        validity_type = str(payload.get("validity_type", before.get("validity_type") or "LIFETIME") or "LIFETIME").strip().upper()
+        execution_date = str(payload.get("execution_date", before.get("execution_date")) or "").strip() or None
+        months_raw = payload.get("validity_months", before.get("validity_months"))
+        try:
+            validity_months = int(months_raw) if months_raw not in (None, "") else None
+        except (TypeError, ValueError) as exc:
+            raise EmployeeValidationError("Masa berlaku harus berupa jumlah bulan.", details={"field": "validity_months"}) from exc
+        if not code or not name:
+            raise EmployeeValidationError("Kode dan nama sertifikat wajib diisi.")
+        if category not in CERTIFICATE_CATEGORIES:
+            raise EmployeeValidationError("Kategori sertifikat tidak valid.", details={"field": "category"})
+        if validity_type not in CERTIFICATE_VALIDITY_TYPES:
+            raise EmployeeValidationError("Tipe masa berlaku tidak valid.", details={"field": "validity_type"})
+        if execution_date:
+            try:
+                date.fromisoformat(execution_date)
+            except ValueError as exc:
+                raise EmployeeValidationError("Tanggal pelaksanaan tidak valid.", details={"field": "execution_date"}) from exc
+        if validity_type == "PERIOD" and (validity_months is None or validity_months <= 0):
+            raise EmployeeValidationError("Jumlah bulan wajib diisi untuk masa berlaku periodik.", details={"field": "validity_months"})
+        if validity_type == "LIFETIME":
+            validity_months = None
+        return {
+            "certificate_code": code,
+            "certificate_name": name,
+            "category": category,
+            "issuing_organization": str(payload.get("issuing_organization", before.get("issuing_organization")) or "").strip() or None,
+            "execution_date": execution_date,
+            "validity_type": validity_type,
+            "validity_months": validity_months,
+            "notes": str(payload.get("notes", before.get("notes")) or "").strip() or None,
+            "status": str(payload.get("status", before.get("status") or "ACTIVE") or "ACTIVE").strip().upper(),
+            "sort_order": int(payload.get("sort_order", before.get("sort_order") or 0) or 0),
+        }
+
+    def list_certificate_types(self, actor: Any, *, active_only: bool = False) -> list[dict]:
+        actor_user = self._actor(actor, ORG_VIEW_PERMISSIONS)
+        clause, params = self._tenant_clause(actor_user)
+        status_clause = " AND status = 'ACTIVE'" if active_only else ""
+        rows = self.conn.execute(
+            f"SELECT * FROM certificate_types WHERE deleted_at IS NULL{clause}{status_clause} ORDER BY sort_order, certificate_name",
+            tuple(params),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_certificate_type(self, actor: Any, payload: dict) -> dict:
+        actor_user = self._actor(actor, ORG_MANAGE_PERMISSIONS)
+        tenant_id = self._normalize_tenant_id(actor_user, payload)
+        values = self._normalized_payload(payload)
+        values["status"] = self._normalize_status(values["status"])
+        try:
+            cursor = self.conn.execute(
+                """
+                INSERT INTO certificate_types (
+                    tenant_id, certificate_code, certificate_name, category,
+                    issuing_organization, execution_date, validity_type,
+                    validity_months, notes, status, sort_order, created_at,
+                    created_by_user_id, updated_at, updated_by_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?)
+                """,
+                (tenant_id, values["certificate_code"], values["certificate_name"], values["category"],
+                 values["issuing_organization"], values["execution_date"], values["validity_type"],
+                 values["validity_months"], values["notes"], values["status"], values["sort_order"],
+                 actor_user.user_id, actor_user.user_id),
+            )
+        except sqlite3.IntegrityError as exc:
+            _raise_duplicate(exc, "Master sertifikat")
+        row = self._row(int(cursor.lastrowid), actor_user)
+        self._emit(actor_user, "certificate_type_create", "certificate_type", row["id"], None, row)
+        return row
+
+    def update_certificate_type(self, actor: Any, certificate_type_id: int, payload: dict) -> dict:
+        actor_user = self._actor(actor, ORG_MANAGE_PERMISSIONS)
+        before = self._row(certificate_type_id, actor_user)
+        values = self._normalized_payload(payload, before)
+        values["status"] = self._normalize_status(values["status"])
+        try:
+            self.conn.execute(
+                """
+                UPDATE certificate_types SET
+                    certificate_code=?, certificate_name=?, category=?, issuing_organization=?,
+                    execution_date=?, validity_type=?, validity_months=?, notes=?, status=?,
+                    sort_order=?, updated_at=CURRENT_TIMESTAMP, updated_by_user_id=?
+                WHERE id=?
+                """,
+                (values["certificate_code"], values["certificate_name"], values["category"],
+                 values["issuing_organization"], values["execution_date"], values["validity_type"],
+                 values["validity_months"], values["notes"], values["status"], values["sort_order"],
+                 actor_user.user_id, certificate_type_id),
+            )
+        except sqlite3.IntegrityError as exc:
+            _raise_duplicate(exc, "Master sertifikat")
+        after = self._row(certificate_type_id, actor_user)
+        self._emit(actor_user, "certificate_type_update", "certificate_type", certificate_type_id, before, after)
+        return after
+
+    def set_status(self, actor: Any, certificate_type_id: int, status: str) -> dict:
+        return self.update_certificate_type(actor, certificate_type_id, {"status": status})
 
 
 class PositionService(_BaseOrganizationService):

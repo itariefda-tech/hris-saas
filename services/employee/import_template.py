@@ -863,13 +863,12 @@ class EmployeeImportTemplateGenerator:
         worksheet.auto_filter.ref = (
             f"A1:{get_column_letter(len(sheet_contract.columns))}{DATA_ROW_END}"
         )
-        worksheet.protection.sheet = True
-        worksheet.protection.set_password(TEMPLATE_PROTECTION_PASSWORD)
-        worksheet.protection.autoFilter = False
-        worksheet.protection.sort = False
-        worksheet.protection.deleteRows = False
-        worksheet.protection.selectLockedCells = False
-        worksheet.protection.selectUnlockedCells = True
+        # Data sheets must remain genuinely editable. Column-level Protection is
+        # not inherited by fresh blank cells in Excel: A3 and subsequent input
+        # rows were therefore locked while sheet protection was active. Parser,
+        # manifest signature, and exact-contract validation remain the security
+        # boundary; sheet protection is retained only for metadata sheets.
+        worksheet.protection.sheet = False
 
     @staticmethod
     def _add_v4_primary_field_validations(worksheet, sheet_contract) -> None:

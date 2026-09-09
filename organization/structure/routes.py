@@ -65,6 +65,28 @@ def register_routes(blueprint: Blueprint) -> None:
     def structure_grade_status(grade_id: int):
         return dispatch_admin("admin.organization_structure_grade_status", grade_id=grade_id)
 
+    @blueprint.get("/structure/certificates")
+    def structure_certificates():
+        return dispatch_admin("admin.organization_structure_certificates")
+
+    @blueprint.post("/structure/certificates")
+    def structure_certificates_create():
+        return dispatch_admin("admin.organization_structure_certificates_create")
+
+    @blueprint.patch("/structure/certificates/<int:certificate_type_id>")
+    def structure_certificate_update(certificate_type_id: int):
+        return dispatch_admin(
+            "admin.organization_structure_certificate_update",
+            certificate_type_id=certificate_type_id,
+        )
+
+    @blueprint.post("/structure/certificates/<int:certificate_type_id>/status")
+    def structure_certificate_status(certificate_type_id: int):
+        return dispatch_admin(
+            "admin.organization_structure_certificate_status",
+            certificate_type_id=certificate_type_id,
+        )
+
     @blueprint.get("/structure/positions")
     def structure_positions():
         return dispatch_admin("admin.organization_structure_positions")

@@ -74,8 +74,6 @@ def _contract_candidate(case: dict, contract: dict) -> tuple[bool, str]:
         return False, "employee_not_current"
     if case["employment_status"] not in set(contract["eligible_statuses"]):
         return False, "employment_status_not_eligible"
-    if int(case["completeness_percent"]) < int(contract["threshold_percent"]):
-        return False, "profile_completeness_below_threshold"
     if not case["critical_fields_complete"]:
         return False, "critical_field_incomplete"
     return True, "ready"
@@ -84,8 +82,7 @@ def _contract_candidate(case: dict, contract: dict) -> tuple[bool, str]:
 def test_phase_a_contract_fixture_freezes_readiness_matrix_without_account_dependency():
     contract = _load_contract()
 
-    assert contract["threshold_percent"] == 40
-    assert contract["first_passing_discrete_percent"] == 50
+    assert contract["profile_completeness_is_assignment_blocker"] is False
     assert contract["critical_fields"] == [
         "tenant_id",
         "employee_number",
@@ -108,6 +105,7 @@ def test_phase_a_contract_fixture_freezes_readiness_matrix_without_account_depen
 
     assert results["active_ready_without_account"] is True
     assert results["active_ready_with_account"] is True
+    assert results["active_below_threshold"] is True
 
 
 def test_phase_a_reproduces_active_directory_employee_missing_from_assignment_selector(

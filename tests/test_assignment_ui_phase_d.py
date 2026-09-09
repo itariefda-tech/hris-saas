@@ -265,6 +265,9 @@ def test_phase_d_selector_is_employee_owned_and_explains_exclusions(assignment_p
     assert 'name="employee_ids"' in html
     assert 'data-assignment-employee-select-all' in html
     assert 'data-assignment-employee-count' in html
+    assert 'data-assignment-requirements-open' in html
+    assert 'id="assignment-requirements-dialog"' in html
+    assert 'Kelengkapan profil minimal 3 dari 6 section bukan lagi syarat Assignment.' in html
     assert 'name="employee_user_id"' not in html
     assert 'name="employee_ids" value="81101"' in html
     assert 'name="employee_ids" value="81102"' in html
@@ -299,6 +302,43 @@ def test_phase_d_selector_is_employee_owned_and_explains_exclusions(assignment_p
         for row in payload["eligible"]
     } == {81101: "Project Alpha", 81102: "Project Beta"}
     assert "@example.test" not in candidates.get_data(as_text=True)
+
+
+def test_assignment_allows_active_employee_below_profile_completeness_threshold(
+    assignment_phase_d_db,
+):
+    conn = sqlite3.connect(assignment_phase_d_db)
+    try:
+        conn.execute("DELETE FROM employee_educations WHERE employee_id=81101")
+        conn.execute("DELETE FROM employee_bank_accounts WHERE employee_id=81101")
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        readiness = client.get(
+            "/dashboard/admin/employees/81101/activation-readiness"
+        ).get_json()["data"]
+        candidates = client.get(
+            "/dashboard/admin/assignments/employee-candidates"
+        ).get_json()["data"]
+        page = client.get("/dashboard/admin/assignments?tab=create")
+
+    candidate = next(
+        row for row in candidates["eligible"] if row["employee_id"] == 81101
+    )
+    assert readiness["completeness"]["percent"] < 40
+    assert any(
+        blocker["code"] == "profile_completeness_below_threshold"
+        for blocker in readiness["blockers"]
+    )
+    assert readiness["assignment_blockers"] == []
+    assert readiness["assignment_eligible"] is True
+    assert candidate["assignment_available"] is True
+    assert 'name="employee_ids" value="81101"' in page.get_data(as_text=True)
 
 
 def test_bulk_create_persists_one_assignment_per_selected_employee(

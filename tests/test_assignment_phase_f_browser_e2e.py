@@ -93,6 +93,15 @@ def test_phase_f_browser_activation_hard_reload_and_optional_account_contract(
         assert create_status.get_attribute("type") == "hidden"
         assert create_status.input_value() == "ACTIVE"
         assert not create_status.is_visible()
+        requirements_trigger = page.locator("[data-assignment-requirements-open]")
+        assert requirements_trigger.get_attribute("aria-expanded") == "false"
+        requirements_trigger.click()
+        requirements_dialog = page.locator("#assignment-requirements-dialog")
+        assert requirements_dialog.is_visible()
+        assert "bukan lagi syarat Assignment" in (requirements_dialog.text_content() or "")
+        page.keyboard.press("Escape")
+        assert not requirements_dialog.is_visible()
+        assert requirements_trigger.get_attribute("aria-expanded") == "false"
         assert page.locator("input[name='employee_ids'][value='81101']").count() == 1
         assert page.locator("input[name='employee_ids'][value='81102']").count() == 1
         assert page.locator("input[name='employee_ids'][value='81103']").count() == 0

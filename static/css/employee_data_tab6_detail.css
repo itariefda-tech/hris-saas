@@ -60,21 +60,19 @@
 .employee-detail-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   justify-content: flex-end;
 }
 
-.employee-detail-edit-action {
+.employee-detail-movement-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 40px;
-  padding: 8px 10px;
-}
-
-.employee-detail-edit-action svg {
-  width: 17px;
-  height: 17px;
+  height: 34px;
+  padding: 0 12px;
+  line-height: 1.15;
+  white-space: nowrap;
 }
 
 .employee-binder.card {
@@ -248,28 +246,6 @@ html[data-theme="light"] .employee-child-tab.is-active::after {
   display: grid;
 }
 
-.employee-child-panel__head {
-  display: flex;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 16px;
-  border-bottom: 1px solid var(--border);
-}
-
-.employee-child-panel__head h4 {
-  margin: 0 0 4px;
-}
-
-.employee-child-status {
-  align-self: start;
-  padding: 5px 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
 .employee-document-upload-badges {
   display: flex;
   flex-wrap: wrap;
@@ -305,13 +281,6 @@ html[data-theme="light"] .employee-document-upload-badge {
   gap: 14px;
   padding: 16px;
   background: rgba(255, 255, 255, .015);
-}
-
-.employee-child-overview {
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, .02);
 }
 
 .employee-child-form-grid {
@@ -381,29 +350,6 @@ html[data-theme="light"] .employee-document-upload-badge {
 
 .employee-data-field strong {
   overflow-wrap: anywhere;
-}
-
-.employee-login-email-guidance {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, .02);
-}
-
-.employee-login-email-guidance strong,
-.employee-login-email-guidance p {
-  margin: 0;
-}
-
-@media (max-width: 640px) {
-  .employee-login-email-guidance {
-    align-items: stretch;
-    flex-direction: column;
-  }
 }
 
 .employee-inline-editor {
@@ -721,8 +667,7 @@ html[data-theme="light"] .employee-create-child-tab.is-active::after {
     justify-content: flex-start;
   }
 
-  .employee-section-head,
-  .employee-child-panel__head {
+  .employee-section-head {
     display: grid;
   }
 

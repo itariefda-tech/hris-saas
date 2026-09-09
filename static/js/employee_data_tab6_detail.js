@@ -7,6 +7,17 @@
   const message = shell.querySelector("[data-employee-detail-message]");
   const csrfToken = shell.dataset.csrfToken || "";
   const cache = new Map();
+  const certificateTypeNode = document.getElementById("employee-certificate-types");
+  let certificateTypeOptions = [["", "Pilih sertifikat"]];
+  try {
+    const certificateTypes = JSON.parse(certificateTypeNode?.textContent || "[]");
+    certificateTypeOptions = certificateTypeOptions.concat(certificateTypes.map((item) => [
+      String(item.id),
+      `${item.certificate_code} - ${item.certificate_name}`,
+    ]));
+  } catch (_) {
+    certificateTypeOptions = [["", "Pilih sertifikat"]];
+  }
   let dirty = false;
   const personalSectionLabels = {
     basic: "Basic Information",
@@ -40,6 +51,7 @@
     "payroll-finance": "Payroll & Finance",
     "legal-compliance": "Legal & Compliance",
     "additional-information": "Add On",
+    update: "Update Employee",
   };
 
   const formConfigs = {
@@ -112,7 +124,7 @@
     "education-experience": [
       { title: "Add Education", action: "education", submit: "Tambah Education", resetAfterSubmit: true, fields: [["education_level"], ["institution_name"], ["major"], ["start_year", "number"], ["graduation_year", "number"], ["document_id", "number"]] },
       { title: "Add Work Experience", action: "experience", submit: "Tambah Experience", resetAfterSubmit: true, fields: [["company_name"], ["position_name"], ["industry"], ["start_date", "date"], ["end_date", "date"], ["is_current", "checkbox"], ["job_description"], ["reason_for_leaving"], ["reference_contact"], ["document_id", "number"], ["sort_order", "number"]] },
-      { title: "Add Certification", action: "certification", submit: "Tambah Certification", resetAfterSubmit: true, fields: [["certification_name"], ["issuing_organization"], ["issue_date", "date"], ["expiry_date", "date"], ["certificate_number"], ["document_id", "number"]] },
+      { title: "Tambah Sertifikat", action: "certification", submit: "Tambah Sertifikat", resetAfterSubmit: true, fields: [["certificate_type_id", "select", certificateTypeOptions], ["certificate_number"], ["issue_date", "date"], ["expiry_date", "date"], ["document_id", "number"], ["notes"]] },
     ],
     "payroll-finance": [
       {
@@ -145,15 +157,17 @@
       bank_account_name: "Nama Pemilik Rek.",
       supervisor_employee_id: "Supervisor ID",
       work_email: "Email Login",
+      bpjs_health_number: "No. BPJS Kesehatan",
+      bpjs_employment_number: "No. BPJS Ketenagakerjaan",
+      certificate_type_id: "Jenis Sertifikat",
+      certificate_number: "Nomor Sertifikat",
+      issue_date: "Tanggal Pelaksanaan",
+      expiry_date: "Masa Berlaku Sampai",
+      document_id: "Dokumen ID",
+      notes: "Catatan",
     };
     if (overrides[name]) return overrides[name];
     return String(name).replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
-  }
-  function fieldHint(name) {
-    const hints = {
-      work_email: "Email Login digunakan untuk akses akun Employee dan status Perlu dilengkapi.",
-    };
-    return hints[name] || "";
   }
   function valueAt(data, path) {
     return path.split(".").reduce((value, key) => value && value[key], data) || {};
@@ -191,8 +205,7 @@
       return `<label class="form-row employee-checkbox-row" for="${id}"><span class="label">${label(name)}</span><input id="${id}" name="${name}" type="checkbox" value="1"${raw ? " checked" : ""}></label>`;
     }
     const accept = type === "file" ? ' accept="application/pdf,image/jpeg,image/png,image/webp"' : "";
-    const hint = fieldHint(name);
-    return `<label class="form-row" for="${id}"><span class="label">${label(name)}</span><input class="input" id="${id}" name="${name}" type="${type}" value="${type === "file" ? "" : escapeHtml(raw ?? "")}"${accept}>${hint ? `<small class="muted">${escapeHtml(hint)}</small>` : ""}</label>`;
+    return `<label class="form-row" for="${id}"><span class="label">${label(name)}</span><input class="input" id="${id}" name="${name}" type="${type}" value="${type === "file" ? "" : escapeHtml(raw ?? "")}"${accept}></label>`;
   }
   function renderForm(config, panel, data) {
     const values = config.source ? valueAt(data, config.source) : {};
@@ -213,31 +226,10 @@
     return `<section class="employee-data-section"><h4>${escapeHtml(title)}</h4>${rows.length ? rows.map(renderRow).join("") : `<div class="employee-empty-state">${escapeHtml(emptyText)}</div>`}</section>`;
   }
   function renderPersonalSection(section, data) {
-    const summary = data.summary || {};
-    const personal = data.personal || {};
-    const identity = data.identity || {};
     const addresses = data.addresses || [];
     const contacts = data.emergency_contacts || [];
     if (section === "basic") {
-      return `
-        <div class="employee-child-overview">
-          ${readonlyGrid([
-            ["Employee Number", summary.employee_number], ["Full Name", summary.full_name],
-            ["Gender", personal.gender], ["Birth Place", personal.birth_place], ["Birth Date", personal.birth_date],
-            ["Religion", personal.religion], ["Blood Type", personal.blood_type], ["Marital Status", personal.marital_status],
-            ["Nationality", personal.nationality],
-            ["Primary Phone", personal.primary_phone], ["Secondary Phone", personal.secondary_phone],
-          ])}
-        </div>
-        <section class="employee-login-email-guidance" aria-label="Email Login Employee">
-          <div>
-            <strong>Email Login</strong>
-            <p class="muted">Gunakan satu Email Login untuk akses akun Employee dan KPI kelengkapan.</p>
-          </div>
-          <a class="btn secondary" href="?tab=employment&amp;section=employment-detail">Isi Email Login</a>
-        </section>
-        ${personalForm("basic", data)}
-      `;
+      return personalForm("basic", data);
     }
     if (section === "identity-address") {
       const addressCards = renderPersonalRecordList("Address Records", addresses, "Belum ada alamat.", (item) => recordCard(
@@ -246,9 +238,6 @@
         ""
       ));
       return `
-        <div class="employee-child-overview">
-          ${readonlyGrid([["National ID", identity.national_id_number], ["Tax Number", identity.tax_number], ["Sensitive Masked", data.sensitive_masked ? "Yes" : "No"]])}
-        </div>
         ${addressCards}
         <div class="employee-child-form-grid">${personalForm("identity", data)}${personalForm("address", data)}</div>
       `;
@@ -258,7 +247,6 @@
       return `
         ${personalForm("family", data)}
         ${renderPersonalRecordList("Family Members", rows, "Belum ada data keluarga.", (item) => recordCard(item.full_name, [item.relationship, item.gender, item.birth_date || item.birth_notes, item.phone_number, item.is_dependent ? "Dependent" : ""].filter(Boolean).join(" - "), archiveButton("family", item.id)))}
-        <section class="employee-data-section"><h4>Family Contact Snapshot</h4>${readonlyGrid([["Primary Emergency Contact", contacts[0]?.full_name], ["Relationship", contacts[0]?.relationship], ["Phone", contacts[0]?.phone_number]])}</section>
       `;
     }
     if (section === "emergency") {
@@ -276,15 +264,12 @@
       const section = container.dataset.personalSectionContent;
       container.innerHTML = renderPersonalSection(section, data);
     });
-    panel.querySelectorAll("[data-personal-section-status]").forEach((status) => {
-      status.textContent = status.dataset.personalSectionStatus === "family" ? "Ready" : "API Ready";
-    });
   }
-  function detailReadyField(name, hint) {
-    return `<label class="form-row employee-field-ready"><span class="label">${escapeHtml(name)}</span><input class="input" type="text" value="" placeholder="${escapeHtml(hint || "Siap dipetakan ke backend")}" disabled></label>`;
+  function recordedField(name, value) {
+    return `<label class="form-row"><span class="label">${escapeHtml(name)}</span><input class="input" type="text" value="${escapeHtml(value ?? "")}" disabled></label>`;
   }
-  function detailReadyGrid(fields) {
-    return `<div class="employee-child-form-grid">${fields.map(([name, hint]) => detailReadyField(name, hint)).join("")}</div>`;
+  function recordedFieldGrid(fields) {
+    return `<div class="employee-child-form-grid">${fields.map(([name, value]) => recordedField(name, value)).join("")}</div>`;
   }
   function formByAction(tabKey, action, data, panel) {
     const config = (formConfigs[tabKey] || []).find((item) => item.action === action);
@@ -332,11 +317,6 @@
       const employment = data.employment || {};
       if (section === "employment-detail") {
         return `
-          <div class="employee-child-overview">${readonlyGrid([
-            ["Status Bekerja", employment.employment_status], ["Status Karyawan", employment.employment_type],
-            ["Tanggal Masuk", employment.join_date], ["Tanggal NonAktif", employment.last_working_date],
-            ["Ket NonAktif", employment.exit_reason || employment.migration_notes],
-          ])}</div>
           ${formByAction(key, "employment", data, panel)}
           ${activationPanel(data)}
           ${formByAction(key, "contract", data, panel)}
@@ -344,24 +324,21 @@
         `;
       }
       if (section === "reporting-structure") {
-        return `
-          <div class="employee-child-overview">${readonlyGrid([
-            ["Departement", employment.department_name || employment.department_id], ["Jabatan", employment.position_name || employment.position_id],
-            ["Level Jabatan", employment.job_level_name || employment.job_level_id], ["Supervisor", employment.supervisor_employee_id],
-            ["Manager", employment.manager_employee_id],
-          ])}</div>
-          ${detailReadyGrid([["Departement", "Master department/display name"], ["Jabatan", "Master position/display name"], ["Level Jabatan", "Master job level/display name"]])}
-        `;
+        return recordedFieldGrid([
+          ["Departement", employment.department_name || employment.department_id],
+          ["Jabatan", employment.position_name || employment.position_id],
+          ["Level Jabatan", employment.job_level_name || employment.job_level_id],
+          ["Supervisor", employment.supervisor_employee_id],
+          ["Manager", employment.manager_employee_id],
+        ]);
       }
       if (section === "work-information") {
-        return `
-          <div class="employee-child-overview">${readonlyGrid([
-            ["Email Login", employment.work_email], ["Work Phone", employment.work_phone],
-            ["Work Location", employment.work_location_id],
-            ["Divisi Project", employment.project_or_division_name || employment.division_id],
-          ])}</div>
-          ${detailReadyGrid([["Divisi Project", "Konteks UI Employment; kandidat Assignment & Deployment"], ["Work Location", "ID lokasi kerja"], ["Default Shift", "ID shift default"]])}
-        `;
+        return recordedFieldGrid([
+          ["Email Login", employment.work_email],
+          ["Work Phone", employment.work_phone],
+          ["Work Location", employment.work_location_id],
+          ["Divisi Project", employment.project_or_division_name || employment.division_id],
+        ]);
       }
     }
     if (key === "education-experience") {
@@ -370,13 +347,12 @@
       if (section === "certification") return `${formByAction(key, "certification", data, panel)}${renderRecordCollection("Certifications", data.certifications || [], (item) => recordCard(item.certification_name, [item.issuing_organization, item.issue_date || item.issued_year, item.expiry_date].filter(Boolean).join(" - "), archiveButton("certification", item.id)))}`;
     }
     if (key === "additional-information") {
-      const profile = data.profile || {};
-      if (section === "physical") return `<div class="employee-child-overview">${readonlyGrid([["Size Baju", profile.shirt_size], ["Size Sepatu", profile.shoe_size], ["Tinggi Badan", profile.height_cm], ["Berat Badan", profile.weight_kg]])}</div>${formByAction(key, "profile", data, panel)}`;
-      if (section === "medical") return `<div class="employee-child-overview">${readonlyGrid([["Medical Clearance", data.medical?.medical_clearance_status], ["Last Check", data.medical?.last_medical_check_date], ["Medication", data.medical?.medication_notes], ["Restricted", data.medical?.restricted ? "Yes" : "No"]])}</div>${formByAction(key, "medical", data, panel)}<p class="muted">Golongan darah dan BPJS Kesehatan tampil sebagai referensi dari Personal/Legal sesuai mapping.</p>`;
-      if (section === "notes") return `<div class="employee-child-overview">${readonlyGrid([["KET", profile.general_notes], ["Internal HR Notes", profile.internal_hr_notes], ["Special Requirements", profile.special_requirements]])}</div>${formByAction(key, "skill", data, panel)}${formByAction(key, "language", data, panel)}${renderRecordCollection("Skills", data.skills || [], (item) => recordCard(item.skill_name, [item.skill_level, item.notes].filter(Boolean).join(" - "), archiveButton("skill", item.id)))}${renderRecordCollection("Languages", data.languages || [], (item) => recordCard(item.language_name, [item.language_level, item.notes].filter(Boolean).join(" - "), archiveButton("language", item.id)))}`;
+      if (section === "physical") return formByAction(key, "profile", data, panel);
+      if (section === "medical") return `${formByAction(key, "medical", data, panel)}<p class="muted">Golongan darah dan BPJS Kesehatan tampil sebagai referensi dari Personal/Legal sesuai mapping.</p>`;
+      if (section === "notes") return `${formByAction(key, "skill", data, panel)}${formByAction(key, "language", data, panel)}${renderRecordCollection("Skills", data.skills || [], (item) => recordCard(item.skill_name, [item.skill_level, item.notes].filter(Boolean).join(" - "), archiveButton("skill", item.id)))}${renderRecordCollection("Languages", data.languages || [], (item) => recordCard(item.language_name, [item.language_level, item.notes].filter(Boolean).join(" - "), archiveButton("language", item.id)))}`;
       if (section === "document") return `${formByAction(key, "upload", data, panel)}${renderDocuments(panel, data.documents || [])}`;
     }
-    return `<section class="employee-data-section"><h4>Raw Detail</h4>${renderObject(data)}</section>`;
+    return "";
   }
   function renderRecordCollection(title, rows, renderRow) {
     return `<section class="employee-data-section"><h4>${escapeHtml(title)}</h4>${rows.length ? rows.map(renderRow).join("") : '<div class="muted">Belum ada data.</div>'}</section>`;
@@ -393,16 +369,6 @@
     panel.querySelectorAll("[data-detail-section-content]").forEach((container) => {
       container.innerHTML = renderDetailSection(key, container.dataset.detailSectionContent, data, panel);
     });
-    panel.querySelectorAll("[data-detail-section-status]").forEach((status) => { status.textContent = "API Ready"; });
-  }
-  function renderObject(value) {
-    if (Array.isArray(value)) {
-      return value.length ? value.map((item, index) => `<section class="employee-data-section"><h4>Record ${index + 1}</h4>${renderObject(item)}</section>`).join("") : '<div class="muted">Belum ada data.</div>';
-    }
-    if (value && typeof value === "object") {
-      return `<div class="employee-data-grid">${Object.entries(value).map(([key, item]) => item && typeof item === "object" ? `<section class="employee-data-section"><h4>${label(key)}</h4>${renderObject(item)}</section>` : `<div class="employee-data-field"><span>${label(key)}</span><strong>${escapeHtml(item === null || item === undefined || item === "" ? "-" : item)}</strong></div>`).join("")}</div>`;
-    }
-    return `<strong>${escapeHtml(value || "-")}</strong>`;
   }
   function recordCard(title, meta, actions) {
     return `<div class="employee-record-card"><div><strong>${escapeHtml(title || "-")}</strong><span class="muted">${escapeHtml(meta || "-")}</span></div><div class="employee-record-actions">${actions || ""}</div></div>`;
@@ -610,6 +576,15 @@
   async function load(key, force) {
     const panel = panels.find((item) => item.dataset.employeePanel === key);
     if (!panel) return;
+    if (panel.dataset.staticPanel === "true") {
+      const updateForm = panel.querySelector("#employee-create-form");
+      if (updateForm && updateForm.dataset.detailDirtyBound !== "1") {
+        updateForm.dataset.detailDirtyBound = "1";
+        updateForm.addEventListener("input", () => { dirty = true; });
+        updateForm.addEventListener("submit", () => { dirty = false; });
+      }
+      return;
+    }
     if (key === "personal") {
       bindPersonalChildShell();
       activatePersonalSection(new URL(location.href).searchParams.get("section") || shell.dataset.activeSection || "basic", false);
@@ -618,7 +593,6 @@
         bindPanel(key, panel);
         return;
       }
-      panel.querySelectorAll("[data-personal-section-status]").forEach((status) => { status.textContent = "Loading"; });
       try {
         const response = await fetch(panel.dataset.endpoint, { headers: { Accept: "application/json" } });
         const payload = await response.json();
@@ -644,8 +618,7 @@
       bindPanel(key, panel);
       return;
     }
-    if (hasDetailChildShell) panel.querySelectorAll("[data-detail-section-status]").forEach((status) => { status.textContent = "Loading"; });
-    else target.innerHTML = '<div class="muted">Memuat data...</div>';
+    if (!hasDetailChildShell) target.innerHTML = '<div class="muted">Memuat data...</div>';
     message.textContent = "";
     try {
       const response = await fetch(panel.dataset.endpoint, { headers: { Accept: "application/json" } });
@@ -663,7 +636,7 @@
         renderDetailChildSections(panel, key, data);
       } else {
         const forms = (formConfigs[key] || []).map((config) => renderForm(config, panel, data)).join("");
-        const html = `${forms}${renderRecords(key, data, panel)}<section class="employee-data-section"><h4>Raw Detail</h4>${renderObject(data)}</section>`;
+        const html = `${forms}${renderRecords(key, data, panel)}`;
         cache.set(key, html);
         target.innerHTML = html;
       }
@@ -708,6 +681,7 @@
   }
   tabs.forEach((tab, index) => {
     tab.addEventListener("click", (event) => {
+      if (!panels.some((panel) => panel.dataset.employeePanel === tab.dataset.employeeTab)) return;
       event.preventDefault();
       activate(tab.dataset.employeeTab, true);
     });
@@ -716,6 +690,10 @@
       event.preventDefault();
       const next = event.key === "ArrowRight" ? (index + 1) % tabs.length : (index - 1 + tabs.length) % tabs.length;
       tabs[next].focus();
+      if (!panels.some((panel) => panel.dataset.employeePanel === tabs[next].dataset.employeeTab)) {
+        window.location.assign(tabs[next].href);
+        return;
+      }
       activate(tabs[next].dataset.employeeTab, true);
     });
   });

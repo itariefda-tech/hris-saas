@@ -196,13 +196,11 @@ def test_phase3_golden_contract_round_trips_through_phase2_parser(template_conn)
 
         employees = workbook["Employees"]
         assert employees.freeze_panes == "A2"
-        assert employees.protection.sheet is True
+        assert employees.protection.sheet is False
         assert employees["A2"].value == "EXAMPLE-001"
         assert employees["A2"].number_format == "@"
         assert employees["A2"].protection.locked is False
         assert employees.column_dimensions["A"].protection.locked is False
-        assert employees.protection.autoFilter is False
-        assert employees.protection.deleteRows is False
         assert employees.max_row == 2
         assert employees["A1"].comment is not None
         assert len(employees.data_validations.dataValidation) >= 8
@@ -213,6 +211,44 @@ def test_phase3_golden_contract_round_trips_through_phase2_parser(template_conn)
     with zipfile.ZipFile(BytesIO(result.payload)) as archive:
         names = tuple(name.casefold() for name in archive.namelist())
     assert not any("vbaproject" in name or "/activex/" in name or "/embeddings/" in name for name in names)
+
+
+@pytest.mark.parametrize(
+    "contract",
+    (EMPLOYEE_IMPORT_V1_CONTRACT, EMPLOYEE_IMPORT_V4_CONTRACT, EMPLOYEE_IMPORT_V5_CONTRACT),
+)
+def test_generated_data_sheets_are_editable_for_supported_templates(template_conn, contract):
+    result = _result(template_conn, contract=contract)
+    with zipfile.ZipFile(BytesIO(result.payload), "r") as archive:
+        for sheet_index, sheet_contract in enumerate(contract.sheets, 1):
+            if sheet_contract.category in {"employee", "child"}:
+                sheet_xml = archive.read(f"xl/worksheets/sheet{sheet_index}.xml")
+                assert b"<sheetProtection" not in sheet_xml
+    workbook = load_workbook(BytesIO(result.payload), data_only=False, keep_links=False)
+    try:
+        assert workbook.security.lockStructure is True
+        assert workbook["Instructions"].protection.sheet is True
+        assert workbook["References"].protection.sheet is True
+        assert workbook["__Manifest"].protection.sheet is True
+        for sheet_contract in contract.sheets:
+            if sheet_contract.category not in {"employee", "child"}:
+                continue
+            worksheet = workbook[sheet_contract.name]
+            assert worksheet.protection.sheet is False
+            worksheet["A3"] = "INPUT-TEST"
+        edited = BytesIO()
+        workbook.save(edited)
+    finally:
+        workbook.close()
+
+    reopened = load_workbook(BytesIO(edited.getvalue()), data_only=False, keep_links=False)
+    try:
+        for sheet_contract in contract.sheets:
+            if sheet_contract.category in {"employee", "child"}:
+                assert reopened[sheet_contract.name].protection.sheet is False
+                assert reopened[sheet_contract.name]["A3"].value == "INPUT-TEST"
+    finally:
+        reopened.close()
 
 
 def test_template_v4_matches_add_employee_primary_contact_names_and_normalizes(template_conn):

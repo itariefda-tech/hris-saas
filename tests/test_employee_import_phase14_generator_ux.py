@@ -90,13 +90,14 @@ def test_phase14_fresh_v4_is_bounded_visible_and_contract_stable(template_conn):
             assert worksheet.max_column == len(sheet_contract.columns)
             assert worksheet.calculate_dimension().endswith("2")
             assert worksheet.auto_filter.ref.endswith(str(DATA_ROW_END))
-            assert worksheet.protection.sheet is True
+            assert worksheet.protection.sheet is False
             assert worksheet["A1"].comment is not None
             assert "Label:" in worksheet["A1"].comment.text
             assert "Format:" in worksheet["A1"].comment.text
             assert "Perbaikan:" in worksheet["A1"].comment.text
 
             xml = _worksheet_xml(result.payload, sheet_index)
+            assert "<sheetProtection" not in xml
             assert f'<row r="{DATA_ROW_END}"' not in xml
             assert not re.search(rf'<c r="[A-Z]+{DATA_ROW_END}"', xml)
             dimension = re.search(r'<dimension ref="([^"]+)"', xml)

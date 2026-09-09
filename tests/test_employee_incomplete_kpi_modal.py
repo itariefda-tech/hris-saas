@@ -22,9 +22,10 @@ def test_employee_detail_uses_only_login_email_while_personal_email_api_remains_
     assert '["personal_email", "email"]' not in source
     assert '["Email Pribadi", personal.personal_email]' not in source
     assert 'work_email: "Email Login"' in source
-    assert "Email Login digunakan untuk akses akun Employee dan status Perlu dilengkapi." in source
-    assert "Gunakan satu Email Login untuk akses akun Employee dan KPI kelengkapan." in source
-    assert "href=\"?tab=employment&amp;section=employment-detail\"" in source
+    assert "Email Login digunakan untuk akses akun Employee dan status Perlu dilengkapi." not in source
+    assert "Gunakan satu Email Login untuk akses akun Employee dan KPI kelengkapan." not in source
+    assert "employee-login-email-guidance" not in source
+    assert "href=\"?tab=employment&amp;section=employment-detail\"" not in source
 
 
 def test_employee_route_loads_all_incomplete_records_for_the_kpi_modal():

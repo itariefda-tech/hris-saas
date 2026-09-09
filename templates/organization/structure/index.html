@@ -15,6 +15,7 @@
         <a class="tab-btn organization-setup-child-tab" href="#org-levels" data-org-tab-target="org-levels"><span>Job Levels</span></a>
         <a class="tab-btn organization-setup-child-tab" href="#org-grades" data-org-tab-target="org-grades"><span>Grades</span></a>
         <a class="tab-btn organization-setup-child-tab" href="#org-chart" data-org-tab-target="org-chart"><span>Chart</span></a>
+        <a class="tab-btn organization-setup-child-tab" href="#org-certificates" data-org-tab-target="org-certificates"><span>Sertifikat</span></a>
       </nav>
 
       <section class="organization-section" id="org-units" data-org-tab-panel>
@@ -479,6 +480,51 @@
             {% else %}
             <div class="muted">Belum ada chart.</div>
             {% endfor %}
+          </div>
+        </div>
+      </section>
+
+      <section class="organization-section" id="org-certificates" data-org-tab-panel hidden>
+        <div class="card organization-panel">
+          <div class="organization-panel-head">
+            <div>
+              <h4>Master Sertifikat</h4>
+              <p class="muted">Daftar pilihan sertifikat yang dapat dipanggil pada data Employee.</p>
+            </div>
+            <button class="btn secondary" type="button" data-org-reset="certificate-form">Reset</button>
+          </div>
+          <form class="form-grid organization-form" id="certificate-form" data-org-form="certificate" data-create-url="{{ api.certificates }}" data-update-base="{{ api.certificate_detail }}">
+            <input type="hidden" name="id" />
+            <div class="form-row"><label class="label" for="certificate-code">Kode Sertifikat</label><input class="input" id="certificate-code" name="certificate_code" placeholder="CERT-GP" required /></div>
+            <div class="form-row"><label class="label" for="certificate-name">Nama Sertifikat</label><input class="input" id="certificate-name" name="certificate_name" placeholder="Garda Pratama" required /></div>
+            <div class="form-row"><label class="label" for="certificate-category">Kategori</label><select class="input" id="certificate-category" name="category"><option value="LANGUAGE">Bahasa</option><option value="SECURITY">Keamanan</option><option value="SAFETY">Keselamatan</option><option value="TECHNICAL">Teknis</option><option value="PROFESSIONAL">Profesional</option><option value="OTHER" selected>Lainnya</option></select></div>
+            <div class="form-row"><label class="label" for="certificate-organizer">Penyelenggara</label><input class="input" id="certificate-organizer" name="issuing_organization" /></div>
+            <div class="form-row"><label class="label" for="certificate-execution-date">Tanggal Pelaksanaan Default</label><input class="input" id="certificate-execution-date" type="date" name="execution_date" /></div>
+            <div class="form-row"><label class="label" for="certificate-validity-type">Masa Berlaku</label><select class="input" id="certificate-validity-type" name="validity_type"><option value="LIFETIME">Seumur hidup / tidak kedaluwarsa</option><option value="PERIOD">Periode tertentu</option></select></div>
+            <div class="form-row"><label class="label" for="certificate-validity-months">Lama Berlaku (bulan)</label><input class="input" id="certificate-validity-months" type="number" min="1" name="validity_months" placeholder="Contoh: 36" /></div>
+            <div class="form-row"><label class="label" for="certificate-status">Status</label><select class="input" id="certificate-status" name="status"><option value="ACTIVE">ACTIVE</option><option value="INACTIVE">INACTIVE</option><option value="ARCHIVED">ARCHIVED</option></select></div>
+            <div class="form-row organization-form-wide"><label class="label" for="certificate-notes">Catatan</label><textarea class="input" id="certificate-notes" name="notes" rows="3"></textarea></div>
+            <div class="form-row organization-form-actions"><button class="btn primary" type="submit" {% if not can_manage %}disabled{% endif %}>Simpan</button></div>
+          </form>
+          <div class="table-wrap">
+            <table class="table organization-table" aria-label="Master Sertifikat">
+              <thead><tr><th>Sertifikat</th><th>Kategori</th><th>Penyelenggara</th><th>Pelaksanaan / Berlaku</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody>
+                {% for certificate in certificate_types %}
+                <tr>
+                  <td><strong>{{ certificate.certificate_code }}</strong><br><span class="muted">{{ certificate.certificate_name }}</span></td>
+                  <td>{{ certificate.category }}</td>
+                  <td>{{ certificate.issuing_organization or "-" }}</td>
+                  <td>{{ certificate.execution_date or "-" }}<br><span class="muted">{{ (certificate.validity_months|string ~ " bulan") if certificate.validity_type == "PERIOD" else "Tidak kedaluwarsa" }}</span></td>
+                  <td><span class="badge">{{ certificate.status }}</span></td>
+                  <td>
+                    <button class="btn secondary" type="button" data-org-edit="certificate" data-record="{{ certificate|tojson|forceescape }}" {% if not can_manage %}disabled{% endif %}>Edit</button>
+                    <button class="btn secondary" type="button" data-org-status="{{ api.certificate_detail }}/{{ certificate.id }}/status" data-status="INACTIVE" {% if not can_manage or certificate.status != 'ACTIVE' %}disabled{% endif %}>Non Aktif</button>
+                  </td>
+                </tr>
+                {% else %}<tr><td colspan="6" class="muted">Belum ada master sertifikat.</td></tr>{% endfor %}
+              </tbody>
+            </table>
           </div>
         </div>
       </section>

@@ -135,7 +135,7 @@ class EmployeeReadinessService:
                 and (int(employee_tenant_id), canonical_email) in active_legacy_accounts
             )
             readiness = self._snapshot(employee_id)
-            exclusion_reasons = list(readiness["blockers"])
+            exclusion_reasons = list(readiness["assignment_blockers"])
             if not readiness["assignment_eligible"]:
                 status = str(readiness["employment_status"] or "draft")
                 if status == "draft":
@@ -276,7 +276,7 @@ class EmployeeReadinessService:
                     "employee_id": employee_id,
                     "employment_status": readiness["employment_status"],
                     "completeness": readiness["completeness"],
-                    "blockers": readiness["blockers"],
+                    "blockers": readiness["assignment_blockers"],
                     "required_action": "review_employee_readiness",
                 },
             )
@@ -588,6 +588,13 @@ class EmployeeReadinessService:
                     "message": "Status Employee tidak dapat diaktifkan melalui activation flow.",
                 }
             )
+        # Profile completeness remains an activation/readiness concern, but it is no
+        # longer a blocker for an already active Employee to receive an Assignment.
+        assignment_blockers = [
+            blocker
+            for blocker in blockers
+            if blocker.get("code") != "profile_completeness_below_threshold"
+        ]
         gates_ready = not blockers
         account = self._account_state(employee_id, tenant_id, canonical_email)
         version_payload = {
@@ -642,9 +649,12 @@ class EmployeeReadinessService:
             "critical_fields": critical,
             "critical_fields_complete": all(critical.values()),
             "blockers": blockers,
+            "assignment_blockers": assignment_blockers,
             "ready_for_activation": bool(gates_ready and (status == "draft" or not root_is_active)),
             "assignment_eligible": bool(
-                gates_ready and root_is_active and status in EMPLOYEE_ACTIVATION_STATUSES
+                not assignment_blockers
+                and root_is_active
+                and status in EMPLOYEE_ACTIVATION_STATUSES
             ),
             "needs_attention": bool(root_is_active and not gates_ready),
             "account": account,

@@ -117,8 +117,8 @@ files cover newer domains.
 |---|---|---|---|---|---|
 | Authentication & Account | Login, session, password reset/change, first-login gate | `users`, `user_sessions`; Auth/Platform functions and account services | Employee, Tenant | Login → role redirect; assisted setup | ACTIVE |
 | SaaS Platform | Tenant, package, subscription, module, role, permission, API/access governance | `tenants`, platform/access tables; Platform owner | All tenant domains | Owner, Platform, Tenant consoles | ACTIVE-PARTIAL |
-| Organization | Company profile, Client, Site, units, levels, grades, Position, chart | `clients`, `sites`, `departments`, `job_levels`, `grades`, `positions`; `services/organization.py` | Employee, Assignment | Organization binder and structure CRUD | ACTIVE-PARTIAL |
-| Employee | Person identity, profile, employment/lifecycle, child records, import | `employees` + Employee aggregate/history; `services/employee/` | Organization, Assignment, Auth | List/Add/Detail/Edit/Movement & Status | FUNCTIONAL |
+| Organization | Company profile, Client, Site, units, levels, grades, Position, certificate master, chart | `clients`, `sites`, `departments`, `job_levels`, `grades`, `positions`, `certificate_types`; `services/organization.py` | Employee, Assignment | Organization binder and structure CRUD | ACTIVE-PARTIAL |
+| Employee | Person identity, profile, employment/lifecycle, child records, import | `employees` + Employee aggregate/history; `services/employee/` | Organization, Assignment, Auth | List/Add/Detail/Update/Movement & Status | FUNCTIONAL |
 | Assignment | Dated operational deployment | `assignments`; `services/assignment.py` | Employee, Client/Site, Roster, PKWT | Create bulk/single, list, replace/history | FUNCTIONAL |
 | PKWT | Fixed-term employment contract lifecycle and documents | `employee_contracts`; `services/pkwt.py` | Employee, Assignment | Assignment binder → PKWT | ACTIVE-PARTIAL |
 | Work Rules | Attendance, Leave, Break, Holiday, Shift, Work Mode policy masters | Policy/master tables; respective route/domain helpers | Site, Employee, Roster | Work Rules binder | ACTIVE-PARTIAL |
@@ -415,7 +415,8 @@ This table lists operator-visible screens and groups data-only GET endpoints sep
 | Employee List | `/dashboard/admin/employees` | `admin.employees` | `dashboard/admin_employees.html` | Employee view | ACTIVE |
 | Add Employee | `/dashboard/admin/employees/create` | `admin.employees_create_form` | `dashboard/admin_employee_create.html` | Employee add | ACTIVE |
 | Employee Detail | `/dashboard/admin/employees/<id>` | `admin.employees_detail` | `dashboard/employees/detail.html` | Exact tenant/view | ACTIVE |
-| Edit Employee | `/dashboard/admin/employees/<id>/edit` | `admin.employees_edit` | `dashboard/admin_employee_edit.html` | Employee action | ACTIVE |
+| Update Employee | `/dashboard/admin/employees/<id>?tab=update` | `admin.employees_detail` + `admin.employees_update` | Employee Detail workspace tanpa parent binder tab | Employee action | ACTIVE |
+| Edit Employee URL | `/dashboard/admin/employees/<id>/edit` | `admin.employees_edit` | redirect ke Detail tab Update | Employee action | HIDDEN-COMPATIBILITY |
 | Movement & Status | `/dashboard/admin/employees/movement-status` | movement page | `dashboard/employees/movement_status.html` | Employee workflow permissions | ACTIVE |
 | Employee Import URL | `/dashboard/admin/employees/import` | import workspace | compatibility redirect/template | Import entitlement | COMPATIBILITY |
 | Work Rules | `/dashboard/admin/policies` | `admin.policies` | `dashboard/admin_policies.html` | `manage_policies` | ACTIVE |
@@ -454,7 +455,7 @@ under their route/API family below and are not counted as distinct full screens.
 | Change Password | Admin/Employee shells | account menu; change password | `/api/auth/change_password` | ACTIVE |
 | Employee Import | Add Employee | Import button; lazy workspace | Employee import routes/services | ACTIVE-PARTIAL |
 | Import approve/reject confirmations | Import Review Buffer | selection actions | candidates approve/reject | ACTIVE |
-| Employee NIP generator | Add/Edit Employee | generate NIP | `/api/employees/nip/generate` | ACTIVE |
+| Employee NIP generator | Add/Update Employee | generate NIP | `/api/employees/nip/generate` | ACTIVE |
 | Employee incomplete detail | Employee List | KPI/details | readiness/detail GET | ACTIVE |
 | Employee bulk preview | Employee List | collective action | bulk preview endpoint | ACTIVE |
 | Bulk Movement | Employee List | selected Employees | bulk movement batch endpoints | ACTIVE |

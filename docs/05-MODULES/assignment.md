@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: assignment
 owner: assignment
-last_verified: 2026-09-09
+last_verified: 2026-09-10
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/superseded-audits/assignment/ASSIGNMENT_DEPLOYMENT_CURRENT_STATE_AUDIT.md
@@ -60,10 +60,17 @@ memiliki Assignment `ACTIVE` yang masih berlaku atau terjadwal. Validasi yang sa
 diulang saat submit untuk menutup stale form/race. Assignment `ENDED` atau `ARCHIVED`
 tetap menjadi history dan tidak mengunci Employee dari Assignment baru.
 
+Kelengkapan profil minimum 3 dari 6 section bukan blocker Assignment. Employee yang
+sudah aktif tetap dapat di-Assignment bila seluruh field kritis valid, tidak memiliki
+Assignment aktif/terjadwal, dan target Site valid. Kelengkapan profil tetap menjadi
+indikator readiness/aktivasi Employee yang perlu ditindaklanjuti, bukan alasan untuk
+menolak Assignment. Tombol `!` pada form Tambah Assignment membuka syarat, ketentuan,
+dan catatan ini untuk operator.
+
 Panel KPI Create Assignment menampilkan total Employee unik yang tidak tersedia,
 serta jumlah per alasan canonical: status Employee belum memenuhi syarat, field utama
-belum valid, kelengkapan profil di bawah batas, dan Assignment aktif/terjadwal yang
-sudah ada. Kategori dapat tumpang tindih; setiap Employee dihitung sekali per kategori.
+belum valid, dan Assignment aktif/terjadwal yang sudah ada. Kategori dapat tumpang
+tindih; setiap Employee dihitung sekali per kategori.
 KPI mengikuti scope kandidat pengguna, tetap terlihat saat nol, dan menyediakan detail
 Employee beserta alasan validasinya. Daftar detail hanya menampilkan Employee dengan
 `assignment_eligible=false`; Employee yang eligible tetapi sudah memiliki Assignment
@@ -77,6 +84,15 @@ untuk seluruh pilihan di dalam satu transaksi `BEGIN IMMEDIATE`; satu kegagalan
 membatalkan seluruh batch sehingga Assignment parsial tidak terbentuk. Endpoint masih
 menerima satu `employee_id` sebagai compatibility input, tetapi form canonical mengirim
 `employee_ids`.
+
+Form Add/Update Employee juga menjadi entry point ringkas ke owner yang sama. Field
+UI `Assignment` mengirim `assignment_site_id` lalu membuat atau mengganti Assignment
+aktif melalui `AssignmentService`; hasilnya bukan sekadar teks pada Employee dan
+langsung terbaca di Master Assignment. `site_id` pada request Employee masih diterima
+sebagai compatibility alias. Field `Divisi Project`
+(`employee_employments.project_or_division_name`) tetap Work Information/import yang
+terpisah, tidak dipakai untuk melakukan lookup atau inferensi Assignment meskipun
+nilainya sama dengan nama Site/Project.
 
 Status pada form Create Assignment dikirim sebagai hidden input dengan nilai
 `ACTIVE`, sehingga operator tidak perlu memilih status saat membuat penempatan.
@@ -134,8 +150,8 @@ Phase D, downstream convergence Phase E, serta regression/local UAT Phase F sele
 2026-08-24. Audit awal menemukan Employee dapat terlihat `active` melalui Employment
 tetapi tetap tidak muncul di Assignment karena selector dan create contract saat itu
 masih User-owned. Contract canonical sekarang membekukan
-Draft/ineligible exclusion, completeness v1 enam section dengan threshold 40% dan
-critical-field hard gate, explicit activation tanpa provisioning, `employee_id`
+Draft/ineligible exclusion, profile completeness v1 enam section sebagai indikator
+readiness, critical-field hard gate, explicit activation tanpa provisioning, `employee_id`
 sebagai Assignment identity canonical, serta account User sebagai compatibility
 relation terpisah. Phase B telah membuat readiness runtime, aksi aktivasi atomic,
 history, concurrency guard, dan UI blocker tanpa User/Assignment side effect. Phase C

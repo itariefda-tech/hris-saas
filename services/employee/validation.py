@@ -205,6 +205,7 @@ class WorkExperiencePayload:
 
 @dataclass(frozen=True)
 class CertificationPayload:
+    certificate_type_id: int | None = None
     certification_name: str | None = None
     issuing_organization: str | None = None
     certificate_number: str | None = None
@@ -616,13 +617,15 @@ def validate_work_experience(payload: dict) -> WorkExperiencePayload:
 
 
 def validate_certification(payload: dict) -> CertificationPayload:
+    certificate_type_id = validate_optional_int(payload.get("certificate_type_id"), "certificate_type_id")
     certification_name = clean_text(payload.get("certification_name"))
-    if not certification_name:
-        raise EmployeeValidationError("Nama sertifikasi wajib diisi.", details={"field": "certification_name"})
+    if not certification_name and not certificate_type_id:
+        raise EmployeeValidationError("Jenis sertifikat wajib dipilih.", details={"field": "certificate_type_id"})
     issue_date = validate_iso_date(payload.get("issue_date"), "issue_date")
     expiry_date = validate_iso_date(payload.get("expiry_date"), "expiry_date")
     _assert_date_order(issue_date, expiry_date, "issue_date", "expiry_date")
     return CertificationPayload(
+        certificate_type_id=certificate_type_id,
         certification_name=certification_name,
         issuing_organization=clean_text(payload.get("issuing_organization")),
         certificate_number=clean_text(payload.get("certificate_number")),

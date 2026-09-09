@@ -13554,6 +13554,10 @@ _ORGANIZATION_ADMIN_ENDPOINT_ALIASES = {
     "organization.structure_grades_create": "admin.organization_structure_grades_create",
     "organization.structure_grade_update": "admin.organization_structure_grade_update",
     "organization.structure_grade_status": "admin.organization_structure_grade_status",
+    "organization.structure_certificates": "admin.organization_structure_certificates",
+    "organization.structure_certificates_create": "admin.organization_structure_certificates_create",
+    "organization.structure_certificate_update": "admin.organization_structure_certificate_update",
+    "organization.structure_certificate_status": "admin.organization_structure_certificate_status",
     "organization.structure_positions": "admin.organization_structure_positions",
     "organization.structure_positions_create": "admin.organization_structure_positions_create",
     "organization.structure_position_update": "admin.organization_structure_position_update",
@@ -13614,6 +13618,10 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.organization_structure_grades_create": "manage_employees_actions",
         "admin.organization_structure_grade_update": "manage_employees_actions",
         "admin.organization_structure_grade_status": "manage_employees_actions",
+        "admin.organization_structure_certificates": "manage_employees_view",
+        "admin.organization_structure_certificates_create": "manage_employees_actions",
+        "admin.organization_structure_certificate_update": "manage_employees_actions",
+        "admin.organization_structure_certificate_status": "manage_employees_actions",
         "admin.organization_structure_positions": "manage_employees_view",
         "admin.organization_structure_positions_create": "manage_employees_actions",
         "admin.organization_structure_position_update": "manage_employees_actions",
@@ -27981,7 +27989,15 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     address = (form.get("address") or "").strip()
     gender = (form.get("gender") or "").strip()
     status_nikah = _field("status_nikah", "marital_status").strip()
-    site_id_raw = (form.get("site_id") or "").strip()
+    # `assignment_site_id` is the canonical Employee-form entry point into the
+    # separate Assignment domain. Keep `site_id` as a request compatibility
+    # alias for older clients and tests; Divisi Project remains unrelated.
+    assignment_site_id_raw = (
+        form.get("assignment_site_id")
+        if "assignment_site_id" in form
+        else form.get("site_id")
+    )
+    site_id_raw = str(assignment_site_id_raw or "").strip()
     workforce_scope = _normalize_workforce_scope_type(form.get("workforce_scope"))
     notes = (form.get("notes") or "").strip()
 
@@ -28030,6 +28046,7 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     job_description = (form.get("job_description") or "").strip() or None
     reason_for_leaving = (form.get("reason_for_leaving") or "").strip() or None
     reference_contact = (form.get("reference_contact") or "").strip() or None
+    certificate_type_id = _optional_int(form.get("certificate_type_id"))
     certification_name = (form.get("certification_name") or "").strip() or None
     certification_year_raw = (form.get("certification_year") or "").strip()
     certification_year = int(certification_year_raw) if certification_year_raw.isdigit() else None
@@ -28088,7 +28105,7 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     site_id = None
     if site_id_raw:
         if not site_id_raw.isdigit():
-            return {}, "Site tidak valid."
+            return {}, "Assignment tidak valid."
         site_id = int(site_id_raw)
     return {
         "nik": employee_number,
@@ -28101,6 +28118,7 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
         "gender": gender,
         "status_nikah": status_nikah,
         "site_id": site_id,
+        "assignment_site_id": site_id,
         "workforce_scope": workforce_scope,
         "notes": notes or None,
         # Extended biodata
@@ -28147,6 +28165,7 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
         "job_description": job_description,
         "reason_for_leaving": reason_for_leaving,
         "reference_contact": reference_contact,
+        "certificate_type_id": certificate_type_id,
         "certification_name": certification_name,
         "certification_year": certification_year,
         "kta_number": kta_number,
@@ -28427,13 +28446,20 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
                 education_service.upsert_record(actor, employee_id, "experience", work_experience_payload, record_id=experience_record_id)
                 synced.append("work_experience")
 
-        if payload.get("certification_name"):
-            certification_payload = {"certification_name": payload.get("certification_name")}
+        if payload.get("certificate_type_id") or payload.get("certification_name"):
+            certification_payload = {
+                "certificate_type_id": payload.get("certificate_type_id"),
+                "certification_name": payload.get("certification_name"),
+            }
             if payload.get("certification_year"):
                 certification_payload["issue_date"] = f"{int(payload['certification_year']):04d}-01-01"
             certification_record_id = _existing_record_id(
                 "employee_certifications",
-                ("certification_name", payload.get("certification_name")),
+                *(
+                    (("certificate_type_id", payload.get("certificate_type_id")),)
+                    if payload.get("certificate_type_id")
+                    else (("certification_name", payload.get("certification_name")),)
+                ),
             )
             education_service.upsert_record(actor, employee_id, "certification", certification_payload, record_id=certification_record_id)
             synced.append("certification")
@@ -28963,6 +28989,7 @@ def _update_employee(
 def _assign_employee_user_to_site_for_scope(
     actor: User | None,
     *,
+    employee_id: int | None = None,
     email: str,
     name: str,
     site_id: int,
@@ -28971,7 +28998,24 @@ def _assign_employee_user_to_site_for_scope(
 ) -> dict:
     site = dict(_get_site_by_id(site_id) or {})
     if not site:
-        return {"ok": False, "reason": "site_missing"}
+        return {
+            "ok": False,
+            "reason": "site_missing",
+            "message": "Site/Project Assignment tidak ditemukan.",
+        }
+    site_tenant_id = int(site.get("tenant_id") or 0) or _resolve_tenant_id_for_site(site_id)
+    if tenant_id and site_tenant_id and int(tenant_id) != int(site_tenant_id):
+        return {
+            "ok": False,
+            "reason": "site_out_of_scope",
+            "message": "Site/Project Assignment tidak berada dalam tenant ini.",
+        }
+    if int(site.get("is_active") or 0) != 1 or str(site.get("deleted_at") or "").strip():
+        return {
+            "ok": False,
+            "reason": "site_inactive",
+            "message": "Site/Project Assignment tidak aktif.",
+        }
     client_id = int(site.get("client_id") or 0) or None
     existing_user = _get_user_by_email(email)
     temporary_password = (os.environ.get("EMPLOYEE_INITIAL_PASSWORD") or "employee123").strip() or "employee123"
@@ -29010,6 +29054,20 @@ def _assign_employee_user_to_site_for_scope(
     active_assignment = _get_active_assignment(employee_user_id)
     if active_assignment and int(active_assignment.get("site_id") or 0) == int(site_id):
         assignment_id = int(active_assignment.get("id") or 0)
+    elif active_assignment and employee_id:
+        assignment_id = _replace_assignment_with_log(
+            assignment_id=int(active_assignment["id"]),
+            actor=actor,
+            employee_id=int(employee_id),
+            employee_user_id=employee_user_id,
+            site_id=site_id,
+            job_title=active_assignment.get("job_title"),
+            position_id=active_assignment.get("position_id"),
+            start_date=_today_key(),
+            end_date=None,
+            status="ACTIVE",
+            previous=active_assignment,
+        )
     else:
         assignment_id = _create_assignment_with_log(
             actor=actor,
@@ -29022,8 +29080,16 @@ def _assign_employee_user_to_site_for_scope(
             status="ACTIVE",
             summary=f"Assignment otomatis diperbarui untuk workforce scope {email}.",
             portal=portal,
-            extra_details={"source": portal, "workforce_scope": WORKFORCE_SCOPE_INTERNAL_HO},
+            extra_details={"source": portal},
+            employee_id=employee_id,
         )
+    _set_employee_operational_scope(
+        email,
+        site_id=site_id,
+        client_id=client_id,
+        tenant_id=tenant_id,
+        is_active=1,
+    )
     return {
         "ok": True,
         "employee_user_id": employee_user_id,
@@ -31554,20 +31620,26 @@ def _ensure_admin_employee_operational_ready(
                 "reason": "site_out_of_scope",
                 "message": "Pegawai dibuat, tetapi site yang dipilih tidak berada dalam tenant ini.",
             }
+        if int(site.get("is_active") or 0) != 1 or str(site.get("deleted_at") or "").strip():
+            return {
+                "ok": False,
+                "reason": "site_inactive",
+                "message": "Pegawai dibuat, tetapi Site/Project Assignment tidak aktif.",
+            }
     if not site:
         site = _default_assignment_site_for_user(actor)
     if not site:
         return {
             "ok": False,
             "reason": "site_not_determined",
-            "message": "Pegawai dibuat. Lanjutkan dengan memilih site dan membuat assignment aktif.",
+            "message": "Pegawai dibuat. Lanjutkan dengan memilih Assignment untuk membuat penempatan aktif.",
         }
     site_id = int(site.get("id") or 0)
     if not site_id:
         return {
             "ok": False,
             "reason": "site_not_determined",
-            "message": "Pegawai dibuat. Site default belum valid untuk assignment.",
+            "message": "Pegawai dibuat. Site/Project default belum valid untuk Assignment.",
         }
     client_id = int(site.get("client_id") or 0) or None
     resolved_tenant_id = tenant_id or int(site.get("tenant_id") or 0) or None
@@ -33205,6 +33277,7 @@ def _replace_assignment_with_log(
     end_date: str | None,
     status: str,
     previous: dict,
+    employee_user_id: int | None = None,
 ) -> int:
     from services.assignment import AssignmentRepository
 
@@ -33214,7 +33287,7 @@ def _replace_assignment_with_log(
         AssignmentRepository(conn).end(assignment_id, end_date=start_date)
         new_assignment_id = _create_assignment_with_conn(
             conn,
-            employee_user_id=None,
+            employee_user_id=employee_user_id,
             employee_id=employee_id,
             site_id=site_id,
             shift_id=None,
@@ -46859,6 +46932,33 @@ def _ensure_organization_structure_schema(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS certificate_types (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            certificate_code TEXT NOT NULL,
+            certificate_name TEXT NOT NULL,
+            category TEXT NOT NULL DEFAULT 'OTHER',
+            issuing_organization TEXT,
+            execution_date TEXT,
+            validity_type TEXT NOT NULL DEFAULT 'LIFETIME',
+            validity_months INTEGER,
+            notes TEXT,
+            status TEXT NOT NULL DEFAULT 'ACTIVE',
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            created_by_user_id INTEGER,
+            updated_at TEXT,
+            updated_by_user_id INTEGER,
+            deleted_at TEXT,
+            deleted_by INTEGER,
+            delete_reason TEXT
+        )
+        """
+    )
+    _ensure_soft_delete_columns(conn, "certificate_types")
+    _ensure_audit_actor_columns(conn, "certificate_types")
     _ensure_soft_delete_columns(conn, "grades")
     _ensure_audit_actor_columns(conn, "grades")
     for column, definition in (
@@ -46872,6 +46972,7 @@ def _ensure_organization_structure_schema(conn: sqlite3.Connection) -> None:
     _ensure_column(conn, "employee_employments", "organization_unit_id", "organization_unit_id INTEGER")
     _ensure_column(conn, "employee_employments", "grade_id", "grade_id INTEGER")
     _ensure_column(conn, "employee_employments", "reports_to_position_id", "reports_to_position_id INTEGER")
+    _ensure_column(conn, "employee_certifications", "certificate_type_id", "certificate_type_id INTEGER")
 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_org_departments_parent ON departments(parent_department_id, status, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_org_departments_tenant_type ON departments(COALESCE(tenant_id, 0), unit_type, status, deleted_at)")
@@ -46884,6 +46985,9 @@ def _ensure_organization_structure_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_org_grades_code_unique ON grades(COALESCE(tenant_id, 0), grade_code) WHERE deleted_at IS NULL")
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_org_grades_rank_unique ON grades(COALESCE(tenant_id, 0), grade_rank) WHERE deleted_at IS NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_org_grades_level ON grades(job_level_id, status, deleted_at)")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_certificate_types_code_unique ON certificate_types(tenant_id, certificate_code) WHERE deleted_at IS NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_certificate_types_tenant_status ON certificate_types(tenant_id, status, deleted_at, sort_order, certificate_name)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_certifications_type ON employee_certifications(certificate_type_id, employee_id, deleted_at)")
 
 
 def _normalize_tenant_org_type(value: object) -> str:
@@ -51620,12 +51724,12 @@ def _employee_by_id(employee_id: str | int | None) -> dict | None:
     return None
 
 
-def _employee_edit_form_data(
+def _employee_update_form_data(
     conn: sqlite3.Connection,
     employee_id: int,
     legacy_employee: dict,
 ) -> dict:
-    """Hydrate the legacy edit form from the canonical Employee aggregate."""
+    """Hydrate the complete Update workspace from the canonical Employee aggregate."""
 
     data = dict(legacy_employee)
 
@@ -51672,6 +51776,31 @@ def _employee_edit_form_data(
         or data.get("employee_number") or data.get("nik")
     )
     data["name"] = root_data.get("full_name") or root_data.get("name") or data.get("name")
+
+    # Display the canonical current Assignment in the Update workspace. The
+    # mutable Employee site column is only a compatibility projection and can
+    # lag behind Assignment history.
+    if _table_exists(conn, "assignments"):
+        assignment_columns = _table_columns(conn, "assignments")
+        assignment_deleted_clause = (
+            " AND deleted_at IS NULL" if "deleted_at" in assignment_columns else ""
+        )
+        current_assignment = conn.execute(
+            f"""
+            SELECT site_id
+            FROM assignments
+            WHERE employee_id = ?
+              AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
+              AND start_date <= ?
+              AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
+              {assignment_deleted_clause}
+            ORDER BY start_date DESC, id DESC
+            LIMIT 1
+            """,
+            (employee_id, _today_key(), _today_key()),
+        ).fetchone()
+        if current_assignment and current_assignment["site_id"]:
+            data["assignment_site_id"] = int(current_assignment["site_id"])
 
     personal = row_from("employee_personal_profiles")
     apply(personal, {
@@ -51787,7 +51916,10 @@ def _employee_edit_form_data(
         "employee_certifications",
         order_by="COALESCE(issue_date, '') DESC, sort_order ASC, id DESC",
     )
-    apply(certification, {"certification_name": "certification_name"})
+    apply(certification, {
+        "certificate_type_id": "certificate_type_id",
+        "certification_name": "certification_name",
+    })
     if certification.get("issue_date"):
         data["certification_year"] = str(certification["issue_date"])[:4]
 
@@ -51885,6 +52017,115 @@ def _employee_edit_form_data(
         "document_notes": "notes",
     })
     return data
+
+
+def _certificate_type_options(
+    conn: sqlite3.Connection,
+    tenant_id: int | None,
+    *,
+    active_only: bool = True,
+) -> list[dict]:
+    if tenant_id is None or not _table_exists(conn, "certificate_types"):
+        return []
+    status_clause = " AND status = 'ACTIVE'" if active_only else ""
+    rows = conn.execute(
+        f"""
+        SELECT id, certificate_code, certificate_name, category,
+               issuing_organization, execution_date, validity_type, validity_months
+        FROM certificate_types
+        WHERE tenant_id = ? AND deleted_at IS NULL{status_clause}
+        ORDER BY sort_order, certificate_name
+        """,
+        (int(tenant_id),),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def _certificate_type_selection_error(
+    tenant_id: int | None,
+    certificate_type_id: int | None,
+) -> str | None:
+    if certificate_type_id is None:
+        return None
+    if tenant_id is None:
+        return "Tenant wajib tersedia untuk memilih sertifikat."
+    conn = _db_connect()
+    try:
+        _ensure_organization_structure_schema(conn)
+        row = conn.execute(
+            """
+            SELECT 1 FROM certificate_types
+            WHERE id = ? AND tenant_id = ? AND status = 'ACTIVE' AND deleted_at IS NULL
+            """,
+            (int(certificate_type_id), int(tenant_id)),
+        ).fetchone()
+        return None if row else "Jenis sertifikat tidak aktif atau tidak tersedia untuk tenant ini."
+    finally:
+        conn.close()
+
+
+def _employee_update_form_context(
+    conn: sqlite3.Connection,
+    user: "User",
+    employee_id: int,
+    permissions: dict[str, bool],
+) -> dict | None:
+    """Build the compatibility form inside the canonical Employee Detail page."""
+    from services.employee import DocumentService
+
+    employee_data = _employee_by_id(employee_id)
+    if not employee_data:
+        return None
+    employee_data = _employee_update_form_data(conn, employee_id, employee_data)
+    tenant_id = _resolve_tenant_id_for_user(user)
+
+    def options(table: str, current_name: object, *, order_by: str = "name") -> list[dict]:
+        tenant_clause = ""
+        params: tuple[object, ...] = ()
+        if tenant_id is not None and "tenant_id" in _table_columns(conn, table):
+            tenant_clause = " AND COALESCE(tenant_id, ?) = ?"
+            params = (tenant_id, tenant_id)
+        rows = conn.execute(
+            f"SELECT id, name FROM {table} WHERE deleted_at IS NULL{tenant_clause} ORDER BY {order_by}",
+            params,
+        ).fetchall()
+        result = [{"id": row["id"], "name": row["name"]} for row in rows]
+        current = str(current_name or "").strip()
+        if current and all(str(item["name"] or "").casefold() != current.casefold() for item in result):
+            result.append({"id": None, "name": current})
+        return result
+
+    internal_ho_status = _internal_ho_scope_status(
+        tenant_id, create=False
+    )
+    document_detail = DocumentService(conn).get_detail(
+        {
+            "id": user.id,
+            "role": user.role,
+            "tenant_id": tenant_id,
+            "permissions": permissions,
+        },
+        employee_id,
+    )
+    return {
+        "employee": employee_data,
+        "departments": options("departments", employee_data.get("department_name")),
+        "positions": options("positions", employee_data.get("position_name")),
+        "job_levels": options(
+            "job_levels", employee_data.get("job_level_name"), order_by="level_number, name"
+        ),
+        "certificate_types": _certificate_type_options(conn, tenant_id),
+        "sites": _list_sites_for_user_scope(user),
+        "form_action": url_for("admin.employees_update", employee_id=employee_id),
+        "form_cancel_url": url_for("admin.employees_detail", employee_id=employee_id),
+        "form_submit_label": "Update Employee",
+        "employee_form_label": "Update Employee",
+        "internal_ho_enabled": internal_ho_status,
+        "internal_ho_ready": internal_ho_status.get("ready", False),
+        "uploaded_documents": document_detail.get("documents", []),
+        "employee_nip_groups": _employee_nip_group_options(),
+        "can_add": True,
+    }
 
 
 def _normalize_addon_key(value: object) -> str:
@@ -82366,6 +82607,7 @@ def admin_bp() -> Blueprint:
             "q": request.args.get("q", ""), "status": request.args.get("status", ""),
             "department_id": request.args.get("department_id", ""), "position_id": request.args.get("position_id", ""),
             "job_level_id": request.args.get("job_level_id", ""), "site_id": request.args.get("site_id", ""),
+            "certificate_type_id": request.args.get("certificate_type_id", ""),
             "assignment_id": request.args.get("assignment_id", ""),
             "join_from": request.args.get("join_from", ""), "join_to": request.args.get("join_to", ""),
             "profile_completeness": request.args.get("profile_completeness", ""),
@@ -82378,7 +82620,7 @@ def admin_bp() -> Blueprint:
         client_scope = _client_admin_client_id(user)
         conn = _db_connect()
         try:
-            _ensure_employee_core7_phase10_schema(conn)
+            _ensure_organization_structure_schema(conn)
             ensure_employee_account_phase_k_schema(conn)
             actor_payload = _employee_core7_actor_payload(user, permissions)
             directory = EmployeeDirectoryService(conn).search(
@@ -82408,6 +82650,7 @@ def admin_bp() -> Blueprint:
                 f"SELECT id, name FROM job_levels WHERE deleted_at IS NULL {master_scope_sql} ORDER BY level_number, name",
                 master_scope_params,
             ).fetchall()
+            certificate_types = _certificate_type_options(conn, tenant_id)
             assignment_client_scope_sql = "AND a.client_id = ?" if client_scope else ""
             assignment_option_params = (tenant_id, client_scope) if client_scope else (tenant_id,)
             assignment_options = conn.execute(
@@ -82615,8 +82858,14 @@ def admin_bp() -> Blueprint:
                 "department_id": row["organization_unit_id"] or row["department_id"],
             } for row in positions],
             job_levels=[{"id": row["id"], "name": row["name"]} for row in job_levels],
+            certificate_types=certificate_types,
             employee_import_enabled=_employee_import_feature_enabled(tenant_id),
             employee_bulk_capabilities=employee_bulk_capabilities,
+            can_update_employee=bool(
+                workflow_override
+                or permissions.get("manage_employees")
+                or permissions.get("manage_employees_actions")
+            ),
             employee_bulk_preview_url=url_for("admin.employees_bulk_preview"),
             employee_bulk_movement_urls={
                 "preview": url_for("admin.employees_bulk_movement_preview"),
@@ -83313,13 +83562,13 @@ def admin_bp() -> Blueprint:
             key: request.args.get(key, "")
             for key in (
                 "q", "status", "site_id", "assignment_id", "department_id", "position_id",
-                "job_level_id", "join_from", "join_to", "profile_completeness", "account_registration", "contract_expiry_days",
+                "job_level_id", "certificate_type_id", "join_from", "join_to", "profile_completeness", "account_registration", "contract_expiry_days",
                 "compliance_expiry_days", "sort", "direction",
             )
         }
         conn = _db_connect()
         try:
-            _ensure_employee_core7_phase10_schema(conn)
+            _ensure_organization_structure_schema(conn)
             rows = EmployeeDirectoryService(conn).search(_employee_core7_actor_payload(user, permissions), tenant_id=tenant_id, filters=filters, export_all=True)["items"]
         finally:
             conn.close()
@@ -83875,10 +84124,17 @@ def admin_bp() -> Blueprint:
             return denied
         permissions = _effective_permissions_for(user)
         actor = _employee_core7_actor_payload(user, permissions)
+        can_update = bool(
+            user.role in {"owner", "hr_superadmin"}
+            or permissions.get("manage_employees")
+            or permissions.get("manage_employees_actions")
+        )
         allowed_tabs = {
             "personal", "employment", "education-experience", "payroll-finance",
             "legal-compliance", "additional-information",
         }
+        if can_update:
+            allowed_tabs.add("update")
         active_tab = request.args.get("tab", "personal")
         if active_tab == "documents":
             active_tab = "additional-information"
@@ -83893,6 +84149,14 @@ def admin_bp() -> Blueprint:
             _ensure_employee_core7_phase10_schema(conn)
             employee = EmployeeService(conn).get_employee(actor, employee_id)
             summary = EmployeeSummaryService(conn).get_summary(actor, employee_id)
+            certificate_types = _certificate_type_options(
+                conn, _resolve_tenant_id_for_user(user)
+            )
+            update_form = (
+                _employee_update_form_context(conn, user, employee_id, permissions)
+                if can_update and active_tab == "update"
+                else None
+            )
         except Exception as exc:
             return _employee_core7_error_response(exc)
         finally:
@@ -83959,6 +84223,9 @@ def admin_bp() -> Blueprint:
             endpoint_by_tab=endpoint_by_tab,
             mutation_by_tab=mutation_by_tab,
             action_by_tab=action_by_tab,
+            can_update=can_update,
+            update_form=update_form,
+            certificate_types=certificate_types,
         )
 
     @bp.route("/employees", methods=["POST"])
@@ -83979,6 +84246,12 @@ def admin_bp() -> Blueprint:
             flash(f"Gagal menambahkan pegawai: {error}")
             return redirect(url_for("admin.employees_create_form"))
         target_tenant_id = _resolve_tenant_id_for_user(user)
+        certificate_error = _certificate_type_selection_error(
+            target_tenant_id, payload.get("certificate_type_id")
+        )
+        if certificate_error:
+            flash(f"Gagal menambahkan pegawai: {certificate_error}")
+            return redirect(url_for("admin.employees_create_form"))
         payload, scope_error = _resolve_employee_workforce_scope_payload(target_tenant_id, payload)
         if scope_error:
             flash(f"Gagal menambahkan pegawai: {scope_error}")
@@ -84102,7 +84375,7 @@ def admin_bp() -> Blueprint:
         before = _employee_by_id(employee_id)
         payload, error = _parse_employee_form(request.form or {})
         current_is_active = int(_row_get(before, "is_active") or 0)
-        # The unified Edit Employee form no longer owns lifecycle status.  It
+        # The unified Update Employee workspace does not own lifecycle status. It
         # intentionally omits `is_active`, so a missing field must preserve the
         # persisted value rather than being interpreted as a request to disable
         # an active employee before the Employment sync can run.
@@ -84113,12 +84386,18 @@ def admin_bp() -> Blueprint:
         )
         if error:
             flash(error)
-            return redirect(url_for("admin.employees_edit", employee_id=employee_id))
+            return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="update"))
         target_tenant_id = _resolve_tenant_id_for_user(user)
+        certificate_error = _certificate_type_selection_error(
+            target_tenant_id, payload.get("certificate_type_id")
+        )
+        if certificate_error:
+            flash(certificate_error)
+            return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="update"))
         payload, scope_error = _resolve_employee_workforce_scope_payload(target_tenant_id, payload)
         if scope_error:
             flash(scope_error)
-            return redirect(url_for("admin.employees_edit", employee_id=employee_id))
+            return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="update"))
         conflict = _employee_conflict(
             payload["email"],
             payload["employee_number"],
@@ -84128,13 +84407,13 @@ def admin_bp() -> Blueprint:
         )
         if conflict:
             flash(conflict)
-            return redirect(url_for("admin.employees_edit", employee_id=employee_id))
+            return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="update"))
         update_scope = payload.get("workforce_scope") == WORKFORCE_SCOPE_INTERNAL_HO
         if current_is_active == 0 and is_active == 1:
-            flash("Employee Draft/nonaktif tidak dapat diaktifkan dari form edit. Periksa readiness lalu gunakan Aktifkan Employee.")
+            flash("Employee Draft/nonaktif tidak dapat diaktifkan dari Update Employee. Periksa readiness lalu gunakan Aktifkan Employee.")
             return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="employment"))
         if current_is_active == 1 and is_active == 0:
-            flash("Employee aktif tidak dapat dinonaktifkan dari form edit. Gunakan flow lifecycle Employee yang sesuai.")
+            flash("Employee aktif tidak dapat dinonaktifkan dari Update Employee. Gunakan flow lifecycle Employee yang sesuai.")
             return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="employment"))
         _update_employee(
             employee_id=employee_id,
@@ -84184,11 +84463,11 @@ def admin_bp() -> Blueprint:
                 entity_id=employee_id,
                 action="EMPLOYEE_NIP_ASSIGNED",
                 actor=user,
-                summary="NIP hasil generator menggantikan NIP employee pada form edit.",
+                summary="NIP hasil generator menggantikan NIP employee melalui Update Employee.",
                 details={
                     "nip": payload["employee_number"],
                     "old_nip": _row_get(before, "employee_number") or _row_get(before, "nik"),
-                    "source": "EMPLOYEE_EDIT_FORM",
+                    "source": "EMPLOYEE_UPDATE_WORKSPACE",
                 },
             )
         tab6_sync = _sync_employee_data_tab6_post_create(employee_id, payload, user, request.files)
@@ -84196,16 +84475,32 @@ def admin_bp() -> Blueprint:
             if _persist_employee_position_fallback(employee_id, payload, user):
                 tab6_sync.setdefault("synced", []).append("employment_position_fallback")
                 tab6_sync["position_persisted"] = True
-        scope_readiness = None
-        if update_scope and is_active:
-            scope_readiness = _assign_employee_user_to_site_for_scope(
-                user,
-                email=payload["email"],
-                name=payload["name"],
-                site_id=int(payload.get("site_id") or 0),
-                tenant_id=payload.get("tenant_id") or target_tenant_id,
-                portal="admin_employee_update_workforce_scope",
-            )
+        assignment_readiness = None
+        assignment_requested = bool(payload.get("assignment_site_id")) or update_scope
+        if assignment_requested and is_active and payload.get("site_id"):
+            try:
+                assignment_readiness = _assign_employee_user_to_site_for_scope(
+                    user,
+                    employee_id=employee_id,
+                    email=payload["email"],
+                    name=payload["name"],
+                    site_id=int(payload.get("site_id") or 0),
+                    tenant_id=payload.get("tenant_id") or target_tenant_id,
+                    portal="admin_employee_update_assignment_entry",
+                )
+            except Exception as exc:
+                current_app.logger.exception("Employee Update Assignment entry failed")
+                assignment_readiness = {
+                    "ok": False,
+                    "reason": "assignment_write_failed",
+                    "message": str(exc),
+                }
+        elif payload.get("assignment_site_id") and not is_active:
+            assignment_readiness = {
+                "ok": False,
+                "reason": "employee_inactive",
+                "message": "Assignment tidak dibuat karena Employee belum aktif.",
+            }
         _audit_sensitive_route_event(
             "employee_update",
             user,
@@ -84214,15 +84509,20 @@ def admin_bp() -> Blueprint:
             entity_type="employee",
             entity_id=employee_id,
             before_state=before,
-            after_state={**(_employee_by_id(employee_id) or {}), "workforce_scope_readiness": scope_readiness, "employee_data_tab6_sync": tab6_sync},
+            after_state={**(_employee_by_id(employee_id) or {}), "assignment_entry_readiness": assignment_readiness, "employee_data_tab6_sync": tab6_sync},
             severity="high",
         )
         if not tab6_sync.get("ok"):
             flash("Employee Data Tab 6 sync belum lengkap: " + "; ".join(tab6_sync.get("errors") or []))
             if tab6_sync.get("position_persisted"):
                 flash("Jabatan berhasil diperbarui. Periksa kembali data Tab 6 lain yang gagal disinkronkan.")
-        if update_scope and scope_readiness and scope_readiness.get("ok"):
-            flash("Data pegawai berhasil diperbarui dan assignment Internal HO tersambung.")
+        if assignment_readiness and assignment_readiness.get("ok"):
+            flash("Data pegawai berhasil diperbarui dan Assignment aktif tersambung ke Master Assignment.")
+        elif assignment_readiness:
+            flash(
+                "Data pegawai berhasil diperbarui, tetapi Assignment belum tersambung. "
+                + str(assignment_readiness.get("message") or assignment_readiness.get("reason") or "Periksa kembali pilihan Assignment.")
+            )
         else:
             flash("Data pegawai berhasil diperbarui.")
         return redirect(url_for("admin.employees_detail", employee_id=employee_id))
@@ -84716,7 +85016,7 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/organization-structure", methods=["GET"])
     def organization_structure_page():
-        from services.organization import GradeService, JobLevelService, OrganizationChartService, OrganizationUnitService, PositionService
+        from services.organization import CertificateTypeService, GradeService, JobLevelService, OrganizationChartService, OrganizationUnitService, PositionService
 
         user = _current_user()
         _require_admin(user)
@@ -84737,6 +85037,7 @@ def admin_bp() -> Blueprint:
             levels = JobLevelService(conn).list_levels(actor)
             grades = GradeService(conn).list_grades(actor)
             positions = PositionService(conn).list_positions(actor)
+            certificate_types = CertificateTypeService(conn).list_certificate_types(actor)
             chart = OrganizationChartService(conn).chart(actor)
             return render_template(
                 "organization/structure/index.html",
@@ -84744,6 +85045,7 @@ def admin_bp() -> Blueprint:
                 levels=levels,
                 grades=grades,
                 positions=positions,
+                certificate_types=certificate_types,
                 chart=chart,
                 can_manage=bool(permissions.get("manage_employees_actions") or permissions.get("manage_employees")),
                 user=user,
@@ -84759,6 +85061,8 @@ def admin_bp() -> Blueprint:
                     "positions": url_for("organization.structure_positions"),
                     "position_detail": "/admin/organization/structure/positions",
                     "chart": url_for("organization.structure_chart"),
+                    "certificates": url_for("organization.structure_certificates"),
+                    "certificate_detail": "/admin/organization/structure/certificates",
                 },
             )
         except Exception as exc:
@@ -84922,6 +85226,50 @@ def admin_bp() -> Blueprint:
         return _organization_structure_response(
             lambda conn, audit_hook: GradeService(conn, audit_hook=audit_hook),
             lambda service, actor: service.set_status(actor, grade_id, payload.get("status") or ""),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/organization-structure/certificates", methods=["GET"])
+    def organization_structure_certificates():
+        from services.organization import CertificateTypeService
+
+        return _organization_structure_response(
+            lambda conn, audit_hook: CertificateTypeService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.list_certificate_types(actor),
+            permission_keys=["manage_employees", "manage_employees_view"],
+        )
+
+    @bp.route("/organization-structure/certificates", methods=["POST"])
+    def organization_structure_certificates_create():
+        from services.organization import CertificateTypeService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: CertificateTypeService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.create_certificate_type(actor, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+            status_code=201,
+        )
+
+    @bp.route("/organization-structure/certificates/<int:certificate_type_id>", methods=["PATCH"])
+    def organization_structure_certificate_update(certificate_type_id: int):
+        from services.organization import CertificateTypeService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: CertificateTypeService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.update_certificate_type(actor, certificate_type_id, payload),
+            permission_keys=["manage_employees", "manage_employees_actions"],
+        )
+
+    @bp.route("/organization-structure/certificates/<int:certificate_type_id>/status", methods=["POST"])
+    def organization_structure_certificate_status(certificate_type_id: int):
+        from services.organization import CertificateTypeService
+
+        payload = request.get_json(silent=True) or {}
+        return _organization_structure_response(
+            lambda conn, audit_hook: CertificateTypeService(conn, audit_hook=audit_hook),
+            lambda service, actor: service.set_status(actor, certificate_type_id, payload.get("status") or ""),
             permission_keys=["manage_employees", "manage_employees_actions"],
         )
 
@@ -86412,6 +86760,9 @@ def admin_bp() -> Blueprint:
             departments = conn.execute("SELECT id, name FROM departments WHERE deleted_at IS NULL ORDER BY name").fetchall()
             positions = conn.execute("SELECT id, name FROM positions WHERE deleted_at IS NULL ORDER BY name").fetchall()
             job_levels = conn.execute("SELECT id, name FROM job_levels WHERE deleted_at IS NULL ORDER BY level_number, name").fetchall()
+            certificate_types = _certificate_type_options(
+                conn, _resolve_tenant_id_for_user(user)
+            )
             
             sites = _list_sites_for_user_scope(user)
             
@@ -86429,6 +86780,7 @@ def admin_bp() -> Blueprint:
                 departments=[{"id": dept["id"], "name": dept["name"]} for dept in departments],
                 positions=[{"id": pos["id"], "name": pos["name"]} for pos in positions],
                 job_levels=[{"id": level["id"], "name": level["name"]} for level in job_levels],
+                certificate_types=certificate_types,
                 sites=sites,
                 permissions=permissions,
                 form_action=url_for("admin.employees_create"),
@@ -86449,13 +86801,9 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/employees/<int:employee_id>/edit", methods=["GET"])
     def employees_edit(employee_id: int):
-        """Endpoint untuk menampilkan form edit employee"""
-        from services.employee import DocumentService
-
+        """Hidden compatibility URL; Update now lives inside Employee Detail."""
         user = _current_user()
         _require_admin(user)
-        
-        # Cek izin akses
         denied = _require_enterprise_route_guard(
             user,
             allowed_roles=ADMIN_ROLES,
@@ -86464,66 +86812,7 @@ def admin_bp() -> Blueprint:
         )
         if denied:
             return denied
-            
-        conn = _db_connect()
-        try:
-            _ensure_employee_core7_phase10_schema(conn)
-            
-            employee_data = _employee_by_id(employee_id)
-            
-            # Jika employee tidak ditemukan
-            if not employee_data:
-                flash("Employee tidak ditemukan.")
-                return redirect(url_for("admin.employees"))
-
-            employee_data = _employee_edit_form_data(conn, employee_id, employee_data)
-                
-            # Dapatkan data tambahan untuk autocomplete
-            departments = conn.execute("SELECT id, name FROM departments WHERE deleted_at IS NULL ORDER BY name").fetchall()
-            positions = conn.execute("SELECT id, name FROM positions WHERE deleted_at IS NULL ORDER BY name").fetchall()
-            job_levels = conn.execute("SELECT id, name FROM job_levels WHERE deleted_at IS NULL ORDER BY level_number, name").fetchall()
-
-            def _edit_options(rows, current_name):
-                options = [{"id": row["id"], "name": row["name"]} for row in rows]
-                current = str(current_name or "").strip()
-                if current and all(str(item["name"] or "").casefold() != current.casefold() for item in options):
-                    options.append({"id": None, "name": current})
-                return options
-
-            department_options = _edit_options(departments, employee_data.get("department_name"))
-            position_options = _edit_options(positions, employee_data.get("position_name"))
-            job_level_options = _edit_options(job_levels, employee_data.get("job_level_name"))
-            
-            sites = _list_sites_for_user_scope(user)
-            
-            permissions = _effective_permissions_for(user)
-            document_detail = DocumentService(conn).get_detail(
-                _employee_core7_actor_payload(user, permissions),
-                employee_id,
-            )
-            
-            # Render template edit employee dengan data employee
-            return render_template(
-                "dashboard/admin_employee_edit.html",
-                user=user,
-                employee=employee_data,  # Data employee untuk di-edit
-                departments=department_options,
-                positions=position_options,
-                job_levels=job_level_options,
-                sites=sites,
-                permissions=permissions,
-                form_action=url_for("admin.employees_update", employee_id=employee_id),
-                form_submit_label="Update Employee",
-                internal_ho_enabled=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False),
-                internal_ho_ready=_internal_ho_scope_status(_resolve_tenant_id_for_user(user), create=False).get("ready", False),
-                uploaded_documents=document_detail.get("documents", []),
-                employee_nip_groups=_employee_nip_group_options(),
-                can_add=True  # User bisa mengedit karena sudah lolos validasi hak akses
-            )
-        except Exception as exc:
-            return _employee_core7_error_response(exc)
-        finally:
-            conn.close()
+        return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="update"))
 
     @bp.route("/employees/<int:employee_id>/toggle-status", methods=["POST"])
     def employees_toggle_status(employee_id: int):

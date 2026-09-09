@@ -5,6 +5,12 @@
 
 {% block body %}
 {% set pagination = employee_pagination %}
+{% set employee_active_filters = namespace(count=0) %}
+{% for filter_key in ["status", "site_id", "position_id", "job_level_id", "certificate_type_id", "join_from", "join_to", "profile_completeness", "account_registration"] %}
+  {% if request.args.get(filter_key) %}
+    {% set employee_active_filters.count = employee_active_filters.count + 1 %}
+  {% endif %}
+{% endfor %}
 <style>
   .employee-list-shell { display: grid; gap: 14px; }
   .employee-toolbar { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -76,12 +82,19 @@
   .employee-search-trigger { min-width: 38px; min-height: 34px; justify-content: center; padding: 7px 10px; font-size: 15px; line-height: 1; }
   .employee-filter-shell { position: relative; }
   .employee-filter-trigger { min-width: 0; min-height: 34px; justify-content: center; gap: 8px; padding: 7px 11px; }
+  .employee-filter-trigger.has-active-filters { border-color: rgba(56,189,248,.58); background: rgba(56,189,248,.12); color: var(--text); }
+  .employee-filter-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 900; line-height: 1; }
+  .employee-filter-count[hidden] { display: none; }
   .employee-filter-chevron { font-size: 15px; line-height: 1; }
   .employee-filter-panel { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; display: grid; grid-template-columns: minmax(200px, .8fr) minmax(280px, 1fr); width: min(640px, calc(100vw - 48px)); overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 18px 42px rgba(0,0,0,.34); }
   .employee-filter-panel[hidden] { display: none; }
   .employee-filter-categories { display: grid; align-content: start; padding: 5px; border-right: 1px solid var(--border); }
   .employee-filter-category { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 34px; padding: 7px 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
   .employee-filter-category:hover, .employee-filter-category:focus-visible, .employee-filter-category.is-active { border-color: rgba(56,189,248,.35); background: rgba(56,189,248,.12); outline: none; }
+  .employee-filter-category.has-value { color: var(--accent); font-weight: 800; }
+  .employee-filter-category-meta { display: inline-flex; align-items: center; gap: 7px; }
+  .employee-filter-category-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: rgba(34,197,94,.16); color: #22c55e; font-size: 11px; font-weight: 900; line-height: 1; }
+  .employee-filter-category-mark[hidden] { display: none; }
   .employee-filter-arrow { color: var(--muted); font-size: 18px; line-height: 1; }
   .employee-filter-panels { display: grid; min-width: 0; padding: 8px; }
   .employee-filter-section { display: grid; gap: 8px; align-content: start; }
@@ -90,6 +103,14 @@
   .employee-filter-section .input { min-height: 34px; padding: 7px 34px 7px 10px; font-size: 13px; }
   .employee-filter-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 8px; border-top: 1px solid var(--border); grid-column: 1 / -1; }
   .employee-filter-actions .btn { min-height: 34px; padding: 7px 11px; font-size: 13px; }
+  .employee-active-filter-summary { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .employee-active-filter-summary[hidden] { display: none; }
+  .employee-active-filter-label { flex: 0 0 auto; color: var(--muted); font-size: 12px; font-weight: 800; }
+  .employee-active-filter-chips { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+  .employee-active-filter-chip { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-height: 28px; padding: 5px 8px; border: 1px solid rgba(56,189,248,.34); border-radius: 999px; background: rgba(56,189,248,.10); color: var(--text); font-size: 12px; font-weight: 700; line-height: 1.2; text-decoration: none; }
+  .employee-active-filter-chip:hover, .employee-active-filter-chip:focus-visible { border-color: var(--accent); background: rgba(56,189,248,.18); outline: none; }
+  .employee-active-filter-chip strong { color: var(--accent); font-size: 14px; line-height: 1; }
+  .employee-active-filter-reset { flex: 0 0 auto; color: var(--accent); font-size: 12px; font-weight: 800; text-decoration: none; }
   .employee-column-selector { position: relative; }
   .employee-column-trigger { min-width: 38px; min-height: 34px; justify-content: center; padding: 7px 10px; font-size: 16px; line-height: 1; }
   .employee-column-selector-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; display: grid; gap: 8px; min-width: 220px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 16px 36px rgba(0,0,0,.24); }
@@ -191,6 +212,7 @@
   html[data-theme="light"] .employee-filter-panel { background: var(--card-light); box-shadow: 0 18px 42px rgba(15,23,42,.16); }
   html[data-theme="light"] .employee-filter-category { color: var(--ink); }
   html[data-theme="light"] .employee-filter-category:hover, html[data-theme="light"] .employee-filter-category:focus-visible, html[data-theme="light"] .employee-filter-category.is-active { border-color: rgba(37,99,235,.28); background: rgba(255,255,255,.58); }
+  html[data-theme="light"] .employee-filter-category.has-value { color: var(--accent); }
   html[data-theme="light"] .employee-filter-section .form-row { border-color: rgba(37,99,235,.12); background: rgba(255,255,255,.58); color: var(--ink); }
   html[data-theme="light"] .employee-column-selector-panel { background: var(--card-light); box-shadow: 0 16px 36px rgba(15,23,42,.14); }
   html[data-theme="light"] .employee-month-overview { background: var(--card-light); box-shadow: 0 12px 28px rgba(15,23,42,.08); }
@@ -201,7 +223,7 @@
   html[data-theme="light"] .employee-action-menu .employee-action-delete { color: #dc2626; }
   html[data-theme="light"] .employee-modal-card { background: var(--card-light); box-shadow: 0 28px 80px rgba(15,23,42,.24); }
   html[data-theme="light"] .employee-modal-header h3 { color: var(--ink); }
-  @media (max-width: 760px) { .employee-toolbar-controls, .employee-filter-shell, .employee-search-form { width: 100%; } .employee-search-input { flex: 1 1 auto; min-width: 0; } .employee-filter-panel { left: 0; right: auto; grid-template-columns: 1fr; } .employee-filter-categories { border-right: 0; border-bottom: 1px solid var(--border); } .employee-filter-actions { justify-content: stretch; } .employee-filter-actions .btn { flex: 1 1 0; } }
+  @media (max-width: 760px) { .employee-toolbar-controls, .employee-filter-shell, .employee-search-form { width: 100%; } .employee-filter-shell .employee-filter-trigger { width: 100%; } .employee-search-input { flex: 1 1 auto; min-width: 0; } .employee-filter-panel { left: 0; right: auto; grid-template-columns: 1fr; } .employee-filter-categories { border-right: 0; border-bottom: 1px solid var(--border); } .employee-filter-actions { justify-content: stretch; } .employee-filter-actions .btn { flex: 1 1 0; } .employee-active-filter-summary { align-items: flex-start; flex-wrap: wrap; } .employee-active-filter-chips { order: 3; flex-basis: 100%; } }
   @media (max-width: 960px) { .employee-month-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .employee-month-kpi:nth-child(2n) { border-right: 0; } }
   @media (max-width: 640px) {
     .employee-column-selector-panel { left: 0; right: auto; }
@@ -239,40 +261,45 @@
             <span>Refresh</span>
           </a>
           <div class="employee-filter-shell" data-employee-filter>
-            <button class="btn secondary employee-filter-trigger" type="button" data-employee-filter-toggle aria-expanded="false" aria-controls="employee-filter-panel">
+            <button class="btn secondary employee-filter-trigger{% if employee_active_filters.count %} has-active-filters{% endif %}" type="button" data-employee-filter-toggle data-applied-filter-count="{{ employee_active_filters.count }}" aria-expanded="false" aria-controls="employee-filter-panel" aria-label="Buka filter{% if employee_active_filters.count %}, {{ employee_active_filters.count }} filter aktif{% endif %}">
               <span>Filter</span>
+              <span class="employee-filter-count" data-employee-filter-count aria-label="{{ employee_active_filters.count }} filter dipilih"{% if not employee_active_filters.count %} hidden{% endif %}>{{ employee_active_filters.count }}</span>
               <span class="employee-filter-chevron" aria-hidden="true">⌄</span>
             </button>
             <form class="employee-filter-panel" id="employee-filter-panel" method="get" aria-label="Filter pegawai" hidden data-employee-filter-panel>
               <input type="hidden" name="q" value="{{ request.args.get('q', '') }}" />
               <div class="employee-filter-categories" role="tablist" aria-label="Employee filter categories">
-                <button class="employee-filter-category is-active" type="button" role="tab" aria-selected="true" data-employee-filter-category="status" aria-controls="employee-filter-section-status">
+                <button class="employee-filter-category is-active{% if request.args.get('status') %} has-value{% endif %}" type="button" role="tab" aria-selected="true" data-employee-filter-category="status" aria-controls="employee-filter-section-status">
                   <span>Status</span>
-                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('status') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
                 </button>
-                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="account-registration" aria-controls="employee-filter-section-account-registration">
+                <button class="employee-filter-category{% if request.args.get('account_registration') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="account-registration" aria-controls="employee-filter-section-account-registration">
                   <span>Status Akun</span>
-                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('account_registration') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
                 </button>
-                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="assignment" aria-controls="employee-filter-section-assignment">
+                <button class="employee-filter-category{% if request.args.get('site_id') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="assignment" aria-controls="employee-filter-section-assignment">
                   <span>Project</span>
-                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('site_id') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
                 </button>
-                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="job-position" aria-controls="employee-filter-section-job-position">
+                <button class="employee-filter-category{% if request.args.get('position_id') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="job-position" aria-controls="employee-filter-section-job-position">
                   <span>Job position</span>
-                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('position_id') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
                 </button>
-                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="job-level" aria-controls="employee-filter-section-job-level">
+                <button class="employee-filter-category{% if request.args.get('job_level_id') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="job-level" aria-controls="employee-filter-section-job-level">
                   <span>Job level</span>
-                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('job_level_id') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
                 </button>
-                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="join-date" aria-controls="employee-filter-section-join-date">
+                <button class="employee-filter-category{% if request.args.get('certificate_type_id') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="certificate" aria-controls="employee-filter-section-certificate">
+                  <span>Sertifikat</span>
+                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('certificate_type_id') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
+                </button>
+                <button class="employee-filter-category{% if request.args.get('join_from') or request.args.get('join_to') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="join-date" aria-controls="employee-filter-section-join-date">
                   <span>Join date</span>
-                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not (request.args.get('join_from') or request.args.get('join_to')) %} hidden{% endif %}>{% if request.args.get('join_from') and request.args.get('join_to') %}2{% else %}✓{% endif %}</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
                 </button>
-                <button class="employee-filter-category" type="button" role="tab" aria-selected="false" data-employee-filter-category="completeness" aria-controls="employee-filter-section-completeness">
+                <button class="employee-filter-category{% if request.args.get('profile_completeness') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="completeness" aria-controls="employee-filter-section-completeness">
                   <span>Kelengkapan data</span>
-                  <span class="employee-filter-arrow" aria-hidden="true">›</span>
+                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('profile_completeness') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
                 </button>
               </div>
               <div class="employee-filter-panels">
@@ -328,6 +355,16 @@
                     </select>
                   </label>
                 </section>
+                <section class="employee-filter-section" id="employee-filter-section-certificate" role="tabpanel" data-employee-filter-section="certificate" hidden>
+                  <label class="form-row">Sertifikat
+                    <select class="input" name="certificate_type_id">
+                      <option value="">Semua sertifikat</option>
+                      {% for certificate in certificate_types %}
+                      <option value="{{ certificate.id }}" {% if request.args.get('certificate_type_id') == certificate.id|string %}selected{% endif %}>{{ certificate.certificate_code }} - {{ certificate.certificate_name }}</option>
+                      {% endfor %}
+                    </select>
+                  </label>
+                </section>
                 <section class="employee-filter-section" id="employee-filter-section-join-date" role="tabpanel" data-employee-filter-section="join-date" hidden>
                   <label class="form-row">Join From
                     <input class="input" type="date" name="join_from" value="{{ request.args.get('join_from', '') }}" />
@@ -373,7 +410,7 @@
             </div>
           </div>
           <form class="employee-search-form" method="get" role="search" aria-label="Cari employee">
-            {% for key in ["status", "site_id", "department_id", "position_id", "job_level_id", "join_from", "join_to", "profile_completeness", "account_registration"] %}
+            {% for key in ["status", "site_id", "department_id", "position_id", "job_level_id", "certificate_type_id", "join_from", "join_to", "profile_completeness", "account_registration"] %}
             {% if request.args.get(key) %}
             <input type="hidden" name="{{ key }}" value="{{ request.args.get(key) }}" />
             {% endif %}
@@ -403,6 +440,11 @@
             </div>
           </div>
           {% endif %}
+        </div>
+        <div class="employee-active-filter-summary" data-employee-active-filter-summary{% if not employee_active_filters.count %} hidden{% endif %} aria-label="Ringkasan filter aktif">
+          <span class="employee-active-filter-label">Filter aktif:</span>
+          <div class="employee-active-filter-chips" data-employee-active-filter-chips></div>
+          <a class="employee-active-filter-reset" href="{{ url_for('admin.employees', q=request.args.get('q') or None) }}">Hapus semua</a>
         </div>
       </div>
 
@@ -514,7 +556,7 @@
                     </button>
                     <div class="employee-action-menu" id="employee-action-menu-{{ employee.id }}" data-employee-action-menu role="menu" hidden>
                       <a href="{{ url_for('admin.employees_detail', employee_id=employee.id) }}" role="menuitem">Detail</a>
-                      <a href="{{ url_for('admin.employees_edit', employee_id=employee.id) }}" role="menuitem">Edit</a>
+                      {% if can_update_employee %}<a href="{{ url_for('admin.employees_detail', employee_id=employee.id, tab='update') }}" role="menuitem">Update</a>{% endif %}
                       {% if employee_status|lower == "draft" %}<button type="button" role="menuitem" data-inline-placement-open>Editabel posisi</button>{% endif %}
                       {% if employee_status|lower == "draft" %}<button type="button" role="menuitem" data-inline-activation-trigger {% if not (employee_department_id and employee_position_id) %}hidden{% endif %}>Aktifkan Kesiapan</button>{% endif %}
                       <a href="{{ url_for('admin.employees_movement_status_page', employee_id=employee.id) }}" role="menuitem">Create Movement</a>
@@ -562,13 +604,13 @@
           {% set start_page = pagination.page - 2 if pagination.page > 2 else 1 %}
           {% set end_page = pagination.page + 3 if pagination.page + 2 < pagination.pages else pagination.pages + 1 %}
           {% if pagination.page > 1 %}
-          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page - 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">Previous</a>
+          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page - 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), certificate_type_id=request.args.get('certificate_type_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">Previous</a>
           {% endif %}
           {% for page_num in range(start_page, end_page) %}
-          <a class="btn secondary{% if page_num == pagination.page %} active{% endif %}" {% if page_num == pagination.page %}aria-current="page"{% endif %} href="{{ url_for('admin.employees', page=page_num, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">{{ page_num }}</a>
+          <a class="btn secondary{% if page_num == pagination.page %} active{% endif %}" {% if page_num == pagination.page %}aria-current="page"{% endif %} href="{{ url_for('admin.employees', page=page_num, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), certificate_type_id=request.args.get('certificate_type_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">{{ page_num }}</a>
           {% endfor %}
           {% if pagination.page < pagination.pages %}
-          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page + 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">Next</a>
+          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page + 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), certificate_type_id=request.args.get('certificate_type_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">Next</a>
           {% endif %}
         </nav>
         {% endif %}
@@ -811,8 +853,8 @@
     <div class="employee-modal-body">
       <p>Pilih format file. Filter Employee yang aktif akan ikut diterapkan.</p>
       <div class="employee-export-options" aria-label="Pilihan format export">
-        <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='csv', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">CSV</a>
-        <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='xlsx', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">XLSX</a>
+        <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='csv', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), certificate_type_id=request.args.get('certificate_type_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">CSV</a>
+        <a class="btn secondary" href="{{ url_for('admin.employees_export', export_format='xlsx', q=request.args.get('q'), status=request.args.get('status'), site_id=request.args.get('site_id'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), certificate_type_id=request.args.get('certificate_type_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration'), sort=request.args.get('sort'), direction=request.args.get('direction')) }}">XLSX</a>
       </div>
     </div>
   </section>
@@ -949,6 +991,73 @@
     const panel = filterRoot?.querySelector('[data-employee-filter-panel]');
     const toggle = filterRoot?.querySelector('[data-employee-filter-toggle]');
     if (filterRoot && panel && toggle) {
+      const countBadge = toggle.querySelector('[data-employee-filter-count]');
+      const filterControls = Array.from(panel.querySelectorAll('[data-employee-filter-section] select[name], [data-employee-filter-section] input[name]'));
+      const summary = document.querySelector('[data-employee-active-filter-summary]');
+      const summaryChips = summary?.querySelector('[data-employee-active-filter-chips]');
+      const filterLabels = {
+        status: 'Status',
+        account_registration: 'Status Akun',
+        site_id: 'Project',
+        position_id: 'Job position',
+        job_level_id: 'Job level',
+        certificate_type_id: 'Sertifikat',
+        join_from: 'Join mulai',
+        join_to: 'Join sampai',
+        profile_completeness: 'Kelengkapan data',
+      };
+      const controlHasValue = (control) => Boolean(String(control.value || '').trim());
+      const syncFilterSelectionIndicators = () => {
+        let selectedCount = 0;
+        filterRoot.querySelectorAll('[data-employee-filter-category]').forEach((category) => {
+          const key = category.getAttribute('data-employee-filter-category');
+          const section = filterRoot.querySelector(`[data-employee-filter-section="${key}"]`);
+          const categoryCount = section
+            ? Array.from(section.querySelectorAll('select[name], input[name]')).filter(controlHasValue).length
+            : 0;
+          const mark = category.querySelector('[data-employee-filter-category-mark]');
+          selectedCount += categoryCount;
+          category.classList.toggle('has-value', categoryCount > 0);
+          if (mark) {
+            mark.hidden = categoryCount === 0;
+            mark.textContent = categoryCount > 1 ? String(categoryCount) : '✓';
+          }
+        });
+        toggle.classList.toggle('has-active-filters', selectedCount > 0);
+        toggle.setAttribute('aria-label', selectedCount ? `Buka filter, ${selectedCount} filter dipilih` : 'Buka filter');
+        if (countBadge) {
+          countBadge.hidden = selectedCount === 0;
+          countBadge.textContent = String(selectedCount);
+          countBadge.setAttribute('aria-label', `${selectedCount} filter dipilih`);
+        }
+      };
+      const renderAppliedFilterSummary = () => {
+        if (!summary || !summaryChips) return;
+        const appliedParams = new URLSearchParams(window.location.search);
+        const appliedControls = filterControls.filter((control) => Boolean(appliedParams.get(control.name)));
+        summaryChips.replaceChildren();
+        appliedControls.forEach((control) => {
+          const removeParams = new URLSearchParams(appliedParams);
+          removeParams.delete(control.name);
+          removeParams.delete('page');
+          const valueLabel = control.tagName === 'SELECT'
+            ? control.selectedOptions[0]?.textContent.trim()
+            : control.value;
+          const chip = document.createElement('a');
+          const chipLabel = document.createElement('span');
+          const chipRemove = document.createElement('strong');
+          const query = removeParams.toString();
+          chip.className = 'employee-active-filter-chip';
+          chip.href = `${window.location.pathname}${query ? `?${query}` : ''}`;
+          chip.setAttribute('aria-label', `Hapus filter ${filterLabels[control.name] || control.name}: ${valueLabel}`);
+          chipLabel.textContent = `${filterLabels[control.name] || control.name}: ${valueLabel}`;
+          chipRemove.textContent = '×';
+          chipRemove.setAttribute('aria-hidden', 'true');
+          chip.append(chipLabel, chipRemove);
+          summaryChips.append(chip);
+        });
+        summary.hidden = appliedControls.length === 0;
+      };
       const closeFilter = () => {
         panel.hidden = true;
         toggle.setAttribute('aria-expanded', 'false');
@@ -983,6 +1092,12 @@
           activateFilterCategory(item.getAttribute('data-employee-filter-category'));
         });
       });
+      filterControls.forEach((control) => {
+        control.addEventListener('change', syncFilterSelectionIndicators);
+        control.addEventListener('input', syncFilterSelectionIndicators);
+      });
+      syncFilterSelectionIndicators();
+      renderAppliedFilterSummary();
 
       document.addEventListener('click', (event) => {
         if (panel.hidden || filterRoot.contains(event.target)) return;

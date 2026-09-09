@@ -1,7 +1,6 @@
 {
-  "contract_version": "assignment_employee_readiness_phase_a_v1",
-  "threshold_percent": 40,
-  "first_passing_discrete_percent": 50,
+  "contract_version": "assignment_employee_readiness_phase_a_v2",
+  "profile_completeness_is_assignment_blocker": false,
   "score_model": {
     "rounding": "round(completed_sections * 100 / 6)",
     "sections": [
@@ -57,8 +56,8 @@
       "critical_fields_complete": true,
       "account_exists": true,
       "deleted_or_archived": false,
-      "expected_candidate": false,
-      "expected_reason": "profile_completeness_below_threshold"
+      "expected_candidate": true,
+      "expected_reason": "ready"
     },
     {
       "key": "active_missing_critical_field",

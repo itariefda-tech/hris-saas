@@ -3449,6 +3449,7 @@ class EducationExperienceService(_BaseEmployeeService):
             "table": "employee_certifications",
             "validator": validate_certification,
             "fields": [
+                "certificate_type_id",
                 "certification_name",
                 "issuing_organization",
                 "certificate_number",
@@ -3490,6 +3491,43 @@ class EducationExperienceService(_BaseEmployeeService):
         actor_user = self.permission_checker.assert_can_manage(actor, employee_tenant_id=tenant_id)
         clean = config["validator"](payload)
         values = asdict(clean)
+        if record_type == "certification" and values.get("certificate_type_id"):
+            certificate_type = self.conn.execute(
+                """
+                SELECT certificate_name, issuing_organization, execution_date,
+                       validity_type, validity_months
+                FROM certificate_types
+                WHERE id = ? AND tenant_id = ? AND status = 'ACTIVE' AND deleted_at IS NULL
+                """,
+                (values["certificate_type_id"], tenant_id),
+            ).fetchone()
+            if not certificate_type:
+                raise EmployeeValidationError(
+                    "Master sertifikat tidak tersedia untuk tenant Employee.",
+                    details={"field": "certificate_type_id"},
+                )
+            values["certification_name"] = certificate_type["certificate_name"]
+            values["issuing_organization"] = certificate_type["issuing_organization"]
+            values["issue_date"] = values.get("issue_date") or certificate_type["execution_date"]
+            if (
+                not values.get("expiry_date")
+                and values.get("issue_date")
+                and certificate_type["validity_type"] == "PERIOD"
+                and certificate_type["validity_months"]
+            ):
+                values["expiry_date"] = self.conn.execute(
+                    "SELECT date(?, ?)",
+                    (values["issue_date"], f"+{int(certificate_type['validity_months'])} months"),
+                ).fetchone()[0]
+            if (
+                values.get("issue_date")
+                and values.get("expiry_date")
+                and values["expiry_date"] < values["issue_date"]
+            ):
+                raise EmployeeValidationError(
+                    "Tanggal kedaluwarsa sertifikat tidak boleh sebelum tanggal pelaksanaan.",
+                    details={"field": "expiry_date"},
+                )
         fields = config["fields"]
         table = config["table"]
         before = None

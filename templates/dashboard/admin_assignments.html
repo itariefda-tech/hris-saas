@@ -44,6 +44,17 @@
   .assignment-employee-bulk-name { min-width:0; }
   .assignment-employee-bulk-division { max-width:320px; color:var(--muted); font-size:12px; text-align:right; overflow-wrap:anywhere; }
   .assignment-employee-bulk-empty { padding:14px; color:var(--muted); }
+  .assignment-requirements-trigger { display:inline-flex; align-items:center; justify-content:center; width:36px; min-width:36px; height:36px; padding:0; border-radius:999px; font-size:17px; font-weight:900; line-height:1; }
+  .assignment-requirements-modal { position:fixed; inset:0; z-index:130; display:flex; align-items:center; justify-content:center; padding:18px; background:rgba(15,23,42,.52); }
+  .assignment-requirements-modal[hidden] { display:none; }
+  .assignment-requirements-dialog { width:min(100%, 560px); max-height:min(88vh, 720px); overflow:auto; padding:20px; border:1px solid var(--border); border-radius:12px; background:var(--panel); box-shadow:0 28px 76px rgba(0,0,0,.4); }
+  .assignment-requirements-dialog h3 { margin:0 0 8px; }
+  .assignment-requirements-dialog p { margin:0; color:var(--muted); }
+  .assignment-requirements-list { display:grid; gap:10px; margin:16px 0; padding-left:20px; }
+  .assignment-requirements-list li { padding-left:2px; line-height:1.45; }
+  .assignment-requirements-note { margin-top:14px !important; padding:11px 12px; border:1px solid rgba(56,189,248,.32); border-radius:9px; background:rgba(56,189,248,.10); color:var(--text) !important; font-size:13px; line-height:1.45; }
+  .assignment-requirements-actions { display:flex; justify-content:flex-end; margin-top:18px; }
+  html[data-theme="light"] .assignment-requirements-dialog { background:var(--card-light); box-shadow:0 28px 76px rgba(15,23,42,.22); }
   @media (max-width: 900px) { .assignment-filter-row { grid-template-columns:minmax(220px, .8fr) minmax(0, 1fr); } }
   @media (max-width: 900px) { .assignment-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 620px) {
@@ -129,21 +140,36 @@
     <input type="hidden" id="assignment-status" name="status" value="ACTIVE" />
     <div class="form-row single assignment-form-actions">
       <div class="form-inline">
+        <button class="btn secondary assignment-requirements-trigger" type="button" data-assignment-requirements-open aria-expanded="false" aria-label="Lihat syarat dan ketentuan Assignment" title="Syarat dan ketentuan Assignment" aria-haspopup="dialog" aria-controls="assignment-requirements-dialog">!</button>
         <button class="btn primary btn-fixed-100" type="submit" data-assignment-create-submit disabled>Simpan</button>
       </div>
     </div>
     </form>
-    {% set kpi = namespace(status=0, fields=0, profile=0, assigned=0) %}
+    <div class="assignment-requirements-modal" data-assignment-requirements-modal hidden>
+      <section class="assignment-requirements-dialog" id="assignment-requirements-dialog" role="dialog" aria-modal="true" aria-labelledby="assignment-requirements-title" aria-describedby="assignment-requirements-description" tabindex="-1">
+        <h3 id="assignment-requirements-title">Syarat &amp; ketentuan Assignment</h3>
+        <p id="assignment-requirements-description">Pastikan data berikut sebelum menugaskan Employee ke Site/Project.</p>
+        <ul class="assignment-requirements-list">
+          <li>Employee harus aktif dan seluruh field kritis Employee valid: NIP, nama, email kerja, telepon, alamat utama, tanggal join, Department, dan Jabatan.</li>
+          <li>Employee tidak boleh masih memiliki Assignment aktif atau terjadwal. Riwayat berstatus Ended/Archived tidak menghalangi Assignment baru.</li>
+          <li>Site/Project wajib aktif, tidak diarsipkan, dan berada pada tenant yang sama.</li>
+          <li>Tanggal mulai dapat dikosongkan bila Employee memiliki tanggal join; tanggal selesai, bila diisi, tidak boleh lebih awal dari tanggal mulai.</li>
+          <li>Jabatan bersifat opsional, tetapi bila dipilih harus aktif dan berada dalam tenant yang sama. Status akun Registered/Unregistered bukan penghalang Assignment.</li>
+          <li>Untuk bulk Assignment, semua Employee harus lolos validasi. Jika satu Employee gagal, seluruh batch dibatalkan.</li>
+        </ul>
+        <p class="assignment-requirements-note"><strong>Catatan:</strong> Kelengkapan profil minimal 3 dari 6 section bukan lagi syarat Assignment. Kelengkapan data tetap disarankan untuk dilanjutkan pada profil Employee.</p>
+        <div class="assignment-requirements-actions"><button class="btn secondary" type="button" data-assignment-requirements-close>Tutup</button></div>
+      </section>
+    </div>
+    {% set kpi = namespace(status=0, fields=0, assigned=0) %}
     {% for e in excluded_employees %}
-      {% set flags = namespace(status=false, fields=false, profile=false) %}
+      {% set flags = namespace(status=false, fields=false) %}
       {% for reason in e.exclusion_reasons %}
         {% if reason.code in ['employee_not_activated', 'employee_root_inactive', 'employment_status_not_activatable'] %}{% set flags.status = true %}{% endif %}
         {% if reason.code.startswith('critical_') %}{% set flags.fields = true %}{% endif %}
-        {% if reason.code == 'profile_completeness_below_threshold' %}{% set flags.profile = true %}{% endif %}
       {% endfor %}
       {% if flags.status %}{% set kpi.status = kpi.status + 1 %}{% endif %}
       {% if flags.fields %}{% set kpi.fields = kpi.fields + 1 %}{% endif %}
-      {% if flags.profile %}{% set kpi.profile = kpi.profile + 1 %}{% endif %}
       {% if e.has_active_assignment %}{% set kpi.assigned = kpi.assigned + 1 %}{% endif %}
     {% endfor %}
     <section aria-labelledby="assignment-readiness-heading" style="margin-top:16px;">
@@ -152,7 +178,6 @@
         <div><dt>Total Employee</dt><dd data-assignment-kpi="total">{{ excluded_employees|length }}</dd></div>
         <div><dt>Status Employee belum memenuhi syarat</dt><dd data-assignment-kpi="status">{{ kpi.status }}</dd></div>
         <div><dt>Field utama belum lengkap / valid</dt><dd data-assignment-kpi="fields">{{ kpi.fields }}</dd></div>
-        <div><dt>Kelengkapan profil belum memenuhi batas</dt><dd data-assignment-kpi="profile">{{ kpi.profile }}</dd></div>
         <div><dt>Sudah memiliki Assignment aktif / terjadwal</dt><dd data-assignment-kpi="assigned">{{ kpi.assigned }}</dd></div>
       </dl>
       <p class="muted small">Satu Employee dapat memiliki beberapa alasan. Total menghitung Employee unik dalam scope akses Anda. Akun login belum terdaftar atau nonaktif bukan penghalang Assignment.</p>
@@ -404,6 +429,33 @@
 <script>
   (function(){
     const createForm = document.getElementById("assignment-create-form");
+    const requirementsOpen = document.querySelector("[data-assignment-requirements-open]");
+    const requirementsModal = document.querySelector("[data-assignment-requirements-modal]");
+    const requirementsDialog = requirementsModal?.querySelector("[role='dialog']");
+    const requirementsClose = requirementsModal?.querySelector("[data-assignment-requirements-close]");
+    let requirementsOpener = null;
+    const closeRequirements = () => {
+      if (!requirementsModal) return;
+      requirementsModal.hidden = true;
+      requirementsOpen?.setAttribute("aria-expanded", "false");
+      requirementsOpener?.focus();
+    };
+    requirementsOpen?.addEventListener("click", () => {
+      requirementsOpener = requirementsOpen;
+      if (!requirementsModal) return;
+      requirementsModal.hidden = false;
+      requirementsOpen.setAttribute("aria-expanded", "true");
+      requirementsDialog?.focus();
+    });
+    requirementsClose?.addEventListener("click", closeRequirements);
+    requirementsModal?.addEventListener("click", (event) => {
+      if (event.target === requirementsModal) closeRequirements();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && requirementsModal && !requirementsModal.hidden) {
+        closeRequirements();
+      }
+    });
     const toIsoDate = (value) => {
       const raw = (value || "").trim();
       if (!raw) return "";

@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-09-09
+last_verified: 2026-09-10
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -37,6 +37,7 @@ code_references:
   - migrations/20260824_employee_import_phase16.sql
   - migrations/20260825_employee_bulk_phase_i.sql
   - migrations/20260825_employee_bulk_phase_j.sql
+  - migrations/20260909_certificate_master.sql
   - tests/test_employee_core7_phase13.py
   - tests/test_employee_import_phase2_secure_parser.py
   - tests/test_employee_import_phase3_template_generator.py
@@ -67,6 +68,20 @@ Employee owns canonical person identity, personal profile, address, family/emerg
 `services/employee/` is the preferred business boundary. Internal relations use `employee_id`; `employee_number` is the business identifier. Sensitive data requires permission-aware masking and server validation. History/lifecycle rows are additive; a UI status toggle cannot replace movement/rehire ownership.
 
 Assignment is a separate downstream domain. Payroll profile data is not Payroll calculation authority. Core software status is `FUNCTIONAL` after the 2026-09-09 minimum-sufficient certification; historical Employee-child FK debt remains an excluded data-owner concern rather than a functional-flow blocker.
+
+Add Employee dan workspace Update Employee menyediakan field `Assignment` sebagai
+entry point ke domain Assignment canonical. Browser mengirim `assignment_site_id`,
+sementara `site_id` tetap diterima sebagai compatibility alias untuk client lama.
+Site/Project yang dipilih menghasilkan Assignment aktif dan kemudian diproyeksikan ke
+scope Employee/User untuk consumer legacy; record tersebut langsung tersedia di
+Master Assignment. Pada Update, pilihan kosong mempertahankan Assignment saat ini dan
+pilihan Site berbeda membuat periode Assignment baru melalui `AssignmentService`.
+
+Field `Divisi Project` tetap kontrak Work Information
+`employee_employments.project_or_division_name`, termasuk pada Import Employee. Nilai
+tersebut tidak dipakai untuk menebak Site atau membuat Assignment. Karena kedua domain
+memiliki tujuan berbeda, label Assignment dan Divisi Project boleh kebetulan sama
+tanpa digabung menjadi satu field atau satu persistence owner.
 
 Assignment Employee Readiness/identity/UI Phase A–D pada 2026-08-24 membuktikan bahwa
 editor Employment dapat menampilkan status `active` tanpa menyinkronkan compatibility
@@ -145,7 +160,7 @@ a decision manifest can be accepted. The current untouched template is correctly
 production mutation. See the
 [P1-A decision-pack evidence](../07-EVIDENCE/migration-verification/20260830-employee-child-data-owner-decision-pack.md).
 
-Compatibility form Edit Employee tidak boleh mengubah root `employees.is_active`
+Workspace Update Employee pada Employee Detail tidak boleh mengubah root `employees.is_active`
 ke arah mana pun. Aktivasi tetap hanya melalui readiness/`Aktifkan Employee`, dan
 penonaktifan wajib melalui lifecycle Employee yang sesuai. Guard ini mencegah status
 Employment yang tampak aktif tetapi root identity nonaktif, yang dapat memblokir
@@ -168,9 +183,25 @@ List Employee menyediakan filter `Status Akun` dengan pilihan `Registered` dan
 yang sama dan email persis sama dengan work email canonical Employee; status aktif
 atau nonaktif User tidak dicampur ke makna registrasi. User dari tenant berbeda atau
 role selain Employee tidak dianggap terdaftar. Filter dipertahankan pada search,
-pagination, dan export CSV/XLSX. Menu aksi per baris memakai tombol ikon tiga titik
+pagination, dan export CSV/XLSX. Tombol Filter menampilkan badge jumlah variabel filter
+yang dipilih, kategori terkait diberi penanda, dan filter yang sudah diterapkan diringkas
+sebagai chip yang dapat dihapus satu per satu. Search tidak dihitung sebagai filter dan
+tetap dipertahankan ketika semua chip filter dihapus. Menu aksi per baris memakai tombol
+ikon tiga titik
 vertikal dengan accessible name yang menyebut Employee terkait; ikon gear tidak
 digunakan karena menu tersebut berisi aksi record, bukan pengaturan.
+
+List Employee juga menyediakan filter `Sertifikat` berdasarkan
+`employee_certifications.certificate_type_id`. Pilihan berasal dari Master Sertifikat
+aktif milik tenant yang sama dan filter dipertahankan pada pencarian, pagination, serta
+export CSV/XLSX. Add Employee, Update Employee, dan form Certification pada Employee
+Detail menggunakan dropdown master yang sama. Nomor sertifikat, tanggal pelaksanaan
+aktual, masa berlaku aktual, dokumen, dan catatan tetap dimiliki Employee; nama dan
+penyelenggara disalin sebagai snapshot historis. Bila tanggal aktual belum diisi,
+tanggal pelaksanaan dan periode bulan dari master menjadi default.
+Record legacy yang belum memiliki `certificate_type_id` tetap ditemukan oleh filter
+bila snapshot namanya sama persis (case-insensitive) dengan nama master; fallback ini
+read-only dan tidak menebak atau memutasi relasi historis.
 
 List Employee juga menyediakan aksi `Editabel posisi` khusus Employee berstatus
 `Draft`. Aksi tersebut mengubah hanya sel Department dan Position menjadi dropdown
@@ -194,7 +225,7 @@ Reprimand tidak mengubah lifecycle Employee, Assignment, Attendance, atau Payrol
 `positions.id` adalah identity tunggal Jabatan untuk Employee Employment dan
 Assignment aktif. Endpoint canonical
 `PUT /dashboard/admin/employees/<employee_id>/position` menerima `position_id` dan
-menyinkronkan keduanya secara atomic. Edit Employee, inline table,
+menyinkronkan keduanya secara atomic. Update Employee, inline table,
 Movement/Employment service, dan Assignment Create/Edit memakai coordinator yang
 sama; write sukses terakhir menjadi nilai current. Assignment yang sudah berakhir
 tetap mempertahankan label historis dan tidak ditulis ulang.
@@ -299,17 +330,32 @@ tidak ada migration/cutover domain atau account mutation dilakukan oleh deployme
 Alur UAT assisted account kini dapat dijalankan oleh operator berwenang dengan data
 yang sudah berada pada scope tenant.
 
-Employee Detail and the standalone Edit Employee form read the same canonical
-Employee aggregate. Edit hydration starts from the root compatibility row and then
+Employee Detail owns both the read views and the permission-gated Update Employee
+workspace. Update dibuka dari aksi Employee List dan tidak menjadi parent binder tab
+ketujuh; enam parent tabs tetap khusus data Employee. Update hydration starts from the root compatibility row and then
 overlays canonical Personal, Address, Family/Emergency, Employment, latest
 Education/Experience/Certification, Payroll-Finance, Compliance, Additional,
 Medical, Skill, Language, and Document data. Consequently, a value visible in Detail
-is prefilled in the corresponding Edit field. For repeatable collections the compact
-Edit form intentionally shows the primary or latest record; the complete collection
-remains owned by Detail. The unified Edit email and phone fields prefer Personal when
+is prefilled in the corresponding Update field. For repeatable collections the compact
+Update form intentionally shows the primary or latest record; the complete collection
+remains owned by Detail. The unified Update email and phone fields prefer Personal when
 Personal and Employment contacts differ, and a successful save converges both
-canonical profiles before redirecting to Employee Detail. Assignment/deployment
+canonical profiles before redirecting to Employee Detail. The former `/edit` URL is a
+hidden compatibility redirect to `?tab=update`; no active UI links to it and no
+standalone Edit template remains. Assignment/deployment
 ownership remains separate and is not inferred from editable profile fields.
+
+Employee Detail child pages render the persisted values directly in their form fields
+or repeatable-record lists. Duplicate snapshot/overview cards, generic `API Ready`
+badges, raw-response panels, and the Email Login guidance card are not part of the
+canonical UI; readiness information remains only where it controls Employee lifecycle.
+
+Generated Employee Import workbooks keep every Employee and child data sheet
+unprotected so blank input rows are editable in Excel and compatible editors.
+`Instructions`, `References`, and the very-hidden signed `__Manifest` remain protected;
+workbook structure, manifest signature, parser limits, and exact-contract validation
+remain the integrity boundary. Column-level unlocked styling must not be treated as a
+substitute for an editable sheet because new blank cells do not inherit it reliably.
 
 Employee import XLSX remains create-only and template-bound. Phase 0–10 are complete:
 the field/storage contract is frozen, draft aggregate creation has one atomic service

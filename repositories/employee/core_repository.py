@@ -147,6 +147,29 @@ class EmployeeCore7Repository:
             if filters.get(key):
                 clauses.append(f"{column}=?")
                 params.append(int(filters[key]))
+        if filters.get("certificate_type_id"):
+            clauses.append(
+                """
+                EXISTS (
+                    SELECT 1
+                    FROM employee_certifications certification_filter
+                    JOIN certificate_types certificate_master
+                      ON certificate_master.id = ?
+                     AND certificate_master.tenant_id = COALESCE(ee.tenant_id, e.tenant_id)
+                     AND certificate_master.deleted_at IS NULL
+                    WHERE certification_filter.employee_id = e.id
+                      AND (
+                          certification_filter.certificate_type_id = certificate_master.id
+                          OR (
+                              certification_filter.certificate_type_id IS NULL
+                              AND lower(trim(certification_filter.certification_name)) = lower(trim(certificate_master.certificate_name))
+                          )
+                      )
+                      AND certification_filter.deleted_at IS NULL
+                )
+                """
+            )
+            params.append(int(filters["certificate_type_id"]))
         if filters.get("assignment_id"):
             clauses.append(
                 """

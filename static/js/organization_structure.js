@@ -39,7 +39,18 @@
       if (!field) continue;
       field.value = value == null ? "" : value;
     }
+    syncCertificateValidity(form);
     form.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function syncCertificateValidity(form) {
+    if (!form || form.dataset.orgForm !== "certificate") return;
+    const validityType = form.elements.namedItem("validity_type");
+    const validityMonths = form.elements.namedItem("validity_months");
+    if (!validityType || !validityMonths) return;
+    const period = validityType.value === "PERIOD";
+    validityMonths.disabled = !period;
+    validityMonths.required = period;
   }
 
   function resetFormById(formId) {
@@ -48,6 +59,7 @@
     form.reset();
     const id = form.elements.namedItem("id");
     if (id) id.value = "";
+    syncCertificateValidity(form);
   }
 
   function activateTab(targetId, options) {
@@ -80,6 +92,7 @@
   });
 
   activateTab((window.location.hash || "").replace("#", "") || "org-units");
+  syncCertificateValidity(document.querySelector('[data-org-form="certificate"]'));
 
   page.addEventListener("submit", async (event) => {
     const form = event.target.closest("[data-org-form]");
@@ -174,6 +187,9 @@
   });
 
   page.addEventListener("change", (event) => {
+    if (event.target.name === "validity_type") {
+      syncCertificateValidity(event.target.form);
+    }
     if (event.target.closest("[data-org-chart-filter]")) {
       applyChartFilters();
     }

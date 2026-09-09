@@ -3,7 +3,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <div class="alert error employee-submit-alert" data-employee-submit-alert role="alert" tabindex="-1" hidden></div>
   <div class="employee-create-binder-toolbar">
-  <nav class="tabs hr-binder-tabs employee-create-parent-tabs" role="tablist" aria-label="Add Employee Parent Tabs">
+  <nav class="tabs hr-binder-tabs employee-create-parent-tabs" role="tablist" aria-label="{{ employee_form_label|default('Add Employee') }} Parent Tabs">
     <button class="tab-btn hr-binder-tab employee-create-parent-tab active is-active" type="button" role="tab" aria-selected="true" data-employee-create-parent-tab="personal" aria-controls="employee-create-parent-panel-personal"><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Personal</span></button>
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="employment" aria-controls="employee-create-parent-panel-employment"><span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">Employment</span></button>
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="education-experience" aria-controls="employee-create-parent-panel-education-experience"><span class="hr-binder-tab__index">03</span><span class="hr-binder-tab__label">Experience</span></button>
@@ -145,18 +145,18 @@
             {% endif %}
             {% if sites %}
             <div class="form-row">
-              <label class="label" for="employee-site">Site</label>
-              <select class="input" id="employee-site" name="site_id" {% if not can_add %}disabled{% endif %}>
-                <option value="">Auto / pilih nanti</option>
+              <label class="label" for="employee-assignment">Assignment</label>
+              <select class="input" id="employee-assignment" name="assignment_site_id" {% if not can_add %}disabled{% endif %}>
+                <option value="">{% if employee %}Pertahankan Assignment saat ini{% else %}Auto / buat nanti{% endif %}</option>
                 {% for site in sites %}
-                <option value="{{ site.id }}" {% if employee and employee.site_id == site.id %}selected{% endif %}>{{ site.name or ('Site ' ~ site.id) }}</option>
+                <option value="{{ site.id }}" {% if employee and (employee.assignment_site_id or employee.site_id)|int == site.id|int %}selected{% endif %}>{{ site.name or ('Site ' ~ site.id) }}</option>
                 {% endfor %}
               </select>
             </div>
             {% endif %}
             <div class="form-row"><label class="label" for="employee-project-division-name">Divisi Project</label><input class="input" id="employee-project-division-name" type="text" name="project_or_division_name" placeholder="Divisi atau project penempatan" value="{{ employee.project_or_division_name if employee and employee.project_or_division_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
             <div class="form-row single">
-              <p class="employee-create-note">Field project/divisi disimpan sebagai konteks UI Employment saat ini; histori penempatan detail tetap kandidat Assignment & Deployment setelah Employee Data Tab 6 stabil.</p>
+              <p class="employee-create-note"><strong>Assignment</strong> membuat atau memperbarui penempatan aktif pada Master Assignment berdasarkan Site/Project yang dipilih. <strong>Divisi Project</strong> tetap disimpan terpisah sebagai Work Information dan kontrak Import Employee; keduanya boleh menampilkan nama yang sama.</p>
             </div>
           </div>
         </div>
@@ -201,7 +201,7 @@
         <div class="employee-create-child-panel" id="employee-create-child-certification" role="tabpanel" data-employee-create-child-panel="certification" data-employee-create-child-group="education-experience" hidden>
           <h4>Certification</h4>
           <div class="employee-create-grid">
-            <div class="form-row"><label class="label" for="employee-certification-name">Nama Sertifikasi</label><input class="input" id="employee-certification-name" name="certification_name" value="{{ employee.certification_name if employee and employee.certification_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-certificate-type">Jenis Sertifikat</label><select class="input" id="employee-certificate-type" name="certificate_type_id" {% if not can_add %}disabled{% endif %}><option value="">Pilih sertifikat</option>{% for certificate in certificate_types|default([]) %}<option value="{{ certificate.id }}" {% if employee and employee.certificate_type_id and employee.certificate_type_id|int == certificate.id|int %}selected{% endif %}>{{ certificate.certificate_code }} - {{ certificate.certificate_name }}</option>{% endfor %}</select></div>
             <div class="form-row"><label class="label" for="employee-certification-year">Tahun Sertifikasi</label><input class="input" id="employee-certification-year" type="number" name="certification_year" min="1950" max="2100" value="{{ employee.certification_year if employee and employee.certification_year else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           </div>
         </div>
@@ -237,8 +237,8 @@
           <div class="form-row"><label class="label" for="employee-skck-number">Nomor SKCK</label><input class="input" id="employee-skck-number" type="text" name="skck_number" placeholder="Nomor SKCK" value="{{ employee.skck_number if employee and employee.skck_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           <div class="form-row"><label class="label" for="employee-document-expiry">Masa Berlaku Dokumen</label><input class="input" id="employee-document-expiry" type="date" name="document_expiry_date" value="{{ employee.document_expiry_date if employee and employee.document_expiry_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           <div class="form-row"><label class="label" for="employee-sim-number">Nomor SIM</label><input class="input" id="employee-sim-number" type="text" name="sim_number" placeholder="Nomor SIM (A/C)" value="{{ employee.sim_number if employee and employee.sim_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-          <div class="form-row"><label class="label" for="employee-bpjs-health-number">Nomor BPJS Kesehatan</label><input class="input" id="employee-bpjs-health-number" type="text" name="bpjs_health_number" placeholder="Nomor BPJS Kesehatan" value="{{ employee.bpjs_health_number if employee and employee.bpjs_health_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-          <div class="form-row"><label class="label" for="employee-bpjs-pension-number">Nomor BPJS Ketenagakerjaan</label><input class="input" id="employee-bpjs-pension-number" type="text" name="bpjs_pension_number" placeholder="Nomor BPJS Ketenagakerjaan" value="{{ employee.bpjs_pension_number if employee and employee.bpjs_pension_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-bpjs-health-number">No. BPJS Kesehatan</label><input class="input" id="employee-bpjs-health-number" type="text" name="bpjs_health_number" placeholder="No. BPJS Kesehatan" value="{{ employee.bpjs_health_number if employee and employee.bpjs_health_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+          <div class="form-row"><label class="label" for="employee-bpjs-pension-number">No. BPJS Ketenagakerjaan</label><input class="input" id="employee-bpjs-pension-number" type="text" name="bpjs_pension_number" placeholder="No. BPJS Ketenagakerjaan" value="{{ employee.bpjs_pension_number if employee and employee.bpjs_pension_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
         </div>
       </div>
     </div>
@@ -330,7 +330,7 @@
 
   <div class="employee-create-actions">
     <button type="submit" class="btn">{{ form_submit_label or 'Save Employee' }}</button>
-    <a href="{{ url_for('admin.employees') }}" class="btn secondary">Cancel</a>
+    <a href="{{ form_cancel_url|default(url_for('admin.employees')) }}" class="btn secondary">Cancel</a>
   </div>
   </div>
 </form>

@@ -119,8 +119,13 @@ def test_phase13_indexes_query_plan_and_accessibility_smoke(phase13_db):
     with app.test_client() as client:
         _login(client)
         response = client.get("/dashboard/admin/employees")
+        combined_filter_response = client.get(
+            "/dashboard/admin/employees?status=active&account_registration=unregistered"
+        )
     html = response.get_data(as_text=True)
+    combined_filter_html = combined_filter_response.get_data(as_text=True)
     assert response.status_code == 200
+    assert combined_filter_response.status_code == 200
     assert 'aria-label="Filter pegawai"' in html
     assert '<span>Project</span>' in html
     assert '<label class="form-row">Project' in html
@@ -135,6 +140,12 @@ def test_phase13_indexes_query_plan_and_accessibility_smoke(phase13_db):
     assert '>XLSX</a>' in html
     assert 'employee-primary-actions' not in html
     assert "@media (max-width: 760px)" in html
+    assert 'data-applied-filter-count="0"' in html
+    assert 'data-applied-filter-count="2"' in combined_filter_html
+    assert 'aria-label="Buka filter, 2 filter aktif"' in combined_filter_html
+    assert 'data-employee-active-filter-summary' in combined_filter_html
+    assert combined_filter_html.count('class="employee-filter-category has-value"') >= 1
+    assert 'class="employee-filter-category is-active has-value"' in combined_filter_html
 
 
 def test_employee_list_counts_records_missing_required_core_profile_fields(phase13_db):
@@ -392,11 +403,12 @@ def test_hr_management_navigation_defaults_to_assignment_form_and_exposes_worksp
     assert '_hr_management_sidebar_children.html' not in employees
 
 
-def test_employee_data_tab6_dedicated_detail_has_six_binder_tabs_and_lazy_state(phase13_db):
+def test_employee_detail_has_six_data_tabs_and_separate_update_workspace(phase13_db):
     app = presensi.create_app(); app.config.update(TESTING=True)
     with app.test_client() as client:
         _login(client)
         response = client.get("/dashboard/admin/employees/9131?tab=employment")
+        update_response = client.get("/dashboard/admin/employees/9131?tab=update")
         invalid = client.get("/dashboard/admin/employees/9131?tab=unknown")
         missing = client.get("/dashboard/admin/employees/999999")
 
@@ -418,14 +430,27 @@ def test_employee_data_tab6_dedicated_detail_has_six_binder_tabs_and_lazy_state(
     assert 'data-action-upload="/dashboard/admin/employees/9131/documents/upload"' in html
     assert 'data-csrf-token=' in html
     assert "employee_data_tab6_detail.js" in html
-    assert 'href="/dashboard/admin/employees/9131/edit" aria-label="Edit Employee" title="Edit Employee">' in html
-    assert 'class="btn secondary employee-detail-edit-action"' in html
+    detail_js = (Path(__file__).resolve().parents[1] / "static" / "js" / "employee_data_tab6_detail.js").read_text(encoding="utf-8")
+    assert "API Ready" not in detail_js
+    assert "Raw Detail" not in detail_js
+    assert "employee-login-email-guidance" not in detail_js
+    assert "employee-child-overview" not in detail_js
+    assert "employee-child-panel__head" not in html
+    assert 'class="btn secondary employee-detail-update-action"' not in html
+    assert html.count('class="btn secondary employee-detail-movement-action"') == 2
+    assert 'data-employee-tab="update"' not in html
+    assert 'data-employee-panel="update"' not in html
+    update_html = update_response.get_data(as_text=True)
+    assert update_response.status_code == 200
+    assert 'data-employee-tab="update"' not in update_html
+    assert 'data-employee-panel="update"' in update_html
+    assert 'action="/dashboard/admin/employees/9131/update"' in update_html
+    assert '/dashboard/admin/employees/9131/edit' not in html
     assert all(label in html for label in (
         "Personal", "Employment", "Education &amp; Experience",
         "Payroll &amp; Finance", "Legal &amp; Compliance", "Add On",
     ))
     assert "Employment " + "Information" not in html
-    assert "Additional " + "Information" not in html
     assert invalid.status_code == 200
     assert 'data-active-tab="personal"' in invalid_html
     assert missing.status_code == 404
@@ -437,7 +462,7 @@ def test_employee_data_tab6_dedicated_detail_has_six_binder_tabs_and_lazy_state(
     assert 'data-active-tab="additional-information"' in legacy_documents.get_data(as_text=True)
 
 
-def test_employee_edit_hydrates_values_shown_by_canonical_detail(phase13_db):
+def test_employee_update_workspace_hydrates_values_shown_by_canonical_detail(phase13_db):
     conn = sqlite3.connect(phase13_db)
     for table in (
         "employee_personal_profiles", "employee_addresses", "employee_employments",
@@ -501,6 +526,9 @@ def test_employee_edit_hydrates_values_shown_by_canonical_detail(phase13_db):
     conn.execute(
         "INSERT INTO employee_languages (employee_id,language_name,sort_order,created_at) VALUES (9131,'English',1,CURRENT_TIMESTAMP)"
     )
+    conn.execute(
+        "INSERT INTO departments (id,tenant_id,unit_code,name,status,is_active,created_at) VALUES (91399,2,'CROSS-TENANT','Cross Tenant Secret','ACTIVE',1,CURRENT_TIMESTAMP)"
+    )
     conn.commit()
     conn.close()
 
@@ -508,12 +536,16 @@ def test_employee_edit_hydrates_values_shown_by_canonical_detail(phase13_db):
     with app.test_client() as client:
         _login(client)
         detail = client.get("/dashboard/admin/employees/9131/personal")
-        edit = client.get("/dashboard/admin/employees/9131/edit")
+        legacy_edit = client.get("/dashboard/admin/employees/9131/edit")
+        update = client.get("/dashboard/admin/employees/9131?tab=update")
 
     assert detail.status_code == 200
     assert detail.get_json()["data"]["personal"]["personal_email"] == "canonical.personal@test.local"
-    assert edit.status_code == 200
-    html = edit.get_data(as_text=True)
+    assert legacy_edit.status_code == 302
+    assert legacy_edit.headers["Location"].endswith("/dashboard/admin/employees/9131?tab=update")
+    assert update.status_code == 200
+    html = update.get_data(as_text=True)
+    assert 'data-active-tab="update"' in html
     expected = (
         'value="canonical.personal@test.local"',
         'value="08135550001"',
@@ -537,6 +569,7 @@ def test_employee_edit_hydrates_values_shown_by_canonical_detail(phase13_db):
     assert not missing, missing
     assert '<option value="female" selected>' in html
     assert '<option value="married" selected>' in html
+    assert "Cross Tenant Secret" not in html
 
     with app.test_client() as client:
         _login(client)
@@ -546,7 +579,7 @@ def test_employee_edit_hydrates_values_shown_by_canonical_detail(phase13_db):
                 "csrf_token": "csrf-p13",
                 "employee_number": "EMP-13",
                 "name": "Phase Thirteen",
-                "email": "synced.edit@test.local",
+                "email": "synced.update@test.local",
                 "phone": "08135550999",
                 "address": "Jl Canonical Detail Updated",
                 "gender": "female",
@@ -561,18 +594,18 @@ def test_employee_edit_hydrates_values_shown_by_canonical_detail(phase13_db):
             follow_redirects=False,
         )
         detail_after_save = client.get("/dashboard/admin/employees/9131/personal")
-        edit_after_save = client.get("/dashboard/admin/employees/9131/edit")
+        update_after_save = client.get("/dashboard/admin/employees/9131?tab=update")
 
     assert saved.status_code == 302
     assert saved.headers["Location"].endswith("/dashboard/admin/employees/9131")
     assert detail_after_save.status_code == 200
     personal_after_save = detail_after_save.get_json()["data"]["personal"]
-    assert personal_after_save["personal_email"] == "synced.edit@test.local"
+    assert personal_after_save["personal_email"] == "synced.update@test.local"
     assert personal_after_save["primary_phone"] == "08135550999"
-    edit_after_save_html = edit_after_save.get_data(as_text=True)
-    assert 'value="synced.edit@test.local"' in edit_after_save_html
-    assert 'value="08135550999"' in edit_after_save_html
-    assert '>Jl Canonical Detail Updated</textarea>' in edit_after_save_html
+    update_after_save_html = update_after_save.get_data(as_text=True)
+    assert 'value="synced.update@test.local"' in update_after_save_html
+    assert 'value="08135550999"' in update_after_save_html
+    assert '>Jl Canonical Detail Updated</textarea>' in update_after_save_html
 
 
 def test_employee_sidebar_defaults_to_list_without_duplicate_parent_navigation(phase13_db):
@@ -591,8 +624,11 @@ def test_employee_sidebar_defaults_to_list_without_duplicate_parent_navigation(p
     assert "Pilih employee dari daftar untuk membuka enam binder Employee Data." not in list_html
     assert 'href="/dashboard/admin/employees" aria-current="page"' in list_html
     assert 'href="/dashboard/admin/employees/create"' in list_html
+    assert 'href="/dashboard/admin/employees/9131?tab=update" role="menuitem">Update</a>' in list_html
+    assert '/dashboard/admin/employees/9131/edit' not in list_html
     dashboard_css = (Path(__file__).resolve().parents[1] / "static" / "css" / "dashboard.css").read_text(encoding="utf-8")
     employee_create_css = (Path(__file__).resolve().parents[1] / "static" / "css" / "employee_data_tab6_detail.css").read_text(encoding="utf-8")
+    detail_js = (Path(__file__).resolve().parents[1] / "static" / "js" / "employee_data_tab6_detail.js").read_text(encoding="utf-8")
     assert ".nav-disclosure.active > .nav-parent-button.active" not in dashboard_css
     assert "box-shadow: 0 4px 0 0 #d4af37" in dashboard_css
     assert ".nav-child-link[aria-current=\"page\"]" in dashboard_css
@@ -602,9 +638,18 @@ def test_employee_sidebar_defaults_to_list_without_duplicate_parent_navigation(p
     assert "color:#6f4300" in dashboard_css
     assert "#employee-create-form {\n  display: grid;\n  gap: 0;" in employee_create_css
     assert ".employee-create-child-tabs {\n  display: flex;\n  flex-wrap: wrap;" in employee_create_css
+    assert ".employee-detail-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;" in employee_create_css
+    assert ".employee-detail-movement-action {" in employee_create_css
+    assert "height: 34px;\n  padding: 0 12px;" in employee_create_css
     assert "width: 220px;\n  min-width: 220px;\n  max-width: 100%;\n  flex: 0 0 220px;" in employee_create_css
     assert 'class="card hr-binder employee-create-binder"' in create_html
     assert 'aria-label="Add Employee Parent Tabs"' in create_html
+    assert ">No. BPJS Kesehatan</label>" in create_html
+    assert ">No. BPJS Ketenagakerjaan</label>" in create_html
+    assert "Nomor BPJS Kesehatan</label>" not in create_html
+    assert "Nomor BPJS Ketenagakerjaan</label>" not in create_html
+    assert 'bpjs_health_number: "No. BPJS Kesehatan"' in detail_js
+    assert 'bpjs_employment_number: "No. BPJS Ketenagakerjaan"' in detail_js
     assert 'class="hr-binder-panel employee-create-binder-panel"' in create_html
     assert create_html.count('data-employee-create-parent-tab="') == 6
     assert create_html.count('data-employee-create-parent-panel="') == 6
@@ -744,7 +789,7 @@ def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db)
     assert compliance["sim_c"]["status"] == "valid"
 
 
-def test_admin_employee_edit_persists_position_to_detail_and_directory(phase13_db):
+def test_admin_employee_update_persists_position_to_detail_and_directory(phase13_db):
     conn = sqlite3.connect(phase13_db)
     conn.execute(
         """INSERT INTO assignments (
