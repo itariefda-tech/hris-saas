@@ -1,4 +1,24 @@
+---
+title: Roster Matrix PDF Export Draft
+document_type: execution
+status: DRAFT
+module: shift-work-mode
+concern: roster-pdf-export
+owner: shift-work-mode
+last_verified: 2026-09-09
+verified_against_commit: 5e3724f
+supersedes: []
+code_references:
+  - app.py
+  - templates/dashboard/admin_rosters.html
+  - tests/
+---
+
 # Rancangan Export Matrix Roster ke PDF
+
+> **DRAFT / BELUM DIIMPLEMENTASIKAN.** Dokumen ini adalah rencana execution, bukan
+> deskripsi fitur runtime. Endpoint, renderer ReportLab, tombol PDF, dan keputusan UAT
+> di bawah belum boleh dianggap tersedia sampai dibuktikan oleh code dan tests.
 
 ## Tujuan
 

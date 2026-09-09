@@ -5,6 +5,7 @@ __pycache__/
 *.pyo
 *.pyd
 .env
+!.env.production.example
 .venv/
 .venv*/
 venv/
@@ -46,6 +47,7 @@ Thumbs.db
 
 # Secrets
 .env
+!.env.production.example
 node_modules
 
 # Local diagnostics / scratch scripts

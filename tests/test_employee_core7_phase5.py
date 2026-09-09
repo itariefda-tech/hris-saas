@@ -259,3 +259,41 @@ def test_employee_phase5_contracts_are_repeatable_with_single_active(employee_co
     assert [item["contract_number"] for item in contracts] == ["PKWT-002", "PKWT-001"]
     assert sum(1 for item in contracts if item["is_active"]) == 1
     assert contracts[0]["is_active"] == 1
+
+
+def test_employee_phase5_generic_contract_rejects_pkwt_authority(
+    employee_core7_phase5_db,
+):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _session_admin(client)
+        response = client.post(
+            "/dashboard/admin/employees/8501/employment/contracts",
+            json={
+                "contract_number": "PKWT-BYPASS-001",
+                "contract_type": " PKWT ",
+                "contract_status": "draft",
+                "start_date": "2026-01-01",
+                "end_date": "2026-12-31",
+            },
+            headers={"X-CSRF-Token": "csrf-phase5"},
+        )
+
+    assert response.status_code == 422
+    payload = response.get_json()
+    assert payload["code"] == "employee_validation_error"
+    assert payload["details"] == {
+        "field": "contract_type",
+        "code": "PKWT_CANONICAL_SERVICE_REQUIRED",
+    }
+
+    conn = sqlite3.connect(employee_core7_phase5_db)
+    try:
+        count = conn.execute(
+            "SELECT COUNT(*) FROM employee_contracts WHERE upper(contract_type) = 'PKWT'"
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert count == 0

@@ -1,7 +1,7 @@
 ---
 title: Daily Roster list context regression
 document_type: evidence
-status: COMPLETE
+status: HISTORICAL
 module: shift-work-mode
 last_verified: 2026-09-08
 ---

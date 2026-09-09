@@ -353,6 +353,22 @@
           <label class="label" for="contact-notes">Keterangan</label>
           <input class="input" id="contact-notes" type="text" name="notes" />
         </div>
+        {% if user.role == 'hr_superadmin' %}
+        <fieldset class="form-row single" style="grid-column:1 / -1; border:1px solid var(--border); border-radius:8px; padding:12px;">
+          <legend class="label">Akses Dashboard Client per Site</legend>
+          <div class="inline" style="gap:12px; flex-wrap:wrap;">
+            {% for site in sites if site.is_active %}
+            <label class="inline" style="gap:7px;">
+              <input type="checkbox" name="site_ids" value="{{ site.id }}" />
+              {{ site.name }}
+            </label>
+            {% else %}
+            <span class="muted">Belum ada Site aktif. PIC tetap dapat disimpan sebagai kontak tanpa akses dashboard.</span>
+            {% endfor %}
+          </div>
+          <div class="muted" style="margin-top:8px;">Pilih satu atau beberapa Site. Email wajib diisi bila PIC diberi akses dashboard.</div>
+        </fieldset>
+        {% endif %}
         <div class="form-row single" style="grid-column: 1 / -1;">
           <label class="inline" style="gap:8px;">
             <input type="checkbox" name="is_primary" value="1" />
@@ -374,22 +390,38 @@
             <th>Nama</th>
             <th>Jabatan</th>
             <th>Kontak</th>
+            {% if user.role == 'hr_superadmin' %}<th>Akses Site</th>{% endif %}
             <th>Primary</th>
             <th>Aksi</th>
           </tr>
         </thead>
         <tbody>
           {% if not contacts %}
-          <tr><td colspan="6" class="muted">Belum ada PIC tambahan.</td></tr>
+          <tr><td colspan="{{ 7 if user.role == 'hr_superadmin' else 6 }}" class="muted">Belum ada PIC tambahan.</td></tr>
           {% endif %}
           {% for c in contacts %}
           <tr>
             <td>{{ c.contact_type }}</td>
             <td>{{ c.name }}</td>
             <td>{{ c.title or '-' }}</td>
-            <td>
+            {% if user.role == 'hr_superadmin' %}<td>
               <div>{{ c.phone or '-' }}</div>
               <div class="muted">{{ c.email or '-' }}</div>
+            </td>{% endif %}
+            <td>
+              <form method="post" action="{{ url_for('organization.client_contacts_sites', contact_id=c.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <div style="display:grid; gap:7px; min-width:180px;">
+                  {% for site in sites if site.is_active %}
+                  <label class="inline" style="gap:6px;">
+                    <input type="checkbox" name="site_ids" value="{{ site.id }}" {% if site.id|int in c.dashboard_site_ids %}checked{% endif %} />
+                    {{ site.name }}
+                  </label>
+                  {% endfor %}
+                  <button class="btn secondary" type="submit">Simpan akses</button>
+                </div>
+              </form>
+              {% if c.dashboard_site_names %}<div class="muted" style="margin-top:6px;">Aktif: {{ c.dashboard_site_names }}</div>{% endif %}
             </td>
             <td>{% if c.is_primary %}<span class="badge">PRIMARY</span>{% else %}-{% endif %}</td>
             <td>

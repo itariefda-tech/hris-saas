@@ -1,7 +1,7 @@
 ---
 title: Shift owner fixture promotion gate
 document_type: evidence
-status: COMPLETE
+status: HISTORICAL
 module: shift-work-mode
 last_verified: 2026-09-06
 verified_against_commit: 25ffea1 plus fixture changes in this commit

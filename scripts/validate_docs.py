@@ -42,7 +42,7 @@ CODE_PATH_RE = re.compile(r"`((?:docs|DOCS_START_HERE\.md|README\.md|AGENTS\.md)
 
 
 def markdown_files(root: Path) -> list[Path]:
-    values = [root / "README.md", root / "DOCS_START_HERE.md", root / "AGENTS.md"]
+    values = list(root.glob("*.md"))
     values.extend((root / "docs").rglob("*.md"))
     return sorted({path.resolve() for path in values if path.exists()})
 
@@ -116,6 +116,8 @@ def validate_repository(root: Path) -> list[str]:
         doc_type = metadata.get("document_type", "").lower()
         status = metadata.get("status", "")
 
+        if label.startswith("docs/") and not metadata:
+            errors.append(f"{label}: documentation file missing frontmatter metadata")
         if doc_type in {"canonical", "execution", "decision"}:
             missing = sorted(REQUIRED_ACTIVE_METADATA - metadata.keys())
             if missing:
@@ -168,6 +170,10 @@ def validate_repository(root: Path) -> list[str]:
     for module, labels in canonical_modules.items():
         if len(labels) > 1:
             errors.append(f"module {module}: duplicate canonical documents: {', '.join(labels)}")
+    if "project-workspace" in canonical_modules:
+        errors.append(
+            "module project-workspace: excluded WIP must remain execution material, not canonical"
+        )
     for concern, labels in active_concerns.items():
         if len(labels) > 1:
             errors.append(f"concern {concern}: duplicate active roadmaps: {', '.join(labels)}")
@@ -197,6 +203,7 @@ def validate_repository(root: Path) -> list[str]:
             errors.append("README.md: root README must not link archive as active documentation")
 
     required_agent_paths = {
+        "docs/00-CURRENT-APPLICATION-MAP.md",
         "docs/00-CURRENT_STATE.md",
         "docs/03-MODULE_STATUS.md",
         "docs/05-MODULES/",

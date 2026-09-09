@@ -25,12 +25,54 @@ def test_deploy_script_preserves_release_and_database_guardrails():
     assert "rollback_application" in source
     assert "database tidak di-restore otomatis" in source
     assert "script tidak menjalankan migration/cutover domain" in source
+    assert 'readonly HEALTH_URL="http://127.0.0.1:$APP_PORT/healthz"' in source
+    assert '-e PRESENSI_GENERATED_ROOT="/data/generated"' in source
+    assert '-e EMPLOYEE_IMPORT_STORAGE_ROOT="/data/employee-imports"' in source
+    assert 'production_preflight "$REPO_DIR/.env" "$DATA_DIR"' in source
+    assert '--preflight)' in source
 
     assert 'cp "$DB_FILE"' not in source
     assert 'docker build -t "$IMAGE_NAME:latest"' not in source
     assert "git reset --hard" not in source
     assert "git clean" not in source
     assert "docker volume prune" not in source
+
+
+def test_deploy_environment_preflight_fails_closed_without_exposing_secret(tmp_path):
+    env_file = tmp_path / "production.env"
+    env_file.write_text(
+        "FLASK_SECRET=short\nSESSION_COOKIE_SECURE=0\nENABLE_SEED_DATA=1\n",
+        encoding="utf-8",
+    )
+    script = shlex.quote(str(DEPLOY_SCRIPT))
+    candidate = shlex.quote(str(env_file))
+
+    failed = subprocess.run(
+        ["bash", "-c", f"source {script}; validate_production_env_file {candidate}"],
+        capture_output=True,
+        text=True,
+    )
+
+    assert failed.returncode != 0
+    assert "FLASK_SECRET wajib tersedia" in failed.stderr
+    assert "short" not in failed.stdout + failed.stderr
+
+    env_file.write_text(
+        "FLASK_SECRET=a-secure-production-secret-value-123456\n"
+        "SESSION_COOKIE_SECURE=true\n"
+        "ENABLE_SEED_DATA=0\n"
+        "DEMO_TENANT_ENABLED=0\n"
+        "FLASK_DEBUG=0\n",
+        encoding="utf-8",
+    )
+    passed = subprocess.run(
+        ["bash", "-c", f"source {script}; validate_production_env_file {candidate}"],
+        capture_output=True,
+        text=True,
+    )
+
+    assert passed.returncode == 0, passed.stderr
+    assert "nilai secret tidak ditampilkan" in passed.stdout
 
 
 def test_deploy_database_backup_is_consistent_and_fk_delta_is_enforced(tmp_path):

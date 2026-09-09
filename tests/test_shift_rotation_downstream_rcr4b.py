@@ -46,6 +46,14 @@ def _seed_transfer_foundation():
         )
         conn.execute(
             """
+            UPDATE shifts
+            SET scope_type = 'CLIENT', client_id = 91100,
+                site_id = NULL, employee_id = NULL
+            WHERE id = 91500
+            """
+        )
+        conn.execute(
+            """
             INSERT INTO assignments (
                 id, tenant_id, employee_id, employee_user_id, client_id, site_id,
                 start_date, end_date, status, created_at, updated_at
@@ -56,10 +64,11 @@ def _seed_transfer_foundation():
         )
         conn.executemany(
             """
-            INSERT INTO shifts (
-                id, tenant_id, name, code, start_time, end_time, grace_minutes,
-                minimum_work_minutes, is_overnight, is_off_day, is_active, created_at
-            ) VALUES (?, 91000, ?, ?, ?, ?, 0, ?, ?, ?, 1, ?)
+                INSERT INTO shifts (
+                    id, tenant_id, name, code, start_time, end_time, grace_minutes,
+                    minimum_work_minutes, is_overnight, is_off_day, is_active,
+                    created_at, scope_type, site_id
+                ) VALUES (?, 91000, ?, ?, ?, ?, 0, ?, ?, ?, 1, ?, 'SITE', 91200)
             """,
             (
                 (91510, "RCR4B Overnight", "RCR4B-NIGHT", "23:00", "07:00", 420, 1, 0, now),
@@ -365,17 +374,7 @@ def test_rcr4b_client_admin_http_transfer_browser_preview_apply_reload_persists(
     _apply_schema()
     _seed_transfer_foundation()
     template_id, old_crew, new_crew = _create_transfer_rotation(_hr_actor())
-    preview = presensi._shift_rotation_create_dry_run(
-        {
-            "template_id": template_id,
-            "crew_ids": [old_crew, new_crew],
-            "date_from": WORK_DATES[0],
-            "date_to": WORK_DATES[-1],
-            "work_mode_policy_id": 1,
-        },
-        _hr_actor(),
-    )
-    presensi._create_user(
+    client_admin_id = presensi._create_user(
         name="RCR4B Client Admin",
         email="rcr4b.client.admin@test.local",
         role="client_admin",
@@ -384,6 +383,27 @@ def test_rcr4b_client_admin_http_transfer_browser_preview_apply_reload_persists(
         client_id=91100,
         site_id=91200,
         tier="enterprise",
+    )
+    presensi._set_client_user_sites(client_admin_id, 91100, [91200, 91201])
+    client_actor = presensi.User(
+        id=client_admin_id,
+        email="rcr4b.client.admin@test.local",
+        role="client_admin",
+        name="RCR4B Client Admin",
+        tenant_id=91000,
+        client_id=91100,
+        site_id=91200,
+        tier="enterprise",
+    )
+    preview = presensi._shift_rotation_create_dry_run(
+        {
+            "template_id": template_id,
+            "crew_ids": [old_crew, new_crew],
+            "date_from": WORK_DATES[0],
+            "date_to": WORK_DATES[-1],
+            "work_mode_policy_id": 1,
+        },
+        client_actor,
     )
     flask_app = _flask_app()
     port = _free_port()
@@ -418,17 +438,28 @@ def test_rcr4b_client_admin_http_transfer_browser_preview_apply_reload_persists(
             )
             assert page.locator("[data-rotation-ui]").is_visible()
             assert page.get_by_role("link", name="Roster Group").is_visible()
-            assert page.get_by_role("link", name="Daftar Roster").is_visible()
+            assert page.get_by_role("link", name="Daftar Roster").count() == 0
             assert page.locator("#rotationTemplateModal").count() == 0
             assert page.locator("[data-rotation-template-create]").count() == 0
 
             preview_panel = page.locator("[data-rotation-preview]")
             assert preview_panel.is_visible()
             assert preview_panel.get_by_text("3", exact=True).first.is_visible()
+            persisted_batch = presensi._shift_rotation_get_batch(preview["batch_key"], client_actor)
+            conn = presensi._db_connect()
+            try:
+                current_preview = presensi._shift_rotation_preview_with_conn(
+                    conn, persisted_batch["request"]
+                )
+            finally:
+                conn.close()
+            assert current_preview["source_state"] == persisted_batch["preview"]["source_state"]
             page.once("dialog", lambda dialog: dialog.accept())
             preview_panel.locator("[data-rotation-apply] button").click()
             page.wait_for_load_state("networkidle")
-            assert page.get_by_text("Batch sudah diterapkan").is_visible()
+            assert page.get_by_text("Batch sudah diterapkan").is_visible(), page.locator(
+                ".alert"
+            ).all_text_contents()
             page.reload(wait_until="networkidle")
             assert page.get_by_text("Batch sudah diterapkan").is_visible()
             assert page.locator("[data-rotation-apply]").count() == 0

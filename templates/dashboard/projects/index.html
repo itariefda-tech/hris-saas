@@ -5,7 +5,7 @@
 
 {% block head_extra %}
 <style>
-  .project-directory{display:grid;gap:16px}.project-directory__filters{display:grid;grid-template-columns:minmax(240px,1fr) minmax(180px,.45fr) minmax(150px,.35fr) auto;gap:10px;align-items:end}.project-directory__grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px}.project-card{display:grid;gap:12px;margin:0}.project-card__identity{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.project-card__identity h3{margin:0}.project-card__client{color:var(--muted);font-size:13px}.project-card__meta{display:flex;gap:8px;flex-wrap:wrap}.project-chip{display:inline-flex;padding:5px 9px;border:1px solid var(--border);border-radius:999px;font-size:12px;font-weight:750}.project-card__actions{display:flex;justify-content:flex-end}.project-empty{padding:34px;text-align:center}.project-empty h3{margin-top:0}@media(max-width:900px){.project-directory__filters{grid-template-columns:1fr 1fr}.project-directory__filters .project-filter-search{grid-column:1/-1}}@media(max-width:600px){.project-directory__filters{grid-template-columns:1fr}.project-directory__filters .project-filter-search{grid-column:auto}.project-directory__filters .btn{width:100%}}
+  .project-directory{display:grid;gap:16px}.project-directory__filters{display:grid;grid-template-columns:minmax(240px,1fr) minmax(180px,.45fr) minmax(150px,.35fr) auto;gap:10px;align-items:end}.project-directory__grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.project-card{display:grid;grid-template-columns:minmax(240px,1fr) auto auto auto;align-items:center;gap:16px;margin:0;padding:14px 16px}.project-card__identity{min-width:0}.project-card__identity h3{margin:0;overflow-wrap:anywhere}.project-card__client{margin-top:3px;color:var(--muted);font-size:13px}.project-card__meta{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.project-chip{display:inline-flex;align-items:center;padding:5px 9px;border:1px solid var(--border);border-radius:999px;font-size:12px;font-weight:750;white-space:nowrap}.project-card__actions{display:flex;justify-content:flex-end}.project-card__actions .btn{white-space:nowrap}.project-empty{padding:34px;text-align:center}.project-empty h3{margin-top:0}@media(max-width:900px){.project-directory__filters{grid-template-columns:1fr 1fr}.project-directory__filters .project-filter-search{grid-column:1/-1}.project-card{grid-template-columns:minmax(210px,1fr) auto auto}.project-card__meta{grid-column:2}.project-card__actions{grid-column:3}}@media(max-width:600px){.project-directory__filters{grid-template-columns:1fr}.project-directory__filters .project-filter-search{grid-column:auto}.project-directory__filters .btn{width:100%}.project-card{grid-template-columns:1fr auto;gap:10px 12px}.project-card__meta{grid-column:1/-1;justify-content:flex-start}.project-card__actions{grid-column:1/-1}.project-card__actions .btn{width:100%}}
 </style>
 {% endblock %}
 
@@ -39,9 +39,9 @@
     {% for project in projects %}
     <article class="card project-card">
       <div class="project-card__identity">
-        <div><h3>{{ project.name }}</h3><div class="project-card__client">{{ project.client_name or 'Client belum ditentukan' }}</div></div>
-        <span class="project-chip">{{ 'Active' if project.is_active else 'Inactive' }}</span>
+        <h3>{{ project.name }}</h3><div class="project-card__client">{{ project.client_name or 'Client belum ditentukan' }}</div>
       </div>
+      <span class="project-chip">{{ 'Active' if project.is_active else 'Inactive' }}</span>
       <div class="project-card__meta"><span class="project-chip">{{ project.active_manpower }} active manpower</span><span class="project-chip">Site ID {{ project.id }}</span></div>
       <div class="project-card__actions"><a class="btn primary" href="{{ url_for('admin.project_overview', site_id=project.id) }}">Open Project</a></div>
     </article>

@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-08-30
+last_verified: 2026-09-09
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -66,7 +66,7 @@ Employee owns canonical person identity, personal profile, address, family/emerg
 
 `services/employee/` is the preferred business boundary. Internal relations use `employee_id`; `employee_number` is the business identifier. Sensitive data requires permission-aware masking and server validation. History/lifecycle rows are additive; a UI status toggle cannot replace movement/rehire ownership.
 
-Assignment is a separate downstream domain. Payroll profile data is not Payroll calculation authority. Status is `PARTIAL` because the broad runtime/test foundation exists while downstream convergence and environment-specific manual evidence remain bounded.
+Assignment is a separate downstream domain. Payroll profile data is not Payroll calculation authority. Core software status is `FUNCTIONAL` after the 2026-09-09 minimum-sufficient certification; historical Employee-child FK debt remains an excluded data-owner concern rather than a functional-flow blocker.
 
 Assignment Employee Readiness/identity/UI Phase A–D pada 2026-08-24 membuktikan bahwa
 editor Employment dapat menampilkan status `active` tanpa menyinkronkan compatibility

@@ -1,3 +1,16 @@
+---
+title: Roster Import Modal Local Verification
+document_type: evidence
+status: HISTORICAL
+module: shift-work-mode
+last_verified: 2026-09-06
+verified_against_commit: b754646
+supersedes: []
+code_references:
+  - app.py
+  - templates/dashboard/admin_rosters.html
+---
+
 # Roster Import Modal — Local Verification
 
 Import now opens from the Import button immediately before the publication info

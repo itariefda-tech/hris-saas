@@ -1,7 +1,7 @@
 ---
 title: Documentation Inventory
 document_type: evidence
-status: ACTIVE
+status: HISTORICAL
 module: documentation-governance
 last_verified: 2026-08-10
 verified_against_commit: 92ddc03

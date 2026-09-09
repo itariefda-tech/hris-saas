@@ -168,10 +168,11 @@ def _seed_attendance_scheduler(db_path: Path) -> dict:
             """
             INSERT INTO shifts (
                 id, tenant_id, name, code, start_time, end_time, grace_minutes,
-                minimum_work_minutes, is_overnight, is_off_day, is_active, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                minimum_work_minutes, is_overnight, is_off_day, is_active, created_at,
+                scope_type, site_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SITE', ?)
             """,
-            (shift_id, tenant_id, "Day Shift", "DAY", "08:00", "17:00", 10, 420, 0, 0, 1, now),
+            (shift_id, tenant_id, "Day Shift", "DAY", "08:00", "17:00", 10, 420, 0, 0, 1, now, site_id),
         )
         conn.execute(
             """

@@ -2365,8 +2365,6 @@
     const editModal = document.getElementById("employeeEditModal");
     const editSubtitle = editModal?.querySelector("#employeeEditSubtitle");
     const editForm = document.getElementById("employeeEditForm");
-    const deleteForm = document.getElementById("employeeDeleteForm");
-    const deleteEmail = deleteForm?.querySelector("input[name='email']");
     const editInputs = {
       nip: editForm?.querySelector("#employeeEditNip"),
       name: editForm?.querySelector("#employeeEditName"),
@@ -2375,7 +2373,6 @@
       address: editForm?.querySelector("#employeeEditAddress"),
       gender: editForm?.querySelector("#employeeEditGender"),
       statusNikah: editForm?.querySelector("#employeeEditMarital"),
-      status: editForm?.querySelector("#employeeEditStatus"),
       notes: editForm?.querySelector("#employeeEditNotes"),
     };
     const datasetKey = (key) => `employee${key.charAt(0).toUpperCase()}${key.slice(1)}`;
@@ -2493,13 +2490,6 @@
       editInputs.gender && (editInputs.gender.value = datasetValue(menu, "gender") || "");
       editInputs.statusNikah && (editInputs.statusNikah.value = datasetValue(menu, "statusNikah") || "");
       editInputs.notes && (editInputs.notes.value = datasetValue(menu, "notes"));
-      if (editInputs.status) {
-        const statusValue = datasetValue(menu, "isActive");
-        editInputs.status.value = statusValue === "0" ? "0" : "1";
-      }
-      if (deleteEmail) {
-        deleteEmail.value = datasetValue(menu, "email");
-      }
       if (editSubtitle) {
         editSubtitle.textContent = `${name} • ${email}`;
       }

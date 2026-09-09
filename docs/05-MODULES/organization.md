@@ -12,6 +12,9 @@ supersedes:
 code_references:
   - services/organization.py
   - organization/
+  - migrations/20260909_client_pic_site_access.sql
+  - templates/organization/clients/profile.html
+  - templates/organization/locations/index.html
   - tests/test_organization_domain_routing.py
 ---
 
@@ -67,6 +70,19 @@ telepon kantor, PIC, jabatan/telepon PIC, serta catatan bersifat opsional dan da
 dilengkapi atau dikosongkan kemudian. Client minimal tetap tenant-scoped, aktif secara
 default, dan langsung tersedia sebagai parent pada sumber pilihan Site; duplicate name
 guard tetap berlaku di tenant yang sama.
+
+PIC Dashboard Client dimiliki oleh Client melalui `client_contacts`, bukan oleh form
+atau record Site. Relasi `client_user_sites` memberi akses many-to-many: satu PIC dapat
+mengelola satu atau beberapa Site milik Client yang sama, dan tiap Site dapat memiliki
+PIC berbeda. HR Superadmin mengatur pilihan Site pada tab Contacts (PIC) di profil
+Client; Client Admin tidak dapat memperluas scope Site miliknya sendiri. Dashboard
+Client menyediakan pemilih Site hanya dari mapping aktif tersebut, dan seluruh guard
+Site fail closed terhadap mapping. `users.site_id` serta `sites.pic_name`/`pic_email`
+dipertahankan sebagai compatibility metadata, bukan authority akses baru. Migrasi
+additive mengonsolidasikan email PIC Site legacy menjadi satu kontak Client dan seluruh
+mapping Site yang cocok tanpa menghapus data legacy. Akun PIC baru memakai password
+sementara acak yang ditampilkan sekali dan wajib diganti saat login pertama; fixed
+default credential tidak digunakan oleh flow canonical ini.
 
 Position is soft-deletable only when no active Employee employment and no child
 Position reporting/parent relationship refers to it. Inactive or archived Position

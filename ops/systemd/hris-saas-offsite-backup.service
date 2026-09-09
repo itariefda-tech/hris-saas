@@ -1,0 +1,14 @@
+[Unit]
+Description=HRIS SaaS verified off-host backup
+RequiresMountsFor=/opt/hris-saas-data
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/hris-saas
+EnvironmentFile=/etc/hris-saas/backup.env
+ExecStart=/usr/bin/python3 /opt/hris-saas/scripts/production_backup.py backup --target ${OFFSITE_BACKUP_TARGET} --local-retention-count ${BACKUP_LOCAL_RETENTION_COUNT}
+User=root
+Group=root
+UMask=0077
+StandardOutput=journal
+StandardError=journal

@@ -69,14 +69,6 @@
       <input class="input" id="site-name" type="text" name="name" placeholder="Nama site" required />
     </div>
     <div class="form-row">
-      <label class="label" for="site-pic-name">Nama Koordinator :</label>
-      <input class="input" id="site-pic-name" type="text" name="pic_name" placeholder="Nama koordinator site (opsional)" />
-    </div>
-    <div class="form-row">
-      <label class="label" for="site-pic-email">Email Koordinator :</label>
-      <input class="input" id="site-pic-email" type="email" name="pic_email" placeholder="email koordinator site untuk login" required />
-    </div>
-    <div class="form-row">
       <label class="label" for="site-timezone">Timezone :</label>
       <input class="input" id="site-timezone" type="text" name="timezone" placeholder="contoh : Jakarta" />
     </div>
@@ -105,9 +97,9 @@
           {% if site_context.get("is_single_branch") %}
           Site single branch adalah lokasi kerja utama untuk validasi GPS absensi.
           {% elif site_context.get("is_multi_branch") %}
-          Koordinator Site adalah penanggung jawab operasional lokasi kerja internal.
+          Akses PIC Dashboard Client diatur dari profil Client setelah Site dibuat.
           {% else %}
-          Catatan : Koordinator Site sebagai penanggung jawab operasional site, Password awal default: <strong>client@123</strong> (harap segera diganti demi keamanan).
+          Akses PIC Dashboard Client diatur dari profil Client setelah Site dibuat.
           {% endif %}
         </div>
         <button class="btn primary btn-fixed-100" type="submit" {% if create_form_disabled %}disabled{% endif %}>Simpan</button>
@@ -138,7 +130,6 @@
           <th>Site<br><span class="attendance-head-sub">{{ site_context.get("parent_label", "Perusahaan") }}</span></th>
           <th>Timezone<br><span class="attendance-head-sub">Scope</span></th>
           <th>Koordinat<br><span class="attendance-head-sub">Radius (m)</span></th>
-          <th>Koordinator Site<br><span class="attendance-head-sub">Email</span></th>
           <th>Compliance</th>
           <th>Status</th>
           <th>Aksi</th>
@@ -146,7 +137,7 @@
       </thead>
       <tbody>
         {% if not sites %}
-        <tr><td colspan="7" class="muted">Belum ada site.</td></tr>
+        <tr><td colspan="6" class="muted">Belum ada site.</td></tr>
         {% endif %}
         {% for s in sites %}
         {% set site_is_ho = s.scope_type == 'internal_ho' or s.is_internal %}
@@ -183,16 +174,6 @@
               </div>
               <div class="attendance-cell-sub">
                 <strong>{{ s.radius_meters or 0 }}</strong>
-              </div>
-            </div>
-          </td>
-          <td class="site-pic">
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ s.pic_name or "-" }}</strong>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ s.pic_email or "-" }}</strong>
               </div>
             </div>
           </td>
@@ -267,14 +248,6 @@
           <input class="input" id="site-name-{{ s.id }}" type="text" name="name" value="{{ s.name }}" required />
         </div>
         <div class="form-row">
-          <label class="label" for="site-pic-name-{{ s.id }}">Nama Koordinator</label>
-          <input class="input" id="site-pic-name-{{ s.id }}" type="text" name="pic_name" value="{{ s.pic_name or '' }}" />
-        </div>
-        <div class="form-row">
-          <label class="label" for="site-pic-email-{{ s.id }}">Email Koordinator</label>
-          <input class="input" id="site-pic-email-{{ s.id }}" type="email" name="pic_email" value="{{ s.pic_email or '' }}" required />
-        </div>
-        <div class="form-row">
           <label class="label" for="site-timezone-{{ s.id }}">Timezone</label>
           <input class="input" id="site-timezone-{{ s.id }}" type="text" name="timezone" value="{{ s.timezone or '' }}" />
         </div>
@@ -300,9 +273,9 @@
         <div class="btn-row" style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
           <div class="muted">
             {% if site_context.get("show_client_selector") %}
-            Catatan : Koordinator Site sebagai penanggung jawab operasional client site, Password awal default: <strong>client@123</strong> (harap segera diganti demi keamanan).
+            Akses PIC Dashboard Client dikelola dari profil Client, bukan dari Site.
             {% else %}
-            Koordinator Site adalah penanggung jawab operasional lokasi kerja internal.
+            Akses PIC Dashboard Client dikelola dari profil Client, bukan dari Site.
             {% endif %}
           </div>
           <button class="btn primary btn-fixed-100" type="submit">Simpan</button>

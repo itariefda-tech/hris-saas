@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: shift-work-mode
 owner: scheduling
-last_verified: 2026-08-30
+last_verified: 2026-09-09
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
@@ -353,8 +353,10 @@ Form Crew tidak mengekspos istilah teknis phase offset. Operator memilih
 urutan kemunculannya; UI menerjemahkan pilihan tersebut ke offset internal 0-based
 tanpa mengubah persistence atau perhitungan Rotation canonical.
 
-Status is `PARTIAL`: RCR-0 through RCR-5 and a local disposable rehearsal are
-complete; external pilot evidence remains pending. Duty Coverage Phase 0
+Core Shift/Roster software status is `FUNCTIONAL — MANUAL OPERATOR UAT PENDING` after
+Daily, Bulk, and Rotation-to-Payroll certification on 2026-09-09. RCR-0 through
+RCR-5 and a local disposable rehearsal are complete; optional Duty Coverage external
+pilot evidence remains pending. Duty Coverage Phase 0
 contract freeze, Phase 1 additive foundation, Phase 2 read-only candidate preview,
 Phase 3 planned coordination, Phase 4 atomic planned apply, Phase 5 emergency
 apply/review, Phase 6 Roster workspace/notification delivery, and Phase 6.5

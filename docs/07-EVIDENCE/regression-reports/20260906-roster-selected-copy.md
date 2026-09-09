@@ -1,3 +1,16 @@
+---
+title: Selected Roster Copy Local Verification
+document_type: evidence
+status: HISTORICAL
+module: shift-work-mode
+last_verified: 2026-09-06
+verified_against_commit: e870b7f
+supersedes: []
+code_references:
+  - app.py
+  - templates/dashboard/admin_rosters.html
+---
+
 # Selected Roster Copy — Local Verification
 
 Canonical contract: [Shift and Work Mode](../../05-MODULES/shift-work-mode.md).

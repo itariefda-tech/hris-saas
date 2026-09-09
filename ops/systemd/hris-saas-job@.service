@@ -1,0 +1,16 @@
+[Unit]
+Description=HRIS SaaS scheduled job %i
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/hris-saas
+ExecStart=/opt/hris-saas/scripts/run_scheduled_job.sh %i
+User=root
+Group=root
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run verified HRIS off-host backup daily
+
+[Timer]
+OnCalendar=*-*-* 01:30:00
+Persistent=true
+RandomizedDelaySec=300
+Unit=hris-saas-offsite-backup.service
+
+[Install]
+WantedBy=timers.target

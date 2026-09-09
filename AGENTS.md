@@ -14,12 +14,13 @@ Repository ini merupakan HRIS SaaS yang mendekati production. Kecepatan implemen
 
 Sebelum melakukan perubahan substansial, baca secara terarah dalam urutan berikut:
 
-1. `docs/00-CURRENT_STATE.md`
-2. `docs/03-MODULE_STATUS.md`
-3. Relevant canonical module document under `docs/05-MODULES/`
-4. Relevant ADR under `docs/04-DECISIONS/`
-5. Active execution document hanya ketika bekerja pada concern tersebut
-6. Code, schema, migration, dan tests yang relevan
+1. `docs/00-CURRENT-APPLICATION-MAP.md`
+2. `docs/00-CURRENT_STATE.md`
+3. `docs/03-MODULE_STATUS.md`
+4. Relevant canonical module document under `docs/05-MODULES/`
+5. Relevant ADR under `docs/04-DECISIONS/`
+6. Active execution document hanya ketika bekerja pada concern tersebut
+7. Code, schema, migration, dan tests yang relevan
 
 Jangan membaca seluruh Markdown repository secara membabi buta.
 

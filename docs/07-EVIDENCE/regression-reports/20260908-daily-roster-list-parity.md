@@ -2,7 +2,7 @@
 title: Daily roster list parity — local verification
 document_type: evidence
 module: shift-work-mode
-status: COMPLETE_LOCAL
+status: HISTORICAL
 last_verified: 2026-09-08
 ---
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply due HRIS Employee Movement/Rehire every 10 minutes
+
+[Timer]
+OnCalendar=*:0/10
+Persistent=true
+RandomizedDelaySec=60
+Unit=hris-saas-job@employee-effective-date.service
+
+[Install]
+WantedBy=timers.target

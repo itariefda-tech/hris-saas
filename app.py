@@ -148,6 +148,7 @@ def create_app() -> Flask:
         APPROVAL_ROUTING_ENABLED=os.environ.get(
             "APPROVAL_ROUTING_ENABLED", "0"
         ),
+        EMPLOYEE_IMPORT_STORAGE_ROOT=os.environ.get("EMPLOYEE_IMPORT_STORAGE_ROOT"),
     )
 
     @app.after_request
@@ -170,6 +171,40 @@ def create_app() -> Flask:
     @app.context_processor
     def _inject_boot_id():
         return {"boot_id": APP_BOOT_ID}
+
+    @app.route("/healthz", methods=["GET"])
+    def healthz():
+        """Dependency-aware, unauthenticated readiness probe for the local proxy."""
+        checks = {"database": False, "uploads": False, "generated": False}
+        try:
+            conn = _db_connect()
+            try:
+                conn.execute("SELECT 1").fetchone()
+                checks["database"] = True
+            finally:
+                conn.close()
+        except Exception:
+            current_app.logger.exception("Health check database probe failed")
+
+        for key, path in (
+            ("uploads", _upload_storage_root()),
+            ("generated", _generated_storage_root()),
+            (
+                "employee_imports",
+                app.config.get("EMPLOYEE_IMPORT_STORAGE_ROOT")
+                or os.path.join(app.instance_path, "private", "employee-imports"),
+            ),
+        ):
+            probe_path = path
+            while not os.path.exists(probe_path):
+                parent = os.path.dirname(probe_path)
+                if parent == probe_path:
+                    break
+                probe_path = parent
+            checks[key] = os.path.isdir(probe_path) and os.access(probe_path, os.W_OK | os.X_OK)
+
+        ready = all(checks.values())
+        return jsonify(ok=ready, status="ready" if ready else "unavailable", checks=checks), 200 if ready else 503
 
     @app.cli.command("readiness-checklist")
     @click.option("--tenant-id", type=int, default=None, help="Tenant id yang akan dicek.")
@@ -2431,8 +2466,9 @@ def create_app() -> Flask:
 
     @app.route("/health", methods=["GET"])
     def health():
-        summary = _platform_health_summary()
-        return jsonify(summary), 200
+        # Compatibility alias: keep operational counters and filesystem paths out
+        # of an unauthenticated response.
+        return healthz()
 
     @app.route("/api/production-hardening", methods=["GET", "POST"])
     def production_hardening():
@@ -2474,12 +2510,20 @@ def create_app() -> Flask:
 
     @app.route("/uploads/<path:filename>", methods=["GET"])
     def uploaded_file(filename: str):
+        if not str(filename or "").startswith("branding/"):
+            _user, denied = _require_login()
+            if denied:
+                return denied
         upload_root = _upload_storage_root()
         upload_path = os.path.abspath(os.path.join(upload_root, filename))
         if upload_path.startswith(upload_root + os.sep) and os.path.exists(upload_path):
-            return send_from_directory(upload_root, filename)
+            response = send_from_directory(upload_root, filename)
+            response.headers["Cache-Control"] = "private, no-store"
+            return response
         static_upload_root = _static_upload_root()
-        return send_from_directory(static_upload_root, filename)
+        response = send_from_directory(static_upload_root, filename)
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
 
     def _list_hero_gallery_images() -> list[str]:
         static_root = app.static_folder or os.path.join(app.root_path, "static")
@@ -3669,6 +3713,13 @@ def create_app() -> Flask:
         user = _current_user()
         _require_client_user(user)
         client_id, site_id, site, client = _client_site_context(user)
+        allowed_site_ids = set(_client_user_site_ids(user.id, client_id))
+        available_sites = [
+            candidate
+            for candidate in _list_sites_by_client(client_id)
+            if int(candidate.get("id") or 0) in allowed_site_ids
+            and int(candidate.get("is_active") or 0) == 1
+        ]
         initial_pane_raw = (request.args.get("pane") or "0").strip()
         initial_pane = int(initial_pane_raw) if initial_pane_raw.isdigit() else 0
         initial_pane = max(0, min(6, initial_pane))
@@ -3743,6 +3794,7 @@ def create_app() -> Flask:
             user=user,
             client=client,
             site=site,
+            available_sites=available_sites,
             theme=user.theme,
             initial_pane=initial_pane,
             today=today,
@@ -3974,7 +4026,31 @@ def create_app() -> Flask:
         if conflict:
             flash(conflict)
             return redirect(url_for("dashboard_client", _anchor="employees"))
-        is_active = 1 if (request.form.get("is_active") or "0") == "1" else 0
+        current_is_active = 1 if int(employee.get("is_active") or 0) == 1 else 0
+        requested_is_active = request.form.get("is_active")
+        if requested_is_active is not None:
+            normalized_requested_is_active = (
+                1 if str(requested_is_active).strip() == "1" else 0
+            )
+            if normalized_requested_is_active != current_is_active:
+                _audit_sensitive_route_event(
+                    "employee_update_blocked",
+                    user,
+                    target_resource=payload["email"],
+                    action="client_employee_lifecycle_update_blocked",
+                    entity_type="employee",
+                    entity_id=employee_id,
+                    client_id=_client_id,
+                    site_id=site_id,
+                    before_state=employee,
+                    extra={"required_flow": "employee_lifecycle"},
+                    severity="high",
+                )
+                flash(
+                    "Status pegawai tidak dapat diubah dari form edit Client. "
+                    "Gunakan alur lifecycle Employee yang sesuai."
+                )
+                return redirect(url_for("dashboard_client", _anchor="employees"))
         _update_employee(
             employee_id=int(employee.get("id") or employee_id),
             employee_number=payload["employee_number"],
@@ -3985,7 +4061,8 @@ def create_app() -> Flask:
             gender=payload["gender"],
             status_nikah=payload["status_nikah"],
             notes=payload["notes"],
-            is_active=is_active,
+            is_active=current_is_active,
+            update_active=False,
             # Extended biodata
             place_of_birth=payload.get("place_of_birth"),
             date_of_birth=payload.get("date_of_birth"),
@@ -4055,36 +4132,23 @@ def create_app() -> Flask:
         if not employee or employee_site_id != site_id:
             flash("Pegawai tidak ditemukan.")
             return redirect(url_for("dashboard_client", _anchor="employees"))
-        user_row = _get_user_by_email(email)
-        employee_user_id = int(_row_get(user_row, "id") or 0) if user_row else 0
-        if employee_user_id:
-            deleted = _delete_assignments_for_employee(employee_user_id, site_id)
-        else:
-            deleted = 0
-        _delete_pending_assignments_for_email(email, site_id)
-        _delete_employee(int(employee["id"]))
-        _log_audit_event(
-            entity_type="employee",
-            entity_id=int(employee.get("id") or 0),
-            action="DELETE",
-            actor=user,
-            summary=f"Pegawai {email} dihapus dari dashboard client.",
-            details={"email": email, "site_id": site_id, "assignments_deleted": deleted},
-        )
         _audit_sensitive_route_event(
-            "employee_delete",
+            "employee_delete_blocked",
             user,
             target_resource=email,
-            action="client_employee_delete",
+            action="client_employee_delete_blocked",
             entity_type="employee",
             entity_id=int(employee.get("id") or 0),
             client_id=_client_id,
             site_id=site_id,
             before_state=employee,
-            extra={"assignments_deleted": deleted},
-            severity="critical",
+            extra={"required_flow": "employee_lifecycle"},
+            severity="high",
         )
-        flash("Pegawai berhasil dihapus.")
+        flash(
+            "Penghapusan pegawai dari Client Portal dinonaktifkan untuk menjaga "
+            "riwayat Employee dan Assignment. Gunakan alur lifecycle Employee."
+        )
         return redirect(url_for("dashboard_client", _anchor="employees"))
 
     @app.route("/client/attendance/csv", methods=["GET"])
@@ -5217,7 +5281,7 @@ def create_app() -> Flask:
             if existing_admin:
                 flash("Client admin sudah ada untuk site ini.")
                 return redirect(url_for("dashboard_client", _anchor="settings"))
-        _create_user(
+        created_user_id = _create_user(
             name=name,
             email=email,
             role=role,
@@ -5226,6 +5290,7 @@ def create_app() -> Flask:
             site_id=site_id,
             must_change_password=1,
         )
+        _set_client_user_sites(created_user_id, client_id, [site_id])
         flash("User client berhasil ditambahkan.")
         return redirect(url_for("dashboard_client", _anchor="settings"))
 
@@ -5241,7 +5306,10 @@ def create_app() -> Flask:
         if target["role"] not in CLIENT_ROLES:
             flash("User tidak valid.")
             return redirect(url_for("dashboard_client", _anchor="settings"))
-        if int(_row_get(target, "client_id") or 0) != client_id or int(_row_get(target, "site_id") or 0) != site_id:
+        if (
+            int(_row_get(target, "client_id") or 0) != client_id
+            or site_id not in _client_user_site_ids(int(target["id"]), client_id)
+        ):
             flash("User tidak sesuai site.")
             return redirect(url_for("dashboard_client", _anchor="settings"))
         is_active = 0 if int(target["is_active"] or 0) == 1 else 1
@@ -6071,8 +6139,8 @@ def create_app() -> Flask:
         try:
             _ensure_employee_core7_phase5_schema(conn); context=pkwt.document_context(conn,contract_id)
             html=render_template("documents/pkwt_contract.html", **context)
-            folder=os.path.join(current_app.root_path,"generated_documents","pkwt"); os.makedirs(folder,exist_ok=True)
-            relative=f"generated_documents/pkwt/pkwt-{contract_id}.html"; absolute=os.path.join(current_app.root_path,relative)
+            folder=os.path.join(_generated_storage_root(),"pkwt"); os.makedirs(folder,exist_ok=True)
+            relative=f"generated_documents/pkwt/pkwt-{contract_id}.html"; absolute=os.path.join(folder,f"pkwt-{contract_id}.html")
             with open(absolute,"w",encoding="utf-8") as handle: handle.write(html)
             data=pkwt.mark_document_generated(conn,contract_id,user,relative,context); conn.commit()
             return jsonify(ok=True,data=data,document_url=url_for("employment_contract_document",contract_id=contract_id)),201
@@ -13107,14 +13175,41 @@ def _require_client_admin_site(user: User | None, site_id: int | None) -> None:
     site = _get_site_by_id(site_id) if site_id else None
     client_id = int(site["client_id"]) if site and site["client_id"] is not None else None
     _require_client_admin_client(user, client_id)
+    if not site_id or int(site_id) not in _client_user_site_ids(user.id, client_id):
+        abort(403)
 
 
 def _client_site_context(user: User | None) -> tuple[int, int, dict, dict]:
     _require_client_user(user)
     client_id = _client_user_client_id(user)
-    site_id = _client_user_site_id(user)
-    if not client_id or not site_id:
+    if not client_id:
         abort(403)
+    allowed_site_ids = [
+        mapped_site_id
+        for mapped_site_id in _client_user_site_ids(user.id, client_id)
+        if (
+            (mapped_site := _get_site_by_id(mapped_site_id))
+            and int(_row_get(mapped_site, "client_id") or 0) == client_id
+            and int(_row_get(mapped_site, "is_active") or 0) == 1
+        )
+    ]
+    if not allowed_site_ids:
+        abort(403)
+    requested_site_raw = (request.values.get("site_id") or "").strip()
+    requested_site_id = int(requested_site_raw) if requested_site_raw.isdigit() else None
+    session_site_id = int(session.get("client_active_site_id") or 0) or None
+    legacy_site_id = _client_user_site_id(user)
+    site_id = next(
+        (
+            candidate
+            for candidate in (requested_site_id, session_site_id, legacy_site_id, allowed_site_ids[0])
+            if candidate and int(candidate) in allowed_site_ids
+        ),
+        None,
+    )
+    if not site_id:
+        abort(403)
+    session["client_active_site_id"] = int(site_id)
     site_row = _get_site_by_id(site_id)
     if not site_row:
         abort(404)
@@ -13438,6 +13533,7 @@ _ORGANIZATION_ADMIN_ENDPOINT_ALIASES = {
     "organization.client_billing_save": "admin.client_billing_save",
     "organization.client_contacts_create": "admin.client_contacts_create",
     "organization.client_contacts_primary": "admin.client_contacts_primary",
+    "organization.client_contacts_sites": "admin.client_contacts_sites",
     "organization.client_contacts_delete": "admin.client_contacts_delete",
     "organization.locations": "admin.sites",
     "organization.locations_create": "admin.settings_sites_create",
@@ -13496,6 +13592,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.client_contacts_create": "manage_clients_actions",
         "admin.client_contacts_update": "manage_clients_actions",
         "admin.client_contacts_primary": "manage_clients_actions",
+        "admin.client_contacts_sites": "manage_clients_actions",
         "admin.client_contacts_delete": "manage_clients_actions",
         "admin.sites": "manage_site",
         "admin.settings_sites_create": "manage_site",
@@ -15492,13 +15589,26 @@ def _policies_for_site(client_id: int, site_id: int) -> list[dict]:
 
 
 def _client_users_for_site(client_id: int, site_id: int) -> list[dict]:
-    return [
-        u
-        for u in _list_users()
-        if u.get("role") in CLIENT_ROLES
-        and int(u.get("client_id") or 0) == client_id
-        and int(u.get("site_id") or 0) == site_id
-    ]
+    conn = _db_connect()
+    try:
+        if _table_exists(conn, "client_user_sites"):
+            return [
+                dict(row)
+                for row in conn.execute(
+                    """
+                    SELECT u.*
+                    FROM users u
+                    JOIN client_user_sites cus ON cus.user_id = u.id
+                    WHERE cus.client_id = ? AND cus.site_id = ?
+                      AND u.role IN ('client_admin', 'client_assistant', 'client_supervisor', 'client_operational')
+                    ORDER BY u.name, u.email
+                    """,
+                    (client_id, site_id),
+                ).fetchall()
+            ]
+    finally:
+        conn.close()
+    return []
 
 
 def _ensure_client_superadmin_user(
@@ -16333,6 +16443,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.client_contacts_create": "clients",
         "admin.client_contacts_update": "clients",
         "admin.client_contacts_primary": "clients",
+        "admin.client_contacts_sites": "clients",
         "admin.client_contacts_delete": "clients",
         "admin.sites": "sites",
         "admin.settings_sites_create": "sites",
@@ -17929,6 +18040,12 @@ def _upload_storage_root() -> str:
     return os.path.abspath(root)
 
 
+def _generated_storage_root() -> str:
+    configured = str(os.environ.get("PRESENSI_GENERATED_ROOT") or "").strip()
+    root = configured or os.path.join(os.path.dirname(os.path.abspath(__file__)), "generated_documents")
+    return os.path.abspath(root)
+
+
 def _employee_document_storage_root() -> str:
     configured = str(os.environ.get("PRESENSI_EMPLOYEE_DOCUMENT_ROOT") or "").strip()
     root = configured or os.path.join(_upload_storage_root(), "_employee_documents_private")
@@ -18060,8 +18177,9 @@ def _save_leave_attachment(file_obj, subdir: str, max_size: int) -> str:
     safe_name = secure_filename(file_obj.filename) or "attachment"
     ts = datetime.now().strftime("%Y%m%d%H%M%S%f")
     filename = f"{ts}_{safe_name}"
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    folder = os.path.join(base_dir, "static", subdir)
+    normalized_subdir = str(subdir or "").strip().replace("\\", "/").strip("/")
+    relative_subdir = normalized_subdir[8:].strip("/") if normalized_subdir.startswith("uploads/") else normalized_subdir
+    folder = os.path.join(_upload_storage_root(), relative_subdir)
     os.makedirs(folder, exist_ok=True)
     file_path = os.path.join(folder, filename)
     file_obj.save(file_path)
@@ -18110,8 +18228,9 @@ def _save_base64_attachment(data: str, subdir: str, max_size: int) -> str:
     ts = datetime.now().strftime("%Y%m%d%H%M%S%f")
     ext = _extension_from_mime(mime)
     filename = f"{ts}_attachment{ext}"
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    folder = os.path.join(base_dir, "static", subdir)
+    normalized_subdir = str(subdir or "").strip().replace("\\", "/").strip("/")
+    relative_subdir = normalized_subdir[8:].strip("/") if normalized_subdir.startswith("uploads/") else normalized_subdir
+    folder = os.path.join(_upload_storage_root(), relative_subdir)
     os.makedirs(folder, exist_ok=True)
     file_path = os.path.join(folder, filename)
     with open(file_path, "wb") as handle:
@@ -25569,7 +25688,7 @@ def _tenant_scope_allows_site(user: User | None, site_id: int | None) -> bool:
     if user.role in CLIENT_ROLES and user.client_id:
         if int(_row_get(site, "client_id") or 0) != int(user.client_id):
             return False
-        if user.site_id and int(site_id) != int(user.site_id):
+        if int(site_id) not in _client_user_site_ids(user.id, int(user.client_id)):
             return False
     return bool(user_tenant_id and site_tenant_id and user_tenant_id == site_tenant_id)
 
@@ -26735,6 +26854,7 @@ def _approved_leave_for_user_date(user_id: int, date_key: str) -> dict | None:
               AND date_from <= ?
               AND date_to >= ?
               AND status = 'approved'
+              AND lower(COALESCE(leave_type, '')) <> 'guard_tour_setup'
             ORDER BY approved_at DESC, id DESC
             LIMIT 1
             """,
@@ -27140,7 +27260,22 @@ def _create_user(
             f"INSERT INTO users ({', '.join(columns)}) VALUES ({placeholders})",
             tuple(values),
         )
-        return int(cur.lastrowid)
+        user_id = int(cur.lastrowid)
+        if (
+            _normalize_role(role) in CLIENT_ROLES
+            and client_id
+            and site_id
+            and _table_exists(conn, "client_user_sites")
+        ):
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO client_user_sites (
+                    user_id, client_id, site_id, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (user_id, int(client_id), int(site_id), _now_ts(), _now_ts()),
+            )
+        return user_id
     finally:
         conn.commit()
         conn.close()
@@ -27198,7 +27333,22 @@ def _create_user_with_conn(
         f"INSERT INTO users ({', '.join(columns)}) VALUES ({placeholders})",
         tuple(values),
     )
-    return int(cur.lastrowid)
+    user_id = int(cur.lastrowid)
+    if (
+        _normalize_role(role) in CLIENT_ROLES
+        and client_id
+        and site_id
+        and _table_exists(conn, "client_user_sites")
+    ):
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO client_user_sites (
+                user_id, client_id, site_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (user_id, int(client_id), int(site_id), _now_ts(), _now_ts()),
+        )
+    return user_id
 
 
 def _update_user_basic(
@@ -28688,6 +28838,7 @@ def _update_employee(
     client_id: int | None = None,
     tenant_id: int | None = None,
     update_scope: bool = False,
+    update_active: bool = True,
     # Extended biodata fields
     place_of_birth: str | None = None,
     date_of_birth: str | None = None,
@@ -28726,8 +28877,6 @@ def _update_employee(
             "gender = ?",
             "status_nikah = ?",
             "notes = ?",
-            "is_active = ?",
-            "updated_at = ?",
         ]
         params: list[object] = [
             employee_number,
@@ -28738,9 +28887,12 @@ def _update_employee(
             gender,
             status_nikah,
             notes or None,
-            is_active,
-            _now_ts(),
         ]
+        if update_active:
+            updates.append("is_active = ?")
+            params.append(is_active)
+        updates.append("updated_at = ?")
+        params.append(_now_ts())
         if update_scope:
             columns = _table_columns(conn, "employees")
             if "site_id" in columns:
@@ -29703,10 +29855,18 @@ def _list_client_contacts(client_id: int) -> list[dict]:
                 title,
                 phone,
                 email,
+                user_id,
                 is_primary,
                 notes,
                 created_at,
-                updated_at
+                updated_at,
+                COALESCE((
+                    SELECT GROUP_CONCAT(s.name, ', ')
+                    FROM client_user_sites cus
+                    JOIN sites s ON s.id = cus.site_id
+                    WHERE cus.user_id = client_contacts.user_id
+                      AND cus.client_id = client_contacts.client_id
+                ), '') AS dashboard_site_names
             FROM client_contacts
             WHERE client_id = ?
             ORDER BY is_primary DESC, created_at DESC
@@ -29739,7 +29899,8 @@ def _create_client_contact(
     email: str | None,
     is_primary: int,
     notes: str | None,
-) -> None:
+    user_id: int | None = None,
+) -> int:
     conn = _db_connect()
     try:
         if is_primary:
@@ -29751,12 +29912,12 @@ def _create_client_contact(
                 """,
                 (_now_ts(), client_id, contact_type),
             )
-        conn.execute(
+        cur = conn.execute(
             """
             INSERT INTO client_contacts (
                 client_id, contact_type, name, title, phone, email,
-                is_primary, notes, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                is_primary, notes, user_id, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 client_id,
@@ -29767,13 +29928,127 @@ def _create_client_contact(
                 email or None,
                 1 if is_primary else 0,
                 notes or None,
+                user_id,
                 _now_ts(),
                 _now_ts(),
             ),
         )
+        return int(cur.lastrowid)
     finally:
         conn.commit()
         conn.close()
+
+
+def _client_user_site_ids(user_id: int, client_id: int | None = None) -> list[int]:
+    conn = _db_connect()
+    try:
+        site_ids: list[int] = []
+        if _table_exists(conn, "client_user_sites"):
+            query = "SELECT site_id FROM client_user_sites WHERE user_id = ?"
+            params: list[object] = [int(user_id)]
+            if client_id:
+                query += " AND client_id = ?"
+                params.append(int(client_id))
+            query += " ORDER BY site_id"
+            site_ids = [int(row["site_id"]) for row in conn.execute(query, params).fetchall()]
+        if site_ids:
+            return site_ids
+        legacy = conn.execute(
+            "SELECT client_id, site_id FROM users WHERE id = ?",
+            (int(user_id),),
+        ).fetchone()
+        legacy_client_id = int(_row_get(legacy, "client_id") or 0)
+        legacy_site_id = int(_row_get(legacy, "site_id") or 0)
+        if legacy_site_id and (not client_id or legacy_client_id == int(client_id)):
+            return [legacy_site_id]
+        return []
+    finally:
+        conn.close()
+
+
+def _set_client_user_sites(user_id: int, client_id: int, site_ids: list[int]) -> None:
+    normalized_ids = sorted({int(site_id) for site_id in site_ids if int(site_id) > 0})
+    conn = _db_connect()
+    try:
+        user_row = conn.execute(
+            "SELECT id, role, client_id FROM users WHERE id = ?",
+            (int(user_id),),
+        ).fetchone()
+        if (
+            not user_row
+            or str(user_row["role"] or "") not in CLIENT_ROLES
+            or int(user_row["client_id"] or 0) != int(client_id)
+        ):
+            raise ValueError("User PIC tidak berada dalam Client yang dipilih.")
+        if normalized_ids:
+            placeholders = ", ".join("?" for _ in normalized_ids)
+            allowed_count = int(conn.execute(
+                f"SELECT COUNT(*) FROM sites WHERE client_id = ? AND id IN ({placeholders})",
+                (int(client_id), *normalized_ids),
+            ).fetchone()[0])
+            if allowed_count != len(normalized_ids):
+                raise ValueError("Site PIC tidak valid atau berada pada Client lain.")
+        conn.execute("DELETE FROM client_user_sites WHERE user_id = ?", (int(user_id),))
+        now = _now_ts()
+        conn.executemany(
+            """
+            INSERT INTO client_user_sites (user_id, client_id, site_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            [(int(user_id), int(client_id), site_id, now, now) for site_id in normalized_ids],
+        )
+        conn.execute(
+            "UPDATE users SET site_id = ?, updated_at = ? WHERE id = ?",
+            (normalized_ids[0] if normalized_ids else None, now, int(user_id)),
+        )
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _ensure_client_pic_user(
+    email: str,
+    name: str,
+    client_id: int,
+    site_ids: list[int],
+) -> tuple[int | None, str | None]:
+    if not _looks_like_email(email):
+        return None, "Email PIC wajib valid untuk akses Dashboard Client."
+    normalized_email = email.strip().lower()
+    existing = _get_user_by_email(normalized_email)
+    if existing:
+        if str(_row_get(existing, "role") or "") != "client_admin":
+            return None, "Email PIC sudah digunakan oleh role lain."
+        if int(_row_get(existing, "client_id") or 0) != int(client_id):
+            return None, "Email PIC sudah terikat Client lain."
+        user_id = int(existing["id"])
+        _update_user_basic(
+            user_id=user_id,
+            name=name,
+            role="client_admin",
+            is_active=1,
+        )
+        message = "Akses Dashboard Client PIC diperbarui."
+    else:
+        from services.account_provisioning import AccountProvisioningService
+
+        temporary_password = AccountProvisioningService.generate_temporary_credential()
+        user_id = _create_user(
+            name=name,
+            email=normalized_email,
+            role="client_admin",
+            password=temporary_password,
+            client_id=client_id,
+            site_id=site_ids[0] if site_ids else None,
+            tenant_id=_resolve_tenant_id_for_client(client_id),
+            must_change_password=1,
+        )
+        message = (
+            "Akun Dashboard Client PIC dibuat. Password sementara satu kali: "
+            f"{temporary_password} — wajib segera diganti."
+        )
+    _set_client_user_sites(user_id, client_id, site_ids)
+    return user_id, message
 
 
 def _set_primary_client_contact(contact_id: int) -> None:
@@ -31100,6 +31375,12 @@ def _list_sites_for_user_scope(user: User | None, client_scope: int | None = Non
         sites = [
             site for site in sites
             if int(site.get("tenant_id") or 0) == int(tenant_id)
+        ]
+    if user and user.role in CLIENT_ROLES:
+        allowed_site_ids = set(_client_user_site_ids(user.id, _client_user_client_id(user)))
+        sites = [
+            site for site in sites
+            if int(site.get("id") or 0) in allowed_site_ids
         ]
     return sites
 
@@ -34178,11 +34459,16 @@ def _update_site(
     client_name = _client_name_by_id(client_id) or ""
     conn = _db_connect()
     try:
+        previous = conn.execute(
+            "SELECT client_id FROM sites WHERE id = ?",
+            (site_id,),
+        ).fetchone()
+        previous_client_id = int(previous["client_id"] or 0) if previous else 0
         conn.execute(
             """
             UPDATE sites
             SET client_id = ?, client_name = ?, name = ?, timezone = ?,
-                latitude = ?, longitude = ?, radius_meters = ?, notes = ?, pic_name = ?, pic_email = ?,
+                latitude = ?, longitude = ?, radius_meters = ?, notes = ?,
                 updated_at = ?
             WHERE id = ?
             """,
@@ -34195,12 +34481,28 @@ def _update_site(
                 longitude,
                 radius_meters,
                 notes or None,
-                pic_name,
-                pic_email,
                 _now_ts(),
                 site_id,
             ),
         )
+        if previous_client_id and previous_client_id != int(client_id or 0) and _table_exists(conn, "client_user_sites"):
+            affected_user_ids = [
+                int(row["user_id"])
+                for row in conn.execute(
+                    "SELECT user_id FROM client_user_sites WHERE site_id = ?",
+                    (site_id,),
+                ).fetchall()
+            ]
+            conn.execute("DELETE FROM client_user_sites WHERE site_id = ?", (site_id,))
+            for affected_user_id in affected_user_ids:
+                fallback = conn.execute(
+                    "SELECT MIN(site_id) AS site_id FROM client_user_sites WHERE user_id = ?",
+                    (affected_user_id,),
+                ).fetchone()
+                conn.execute(
+                    "UPDATE users SET site_id = ?, updated_at = ? WHERE id = ?",
+                    (_row_get(fallback, "site_id"), _now_ts(), affected_user_id),
+                )
     finally:
         conn.commit()
         conn.close()
@@ -38966,7 +39268,12 @@ def _attendance_leave_context(
 ) -> dict | None:
     if not _table_exists(conn, "leave_requests"):
         return None
-    clauses = ["date_from <= ?", "date_to >= ?", "lower(COALESCE(status, '')) = 'approved'"]
+    clauses = [
+        "date_from <= ?",
+        "date_to >= ?",
+        "lower(COALESCE(status, '')) = 'approved'",
+        "lower(COALESCE(leave_type, '')) <> 'guard_tour_setup'",
+    ]
     params: list[object] = [work_date, work_date]
     identity_clauses: list[str] = []
     if employee_id:
@@ -48873,6 +49180,7 @@ def _init_db() -> None:
             )
             """
         )
+        _ensure_column(conn, "client_contacts", "user_id", "user_id INTEGER")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS employees (
@@ -48987,6 +49295,101 @@ def _init_db() -> None:
                 """,
                 (COMMUNICATION_DEFAULT_ATTACHMENT_LIMIT_MB,),
             )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS client_user_sites (
+                user_id INTEGER NOT NULL,
+                client_id INTEGER NOT NULL,
+                site_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, site_id),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+                FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_client_user_sites_client_site ON client_user_sites(client_id, site_id)"
+        )
+        conn.execute(
+            """
+            INSERT INTO client_contacts (
+                client_id, contact_type, name, email, is_primary, notes,
+                user_id, created_at, updated_at
+            )
+            SELECT
+                s.client_id,
+                'OPERATIONAL',
+                COALESCE(NULLIF(MAX(s.pic_name), ''), substr(lower(s.pic_email), 1, instr(lower(s.pic_email), '@') - 1)),
+                lower(s.pic_email),
+                0,
+                'Migrated from legacy Site PIC',
+                MAX(u.id),
+                ?,
+                ?
+            FROM sites s
+            LEFT JOIN users u
+              ON lower(u.email) = lower(s.pic_email)
+             AND u.client_id = s.client_id
+             AND u.role = 'client_admin'
+            WHERE s.client_id IS NOT NULL
+              AND COALESCE(s.pic_email, '') <> ''
+              AND NOT EXISTS (
+                  SELECT 1 FROM client_contacts cc
+                  WHERE cc.client_id = s.client_id AND lower(cc.email) = lower(s.pic_email)
+              )
+            GROUP BY s.client_id, lower(s.pic_email)
+            """,
+            (_now_ts(), _now_ts()),
+        )
+        conn.execute(
+            """
+            UPDATE client_contacts
+            SET user_id = (
+                SELECT u.id
+                FROM users u
+                WHERE lower(u.email) = lower(client_contacts.email)
+                  AND u.client_id = client_contacts.client_id
+                  AND u.role = 'client_admin'
+                ORDER BY u.id
+                LIMIT 1
+            )
+            WHERE user_id IS NULL
+              AND COALESCE(email, '') <> ''
+            """
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO client_user_sites (
+                user_id, client_id, site_id, created_at, updated_at
+            )
+            SELECT u.id, u.client_id, u.site_id, ?, ?
+            FROM users u
+            JOIN sites s ON s.id = u.site_id AND s.client_id = u.client_id
+            WHERE u.role IN ('client_admin', 'client_assistant', 'client_supervisor', 'client_operational')
+              AND u.client_id IS NOT NULL
+              AND u.site_id IS NOT NULL
+            """,
+            (_now_ts(), _now_ts()),
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO client_user_sites (
+                user_id, client_id, site_id, created_at, updated_at
+            )
+            SELECT u.id, s.client_id, s.id, ?, ?
+            FROM sites s
+            JOIN users u
+              ON lower(u.email) = lower(s.pic_email)
+             AND u.client_id = s.client_id
+             AND u.role = 'client_admin'
+            WHERE s.client_id IS NOT NULL
+              AND COALESCE(s.pic_email, '') <> ''
+            """,
+            (_now_ts(), _now_ts()),
+        )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS shifts (
@@ -61012,7 +61415,9 @@ def _shift_rotation_collect_source_with_conn(
         dict(row)
         for row in conn.execute(
             f"""
-            SELECT a.*, s.tenant_id AS site_tenant_id,
+            SELECT a.id, a.tenant_id, a.employee_id, a.employee_user_id,
+                   a.client_id, a.site_id, a.start_date, a.end_date, a.status,
+                   s.tenant_id AS site_tenant_id,
                    COALESCE(a.client_id, s.client_id) AS effective_client_id
             FROM assignments a
             JOIN sites s ON s.id = a.site_id
@@ -67829,6 +68234,7 @@ def _leave_active_for_email_date_with_conn(
           AND date_from <= ?
           AND date_to >= ?
           AND status = 'approved'
+          AND lower(COALESCE(leave_type, '')) <> 'guard_tour_setup'
         LIMIT 1
         """,
         ((employee_email or "").strip().lower(), date_key, date_key),
@@ -78147,12 +78553,31 @@ def admin_bp() -> Blueprint:
             flash("Client tidak berada dalam tenant Anda.")
             return redirect(url_for("organization.clients"))
         sites = _list_sites_by_client(client_id)
+        if user and user.role in CLIENT_ROLES:
+            allowed_site_ids = set(_client_user_site_ids(user.id, client_id))
+            sites = [site for site in sites if int(site.get("id") or 0) in allowed_site_ids]
         assignments = _list_assignments_by_client(
             client_id,
             tenant_id=_resolve_tenant_id_for_client(client_id),
         )
         policies = _list_policies_by_client(client_id)
+        if user and user.role in CLIENT_ROLES:
+            assignments = [
+                assignment for assignment in assignments
+                if int(assignment.get("site_id") or 0) in allowed_site_ids
+            ]
+            policies = [
+                policy for policy in policies
+                if str(policy.get("scope_type") or "").upper() == "CLIENT"
+                or int(policy.get("site_id") or 0) in allowed_site_ids
+            ]
         contacts = _list_client_contacts(client_id)
+        for contact in contacts:
+            contact["dashboard_site_ids"] = (
+                _client_user_site_ids(int(contact["user_id"]), client_id)
+                if contact.get("user_id")
+                else []
+            )
         today = _today_key()
         billing_period = (request.args.get("billing_period") or today[:7]).strip()
         subscription = _phase15_subscription(client_id)
@@ -78291,6 +78716,14 @@ def admin_bp() -> Blueprint:
         email = (request.form.get("email") or "").strip().lower()
         notes = (request.form.get("notes") or "").strip()
         is_primary = 1 if request.form.get("is_primary") == "1" else 0
+        requested_site_ids = sorted({
+            int(site_id)
+            for site_id in request.form.getlist("site_ids")
+            if site_id.isdigit() and int(site_id) > 0
+        })
+        if user and user.role == "client_admin" and requested_site_ids:
+            flash("Akses Site PIC hanya dapat diatur oleh HR Superadmin.")
+            return redirect(url_for("organization.client_profile", client_id=client_id))
 
         if contact_type not in {"OPERATIONAL", "BILLING", "HR", "OTHER"}:
             flash("Tipe PIC tidak valid.")
@@ -78298,6 +78731,32 @@ def admin_bp() -> Blueprint:
         if not name:
             flash("Nama PIC wajib diisi.")
             return redirect(url_for("organization.client_profile", client_id=client_id))
+        if email and any(
+            str(existing.get("email") or "").strip().lower() == email
+            for existing in _list_client_contacts(client_id)
+        ):
+            flash("Email PIC sudah terdaftar pada Client ini. Atur akses Site dari PIC yang sudah ada.")
+            return redirect(url_for("organization.client_profile", client_id=client_id))
+        allowed_site_ids = {
+            int(site["id"])
+            for site in _list_sites_by_client(client_id)
+            if int(site.get("is_active") or 0) == 1
+        }
+        if any(site_id not in allowed_site_ids for site_id in requested_site_ids):
+            flash("Site akses PIC tidak valid atau tidak aktif.")
+            return redirect(url_for("organization.client_profile", client_id=client_id))
+        user_id = None
+        access_message = None
+        if requested_site_ids:
+            user_id, access_message = _ensure_client_pic_user(
+                email=email,
+                name=name,
+                client_id=client_id,
+                site_ids=requested_site_ids,
+            )
+            if not user_id:
+                flash(access_message or "Akses Dashboard Client gagal dibuat.")
+                return redirect(url_for("organization.client_profile", client_id=client_id))
 
         _create_client_contact(
             client_id=client_id,
@@ -78308,8 +78767,61 @@ def admin_bp() -> Blueprint:
             email=email or None,
             is_primary=is_primary,
             notes=notes or None,
+            user_id=user_id,
         )
+        if access_message:
+            flash(access_message)
         flash("Kontak client ditambahkan.")
+        return redirect(url_for("organization.client_profile", client_id=client_id))
+
+    @bp.route("/clients/contacts/<int:contact_id>/sites", methods=["POST"])
+    def client_contacts_sites(contact_id: int):
+        user = _current_user()
+        contact = _get_client_contact_by_id(contact_id)
+        if not contact:
+            flash("Kontak tidak ditemukan.")
+            return redirect(url_for("organization.clients"))
+        client_id = int(contact["client_id"])
+        _require_hr_superadmin(user)
+        if user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, client_id):
+            flash("Client tidak berada dalam tenant Anda.")
+            return redirect(url_for("organization.clients"))
+        requested_site_ids = sorted({
+            int(site_id)
+            for site_id in request.form.getlist("site_ids")
+            if site_id.isdigit() and int(site_id) > 0
+        })
+        allowed_site_ids = {
+            int(site["id"])
+            for site in _list_sites_by_client(client_id)
+            if int(site.get("is_active") or 0) == 1
+        }
+        if any(site_id not in allowed_site_ids for site_id in requested_site_ids):
+            flash("Site akses PIC tidak valid atau tidak aktif.")
+            return redirect(url_for("organization.client_profile", client_id=client_id))
+        contact_email = str(contact.get("email") or "").strip().lower()
+        if not contact_email:
+            flash("Email PIC wajib diisi sebelum memberikan akses Dashboard Client.")
+            return redirect(url_for("organization.client_profile", client_id=client_id))
+        user_id, message = _ensure_client_pic_user(
+            email=contact_email,
+            name=str(contact.get("name") or contact_email),
+            client_id=client_id,
+            site_ids=requested_site_ids,
+        )
+        if not user_id:
+            flash(message or "Akses Dashboard Client gagal diperbarui.")
+            return redirect(url_for("organization.client_profile", client_id=client_id))
+        conn = _db_connect()
+        try:
+            conn.execute(
+                "UPDATE client_contacts SET user_id = ?, updated_at = ? WHERE id = ?",
+                (user_id, _now_ts(), contact_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        flash(message or "Akses Site PIC diperbarui.")
         return redirect(url_for("organization.client_profile", client_id=client_id))
 
     @bp.route("/clients/contacts/<int:contact_id>/primary", methods=["POST"])
@@ -78344,6 +78856,9 @@ def admin_bp() -> Blueprint:
         elif user and user.role not in OWNER_ROLES and not _tenant_scope_allows_client(user, contact.get("client_id")):
             flash("Client tidak berada dalam tenant Anda.")
             return redirect(url_for("organization.clients"))
+        if contact.get("user_id") and _client_user_site_ids(int(contact["user_id"]), int(contact["client_id"])):
+            flash("Hapus seluruh akses Site PIC terlebih dahulu sebelum menghapus kontak.")
+            return redirect(url_for("organization.client_profile", client_id=contact["client_id"]))
         _delete_client_contact(contact_id)
         flash("Kontak client dihapus.")
         return redirect(url_for("organization.client_profile", client_id=contact["client_id"]))
@@ -80693,6 +81208,13 @@ def admin_bp() -> Blueprint:
             )
             replay_label = " (idempotent replay)" if result.get("idempotent_replay") else ""
             flash(f"Rotation & Crew diterapkan: {result['processed']} roster{replay_label}.")
+            if user and user.role == "client_admin":
+                return redirect(url_for(
+                    "admin.rosters",
+                    roster_tab="rotation",
+                    rotation_view="generate",
+                    batch_key=batch_key,
+                ))
             return redirect(url_for("admin.rosters", roster_tab="list", month=month_key))
         except ValueError as err:
             flash(str(err))
@@ -88257,8 +88779,6 @@ def admin_bp() -> Blueprint:
         longitude_raw = (request.form.get("longitude") or "").strip()
         radius_raw = (request.form.get("radius_meters") or "").strip()
         notes = (request.form.get("notes") or "").strip()
-        pic_name = (request.form.get("pic_name") or "").strip()
-        pic_email = (request.form.get("pic_email") or "").strip().lower()
         shift_deprecation_warning = _deprecated_shift_input_warning(
             request.form, owner="Site"
         )
@@ -88268,9 +88788,6 @@ def admin_bp() -> Blueprint:
             default_internal_client_id = int(tenant_clients[0]["id"]) if tenant_clients else None
         if not client_id_raw and org_type == TENANT_ORG_OUTSOURCING:
             flash("Client wajib dipilih.")
-            return redirect(url_for("organization.locations", tab="add-site"))
-        if not pic_email:
-            flash("Email Koordinator Site wajib diisi.")
             return redirect(url_for("organization.locations", tab="add-site"))
         try:
             client_id = int(client_id_raw) if client_id_raw else default_internal_client_id
@@ -88285,19 +88802,6 @@ def admin_bp() -> Blueprint:
         ):
             flash("Client tidak ditemukan.")
             return redirect(url_for("organization.locations", tab="add-site"))
-        existing_pic = _get_user_by_email(pic_email)
-        if existing_pic:
-            if _row_get(existing_pic, "role") != "client_admin":
-                flash("Email Koordinator Site sudah dipakai role lain.")
-                return redirect(url_for("organization.locations", tab="add-site"))
-            existing_client = int(_row_get(existing_pic, "client_id") or 0)
-            existing_site = int(_row_get(existing_pic, "site_id") or 0)
-            if existing_client and existing_client != client_id and existing_site != site_id:
-                flash("Email Koordinator Site sudah terikat organisasi lain.")
-                return redirect(url_for("organization.locations", tab="add-site"))
-            if existing_site:
-                flash("Email Koordinator Site sudah terikat site lain.")
-                return redirect(url_for("organization.locations", tab="add-site"))
         if not name:
             flash("Nama site wajib diisi.")
             return redirect(url_for("organization.locations", tab="add-site"))
@@ -88322,19 +88826,10 @@ def admin_bp() -> Blueprint:
             work_mode=None,
             shift_mode="2",
             shift_data=None,
-            pic_name=pic_name or None,
-            pic_email=pic_email,
+            pic_name=None,
+            pic_email=None,
             tenant_id=tenant_id,
         )
-        ok, message = _ensure_client_superadmin_user(pic_email, client_id, site_id)
-        if not ok:
-            flash(message)
-            return redirect(url_for("organization.locations", tab="add-site"))
-        if message:
-            if "dibuat" in message.lower():
-                flash(f"{message} Password awal: {DEFAULT_CLIENT_PASSWORD} (segera ganti).")
-            else:
-                flash(message)
         if shift_deprecation_warning:
             flash(shift_deprecation_warning)
         flash("Site berhasil ditambahkan.")
@@ -88355,8 +88850,6 @@ def admin_bp() -> Blueprint:
         longitude_raw = (request.form.get("longitude") or "").strip()
         radius_raw = (request.form.get("radius_meters") or "").strip()
         notes = (request.form.get("notes") or "").strip()
-        pic_name = (request.form.get("pic_name") or "").strip()
-        pic_email = (request.form.get("pic_email") or "").strip().lower()
         shift_deprecation_warning = _deprecated_shift_input_warning(
             request.form, owner="Site"
         )
@@ -88366,9 +88859,6 @@ def admin_bp() -> Blueprint:
             default_internal_client_id = int(tenant_clients[0]["id"]) if tenant_clients else None
         if not client_id_raw and org_type == TENANT_ORG_OUTSOURCING:
             flash("Client wajib dipilih.")
-            return redirect(url_for("organization.locations"))
-        if not pic_email:
-            flash("Email Koordinator Site wajib diisi.")
             return redirect(url_for("organization.locations"))
         try:
             client_id = int(client_id_raw) if client_id_raw else default_internal_client_id
@@ -88383,25 +88873,6 @@ def admin_bp() -> Blueprint:
         ):
             flash("Client tidak ditemukan.")
             return redirect(url_for("organization.locations"))
-        existing_pic = _get_user_by_email(pic_email)
-        is_internal_ho_site = _is_internal_ho_site_record(current_site)
-        if existing_pic:
-            existing_role = _row_get(existing_pic, "role")
-            existing_tenant_id = int(_row_get(existing_pic, "tenant_id") or 0)
-            if is_internal_ho_site and existing_role in ADMIN_ROLES and existing_tenant_id == int(tenant_id or 0):
-                existing_pic = None
-            elif existing_role != "client_admin":
-                flash("Email Koordinator Site sudah dipakai role lain.")
-                return redirect(url_for("organization.locations"))
-        if existing_pic:
-            existing_client = int(_row_get(existing_pic, "client_id") or 0)
-            existing_site = int(_row_get(existing_pic, "site_id") or 0)
-            if existing_client and existing_client != client_id and existing_site != site_id:
-                flash("Email Koordinator Site sudah terikat organisasi lain.")
-                return redirect(url_for("organization.locations"))
-            if existing_site and existing_site != site_id:
-                flash("Email Koordinator Site sudah terikat site lain.")
-                return redirect(url_for("organization.locations"))
         if not name:
             flash("Nama site wajib diisi.")
             return redirect(url_for("organization.locations"))
@@ -88415,13 +88886,6 @@ def admin_bp() -> Blueprint:
         if radius_meters <= 0:
             flash("Radius harus lebih besar dari 0.")
             return redirect(url_for("organization.locations"))
-        if is_internal_ho_site and _get_user_by_email(pic_email):
-            ok, message = True, "Koordinator internal Head Office dipertahankan."
-        else:
-            ok, message = _ensure_client_superadmin_user(pic_email, client_id, site_id)
-        if not ok:
-            flash(message)
-            return redirect(url_for("organization.locations"))
         _update_site(
             site_id=site_id,
             client_id=client_id,
@@ -88434,14 +88898,9 @@ def admin_bp() -> Blueprint:
             work_mode=None,
             shift_mode="2",
             shift_data=None,
-            pic_name=pic_name or None,
-            pic_email=pic_email,
+            pic_name=None,
+            pic_email=None,
         )
-        if message:
-            if "dibuat" in message.lower():
-                flash(f"{message} Password awal: {DEFAULT_CLIENT_PASSWORD} (segera ganti).")
-            else:
-                flash(message)
         if shift_deprecation_warning:
             flash(shift_deprecation_warning)
         flash("Site berhasil diperbarui.")

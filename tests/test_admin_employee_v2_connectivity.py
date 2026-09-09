@@ -454,6 +454,18 @@ def test_two_session_admin_assignment_and_employee_attendance_refresh_cross_dash
         ensure_employee_account_phase_k_schema(conn)
         conn.commit()
         AssignmentIdentityMigration(conn).apply()
+        target_position_id = int(
+            conn.execute(
+                """
+                INSERT INTO positions (
+                    tenant_id, name, position_code, status, is_active, created_at
+                ) VALUES (
+                    50100, 'Cross-dashboard Supervisor', 'CROSS-SUP', 'ACTIVE', 1,
+                    CURRENT_TIMESTAMP
+                )
+                """
+            ).lastrowid
+        )
         conn.execute(
             """
             UPDATE assignments
@@ -567,7 +579,7 @@ def test_two_session_admin_assignment_and_employee_attendance_refresh_cross_dash
             assignment_row.locator("details.dropdown > summary").click()
             assignment_row.locator('[data-modal-open="assignment-edit-50700"]').click()
             edit_modal = admin_page.locator("#assignment-edit-50700")
-            edit_modal.locator('[name="job_title"]').fill("Cross-dashboard Supervisor")
+            edit_modal.locator('[name="position_id"]').select_option(str(target_position_id))
             with admin_page.expect_response(
                 lambda response: response.url.endswith("/assignments/50700/update")
                 and response.request.method == "POST"

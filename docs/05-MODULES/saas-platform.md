@@ -4,8 +4,8 @@ document_type: canonical
 status: ACTIVE
 module: saas-platform
 owner: platform
-last_verified: 2026-09-03
-verified_against_commit: worktree
+last_verified: 2026-09-09
+verified_against_commit: 5e3724f
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/SAAS_TRANSFORMATION_ROADMAP.md
   - docs/90-ARCHIVE/legacy-documentation/workforce-saas-core/00-product-positioning.md
@@ -156,6 +156,28 @@ Build context Docker dibatasi oleh `.dockerignore`; `.env`, database, upload, ba
 test, dan dokumentasi tidak disalin ke image. Data produksi tetap berada di mount
 `/opt/hris-saas-data`, bukan di checkout Git.
 
+Local production contract per 2026-09-09 memakai `/healthz` untuk mengecek koneksi
+database dan kesiapan storage tanpa membuka path/count operasional. Alias `/health`
+memberikan payload minimal yang sama. Deploy memaksa `FLASK_SECRET` minimum 32 karakter,
+secure session cookie, seed/demo/debug nonaktif, serta memasang database, upload,
+generated PKWT, dan Employee Import staging di bawah `/opt/hris-saas-data`. Gunicorn
+mengirim access/error log ke stdout/stderr. Backup deploy tetap database-only dan berada
+pada failure domain host yang sama; off-host backup untuk database dan file, restore
+owner, reverse-proxy proof, serta hosted scheduler masih merupakan gate operator, bukan
+claim local implementation.
+
+Operational release tooling is implementation-ready but not target-activated.
+`deploy.sh --preflight [ENV_FILE] [DATA_DIR]` validates the production environment,
+persistent roots, and SQLite integrity without printing secrets. The tracked
+`.env.production.example` is deliberately rejected until its secret placeholder is
+replaced. `scripts/production_backup.py` creates a SQLite-safe snapshot plus
+upload/generated/import file archive, checksum, configurable `file:` or `rclone:`
+transfer, remote verification, bounded local retention, archive verification, and a
+fully disposable restore rehearsal. Linux host templates under `ops/systemd/` provide
+non-overlapping core job timers and a daily off-host backup timer; copying/enabling
+them, configuring the remote and encrypted transport/storage, and checking their
+journal remain explicit operator actions.
+
 Approval Routing Phase 0–7 menyediakan local implementation additive dan default-off berupa
 registry approval type/route/permission tunggal, policy ber-version dengan
 precedence `SITE -> CLIENT -> TENANT -> legacy_current`, approver assignment
@@ -166,9 +188,9 @@ adapter `leave_absence` default-off, responsibility Kepala Regu efektif, canonic
 roster-derived coverage requirement, idempotent link ke planned Duty Coverage, dan
 candidate/consent command dengan CAS/rollback. Routing tidak mengambil alih authority
 Leave, Attendance, Timesheet, Overtime, Duty Coverage, Employee, atau Payroll.
-Belum ada Supervisor endpoint/UI/redirect, policy aktif, atau tenant rollout;
-workflow existing tetap `legacy_current` sampai opt-in. Phase 6 menyediakan workspace
-Supervisor terbatas dan Phase 7 menambahkan callback-owner adapter Attendance
-regularization, Timesheet, normal/high-risk Overtime, Movement, dan Rehire dengan
-legacy-bypass guard. Policy tenant, external rollout, dan final Payroll control tetap
-belum diaktifkan.
+Pada checkpoint Phase 3 belum ada Supervisor endpoint/UI/redirect. Current Phase 6
+menyediakan workspace Supervisor terbatas dan Phase 7 menambahkan callback-owner
+adapter Attendance regularization, Timesheet, normal/high-risk Overtime, Movement, dan
+Rehire dengan legacy-bypass guard. Policy tenant belum aktif, sehingga workflow existing
+tetap `legacy_current` sampai opt-in; external rollout dan final Payroll control juga
+tetap belum diaktifkan.

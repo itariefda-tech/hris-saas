@@ -3878,7 +3878,9 @@ def test_phase13_branch_admin_cannot_manage_employee_other_site_with_strict_scop
     assert row[0] == "Other Site"
 
 
-def test_phase13_employee_create_and_delete_write_audit_taxonomy(workforce_saas_baseline_db):
+def test_phase13_client_employee_lifecycle_writers_fail_closed(
+    workforce_saas_baseline_db, monkeypatch
+):
     tenant_id = presensi._provision_tenant("Employee Audit Tenant", "outsourcing", slug="employee-audit-tenant")
     presensi._activate_tenant_subscription(tenant_id, presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE, source="test")
     conn = sqlite3.connect(workforce_saas_baseline_db)
@@ -3903,24 +3905,66 @@ def test_phase13_employee_create_and_delete_write_audit_taxonomy(workforce_saas_
             site_id=10,
         )
         create_response = client.post("/client/employees/create", data=_employee_form_payload())
+        conn = sqlite3.connect(workforce_saas_baseline_db)
+        try:
+            employee_id = conn.execute(
+                "SELECT id FROM employees WHERE email = ?",
+                ("phase13.employee@test.local",),
+            ).fetchone()[0]
+        finally:
+            conn.close()
+        update_response = client.post(
+            f"/client/employees/{employee_id}/update",
+            data=_employee_form_payload(name="Lifecycle bypass", is_active="0"),
+        )
+
+        def unexpected_legacy_delete(*_args, **_kwargs):
+            raise AssertionError("legacy delete helper must not be called")
+
+        monkeypatch.setattr(
+            presensi, "_delete_assignments_for_employee", unexpected_legacy_delete
+        )
+        monkeypatch.setattr(
+            presensi, "_delete_pending_assignments_for_email", unexpected_legacy_delete
+        )
+        monkeypatch.setattr(presensi, "_delete_employee", unexpected_legacy_delete)
         delete_response = client.post(
             "/client/employees/delete",
             data={"csrf_token": "csrf-workforce-saas-baseline", "email": "phase13.employee@test.local"},
         )
 
     assert create_response.status_code == 302
+    assert update_response.status_code == 302
     assert delete_response.status_code == 302
     conn = sqlite3.connect(workforce_saas_baseline_db)
     try:
+        employee = conn.execute(
+            "SELECT name, is_active FROM employees WHERE email = ?",
+            ("phase13.employee@test.local",),
+        ).fetchone()
         actions = [
             row[0]
             for row in conn.execute(
-                "SELECT action FROM audit_logs WHERE action IN ('employee_create', 'employee_delete') ORDER BY id"
+                """
+                SELECT action FROM audit_logs
+                WHERE action IN (
+                    'employee_create',
+                    'employee_delete',
+                    'employee_update_blocked',
+                    'employee_delete_blocked'
+                )
+                ORDER BY id
+                """
             ).fetchall()
         ]
     finally:
         conn.close()
-    assert actions == ["employee_create", "employee_delete"]
+    assert employee == ("Phase 13 Employee", 1)
+    assert actions == [
+        "employee_create",
+        "employee_update_blocked",
+        "employee_delete_blocked",
+    ]
 
 
 def test_phase13_advanced_report_export_requires_module_and_writes_audit(workforce_saas_baseline_db):
@@ -5231,7 +5275,7 @@ def test_phase5_admin_routes_follow_experience_profile_visibility(workforce_saas
     single_sites_html = single_sites.get_data(as_text=True)
     assert "Site single branch adalah lokasi kerja utama untuk validasi GPS absensi." in single_sites_html
     assert "Tambah site dinonaktifkan untuk single branch" in single_sites_html
-    assert "Koordinator Site" in single_sites_html
+    assert "Akses PIC Dashboard Client" in single_sites_html
     assert 'for="site-client"' not in single_sites_html
     assert "Pilih client" not in single_sites_html
     assert "site-edit-" in single_sites_html
@@ -5240,8 +5284,8 @@ def test_phase5_admin_routes_follow_experience_profile_visibility(workforce_saas
     assert multi_clients.status_code == 403
     assert multi_sites.status_code == 200
     multi_sites_html = multi_sites.get_data(as_text=True)
-    assert "Koordinator Site" in multi_sites_html
-    assert "Koordinator Site adalah penanggung jawab operasional lokasi kerja internal." in multi_sites_html
+    assert "Akses PIC Dashboard Client" in multi_sites_html
+    assert "Akses PIC Dashboard Client diatur dari profil Client setelah Site dibuat." in multi_sites_html
     assert 'for="site-client"' not in multi_sites_html
     assert "Pilih client" not in multi_sites_html
     assert multi_assignments.status_code == 403
@@ -5249,7 +5293,7 @@ def test_phase5_admin_routes_follow_experience_profile_visibility(workforce_saas
     assert enterprise_clients.status_code == 200
     assert enterprise_sites.status_code == 200
     enterprise_sites_html = enterprise_sites.get_data(as_text=True)
-    assert "Koordinator Site" in enterprise_sites_html
+    assert "Akses PIC Dashboard Client" in enterprise_sites_html
     assert 'for="site-client"' in enterprise_sites_html
     assert "Pilih client" in enterprise_sites_html
     assert enterprise_assignments.status_code == 200
@@ -5293,7 +5337,7 @@ def test_single_branch_site_setup_is_required_once_and_blocks_extra_site(workfor
         add_html = add_page.get_data(as_text=True)
         assert "Daftar Work Location" in html
         assert "Tambah Work Location" in add_html
-        assert "Koordinator Site" in html
+        assert "Akses PIC Dashboard Client" in html
         assert 'for="site-client"' not in add_html
         assert "Pilih client" not in add_html
         assert "site-coordinate-grid" in add_html

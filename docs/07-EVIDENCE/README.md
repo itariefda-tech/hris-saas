@@ -3,8 +3,8 @@ title: Evidence Index
 document_type: reference
 status: ACTIVE
 module: repository
-last_verified: 2026-08-31
-verified_against_commit: worktree
+last_verified: 2026-09-09
+verified_against_commit: 5e3724f
 supersedes: []
 code_references:
   - tests/
@@ -17,7 +17,13 @@ Evidence records describe completed checks, migrations, handovers, audits, or sn
 - `completion-records/` — completed implementation/handover records.
 - `migration-verification/` — dry-run and migration evidence.
 - `regression-reports/` — dated regression/data-quality reports.
-- `documentation-audit/` — this documentation-governance audit and completion report.
+- `documentation-audit/` — historical audit and current consolidation evidence.
+
+## Documentation governance
+
+- [2026-09-09 consolidation and legacy cleanup](documentation-audit/20260909-documentation-consolidation.md)
+  — evidence-first reclassification, canonical hierarchy repair, confirmed drift
+  correction, and deletion/move record.
 
 Recent evidence:
 

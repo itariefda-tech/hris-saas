@@ -4,8 +4,8 @@ document_type: execution
 status: ACTIVE
 module: employee
 concern: employee-import-xlsx
-last_verified: 2026-08-24
-verified_against_commit: worktree
+last_verified: 2026-09-09
+verified_against_commit: 5e3724f
 supersedes: []
 code_references:
   - services/employee/create_service.py
@@ -31,6 +31,11 @@ code_references:
 ---
 
 # Roadmap Import Data Employee via Template XLSX
+
+> **Current contract amendment (2026-09-09):** the default download is template v5.
+> Statements about v1-v4 below are phase history or compatibility behavior, not current
+> download instructions. The canonical Employee module and runtime contract override
+> stale phase narration.
 
 Tanggal keputusan: 2026-08-12
 
@@ -100,11 +105,14 @@ Keputusan berikut bukan open question saat implementasi:
 14. Implementasi dilakukan bertahap dan setiap fase memiliki go/no-go gate.
 15. Reject adalah status auditable, bukan hard delete langsung; retensi default buffer
     adalah 30 hari. Existing committed Employee tidak dipindahkan secara retroaktif.
-16. Template v4 memakai `email` dan `phone` seperti Add Employee, menghapus kolom
+16. Historical template v4 memakai `email` dan `phone` seperti Add Employee, menghapus kolom
     `personal_email` yang ambigu dari template baru, lalu menormalisasi kedua nama
     tersebut ke owner canonical sebelum validasi/persistence.
 17. Field wajib v4 tidak boleh diganti placeholder. Workbook v1-v3 tetap diterima
     melalui compatibility path lama agar file signed yang sudah beredar tidak rusak.
+18. Current default download adalah template v5 dengan optional all-or-nothing
+    Organization Structure code triple. V1-v4 hanya compatibility untuk signed workbook
+    existing.
 
 Amendment 2026-08-22 supersedes references below that describe direct browser commit,
 whole-batch all-or-nothing mutation, or preview-to-Employee promotion. Those passages
@@ -118,20 +126,21 @@ mengandalkan roadmap ini:
 
 1. `AGENTS.md`
 2. `DOCS_START_HERE.md`
-3. `docs/00-CURRENT_STATE.md`
-4. `docs/03-MODULE_STATUS.md`
-5. `docs/05-MODULES/employee.md`
-6. `docs/04-DECISIONS/ADR-001-tenant-scoped-saas-authority.md`
-7. `docs/04-DECISIONS/ADR-002-employee-identity-lifecycle-owner.md`
-8. `docs/08-REFERENCE/ui-ux/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md`
-9. `docs/08-REFERENCE/employee/EMPLOYEE_FIELD_DICTIONARY.md`
-10. `docs/08-REFERENCE/employee/EMPLOYEE_DATA_MAPPING.md`
-11. `docs/08-REFERENCE/employee/EMPLOYEE_DEPENDENCY_MAP.md`
-12. `docs/08-REFERENCE/employee/EMPLOYEE_PHASE13_TESTING_HARDENING.md`
-13. `docs/08-REFERENCE/employee/EMPLOYEE_PHASE12_SEARCH_FILTER_EXPORT.md`
-14. `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE0_AUDIT.md`
-15. `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE1_DRAFT_CREATE.md`
-16. `docs/90-ARCHIVE/legacy-documentation/hr/pkwt/PKWT_IMPORT_SPECIFICATION.md`
+3. `docs/00-CURRENT-APPLICATION-MAP.md`
+4. `docs/00-CURRENT_STATE.md`
+5. `docs/03-MODULE_STATUS.md`
+6. `docs/05-MODULES/employee.md`
+7. `docs/04-DECISIONS/ADR-001-tenant-scoped-saas-authority.md`
+8. `docs/04-DECISIONS/ADR-002-employee-identity-lifecycle-owner.md`
+9. `docs/08-REFERENCE/ui-ux/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md`
+10. `docs/08-REFERENCE/employee/EMPLOYEE_FIELD_DICTIONARY.md`
+11. `docs/08-REFERENCE/employee/EMPLOYEE_DATA_MAPPING.md`
+12. `docs/08-REFERENCE/employee/EMPLOYEE_DEPENDENCY_MAP.md`
+13. `docs/08-REFERENCE/employee/EMPLOYEE_PHASE13_TESTING_HARDENING.md`
+14. `docs/08-REFERENCE/employee/EMPLOYEE_PHASE12_SEARCH_FILTER_EXPORT.md`
+15. `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE0_AUDIT.md`
+16. `docs/08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE1_DRAFT_CREATE.md`
+17. `docs/90-ARCHIVE/legacy-documentation/hr/pkwt/PKWT_IMPORT_SPECIFICATION.md`
     hanya sebagai pembanding historis pola, bukan authority implementasi,
     bukan sebagai parser atau kontrak yang boleh disalin langsung.
 
@@ -140,7 +149,6 @@ Sebelum coding UI, agent juga wajib memeriksa:
 - `templates/dashboard/base.html`
 - `static/css/dashboard.css`
 - `templates/dashboard/admin_employees.html`
-- `templates/dashboard/employees/_list_binder.html`
 - minimal satu flow admin upload/preview yang paling mendekati
 
 Sebelum coding service/route, agent wajib memeriksa:

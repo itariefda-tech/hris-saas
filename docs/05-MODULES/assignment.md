@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: assignment
 owner: assignment
-last_verified: 2026-09-03
+last_verified: 2026-09-09
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/superseded-audits/assignment/ASSIGNMENT_DEPLOYMENT_CURRENT_STATE_AUDIT.md
@@ -50,9 +50,10 @@ record—not the legacy `employees.site_id` field. Its `Assignment` filter expos
 effective `ACTIVE` assignments and preserves the selected assignment across search,
 pagination, and export.
 
-Status is `PARTIAL`. Phase A–F, non-disposable Phase C cutover, recovery backup,
-deployment, and target HTTP/database smoke are complete. Permission-aware operator UAT
-and remediation of unrelated historical Employee-child foreign-key debt remain.
+Core software status is `FUNCTIONAL` after the 2026-09-09 certification. Phase A–F,
+non-disposable Phase C cutover, recovery backup, deployment, and target HTTP/database
+smoke are complete. Further operator acceptance and unrelated historical
+Employee-child foreign-key debt remain separate concerns.
 
 Selector Tambah Assignment hanya menampilkan Employee yang memenuhi readiness dan belum
 memiliki Assignment `ACTIVE` yang masih berlaku atau terjadwal. Validasi yang sama

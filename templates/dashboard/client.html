@@ -66,6 +66,9 @@
     .client-access-shell .form-row { margin:0; min-width:0; }
     .client-access-shell .label { margin-bottom:6px; display:block; }
     .client-access-shell .input { width:100%; min-width:0; }
+    .client-site-switcher { display:flex; align-items:center; gap:7px; }
+    .client-site-switcher label { color:var(--muted); font-size:12px; font-weight:700; }
+    .client-site-switcher select { min-width:150px; max-width:230px; min-height:34px; }
     .client-access-shell .form-actions { display:flex; justify-content:flex-start; gap:10px; flex-wrap:wrap; }
     .payroll-slip-preview { margin-top:14px; border:1px solid rgba(255,255,255,.08); border-radius:10px; padding:14px; background:rgba(255,255,255,.025); display:grid; gap:10px; }
     .payroll-slip-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-top:8px; }
@@ -158,6 +161,16 @@
     </div>
     <div class="top-actions">
       <div class="top-actions-controls">
+        {% if available_sites|length > 1 %}
+        <form class="client-site-switcher" method="get" action="{{ url_for('dashboard_client') }}">
+          <label for="client-active-site">Site</label>
+          <select class="input" id="client-active-site" name="site_id" onchange="this.form.submit()">
+            {% for available_site in available_sites %}
+            <option value="{{ available_site.id }}" {% if available_site.id|int == site.id|int %}selected{% endif %}>{{ available_site.name }}</option>
+            {% endfor %}
+          </select>
+        </form>
+        {% endif %}
         <div class="client-lang-switch" data-lang-switch aria-label="Language">
           <button class="mini-btn" type="button" data-lang-value="id" data-i18n="language.id" aria-pressed="false">ID</button>
           <button class="mini-btn" type="button" data-lang-value="en" data-i18n="language.en" aria-pressed="false">EN</button>
@@ -1681,26 +1694,14 @@
                 <option value="Cerai">Cerai</option>
               </select>
             </div>
-            <div class="form-row">
-              <label class="label" for="employeeEditStatus">Status Akun</label>
-              <select class="input" id="employeeEditStatus" name="is_active" required>
-                <option value="1">Aktif</option>
-                <option value="0">Nonaktif</option>
-              </select>
-            </div>
             <div class="form-row full">
               <label class="label" for="employeeEditNotes">Catatan</label>
               <textarea class="input" id="employeeEditNotes" name="notes" rows="2"></textarea>
             </div>
           </div>
           <div class="form-actions">
-            <button class="btn danger" type="submit" form="employeeDeleteForm">Hapus assignment+data pegawai</button>
             <button class="btn primary" type="submit">Simpan</button>
           </div>
-        </form>
-        <form id="employeeDeleteForm" class="site-form employee-delete-form" method="post" action="{{ url_for('client_employees_delete') }}" onsubmit="return confirm('Hapus pegawai ini beserta assignment-nya?');" aria-hidden="true">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <input type="hidden" name="email" value="" />
         </form>
       </div>
     </div>

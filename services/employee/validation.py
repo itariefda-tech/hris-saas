@@ -548,12 +548,18 @@ def validate_contract(payload: dict) -> ContractPayload:
     contract_status = clean_text(payload.get("contract_status")) or "draft"
     if contract_status not in CONTRACT_STATUS_VALUES:
         raise EmployeeValidationError("Status kontrak tidak valid.", details={"field": "contract_status", "allowed": sorted(CONTRACT_STATUS_VALUES)})
+    contract_type = clean_text(payload.get("contract_type"))
+    if str(contract_type or "").casefold() == "pkwt":
+        raise EmployeeValidationError(
+            "Kontrak PKWT wajib dibuat melalui layanan PKWT canonical.",
+            details={"field": "contract_type", "code": "PKWT_CANONICAL_SERVICE_REQUIRED"},
+        )
     start_date = validate_iso_date(payload.get("start_date"), "start_date")
     end_date = validate_iso_date(payload.get("end_date"), "end_date")
     _assert_date_order(start_date, end_date, "start_date", "end_date")
     return ContractPayload(
         contract_number=clean_text(payload.get("contract_number")),
-        contract_type=clean_text(payload.get("contract_type")),
+        contract_type=contract_type,
         contract_status=contract_status,
         start_date=start_date,
         end_date=end_date,

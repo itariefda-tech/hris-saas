@@ -1,7 +1,7 @@
 ---
 title: Employee Bulk Assisted Account Phase K Evidence
 document_type: evidence
-status: ACTIVE
+status: HISTORICAL
 module: employee
 concern: employee-bulk-assisted-account
 owner: employee-platform
@@ -21,6 +21,10 @@ code_references:
 # Employee Bulk Assisted Account — Phase K
 
 Status: **COMPLETE LOCAL — deployment and external account mutation HOLD**
+
+> Historical Phase K evidence. The current credential length is 8 characters as defined
+> by `TEMPORARY_CREDENTIAL_LENGTH`; do not reuse the 16-character statement below as a
+> current implementation contract.
 
 ## Outcome
 

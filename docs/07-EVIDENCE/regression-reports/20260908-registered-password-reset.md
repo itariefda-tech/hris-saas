@@ -1,3 +1,16 @@
+---
+title: Registered Employee Password Reset Verification
+document_type: evidence
+status: HISTORICAL
+module: employee
+last_verified: 2026-09-08
+verified_against_commit: worktree
+supersedes: []
+code_references:
+  - app.py
+  - services/account_provisioning.py
+---
+
 # Registered Employee password reset — 2026-09-08
 
 Evidence only. Superadmin can reset active registered Employee accounts from the

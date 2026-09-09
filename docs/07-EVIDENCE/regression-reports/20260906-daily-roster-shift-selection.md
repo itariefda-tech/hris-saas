@@ -1,7 +1,7 @@
 ---
 title: Daily Roster Shift Selection Verification
 document_type: evidence
-status: EVIDENCE
+status: HISTORICAL
 module: shift-work-mode
 last_verified: 2026-09-06
 ---

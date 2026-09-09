@@ -8,10 +8,11 @@ Start with:
 
 1. [`AGENTS.md`](AGENTS.md) — repository working and authority rules.
 2. [`GIT_WORKFLOW_DUA_DEVICE.md`](GIT_WORKFLOW_DUA_DEVICE.md) — operational MacBook–Windows synchronization through `origin/dev`.
-3. [`docs/00-CURRENT_STATE.md`](docs/00-CURRENT_STATE.md) — concise verified state.
-4. [`docs/03-MODULE_STATUS.md`](docs/03-MODULE_STATUS.md) — conservative module status.
-5. One relevant document under [`docs/05-MODULES/`](docs/05-MODULES/README.md).
-6. Relevant accepted ADR, then an active execution document only when needed.
+3. [`docs/00-CURRENT-APPLICATION-MAP.md`](docs/00-CURRENT-APPLICATION-MAP.md) — current baseline map of record.
+4. [`docs/00-CURRENT_STATE.md`](docs/00-CURRENT_STATE.md) — concise verified state.
+5. [`docs/03-MODULE_STATUS.md`](docs/03-MODULE_STATUS.md) — conservative module status.
+6. One relevant document under [`docs/05-MODULES/`](docs/05-MODULES/README.md).
+7. Relevant accepted ADR, then an active execution document only when needed.
 
 Files under `docs/90-ARCHIVE/` are historical and must not be used as implementation authority.
 

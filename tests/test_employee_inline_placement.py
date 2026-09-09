@@ -67,6 +67,27 @@ def test_inline_placement_ui_is_draft_only_and_auto_saves_without_apply_button()
     assert "Apply" not in script
 
 
+def test_employee_list_groups_department_above_position_and_separates_assignment():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/dashboard/admin_employees.html").read_text(encoding="utf-8")
+
+    assert '("department-position", "Department / Jabatan")' in template
+    assert '("assignment", "Assignment")' in template
+    assert '<th data-column-key="department-position">Department / Jabatan</th>' in template
+    assert '<th data-column-key="assignment">Assignment</th>' in template
+
+    structure_cell = template.split('<td data-column-key="department-position">', 1)[1].split("</td>", 1)[0]
+    assert structure_cell.index('data-inline-placement-display="department"') < structure_cell.index(
+        'data-inline-placement-display="position"'
+    )
+    assert "employee-assignment-value" not in structure_cell
+
+    assignment_cell = template.split('<td data-column-key="assignment">', 1)[1].split("</td>", 1)[0]
+    assert "employee-assignment-value" in assignment_cell
+    assert ".employee-list-table tbody td .employee-assignment-value," in template
+    assert "font-family: inherit; font-size: 13px; line-height: 1.4;" in template
+
+
 def test_inline_placement_updates_canonical_draft_employment_and_history(
     employee_readiness_phase_b_db,
 ):

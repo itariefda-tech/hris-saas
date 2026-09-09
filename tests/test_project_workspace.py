@@ -342,6 +342,24 @@ def test_project_directory_workspace_and_workforce_are_scoped_read_models(projec
     assert after == before
 
 
+def test_project_directory_renders_one_project_per_horizontal_row():
+    template = Path("templates/dashboard/projects/index.html").read_text(encoding="utf-8")
+
+    assert ".project-directory__grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}" in template
+    assert ".project-card{display:grid;grid-template-columns:minmax(240px,1fr) auto auto auto;" in template
+    assert "repeat(auto-fit,minmax(270px,1fr))" not in template
+    project_card = template.split('<article class="card project-card">', 1)[1].split("</article>", 1)[0]
+    assert project_card.index('class="project-card__identity"') < project_card.index(
+        "{{ 'Active' if project.is_active else 'Inactive' }}"
+    )
+    assert project_card.index("{{ 'Active' if project.is_active else 'Inactive' }}") < project_card.index(
+        'class="project-card__meta"'
+    )
+    assert project_card.index('class="project-card__meta"') < project_card.index(
+        'class="project-card__actions"'
+    )
+
+
 def test_project_route_keeps_cross_tenant_site_opaque(project_workspace_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)

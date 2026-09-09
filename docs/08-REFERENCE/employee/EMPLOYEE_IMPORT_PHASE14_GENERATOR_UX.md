@@ -1,7 +1,7 @@
 ---
 title: Employee Import Phase 14 Generator Engineering and Workbook UX
 document_type: evidence
-status: ACTIVE
+status: HISTORICAL
 module: employee
 owner: employee
 last_verified: 2026-08-24
@@ -17,6 +17,9 @@ code_references:
 ---
 
 # Employee Import Phase 14 — Generator Engineering and Workbook UX
+
+> Historical v4 generator evidence. The current template download is v5; this document
+> must not be used as the active workbook contract.
 
 ## Status and boundary
 

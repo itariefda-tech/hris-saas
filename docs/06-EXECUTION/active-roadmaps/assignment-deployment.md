@@ -5,8 +5,8 @@ status: ACTIVE
 module: assignment
 concern: assignment-deployment-canonical-convergence
 owner: assignment
-last_verified: 2026-08-24
-verified_against_commit: worktree
+last_verified: 2026-09-09
+verified_against_commit: 5e3724f
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/assignment/ASSIGNMENT_DEPLOYMENT_ROADMAP.md
   - docs/90-ARCHIVE/completed-roadmaps/assignment/TODO-assignment-deployment-live.md
@@ -27,6 +27,11 @@ code_references:
 ---
 
 # Assignment and Deployment Active Roadmap
+
+> **Current contract amendment (2026-09-09):** Assignment Position is optional; when
+> supplied it resolves through active tenant-scoped Organization Structure. Assisted
+> Employee credentials are currently 8 characters/72 hours. Older phase-ledger entries
+> below preserve checkpoint history and are not current contract authority.
 
 ## Scope
 

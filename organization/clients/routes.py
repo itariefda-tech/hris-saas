@@ -40,6 +40,10 @@ def register_routes(blueprint: Blueprint) -> None:
     def client_contacts_primary(contact_id: int):
         return dispatch_admin("admin.client_contacts_primary", contact_id=contact_id)
 
+    @blueprint.post("/clients/contacts/<int:contact_id>/sites")
+    def client_contacts_sites(contact_id: int):
+        return dispatch_admin("admin.client_contacts_sites", contact_id=contact_id)
+
     @blueprint.post("/clients/contacts/<int:contact_id>/delete")
     def client_contacts_delete(contact_id: int):
         return dispatch_admin("admin.client_contacts_delete", contact_id=contact_id)

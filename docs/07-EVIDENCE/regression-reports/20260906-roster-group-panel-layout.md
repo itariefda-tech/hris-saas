@@ -1,3 +1,16 @@
+---
+title: Roster Group Panel Layout Verification
+document_type: evidence
+status: HISTORICAL
+module: shift-work-mode
+last_verified: 2026-09-06
+verified_against_commit: 25ffea1
+supersedes: []
+code_references:
+  - templates/dashboard/admin_rosters.html
+  - tests/test_roster_group_panel_layout.py
+---
+
 # Roster Group panel layout — 2026-09-06
 
 Scope: presentation only, on the existing dirty `dev` worktree. Existing setup/generator changes were preserved. No database outside disposable pytest fixtures was used.

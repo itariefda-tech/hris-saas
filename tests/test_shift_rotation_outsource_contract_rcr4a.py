@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 import app as presensi
@@ -72,8 +74,8 @@ def test_rcr4a_client_admin_enters_only_rotation_admin_and_uses_schedule_permiss
     assert "Roster Group" in rotation_html
     assert 'data-roster-form' not in rotation_html
     assert 'aria-label="Work Schedule Workspace Tabs"' in rotation_html
-    assert 'aria-label="Roster Group Child Tabs"' in rotation_html
-    assert 'data-roster-lock' not in rotation_html
+    assert 'aria-label="Roster Group Child Tabs"' not in rotation_html
+    assert re.search(r"<[^>]+data-roster-lock(?:\s|>)", rotation_html) is None
     assert daily.status_code == 302
     assert "/dashboard/pegawai" in daily.headers["Location"]
     assert assignments.status_code == 302

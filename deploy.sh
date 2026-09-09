@@ -8,8 +8,10 @@ readonly REPO_DIR="/opt/hris-saas"
 readonly DATA_DIR="/opt/hris-saas-data"
 readonly DB_FILE="$DATA_DIR/presensi.db"
 readonly UPLOAD_DIR="$DATA_DIR/uploads"
+readonly GENERATED_DIR="$DATA_DIR/generated"
+readonly EMPLOYEE_IMPORT_DIR="$DATA_DIR/employee-imports"
 readonly BACKUP_DIR="$DATA_DIR/backups"
-readonly HEALTH_URL="http://127.0.0.1:$APP_PORT/"
+readonly HEALTH_URL="http://127.0.0.1:$APP_PORT/healthz"
 readonly PUBLIC_URL="https://app.feira.my.id/"
 
 BACKUP_FILE=""
@@ -32,6 +34,116 @@ require_command() {
     command -v "$1" >/dev/null 2>&1 || die "command '$1' tidak tersedia"
 }
 
+validate_production_env_file() {
+    local env_file="$1"
+    python3 - "$env_file" <<'PY'
+import sys
+
+env_file = sys.argv[1]
+values = {}
+with open(env_file, encoding="utf-8") as handle:
+    for raw_line in handle:
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip().strip('"').strip("'")
+
+errors = []
+secret = values.get("FLASK_SECRET", "")
+if len(secret) < 32:
+    errors.append("FLASK_SECRET wajib tersedia dan minimal 32 karakter")
+if any(marker in secret.lower() for marker in ("replace", "change_me", "example", "generate", "placeholder")):
+    errors.append("FLASK_SECRET masih berupa placeholder")
+if secret.lower().startswith(("dev-", "test-", "rehearsal-")):
+    errors.append("FLASK_SECRET memakai prefix development/test")
+
+truthy = {"1", "true", "yes", "on"}
+if values.get("SESSION_COOKIE_SECURE", "").lower() not in truthy:
+    errors.append("SESSION_COOKIE_SECURE wajib true untuk deployment HTTPS")
+for key in ("ENABLE_SEED_DATA", "DEMO_TENANT_ENABLED"):
+    if values.get(key, "").lower() in truthy:
+        errors.append(f"{key} wajib nonaktif di production")
+if values.get("FLASK_DEBUG", "").lower() in truthy:
+    errors.append("FLASK_DEBUG wajib nonaktif di production")
+if values.get("FLASK_ENV", "production").lower() != "production":
+    errors.append("FLASK_ENV wajib production")
+
+expected_paths = {
+    "PRESENSI_DB_PATH": "/data/presensi.db",
+    "PRESENSI_UPLOAD_ROOT": "/data/uploads",
+    "PRESENSI_GENERATED_ROOT": "/data/generated",
+    "EMPLOYEE_IMPORT_STORAGE_ROOT": "/data/employee-imports",
+}
+for key, expected in expected_paths.items():
+    configured = values.get(key, "")
+    if configured and configured != expected:
+        errors.append(f"{key} harus {expected} untuk kontrak deploy saat ini")
+
+boolean_flags = (
+    "MOBILE_API_ENABLED",
+    "EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED",
+    "DUTY_COVERAGE_ENABLED",
+    "APPROVAL_ROUTING_ENABLED",
+)
+valid_booleans = truthy | {"0", "false", "no", "off", ""}
+for key in boolean_flags:
+    if values.get(key, "").lower() not in valid_booleans:
+        errors.append(f"{key} harus memakai nilai boolean eksplisit")
+
+if errors:
+    raise SystemExit("; ".join(errors))
+print("OK: konfigurasi production minimum valid (nilai secret tidak ditampilkan)")
+PY
+}
+
+production_preflight() {
+    local env_file="$1"
+    local data_dir="$2"
+    local db_file="$data_dir/presensi.db"
+    local storage_dir
+
+    printf 'PRODUCTION PREFLIGHT\n'
+    validate_production_env_file "$env_file" >/dev/null || return 1
+    printf '%-20s PASS\n' "Secret"
+    printf '%-20s PASS\n' "Secure Cookie"
+    printf '%-20s PASS\n' "Debug"
+    printf '%-20s PASS\n' "Seed"
+    printf '%-20s PASS\n' "Demo"
+    printf '%-20s PASS\n' "Feature Flags"
+
+    [ -d "$data_dir" ] || die "persistent data directory tidak tersedia: $data_dir"
+    [ -w "$data_dir" ] && [ -x "$data_dir" ] || die "persistent data directory tidak writable"
+    for storage_dir in uploads generated employee-imports backups; do
+        [ -d "$data_dir/$storage_dir" ] || die "persistent storage belum tersedia: $data_dir/$storage_dir"
+        [ -w "$data_dir/$storage_dir" ] && [ -x "$data_dir/$storage_dir" ] \
+            || die "persistent storage tidak writable: $data_dir/$storage_dir"
+    done
+    printf '%-20s PASS\n' "Persistent Storage"
+
+    if [ -s "$db_file" ]; then
+        python3 - "$db_file" <<'PY' || return 1
+import sqlite3
+import sys
+
+database = sys.argv[1]
+connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=30)
+try:
+    integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+finally:
+    connection.close()
+if integrity != "ok":
+    raise SystemExit(f"database integrity_check gagal: {integrity}")
+PY
+    elif [ -e "$db_file" ]; then
+        [ -w "$db_file" ] || die "database kosong tidak writable"
+    else
+        [ -w "$data_dir" ] || die "database belum ada dan data directory tidak writable"
+    fi
+    printf '%-20s PASS\n' "Database"
+    printf '\nRESULT: PASS\n'
+}
+
 wait_for_health() {
     local attempt
     for attempt in $(seq 1 30); do
@@ -51,6 +163,8 @@ run_container() {
         --env-file "$REPO_DIR/.env" \
         -e PRESENSI_DB_PATH="/data/presensi.db" \
         -e PRESENSI_UPLOAD_ROOT="/data/uploads" \
+        -e PRESENSI_GENERATED_ROOT="/data/generated" \
+        -e EMPLOYEE_IMPORT_STORAGE_ROOT="/data/employee-imports" \
         -v "$DATA_DIR:/data" \
         -p "127.0.0.1:$APP_PORT:$APP_PORT" \
         "$image" >/dev/null
@@ -136,13 +250,15 @@ main() {
 
     log "Siapkan storage persistent dan deployment lock"
     umask 077
-    mkdir -p "$DATA_DIR" "$UPLOAD_DIR" "$BACKUP_DIR"
+    mkdir -p "$DATA_DIR" "$UPLOAD_DIR" "$GENERATED_DIR" "$EMPLOYEE_IMPORT_DIR" "$BACKUP_DIR"
     exec 9>"$DATA_DIR/deploy.lock"
     flock -n 9 || die "deployment lain sedang berjalan"
 
     cd "$REPO_DIR"
     [ -d .git ] || die "$REPO_DIR bukan checkout Git"
     [ -f .env ] || die "$REPO_DIR/.env tidak tersedia"
+    production_preflight "$REPO_DIR/.env" "$DATA_DIR" \
+        || die "konfigurasi production tidak memenuhi minimum security gate"
     [ -z "$(git status --porcelain)" ] || die "working tree server tidak bersih; periksa dengan git status"
     docker info >/dev/null 2>&1 || die "Docker daemon tidak dapat diakses"
 
@@ -201,6 +317,20 @@ main() {
     printf 'INFO: script tidak menjalankan migration/cutover domain atau restore database otomatis.\n'
 }
 
+usage() {
+    printf 'Usage:\n'
+    printf '  %s                  Deploy origin/main\n' "$0"
+    printf '  %s --preflight [ENV_FILE] [DATA_DIR]\n' "$0"
+}
+
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-    main "$@"
+    case "${1:-}" in
+        "") main ;;
+        --preflight)
+            require_command python3
+            production_preflight "${2:-$REPO_DIR/.env}" "${3:-$DATA_DIR}"
+            ;;
+        --help|-h) usage ;;
+        *) usage >&2; exit 2 ;;
+    esac
 fi

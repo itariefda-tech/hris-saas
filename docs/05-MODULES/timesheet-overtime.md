@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: timesheet-overtime
 owner: time-review
-last_verified: 2026-08-31
+last_verified: 2026-09-09
 verified_against_commit: worktree
 supersedes:
   - docs/08-REFERENCE/attendance-payroll/PAYROLL_ATTENDANCE_CUTOFF_FLOW.md
@@ -18,7 +18,7 @@ code_references:
 
 Timesheet owns reviewed/approved/locked attendance periods and entries. Overtime owns policies, requests, calculations, approval history, and period locks. These gates convert Attendance calculations into payroll-ready authority.
 
-Payroll must not bypass required approvals or locks. Status is `PARTIAL` until target-environment operational handling of review, approval, lock, retry, and rollback is evidenced.
+Payroll must not bypass required approvals or locks. Core software status is `FUNCTIONAL`: generation, review, approval, lock, Overtime calculation/period lock, and Payroll consumption passed focused certification. Target-environment operator acceptance remains separate.
 
 HR Management exposes `Work Time` as a permission-aware sidebar child. Within that
 workspace, Timesheet and Overtime are parent binder tabs. Each retains its existing

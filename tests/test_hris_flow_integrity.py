@@ -437,6 +437,7 @@ def test_guard_tour_setup_approval_applies_and_leaves_pending(flow_db, monkeypat
         assert not any(item["id"] == leave_id for item in permissions_payload["data"]["pending"])
 
     conn = sqlite3.connect(flow_db)
+    conn.row_factory = sqlite3.Row
     try:
         status = conn.execute("SELECT status FROM leave_requests WHERE id = ?", (leave_id,)).fetchone()[0]
         route = conn.execute("SELECT id FROM patrol_routes WHERE name = 'Route Approval' AND is_active = 1").fetchone()
@@ -444,6 +445,17 @@ def test_guard_tour_setup_approval_applies_and_leaves_pending(flow_db, monkeypat
         assert status == "approved"
         assert route is not None
         assert checkpoint is not None
+        assert presensi._approved_leave_for_user_date(100, "2026-05-02") is None
+        assert presensi._attendance_leave_context(
+            conn,
+            employee_id=300,
+            employee_user_id=100,
+            employee_email="emp@test.local",
+            work_date="2026-05-02",
+        ) is None
+        assert presensi._leave_active_for_email_date_with_conn(
+            conn, "emp@test.local", "2026-05-02"
+        ) is False
     finally:
         conn.close()
 

@@ -1,9 +1,11 @@
 import json
+import io
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from werkzeug.datastructures import FileStorage
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -125,6 +127,41 @@ def test_readiness_checklist_cli_returns_json(readiness_db):
     payload = json.loads(result.output)
     assert payload["tenant_id"] == tenant_id
     assert {gate["key"] for gate in payload["gates"]} >= {"tenant_onboarding", "audit_logging"}
+
+
+def test_health_probe_and_runtime_files_use_persistent_roots(readiness_db, tmp_path, monkeypatch):
+    upload_root = tmp_path / "persistent-uploads"
+    generated_root = tmp_path / "persistent-generated"
+    employee_import_root = tmp_path / "persistent-employee-imports"
+    monkeypatch.setenv("PRESENSI_UPLOAD_ROOT", str(upload_root))
+    monkeypatch.setenv("PRESENSI_GENERATED_ROOT", str(generated_root))
+    monkeypatch.setenv("EMPLOYEE_IMPORT_STORAGE_ROOT", str(employee_import_root))
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    response = flask_app.test_client().get("/healthz")
+    assert response.status_code == 200
+    assert response.get_json()["checks"] == {
+        "database": True,
+        "employee_imports": True,
+        "generated": True,
+        "uploads": True,
+    }
+    compatibility = flask_app.test_client().get("/health")
+    assert compatibility.status_code == 200
+    assert "database_path" not in compatibility.get_json()
+    assert flask_app.test_client().get("/uploads/leave/private.pdf").status_code == 401
+
+    upload = FileStorage(
+        stream=io.BytesIO(b"%PDF-production-readiness"),
+        filename="evidence.pdf",
+        content_type="application/pdf",
+    )
+    relative = presensi._save_leave_attachment(upload, "uploads/leave", 2 * 1024 * 1024)
+
+    assert relative.startswith("uploads/leave/")
+    assert (upload_root / relative.removeprefix("uploads/")).exists()
+    assert presensi._generated_storage_root() == str(generated_root)
 
 
 def test_sqlite_backup_restore_rehearsal_script_runs(tmp_path):

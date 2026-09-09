@@ -103,6 +103,148 @@ def test_organization_templates_use_canonical_namespace():
     assert "url_for('admin.sites')" not in source
 
 
+def test_site_form_delegates_dashboard_pic_access_to_client_profile():
+    root = Path(presensi.__file__).resolve().parent
+    site_template = (root / "templates/organization/locations/index.html").read_text(encoding="utf-8")
+    client_template = (root / "templates/organization/clients/profile.html").read_text(encoding="utf-8")
+
+    assert 'name="pic_name"' not in site_template
+    assert 'name="pic_email"' not in site_template
+    assert "Akses PIC Dashboard Client dikelola dari profil Client" in site_template
+    assert 'name="site_ids"' in client_template
+    assert "organization.client_contacts_sites" in client_template
+
+
+def test_client_pic_can_be_mapped_to_multiple_sites_and_switch_dashboard_scope(
+    organization_client_optional_db,
+):
+    db_path, tenant_id = organization_client_optional_db
+    client_id = presensi._create_client(
+        name="Client Multi Site",
+        legal_name=None,
+        address="",
+        office_email="",
+        office_phone="",
+        pic_name="",
+        pic_title="",
+        pic_phone="",
+        notes=None,
+        tenant_id=tenant_id,
+    )
+    site_ids = [
+        presensi._create_site(
+            client_id=client_id,
+            name=site_name,
+            latitude=-6.2,
+            longitude=106.8,
+            radius_meters=100,
+            notes=None,
+            timezone="Asia/Jakarta",
+            work_mode=None,
+            tenant_id=tenant_id,
+        )
+        for site_name in ("Site S1", "Site S2")
+    ]
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login_client_form_admin(client, tenant_id)
+        created = client.post(
+            f"/admin/organization/clients/{client_id}/contacts/create",
+            data={
+                "csrf_token": "csrf-client-form-optional",
+                "contact_type": "OPERATIONAL",
+                "name": "PIC A",
+                "email": "pic.a.multi@example.test",
+                "site_ids": [str(site_id) for site_id in site_ids],
+            },
+        )
+
+    assert created.status_code == 302
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    pic = dict(conn.execute(
+        "SELECT id, client_id, site_id, must_change_password FROM users WHERE email = ?",
+        ("pic.a.multi@example.test",),
+    ).fetchone())
+    mappings = [
+        tuple(row)
+        for row in conn.execute(
+            "SELECT client_id, site_id FROM client_user_sites WHERE user_id = ? ORDER BY site_id",
+            (pic["id"],),
+        ).fetchall()
+    ]
+    conn.close()
+    assert mappings == [(client_id, site_ids[0]), (client_id, site_ids[1])]
+    assert pic["site_id"] == site_ids[0]
+    assert pic["must_change_password"] == 1
+
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {
+                "id": pic["id"],
+                "email": "pic.a.multi@example.test",
+                "name": "PIC A",
+                "role": "client_admin",
+                "client_id": client_id,
+                "site_id": site_ids[0],
+                "tenant_id": tenant_id,
+            }
+        switched = client.get(f"/dashboard/client?site_id={site_ids[1]}")
+        with client.session_transaction() as session:
+            selected_site_id = session.get("client_active_site_id")
+
+    assert switched.status_code == 200
+    assert "Site S1" in switched.get_data(as_text=True)
+    assert "Site S2" in switched.get_data(as_text=True)
+    assert selected_site_id == site_ids[1]
+
+
+def test_client_pic_access_migration_consolidates_legacy_site_pic(tmp_path):
+    db_path = tmp_path / "legacy-client-pic.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE clients (id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE sites (
+            id INTEGER PRIMARY KEY, client_id INTEGER, name TEXT,
+            pic_name TEXT, pic_email TEXT
+        );
+        CREATE TABLE users (
+            id INTEGER PRIMARY KEY, email TEXT, role TEXT,
+            client_id INTEGER, site_id INTEGER
+        );
+        CREATE TABLE client_contacts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER NOT NULL,
+            contact_type TEXT NOT NULL, name TEXT NOT NULL, title TEXT,
+            phone TEXT, email TEXT, is_primary INTEGER DEFAULT 0, notes TEXT,
+            created_at TEXT, updated_at TEXT
+        );
+        INSERT INTO clients VALUES (10, 'Legacy Client');
+        INSERT INTO sites VALUES
+            (101, 10, 'S1', 'PIC Legacy', 'pic.legacy@example.test'),
+            (102, 10, 'S2', 'PIC Legacy', 'pic.legacy@example.test');
+        INSERT INTO users VALUES
+            (201, 'pic.legacy@example.test', 'client_admin', 10, 101);
+        """
+    )
+    migration = (
+        Path(presensi.__file__).resolve().parent
+        / "migrations/20260909_client_pic_site_access.sql"
+    ).read_text(encoding="utf-8")
+    conn.executescript(migration)
+    contact = conn.execute(
+        "SELECT client_id, email, user_id FROM client_contacts"
+    ).fetchall()
+    mappings = conn.execute(
+        "SELECT user_id, client_id, site_id FROM client_user_sites ORDER BY site_id"
+    ).fetchall()
+    conn.close()
+
+    assert contact == [(10, "pic.legacy@example.test", 201)]
+    assert mappings == [(201, 10, 101), (201, 10, 102)]
+
+
 def test_company_profile_light_kpis_use_the_shared_gold_cream_palette():
     root = Path(presensi.__file__).resolve().parent
     source = (root / "templates" / "organization" / "company" / "index.html").read_text(encoding="utf-8")
@@ -237,7 +379,7 @@ def test_client_update_can_clear_optional_fields_but_not_client_name(
     )
 
 
-def test_site_edit_persists_client_as_field_and_moves_same_site_coordinator(
+def test_site_edit_persists_client_and_revokes_legacy_pic_access_for_the_old_client(
     organization_client_optional_db,
 ):
     db_path, tenant_id = organization_client_optional_db
@@ -291,7 +433,7 @@ def test_site_edit_persists_client_as_field_and_moves_same_site_coordinator(
     coordinator = dict(conn.execute("SELECT client_id,site_id FROM users WHERE email='site.pic@example.test'").fetchone())
     conn.close()
     assert site == {"client_id": new_client_id, "client_name": "Client Baru"}, messages
-    assert coordinator == {"client_id": new_client_id, "site_id": site_id}
+    assert coordinator == {"client_id": old_client_id, "site_id": None}
 
     conn = sqlite3.connect(db_path)
     foreign_client_id = int(conn.execute(

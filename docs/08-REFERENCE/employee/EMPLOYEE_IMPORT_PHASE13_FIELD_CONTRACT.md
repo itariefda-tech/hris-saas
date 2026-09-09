@@ -1,7 +1,7 @@
 ---
 title: Employee Import Phase 13 Field, Vocabulary, and Instruction Contract
 document_type: reference
-status: ACTIVE
+status: HISTORICAL
 module: employee
 owner: employee
 last_verified: 2026-08-24
@@ -16,6 +16,9 @@ code_references:
 ---
 
 # Employee Import Phase 13 — Field, Vocabulary, and Instruction Contract
+
+> Historical v4 contract evidence. The current template download is v5; use the
+> canonical Employee module and runtime contract before changing import behavior.
 
 ## Status and decision
 

@@ -288,9 +288,9 @@ curl -fsSI http://127.0.0.1:5010/
 ```
 
 SHA `HEAD` dan `origin/main` harus sama. Setelah itu lakukan UAT pada aplikasi web
-untuk alur yang diubah. Misalnya untuk Employee Import template v4, unduh template
-baru melalui akun admin dan pastikan nama file mengandung `_v4_`. Endpoint download
-template memakai respons `no-store`, sehingga hasil v3 setelah deploy yang benar
+untuk alur yang diubah. Misalnya untuk Employee Import template v5, unduh template
+baru melalui akun admin dan pastikan nama file mengandung `_v5_`. Endpoint download
+template memakai respons `no-store`, sehingga hasil versi lama setelah deploy yang benar
 adalah indikasi source/container lama atau target branch yang salah, bukan cache
 browser biasa.
 

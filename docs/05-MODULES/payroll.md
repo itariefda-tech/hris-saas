@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-08-31
+last_verified: 2026-09-09
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md
@@ -22,7 +22,7 @@ Payroll owns payroll records, employee payroll profiles as calculation inputs, g
 
 `official_calculation_source` is `approved_timesheet_and_overtime`. Legacy attendance rows, raw events alone, or employee payroll-profile placeholders cannot authorize final calculation.
 
-Status is `PARTIAL`: canonical local test coverage exists, while production cutover, environment-specific approvals, and operational rollback evidence remain separate.
+Software status is `FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING`: representative normal, Leave, and Overtime cycles use only approved/locked canonical upstream authority. Production cutover, target-policy approval, and operational rollback evidence remain separate.
 
 Assignment Phase E meneruskan exact Employee ID yang sudah dipilih ke resolver
 authority Payroll. Final authority lookup tetap menggunakan approved/locked
