@@ -102,8 +102,8 @@ High-impact current facts:
 3. Roster writers converge on `employee_rosters`, but validation is distributed across
    the composition root and extracted services.
 4. Production/device/scheduler/PostgreSQL claims are not established by local evidence.
-5. `templates/dashboard/employees/_list_binder.html` is a confirmed orphan template; it
-   is a code-hygiene concern outside this documentation cleanup.
+5. The superseded Employee parent-binder template was removed after static reference
+   analysis confirmed it had no renderer, include, or extends consumer.
 
 Local production hardening now includes a dependency-aware `/healthz`, fail-closed
 deployment checks for secret/session/seed/demo/debug configuration, persistent mounts

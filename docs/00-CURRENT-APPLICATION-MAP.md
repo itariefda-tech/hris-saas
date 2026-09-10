@@ -823,11 +823,9 @@ equivalence, external rollout, and unresolved historical Employee-child FK debt.
 | Ownerless tenant Shift | DEPRECATED | Migration/runtime require explicit owner evidence. |
 | Demo bootstrap/seed paths | INACTIVE BY DEFAULT | Environment-controlled; not baseline business data. |
 | Placeholder/add-on upgrade views | PLACEHOLDER/GATE | A route can exist while UI returns upgrade prompt. |
-| `templates/dashboard/employees/_list_binder.html` | LIKELY DEAD / CONFIRMED ORPHAN | Focused template-integrity test finds no render/include/extends reference; content reflects the superseded Employee parent-binder UI. Preserve until cleanup review. |
-
-No route, table, template, or compatibility adapter was deleted. “Likely dead” is used
-only for the statically confirmed orphan above; other ambiguous surfaces remain
-classified as compatibility or unknown.
+The superseded Employee parent-binder template was removed after focused static
+reference analysis confirmed it had no render/include/extends consumer. Other ambiguous
+surfaces remain classified as compatibility or unknown.
 
 ## 22. Documentation drift evidence at audit snapshot
 
@@ -988,9 +986,8 @@ HRIS-SAAS
    and must still be read narrowly.
 6. **Route scale:** 640 baseline URL rules and compatibility aliases make removal based on
    naming alone unsafe; consumer tests and real access logs are required before retirement.
-7. **Confirmed orphan template:** `dashboard/employees/_list_binder.html` has no static
-   renderer/include reference and describes the removed Employee parent binder. Cleanup
-   still requires the separately authorized documentation/code hygiene task.
+7. **Employee template cleanup:** the superseded parent-binder template was removed
+   after its zero-consumer status was reconfirmed by the template-integrity gate.
 
 ## 27. Verification record
 
@@ -1000,7 +997,7 @@ HRIS-SAAS
 | Disposable schema inventory | PASS | 185 non-internal tables initialized and inspected. |
 | New map metadata/link governance | PASS | Repository validator reports no violation attributed to this file after metadata correction. |
 | `git diff --check` | PASS | No whitespace/patch-format errors. |
-| `tests/test_jinja_template_integrity.py` | 3 PASS, 1 FAIL | Existing orphan `templates/dashboard/employees/_list_binder.html`; recorded above, not changed. |
+| `tests/test_jinja_template_integrity.py` | PASS | Superseded zero-consumer Employee binder removed; no orphan template remains. |
 | `tests/test_validate_docs.py` / `scripts/validate_docs.py` | Pre-cleanup: 1 FAIL / 5 violations | The five invalid evidence statuses were cleanup inputs and were normalized to `HISTORICAL` on 2026-09-09. |
 
 No unexplained audit-induced failure remained at the baseline checkpoint. Cleanup

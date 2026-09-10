@@ -151,7 +151,7 @@ def test_setup_http_permission_csrf_and_reload(r1b_db):
         page=client.get(saved.json["redirect_url"])
         assert page.status_code == 200
         assert 'data-roster-group-setup' in page.get_data(as_text=True)
-        assert 'Site setup' in page.get_data(as_text=True)
+        assert 'Setup Shift' in page.get_data(as_text=True)
         _login(client, user_id=91401, role="employee")
         denied=client.post(base+"preview",json={"setup":payload()},headers=headers)
         assert denied.status_code == 302
