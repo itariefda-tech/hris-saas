@@ -10,7 +10,7 @@
   {% if permissions.get("manage_sites") and menu_visibility.get("sites", true) %}
   <a class="tab-btn hr-binder-tab {% if organization_active == 'locations' %}active{% endif %}" href="{{ url_for('organization.locations', tab='sites') }}" {% if organization_active == 'locations' %}aria-current="page"{% endif %}>
     <span class="hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
-    <span class="hr-binder-tab__label">Site/Branch</span>
+    <span class="hr-binder-tab__label">Projects</span>
   </a>
   {% set org_tab.index = org_tab.index + 1 %}
   {% endif %}

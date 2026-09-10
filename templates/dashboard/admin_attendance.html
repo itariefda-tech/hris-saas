@@ -67,19 +67,19 @@
 <section class="card-grid admin-attendance-kpi">
   <article class="card">
     <h4>Total Record</h4>
-    <div class="value">{{ records|length }}</div>
+    <div class="value">{{ attendance_kpis.total_records }}</div>
   </article>
   <article class="card">
     <h4>Hadir Hari Ini</h4>
-    <div class="value">--</div>
+    <div class="value">{{ attendance_kpis.present_today }}</div>
   </article>
   <article class="card">
     <h4>Terlambat</h4>
-    <div class="value">--</div>
+    <div class="value">{{ attendance_kpis.late_today }}</div>
   </article>
   <article class="card">
     <h4>Belum Checkout</h4>
-      <div class="value">--</div>
+      <div class="value">{{ attendance_kpis.open_checkout_today }}</div>
   </article>
   <article class="card">
     <h4>Manual Pending</h4>
@@ -87,7 +87,7 @@
   </article>
   <article class="card">
     <h4>Absen/Tidak Hadir</h4>
-    <div class="value">--</div>
+    <div class="value">{{ attendance_kpis.absent_today }}</div>
   </article>
 </section>
 

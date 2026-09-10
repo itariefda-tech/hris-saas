@@ -73,13 +73,13 @@
 
   if (!graphicsRoot || !donutCanvas || !donutLegend || !lineCanvas || !lineLegend) return;
 
-  let clientSummaries = [];
+  let projectSummaries = [];
   try {
-    const raw = graphicsRoot.getAttribute("data-client-summaries") || "[]";
+    const raw = graphicsRoot.getAttribute("data-project-summaries") || "[]";
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) clientSummaries = parsed;
+    if (Array.isArray(parsed)) projectSummaries = parsed;
   } catch (e) {
-    clientSummaries = [];
+    projectSummaries = [];
   }
 
   const toNumber = (v) => {
@@ -87,7 +87,7 @@
     return Number.isFinite(n) ? n : 0;
   };
 
-  const aggregated = clientSummaries.reduce(
+  const aggregated = projectSummaries.reduce(
     (acc, item) => {
       acc.late += toNumber(item.late_count);
       acc.absent += toNumber(item.absent_count);
@@ -181,11 +181,11 @@
 
   drawDonut();
 
-  const topClients = clientSummaries
+  const topProjects = projectSummaries
     .map((item) => {
       const totalIssue = toNumber(item.late_count) + toNumber(item.absent_count) + toNumber(item.leave_pending_count);
       return {
-        name: item.client_name || "-",
+        name: item.project_name || "-",
         totalIssue,
       };
     })
@@ -200,18 +200,18 @@
     const h = lineCanvas.height;
     lineCtx.clearRect(0, 0, w, h);
 
-    if (!topClients.length || topClients.every((i) => i.totalIssue <= 0)) {
+    if (!topProjects.length || topProjects.every((i) => i.totalIssue <= 0)) {
       lineCtx.fillStyle = "rgba(148,163,184,.85)";
       lineCtx.font = "600 14px Segoe UI, sans-serif";
       lineCtx.textAlign = "center";
-      lineCtx.fillText("Belum ada data issue per client.", w / 2, h / 2);
+      lineCtx.fillText("Belum ada data issue per Project.", w / 2, h / 2);
       return;
     }
 
     const pad = { top: 20, right: 28, bottom: 46, left: 34 };
     const chartW = w - pad.left - pad.right;
     const chartH = h - pad.top - pad.bottom;
-    const maxVal = Math.max(...topClients.map((i) => i.totalIssue), 1);
+    const maxVal = Math.max(...topProjects.map((i) => i.totalIssue), 1);
 
     lineCtx.strokeStyle = "rgba(148,163,184,.28)";
     lineCtx.lineWidth = 1;
@@ -223,10 +223,10 @@
       lineCtx.stroke();
     }
 
-    const points = topClients.map((item, idx) => {
+    const points = topProjects.map((item, idx) => {
       const x =
         pad.left +
-        (topClients.length === 1 ? chartW / 2 : (chartW / (topClients.length - 1)) * idx);
+        (topProjects.length === 1 ? chartW / 2 : (chartW / (topProjects.length - 1)) * idx);
       const y = pad.top + chartH - (item.totalIssue / maxVal) * chartH;
       return { x, y, value: item.totalIssue, name: item.name };
     });
@@ -263,8 +263,8 @@
     });
   };
 
-  lineLegend.innerHTML = topClients.length
-    ? topClients
+  lineLegend.innerHTML = topProjects.length
+    ? topProjects
         .map(
           (item, idx) => `
       <div class="overview-line-legend-item">
@@ -277,7 +277,7 @@
     `
         )
         .join("")
-    : '<div class="overview-empty">Belum ada data issue per client.</div>';
+    : '<div class="overview-empty">Belum ada data issue per Project.</div>';
 
   drawLineChart();
 })();

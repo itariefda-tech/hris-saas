@@ -15400,33 +15400,33 @@ def _leave_type_counts_for_employee_period(
         conn.close()
 
 
-def _client_operational_summary(
+def _project_operational_summary(
     today: str,
     user: User | None,
-    clients: list[dict] | None = None,
+    sites: list[dict] | None = None,
     tenant_id: int | None = None,
 ) -> list[dict]:
     start = time.perf_counter()
-    clients = _clients() if clients is None else clients
-    if not clients:
+    sites = _list_sites_for_tenant(tenant_id) if sites is None else sites
+    if not sites:
         return []
     assignments = _list_active_assignments(today, tenant_id=tenant_id)
     assignment_by_employee: dict[int, dict] = {}
     email_to_user_id: dict[str, int] = {}
-    client_employees: dict[int, set[int]] = {}
+    project_employees: dict[int, set[int]] = {}
     for row in assignments:
         user_id = int(row["employee_user_id"])
         assignment_by_employee.setdefault(user_id, row)
         email = (_row_get(row, "employee_email") or "").lower()
         if email:
             email_to_user_id[email] = user_id
-        client_id = _row_get(row, "client_id")
-        if client_id is None:
+        site_id = _row_get(row, "site_id")
+        if site_id is None:
             continue
-        client_employees.setdefault(int(client_id), set()).add(user_id)
+        project_employees.setdefault(int(site_id), set()).add(user_id)
 
     checkins = _attendance_checkins_for_date(today, email_to_user_id)
-    leave_pending_by_client: dict[int, int] = {}
+    leave_pending_by_project: dict[int, int] = {}
     leave_excused_today: set[int] = set()
     pending_leaves = _list_leave_pending(user)
     active_leaves = _list_leave_active_for_date(today)
@@ -15443,11 +15443,11 @@ def _client_operational_summary(
         assignment = assignment_by_employee.get(user_id)
         if not assignment:
             continue
-        client_id = assignment.get("client_id")
-        if client_id is None:
+        site_id = assignment.get("site_id")
+        if site_id is None:
             continue
-        client_id = int(client_id)
-        leave_pending_by_client[client_id] = leave_pending_by_client.get(client_id, 0) + 1
+        site_id = int(site_id)
+        leave_pending_by_project[site_id] = leave_pending_by_project.get(site_id, 0) + 1
 
     for leave in active_leaves:
         email = (leave.get("employee_email") or "").lower()
@@ -15462,9 +15462,9 @@ def _client_operational_summary(
         leave_excused_today.add(user_id)
 
     summaries: list[dict] = []
-    for client in clients:
-        client_id = int(client.get("id"))
-        employees = client_employees.get(client_id, set())
+    for site in sites:
+        site_id = int(site.get("id"))
+        employees = project_employees.get(site_id, set())
         late_count = 0
         absent_count = 0
         for user_id in employees:
@@ -15477,17 +15477,17 @@ def _client_operational_summary(
                     absent_count += 1
         summaries.append(
             {
-                "client_id": client_id,
-                "client_name": client.get("name") or "-",
+                "project_id": site_id,
+                "project_name": site.get("name") or "-",
                 "late_count": late_count,
                 "absent_count": absent_count,
-                "leave_pending_count": leave_pending_by_client.get(client_id, 0),
+                "leave_pending_count": leave_pending_by_project.get(site_id, 0),
             }
         )
     _perf_log(
-        "client_operational_summary",
+        "project_operational_summary",
         start,
-        f"clients={len(clients)} assignments={len(assignments)} pending={len(pending_leaves)}",
+        f"projects={len(sites)} assignments={len(assignments)} pending={len(pending_leaves)}",
     )
     return summaries
 
@@ -73868,7 +73868,12 @@ def _attendance_today_count(today: str, tenant_id: int | None = None) -> int:
             params.append(int(tenant_id))
         cur = conn.execute(
             f"""
-            SELECT COUNT(1) AS total
+            SELECT COUNT(
+                DISTINCT COALESCE(
+                    CASE WHEN employee_id IS NOT NULL THEN 'id:' || CAST(employee_id AS TEXT) END,
+                    CASE WHEN employee_email IS NOT NULL AND trim(employee_email) <> '' THEN 'email:' || lower(trim(employee_email)) END
+                )
+            ) AS total
             FROM attendance
             WHERE date = ? AND lower(action) = 'checkin'
               {tenant_clause}
@@ -78160,33 +78165,36 @@ def admin_bp() -> Blueprint:
                 if a.get("employee_email")
             }
             stats = {
-                "clients": len(clients),
+                "clients": sum(1 for client in clients if int(client.get("is_active") or 0) == 1),
                 "employees": len(employee_ids),
                 "attendance_today": _attendance_today_count_for_emails(today, employee_emails),
             }
         else:
             if is_platform_owner:
                 clients = _clients()
-                employees = _employees()
+                employees = _employees(limit=-1)
                 sites = _list_sites()
             elif tenant_id:
                 clients = _list_clients_for_tenant(tenant_id)
-                employees = _list_employees(tenant_id=tenant_id)
+                employees = _list_employees(limit=-1, tenant_id=tenant_id)
                 sites = _list_sites_for_tenant(tenant_id)
             else:
                 clients = []
                 employees = []
                 sites = []
+            active_clients = [client for client in clients if int(client.get("is_active") or 0) == 1]
+            active_employees = [employee for employee in employees if int(employee.get("is_active") or 0) == 1]
             stats = {
-                "clients": len(clients),
-                "employees": len(employees),
+                "clients": len(active_clients),
+                "employees": len(active_employees),
                 "attendance_today": (
                     _attendance_today_count(today, tenant_id=tenant_scope_id)
                     if (is_platform_owner or tenant_id)
                     else 0
                 ),
             }
-        primary_site = next((s for s in sites if s.get("is_active")), sites[0] if sites else None)
+        active_sites = [site for site in sites if int(site.get("is_active") or 0) == 1]
+        primary_site = active_sites[0] if active_sites else (sites[0] if sites else None)
         site_name = primary_site["name"] if primary_site else "Belum ada site"
         site_client = primary_site.get("client_name") if primary_site else None
         site_meta_label = f"Client: {site_client}" if site_client else "Client: -"
@@ -78214,46 +78222,62 @@ def admin_bp() -> Blueprint:
             absent_count = 0
         kpi_cards = [
             {
+                "key": "clients",
                 "label": "Client aktif",
                 "value": stats["clients"],
                 "meta": "Klien terdaftar",
                 "theme": "slate",
+                "href": url_for("organization.clients"),
+                "action_label": "Buka daftar client",
             },
             {
+                "key": "projects",
                 "label": "Jumlah Project",
-                "value": len(sites),
-                "meta": "Total site terdaftar",
+                "value": len(active_sites),
+                "meta": "Project aktif",
                 "theme": "amber",
+                "href": url_for("organization.locations"),
+                "action_label": "Buka daftar project",
             },
             {
+                "key": "coords",
                 "label": "Koordinat",
                 "value": coords_value,
                 "meta": "Latitude · Longitude",
                 "theme": "violet",
             },
             {
+                "key": "employees",
                 "label": "Total Pegawai",
                 "value": stats["employees"],
                 "meta": "Pegawai aktif",
                 "theme": "teal",
+                "href": url_for("admin.employees"),
+                "action_label": "Buka daftar pegawai",
             },
             {
+                "key": "present",
                 "label": "Pegawai hadir",
                 "value": stats["attendance_today"],
                 "meta": "Check-in hari ini",
                 "theme": "indigo",
+                "href": url_for("admin.attendance"),
+                "action_label": "Buka laporan kehadiran",
             },
             {
+                "key": "absent",
                 "label": "Pegawai absent",
                 "value": absent_count,
                 "meta": "Belum hadir",
                 "theme": "rose",
+                "href": url_for("admin.attendance"),
+                "action_label": "Buka laporan pegawai belum hadir",
             },
         ]
-        client_summaries = _client_operational_summary(
+        project_summaries = _project_operational_summary(
             today,
             user,
-            clients=clients,
+            sites=active_sites,
             tenant_id=tenant_scope_id,
         )
         alerts = _build_admin_alerts(today, client_id=client_scope, tenant_id=tenant_scope_id)
@@ -78280,7 +78304,7 @@ def admin_bp() -> Blueprint:
             "dashboard/admin_overview.html",
             user=user,
             stats=stats,
-            client_summaries=client_summaries,
+            project_summaries=project_summaries,
             alerts=alerts,
             kpi_cards=kpi_cards,
             audit_logs=audit_logs,
@@ -87238,6 +87262,13 @@ def admin_bp() -> Blueprint:
         normalized_from = _normalize_date_input(filter_range_from)
         normalized_to = _normalize_date_input(filter_range_to)
         records: list[dict] = []
+        attendance_kpis = {
+            "total_records": 0,
+            "present_today": 0,
+            "late_today": 0,
+            "open_checkout_today": 0,
+            "absent_today": 0,
+        }
         manual_status = (request.args.get("mr_status") or "pending").strip().lower()
         if manual_status not in {"pending", "approved", "rejected"}:
             manual_status = "pending"
@@ -87250,7 +87281,7 @@ def admin_bp() -> Blueprint:
             selected_site_emails = {
                 (emp.get("email") or "").strip().lower()
                 for emp in _list_employees_by_site(selected_site_id)
-                if emp.get("email")
+                if emp.get("email") and int(emp.get("is_active") or 0) == 1
             }
             if client_scope_emails is not None:
                 selected_site_emails &= client_scope_emails
@@ -87262,6 +87293,13 @@ def admin_bp() -> Blueprint:
             manual_pending_count = len(
                 _fetch_manual_requests("pending", user, employee_emails=selected_site_emails)
             )
+            if not filter_range_from and not filter_range_to:
+                business_date = _attendance_local_now(
+                    selected_site.get("timezone") or "Asia/Jakarta"
+                ).date().isoformat()
+                normalized_from = normalized_to = business_date
+                display_business_date = datetime.strptime(business_date, "%Y-%m-%d").strftime("%d/%m/%Y")
+                filter_range_from = filter_range_to = display_business_date
         if normalized_from and normalized_to and normalized_from > normalized_to:
             helper_text = "Rentang tanggal tidak valid. Tanggal awal harus sebelum tanggal akhir."
             selected_site_id = int(selected_site.get("id") or 0) if selected_site else None
@@ -87280,13 +87318,14 @@ def admin_bp() -> Blueprint:
                 manual_items=manual_items,
                 manual_status=manual_status,
                 manual_pending_count=manual_pending_count,
+                attendance_kpis=attendance_kpis,
                 can_approve_manual=_can_approve_manual(user),
                 workflow_readiness=_admin_workflow_page_readiness(user, selected_site_id),
             )
         if selected_site and normalized_from and normalized_to:
             records = _attendance_live(
                 limit=limit,
-                allowed_emails=selected_site_emails,
+                site_id=int(selected_site.get("id") or 0),
                 employee_email=filter_search or None,
                 date_from=normalized_from,
                 date_to=normalized_to,
@@ -87312,6 +87351,28 @@ def admin_bp() -> Blueprint:
                     helper_text = (
                         f"Tidak ada record untuk rentang {filter_range_from} s/d {filter_range_to}."
                     )
+            business_date = _attendance_local_now(
+                selected_site.get("timezone") or "Asia/Jakarta"
+            ).date().isoformat()
+            today_records = _attendance_live(
+                limit=limit,
+                site_id=int(selected_site.get("id") or 0),
+                date_from=business_date,
+                date_to=business_date,
+            )
+            present_today = sum(1 for row in today_records if row.get("check_in") not in {None, "", "-"})
+            attendance_kpis = {
+                "total_records": len(records),
+                "present_today": present_today,
+                "late_today": sum(1 for row in today_records if row.get("late_flag")),
+                "open_checkout_today": sum(
+                    1
+                    for row in today_records
+                    if row.get("check_in") not in {None, "", "-"}
+                    and row.get("check_out") in {None, "", "-"}
+                ),
+                "absent_today": max(len(selected_site_emails) - present_today, 0),
+            }
         return render_template(
             "dashboard/admin_attendance.html",
             user=user,
@@ -87327,6 +87388,7 @@ def admin_bp() -> Blueprint:
             manual_items=manual_items,
             manual_status=manual_status,
             manual_pending_count=manual_pending_count,
+            attendance_kpis=attendance_kpis,
             can_approve_manual=_can_approve_manual(user),
             workflow_readiness=_admin_workflow_page_readiness(
                 user,
@@ -89970,6 +90032,7 @@ def _attendance_live(
     date_from: str | None = None,
     date_to: str | None = None,
     allowed_emails: set[str] | None = None,
+    site_id: int | None = None,
 ) -> list[dict]:
     start = time.perf_counter()
     records: list[dict] = []
@@ -89983,6 +90046,7 @@ def _attendance_live(
                     id, tenant_id, employee_name, employee_email, client_id, site_id, branch_id,
                     date, time, action, method, source, created_at,
                     lat, lng, gps_distance_m, gps_accuracy_m, device_time,
+                    late_flag,
                     device_time_delta_seconds, selfie_sha256, selfie_duplicate_flag,
                     selfie_duplicate_scope, device_hash, new_device_flag,
                     device_shared_flag, selfie_capture_mode, gallery_selfie_fallback_flag,
@@ -89996,6 +90060,9 @@ def _attendance_live(
             if employee_email:
                 clauses.append("lower(employee_email) LIKE ?")
                 params.append(f"%{employee_email.strip().lower()}%")
+            if site_id is not None:
+                clauses.append("COALESCE(site_id, branch_id) = ?")
+                params.append(int(site_id))
             if allowed_emails is not None:
                 normalized = {e.lower() for e in allowed_emails if e}
                 if not normalized:
@@ -90048,6 +90115,7 @@ def _attendance_live(
                         "lng": row["lng"] if "lng" in row.keys() else None,
                         "gps_distance_m": row["gps_distance_m"] if "gps_distance_m" in row.keys() else None,
                         "gps_accuracy_m": row["gps_accuracy_m"] if "gps_accuracy_m" in row.keys() else None,
+                        "late_flag": bool(row["late_flag"]) if "late_flag" in row.keys() else False,
                         "device_time": row["device_time"] if "device_time" in row.keys() else "",
                         "device_time_delta_seconds": row["device_time_delta_seconds"] if "device_time_delta_seconds" in row.keys() else None,
                         "selfie_sha256": row["selfie_sha256"] if "selfie_sha256" in row.keys() else "",
@@ -90162,6 +90230,7 @@ def _aggregate_attendance_records(rows: list[dict]) -> list[dict]:
                 "high_risk_action": "allow_with_flag",
                 "review_note": "",
                 "reviewed_at": "",
+                "late_flag": False,
                 "gps_accuracy_m": None,
                 "gps_distance_m": None,
                 "device_time": "",
@@ -90181,6 +90250,7 @@ def _aggregate_attendance_records(rows: list[dict]) -> list[dict]:
             aggregated.append(entry)
             seen[key] = entry
         action_lower = (row.get("action") or "").lower()
+        entry["late_flag"] = bool(entry.get("late_flag") or row.get("late_flag"))
         time_value = row.get("time") or "-"
         if "out" in action_lower:
             if time_value and time_value != "-":

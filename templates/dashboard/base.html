@@ -60,12 +60,12 @@
         {% endif %}
         {% set organization_setup_visible = user.role == "hr_superadmin" or (permissions.get("manage_clients_view") and menu_visibility.get("clients", true)) or (permissions.get("manage_sites") and menu_visibility.get("sites", true)) %}
         {% if organization_setup_visible %}
-          {% if user.role == "hr_superadmin" %}
-            {% set organization_setup_href = url_for('organization.company') %}
+          {% if permissions.get("manage_sites") and menu_visibility.get("sites", true) %}
+            {% set organization_setup_href = url_for('organization.locations') %}
           {% elif permissions.get("manage_clients_view") and menu_visibility.get("clients", true) %}
             {% set organization_setup_href = url_for('organization.clients') %}
           {% else %}
-            {% set organization_setup_href = url_for('organization.locations') %}
+            {% set organization_setup_href = url_for('organization.company') %}
           {% endif %}
         <a href="{{ organization_setup_href }}" class="{% if active == 'organization' %}active{% endif %}" title="Organization">
           <span class="nav-icon" aria-hidden="true">

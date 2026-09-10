@@ -1969,6 +1969,18 @@ html[data-theme="light"] .site-placeholder{
   width:clamp(18px, 2vw, 34px);
   height:clamp(18px, 2vw, 34px);
 }
+.kpi-card__link{
+  text-decoration:none;
+  transition:transform .18s ease, box-shadow .18s ease, filter .18s ease;
+}
+.kpi-card__link:hover{
+  transform:translateY(-2px) scale(1.04);
+  filter:brightness(1.08);
+}
+.kpi-card__link:focus-visible{
+  outline:3px solid rgba(255,255,255,.92);
+  outline-offset:3px;
+}
 .kpi-card:nth-child(6n+1) .kpi-card__decor-icon{
   background:linear-gradient(135deg, #22c55e, #06b6d4);
 }
@@ -2169,6 +2181,22 @@ html[data-theme="light"] .site-placeholder{
   color:var(--muted);
   text-align:center;
   font-size:13px;
+}
+.overview-project-summary-card{
+  margin-top:12px;
+  padding:12px 14px;
+}
+.overview-project-summary-title{
+  margin-bottom:6px;
+  font-size:14px;
+  font-weight:700;
+}
+.overview-project-summary-card .table th,
+.overview-project-summary-card .table td{
+  padding:7px 10px;
+}
+.overview-project-summary-card .attendance-cell-pair{
+  gap:4px;
 }
 html[data-theme="light"] .overview-graphic-card{
   background: linear-gradient(180deg, rgba(255,255,255,.84), rgba(241,245,249,.72));
