@@ -41,7 +41,7 @@ def test_reprimand_ui_and_transaction(tmp_path, monkeypatch):
         assert '<span class="hr-binder-tab__index">03</span>' in html
         assert '<span class="hr-binder-tab__label">Reprimand</span>' in html
         assert '<span class="hr-binder-tab__index">04</span>' in html
-        assert '<span class="hr-binder-tab__label">Resign</span>' in html
+        assert '<span class="hr-binder-tab__label">Employee Exit</span>' in html
         assert '<span class="hr-binder-tab__index">05</span>' in html
         assert '<span class="hr-binder-tab__label">Rehire</span>' in html
         assert all(value in html for value in ("SP 1", "SP 2", "SP 3", "Surat Peringatan Awal dan Terakhir"))

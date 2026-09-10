@@ -71,7 +71,7 @@ def ensure_employee_bulk_phase_j_schema(conn: sqlite3.Connection) -> None:
 
 
 class EmployeeBulkLifecycleCoordinator:
-    """Phase J persisted preview/execute coordinator for Resign and soft Archive."""
+    """Persisted preview/execute coordinator for Employee Exit and soft Archive."""
 
     def __init__(
         self,
@@ -160,7 +160,7 @@ class EmployeeBulkLifecycleCoordinator:
             if action == "resign":
                 if "employee.resign.bulk" not in normalized.permissions or not (normalized.permissions & EMPLOYEE_MANAGE_PERMISSIONS):
                     raise EmployeeServiceForbidden(
-                        "Bulk Resign memerlukan permission resign dan Employee action."
+                        "Bulk Employee Exit memerlukan permission exit dan Employee action."
                     )
             elif "employee.archive.bulk" not in normalized.permissions:
                 raise EmployeeServiceForbidden("Role tidak memiliki permission Archive Employee.")
@@ -202,7 +202,8 @@ class EmployeeBulkLifecycleCoordinator:
                 )
             }
         return {
-            "resign_date": raw.get("resign_date"),
+            "exit_date": raw.get("exit_date") or raw.get("resign_date"),
+            "exit_type": raw.get("exit_type") or "legacy_resignation",
             "reason": raw.get("reason"),
             "notes": raw.get("notes"),
             "financial_by_employee": financial,
@@ -290,6 +291,9 @@ class EmployeeBulkLifecycleCoordinator:
     def _safe_resign(prepared: dict) -> dict:
         return {
             "resign_date": prepared["resign_date"],
+            "exit_date": prepared["exit_date"],
+            "exit_type": prepared["exit_type"],
+            "exit_status": prepared["exit_status"],
             "reason": prepared["reason"],
             "length_of_service": prepared["length_of_service"],
             "financial": prepared["financial"],
@@ -458,11 +462,11 @@ class EmployeeBulkLifecycleCoordinator:
             {"action": action_key, "selected_count": len(ids), "eligible_count": eligible, "blocked_count": blocked, "preview_digest": digest},
             tenant_id=tenant_id,
         )
-        typed_confirmation = f"{'RESIGN' if action_key == 'resign' else 'ARSIPKAN'} {len(ids)} EMPLOYEE"
+        typed_confirmation = f"{'EXIT' if action_key == 'resign' else 'ARSIPKAN'} {len(ids)} EMPLOYEE"
         return {
             "phase": "J",
             "action": action_key,
-            "action_label": "Proses Resign" if action_key == "resign" else "Nonaktifkan / Arsipkan",
+            "action_label": "Employee Exit" if action_key == "resign" else "Nonaktifkan / Arsipkan",
             "batch_id": batch_id,
             "preview_token": token,
             "preview_digest": digest,
@@ -535,8 +539,9 @@ class EmployeeBulkLifecycleCoordinator:
         key_hash = self._hash_secret(key)
         if str(preview_digest or "").strip() != batch["preview_digest"]:
             raise EmployeeBulkConflict("Preview digest tidak cocok.", details={"batch_id": batch["id"]})
-        required_confirmation = f"{'RESIGN' if action == 'resign' else 'ARSIPKAN'} {batch['selected_count']} EMPLOYEE"
-        if str(typed_confirmation or "").strip() != required_confirmation:
+        required_confirmation = f"{'EXIT' if action == 'resign' else 'ARSIPKAN'} {batch['selected_count']} EMPLOYEE"
+        legacy_confirmation = f"RESIGN {batch['selected_count']} EMPLOYEE" if action == "resign" else required_confirmation
+        if str(typed_confirmation or "").strip() not in {required_confirmation, legacy_confirmation}:
             raise EmployeeValidationError(
                 f"Ketik persis: {required_confirmation}",
                 details={"field": "typed_confirmation", "required": required_confirmation},
@@ -624,7 +629,7 @@ class EmployeeBulkLifecycleCoordinator:
                     )
                     safe_result = {
                         key: created[key]
-                        for key in ("employee_id", "employee_number", "resignation_id", "resign_date", "total_amount", "status")
+                        for key in ("employee_id", "employee_number", "resignation_id", "resign_date", "exit_date", "exit_type", "exit_status", "total_amount", "status")
                     }
                     resignation_id = created["resignation_id"]
                     lifecycle_event_id = None

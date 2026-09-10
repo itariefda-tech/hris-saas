@@ -10,23 +10,26 @@ from test_employee_movement_status_rehire_phase4 import _session_user, movement_
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_movement_page_has_four_parent_binder_tabs_and_owned_filters():
+def test_movement_page_has_five_parent_binder_tabs_and_owned_filters():
     template = (
         ROOT / "templates" / "dashboard" / "employees" / "movement_status.html"
     ).read_text(encoding="utf-8")
 
     assert 'data-movement-parent-binder' in template
-    assert template.count("data-movement-parent-tab=") == 4
+    assert template.count("data-movement-parent-tab=") == 5
     assert 'data-movement-parent-tab="create"' in template
     assert 'data-movement-parent-tab="list"' in template
+    assert 'data-movement-parent-tab="reprimand"' in template
     assert 'data-movement-parent-tab="resign"' in template
     assert 'data-movement-parent-tab="rehire"' in template
     assert 'data-movement-parent-panel="create"' in template
     assert 'data-movement-parent-panel="list"' in template
+    assert '{% include "dashboard/employees/_reprimand_panel.html" %}' in template
     assert 'data-movement-parent-panel="resign"' in template
     assert 'data-movement-parent-panel="rehire"' in template
     assert 'class="hr-binder-tab__index">03<' in template
     assert 'class="hr-binder-tab__index">04<' in template
+    assert 'class="hr-binder-tab__index">05<' in template
     assert 'data-resignation-form' in template
     assert 'data-resignation-url-template' in template
     assert 'id="movement-create-modal"' not in template
@@ -96,6 +99,7 @@ def test_parent_binder_server_default_and_explicit_sections(movement_phase4_db):
         default_page = client.get("/dashboard/admin/employees/movement-status")
         list_page = client.get("/dashboard/admin/employees/movement-status?movement_section=list")
         resign_page = client.get("/dashboard/admin/employees/movement-status?movement_section=resign")
+        exit_page = client.get("/dashboard/admin/employees/movement-status?movement_section=exit")
         rehire_page = client.get("/dashboard/admin/employees/movement-status?movement_section=rehire")
 
     assert default_page.status_code == 200
@@ -103,4 +107,6 @@ def test_parent_binder_server_default_and_explicit_sections(movement_phase4_db):
     assert 'data-active-tab="list"' in list_page.get_data(as_text=True)
     assert 'data-active-tab="resign"' in resign_page.get_data(as_text=True)
     assert 'data-resignation-form' in resign_page.get_data(as_text=True)
+    assert 'data-active-tab="resign"' in exit_page.get_data(as_text=True)
+    assert '<span class="hr-binder-tab__label">Employee Exit</span>' in exit_page.get_data(as_text=True)
     assert 'data-active-tab="rehire"' in rehire_page.get_data(as_text=True)

@@ -846,10 +846,10 @@ def test_r9_ui_contract_has_provenance_reason_codes_and_no_assignment_owner():
     attendance = (root / "templates/dashboard/admin_attendance.html").read_text(encoding="utf-8")
     employee_js = (root / "static/js/employee_v2_pages.js").read_text(encoding="utf-8")
 
-    assert 'aria-label="Work Mode publish blockers"' in roster
+    assert "data-roster-publication-banner" in roster
     assert "work_mode_policy_version_id" in roster
-    assert "Selesaikan blocker publish terlebih dahulu" in roster
-    assert "Work Mode harian ditetapkan dan disimpan sebagai snapshot versioned pada Roster Employee." in policy
+    assert "hal perlu diselesaikan sebelum roster dapat dikunci dan dipublikasikan" in roster
+    assert "Source {{ 'Global master' if is_global else 'Master Akun Bisnis' }} · Version" in policy
     assert "Default work mode dipilih di assignment atau roster." not in policy
     assert "Work Mode mengikuti Roster Employee" in attendance
     assert "site.work_mode" not in attendance

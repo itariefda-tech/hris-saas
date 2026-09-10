@@ -16,6 +16,17 @@ from .permissions import EmployeeActor, EmployeePermissionChecker
 
 AuditHook = Callable[[dict], None]
 RESIGNABLE_STATUSES = {"active", "probation", "contract", "permanent", "suspended"}
+EMPLOYEE_EXIT_TYPES = {
+    "legacy_resignation": "resigned",
+    "voluntary_resignation": "resigned",
+    "mutual_separation": "resigned",
+    "retirement": "retired",
+    "termination": "terminated",
+    "contract_end": "inactive",
+    "job_abandonment": "terminated",
+    "death": "inactive",
+    "other": "inactive",
+}
 MONEY_FIELDS = (
     "merit_pay",
     "severance",
@@ -32,7 +43,7 @@ def _date_value(value: object, *, field: str) -> str:
         date.fromisoformat(text)
     except ValueError as exc:
         raise EmployeeValidationError(
-            "Tanggal resign wajib menggunakan format YYYY-MM-DD.",
+            "Tanggal keluar wajib menggunakan format YYYY-MM-DD.",
             details={"field": field},
         ) from exc
     return text
@@ -99,7 +110,7 @@ def _length_of_service(join_date: object, resign_date: str) -> str:
 
 
 class ResignationService:
-    """Canonical immediate resignation command; transaction belongs to the caller."""
+    """Compatibility-named canonical immediate Employee Exit command."""
 
     def __init__(
         self,
@@ -151,7 +162,7 @@ class ResignationService:
         )
         if int(employee.get("is_active") or 0) != 1 or employee["employment_status"] not in RESIGNABLE_STATUSES:
             raise EmployeeValidationError(
-                "Employee bukan lifecycle aktif yang dapat diproses Resign.",
+                "Employee bukan lifecycle aktif yang dapat diproses keluar.",
                 details={"employee_id": employee_id, "employment_status": employee["employment_status"]},
             )
         existing = self.conn.execute(
@@ -165,33 +176,43 @@ class ResignationService:
         ).fetchone()
         if existing:
             raise EmployeeValidationError(
-                "Resignation Employee sudah tercatat.",
+                "Employee Exit sudah tercatat.",
                 details={"employee_id": employee_id, "resignation_id": int(existing["id"])},
             )
-        resign_date = _date_value(payload.get("resign_date"), field="resign_date")
-        if date.fromisoformat(resign_date) > date.today():
+        exit_date = _date_value(
+            payload.get("exit_date") or payload.get("resign_date"),
+            field="exit_date",
+        )
+        exit_type = str(payload.get("exit_type") or "legacy_resignation").strip().lower()
+        if exit_type not in EMPLOYEE_EXIT_TYPES:
             raise EmployeeValidationError(
-                "Tanggal resign masa depan tidak boleh langsung mengubah lifecycle. Gunakan workflow effective-date Movement.",
-                details={"field": "resign_date", "required_flow": "employee_movement_effective_date"},
+                "Klasifikasi keluar Employee tidak valid.",
+                details={"field": "exit_type", "allowed": sorted(EMPLOYEE_EXIT_TYPES)},
+            )
+        exit_status = EMPLOYEE_EXIT_TYPES[exit_type]
+        if date.fromisoformat(exit_date) > date.today():
+            raise EmployeeValidationError(
+                "Tanggal keluar masa depan tidak boleh langsung mengubah lifecycle. Gunakan workflow effective-date Movement.",
+                details={"field": "exit_date", "required_flow": "employee_movement_effective_date"},
             )
         join_text = str(employee.get("join_date") or "")[:10]
         if join_text:
             try:
-                if date.fromisoformat(resign_date) < date.fromisoformat(join_text):
+                if date.fromisoformat(exit_date) < date.fromisoformat(join_text):
                     raise EmployeeValidationError(
-                        "Tanggal resign tidak boleh sebelum tanggal bergabung.",
-                        details={"field": "resign_date", "join_date": join_text},
+                        "Tanggal keluar tidak boleh sebelum tanggal bergabung.",
+                        details={"field": "exit_date", "join_date": join_text},
                     )
             except ValueError:
                 pass
         reason = str(payload.get("reason") or "").strip()
         if not reason:
-            raise EmployeeValidationError("Reason resign wajib diisi.", details={"field": "reason"})
+            raise EmployeeValidationError("Keterangan keluar wajib diisi.", details={"field": "reason"})
         if len(reason) > 500:
-            raise EmployeeValidationError("Reason resign maksimum 500 karakter.", details={"field": "reason"})
+            raise EmployeeValidationError("Keterangan keluar maksimum 500 karakter.", details={"field": "reason"})
         notes = str(payload.get("notes") or "").strip()
         if len(notes) > 2000:
-            raise EmployeeValidationError("Catatan resign maksimum 2.000 karakter.", details={"field": "notes"})
+            raise EmployeeValidationError("Catatan keluar maksimum 2.000 karakter.", details={"field": "notes"})
         financial = {field: _money_value(payload.get(field), field=field) for field in MONEY_FIELDS}
         total = (
             financial["merit_pay"]
@@ -201,7 +222,7 @@ class ResignationService:
         ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if total > MAX_FINANCIAL_AMOUNT:
             raise EmployeeValidationError(
-                "Total finansial Resign melebihi batas.",
+                "Total finansial Employee Exit melebihi batas.",
                 details={"field": "total_amount"},
             )
         active_assignments = int(
@@ -241,10 +262,13 @@ class ResignationService:
             "employee": employee,
             "employee_id": employee_id,
             "tenant_id": int(employee["tenant_id"]),
-            "resign_date": resign_date,
+            "resign_date": exit_date,
+            "exit_date": exit_date,
+            "exit_type": exit_type,
+            "exit_status": exit_status,
             "reason": reason,
             "notes": notes,
-            "length_of_service": _length_of_service(employee.get("join_date"), resign_date),
+            "length_of_service": _length_of_service(employee.get("join_date"), exit_date),
             "financial": {key: float(value) for key, value in financial.items()},
             "total_amount": float(total),
             "impact": {
@@ -266,10 +290,10 @@ class ResignationService:
             """
             INSERT INTO employee_resignations (
                 employee_id,tenant_id,employee_number,employee_name,job_level,
-                join_date,resign_date,length_of_service,reason,merit_pay,severance,
+                join_date,resign_date,length_of_service,reason,exit_type,merit_pay,severance,
                 compensation_pay,time_off_compensation,amount_per_day,total_amount,
                 notes,status,created_at,created_by_user_id,updated_at,updated_by_user_id
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'completed',?,?,?,?)
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'completed',?,?,?,?)
             """,
             (
                 employee_id,
@@ -281,6 +305,7 @@ class ResignationService:
                 prepared["resign_date"],
                 prepared["length_of_service"],
                 prepared["reason"],
+                prepared["exit_type"],
                 financial["merit_pay"],
                 financial["severance"],
                 financial["compensation_pay"],
@@ -302,10 +327,10 @@ class ResignationService:
         ).apply_exit_status(
             actor_user,
             employee_id,
-            exit_status="resigned",
+            exit_status=prepared["exit_status"],
             effective_date=prepared["resign_date"],
             reason=prepared["reason"],
-            change_type="employee_resignation",
+            change_type="employee_exit",
         )
         result = {
             "resignation_id": int(cursor.lastrowid),
@@ -314,6 +339,9 @@ class ResignationService:
             "employee_name": employee.get("employee_name"),
             "tenant_id": prepared["tenant_id"],
             "resign_date": prepared["resign_date"],
+            "exit_date": prepared["exit_date"],
+            "exit_type": prepared["exit_type"],
+            "exit_status": prepared["exit_status"],
             "reason": prepared["reason"],
             "length_of_service": prepared["length_of_service"],
             "total_amount": prepared["total_amount"],
@@ -327,13 +355,14 @@ class ResignationService:
             {
                 "entity_type": "employee_resignation",
                 "entity_id": int(cursor.lastrowid),
-                "action": "employee_resignation_complete",
+                "action": "employee_exit_complete",
                 "actor_user_id": actor_user.user_id,
                 "before": {"employment_status": employee.get("employment_status")},
                 "after": {
                     "employee_id": employee_id,
-                    "employment_status": "resigned",
-                    "resign_date": prepared["resign_date"],
+                    "employment_status": prepared["exit_status"],
+                    "exit_type": prepared["exit_type"],
+                    "exit_date": prepared["exit_date"],
                     "total_amount": prepared["total_amount"],
                 },
             }

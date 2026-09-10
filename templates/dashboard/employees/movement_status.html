@@ -35,7 +35,7 @@
         </button>
         <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'resign' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'resign' else 'false' }}" aria-controls="movement-parent-panel-resign" data-movement-parent-tab="resign">
           <span class="hr-binder-tab__index">04</span>
-          <span class="hr-binder-tab__label">Resign</span>
+          <span class="hr-binder-tab__label">Employee Exit</span>
         </button>
         <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'rehire' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'rehire' else 'false' }}" aria-controls="movement-parent-panel-rehire" data-movement-parent-tab="rehire">
           <span class="hr-binder-tab__index">05</span>
@@ -45,16 +45,16 @@
 
       {% include "dashboard/employees/_reprimand_panel.html" %}
 
-      <section class="hr-binder-panel movement-parent-panel resignation-section" id="movement-parent-panel-resign" role="tabpanel" data-movement-parent-panel="resign" aria-label="Resign employee" {% if movement_parent_tab != 'resign' %}hidden{% endif %}>
+      <section class="hr-binder-panel movement-parent-panel resignation-section" id="movement-parent-panel-resign" role="tabpanel" data-movement-parent-panel="resign" aria-label="Employee Exit" {% if movement_parent_tab != 'resign' %}hidden{% endif %}>
         <div class="movement-section-head">
           <div>
-            <h3>Resign Employee</h3>
-            <p class="muted">Proses pengunduran diri segera. Status Employee menjadi resigned, Assignment aktif berakhir, dan login Employee dinonaktifkan.</p>
+            <h3>Employee Exit</h3>
+            <p class="muted">Proses berakhirnya hubungan kerja. Status lifecycle mengikuti klasifikasi keluar, Assignment aktif berakhir, dan login Employee dinonaktifkan.</p>
           </div>
         </div>
         <div class="movement-operational-alert">
           <strong>Perhatian</strong>
-          <span>Gunakan Rehire untuk mengaktifkan kembali Employee yang telah keluar. Resign tidak dapat dijadwalkan untuk tanggal masa depan.</span>
+          <span>Gunakan Rehire untuk mengaktifkan kembali Employee yang telah keluar. Employee Exit tidak dapat dijadwalkan untuk tanggal masa depan.</span>
         </div>
         <form class="resignation-form" method="post" data-resignation-form>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -65,7 +65,7 @@
                 {% for employee in employees %}
                 {% set employee_name = employee.directory_full_name or employee.full_name or employee.name or '-' %}
                 {% set employee_status = employee.directory_status or employee.employment_status or '' %}
-                {% if employee_status|lower not in ['resigned', 'terminated', 'retired', 'blacklisted'] %}
+                {% if employee_status|lower not in ['inactive', 'resigned', 'terminated', 'retired', 'blacklisted'] %}
                 <option value="{{ employee.id }}" data-job-level="{{ employee.directory_job_level_name or employee.job_level_name or '-' }}" data-join-date="{{ employee.directory_join_date or employee.join_date or '' }}" {% if selected_employee_id|string == employee.id|string %}selected{% endif %}>{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }} - {{ employee_name }}</option>
                 {% endif %}
                 {% endfor %}
@@ -73,19 +73,20 @@
             </label>
             <label class="form-row"><span>Job Level</span><input class="input" type="text" data-resignation-job-level readonly /></label>
             <label class="form-row"><span>Join Date</span><input class="input" type="text" data-resignation-join-date readonly /></label>
-            <label class="form-row"><span>Resign Date</span><input class="input" type="date" name="resign_date" data-resignation-date required /></label>
+            <label class="form-row"><span>Exit Date</span><input class="input" type="date" name="exit_date" data-resignation-date required /></label>
             <label class="form-row"><span>Length of Service</span><input class="input" type="text" data-resignation-length readonly /></label>
-            <label class="form-row"><span>Reason</span><select class="input" name="reason" required><option value="">Pilih alasan</option><option>Mengundurkan Diri Tanpa Tekanan</option><option>Mengundurkan Diri Dengan Kesepakatan</option><option>Kontrak Berakhir</option><option>Pensiun</option><option>Tidak Lanjut Probation</option><option>Lainnya</option></select></label>
+            <label class="form-row"><span>Klasifikasi Keluar</span><select class="input" name="exit_type" required><option value="">Pilih klasifikasi</option><option value="voluntary_resignation">Mengundurkan Diri</option><option value="mutual_separation">Berakhir atas Kesepakatan Bersama</option><option value="retirement">Pensiun</option><option value="termination">PHK / Termination</option><option value="contract_end">Kontrak Berakhir</option><option value="job_abandonment">Mangkir Tanpa Kabar</option><option value="death">Meninggal Dunia</option><option value="other">Lainnya</option></select></label>
             <label class="form-row"><span>Merit Pay</span><input class="input" type="text" inputmode="decimal" name="merit_pay" data-resignation-money value="0" /></label>
             <label class="form-row"><span>Severance</span><input class="input" type="text" inputmode="decimal" name="severance" data-resignation-money value="0" /></label>
             <label class="form-row"><span>Compensation Pay</span><input class="input" type="text" inputmode="decimal" name="compensation_pay" data-resignation-money value="0" /></label>
             <label class="form-row"><span>Time Off Compensation</span><input class="input" type="text" inputmode="decimal" name="time_off_compensation" data-resignation-time-off value="0" /></label>
             <label class="form-row"><span>Amount per day</span><input class="input" type="text" inputmode="decimal" name="amount_per_day" data-resignation-money value="0" /></label>
             <label class="form-row"><span>Total Amount</span><input class="input" type="text" name="total_amount" data-resignation-total value="0" readonly /></label>
-            <label class="form-row form-row--wide"><span>Notes</span><textarea class="input" name="notes" rows="4" placeholder="Tambahkan catatan resign jika diperlukan"></textarea></label>
+            <label class="form-row form-row--wide"><span>Keterangan / Alasan</span><textarea class="input" name="reason" rows="3" maxlength="500" required placeholder="Jelaskan alasan atau dasar Employee Exit"></textarea></label>
+            <label class="form-row form-row--wide"><span>Catatan Internal</span><textarea class="input" name="notes" rows="3" placeholder="Tambahkan catatan internal jika diperlukan"></textarea></label>
           </div>
           <p class="muted">Pemeriksaan pengembalian aset tetap menggunakan data Asset Management canonical saat integrasi tersedia.</p>
-          <div class="movement-form-actions"><button class="btn employee-resign-submit" type="submit">Submit Resignation</button></div>
+          <div class="movement-form-actions"><button class="btn employee-resign-submit" type="submit">Proses Employee Exit</button></div>
         </form>
       </section>
 

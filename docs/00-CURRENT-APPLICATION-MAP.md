@@ -196,7 +196,7 @@ Shift master + Work Mode policy ── authoring input                   │
 | Employee | Position inline | Draft-only Department/Position correction | ACTIVE | List row menu | Employee Employment + position coordinator |
 | Employee | Movement | Request/submit/approve/apply/cancel/history | ACTIVE | Movement & Status | Employee movement services/tables |
 | Employee | Reprimand | Draft/Issued reprimand record | ACTIVE | Movement & Status → Reprimand | `employee_reprimands` |
-| Employee | Resign | Single/bulk immediate lifecycle | ACTIVE | Movement & Status/List bulk | `ResignationService` |
+| Employee | Employee Exit | Single/bulk immediate lifecycle with exit classification | ACTIVE | Movement & Status/List bulk | compatibility-named `ResignationService` |
 | Employee | Rehire | Request/approval/apply lifecycle | ACTIVE | Movement & Status → Rehire | Employee lifecycle owner |
 | Employee | Archive | Dependency-safe soft archive | ACTIVE | List bulk | `EmployeeArchiveService` |
 | Employee/Auth | Account provisioning | Bulk/single issue/reset temporary credential | ACTIVE-PARTIAL | List Employee actions | `services/account_provisioning.py` |
@@ -322,7 +322,7 @@ roster workflow, not as a Leave status owner.
 ### 7.8 Employee lifecycle
 
 Movement and Rehire use request → submit → approve/reject → apply/cancel. Immediate
-Resign uses shared `ResignationService`, ends eligible Assignment, writes employment
+Employee Exit uses shared compatibility-named `ResignationService`, ends eligible Assignment, writes employment
 history, and disables the exact Employee User; Payroll is previewed, not mutated.
 Archive is soft and only allowed when dependency checks pass. No Admin Employee hard
 delete is exposed.
@@ -459,10 +459,10 @@ under their route/API family below and are not counted as distinct full screens.
 | Employee incomplete detail | Employee List | KPI/details | readiness/detail GET | ACTIVE |
 | Employee bulk preview | Employee List | collective action | bulk preview endpoint | ACTIVE |
 | Bulk Movement | Employee List | selected Employees | bulk movement batch endpoints | ACTIVE |
-| Bulk Resign/Archive | Employee List | preview + typed confirm | bulk lifecycle endpoints | ACTIVE |
+| Bulk Employee Exit/Archive | Employee List | preview + typed confirm | bulk lifecycle endpoints | ACTIVE |
 | Assisted account issue/reset | Employee List | provision/reset; one-time secret reveal | account batch/reset endpoints | ACTIVE-PARTIAL |
 | Employee export picker | Employee List | Export | export CSV/XLSX route | ACTIVE |
-| Single Resign form/confirm | Movement & Status | Resign tab | lifecycle service endpoints | ACTIVE |
+| Single Employee Exit form/confirm | Movement & Status | Employee Exit tab | lifecycle service endpoints | ACTIVE |
 | Movement/Rehire detail | Movement & Status | row action | workflow detail/action endpoints | ACTIVE |
 | Rehire create | Movement & Status | Rehire action | rehire endpoints | ACTIVE |
 | Workflow decision confirmation | Movement & Status | submit/approve/reject/apply/cancel | movement/rehire endpoints | ACTIVE |
@@ -710,7 +710,7 @@ Owner is not a tenant-admin shortcut.
 | Business command | Entry points | Endpoint/service convergence | DB write/authority | Classification |
 |---|---|---|---|---|
 | Position assignment | Employee Edit, Draft inline, Movement, Assignment Create/Edit | shared position coordinator | Employment + current Assignment; `positions.id` | SAFE MULTI-ENTRY; last write wins |
-| Employee Resign | Movement & Status single, Employee List bulk | shared `ResignationService`; caller owns transaction | lifecycle/history + Assignment/account effects | SAFE MULTI-ENTRY |
+| Employee Exit | Movement & Status single, Employee List bulk | shared compatibility-named `ResignationService`; caller owns transaction | classified lifecycle/history + Assignment/account effects | SAFE MULTI-ENTRY |
 | Employee Archive | single/bulk List actions | `EmployeeArchiveService` | soft archive, children retained | SAFE MULTI-ENTRY |
 | Employee account provisioning/reset | List single/bulk actions, first-login setup | Platform/Auth services | User/provisioning/session tables | SAFE MULTI-ENTRY with one-time-secret boundary |
 | Employee create | Add form, Import Review promotion, Client legacy create | Import uses `EmployeeCreateCoordinator`; Admin single create and Client create use the direct root helper followed by different post-write flows | Employee aggregate | MULTI-ENTRY; DUPLICATE LOGIC; Client parity risk |
@@ -927,7 +927,7 @@ HRIS-SAAS
 │   ├── Directory/Add/Detail/Edit [ACTIVE]
 │   ├── Readiness/Activation [ACTIVE]
 │   ├── Import Review → Draft [ACTIVE-PARTIAL/FEATURE-GATED]
-│   ├── Movement/Reprimand/Resign/Rehire [ACTIVE]
+│   ├── Movement/Reprimand/Employee Exit/Rehire [ACTIVE]
 │   ├── Soft Archive [ACTIVE]
 │   └── Account Provisioning [ACTIVE-PARTIAL]
 │

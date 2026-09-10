@@ -23,6 +23,11 @@ Daily schedule/work-mode context is consumed from the Shift & Work Mode owner. A
 
 Untuk aksi Attendance live tanpa `date` eksplisit, business date dihitung dari timezone Site pada Assignment aktif. Fallback `Asia/Jakarta` hanya dipakai untuk mencari Assignment awal, sehingga host UTC tidak memilih roster hari sebelumnya. Request historical/read-only dengan tanggal eksplisit tetap memakai tanggal tersebut.
 
+Attendance Live Report memakai satu filter ringkas berlabel Project, mengikuti pola
+Roster Harian. Nilai filter tetap `site_id`/`sites.id`; Project hanya label UI untuk
+lokasi operasional canonical yang sama. Daftar kartu Site lama tidak lagi menjadi
+entrypoint filter agar ruang vertikal tetap tersedia untuk report.
+
 Software status is `FUNCTIONAL — MANUAL DEVICE UAT PENDING`: Roster readiness, immutable events, calculations, Leave effects, and downstream Timesheet/Payroll integration are certified. Physical GPS/camera/QR behavior, deployment scheduler registration, and target-environment operations require separate evidence.
 
 Assignment Phase E membuat resolver context Employee-first. Login User hanya dapat

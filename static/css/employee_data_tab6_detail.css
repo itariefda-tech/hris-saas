@@ -289,6 +289,10 @@ html[data-theme="light"] .employee-document-upload-badge {
   gap: 14px;
 }
 
+.employee-child-form-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .employee-empty-state {
   display: grid;
   min-height: 72px;

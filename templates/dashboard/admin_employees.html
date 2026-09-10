@@ -433,7 +433,7 @@
               </button>
               <div class="employee-bulk-menu" id="employee-bulk-action-menu" data-employee-bulk-menu role="menu" hidden>
                 {% if employee_bulk_capabilities.movement %}<button type="button" role="menuitem" data-employee-bulk-action="movement">Movement</button>{% endif %}
-                {% if employee_bulk_capabilities.resign %}<button type="button" role="menuitem" data-employee-bulk-action="resign">Resign</button>{% endif %}
+                {% if employee_bulk_capabilities.resign %}<button type="button" role="menuitem" data-employee-bulk-action="resign">Employee Exit</button>{% endif %}
                 {% if employee_bulk_capabilities.archive %}<button type="button" role="menuitem" data-employee-bulk-action="archive">Nonaktifkan / Arsipkan</button>{% endif %}
                 {% if employee_bulk_capabilities.account_provision %}<button type="button" role="menuitem" data-employee-bulk-action="account_provision">Daftarkan Akun</button>{% endif %}
               </div>
@@ -556,11 +556,10 @@
                     </button>
                     <div class="employee-action-menu" id="employee-action-menu-{{ employee.id }}" data-employee-action-menu role="menu" hidden>
                       <a href="{{ url_for('admin.employees_detail', employee_id=employee.id) }}" role="menuitem">Detail</a>
-                      {% if can_update_employee %}<a href="{{ url_for('admin.employees_detail', employee_id=employee.id, tab='update') }}" role="menuitem">Update</a>{% endif %}
                       {% if employee_status|lower == "draft" %}<button type="button" role="menuitem" data-inline-placement-open>Editabel posisi</button>{% endif %}
                       {% if employee_status|lower == "draft" %}<button type="button" role="menuitem" data-inline-activation-trigger {% if not (employee_department_id and employee_position_id) %}hidden{% endif %}>Aktifkan Kesiapan</button>{% endif %}
                       <a href="{{ url_for('admin.employees_movement_status_page', employee_id=employee.id) }}" role="menuitem">Create Movement</a>
-                      <a href="{{ url_for('admin.employees_movement_status_page', movement_section='resign', employee_id=employee.id) }}" role="menuitem">Resign</a>
+                      <a href="{{ url_for('admin.employees_movement_status_page', movement_section='exit', employee_id=employee.id) }}" role="menuitem">Employee Exit</a>
                       {% if employee_bulk_capabilities.account_provision and ((employee.directory_assisted_provisioning_id and employee_account_state == "registered_setup_pending") or (user.role in ["hr_superadmin", "owner"] and employee_account_state in ["registered_setup_pending", "registered_ready"])) %}
                       <button
                         type="button"
@@ -760,16 +759,9 @@
         <input type="hidden" name="action" data-employee-bulk-lifecycle-action />
         <div data-employee-bulk-resign-fields hidden>
           <div class="employee-bulk-lifecycle-grid">
-            <label class="form-row"><span>Resign Date</span><input class="input" type="date" name="resign_date" /></label>
-            <label class="form-row"><span>Reason</span>
-              <select class="input" name="reason">
-                <option value="">Pilih alasan</option>
-                <option>Mengundurkan Diri Tanpa Tekanan</option>
-                <option>Mengundurkan Diri Dengan Kesepakatan</option>
-                <option>Kontrak Berakhir</option><option>Pensiun</option>
-                <option>Tidak Lanjut Probation</option><option>Lainnya</option>
-              </select>
-            </label>
+            <label class="form-row"><span>Exit Date</span><input class="input" type="date" name="exit_date" required /></label>
+            <label class="form-row"><span>Klasifikasi Keluar</span><select class="input" name="exit_type" required><option value="">Pilih klasifikasi</option><option value="voluntary_resignation">Mengundurkan Diri</option><option value="mutual_separation">Berakhir atas Kesepakatan Bersama</option><option value="retirement">Pensiun</option><option value="termination">PHK / Termination</option><option value="contract_end">Kontrak Berakhir</option><option value="job_abandonment">Mangkir Tanpa Kabar</option><option value="death">Meninggal Dunia</option><option value="other">Lainnya</option></select></label>
+            <label class="form-row form-row--wide"><span>Keterangan / Alasan</span><textarea class="input" name="reason" rows="2" maxlength="500" required></textarea></label>
             <label class="form-row form-row--wide"><span>Notes (opsional)</span><textarea class="input" name="notes" rows="2"></textarea></label>
           </div>
           <p class="muted">Nilai finansial wajib dikonfirmasi per Employee. Nilai nol tetap menjadi keputusan eksplisit.</p>
@@ -782,7 +774,7 @@
         </div>
         <div data-employee-bulk-archive-fields hidden>
           <label class="form-row"><span>Alasan Nonaktifkan / Arsipkan</span><textarea class="input" name="archive_reason" rows="4" minlength="5" placeholder="Jelaskan alasan data Draft/inactive ini diarsipkan"></textarea></label>
-          <div class="employee-resign-warning">Archive hanya diizinkan untuk Employee Draft/inactive tanpa Assignment aktif, Movement/Resign terbuka, Attendance/Payroll, atau akun aktif. Data tidak dihapus permanen.</div>
+          <div class="employee-resign-warning">Archive hanya diizinkan untuk Employee Draft/inactive tanpa Assignment aktif, Movement/Employee Exit terbuka, Attendance/Payroll, atau akun aktif. Data tidak dihapus permanen.</div>
         </div>
         <p class="employee-bulk-preview-state" data-employee-bulk-lifecycle-state aria-live="polite"></p>
       </div>
@@ -863,22 +855,22 @@
 <div class="employee-modal-backdrop" data-resign-confirm-modal hidden aria-hidden="true">
   <section class="employee-modal-card employee-modal-card--confirm" role="dialog" aria-modal="true" aria-labelledby="employee-resign-confirm-title">
     <div class="employee-modal-header">
-      <h3 id="employee-resign-confirm-title">Create resignation</h3>
-      <button class="employee-modal-close" type="button" data-resign-confirm-close aria-label="Close resignation confirmation">&times;</button>
+      <h3 id="employee-resign-confirm-title">Employee Exit</h3>
+      <button class="employee-modal-close" type="button" data-resign-confirm-close aria-label="Tutup konfirmasi Employee Exit">&times;</button>
     </div>
     <div class="employee-modal-body">
-      <p data-resign-confirm-question>Do you want to resign this employee?</p>
+      <p data-resign-confirm-question>Proses Employee Exit untuk employee ini?</p>
       <div class="employee-resign-warning">
         <span class="employee-resign-warning-icon" aria-hidden="true">⚠</span>
         <div>
           <strong>Warning</strong>
-          <div>Resigning this employee will affect approval level, payroll for next month, and this employee cannot log in anymore.</div>
+          <div>Employee Exit akan mengakhiri Assignment aktif, memperbarui lifecycle sesuai klasifikasi, dan menonaktifkan login Employee.</div>
         </div>
       </div>
     </div>
     <div class="employee-modal-footer">
       <button class="btn secondary" type="button" data-resign-confirm-no>No</button>
-      <button class="btn employee-resign-submit" type="button" data-resign-confirm-yes>Yes, resign</button>
+      <button class="btn employee-resign-submit" type="button" data-resign-confirm-yes>Ya, lanjutkan</button>
     </div>
   </section>
 </div>
@@ -888,8 +880,8 @@
     <form method="post" data-resign-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="employee-modal-header">
-        <h3 id="employee-resign-form-title">Resign</h3>
-        <button class="employee-modal-close" type="button" data-resign-form-close aria-label="Close resignation form">&times;</button>
+        <h3 id="employee-resign-form-title">Employee Exit</h3>
+        <button class="employee-modal-close" type="button" data-resign-form-close aria-label="Tutup form Employee Exit">&times;</button>
       </div>
       <div class="employee-modal-body">
         <div class="employee-resign-grid">
@@ -910,8 +902,8 @@
             <input class="input employee-readonly" type="text" data-resign-join-date readonly />
           </label>
           <label class="form-row">
-            <span>Resign Date</span>
-            <input class="input" type="date" name="resign_date" data-resign-date required />
+            <span>Exit Date</span>
+            <input class="input" type="date" name="exit_date" data-resign-date required />
           </label>
           <label class="form-row">
             <span>Length of Service</span>
@@ -925,15 +917,17 @@
             </span>
           </label>
           <label class="form-row form-row--wide">
-            <span>Reason</span>
-            <select class="input" name="reason" required>
-              <option value="">Select reason</option>
-              <option>Mengundurkan Diri Tanpa Tekanan</option>
-              <option>Mengundurkan Diri Dengan Kesepakatan</option>
-              <option>Kontrak Berakhir</option>
-              <option>Pensiun</option>
-              <option>Tidak Lanjut Probation</option>
-              <option>Lainnya</option>
+            <span>Klasifikasi Keluar</span>
+            <select class="input" name="exit_type" required>
+              <option value="">Pilih klasifikasi</option>
+              <option value="voluntary_resignation">Mengundurkan Diri</option>
+              <option value="mutual_separation">Berakhir atas Kesepakatan Bersama</option>
+              <option value="retirement">Pensiun</option>
+              <option value="termination">PHK / Termination</option>
+              <option value="contract_end">Kontrak Berakhir</option>
+              <option value="job_abandonment">Mangkir Tanpa Kabar</option>
+              <option value="death">Meninggal Dunia</option>
+              <option value="other">Lainnya</option>
             </select>
           </label>
           <label class="form-row">
@@ -973,13 +967,17 @@
         <p class="employee-bulk-phase-note">Data aset tidak ditampilkan sebagai contoh statis. Pemeriksaan pengembalian aset harus menggunakan data asset-management canonical ketika integrasi tersedia.</p>
 
         <label class="form-row">
-          <span>Notes</span>
-          <textarea class="input" name="notes" rows="4" placeholder="Tambahkan catatan resign jika diperlukan"></textarea>
+          <span>Keterangan / Alasan</span>
+          <textarea class="input" name="reason" rows="3" maxlength="500" required placeholder="Jelaskan alasan atau dasar Employee Exit"></textarea>
+        </label>
+        <label class="form-row">
+          <span>Catatan Internal</span>
+          <textarea class="input" name="notes" rows="3" placeholder="Tambahkan catatan internal jika diperlukan"></textarea>
         </label>
       </div>
       <div class="employee-modal-footer">
         <button class="btn secondary" type="button" data-resign-form-cancel>Cancel</button>
-        <button class="btn employee-resign-submit" type="submit">Submit</button>
+        <button class="btn employee-resign-submit" type="submit">Proses Employee Exit</button>
       </div>
     </form>
   </section>
@@ -1391,7 +1389,7 @@
         };
         closeActionMenus();
         if (resignQuestion) {
-          resignQuestion.textContent = `Do you want to resign ${pendingResign.employeeName || 'this employee'}?`;
+          resignQuestion.textContent = `Proses Employee Exit untuk ${pendingResign.employeeName || 'employee ini'}?`;
         }
         setModalOpen(resignConfirmModal, true);
         resignConfirmModal?.querySelector('[data-resign-confirm-no]')?.focus();
@@ -1417,7 +1415,7 @@
     });
     resignForm?.addEventListener('submit', (event) => {
       const employeeName = pendingResign?.employeeName || 'employee ini';
-      if (!confirm(`Submit resignation untuk ${employeeName}? Status employee akan menjadi resigned.`)) {
+      if (!confirm(`Proses Employee Exit untuk ${employeeName}? Status lifecycle mengikuti klasifikasi yang dipilih.`)) {
         event.preventDefault();
       }
     });

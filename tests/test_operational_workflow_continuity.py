@@ -2145,7 +2145,10 @@ def test_attendance_gps_requires_site_geofence_and_admin_surfaces_render(operati
     assert attendance_page.status_code == 200
     attendance_html = attendance_page.get_data(as_text=True)
     assert "Live Report" in attendance_html
-    assert "Attendance per Site" in attendance_html
+    assert 'data-attendance-project-filter' in attendance_html
+    assert 'id="attendance-project-filter" name="site_id" aria-label="Pilih Project"' in attendance_html
+    assert "Attendance per Site" not in attendance_html
+    assert "site-toggle-grid" not in attendance_html
     assert payroll_page.status_code == 200
     payroll_html = payroll_page.get_data(as_text=True)
     assert "Payroll Management" in payroll_html

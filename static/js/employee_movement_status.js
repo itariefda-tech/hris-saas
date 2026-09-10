@@ -124,11 +124,11 @@
     if (!resignationForm) return;
     const selected = resignationForm.elements.employee_id?.selectedOptions?.[0];
     const joinDate = selected?.dataset.joinDate || "";
-    const resignDate = resignationForm.elements.resign_date?.value || "";
-    if (resignationForm.elements.resign_date && !resignDate) {
-      resignationForm.elements.resign_date.value = new Date().toISOString().slice(0, 10);
+    const resignDate = resignationForm.elements.exit_date?.value || "";
+    if (resignationForm.elements.exit_date && !resignDate) {
+      resignationForm.elements.exit_date.value = new Date().toISOString().slice(0, 10);
     }
-    const currentResignDate = resignationForm.elements.resign_date?.value || "";
+    const currentResignDate = resignationForm.elements.exit_date?.value || "";
     resignationForm.querySelector("[data-resignation-job-level]").value = selected?.dataset.jobLevel || "";
     resignationForm.querySelector("[data-resignation-join-date]").value = joinDate;
     resignationForm.querySelector("[data-resignation-length]").value = resignationLengthOfService(joinDate, currentResignDate);
@@ -962,16 +962,17 @@
 
   form?.addEventListener("submit", submitForm);
   resignationForm?.elements.employee_id?.addEventListener("change", syncResignationForm);
-  resignationForm?.elements.resign_date?.addEventListener("change", syncResignationForm);
+  resignationForm?.elements.exit_date?.addEventListener("change", syncResignationForm);
   resignationForm?.querySelectorAll("[data-resignation-money], [data-resignation-time-off]").forEach((field) => field.addEventListener("input", syncResignationForm));
   resignationForm?.addEventListener("submit", (event) => {
     const employeeId = resignationForm.elements.employee_id?.value;
     if (!employeeId || !resignationUrlTemplate) {
       event.preventDefault();
-      setMessage("Pilih Employee sebelum mengirim resign.", "error");
+      setMessage("Pilih Employee sebelum memproses Employee Exit.", "error");
       return;
     }
-    if (!window.confirm("Submit resignation? Status Employee akan menjadi resigned dan login dinonaktifkan.")) {
+    const exitLabel = resignationForm.elements.exit_type?.selectedOptions?.[0]?.textContent || "klasifikasi terpilih";
+    if (!window.confirm(`Proses Employee Exit (${exitLabel})? Assignment aktif akan berakhir dan login Employee dinonaktifkan.`)) {
       event.preventDefault();
       return;
     }

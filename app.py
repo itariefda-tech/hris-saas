@@ -12062,7 +12062,7 @@ ROLE_PERMISSION_LABELS = {
     "employee_movement.apply": "Movement/Rehire: Applier",
     "employee_movement.cancel": "Movement/Rehire: Cancel Semua Request",
     "employee_workflow.export": "Movement/Rehire: Export Audit",
-    "employee.resign.bulk": "Employees: Preview/Proses Resign Massal",
+    "employee.resign.bulk": "Employees: Preview/Proses Employee Exit Massal",
     "employee.archive.bulk": "Employees: Preview/Arsip Massal",
     "employee_account.provision": "Employees: Daftarkan Akun oleh Admin",
     "duty_coverage.view": "Penggantian: Lihat",
@@ -46464,6 +46464,7 @@ def _ensure_employee_core7_phase10_schema(conn: sqlite3.Connection) -> None:
             resign_date TEXT NOT NULL,
             length_of_service TEXT,
             reason TEXT NOT NULL,
+            exit_type TEXT NOT NULL DEFAULT 'legacy_resignation',
             merit_pay REAL DEFAULT 0,
             severance REAL DEFAULT 0,
             compensation_pay REAL DEFAULT 0,
@@ -46494,6 +46495,7 @@ def _ensure_employee_core7_phase10_schema(conn: sqlite3.Connection) -> None:
         ("resign_date", "resign_date TEXT"),
         ("length_of_service", "length_of_service TEXT"),
         ("reason", "reason TEXT"),
+        ("exit_type", "exit_type TEXT DEFAULT 'legacy_resignation'"),
         ("merit_pay", "merit_pay REAL DEFAULT 0"),
         ("severance", "severance REAL DEFAULT 0"),
         ("compensation_pay", "compensation_pay REAL DEFAULT 0"),
@@ -46514,6 +46516,7 @@ def _ensure_employee_core7_phase10_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_employments_job_level ON employee_employments(job_level_id, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_resignations_employee ON employee_resignations(employee_id, deleted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_resignations_date ON employee_resignations(resign_date, status, deleted_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_resignations_exit_type ON employee_resignations(tenant_id, exit_type, resign_date, deleted_at)")
 
     for code, label in (
         ("profile_photo", "Profile Photo"),
@@ -84129,18 +84132,17 @@ def admin_bp() -> Blueprint:
             or permissions.get("manage_employees")
             or permissions.get("manage_employees_actions")
         )
+        requested_tab = request.args.get("tab", "personal")
         allowed_tabs = {
             "personal", "employment", "education-experience", "payroll-finance",
             "legal-compliance", "additional-information",
         }
-        if can_update:
-            allowed_tabs.add("update")
-        active_tab = request.args.get("tab", "personal")
+        active_tab = requested_tab
         if active_tab == "documents":
             active_tab = "additional-information"
         if active_tab not in allowed_tabs:
             active_tab = "personal"
-        allowed_personal_sections = {"basic", "identity-address", "family", "emergency"}
+        allowed_personal_sections = {"basic", "family", "emergency"}
         active_section = request.args.get("section", "basic")
         if active_section not in allowed_personal_sections:
             active_section = "basic"
@@ -84151,11 +84153,6 @@ def admin_bp() -> Blueprint:
             summary = EmployeeSummaryService(conn).get_summary(actor, employee_id)
             certificate_types = _certificate_type_options(
                 conn, _resolve_tenant_id_for_user(user)
-            )
-            update_form = (
-                _employee_update_form_context(conn, user, employee_id, permissions)
-                if can_update and active_tab == "update"
-                else None
             )
         except Exception as exc:
             return _employee_core7_error_response(exc)
@@ -84224,7 +84221,6 @@ def admin_bp() -> Blueprint:
             mutation_by_tab=mutation_by_tab,
             action_by_tab=action_by_tab,
             can_update=can_update,
-            update_form=update_form,
             certificate_types=certificate_types,
         )
 
@@ -84386,18 +84382,18 @@ def admin_bp() -> Blueprint:
         )
         if error:
             flash(error)
-            return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="update"))
+            return redirect(url_for("admin.employees_detail", employee_id=employee_id))
         target_tenant_id = _resolve_tenant_id_for_user(user)
         certificate_error = _certificate_type_selection_error(
             target_tenant_id, payload.get("certificate_type_id")
         )
         if certificate_error:
             flash(certificate_error)
-            return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="update"))
+            return redirect(url_for("admin.employees_detail", employee_id=employee_id))
         payload, scope_error = _resolve_employee_workforce_scope_payload(target_tenant_id, payload)
         if scope_error:
             flash(scope_error)
-            return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="update"))
+            return redirect(url_for("admin.employees_detail", employee_id=employee_id))
         conflict = _employee_conflict(
             payload["email"],
             payload["employee_number"],
@@ -84407,7 +84403,7 @@ def admin_bp() -> Blueprint:
         )
         if conflict:
             flash(conflict)
-            return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="update"))
+            return redirect(url_for("admin.employees_detail", employee_id=employee_id))
         update_scope = payload.get("workforce_scope") == WORKFORCE_SCOPE_INTERNAL_HO
         if current_is_active == 0 and is_active == 1:
             flash("Employee Draft/nonaktif tidak dapat diaktifkan dari Update Employee. Periksa readiness lalu gunakan Aktifkan Employee.")
@@ -84711,6 +84707,8 @@ def admin_bp() -> Blueprint:
             if employee_id:
                 selected_employee = next((item for item in employees_result.get("items", []) if int(item.get("id") or 0) == employee_id), None)
             movement_parent_tab = str(request.args.get("movement_section") or "").strip().lower()
+            if movement_parent_tab == "exit":
+                movement_parent_tab = "resign"
             if movement_parent_tab not in {"create", "list", "reprimand", "resign", "rehire"}:
                 has_rehire_filter = any(
                     request.args.get(key)
@@ -86812,7 +86810,7 @@ def admin_bp() -> Blueprint:
         )
         if denied:
             return denied
-        return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="update"))
+        return redirect(url_for("admin.employees_detail", employee_id=employee_id))
 
     @bp.route("/employees/<int:employee_id>/toggle-status", methods=["POST"])
     def employees_toggle_status(employee_id: int):
@@ -87080,10 +87078,10 @@ def admin_bp() -> Blueprint:
             resignation = _create_employee_resignation(employee_id, request.form, user)
         except (ValueError, EmployeeServiceError) as exc:
             flash(str(exc))
-            return redirect(url_for("admin.employees_movement_status_page", movement_section="resign", employee_id=employee_id))
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="exit", employee_id=employee_id))
         except sqlite3.Error as exc:
-            flash(f"Gagal membuat resignation: {exc}")
-            return redirect(url_for("admin.employees_movement_status_page", movement_section="resign", employee_id=employee_id))
+            flash(f"Gagal memproses Employee Exit: {exc}")
+            return redirect(url_for("admin.employees_movement_status_page", movement_section="exit", employee_id=employee_id))
 
         employee_name = resignation.get("employee_name") or resignation.get("email") or f"Employee #{employee_id}"
         _log_audit_event(
@@ -87091,13 +87089,14 @@ def admin_bp() -> Blueprint:
             entity_id=int(resignation.get("resignation_id") or 0),
             action="CREATE",
             actor=user,
-            summary=f"Resignation dibuat untuk {employee_name}.",
+            summary=f"Employee Exit dibuat untuk {employee_name}.",
             details={
                 "employee_id": employee_id,
-                "resign_date": resignation.get("resign_date"),
+                "exit_date": resignation.get("exit_date"),
+                "exit_type": resignation.get("exit_type"),
                 "reason": resignation.get("reason"),
                 "status": resignation.get("status"),
-                "employment_status": "resigned",
+                "employment_status": resignation.get("exit_status"),
             },
         )
         _audit_sensitive_route_event(
@@ -87109,15 +87108,16 @@ def admin_bp() -> Blueprint:
             entity_id=employee_id,
             after_state={
                 "resignation_id": resignation.get("resignation_id"),
-                "employment_status": "resigned",
-                "resign_date": resignation.get("resign_date"),
+                "employment_status": resignation.get("exit_status"),
+                "exit_date": resignation.get("exit_date"),
+                "exit_type": resignation.get("exit_type"),
                 "reason": resignation.get("reason"),
             },
             tenant_id=resignation.get("tenant_id"),
             severity="high",
         )
-        flash("Resignation berhasil dibuat. Employee diubah menjadi resigned dan login employee dinonaktifkan.")
-        return redirect(url_for("admin.employees_movement_status_page", movement_section="resign"))
+        flash(f"Employee Exit berhasil diproses. Status menjadi {resignation.get('exit_status')} dan login employee dinonaktifkan.")
+        return redirect(url_for("admin.employees_movement_status_page", movement_section="exit"))
 
     @bp.route("/employees/<int:employee_id>/delete", methods=["POST"])
     def employees_delete(employee_id: int):

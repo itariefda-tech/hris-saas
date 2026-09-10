@@ -360,6 +360,14 @@ def test_project_directory_renders_one_project_per_horizontal_row():
     )
 
 
+def test_project_directory_filter_keeps_client_control_roomy():
+    template = Path("templates/dashboard/projects/index.html").read_text(encoding="utf-8")
+
+    assert "grid-template-columns:minmax(360px,1fr) minmax(310px,.65fr) minmax(200px,.4fr) auto" in template
+    assert ".project-directory__filters .form-row{grid-template-columns:96px minmax(0,1fr);gap:6px}" in template
+    assert '<button class="btn primary" type="submit">Apply</button>' in template
+
+
 def test_project_route_keeps_cross_tenant_site_opaque(project_workspace_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)

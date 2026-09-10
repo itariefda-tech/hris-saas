@@ -5,6 +5,11 @@ const canApproveLeave = leaveRows?.dataset?.canApproveLeave === "1";
 const pendingLimit = Number(leaveRows?.dataset?.limit || 0) || 0;
 const approvalAlert = document.getElementById("approvalAlert");
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+const attendanceProjectFilter = document.querySelector("[data-attendance-project-filter]");
+
+attendanceProjectFilter?.querySelector('[name="site_id"]')?.addEventListener("change", () => {
+  attendanceProjectFilter.requestSubmit();
+});
 
 function setActiveTab(name){
   tabButtons.forEach((btn) => {

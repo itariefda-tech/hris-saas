@@ -60,7 +60,7 @@
 }
 
 .reprimand-section { display: grid; gap: 14px; }
-.reprimand-layout { display: grid; grid-template-columns: minmax(360px, .9fr) minmax(0, 1.35fr); gap: 16px; align-items: start; }
+.reprimand-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .reprimand-form, .reprimand-register { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
 .reprimand-form-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .reprimand-form-head div { display: grid; gap: 3px; }

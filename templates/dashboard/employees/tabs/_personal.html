@@ -1,7 +1,6 @@
 <section id="employee-panel-personal" class="employee-binder-panel{% if active_tab == 'personal' %} is-active{% endif %}" role="tabpanel" aria-labelledby="employee-tab-personal" {% if active_tab != 'personal' %}hidden{% endif %} data-employee-panel="personal" data-endpoint="{{ endpoint_by_tab.personal }}" data-mutation-endpoint="{{ mutation_by_tab.personal }}" data-action-basic="{{ action_by_tab.personal.basic }}" data-action-identity="{{ action_by_tab.personal.identity }}" data-action-address="{{ action_by_tab.personal.address }}" data-action-family="{{ action_by_tab.personal.family }}" data-action-emergency="{{ action_by_tab.personal.emergency }}">
   {% set personal_sections = [
     ('basic', 'Basic Information'),
-    ('identity-address', 'Identity & Address'),
     ('family', 'Family Information'),
     ('emergency', 'Emergency Contact')
   ] %}

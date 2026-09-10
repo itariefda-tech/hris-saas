@@ -184,7 +184,51 @@ def test_phase_j_single_resignation_uses_caller_transaction_and_canonical_lifecy
         assert conn.execute("SELECT employment_status FROM employee_employments WHERE employee_id=81001").fetchone()[0] == "resigned"
         assert conn.execute("SELECT status FROM assignments WHERE employee_id=81001").fetchone()[0] == "ENDED"
         assert conn.execute("SELECT is_active FROM users WHERE id=?", (data["account_1"],)).fetchone()[0] == 0
-        assert conn.execute("SELECT change_type FROM employee_employment_histories WHERE employee_id=81001 ORDER BY id DESC LIMIT 1").fetchone()[0] == "employee_resignation"
+        assert conn.execute("SELECT change_type FROM employee_employment_histories WHERE employee_id=81001 ORDER BY id DESC LIMIT 1").fetchone()[0] == "employee_exit"
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(
+    ("exit_type", "expected_status"),
+    [
+        ("voluntary_resignation", "resigned"),
+        ("mutual_separation", "resigned"),
+        ("retirement", "retired"),
+        ("termination", "terminated"),
+        ("contract_end", "inactive"),
+        ("job_abandonment", "terminated"),
+        ("death", "inactive"),
+        ("other", "inactive"),
+    ],
+)
+def test_employee_exit_classification_drives_canonical_lifecycle_status(
+    employee_bulk_phase_j_db,
+    exit_type,
+    expected_status,
+):
+    data = employee_bulk_phase_j_db
+    conn = _connect(data)
+    try:
+        payload = {
+            **_resign_request((81001,)),
+            **_resign_request((81001,))["financial_by_employee"]["81001"],
+            "exit_date": date.today().isoformat(),
+            "exit_type": exit_type,
+            "reason": f"Synthetic Employee Exit: {exit_type}",
+        }
+        result = ResignationService(conn).execute(_actor(data), 81001, payload)
+        conn.commit()
+
+        assert result["exit_type"] == exit_type
+        assert result["exit_status"] == expected_status
+        record = conn.execute(
+            "SELECT exit_type FROM employee_resignations WHERE employee_id=81001"
+        ).fetchone()
+        assert record["exit_type"] == exit_type
+        assert conn.execute(
+            "SELECT employment_status FROM employee_employments WHERE employee_id=81001"
+        ).fetchone()[0] == expected_status
     finally:
         conn.close()
 
@@ -203,7 +247,7 @@ def test_phase_j_batch_resign_financial_grid_atomic_replay_reload(employee_bulk_
             request_payload=_resign_request(),
         )
         assert preview["eligible_count"] == 2
-        assert preview["typed_confirmation"] == "RESIGN 2 EMPLOYEE"
+        assert preview["typed_confirmation"] == "EXIT 2 EMPLOYEE"
         assert [item["preview"]["total_amount"] for item in preview["items"]] == [400.0, 1900.0]
         with pytest.raises(EmployeeValidationError):
             coordinator.execute(

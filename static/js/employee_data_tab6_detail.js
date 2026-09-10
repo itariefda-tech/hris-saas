@@ -21,7 +21,6 @@
   let dirty = false;
   const personalSectionLabels = {
     basic: "Basic Information",
-    "identity-address": "Identity & Address",
     family: "Family Information",
     emergency: "Emergency Contact",
   };
@@ -38,7 +37,6 @@
     },
     "additional-information": {
       physical: "Physical",
-      medical: "Medical",
       notes: "Notes",
       document: "Document",
     },
@@ -141,7 +139,6 @@
     ],
     "additional-information": [
       { title: "Add On Profile", action: "profile", source: "profile", submit: "Simpan Profile", fields: [["shirt_size"], ["pants_size"], ["jacket_size"], ["shoe_size"], ["height_cm", "number"], ["weight_kg", "number"], ["general_notes"], ["internal_hr_notes"], ["special_requirements"], ["hobbies"]] },
-      { title: "Medical", action: "medical", source: "medical", submit: "Simpan Medical", fields: [["medical_clearance_status", "select", [["unknown", "Unknown"], ["fit", "Fit"], ["fit_with_restriction", "Fit With Restriction"], ["unfit", "Unfit"], ["pending", "Pending"]]], ["last_medical_check_date", "date"], ["allergy_notes"], ["medical_condition_notes"], ["medication_notes"], ["work_restriction_notes"]] },
       { title: "Add Skill", action: "skill", submit: "Tambah Skill", resetAfterSubmit: true, fields: [["skill_name"], ["skill_level"], ["notes"]] },
       { title: "Add Language", action: "language", submit: "Tambah Language", resetAfterSubmit: true, fields: [["language_name"], ["language_level"], ["notes"]] },
       { title: "Upload Document", action: "upload", submit: "Upload", upload: true, resetAfterSubmit: true, fields: [["document_type", "select", [["ktp", "KTP"], ["kk", "Kartu Keluarga"], ["npwp", "NPWP"], ["bpjs_health", "BPJS Health"], ["bpjs_employment", "BPJS Employment"], ["bank_book", "Bank Book"], ["diploma", "Diploma"], ["transcript", "Transcript"], ["certificate", "Certificate"], ["skck", "SKCK"], ["kta", "KTA"], ["sim", "SIM"], ["contract", "Contract"], ["cv", "CV"], ["medical_document", "Medical Document"], ["other", "Other"]]], ["document_name"], ["document_number"], ["issued_date", "date"], ["expiry_date", "date"], ["verification_status", "select", [["unverified", "Unverified"], ["pending", "Pending"], ["verified", "Verified"], ["rejected", "Rejected"]]], ["notes"], ["is_confidential", "checkbox"], ["file", "file"]] },
@@ -229,17 +226,15 @@
     const addresses = data.addresses || [];
     const contacts = data.emergency_contacts || [];
     if (section === "basic") {
-      return personalForm("basic", data);
-    }
-    if (section === "identity-address") {
       const addressCards = renderPersonalRecordList("Address Records", addresses, "Belum ada alamat.", (item) => recordCard(
         item.address_type || "Address",
         [item.address_line, item.city, item.province, item.postal_code, item.is_primary ? "Primary" : ""].filter(Boolean).join(" - "),
         ""
       ));
       return `
+        ${personalForm("basic", data)}
+        <div class="employee-child-form-grid employee-child-form-grid--single">${personalForm("identity", data)}${personalForm("address", data)}</div>
         ${addressCards}
-        <div class="employee-child-form-grid">${personalForm("identity", data)}${personalForm("address", data)}</div>
       `;
     }
     if (section === "family") {
@@ -255,7 +250,7 @@
         [item.relationship, item.phone_number, item.alternate_phone, item.is_primary ? "Primary" : ""].filter(Boolean).join(" - "),
         ""
       ));
-      return `${contactCards}${personalForm("emergency", data)}`;
+      return `${personalForm("emergency", data)}${contactCards}`;
     }
     return "";
   }
@@ -318,8 +313,8 @@
       if (section === "employment-detail") {
         return `
           ${formByAction(key, "employment", data, panel)}
-          ${activationPanel(data)}
           ${formByAction(key, "contract", data, panel)}
+          ${activationPanel(data)}
           ${renderRecords(key, data, panel)}
         `;
       }
@@ -348,7 +343,6 @@
     }
     if (key === "additional-information") {
       if (section === "physical") return formByAction(key, "profile", data, panel);
-      if (section === "medical") return `${formByAction(key, "medical", data, panel)}<p class="muted">Golongan darah dan BPJS Kesehatan tampil sebagai referensi dari Personal/Legal sesuai mapping.</p>`;
       if (section === "notes") return `${formByAction(key, "skill", data, panel)}${formByAction(key, "language", data, panel)}${renderRecordCollection("Skills", data.skills || [], (item) => recordCard(item.skill_name, [item.skill_level, item.notes].filter(Boolean).join(" - "), archiveButton("skill", item.id)))}${renderRecordCollection("Languages", data.languages || [], (item) => recordCard(item.language_name, [item.language_level, item.notes].filter(Boolean).join(" - "), archiveButton("language", item.id)))}`;
       if (section === "document") return `${formByAction(key, "upload", data, panel)}${renderDocuments(panel, data.documents || [])}`;
     }

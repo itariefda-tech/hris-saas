@@ -19,7 +19,7 @@ EMPLOYEE_BULK_PREVIEW_ACTIONS = {
         "required_permissions": {"employee_movement.create"},
     },
     "resign": {
-        "label": "Proses Resign",
+        "label": "Employee Exit",
         "limit": 20,
         "required_permissions": {"employee.resign.bulk", "manage_employees_actions"},
     },
@@ -339,17 +339,17 @@ class EmployeeBulkPreviewService:
                 if status not in EMPLOYED_STATUSES or not root_active:
                     blockers.append(self._issue(
                         "resign_lifecycle_ineligible",
-                        "Employee bukan lifecycle aktif yang dapat diproses Resign.",
+                        "Employee bukan lifecycle aktif yang dapat diproses melalui Employee Exit.",
                     ))
                 if employee_id in open_resignations:
                     blockers.append(self._issue(
                         "open_resignation_exists",
-                        "Employee sudah mempunyai resignation aktif.",
+                        "Employee sudah mempunyai Employee Exit aktif.",
                     ))
                 if employee_id in active_assignments:
                     warnings.append(self._issue(
                         "active_assignment_impact",
-                        "Assignment aktif akan masuk impact review pada phase Resign.",
+                        "Assignment aktif akan masuk impact review Employee Exit.",
                     ))
             elif action_key == "archive":
                 if status not in ARCHIVE_ELIGIBLE_STATUSES or root_active:
@@ -359,7 +359,7 @@ class EmployeeBulkPreviewService:
                     ))
                 dependency_map = (
                     (open_movements, "open_movement_dependency", "Movement terbuka harus diselesaikan lebih dahulu."),
-                    (open_resignations, "open_resignation_dependency", "Resignation terbuka harus diselesaikan lebih dahulu."),
+                    (open_resignations, "open_resignation_dependency", "Employee Exit terbuka harus diselesaikan lebih dahulu."),
                     (active_assignments, "active_assignment_dependency", "Assignment aktif harus diselesaikan lebih dahulu."),
                     (attendance_dependencies, "attendance_dependency", "Employee memiliki riwayat Attendance dan tidak dapat diarsipkan melalui bulk action."),
                     (payroll_dependencies, "payroll_dependency", "Employee memiliki riwayat Payroll dan tidak dapat diarsipkan melalui bulk action."),

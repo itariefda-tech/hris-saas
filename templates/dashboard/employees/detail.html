@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "employees" %}
-{% set heading = "Employee Profile" %}
-{% set subtitle = "Lihat dan perbarui data employee dalam satu halaman." %}
+{% set heading = "Employee Detail" %}
+{% set subtitle = "Lihat detail dan perbarui data employee dalam satu halaman." %}
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_data_tab6_detail.css') }}?v={{ boot_id|default('') }}" />
@@ -20,9 +20,6 @@
     {% include "dashboard/employees/tabs/_payroll_finance.html" %}
     {% include "dashboard/employees/tabs/_legal_compliance.html" %}
     {% include "dashboard/employees/tabs/_additional_information.html" %}
-    {% if can_update and update_form and active_tab == 'update' %}
-      {% include "dashboard/employees/tabs/_update.html" %}
-    {% endif %}
     </div>
   </div>
 </div>

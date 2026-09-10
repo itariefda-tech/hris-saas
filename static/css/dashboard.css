@@ -789,8 +789,27 @@ html[data-theme="light"] .topbar .user{
   word-break:break-word;
 }
 
-.site-selection-card{
+.site-selection-card,
+.attendance-project-filter-panel{
   margin-bottom:16px;
+}
+.attendance-project-filter-panel{
+  padding-block:14px;
+}
+.attendance-project-filter-grid{
+  display:grid;
+  width:100%;
+  grid-template-columns:minmax(0,516px);
+  gap:12px;
+  align-items:end;
+}
+.attendance-project-filter-grid .form-row{
+  display:block;
+  width:100%;
+}
+.attendance-project-filter-grid .input{
+  width:100%;
+  min-width:0;
 }
 .admin-attendance-panel{
   display:flex;

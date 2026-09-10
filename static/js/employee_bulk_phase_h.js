@@ -213,12 +213,12 @@
     if (lifecycleAction) lifecycleAction.value = action;
     if (resignFields) resignFields.hidden = action !== 'resign';
     if (archiveFields) archiveFields.hidden = action !== 'archive';
-    if (lifecycleTitle) lifecycleTitle.textContent = action === 'resign' ? 'Siapkan Resign Employee terpilih' : 'Siapkan Nonaktifkan / Arsipkan';
+    if (lifecycleTitle) lifecycleTitle.textContent = action === 'resign' ? 'Siapkan Employee Exit terpilih' : 'Siapkan Nonaktifkan / Arsipkan';
     if (lifecycleNote) lifecycleNote.textContent = action === 'resign'
-      ? 'Resign akan menutup Assignment aktif, menonaktifkan akun, memperbarui lifecycle/history, dan menyimpan nilai finansial berbeda untuk setiap Employee.'
+      ? 'Employee Exit akan menutup Assignment aktif, menonaktifkan akun, memperbarui lifecycle sesuai klasifikasi, dan menyimpan nilai finansial berbeda untuk setiap Employee.'
       : 'Archive adalah soft archive untuk Draft/inactive tanpa dependency. Hard delete tidak digunakan.';
     if (action === 'resign') {
-      const dateInput = lifecycleForm.querySelector('[name="resign_date"]');
+      const dateInput = lifecycleForm.querySelector('[name="exit_date"]');
       if (dateInput) dateInput.value = new Date().toISOString().slice(0, 10);
       renderFinancialRows();
       dateInput?.focus();
@@ -330,7 +330,7 @@
     } else if (isLifecyclePhaseJ) {
       modalState.textContent = `Preview lifecycle tersimpan sebagai batch ${data.batch_id} dan berlaku sampai ${data.preview_expires_at}. Seluruh baris harus eligible agar transaksi dapat dijalankan.`;
       if (phaseNote) phaseNote.textContent = data.action === 'resign'
-        ? 'Phase J: Resign akan mengubah lifecycle, menutup Assignment aktif, dan menonaktifkan akun secara atomic. Nilai finansial berasal dari grid per Employee.'
+        ? 'Phase J: Employee Exit akan mengubah lifecycle sesuai klasifikasi, menutup Assignment aktif, dan menonaktifkan akun secara atomic. Nilai finansial berasal dari grid per Employee.'
         : 'Phase J: Archive memakai soft archive dan mempertahankan seluruh riwayat. Hard delete tidak tersedia.';
       currentLifecycleBatch = {
         batchId: data.batch_id,
@@ -432,7 +432,7 @@
     if (lifecycleExecute) {
       lifecycleExecute.disabled = true;
       lifecycleExecute.hidden = false;
-      lifecycleExecute.textContent = data.action === 'archive' ? 'Arsipkan seluruh Employee' : 'Proses seluruh Resign';
+      lifecycleExecute.textContent = data.action === 'archive' ? 'Arsipkan seluruh Employee' : 'Proses seluruh Employee Exit';
     }
     if (lifecycleRefresh) lifecycleRefresh.hidden = true;
     if (accountExecutePanel) accountExecutePanel.hidden = !isAccountPhaseK || !data.execute_available;
@@ -718,10 +718,10 @@
   const renderLifecycleExecution = (data) => {
     if (!modalList || !modalState) return;
     modalState.textContent = `${data.completed_count || 0} Employee selesai diproses secara atomic dalam batch ${data.batch_id}. Hard delete tidak digunakan.`;
-    if (modalTitle) modalTitle.textContent = data.action === 'archive' ? 'Employee berhasil diarsipkan' : 'Resign berhasil diproses';
+    if (modalTitle) modalTitle.textContent = data.action === 'archive' ? 'Employee berhasil diarsipkan' : 'Employee Exit berhasil diproses';
     if (phaseNote) phaseNote.textContent = data.action === 'archive'
       ? 'Seluruh Employee diproses dengan soft archive; data dan history tetap dipertahankan.'
-      : 'Lifecycle, Assignment aktif, akun, employment period, history, dan resignation record telah diperbarui dalam satu transaksi.';
+      : 'Lifecycle, Assignment aktif, akun, employment period, history, dan Employee Exit record telah diperbarui dalam satu transaksi.';
     modalList.replaceChildren();
     (data.results || []).forEach((item) => {
       const card = document.createElement('article');
@@ -735,7 +735,7 @@
       details.className = 'employee-bulk-reasons';
       appendText(details, 'p', data.action === 'archive'
         ? `Soft archive event ${item.lifecycle_event_id || '-'}.`
-        : `Resignation ${item.resignation_id || '-'} · Total Rp ${new Intl.NumberFormat('id-ID').format(item.total_amount || 0)}.`);
+        : `Employee Exit ${item.resignation_id || '-'} · Total Rp ${new Intl.NumberFormat('id-ID').format(item.total_amount || 0)}.`);
       card.appendChild(details);
       modalList.appendChild(card);
     });
@@ -942,12 +942,13 @@
     const data = new FormData(lifecycleForm);
     const action = String(data.get('action') || '');
     if (action === 'resign') {
-      if (!data.get('resign_date') || !data.get('reason')) {
-        if (lifecycleState) lifecycleState.textContent = 'Resign Date dan Reason wajib diisi.';
+      if (!data.get('exit_date') || !data.get('exit_type') || !data.get('reason')) {
+        if (lifecycleState) lifecycleState.textContent = 'Exit Date, Klasifikasi Keluar, dan Keterangan wajib diisi.';
         return;
       }
       previewLifecycle(action, {
-        resign_date: data.get('resign_date'),
+        exit_date: data.get('exit_date'),
+        exit_type: data.get('exit_type'),
         reason: data.get('reason'),
         notes: data.get('notes'),
         financial_by_employee: financialPayload(),

@@ -23,7 +23,6 @@
     <div class="employee-create-card">
       <nav class="employee-create-child-tabs" role="tablist" aria-label="Personal Child Tabs" data-employee-create-child-group="personal">
         <button class="employee-create-child-tab is-active" type="button" role="tab" aria-selected="true" data-employee-create-child-tab="basic" data-employee-create-child-group="personal" aria-controls="employee-create-child-personal-basic"><span>Basic Information</span></button>
-        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="identity-address" data-employee-create-child-group="personal" aria-controls="employee-create-child-personal-identity"><span>Identity &amp; Address</span></button>
         <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="family" data-employee-create-child-group="personal" aria-controls="employee-create-child-personal-family"><span>Family Information</span></button>
         <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="emergency" data-employee-create-child-group="personal" aria-controls="employee-create-child-personal-emergency"><span>Emergency Contact</span></button>
       </nav>
@@ -43,11 +42,6 @@
         <div class="form-row"><label class="label" for="employee-blood-type">Golongan Darah</label><select class="input" id="employee-blood-type" name="blood_type" {% if not can_add %}disabled{% endif %}><option value="">Pilih golongan</option><option value="A" {% if employee and employee.blood_type == 'A' %}selected{% endif %}>A</option><option value="B" {% if employee and employee.blood_type == 'B' %}selected{% endif %}>B</option><option value="AB" {% if employee and employee.blood_type == 'AB' %}selected{% endif %}>AB</option><option value="O" {% if employee and employee.blood_type == 'O' %}selected{% endif %}>O</option></select></div>
         <div class="form-row"><label class="label" for="employee-nationality">Kewarganegaraan</label><input class="input" id="employee-nationality" type="text" name="nationality" placeholder="WNI/WNA" {% if not can_add %}disabled{% endif %} value="{{ employee.nationality if employee and employee.nationality else 'WNI' }}" /></div>
         <div class="form-row single"><label class="label" for="employee-address">Alamat Lengkap <span class="employee-required-mark" aria-hidden="true">*</span><span class="sr-only"> wajib</span></label><textarea class="input" id="employee-address" name="address" placeholder="Alamat lengkap tempat tinggal" required {% if not can_add %}disabled{% endif %}>{{ employee.address if employee and employee.address else '' }}</textarea></div>
-      </div>
-      </div>
-      <div class="employee-create-child-panel" id="employee-create-child-personal-identity" role="tabpanel" data-employee-create-child-panel="identity-address" data-employee-create-child-group="personal" hidden>
-        <h4>Identity &amp; Address</h4>
-        <div class="employee-create-grid">
           <div class="form-row"><label class="label" for="employee-province">Provinsi</label><input class="input" id="employee-province" name="province" value="{{ employee.province if employee and employee.province else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           <div class="form-row"><label class="label" for="employee-city">Kota/Kabupaten</label><input class="input" id="employee-city" name="city" value="{{ employee.city if employee and employee.city else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           <div class="form-row"><label class="label" for="employee-district">Kecamatan</label><input class="input" id="employee-district" name="district" value="{{ employee.district if employee and employee.district else '' }}" {% if not can_add %}disabled{% endif %} /></div>
@@ -248,7 +242,6 @@
     <div class="employee-create-card">
       <nav class="employee-create-child-tabs" role="tablist" aria-label="Additional Information Child Tabs" data-employee-create-child-group="additional-information">
         <button class="employee-create-child-tab is-active" type="button" role="tab" aria-selected="true" data-employee-create-child-tab="physical" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-profile"><span>Physical</span></button>
-        <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="medical" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-medical"><span>Medical</span></button>
         <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="notes" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-notes"><span>Notes</span></button>
         <button class="employee-create-child-tab" type="button" role="tab" aria-selected="false" data-employee-create-child-tab="documents" data-employee-create-child-group="additional-information" aria-controls="employee-create-child-documents"><span>Documents</span></button>
       </nav>
@@ -261,13 +254,6 @@
             <div class="form-row"><label class="label" for="employee-shoe-size">Ukuran Sepatu</label><input class="input" id="employee-shoe-size" type="number" name="shoe_size" placeholder="Contoh: 40" value="{{ employee.shoe_size if employee and employee.shoe_size else '' }}" {% if not can_add %}disabled{% endif %} min="30" max="50" /></div>
             <div class="form-row"><label class="label" for="employee-height">Tinggi Badan (cm)</label><input class="input" id="employee-height" type="number" name="height" placeholder="dalam cm" value="{{ employee.height if employee and employee.height else '' }}" {% if not can_add %}disabled{% endif %} min="100" max="250" /></div>
             <div class="form-row"><label class="label" for="employee-weight">Berat Badan (kg)</label><input class="input" id="employee-weight" type="number" name="weight" placeholder="dalam kg" value="{{ employee.weight if employee and employee.weight else '' }}" {% if not can_add %}disabled{% endif %} min="30" max="200" /></div>
-          </div>
-        </div>
-
-        <div class="employee-create-child-panel" id="employee-create-child-medical" role="tabpanel" data-employee-create-child-panel="medical" data-employee-create-child-group="additional-information" hidden>
-          <h4>Medical</h4>
-          <div class="employee-create-grid">
-            <div class="form-row single"><label class="label" for="employee-medical-notes">Catatan Medis</label><textarea class="input" id="employee-medical-notes" name="medical_notes" placeholder="Catatan medis penting atau kondisi kesehatan khusus" {% if not can_add %}disabled{% endif %}>{{ employee.medical_notes if employee and employee.medical_notes else '' }}</textarea></div>
           </div>
         </div>
 

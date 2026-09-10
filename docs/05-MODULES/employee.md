@@ -69,7 +69,7 @@ Employee owns canonical person identity, personal profile, address, family/emerg
 
 Assignment is a separate downstream domain. Payroll profile data is not Payroll calculation authority. Core software status is `FUNCTIONAL` after the 2026-09-09 minimum-sufficient certification; historical Employee-child FK debt remains an excluded data-owner concern rather than a functional-flow blocker.
 
-Add Employee dan workspace Update Employee menyediakan field `Assignment` sebagai
+Add Employee dan compatibility root-update Employee menyediakan field `Assignment` sebagai
 entry point ke domain Assignment canonical. Browser mengirim `assignment_site_id`,
 sementara `site_id` tetap diterima sebagai compatibility alias untuk client lama.
 Site/Project yang dipilih menghasilkan Assignment aktif dan kemudian diproyeksikan ke
@@ -160,7 +160,7 @@ a decision manifest can be accepted. The current untouched template is correctly
 production mutation. See the
 [P1-A decision-pack evidence](../07-EVIDENCE/migration-verification/20260830-employee-child-data-owner-decision-pack.md).
 
-Workspace Update Employee pada Employee Detail tidak boleh mengubah root `employees.is_active`
+Compatibility root-update Employee tidak boleh mengubah root `employees.is_active`
 ke arah mana pun. Aktivasi tetap hanya melalui readiness/`Aktifkan Employee`, dan
 penonaktifan wajib melalui lifecycle Employee yang sesuai. Guard ini mencegah status
 Employment yang tampak aktif tetapi root identity nonaktif, yang dapat memblokir
@@ -216,7 +216,7 @@ canonical dengan readiness version (CAS); bila ada blocker, Employee tidak dimut
 Setelah aktivasi sukses, aksi tersebut dan editor posisi hilang dari baris.
 
 Movement & Status memiliki binder berurutan Create Movement, List Movement,
-Reprimand, Resign, dan Rehire. Reprimand adalah transaksi Employee-only untuk SP 1,
+Reprimand, Employee Exit, dan Rehire. Reprimand adalah transaksi Employee-only untuk SP 1,
 SP 2, SP 3, serta Surat Peringatan Awal dan Terakhir. Record tenant-scoped menyimpan
 nomor surat tahunan, tanggal kejadian/terbit/berlaku, uraian pelanggaran, tindakan
 perbaikan, penandatangan, status Draft/Issued, catatan internal, dan audit create.
@@ -232,33 +232,38 @@ tetap mempertahankan label historis dan tidak ditulis ulang.
 
 Bulk selection Phase H tersedia sebagai current-page `Pilih` mode dengan checkbox,
 selected count, collective action menu, mobile fixed action bar, serta tenant/RBAC-safe
-preview untuk Movement, Resign, archive, dan assisted account. Phase I menambahkan
+preview untuk Movement, Employee Exit, archive, dan assisted account. Phase I menambahkan
 batch/version/digest/token-hash/idempotency/audit persistence dan atomic individual
 Movement `DRAFT`; Submit/Approve/Apply dan downstream tidak dibypass. Phase J
-menambahkan execute Resign dan `Nonaktifkan / Arsipkan` maksimum 20 Employee dengan
+menambahkan execute Employee Exit dan `Nonaktifkan / Arsipkan` maksimum 20 Employee dengan
 typed confirmation, stale/version recheck, replay, reload history, dan all-or-none
 rollback. Pada boundary Phase J assisted account masih preview-only; Phase K kemudian
 menambahkan execute assisted account yang tetap terpisah dari Employee lifecycle dan
 downstream domain.
 
-Single dan bulk Resign memakai `ResignationService` yang sama dengan transaksi dimiliki
-caller. Server menghitung grid finansial per Employee, menulis resignation `completed`
-dan Employment history, mengakhiri Assignment aktif, serta menonaktifkan exact-tenant
-User Employee. Immediate Resign tidak menerima tanggal masa depan; gunakan Movement
-effective-date untuk perubahan terjadwal. Payroll hanya dihitung sebagai impact review
-dan tidak dimutasi. Archive hanya untuk Draft/inactive tanpa active Assignment, account
-conflict, open Movement/Resign, Attendance, atau Payroll dependency; root ditandai
+Single dan bulk Employee Exit memakai compatibility-named `ResignationService` yang
+sama dengan transaksi dimiliki caller. Klasifikasi canonical adalah Mengundurkan Diri,
+Berakhir atas Kesepakatan Bersama, Pensiun, PHK/Termination, Kontrak Berakhir, Mangkir
+Tanpa Kabar, Meninggal Dunia, dan Lainnya. Klasifikasi memetakan lifecycle ke `resigned`,
+`retired`, `terminated`, atau `inactive`; data lama tanpa klasifikasi disimpan sebagai
+`legacy_resignation` agar tidak salah dianggap voluntary resignation. Server menghitung
+grid finansial per Employee, menulis exit record `completed` dan Employment history,
+mengakhiri Assignment aktif, serta menonaktifkan exact-tenant User Employee. Immediate
+Employee Exit tidak menerima tanggal masa depan; gunakan Movement effective-date untuk
+perubahan terjadwal. Payroll hanya dihitung sebagai impact review dan tidak dimutasi.
+Archive hanya untuk Draft/inactive tanpa active Assignment, account conflict, open
+Movement/Employee Exit, Attendance, atau Payroll dependency; root ditandai
 archived sedangkan child/history dipertahankan. Admin List Employee tidak menyediakan
 hard delete. Legacy Client Dashboard removal belum dikonvergensikan dan tetap menjadi
 concern terpisah.
 
-Single Resign lives as the static third parent binder tab in Movement & Status; it is
-not a List Employee modal. The fourth parent tab owns Rehire. This presentation change
-does not alter the shared `ResignationService`, lifecycle transaction, permission guard,
-or Rehire-only reactivation boundary.
+Employee Exit lives as a dedicated parent binder tab in Movement & Status; it is not a
+List Employee modal. Rehire remains a separate tab and the only reactivation boundary.
+Compatibility route/action/table identifiers may retain `resign` naming so existing
+consumers remain valid, while UI and canonical payload use `exit_date` and `exit_type`.
 
 Contract Extension belum ditawarkan pada common-form karena membutuhkan detail kontrak
-per Employee. Permission Resign memerlukan dedicated bulk permission plus Employee
+per Employee. Permission Employee Exit memerlukan dedicated bulk permission plus Employee
 action authority; Archive memerlukan dedicated permission; assisted account memakai
 dedicated `employee_account.provision` dan tetap default-off untuk role biasa.
 
@@ -297,7 +302,7 @@ identity/tenant mismatch, disabled User, concurrent session lama, direct bypass,
 password reset yang belum menyelesaikan gate tetap fail closed. Provisioning tidak
 mengaktifkan Employee dan tidak membuat Assignment, PKWT,
 Attendance, atau Payroll. Existing single-row Movement memakai request/approval owner
-canonical. Single dan bulk Resign kini memakai shared lifecycle owner; single dan bulk
+canonical. Single dan bulk Employee Exit kini memakai shared lifecycle owner; single dan bulk
 Admin Archive memakai
 canonical soft Archive dan tidak menghapus history. Karena itu bulk action tidak
 dibangun sebagai loop browser atas endpoint lama. Rancangan bertahap, security decision,
@@ -330,25 +335,23 @@ tidak ada migration/cutover domain atau account mutation dilakukan oleh deployme
 Alur UAT assisted account kini dapat dijalankan oleh operator berwenang dengan data
 yang sudah berada pada scope tenant.
 
-Employee Detail owns both the read views and the permission-gated Update Employee
-workspace. Update dibuka dari aksi Employee List dan tidak menjadi parent binder tab
-ketujuh; enam parent tabs tetap khusus data Employee. Update hydration starts from the root compatibility row and then
-overlays canonical Personal, Address, Family/Emergency, Employment, latest
-Education/Experience/Certification, Payroll-Finance, Compliance, Additional,
-Medical, Skill, Language, and Document data. Consequently, a value visible in Detail
-is prefilled in the corresponding Update field. For repeatable collections the compact
-Update form intentionally shows the primary or latest record; the complete collection
-remains owned by Detail. The unified Update email and phone fields prefer Personal when
-Personal and Employment contacts differ, and a successful save converges both
-canonical profiles before redirecting to Employee Detail. The former `/edit` URL is a
-hidden compatibility redirect to `?tab=update`; no active UI links to it and no
-standalone Edit template remains. Assignment/deployment
-ownership remains separate and is not inferred from editable profile fields.
+Employee Detail owns both the read views and permission-gated update forms pada masing-masing
+tab data. Employee List hanya membuka `Detail`; tidak ada halaman, panel, atau parent binder
+tab Update ketujuh. Enam parent tabs tetap khusus data Employee. Form ditampilkan sebelum
+record tersimpan pada setiap child panel. Endpoint root-update lama tetap compatibility-only,
+sedangkan `/edit` menjadi hidden redirect ke Employee Detail; tidak ada active UI link atau
+standalone Edit template. Assignment/deployment ownership remains separate and is not
+inferred from editable profile fields.
 
 Employee Detail child pages render the persisted values directly in their form fields
 or repeatable-record lists. Duplicate snapshot/overview cards, generic `API Ready`
 badges, raw-response panels, and the Email Login guidance card are not part of the
 canonical UI; readiness information remains only where it controls Employee lifecycle.
+Identity and Address fields belong to Personal `Basic Information`; they are not a
+separate child tab. Address records appear below the combined forms on Employee Detail.
+Medical is not exposed as a separate Employee form/detail child tab. Supporting medical
+check files use the existing `Documents` upload with document type `medical_document`;
+persisted medical backend data is retained for compatibility and audit.
 
 Generated Employee Import workbooks keep every Employee and child data sheet
 unprotected so blank input rows are editable in Excel and compatible editors.

@@ -9,25 +9,18 @@
   {% set live_report_active = "attendance_live" %}
   {% include "dashboard/_live_report_tabs.html" %}
   <div class="hr-binder-panel">
-<section class="card site-selection-card">
-  <div class="card-header-actions" style="justify-content:space-between;">
-    <div>
-      <h4>Attendance per Site</h4>
+<section class="card attendance-project-filter-panel" aria-label="Filter Attendance Live Report">
+  <form class="attendance-project-filter-grid" method="get" action="{{ url_for('admin.attendance') }}" data-attendance-project-filter>
+    <span class="sr-only">Work Mode mengikuti Roster Employee.</span>
+    <div class="form-row">
+      <select class="input" id="attendance-project-filter" name="site_id" aria-label="Pilih Project">
+        <option value="">Pilih Project</option>
+        {% for site in sites %}
+        <option value="{{ site.id }}" {% if selected_site and selected_site.id == site.id %}selected{% endif %}>{{ site.name or ("Project #" ~ site.id) }}</option>
+        {% endfor %}
+      </select>
     </div>
-  </div>
-  <div class="site-toggle-grid">
-    {% for site in sites %}
-    {% set is_active = selected_site and selected_site.id == site.id %}
-    <a class="site-toggle{% if is_active %} is-active{% endif %}" href="{{ url_for('admin.attendance', site_id=site.id) }}">
-      <span class="site-name">{{ site.name or ("Site #" ~ site.id) }}</span>
-      <span class="site-meta">{{ site.client_name or "Tanpa client" }}</span>
-      <span class="site-state">
-        Work Mode mengikuti Roster Employee
-        {% if site.is_active|default(0) == 0 %}<span class="site-state__inactive">Nonaktif</span>{% endif %}
-      </span>
-    </a>
-    {% endfor %}
-  </div>
+  </form>
 </section>
 
 {# Attendance Readiness - Hidden
@@ -63,12 +56,12 @@
 {% if not selected_site %}
 <div class="card site-placeholder">
   <p class="muted" style="margin:0; font-size:14px;">
-    Silakan pilih site pada pilihan di atas untuk melihat ringkasan attendance per site. Toggle menampilkan semua site aktif dan siap dipantau.
+    Pilih Project untuk melihat ringkasan Attendance.
   </p>
 </div>
 {% else %}
 <div class="muted small" style="margin-bottom:8px;">
-  Site aktif: <strong>{{ selected_site.name }}</strong> · {{ selected_site.client_name or "Client umum" }}
+  Project aktif: <strong>{{ selected_site.name }}</strong>
 </div>
 <div class="admin-attendance-panel">
 <section class="card-grid admin-attendance-kpi">
