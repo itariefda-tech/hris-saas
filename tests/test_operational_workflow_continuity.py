@@ -1872,6 +1872,27 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
             },
         )
         assert checkin.status_code == 200
+        _session_user(
+            client,
+            user_id=pic_id,
+            email="e2e.pic@test.local",
+            role="hr_superadmin",
+            tenant_id=tenant_id,
+        )
+        live_attendance = client.get(f"/dashboard/admin/attendance?site_id={site['id']}")
+        assert live_attendance.status_code == 200
+        live_attendance_html = live_attendance.get_data(as_text=True)
+        assert 'value="live" selected' in live_attendance_html
+        assert "e2e.employee@test.local" in live_attendance_html
+        _session_user(
+            client,
+            user_id=employee_user_id,
+            email="e2e.employee@test.local",
+            role="employee",
+            tenant_id=tenant_id,
+            client_id=site["client_id"],
+            site_id=site["id"],
+        )
         checkout_proof = client.get("/api/attendance/proof?action=checkout&method=gps")
         checkout = client.post(
             "/api/attendance/checkout",

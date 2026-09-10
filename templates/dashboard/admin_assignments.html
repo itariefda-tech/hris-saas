@@ -44,16 +44,19 @@
   .assignment-employee-bulk-name { min-width:0; }
   .assignment-employee-bulk-division { max-width:320px; color:var(--muted); font-size:12px; text-align:right; overflow-wrap:anywhere; }
   .assignment-employee-bulk-empty { padding:14px; color:var(--muted); }
-  .assignment-requirements-trigger { display:inline-flex; align-items:center; justify-content:center; width:36px; min-width:36px; height:36px; padding:0; border-radius:999px; font-size:17px; font-weight:900; line-height:1; }
+  .assignment-form-actions { justify-items:start; }
+  .assignment-form-actions .form-inline { width:auto; justify-content:flex-start; }
+  .assignment-requirements-trigger { display:inline-flex; flex:0 0 36px; align-items:center; justify-content:center; width:36px !important; min-width:36px; height:36px; padding:0; border-radius:999px; font-size:17px; font-weight:900; line-height:1; }
   .assignment-requirements-modal { position:fixed; inset:0; z-index:130; display:flex; align-items:center; justify-content:center; padding:18px; background:rgba(15,23,42,.52); }
   .assignment-requirements-modal[hidden] { display:none; }
-  .assignment-requirements-dialog { width:min(100%, 560px); max-height:min(88vh, 720px); overflow:auto; padding:20px; border:1px solid var(--border); border-radius:12px; background:var(--panel); box-shadow:0 28px 76px rgba(0,0,0,.4); }
-  .assignment-requirements-dialog h3 { margin:0 0 8px; }
+  .assignment-requirements-dialog { position:relative; width:min(100%, 560px); max-height:min(88vh, 720px); overflow:auto; padding:20px; border:1px solid var(--border); border-radius:12px; background:var(--panel); box-shadow:0 28px 76px rgba(0,0,0,.4); }
+  .assignment-requirements-close { position:absolute; top:10px; right:10px; display:inline-flex; align-items:center; justify-content:center; width:32px; min-width:32px; height:32px; padding:0; border:0; border-radius:8px; background:transparent; color:var(--muted); font-size:24px; line-height:1; cursor:pointer; }
+  .assignment-requirements-close:hover, .assignment-requirements-close:focus-visible { background:rgba(148,163,184,.16); color:var(--text); }
+  .assignment-requirements-dialog h3 { margin:0 38px 8px 0; }
   .assignment-requirements-dialog p { margin:0; color:var(--muted); }
   .assignment-requirements-list { display:grid; gap:10px; margin:16px 0; padding-left:20px; }
   .assignment-requirements-list li { padding-left:2px; line-height:1.45; }
   .assignment-requirements-note { margin-top:14px !important; padding:11px 12px; border:1px solid rgba(56,189,248,.32); border-radius:9px; background:rgba(56,189,248,.10); color:var(--text) !important; font-size:13px; line-height:1.45; }
-  .assignment-requirements-actions { display:flex; justify-content:flex-end; margin-top:18px; }
   html[data-theme="light"] .assignment-requirements-dialog { background:var(--card-light); box-shadow:0 28px 76px rgba(15,23,42,.22); }
   @media (max-width: 900px) { .assignment-filter-row { grid-template-columns:minmax(220px, .8fr) minmax(0, 1fr); } }
   @media (max-width: 900px) { .assignment-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
@@ -143,10 +146,11 @@
         <button class="btn secondary assignment-requirements-trigger" type="button" data-assignment-requirements-open aria-expanded="false" aria-label="Lihat syarat dan ketentuan Assignment" title="Syarat dan ketentuan Assignment" aria-haspopup="dialog" aria-controls="assignment-requirements-dialog">!</button>
         <button class="btn primary btn-fixed-100" type="submit" data-assignment-create-submit disabled>Simpan</button>
       </div>
-    </div>
+      </div>
     </form>
     <div class="assignment-requirements-modal" data-assignment-requirements-modal hidden>
       <section class="assignment-requirements-dialog" id="assignment-requirements-dialog" role="dialog" aria-modal="true" aria-labelledby="assignment-requirements-title" aria-describedby="assignment-requirements-description" tabindex="-1">
+        <button class="assignment-requirements-close" type="button" data-assignment-requirements-close aria-label="Tutup syarat dan ketentuan Assignment" title="Tutup">×</button>
         <h3 id="assignment-requirements-title">Syarat &amp; ketentuan Assignment</h3>
         <p id="assignment-requirements-description">Pastikan data berikut sebelum menugaskan Employee ke Site/Project.</p>
         <ul class="assignment-requirements-list">
@@ -158,7 +162,6 @@
           <li>Untuk bulk Assignment, semua Employee harus lolos validasi. Jika satu Employee gagal, seluruh batch dibatalkan.</li>
         </ul>
         <p class="assignment-requirements-note"><strong>Catatan:</strong> Kelengkapan profil minimal 3 dari 6 section bukan lagi syarat Assignment. Kelengkapan data tetap disarankan untuk dilanjutkan pada profil Employee.</p>
-        <div class="assignment-requirements-actions"><button class="btn secondary" type="button" data-assignment-requirements-close>Tutup</button></div>
       </section>
     </div>
     {% set kpi = namespace(status=0, fields=0, assigned=0) %}

@@ -179,11 +179,11 @@
         <div style="font-weight:700; margin-bottom:8px;">Kontrak Aktif</div>
         <form class="stack" method="post" action="{{ url_for('organization.client_contract_save', client_id=client.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <div class="form-row">
-            <label class="label" for="contract-no">Nomor Kontrak</label>
-            <input class="input" id="contract-no" name="contract_no" value="{{ active_contract.contract_no if active_contract else client.contract_no or '' }}" required />
-          </div>
-          <div class="form-grid client-profile-contract-dates">
+          <div class="form-grid client-profile-contract-fields">
+            <div class="form-row">
+              <label class="label" for="contract-no">Nomor Kontrak</label>
+              <input class="input" id="contract-no" name="contract_no" value="{{ active_contract.contract_no if active_contract else client.contract_no or '' }}" required />
+            </div>
             <div class="form-row">
               <label class="label" for="contract-start">Mulai</label>
               <input class="input" id="contract-start" type="date" name="start_date" value="{{ active_contract.start_date if active_contract else client.contract_start or '' }}" />
@@ -192,10 +192,10 @@
               <label class="label" for="contract-end">Sampai</label>
               <input class="input" id="contract-end" type="date" name="end_date" value="{{ active_contract.end_date if active_contract else client.contract_end or '' }}" />
             </div>
-          </div>
-          <div class="form-row">
-            <label class="label" for="contract-notice">Notice Period (hari)</label>
-            <input class="input" id="contract-notice" type="number" min="0" name="notice_period_days" value="{{ active_contract.notice_period_days if active_contract else 30 }}" />
+            <div class="form-row">
+              <label class="label" for="contract-notice">Notice Period (hari)</label>
+              <input class="input" id="contract-notice" type="number" min="0" name="notice_period_days" value="{{ active_contract.notice_period_days if active_contract else 30 }}" />
+            </div>
           </div>
           <div class="form-row">
             <label class="label" for="contract-scope">Scope</label>
@@ -248,23 +248,6 @@
             <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
           </div>
         </form>
-      </div>
-    </div>
-    <div class="form-grid client-profile-billing-summary-grid" style="margin-top:12px;" hidden>
-      <div class="client-profile-status-card">
-        <span class="client-profile-status-label">Billing Engine</span>
-        <strong class="client-profile-status-value">{% if subscription.billing_enabled %}Aktif{% else %}Nonaktif{% endif %}</strong>
-        <span class="client-profile-status-meta">Mengikuti owner credential</span>
-      </div>
-      <div class="client-profile-status-card">
-        <span class="client-profile-status-label">Billing Type</span>
-        <strong class="client-profile-status-value">{{ billing_summary.billing_type|replace('_', ' ')|title }}</strong>
-        <span class="client-profile-status-meta">Formula aktif saat ini</span>
-      </div>
-      <div class="client-profile-status-card">
-        <span class="client-profile-status-label">Estimasi Bulan Ini</span>
-        <strong class="client-profile-status-value">Rp {{ "{:,.0f}".format(billing_summary.calculated_amount or 0).replace(",", ".") }}</strong>
-        <span class="client-profile-status-meta">Subtotal + tax periode aktif</span>
       </div>
     </div>
     {% if billing_summary.warnings %}
@@ -321,17 +304,8 @@
     <div class="card" style="margin-top:12px;">
       <div style="font-weight:700; margin-bottom:8px;">Tambah PIC</div>
       <form class="form-grid" style="grid-template-columns: repeat(2, minmax(240px, 1fr));" method="post" action="{{ url_for('organization.client_contacts_create', client_id=client.id) }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <div class="form-row">
-          <label class="label" for="contact-type">Tipe PIC</label>
-          <select class="input" id="contact-type" name="contact_type" required>
-            <option value="" selected>Pilih tipe</option>
-            <option value="OPERATIONAL">Operational</option>
-            <option value="BILLING">Billing</option>
-            <option value="HR">HR</option>
-            <option value="OTHER">Other</option>
-          </select>
-        </div>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="contact_type" value="OPERATIONAL" />
         <div class="form-row">
           <label class="label" for="contact-name">Nama PIC</label>
           <input class="input" id="contact-name" type="text" name="name" required />
@@ -347,10 +321,6 @@
         <div class="form-row">
           <label class="label" for="contact-email">Email</label>
           <input class="input" id="contact-email" type="email" name="email" />
-        </div>
-        <div class="form-row">
-          <label class="label" for="contact-notes">Keterangan</label>
-          <input class="input" id="contact-notes" type="text" name="notes" />
         </div>
         {% if user.role == 'hr_superadmin' %}
         <fieldset class="form-row single" style="grid-column:1 / -1; border:1px solid var(--border); border-radius:8px; padding:12px;">
@@ -385,7 +355,6 @@
       <table class="table" aria-label="Client contacts">
         <thead>
           <tr>
-            <th>Tipe</th>
             <th>Nama</th>
             <th>Jabatan</th>
             <th>Kontak</th>
@@ -396,11 +365,10 @@
         </thead>
         <tbody>
           {% if not contacts %}
-          <tr><td colspan="{{ 7 if user.role == 'hr_superadmin' else 6 }}" class="muted">Belum ada PIC tambahan.</td></tr>
+          <tr><td colspan="{{ 6 if user.role == 'hr_superadmin' else 5 }}" class="muted">Belum ada PIC tambahan.</td></tr>
           {% endif %}
           {% for c in contacts %}
           <tr>
-            <td>{{ c.contact_type }}</td>
             <td>{{ c.name }}</td>
             <td>{{ c.title or '-' }}</td>
             {% if user.role == 'hr_superadmin' %}<td>

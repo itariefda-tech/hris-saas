@@ -87255,10 +87255,16 @@ def admin_bp() -> Blueprint:
         filter_search = (request.args.get("search") or "").strip()
         filter_method = (request.args.get("method") or "").strip().lower()
         filter_risk = (request.args.get("risk_level") or "").strip().lower()
+        requested_report_view = (request.args.get("view") or "").strip().lower()
         if filter_risk not in {"", "low", "medium", "high"}:
             filter_risk = ""
         filter_range_from = (request.args.get("from") or "").strip()
         filter_range_to = (request.args.get("to") or "").strip()
+        report_view = requested_report_view or (
+            "range" if filter_range_from or filter_range_to else "live"
+        )
+        if report_view not in {"live", "range"}:
+            report_view = "live"
         normalized_from = _normalize_date_input(filter_range_from)
         normalized_to = _normalize_date_input(filter_range_to)
         records: list[dict] = []
@@ -87313,6 +87319,7 @@ def admin_bp() -> Blueprint:
                 filter_search=filter_search,
                 filter_method=filter_method,
                 filter_risk=filter_risk,
+                report_view=report_view,
                 filter_range_from=filter_range_from,
                 filter_range_to=filter_range_to,
                 manual_items=manual_items,
@@ -87338,7 +87345,17 @@ def admin_bp() -> Blueprint:
                 records = [
                     r for r in records if (r.get("risk_level") or "low").lower() == filter_risk
                 ]
-            if normalized_from and normalized_to:
+            if report_view == "live":
+                records = [
+                    r
+                    for r in records
+                    if r.get("check_in") not in {None, "", "-"}
+                    and r.get("check_out") in {None, "", "-"}
+                ]
+                helper_text = (
+                    f"{len(records)} Employee sedang bekerja: sudah check-in dan belum check-out."
+                )
+            elif normalized_from and normalized_to:
                 if records:
                     helper_text = (
                         f"{len(records)} record ditampilkan dari {filter_range_from} s/d {filter_range_to}."
@@ -87383,6 +87400,7 @@ def admin_bp() -> Blueprint:
             filter_search=filter_search,
             filter_method=filter_method,
             filter_risk=filter_risk,
+            report_view=report_view,
             filter_range_from=filter_range_from,
             filter_range_to=filter_range_to,
             manual_items=manual_items,

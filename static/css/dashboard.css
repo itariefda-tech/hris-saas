@@ -830,7 +830,7 @@ html[data-theme="light"] .topbar .user{
 }
 .attendance-report-filters{
   display:grid;
-  grid-template-columns:32% 180px 1fr auto;
+  grid-template-columns:minmax(150px, .85fr) minmax(240px, 1fr) minmax(150px, .65fr) minmax(120px, .5fr);
   gap:12px;
   align-items:center;
 }
@@ -843,13 +843,10 @@ html[data-theme="light"] .topbar .user{
 }
 .attendance-report-filters .filter-range{
   justify-content:flex-start;
-  padding-left:-8%;
-}
-.attendance-report-filters .filter-method{
-  margin-left:-18%;
+  grid-column:span 2;
 }
 .attendance-report-filters .filter-name{
-  padding-right:15px;
+  min-width:0;
 }
 .attendance-report-filters .filter-name .input{
   flex:0 0 65%;
@@ -860,6 +857,10 @@ html[data-theme="light"] .topbar .user{
   flex:0 0 140px;
   width:140px;
   max-width:140px;
+}
+.attendance-report-filters .filter-view .input{
+  flex:1 1 auto;
+  min-width:0;
 }
 .attendance-report-filters label{
   font-size:12px;
@@ -1627,9 +1628,6 @@ html[data-theme="light"] .policy-status-badge.is-expiring{
   .attendance-report-filters .filter-range{
     padding-left:0;
   }
-  .attendance-report-filters .filter-method{
-    margin-left:0;
-  }
   .filter-actions{
     justify-content:flex-start;
   }
@@ -2183,8 +2181,13 @@ html[data-theme="light"] .site-placeholder{
   font-size:13px;
 }
 .overview-project-summary-card{
-  margin-top:12px;
   padding:12px 14px;
+}
+.overview-project-summary-grid{
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:12px;
+  margin-top:12px;
 }
 .overview-project-summary-title{
   margin-bottom:6px;
@@ -2194,6 +2197,9 @@ html[data-theme="light"] .site-placeholder{
 .overview-project-summary-card .table th,
 .overview-project-summary-card .table td{
   padding:7px 10px;
+}
+.overview-project-summary-card .overview-summary-table{
+  min-width:0;
 }
 .overview-project-summary-card .attendance-cell-pair{
   gap:4px;
@@ -2206,6 +2212,9 @@ html[data-theme="light"] .overview-line-wrap{
 }
 @media (max-width: 900px){
   .overview-graphics-grid{
+    grid-template-columns:1fr;
+  }
+  .overview-project-summary-grid{
     grid-template-columns:1fr;
   }
 }
@@ -3125,9 +3134,6 @@ html[data-theme="light"] .alert{
 .contract-table td:nth-child(4){
   width:16%;
 }
-.client-profile-billing-summary-grid{
-  grid-template-columns: repeat(3, minmax(180px, 1fr)) !important;
-}
 .client-profile-billing-metrics-grid{
   grid-template-columns: repeat(4, minmax(160px, 1fr)) !important;
 }
@@ -3165,24 +3171,29 @@ html[data-theme="light"] .alert{
 }
 html[data-theme="light"] .client-profile-status-label,
 html[data-theme="light"] .client-profile-status-meta{
-  color: #ffffff;
+  color: #475569;
 }
 html[data-theme="light"] .client-profile-status-value{
-  color: #0b2a4a;
+  color: #0f3b66;
 }
-.client-profile-contract-dates,
+html[data-theme="light"] .client-profile-status-card{
+  background: linear-gradient(135deg, #eff6ff, #f8fafc);
+  border-color: #bfdbfe;
+  box-shadow: 0 4px 12px rgba(15, 59, 102, .08);
+}
+.client-profile-contract-fields,
 .client-profile-billing-inline-fields{
   grid-template-columns: repeat(2, minmax(180px, 1fr)) !important;
 }
-.client-profile-contract-dates{
-  grid-template-columns: repeat(2, minmax(236px, 272px)) !important;
+.client-profile-contract-fields{
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
 }
 .client-profile-billing-inline-fields{
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
 }
 .client-profile-billing-panels .card,
 .client-profile-billing-panels .form-row,
-.client-profile-contract-dates .form-row,
+.client-profile-contract-fields .form-row,
 .client-profile-billing-inline-fields .form-row{
   min-width: 0;
 }
@@ -3196,16 +3207,16 @@ html[data-theme="light"] .client-profile-status-value{
 .client-profile-contract-card .form-row{
   grid-template-columns: minmax(112px, 140px) minmax(0, 1fr);
 }
-.client-profile-contract-dates .form-row{
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 35px;
+.client-profile-contract-fields .form-row{
+  grid-template-columns: 1fr;
+  gap: 6px;
 }
 .client-profile-billing-inline-fields .form-row{
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 35px;
 }
 .client-profile-billing-panels .input,
-.client-profile-contract-dates .input,
+.client-profile-contract-fields .input,
 .client-profile-billing-inline-fields .input{
   width: 100%;
   min-width: 0;
@@ -3215,43 +3226,24 @@ html[data-theme="light"] .client-profile-status-value{
   min-inline-size: 0;
 }
 @media (max-width: 1120px){
-  .client-profile-contract-dates,
+  .client-profile-contract-fields{
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
   .client-profile-billing-inline-fields{
     grid-template-columns: 1fr !important;
   }
 }
-.client-profile-contract-dates input[type="date"]{
-  width: min(100%, 16rem);
-  min-inline-size: 0;
-  max-inline-size: 16rem;
-  justify-self: start;
-  padding-inline-end: 10px;
-}
-.client-profile-contract-dates input[type="date"]::-webkit-datetime-edit{
-  display: inline-flex;
-  align-items: center;
-}
-.client-profile-contract-dates input[type="date"]::-webkit-datetime-edit-fields-wrapper{
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  white-space: nowrap;
-}
 @media (max-width: 900px){
-  .client-profile-billing-summary-grid{
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  }
   .client-profile-billing-metrics-grid{
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
   .client-profile-billing-panels,
-  .client-profile-contract-dates,
+  .client-profile-contract-fields,
   .client-profile-billing-inline-fields{
     grid-template-columns: 1fr !important;
   }
 }
 @media (max-width: 560px){
-  .client-profile-billing-summary-grid,
   .client-profile-billing-metrics-grid{
     grid-template-columns: 1fr !important;
   }

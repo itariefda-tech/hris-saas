@@ -28,6 +28,11 @@ Roster Harian. Nilai filter tetap `site_id`/`sites.id`; Project hanya label UI u
 lokasi operasional canonical yang sama. Daftar kartu Site lama tidak lagi menjadi
 entrypoint filter agar ruang vertikal tetap tersedia untuk report.
 
+Saat Project dipilih tanpa rentang tanggal eksplisit, Attendance Report default ke
+`Live Presensi`: hanya Employee yang sudah check-in dan belum check-out pada business
+date Site yang tampil. Pilihan `Laporan rentang` atau URL yang sudah membawa rentang
+tanggal mempertahankan laporan historis tanpa filter live.
+
 Software status is `FUNCTIONAL — MANUAL DEVICE UAT PENDING`: Roster readiness, immutable events, calculations, Leave effects, and downstream Timesheet/Payroll integration are certified. Physical GPS/camera/QR behavior, deployment scheduler registration, and target-environment operations require separate evidence.
 
 Assignment Phase E membuat resolver context Employee-first. Login User hanya dapat
