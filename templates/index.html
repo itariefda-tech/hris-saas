@@ -43,6 +43,11 @@
                   <li><div class="dot"></div><div><b>HRIS modular</b><span> - add-on vertikal hanya aktif sesuai kebutuhan akun bisnis.</span></div></li>
                 </ul>
               </div>
+              <a class="hero-recruitment-cta" href="{{ url_for('recruitment_apply', company_code=recruitment_company_code) if recruitment_company_code else url_for('recruitment_apply') }}">
+                <span class="hero-recruitment-cta-icon" aria-hidden="true">&#128737;</span>
+                <span><b>Karier Security Officer</b><small>Isi formulir lamaran</small></span>
+                <span aria-hidden="true">&rarr;</span>
+              </a>
             </section>
             <section class="hero-pane" aria-label="Galeri">
               <div class="hero-gallery">
@@ -457,5 +462,3 @@
   })();
 </script>
 {% endblock %}
-
-

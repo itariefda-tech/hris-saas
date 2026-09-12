@@ -3,8 +3,8 @@ title: Canonical Module Index
 document_type: reference
 status: ACTIVE
 module: repository
-last_verified: 2026-09-09
-verified_against_commit: 5e3724f
+last_verified: 2026-09-12
+verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/README_DOCS_MAP.md
   - docs/90-ARCHIVE/legacy-documentation/workforce-saas-core/README_WORKFORCE.md
@@ -26,6 +26,7 @@ the application-wide map belongs in
 | Android Mobile | [android-mobile-blueprint.md](android-mobile-blueprint.md) | default-off client/API contract; no second business owner | SaaS, Employee, Assignment, Attendance |
 | SaaS Platform | [saas-platform.md](saas-platform.md) | tenant/package/module/access | [ADR-001](../04-DECISIONS/ADR-001-tenant-scoped-saas-authority.md) |
 | Organization | [organization.md](organization.md) | Client, canonical Site, hierarchy/master structure | ADR-001 |
+| Recruitment | [recruitment.md](recruitment.md) | applicant intake/review; controlled handoff only | Employee / ADR-002 |
 | Employee | [employee.md](employee.md) | identity/profile/lifecycle/import | [ADR-002](../04-DECISIONS/ADR-002-employee-identity-lifecycle-owner.md) |
 | Assignment | [assignment.md](assignment.md) | effective-dated deployment | [ADR-003](../04-DECISIONS/ADR-003-assignment-separate-dated-domain.md) |
 | Shift & Work Mode | [shift-work-mode.md](shift-work-mode.md) | Work Rules and roster schedule | [ADR-004](../04-DECISIONS/ADR-004-roster-daily-schedule-authority.md) |

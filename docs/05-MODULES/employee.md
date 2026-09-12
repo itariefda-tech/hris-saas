@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-09-10
+last_verified: 2026-09-12
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -64,6 +64,12 @@ code_references:
 # Employee
 
 Employee owns canonical person identity, personal profile, address, family/emergency contacts, employment/contracts/history, education/experience/certification, payroll-finance profile, compliance, additional information, documents, movement, rehire, and effective-date processing.
+
+Recruitment remains a separate pre-employment owner. Its accepted action may call the
+canonical `EmployeeCreateCoordinator` once to create an inactive Employee Draft and copy
+validated applicant values into supported Employee child records. The handoff does not
+create a User, credential, Assignment, activation, Attendance, or Payroll fact. The
+Recruitment application retains the immutable source link and private source documents.
 
 `services/employee/` is the preferred business boundary. Internal relations use `employee_id`; `employee_number` is the business identifier. Sensitive data requires permission-aware masking and server validation. History/lifecycle rows are additive; a UI status toggle cannot replace movement/rehire ownership.
 

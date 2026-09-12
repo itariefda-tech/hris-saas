@@ -4,8 +4,8 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-09-09
-verified_against_commit: 5e3724f
+last_verified: 2026-09-12
+verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/workforce-saas-core/README_WORKFORCE.md
 code_references:
@@ -26,7 +26,7 @@ map of record, verify the implementation and correct this summary.
 
 ## Baseline boundary
 
-- Verified checkout: `dev@5e3724f` on 2026-09-09.
+- Verified checkout: `dev` worktree on 2026-09-12.
 - Current runtime is a server-rendered Flask application with JSON/file/action APIs,
   direct SQLite persistence, extracted domain services, Jinja templates, and browser
   JavaScript.
@@ -81,6 +81,10 @@ High-impact current facts:
 - SaaS Platform, Organization, Employee, Assignment, PKWT, Work Rules, Roster,
   Attendance, Leave, Timesheet, Overtime, Payroll, Reporting, Approval/Supervisor, and
   optional Patrol surfaces exist.
+- Recruitment provides a tenant-bound public Security Officer form, private audited
+  document access for authorized HR, and an HR applicant list.
+  Acceptance is a one-way, revision-checked handoff into one inactive Employee Draft;
+  it never provisions an account, Assignment, activation, Attendance, or Payroll row.
 - Mobile API V1 and Approval Routing are default-off/controlled rollout surfaces, not
   proof of production availability.
 - Rotation/Crew and Duty Coverage may author or change roster through governed workflows;

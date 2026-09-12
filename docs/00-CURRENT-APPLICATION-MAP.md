@@ -4,8 +4,8 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-09-09
-verified_against_commit: 5e3724f
+last_verified: 2026-09-12
+verified_against_commit: worktree
 supersedes: []
 excluded:
   - Project Workforce / Project Workspace WIP
@@ -118,6 +118,7 @@ files cover newer domains.
 | Authentication & Account | Login, session, password reset/change, first-login gate | `users`, `user_sessions`; Auth/Platform functions and account services | Employee, Tenant | Login → role redirect; assisted setup | ACTIVE |
 | SaaS Platform | Tenant, package, subscription, module, role, permission, API/access governance | `tenants`, platform/access tables; Platform owner | All tenant domains | Owner, Platform, Tenant consoles | ACTIVE-PARTIAL |
 | Organization | Company profile, Client, Site, units, levels, grades, Position, certificate master, chart | `clients`, `sites`, `departments`, `job_levels`, `grades`, `positions`, `certificate_types`; `services/organization.py` | Employee, Assignment | Organization binder and structure CRUD | ACTIVE-PARTIAL |
+| Recruitment | Public Security Officer application and HR review | `recruitment_applications`, `recruitment_documents`; `services/recruitment.py` | Employee | Login hero → public form → Daftar Pelamar → accept to Draft | FUNCTIONAL |
 | Employee | Person identity, profile, employment/lifecycle, child records, import | `employees` + Employee aggregate/history; `services/employee/` | Organization, Assignment, Auth | List/Add/Detail/Update/Movement & Status | FUNCTIONAL |
 | Assignment | Dated operational deployment | `assignments`; `services/assignment.py` | Employee, Client/Site, Roster, PKWT | Create bulk/single, list, replace/history | FUNCTIONAL |
 | PKWT | Fixed-term employment contract lifecycle and documents | `employee_contracts`; `services/pkwt.py` | Employee, Assignment | Assignment binder → PKWT | ACTIVE-PARTIAL |
@@ -190,6 +191,7 @@ Shift master + Work Mode policy ── authoring input                   │
 | Organization | Sites | List/create/edit/toggle/delete | ACTIVE | Organization → Sites | `sites`; exact Client parent |
 | Organization | Structure | Units, levels, grades, positions, chart | ACTIVE | Organization → Structure | `services/organization.py` |
 | Employee | Directory | Filter/search/pagination/export/detail | ACTIVE | Employee → List Employee | Employee aggregate services |
+| Recruitment | Applicant intake/review | Eight-section Security Officer form, private upload, tenant list/detail, one-way accepted toggle | ACTIVE | Login hero / Employee → Daftar Pelamar | Recruitment owner → `EmployeeCreateCoordinator` on acceptance only |
 | Employee | Create/Edit | Multi-section canonical aggregate | ACTIVE | Employee → Add/Edit | `services/employee/create_service.py`, core services |
 | Employee | Readiness | Completeness, blockers, explicit activation CAS | ACTIVE | List/Detail actions | `services/employee/readiness.py` |
 | Employee | Import | Signed XLSX v5, validation, review buffer, Draft promotion | ACTIVE-PARTIAL, default-off entitlement | Add Employee → Import dialog | Employee import services/tables |

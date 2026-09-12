@@ -509,6 +509,27 @@ html[data-theme="light"] .features-box{
   background: rgba(255,255,255,.50);
   border-color: rgba(15,23,42,.10);
 }
+.hero-recruitment-cta{
+  margin-top:14px;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  width:fit-content;
+  max-width:100%;
+  padding:11px 14px;
+  border:1px solid rgba(255,255,255,.3);
+  border-radius:14px;
+  background:rgba(15,23,42,.18);
+  color:inherit;
+  text-decoration:none;
+  box-shadow:0 10px 25px rgba(15,23,42,.1);
+  transition:transform .2s ease, background .2s ease, border-color .2s ease;
+}
+.hero-recruitment-cta:hover{transform:translateY(-2px);background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.55)}
+.hero-recruitment-cta:focus-visible{outline:none;box-shadow:var(--focus)}
+.hero-recruitment-cta span:nth-child(2){display:grid;gap:1px}
+.hero-recruitment-cta small{color:var(--muted);font-size:11px}
+.hero-recruitment-cta-icon{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:rgba(255,255,255,.2)}
 .dot{
   width:10px;height:10px;border-radius:999px;
   margin-top:5px;

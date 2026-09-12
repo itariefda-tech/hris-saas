@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="description" content="Form lamaran Security Officer" />
+  <title>Lamaran Security Officer · {{ recruitment_company_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/recruitment.css') }}?v={{ boot_id }}" />
+</head>
+<body>
+  <header class="recruitment-header">
+    <a class="recruitment-brand" href="{{ url_for('index') }}" aria-label="Kembali ke halaman login">
+      <img src="{{ recruitment_logo_url }}" alt="" />
+      <span><strong>{{ recruitment_company_name }}</strong><small>Portal Rekrutmen</small></span>
+    </a>
+    <a class="back-link" href="{{ url_for('index') }}">Kembali ke Login</a>
+  </header>
+
+  <main class="recruitment-shell">
+    <section class="recruitment-hero" aria-labelledby="recruitment-title">
+      <span class="eyebrow">REKRUTMEN OPERASIONAL</span>
+      <h1 id="recruitment-title">Bergabung sebagai<br /><em>Security Officer</em></h1>
+      <p>Lengkapi profil, pengalaman, kesiapan kerja, dan dokumen Anda. Data lamaran akan ditinjau terlebih dahulu dan belum membuat akun atau status Employee.</p>
+      <div class="hero-points" aria-label="Ringkasan proses">
+        <div><strong>01</strong><span>Isi data</span></div>
+        <div><strong>02</strong><span>Verifikasi</span></div>
+        <div><strong>03</strong><span>Seleksi</span></div>
+      </div>
+    </section>
+
+    <section class="form-shell" aria-label="Form lamaran Security Officer">
+      <div class="form-intro">
+        <div><span class="kicker">FORMULIR KANDIDAT</span><h2>Data Lamaran</h2></div>
+        <span class="required-note"><b>*</b> Wajib diisi</span>
+      </div>
+
+      <nav class="step-tabs" aria-label="Bagian formulir">
+        {% for label in ['Data Diri','Pendidikan','Pengalaman','Kompetensi','Keluarga','Kesiapan','Lainnya','Dokumen'] %}
+        <button type="button" class="step-tab{% if loop.first %} is-active{% endif %}" data-step-go="{{ loop.index0 }}" aria-current="{% if loop.first %}step{% else %}false{% endif %}"><span>{{ loop.index }}</span>{{ label }}</button>
+        {% endfor %}
+      </nav>
+
+      <div class="progress-track" aria-hidden="true"><span data-progress-bar></span></div>
+      <div class="form-alert" data-form-alert role="alert" aria-live="assertive" hidden></div>
+
+      <form id="recruitmentForm" action="{{ url_for('recruitment_application_submit') }}" method="post" enctype="multipart/form-data" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="idempotency_key" value="{{ recruitment_idempotency_key }}" />
+        <input type="hidden" name="company_code" value="{{ company_code }}" />
+        <input type="hidden" name="project_reference" value="{{ project_reference }}" />
+        <div class="honeypot" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off" /></label></div>
+
+        <fieldset class="form-step is-active" data-step="0">
+          <legend><span>01</span><div>Data Diri<small>Personal Information</small></div></legend>
+          <div class="field-grid three">
+            <label><span>Posisi yang dilamar <b>*</b></span><input value="Security Officer" readonly aria-readonly="true" /></label>
+            <label><span>Lokasi penempatan pilihan <b>*</b></span><input name="preferred_location" maxlength="120" required placeholder="Kota / area penempatan" /></label>
+            <label><span>Nama lengkap sesuai KTP <b>*</b></span><input name="full_name" maxlength="150" required autocomplete="name" /></label>
+            <label><span>Nama panggilan</span><input name="nickname" maxlength="80" /></label>
+            <label><span>Tempat lahir <b>*</b></span><input name="birth_place" maxlength="100" required /></label>
+            <label><span>Tanggal lahir <b>*</b></span><input name="birth_date" type="date" required /></label>
+            <label><span>Jenis kelamin <b>*</b></span><select name="gender" required><option value="">Pilih</option><option>Laki-laki</option><option>Perempuan</option></select></label>
+            <label><span>Agama</span><select name="religion"><option value="">Pilih</option><option>Islam</option><option>Kristen</option><option>Katolik</option><option>Hindu</option><option>Buddha</option><option>Konghucu</option><option>Lainnya</option></select></label>
+            <label><span>Kewarganegaraan</span><input name="nationality" maxlength="80" value="Indonesia" /></label>
+            <label><span>Nomor KTP / NIK <b>*</b></span><input name="nik" inputmode="numeric" pattern="[0-9]{16}" minlength="16" maxlength="16" required placeholder="16 digit angka" /></label>
+            <label><span>Nomor Kartu Keluarga</span><input name="family_card_number" inputmode="numeric" pattern="[0-9]{16}" maxlength="16" /></label>
+            <label><span>Status pernikahan <b>*</b></span><select name="marital_status" required><option value="">Pilih</option><option>Belum Menikah</option><option>Menikah</option><option>Cerai Hidup</option><option>Cerai Mati</option></select></label>
+            <label><span>Email aktif <b>*</b></span><input name="email" type="email" maxlength="160" required autocomplete="email" /></label>
+            <label><span>Nomor telepon <b>*</b></span><input name="phone" type="tel" maxlength="25" required autocomplete="tel" /></label>
+            <label><span>Nomor WhatsApp</span><input name="whatsapp" type="tel" maxlength="25" /></label>
+            <label class="span-3"><span>Alamat sesuai KTP <b>*</b></span><textarea name="address_id" maxlength="500" required rows="3"></textarea></label>
+            <label><span>Provinsi <b>*</b></span><input name="province" maxlength="100" required /></label>
+            <label><span>Kabupaten / Kota <b>*</b></span><input name="city" maxlength="100" required /></label>
+            <label><span>Kecamatan</span><input name="district" maxlength="100" /></label>
+            <label><span>Kelurahan / Desa</span><input name="village" maxlength="100" /></label>
+            <label><span>Kode pos</span><input name="postal_code" inputmode="numeric" maxlength="10" /></label>
+            <label><span>Alamat domisili</span><input name="domicile_address" maxlength="500" placeholder="Kosongkan jika sama dengan KTP" /></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-step" data-step="1" hidden>
+          <legend><span>02</span><div>Pendidikan & Pelatihan<small>Education & Training</small></div></legend>
+          <div class="field-grid three">
+            <label><span>Pendidikan terakhir <b>*</b></span><select name="last_education" required><option value="">Pilih</option><option>SD / sederajat</option><option>SMP / sederajat</option><option>SMA / SMK / sederajat</option><option>Diploma 1</option><option>Diploma 2</option><option>Diploma 3</option><option>Diploma 4 / S1</option><option>S2</option></select></label>
+            <label><span>Nama sekolah / institusi</span><input name="education_institution" maxlength="150" /></label>
+            <label><span>Jurusan</span><input name="education_major" maxlength="120" /></label>
+            <label><span>Kota pendidikan</span><input name="education_city" maxlength="100" /></label>
+            <label><span>Tahun lulus</span><input name="graduation_year" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" /></label>
+            <label><span>Nilai akhir / IPK</span><input name="final_score" maxlength="20" /></label>
+            <label class="span-3"><span>Pelatihan lain yang pernah diikuti</span><textarea name="other_training" maxlength="1000" rows="4" placeholder="Nama pelatihan, penyelenggara, dan tahun"></textarea></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-step" data-step="2" hidden>
+          <legend><span>03</span><div>Pengalaman Kerja<small>Work Experience</small></div></legend>
+          <div class="experience-card"><h3>Pengalaman terakhir</h3><div class="field-grid three">
+            <label><span>Nama perusahaan</span><input name="experience_1_company" maxlength="150" /></label>
+            <label><span>Jabatan</span><input name="experience_1_position" maxlength="120" /></label>
+            <label><span>Lokasi kerja</span><input name="experience_1_location" maxlength="120" /></label>
+            <label><span>Mulai bekerja</span><input name="experience_1_start" type="month" /></label>
+            <label><span>Selesai bekerja</span><input name="experience_1_end" type="month" /></label>
+            <label><span>Gaji terakhir</span><input name="experience_1_salary" inputmode="numeric" maxlength="20" /></label>
+            <label class="span-3"><span>Tugas utama</span><textarea name="experience_1_responsibilities" maxlength="1000" rows="3"></textarea></label>
+            <label class="span-3"><span>Alasan berhenti</span><input name="experience_1_exit_reason" maxlength="300" /></label>
+          </div></div>
+          <div class="experience-card"><h3>Pengalaman sebelumnya (opsional)</h3><div class="field-grid three">
+            <label><span>Nama perusahaan</span><input name="experience_2_company" maxlength="150" /></label>
+            <label><span>Jabatan</span><input name="experience_2_position" maxlength="120" /></label>
+            <label><span>Periode kerja</span><input name="experience_2_period" maxlength="80" placeholder="Contoh: 2022–2024" /></label>
+            <label class="span-3"><span>Tugas utama dan alasan berhenti</span><textarea name="experience_2_summary" maxlength="1000" rows="3"></textarea></label>
+          </div></div>
+        </fieldset>
+
+        <fieldset class="form-step" data-step="3" hidden>
+          <legend><span>04</span><div>Kompetensi Security<small>Specialty Skills</small></div></legend>
+          <div class="field-grid three">
+            <label><span>Sertifikat Security <b>*</b></span><select name="security_certificate_level" required><option value="">Pilih</option><option value="BELUM_ADA">Belum memiliki</option><option value="GADA_PRATAMA">Gada Pratama</option><option value="GADA_MADYA">Gada Madya</option><option value="GADA_UTAMA">Gada Utama</option></select></label>
+            <label><span>Nomor sertifikat Security</span><input name="security_certificate_number" maxlength="100" /></label>
+            <label><span>Penyelenggara pelatihan</span><input name="security_training_provider" maxlength="150" /></label>
+            <label><span>Lama pengalaman Security (tahun) <b>*</b></span><input name="security_experience_years" type="number" min="0" max="50" step="0.5" value="0" required /></label>
+            <label><span>Nomor KTA</span><input name="kta_number" maxlength="100" /></label>
+            <label><span>KTA berlaku sampai</span><input name="kta_valid_until" type="date" /></label>
+            <label><span>Nomor SKCK</span><input name="skck_number" maxlength="100" /></label>
+            <label><span>SKCK berlaku sampai</span><input name="skck_valid_until" type="date" /></label>
+            <label><span>Keahlian bela diri</span><input name="martial_art" maxlength="150" placeholder="Jenis dan tingkat/sabuk" /></label>
+            <label><span>SIM A</span><input name="driving_license_a" maxlength="80" /></label>
+            <label><span>SIM B</span><input name="driving_license_b" maxlength="80" /></label>
+            <label><span>SIM C</span><input name="driving_license_c" maxlength="80" /></label>
+            <label><span>Bahasa asing</span><input name="foreign_languages" maxlength="250" /></label>
+            <label><span>Kemampuan komputer</span><input name="computer_skills" maxlength="250" /></label>
+            <label><span>Keahlian lain</span><input name="other_skills" maxlength="300" /></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-step" data-step="4" hidden>
+          <legend><span>05</span><div>Keluarga & Kontak Darurat<small>Family Information</small></div></legend>
+          <div class="field-grid three">
+            <label><span>Nama ayah</span><input name="father_name" maxlength="150" /></label>
+            <label><span>Pekerjaan ayah</span><input name="father_occupation" maxlength="120" /></label>
+            <label><span>Nomor telepon ayah</span><input name="father_phone" type="tel" maxlength="25" /></label>
+            <label><span>Nama ibu</span><input name="mother_name" maxlength="150" /></label>
+            <label><span>Pekerjaan ibu</span><input name="mother_occupation" maxlength="120" /></label>
+            <label><span>Nomor telepon ibu</span><input name="mother_phone" type="tel" maxlength="25" /></label>
+            <label><span>Nama pasangan</span><input name="spouse_name" maxlength="150" /></label>
+            <label><span>Pekerjaan pasangan</span><input name="spouse_occupation" maxlength="120" /></label>
+            <label><span>Jumlah anak</span><input name="children_count" type="number" min="0" max="20" /></label>
+          </div>
+          <div class="subsection-title"><h3>Kontak darurat</h3><p>Orang yang dapat dihubungi saat keadaan darurat.</p></div>
+          <div class="field-grid three">
+            <label><span>Nama kontak <b>*</b></span><input name="emergency_name" maxlength="150" required /></label>
+            <label><span>Hubungan <b>*</b></span><input name="emergency_relationship" maxlength="80" required /></label>
+            <label><span>Nomor telepon <b>*</b></span><input name="emergency_phone" type="tel" maxlength="25" required /></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-step" data-step="5" hidden>
+          <legend><span>06</span><div>Kesiapan Fisik & Kerja<small>Operational Readiness</small></div></legend>
+          <div class="field-grid three">
+            <label><span>Tinggi badan (cm)</span><input name="height_cm" type="number" min="100" max="230" /></label>
+            <label><span>Berat badan (kg)</span><input name="weight_kg" type="number" min="30" max="250" /></label>
+            <label><span>Golongan darah</span><select name="blood_type"><option value="">Pilih</option><option>A</option><option>B</option><option>AB</option><option>O</option><option>Tidak tahu</option></select></label>
+            <label><span>Kondisi penglihatan</span><select name="vision_condition"><option value="">Pilih</option><option>Normal</option><option>Kacamata</option><option>Lensa kontak</option><option>Buta warna parsial</option><option>Buta warna total</option></select></label>
+            <label><span>Tanggal medical check-up terakhir</span><input name="health_check_date" type="date" /></label>
+            <label><span>Jenis kendaraan yang dikuasai</span><input name="vehicle_skills" maxlength="150" /></label>
+            <label class="span-3"><span>Kondisi kesehatan, alergi, atau kebutuhan khusus</span><textarea name="health_notes" maxlength="800" rows="3" placeholder="Opsional; isi hanya informasi yang relevan dengan kesiapan kerja"></textarea></label>
+            <label><span>Tanggal siap mulai bekerja</span><input name="available_start_date" type="date" /></label>
+            <label><span>Ekspektasi gaji</span><input name="salary_expectation" inputmode="numeric" maxlength="20" /></label>
+            <label><span>Status kerja yang diminati</span><select name="employment_preference"><option value="">Pilih</option><option>Kontrak</option><option>Tetap</option><option>Harian / pengganti</option><option>Bersedia semua</option></select></label>
+          </div>
+          <div class="choice-grid">
+            <label class="check-card"><input name="ready_for_shift" type="checkbox" required /><span><b>Bersedia bekerja shift *</b><small>Termasuk malam, akhir pekan, dan hari libur sesuai roster.</small></span></label>
+            <label class="check-card"><input name="ready_for_placement" type="checkbox" required /><span><b>Bersedia ditempatkan *</b><small>Sesuai lokasi pilihan dan kebutuhan operasional yang disepakati.</small></span></label>
+          </div>
+          <div class="size-group"><div><h3>Ukuran seragam dan sepatu</h3><p>Digunakan hanya untuk estimasi kesiapan perlengkapan.</p></div>
+            <div class="field-grid three">
+              <label><span>Ukuran baju <b>*</b></span><select name="shirt_size" required><option value="">Pilih</option>{% for size in ['S','M','L','XL','XXL','3L','4L','5L','6L'] %}<option>{{ size }}</option>{% endfor %}</select></label>
+              <label><span>Ukuran celana <b>*</b></span><select name="pants_size" required><option value="">Pilih</option>{% for size in ['S','M','L','XL','XXL','3L','4L','5L','6L'] %}<option>{{ size }}</option>{% endfor %}</select></label>
+              <label><span>Ukuran sepatu <b>*</b></span><select name="shoe_size" required><option value="">Pilih</option>{% for size in range(36, 47) %}<option>{{ size }}</option>{% endfor %}</select></label>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-step" data-step="6" hidden>
+          <legend><span>07</span><div>Informasi Lainnya<small>Other Information</small></div></legend>
+          <div class="field-grid three">
+            <label><span>Nomor NPWP</span><input name="npwp_number" maxlength="30" /></label>
+            <label><span>BPJS Kesehatan</span><input name="bpjs_health_number" maxlength="30" /></label>
+            <label><span>BPJS Ketenagakerjaan</span><input name="bpjs_employment_number" maxlength="30" /></label>
+            <label><span>Referensi nama</span><input name="reference_name" maxlength="150" /></label>
+            <label><span>Hubungan referensi</span><input name="reference_relationship" maxlength="100" /></label>
+            <label><span>Telepon referensi</span><input name="reference_phone" type="tel" maxlength="25" /></label>
+            <label><span>Facebook</span><input name="facebook" maxlength="200" /></label>
+            <label><span>Instagram</span><input name="instagram" maxlength="200" /></label>
+            <label><span>TikTok</span><input name="tiktok" maxlength="200" /></label>
+            <label><span>YouTube</span><input name="youtube" maxlength="200" /></label>
+            <label><span>X / Twitter</span><input name="twitter" maxlength="200" /></label>
+            <label><span>Media sosial lainnya</span><input name="other_social" maxlength="200" /></label>
+            <label class="span-3"><span>Sumber informasi lowongan</span><select name="vacancy_source"><option value="">Pilih</option><option>Website perusahaan</option><option>Media sosial</option><option>Referensi teman / keluarga</option><option>Job portal</option><option>Bursa kerja</option><option>Lainnya</option></select></label>
+            <label class="span-3"><span>Catatan tambahan</span><textarea name="additional_notes" maxlength="1200" rows="4" placeholder="Prestasi, kegiatan sosial, organisasi, atau informasi relevan lainnya"></textarea></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-step" data-step="7" hidden>
+          <legend><span>08</span><div>Upload Dokumen & Pernyataan<small>Documents & Declaration</small></div></legend>
+          <p class="document-note">Format PDF, JPG, PNG, atau WebP. Maksimal 5 MB per file dan total request maksimal 12 MB. Pas foto hanya menerima gambar.</p>
+          <div class="upload-grid">
+            {% set uploads = [
+              ('profile_photo','Pas foto terbaru',true,'image/jpeg,image/png,image/webp'),
+              ('cv','CV / Daftar Riwayat Hidup',true,'.pdf,image/jpeg,image/png,image/webp'),
+              ('ktp','KTP',true,'.pdf,image/jpeg,image/png,image/webp'),
+              ('family_card','Kartu Keluarga',false,'.pdf,image/jpeg,image/png,image/webp'),
+              ('diploma','Ijazah terakhir',false,'.pdf,image/jpeg,image/png,image/webp'),
+              ('skck','SKCK',false,'.pdf,image/jpeg,image/png,image/webp'),
+              ('kta','KTA Security',false,'.pdf,image/jpeg,image/png,image/webp'),
+              ('security_certificate','Sertifikat Security',false,'.pdf,image/jpeg,image/png,image/webp'),
+              ('driving_license','SIM',false,'.pdf,image/jpeg,image/png,image/webp')
+            ] %}
+            {% for name,label,required,accept in uploads %}
+            <label class="upload-card"><span class="upload-icon" aria-hidden="true">&#8682;</span><span><b>{{ label }}{% if required %} *{% endif %}</b><small data-file-name>Pilih file</small></span><input type="file" name="{{ name }}" accept="{{ accept }}"{% if required %} required{% endif %} /></label>
+            {% endfor %}
+          </div>
+          <div class="declarations">
+            <label><input type="checkbox" name="data_accuracy" required /><span>Saya menyatakan seluruh informasi yang diberikan benar dan dapat diverifikasi. <b>*</b></span></label>
+            <label><input type="checkbox" name="privacy_consent" required /><span>Saya menyetujui pemrosesan data pribadi dan dokumen untuk proses rekrutmen, verifikasi, komunikasi seleksi, serta penyimpanan sesuai kebijakan retensi perusahaan. <b>*</b></span></label>
+          </div>
+        </fieldset>
+
+        <div class="form-actions">
+          <button class="button secondary" type="button" data-prev hidden>Kembali</button>
+          <span class="step-count" data-step-count>Bagian 1 dari 8</span>
+          <button class="button primary" type="button" data-next>Lanjutkan</button>
+          <button class="button primary" type="submit" data-submit hidden>Kirim Lamaran</button>
+        </div>
+      </form>
+
+      <section class="success-state" data-success-state hidden tabindex="-1">
+        <div class="success-mark" aria-hidden="true">&#10003;</div>
+        <span class="kicker">LAMARAN DITERIMA</span>
+        <h2>Terima kasih sudah melamar.</h2>
+        <p>Simpan nomor lamaran ini untuk komunikasi selanjutnya.</p>
+        <strong data-application-number>-</strong>
+        <a class="button secondary" href="{{ url_for('index') }}">Kembali ke Login</a>
+      </section>
+    </section>
+  </main>
+  <footer>Recruitment · {{ recruitment_company_name }} · Data pelamar tidak otomatis menjadi data Employee.</footer>
+  <script src="{{ url_for('static', filename='js/recruitment.js') }}?v={{ boot_id }}" defer></script>
+</body>
+</html>

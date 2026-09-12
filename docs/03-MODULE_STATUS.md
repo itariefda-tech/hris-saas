@@ -4,8 +4,8 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-09-09
-verified_against_commit: 5e3724f
+last_verified: 2026-09-12
+verified_against_commit: worktree
 supersedes:
   - docs/07-EVIDENCE/regression-reports/progress_updated_moudul_HRIS_Enterprise_outsource.md
   - docs/90-ARCHIVE/legacy-documentation/README_DOCS_MAP.md
@@ -28,6 +28,7 @@ a material rollout, external-proof, legacy-convergence, or workflow gap remains.
 | Android Mobile | PARTIAL / DEFAULT-OFF | [android-mobile-blueprint.md](05-MODULES/android-mobile-blueprint.md) | Backend/mobile foundation exists; live HTTPS account/device acceptance and external security/release review remain. |
 | SaaS Platform | PARTIAL / RELEASE-CONDITIONED | [saas-platform.md](05-MODULES/saas-platform.md) | Release tooling is implementation-ready; clean `main`, target preflight, off-host backup, scheduler activation, and post-deploy health/proxy evidence remain final operator gates. |
 | Organization | PARTIAL | [organization.md](05-MODULES/organization.md) | Client, canonical Site, and Organization Structure exist; preserve Site identity and validate target UI flows. |
+| Recruitment | FUNCTIONAL | [recruitment.md](05-MODULES/recruitment.md) | Public Security Officer intake, private documents, tenant-scoped review, and one-way acceptance to Employee Draft are locally verified. Recruitment does not activate or assign Employees. |
 | Employee | FUNCTIONAL | [employee.md](05-MODULES/employee.md) | Identity, readiness/activation, Position, lifecycle, import handoff, and downstream Assignment are locally certified. Historical FK debt remains excluded. |
 | Assignment & Deployment | FUNCTIONAL | [assignment.md](05-MODULES/assignment.md) | Employee-first effective deployment, Client/Site scope, overlap/replacement, and optional Position contract are certified. |
 | Shift & Work Mode | FUNCTIONAL — MANUAL OPERATOR UAT PENDING | [shift-work-mode.md](05-MODULES/shift-work-mode.md) | Daily, bulk, and Rotation writers converge on `employee_rosters`; target operator/publication acceptance remains. |

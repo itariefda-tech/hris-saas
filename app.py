@@ -22,6 +22,7 @@ import string
 import smtplib
 import urllib.request
 import uuid
+from pathlib import Path
 from datetime import datetime, date, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from dataclasses import dataclass
@@ -149,6 +150,10 @@ def create_app() -> Flask:
             "APPROVAL_ROUTING_ENABLED", "0"
         ),
         EMPLOYEE_IMPORT_STORAGE_ROOT=os.environ.get("EMPLOYEE_IMPORT_STORAGE_ROOT"),
+        RECRUITMENT_DOCUMENT_STORAGE_ROOT=os.path.abspath(
+            os.environ.get("PRESENSI_RECRUITMENT_DOCUMENT_ROOT")
+            or os.path.join(app.instance_path, "recruitment_documents")
+        ),
     )
 
     @app.after_request
@@ -2735,12 +2740,102 @@ def create_app() -> Flask:
 
     @app.route("/", methods=["GET"])
     def index():
+        recruitment_tenant_id = _default_tenant_id()
+        recruitment_tenant = _get_tenant_by_id(recruitment_tenant_id) if recruitment_tenant_id else None
         return render_template(
             "index.html",
             theme="light",
             hero_gallery_images=_list_hero_gallery_images(),
             org_types=_onboarding_org_type_options(),
+            recruitment_company_code=_row_get(recruitment_tenant, "company_code") or "",
         )
+
+    @app.route("/recruitment/apply", methods=["GET"])
+    def recruitment_apply():
+        project_reference = (request.args.get("project") or "").strip()[:120]
+        company_code = (request.args.get("company_code") or "").strip().upper()[:40]
+        tenant = _get_tenant_by_company_code(company_code) if company_code else None
+        if company_code and not tenant:
+            abort(404)
+        if not company_code:
+            default_tenant_id = _default_tenant_id()
+            tenant = _get_tenant_by_id(default_tenant_id) if default_tenant_id else None
+            company_code = str(_row_get(tenant, "company_code") or "")
+        return render_template(
+            "recruitment_apply.html",
+            theme="light",
+            project_reference=project_reference,
+            company_code=company_code if tenant else "",
+            recruitment_company_name=_row_get(tenant, "name") if tenant else _application_company_label(),
+            recruitment_logo_url=_application_logo_url(),
+            recruitment_idempotency_key=secrets.token_urlsafe(32),
+        )
+
+    @app.route("/api/recruitment/applications", methods=["POST"])
+    def recruitment_application_submit():
+        from services.recruitment import RecruitmentApplicationService, RecruitmentError
+
+        if (request.form.get("website") or "").strip():
+            return jsonify(ok=False, code="recruitment_invalid_submission", message="Submission tidak valid."), 400
+        request_token = (request.form.get("csrf_token") or "").strip()
+        session_token = (session.get("csrf_token") or "").strip()
+        if not request_token or not session_token or not secrets.compare_digest(request_token, session_token):
+            return jsonify(ok=False, code="recruitment_csrf_invalid", message="Sesi form telah berakhir. Muat ulang halaman lalu coba kembali."), 403
+        idempotency_key = (request.form.get("idempotency_key") or "").strip()
+        if len(idempotency_key) < 32 or len(idempotency_key) > 128:
+            return jsonify(ok=False, code="recruitment_idempotency_invalid", message="Sesi pengiriman tidak valid. Muat ulang halaman."), 400
+
+        company_code = (request.form.get("company_code") or "").strip().upper()
+        tenant = _get_tenant_by_company_code(company_code) if company_code else None
+        if company_code and not tenant:
+            return jsonify(
+                ok=False,
+                code="recruitment_tenant_not_found",
+                message="Kode perusahaan pada form tidak valid. Muat ulang form dari halaman login.",
+            ), 422
+        if not company_code:
+            default_tenant_id = _default_tenant_id()
+            tenant = _get_tenant_by_id(default_tenant_id) if default_tenant_id else None
+        tenant_id = int(_row_get(tenant, "id") or 0) or None
+        if tenant_id is None:
+            return jsonify(
+                ok=False,
+                code="recruitment_tenant_unavailable",
+                message="Rekrutmen belum dikonfigurasi. Silakan hubungi HR.",
+            ), 503
+        fingerprint_source = f"{request.remote_addr or 'unknown'}|{request.user_agent.string[:300]}"
+        fingerprint = hmac.new(
+            current_app.secret_key.encode("utf-8"), fingerprint_source.encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+        storage_root = current_app.config["RECRUITMENT_DOCUMENT_STORAGE_ROOT"]
+        conn = _db_connect()
+        try:
+            result = RecruitmentApplicationService(conn, storage_root=storage_root).submit(
+                request.form,
+                request.files,
+                tenant_id=tenant_id,
+                submission_fingerprint=fingerprint,
+                idempotency_key=idempotency_key,
+            )
+        except RecruitmentError as exc:
+            return jsonify(
+                ok=False,
+                code=exc.code,
+                message=exc.message,
+                details={"field": exc.field} if exc.field else {},
+            ), exc.status_code
+        except Exception:
+            current_app.logger.exception("Public recruitment submission failed")
+            return jsonify(ok=False, code="recruitment_submit_failed", message="Lamaran belum dapat disimpan. Silakan coba kembali."), 500
+        finally:
+            conn.close()
+        response = jsonify(
+            ok=True,
+            message="Lamaran berhasil dikirim.",
+            data={"application_number": result["application_number"], "replayed": result["replayed"]},
+        )
+        response.headers["Cache-Control"] = "no-store, private"
+        return response, 200 if result["replayed"] else 201
 
     @app.route("/tenant/register", methods=["GET", "POST"])
     def tenant_register():
@@ -13628,6 +13723,10 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.organization_structure_position_status": "manage_employees_actions",
         "admin.organization_structure_position_delete": "manage_employees_actions",
         "admin.organization_structure_chart": "manage_employees_view",
+        "admin.recruitment_applications": "manage_employees_view",
+        "admin.recruitment_application_detail": "manage_employees_view",
+        "admin.recruitment_application_document_download": "manage_employees_view",
+        "admin.recruitment_application_accept": "manage_employees_add",
         "admin.employees": "manage_employees_view",
         "admin.employees_bulk_preview": "manage_employees_view",
         "admin.employees_bulk_movement_preview": "employee_movement.create",
@@ -16458,6 +16557,10 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.settings_sites_update": "sites",
         "admin.settings_sites_toggle": "sites",
         "admin.settings_sites_delete": "sites",
+        "admin.recruitment_applications": "employees",
+        "admin.recruitment_application_detail": "employees",
+        "admin.recruitment_application_document_download": "employees",
+        "admin.recruitment_application_accept": "employees",
         "admin.employees": "employees",
         "admin.employees_create": "employees",
         "admin.employees_update": "employees",
@@ -51452,6 +51555,8 @@ def _init_db() -> None:
         ensure_approval_routing_phase3_schema(conn)
         from services.mobile_api import ensure_mobile_api_schema
         ensure_mobile_api_schema(conn)
+        from services.recruitment import ensure_recruitment_schema
+        ensure_recruitment_schema(conn)
         _ensure_attendance_event_contract_schema(conn)
         _ensure_attendance_calculation_dry_run_schema(conn)
         _ensure_attendance_calculation_schema(conn)
@@ -82621,6 +82726,182 @@ def admin_bp() -> Blueprint:
         )
         flash("Policy berhasil dihapus.")
         return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
+
+    @bp.route("/recruitment", methods=["GET"])
+    def recruitment_applications():
+        from services.recruitment import RecruitmentApplicationService
+
+        user = _current_user()
+        _require_admin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return abort(403)
+        permissions = _effective_permissions_for(user)
+        conn = _db_connect()
+        try:
+            service = RecruitmentApplicationService(
+                conn,
+                storage_root=current_app.config["RECRUITMENT_DOCUMENT_STORAGE_ROOT"],
+            )
+            applications = service.list_applications(
+                tenant_id=int(tenant_id),
+                status=request.args.get("status", ""),
+                query=request.args.get("q", ""),
+                page=request.args.get("page", 1, type=int),
+                per_page=request.args.get("per_page", 25, type=int),
+            )
+            summary_rows = conn.execute(
+                """
+                SELECT status, COUNT(*) AS total
+                FROM recruitment_applications
+                WHERE tenant_id = ?
+                GROUP BY status
+                """,
+                (int(tenant_id),),
+            ).fetchall()
+            summary = {str(row["status"]): int(row["total"]) for row in summary_rows}
+        finally:
+            conn.close()
+        return render_template(
+            "dashboard/admin_recruitment.html",
+            user=user,
+            permissions=permissions,
+            applications=applications,
+            recruitment_summary=summary,
+            recruitment_filters={"q": request.args.get("q", ""), "status": request.args.get("status", "")},
+            can_accept=bool(user.role == "hr_superadmin" or permissions.get("manage_employees_add")),
+        )
+
+    @bp.route("/recruitment/<int:application_id>", methods=["GET"])
+    def recruitment_application_detail(application_id: int):
+        from services.recruitment import RecruitmentApplicationService, RecruitmentError
+
+        user = _current_user()
+        _require_admin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return _json_forbidden()
+        conn = _db_connect()
+        try:
+            application = RecruitmentApplicationService(
+                conn,
+                storage_root=current_app.config["RECRUITMENT_DOCUMENT_STORAGE_ROOT"],
+            ).get_application(tenant_id=int(tenant_id), application_id=application_id)
+            for document in application.get("documents", []):
+                document["download_url"] = url_for(
+                    "admin.recruitment_application_document_download",
+                    application_id=application_id,
+                    document_id=document["id"],
+                )
+            return jsonify(ok=True, data=application), 200
+        except RecruitmentError as exc:
+            return jsonify(ok=False, code=exc.code, message=exc.message), exc.status_code
+        finally:
+            conn.close()
+
+    @bp.route("/recruitment/<int:application_id>/documents/<int:document_id>/download", methods=["GET"])
+    def recruitment_application_document_download(application_id: int, document_id: int):
+        from services.recruitment import RecruitmentApplicationService, RecruitmentError
+
+        user = _current_user()
+        _require_admin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return _json_forbidden()
+        storage_root = current_app.config["RECRUITMENT_DOCUMENT_STORAGE_ROOT"]
+        conn = _db_connect()
+        try:
+            document = RecruitmentApplicationService(conn, storage_root=storage_root).get_document(
+                tenant_id=int(tenant_id),
+                application_id=application_id,
+                document_id=document_id,
+            )
+        except RecruitmentError as exc:
+            return jsonify(ok=False, code=exc.code, message=exc.message), exc.status_code
+        finally:
+            conn.close()
+
+        storage_path = Path(storage_root).resolve()
+        file_path = (storage_path / str(document["storage_key"])).resolve()
+        if storage_path not in file_path.parents or not file_path.is_file():
+            return jsonify(
+                ok=False,
+                code="recruitment_document_missing",
+                message="File dokumen tidak ditemukan.",
+            ), 404
+        _audit_sensitive_route_event(
+            "recruitment_document_downloaded",
+            user,
+            target_resource=str(application_id),
+            action="download_recruitment_document",
+            entity_type="recruitment_application",
+            entity_id=application_id,
+            after_state={"document_id": document_id, "document_type": document["document_type"]},
+            severity="medium",
+        )
+        return send_from_directory(
+            str(storage_path),
+            str(document["storage_key"]),
+            as_attachment=True,
+            download_name=document["original_filename"] or "recruitment-document",
+            mimetype=document["mime_type"] or None,
+        )
+
+    @bp.route("/recruitment/<int:application_id>/accept", methods=["POST"])
+    def recruitment_application_accept(application_id: int):
+        from services.employee.errors import EmployeeServiceError
+        from services.recruitment import RecruitmentApplicationService, RecruitmentError
+
+        user = _current_user()
+        _require_admin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return _json_forbidden()
+        payload = request.get_json(silent=True) or {}
+        try:
+            expected_revision = int(payload.get("expected_revision") or 0)
+        except (TypeError, ValueError):
+            expected_revision = 0
+        permissions = _effective_permissions_for(user)
+        actor = _employee_core7_actor_payload(user, permissions)
+        conn = _db_connect()
+        try:
+            result = RecruitmentApplicationService(
+                conn,
+                storage_root=current_app.config["RECRUITMENT_DOCUMENT_STORAGE_ROOT"],
+            ).accept(
+                tenant_id=int(tenant_id),
+                application_id=application_id,
+                actor=actor,
+                expected_revision=expected_revision,
+            )
+        except RecruitmentError as exc:
+            conn.rollback()
+            return jsonify(ok=False, code=exc.code, message=exc.message), exc.status_code
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception:
+            conn.rollback()
+            current_app.logger.exception("Recruitment acceptance handoff failed")
+            return jsonify(ok=False, code="recruitment_handoff_failed", message="Pelamar belum dapat diterima sebagai Employee Draft."), 500
+        finally:
+            conn.close()
+        _audit_sensitive_route_event(
+            "recruitment_application_accepted",
+            user,
+            target_resource=str(application_id),
+            action="recruitment_to_employee_draft",
+            entity_type="employee",
+            entity_id=result["employee_id"],
+            after_state=result,
+            severity="high",
+        )
+        return jsonify(
+            ok=True,
+            message="Pelamar diterima dan Employee Draft berhasil dibuat.",
+            data={**result, "employee_url": url_for("admin.employees_detail", employee_id=result["employee_id"])},
+        ), 200 if result["replayed"] else 201
 
     @bp.route("/employees", methods=["GET"])
     def employees():

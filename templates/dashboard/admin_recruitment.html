@@ -1,0 +1,77 @@
+{% extends "dashboard/base.html" %}
+{% set active = "employees" %}
+{% set heading = "Daftar Pelamar" %}
+{% set subtitle = "Review kandidat Security Officer dan handoff terkontrol ke Employee Draft." %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/recruitment_admin.css') }}?v={{ boot_id }}" />
+{% endblock %}
+
+{% block body %}
+<section class="recruitment-admin" data-recruitment-admin>
+  <div class="recruitment-kpis" aria-label="Ringkasan pelamar">
+    <article><span>Total</span><strong>{{ recruitment_summary.values()|sum }}</strong></article>
+    <article><span>Baru</span><strong>{{ recruitment_summary.get('SUBMITTED', 0) }}</strong></article>
+    <article><span>Dalam review</span><strong>{{ recruitment_summary.get('IN_REVIEW', 0) + recruitment_summary.get('SHORTLISTED', 0) }}</strong></article>
+    <article class="is-success"><span>Diterima</span><strong>{{ recruitment_summary.get('HIRED', 0) }}</strong></article>
+  </div>
+
+  <div class="card recruitment-list-card">
+    <header class="recruitment-list-header">
+      <div><h2>Kandidat Security Officer</h2><p>Penerimaan membuat satu Employee Draft; tidak membuat akun, Assignment, atau Employee aktif.</p></div>
+      <a class="btn secondary" href="{{ url_for('recruitment_apply') }}" target="_blank" rel="noopener">Buka Form Publik</a>
+    </header>
+    <form class="recruitment-filters" method="get" action="{{ url_for('admin.recruitment_applications') }}">
+      <label><span>Cari kandidat</span><input class="input" type="search" name="q" value="{{ recruitment_filters.q }}" placeholder="Nama, nomor lamaran, email, telepon" /></label>
+      <label><span>Status</span><select class="input" name="status"><option value="">Semua status</option>{% for value,label in [('SUBMITTED','Baru'),('IN_REVIEW','Dalam review'),('SHORTLISTED','Shortlisted'),('HIRED','Diterima'),('REJECTED','Ditolak'),('WITHDRAWN','Mengundurkan diri')] %}<option value="{{ value }}"{% if recruitment_filters.status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <button class="btn" type="submit">Terapkan</button>
+      {% if recruitment_filters.q or recruitment_filters.status %}<a class="btn secondary" href="{{ url_for('admin.recruitment_applications') }}">Reset</a>{% endif %}
+    </form>
+
+    <div class="recruitment-feedback" data-recruitment-feedback role="status" aria-live="polite" hidden></div>
+    <div class="table-wrap">
+      <table class="table recruitment-table">
+        <thead><tr><th>Pelamar</th><th>Lokasi</th><th>Pendidikan</th><th>Kompetensi</th><th>Dikirim</th><th>Status</th><th>Diterima</th><th></th></tr></thead>
+        <tbody>
+        {% for item in applications['items'] %}
+          <tr data-application-row="{{ item.id }}">
+            <td><strong>{{ item.full_name }}</strong><small>{{ item.application_number }} · {{ item.email }}</small></td>
+            <td>{{ item.preferred_location }}</td>
+            <td>{{ item.last_education }}</td>
+            <td><strong>{{ item.security_certificate_level.replace('_', ' ').title() }}</strong><small>{{ item.security_experience_years }} tahun pengalaman</small></td>
+            <td>{{ item.submitted_at|display_datetime }}</td>
+            <td><span class="applicant-status is-{{ item.status|lower }}" data-status>{{ {'SUBMITTED':'Baru','IN_REVIEW':'Dalam review','SHORTLISTED':'Shortlisted','HIRED':'Diterima','REJECTED':'Ditolak','WITHDRAWN':'Mengundurkan diri'}.get(item.status, item.status) }}</span></td>
+            <td>
+              <label class="accept-switch" title="{% if item.accepted_employee_id %}Employee Draft sudah dibuat{% else %}Terima sebagai Employee Draft{% endif %}">
+                <input type="checkbox" data-accept-toggle data-application-id="{{ item.id }}" data-revision="{{ item.revision }}" data-name="{{ item.full_name }}"{% if item.accepted_employee_id %} checked disabled{% elif not can_accept %} disabled{% endif %} />
+                <span aria-hidden="true"></span><em>{% if item.accepted_employee_id %}Ya{% else %}Belum{% endif %}</em>
+              </label>
+            </td>
+            <td class="actions"><button class="btn secondary small" type="button" data-view-application="{{ item.id }}">Detail</button>{% if item.accepted_employee_id %}<a class="btn small" href="{{ url_for('admin.employees_detail', employee_id=item.accepted_employee_id) }}">Employee</a>{% endif %}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8"><div class="recruitment-empty"><strong>Belum ada pelamar</strong><p>Lamaran baru dari form publik akan muncul di sini.</p></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if applications.pages > 1 %}
+    <nav class="recruitment-pagination" aria-label="Pagination pelamar">
+      {% if applications.page > 1 %}<a class="btn secondary small" href="{{ url_for('admin.recruitment_applications', page=applications.page-1, q=recruitment_filters.q, status=recruitment_filters.status) }}">Sebelumnya</a>{% endif %}
+      <span>Halaman {{ applications.page }} dari {{ applications.pages }}</span>
+      {% if applications.page < applications.pages %}<a class="btn secondary small" href="{{ url_for('admin.recruitment_applications', page=applications.page+1, q=recruitment_filters.q, status=recruitment_filters.status) }}">Berikutnya</a>{% endif %}
+    </nav>
+    {% endif %}
+  </div>
+
+  <dialog class="recruitment-detail" data-recruitment-detail data-detail-url-template="{{ url_for('admin.recruitment_application_detail', application_id=0).replace('/0', '/__ID__') }}" data-accept-url-template="{{ url_for('admin.recruitment_application_accept', application_id=0).replace('/0', '/__ID__') }}">
+    <div class="recruitment-detail-frame">
+      <header><div><span class="eyebrow">PROFIL PELAMAR</span><h2 data-detail-title>Detail Pelamar</h2></div><button type="button" data-close-detail aria-label="Tutup detail">&times;</button></header>
+      <div class="recruitment-detail-body" data-detail-body><div class="recruitment-loading">Memuat data pelamar…</div></div>
+    </div>
+  </dialog>
+</section>
+<script>window.__GMI_CSRF_TOKEN = {{ csrf_token|tojson }};</script>
+<script src="{{ url_for('static', filename='js/recruitment_admin.js') }}?v={{ boot_id }}" defer></script>
+{% endblock %}
