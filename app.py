@@ -78131,6 +78131,437 @@ def mobile_api_bp() -> Blueprint:
             return _mobile_error("OPERATION_NOT_FOUND", "Operasi tidak ditemukan.", 404)
         return _mobile_success(receipt)
 
+    @bp.get("/attendance/today")
+    def mobile_attendance_today():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, employee, tenant_id = identity
+        assignment = _get_active_assignment(user.id)
+        site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
+        site = dict(site) if hasattr(site, "keys") else site
+        local_now = _attendance_local_now(site.get("timezone") if site else None)
+        today = local_now.strftime("%Y-%m-%d")
+        work_plan = _resolve_employee_work_plan(user.id, today)
+        policy = (
+            dict(work_plan.get("attendance_policy"))
+            if isinstance(work_plan.get("attendance_policy"), dict)
+            else _resolve_attendance_policy(
+                _row_get(site, "id"),
+                _row_get(site, "client_id"),
+                work_plan.get("shift_id"),
+                today,
+                employee_id=int(_row_get(employee, "id") or 0) or None,
+            )
+        )
+        rows = _list_attendance_today(user.email, today, limit=10)
+        checkin = next((r for r in rows if _normalize_attendance_action(r.get("action")) == "checkin"), None)
+        checkout = next((r for r in rows if _normalize_attendance_action(r.get("action")) == "checkout"), None)
+        duty_status = "OFF_DUTY"
+        if checkin and not checkout:
+            duty_status = "ON_DUTY"
+        elif checkin and checkout:
+            duty_status = "SHIFT_CLOSED"
+
+        return _mobile_success({
+            "date": today,
+            "duty_status": duty_status,
+            "checkin_time": (checkin or {}).get("time"),
+            "checkout_time": (checkout or {}).get("time"),
+            "site": {
+                "id": _row_get(site, "id"),
+                "name": _row_get(site, "name") or "Belum ada site",
+                "lat": _row_get(site, "latitude"),
+                "lng": _row_get(site, "longitude"),
+                "radius_meters": _row_get(site, "radius_meters") or 100,
+            } if site else None,
+            "shift": {
+                "name": work_plan.get("shift_name") or "Belum ada shift",
+                "start_time": work_plan.get("shift_start_time") or work_plan.get("start_time"),
+                "end_time": work_plan.get("shift_end_time") or work_plan.get("end_time"),
+            },
+            "policy": {
+                "allow_gps": bool(int(policy.get("allow_gps", 1) or 0)),
+                "allow_qr": bool(int(policy.get("allow_qr", 1) or 0)),
+                "require_selfie": bool(int(policy.get("require_selfie", 1) or 0)),
+            },
+            "readiness": {
+                "ready": bool(work_plan.get("ready")),
+                "has_assignment": bool(assignment),
+                "has_site": bool(site),
+            },
+        })
+
+    @bp.post("/attendance/checkin")
+    def mobile_attendance_checkin():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, employee, tenant_id = identity
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return _mobile_error("VALIDATION_FAILED", "Body JSON object diperlukan.", 422)
+        client_event_id = _mobile_uuid4(str(payload.get("client_event_id") or ""))
+        if not client_event_id:
+            return _mobile_error("VALIDATION_FAILED", "client_event_id UUIDv4 diperlukan.", 422)
+        method = str(payload.get("method") or "gps").strip().lower()
+        if method not in {"gps", "gps_selfie", "qr"}:
+            return _mobile_error("VALIDATION_FAILED", "Metode presensi tidak valid.", 422)
+        lat = payload.get("lat")
+        lng = payload.get("lon") if payload.get("lon") is not None else payload.get("lng")
+        accuracy = payload.get("accuracy")
+        selfie_base64 = payload.get("selfie_base64")
+        device_timestamp = payload.get("device_timestamp") or _now_ts()
+
+        digest = hashlib.sha256(json.dumps({
+            "client_event_id": client_event_id,
+            "action": "checkin",
+            "method": method,
+            "lat": str(lat),
+            "lng": str(lng),
+        }, sort_keys=True).encode("utf-8")).hexdigest()
+
+        conn = _db_connect()
+        try:
+            idem = MobileIdempotencyService(conn)
+            reservation = idem.reserve(
+                tenant_id=tenant_id,
+                user_id=user.id,
+                operation_type="attendance.checkin",
+                client_event_id=client_event_id,
+                digest=digest,
+            )
+            conn.commit()
+            if reservation.get("is_replay"):
+                raw_resp = reservation.get("response_json")
+                resp_payload = json.loads(raw_resp) if isinstance(raw_resp, str) else (raw_resp or reservation)
+                return _mobile_success(resp_payload, int(reservation.get("response_status") or 200))
+        except MobileIdempotencyConflict:
+            return _mobile_error("IDEMPOTENCY_CONFLICT", "client_event_id sudah digunakan dengan payload berbeda.", 409)
+        finally:
+            conn.close()
+
+        def _complete_record(status: str, response_status: int, response_data: dict):
+            c = _db_connect()
+            try:
+                MobileIdempotencyService(c).complete(
+                    reservation["id"],
+                    tenant_id=tenant_id,
+                    user_id=user.id,
+                    status=status,
+                    response_status=response_status,
+                    response=response_data,
+                )
+                c.commit()
+            finally:
+                c.close()
+
+        assignment = _get_active_assignment(user.id)
+        if not assignment:
+            resp_data = {"error": "NO_ACTIVE_ASSIGNMENT", "message": "Belum ada penempatan aktif."}
+            _complete_record("rejected", 400, resp_data)
+            return _mobile_error("NO_ACTIVE_ASSIGNMENT", "Belum ada penempatan aktif.", 400)
+
+        site = _get_site_by_id(assignment.get("site_id"))
+        if not site:
+            resp_data = {"error": "SITE_NOT_FOUND", "message": "Site penempatan tidak ditemukan."}
+            _complete_record("rejected", 400, resp_data)
+            return _mobile_error("SITE_NOT_FOUND", "Site penempatan tidak ditemukan.", 400)
+        site = dict(site) if hasattr(site, "keys") else site
+
+        local_now = _attendance_local_now(site.get("timezone"))
+        today = local_now.strftime("%Y-%m-%d")
+        work_plan = _resolve_employee_work_plan(user.id, today)
+        if not work_plan.get("ready"):
+            resp_data = {"error": "ROSTER_NOT_READY", "message": "Employee Roster belum siap untuk tanggal ini."}
+            _complete_record("rejected", 409, resp_data)
+            return _mobile_error("ROSTER_NOT_READY", "Employee Roster belum siap untuk tanggal ini.", 409)
+
+        policy = (
+            dict(work_plan.get("attendance_policy"))
+            if isinstance(work_plan.get("attendance_policy"), dict)
+            else _resolve_attendance_policy(
+                work_plan.get("site_id"),
+                work_plan.get("client_id"),
+                work_plan.get("shift_id"),
+                today,
+                employee_id=int(_row_get(employee, "id") or 0) or None,
+            )
+        )
+
+        approved_leave = _approved_leave_for_user_date(user.id, today)
+        if approved_leave:
+            resp_data = {"error": "LEAVE_APPROVED", "message": "Check-in diblokir karena ada Leave approved pada tanggal ini."}
+            _complete_record("rejected", 400, resp_data)
+            return _mobile_error("LEAVE_APPROVED", "Check-in diblokir karena ada Leave approved pada tanggal ini.", 400)
+
+        if _attendance_action_exists(user.email, today, "checkin"):
+            resp_data = {"error": "ALREADY_CHECKED_IN", "message": "Sudah check-in hari ini."}
+            _complete_record("rejected", 400, resp_data)
+            return _mobile_error("ALREADY_CHECKED_IN", "Sudah check-in hari ini.", 400)
+
+        lat_f = None
+        lng_f = None
+        if method in {"gps", "gps_selfie"}:
+            if lat is None or lng is None:
+                resp_data = {"error": "LOCATION_REQUIRED", "message": "Lokasi GPS wajib diisi."}
+                _complete_record("rejected", 400, resp_data)
+                return _mobile_error("LOCATION_REQUIRED", "Lokasi GPS wajib diisi.", 400)
+            try:
+                lat_f = float(lat)
+                lng_f = float(lng)
+            except (TypeError, ValueError):
+                resp_data = {"error": "LOCATION_INVALID", "message": "Lokasi GPS tidak valid."}
+                _complete_record("rejected", 400, resp_data)
+                return _mobile_error("LOCATION_INVALID", "Lokasi GPS tidak valid.", 400)
+            if not _within_site_radius(lat_f, lng_f, site):
+                resp_data = {"error": "OUTSIDE_GEOFENCE", "message": "Lokasi di luar radius site penempatan."}
+                _complete_record("rejected", 400, resp_data)
+                return _mobile_error("OUTSIDE_GEOFENCE", "Lokasi di luar radius site penempatan.", 400)
+
+        if method == "gps_selfie" and int(policy.get("require_selfie", 1) or 0) == 1 and not selfie_base64:
+            resp_data = {"error": "SELFIE_REQUIRED", "message": "Selfie wajib untuk presensi ini."}
+            _complete_record("rejected", 400, resp_data)
+            return _mobile_error("SELFIE_REQUIRED", "Selfie wajib untuk presensi ini.", 400)
+
+        selfie_path = None
+        selfie_sha256 = ""
+        if selfie_base64:
+            import base64
+            raw_b64 = str(selfie_base64).split(",", 1)[-1]
+            try:
+                img_bytes = base64.b64decode(raw_b64)
+                selfie_sha256 = hashlib.sha256(img_bytes).hexdigest()
+                upload_dir = Path("uploads/attendance")
+                upload_dir.mkdir(parents=True, exist_ok=True)
+                filename = f"mobile_selfie_{uuid.uuid4().hex[:12]}.jpg"
+                file_path = upload_dir / filename
+                file_path.write_bytes(img_bytes)
+                selfie_path = f"uploads/attendance/{filename}"
+            except Exception:
+                pass
+
+        try:
+            record = _create_attendance_record(
+                employee=employee,
+                employee_email=user.email,
+                action="checkin",
+                method=method,
+                device_time=str(device_timestamp),
+                source="mobile_app",
+                selfie_path=selfie_path,
+                assignment=assignment,
+                site=site,
+                policy=policy,
+                accuracy=str(accuracy) if accuracy is not None else None,
+                lat=lat_f,
+                lng=lng_f,
+                selfie_sha256=selfie_sha256,
+                employee_user_id=user.id,
+                work_plan=work_plan,
+                source_request_id=f"mobile:{client_event_id}",
+                created_by_user_id=user.id,
+            )
+        except Exception as exc:
+            resp_data = {"error": "INTERNAL_ERROR", "message": str(exc)}
+            _complete_record("failed", 500, resp_data)
+            return _mobile_error("INTERNAL_ERROR", "Gagal mencatat presensi.", 500)
+
+        receipt = {
+            "receipt_id": f"rcpt_{uuid.uuid4().hex[:16]}",
+            "client_event_id": client_event_id,
+            "server_event_id": record.get("id"),
+            "action": "checkin",
+            "status": "accepted",
+            "occurred_at": record.get("created_at") or _now_ts(),
+            "date": record.get("date"),
+            "time": record.get("time"),
+            "site_name": site.get("name"),
+            "message": "Presensi masuk berhasil dicatat.",
+        }
+        _complete_record("accepted", 201, receipt)
+        return _mobile_success(receipt, 201)
+
+    @bp.post("/attendance/checkout")
+    def mobile_attendance_checkout():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, employee, tenant_id = identity
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return _mobile_error("VALIDATION_FAILED", "Body JSON object diperlukan.", 422)
+        client_event_id = _mobile_uuid4(str(payload.get("client_event_id") or ""))
+        if not client_event_id:
+            return _mobile_error("VALIDATION_FAILED", "client_event_id UUIDv4 diperlukan.", 422)
+        method = str(payload.get("method") or "gps").strip().lower()
+        if method not in {"gps", "gps_selfie", "qr"}:
+            return _mobile_error("VALIDATION_FAILED", "Metode presensi tidak valid.", 422)
+        lat = payload.get("lat")
+        lng = payload.get("lon") if payload.get("lon") is not None else payload.get("lng")
+        accuracy = payload.get("accuracy")
+        selfie_base64 = payload.get("selfie_base64")
+        device_timestamp = payload.get("device_timestamp") or _now_ts()
+
+        digest = hashlib.sha256(json.dumps({
+            "client_event_id": client_event_id,
+            "action": "checkout",
+            "method": method,
+            "lat": str(lat),
+            "lng": str(lng),
+        }, sort_keys=True).encode("utf-8")).hexdigest()
+
+        conn = _db_connect()
+        try:
+            idem = MobileIdempotencyService(conn)
+            reservation = idem.reserve(
+                tenant_id=tenant_id,
+                user_id=user.id,
+                operation_type="attendance.checkout",
+                client_event_id=client_event_id,
+                digest=digest,
+            )
+            conn.commit()
+            if reservation.get("is_replay"):
+                raw_resp = reservation.get("response_json")
+                resp_payload = json.loads(raw_resp) if isinstance(raw_resp, str) else (raw_resp or reservation)
+                return _mobile_success(resp_payload, int(reservation.get("response_status") or 200))
+        except MobileIdempotencyConflict:
+            return _mobile_error("IDEMPOTENCY_CONFLICT", "client_event_id sudah digunakan dengan payload berbeda.", 409)
+        finally:
+            conn.close()
+
+        def _complete_record(status: str, response_status: int, response_data: dict):
+            c = _db_connect()
+            try:
+                MobileIdempotencyService(c).complete(
+                    reservation["id"],
+                    tenant_id=tenant_id,
+                    user_id=user.id,
+                    status=status,
+                    response_status=response_status,
+                    response=response_data,
+                )
+                c.commit()
+            finally:
+                c.close()
+
+        assignment = _get_active_assignment(user.id)
+        if not assignment:
+            resp_data = {"error": "NO_ACTIVE_ASSIGNMENT", "message": "Belum ada penempatan aktif."}
+            _complete_record("rejected", 400, resp_data)
+            return _mobile_error("NO_ACTIVE_ASSIGNMENT", "Belum ada penempatan aktif.", 400)
+
+        site = _get_site_by_id(assignment.get("site_id"))
+        if not site:
+            resp_data = {"error": "SITE_NOT_FOUND", "message": "Site penempatan tidak ditemukan."}
+            _complete_record("rejected", 400, resp_data)
+            return _mobile_error("SITE_NOT_FOUND", "Site penempatan tidak ditemukan.", 400)
+        site = dict(site) if hasattr(site, "keys") else site
+
+        local_now = _attendance_local_now(site.get("timezone"))
+        today = local_now.strftime("%Y-%m-%d")
+
+        if not _attendance_action_exists(user.email, today, "checkin"):
+            resp_data = {"error": "NOT_CHECKED_IN", "message": "Belum ada catatan check-in hari ini."}
+            _complete_record("rejected", 400, resp_data)
+            return _mobile_error("NOT_CHECKED_IN", "Belum ada catatan check-in hari ini.", 400)
+
+        if _attendance_action_exists(user.email, today, "checkout"):
+            resp_data = {"error": "ALREADY_CHECKED_OUT", "message": "Check-out sudah tercatat hari ini."}
+            _complete_record("rejected", 400, resp_data)
+            return _mobile_error("ALREADY_CHECKED_OUT", "Check-out sudah tercatat hari ini.", 400)
+
+        work_plan = _resolve_employee_work_plan(user.id, today)
+        policy = (
+            dict(work_plan.get("attendance_policy"))
+            if isinstance(work_plan.get("attendance_policy"), dict)
+            else _resolve_attendance_policy(
+                work_plan.get("site_id"),
+                work_plan.get("client_id"),
+                work_plan.get("shift_id"),
+                today,
+                employee_id=int(_row_get(employee, "id") or 0) or None,
+            )
+        )
+
+        lat_f = None
+        lng_f = None
+        if method in {"gps", "gps_selfie"}:
+            if lat is None or lng is None:
+                resp_data = {"error": "LOCATION_REQUIRED", "message": "Lokasi GPS wajib diisi."}
+                _complete_record("rejected", 400, resp_data)
+                return _mobile_error("LOCATION_REQUIRED", "Lokasi GPS wajib diisi.", 400)
+            try:
+                lat_f = float(lat)
+                lng_f = float(lng)
+            except (TypeError, ValueError):
+                resp_data = {"error": "LOCATION_INVALID", "message": "Lokasi GPS tidak valid."}
+                _complete_record("rejected", 400, resp_data)
+                return _mobile_error("LOCATION_INVALID", "Lokasi GPS tidak valid.", 400)
+            if not _within_site_radius(lat_f, lng_f, site):
+                resp_data = {"error": "OUTSIDE_GEOFENCE", "message": "Lokasi di luar radius site penempatan."}
+                _complete_record("rejected", 400, resp_data)
+                return _mobile_error("OUTSIDE_GEOFENCE", "Lokasi di luar radius site penempatan.", 400)
+
+        selfie_path = None
+        selfie_sha256 = ""
+        if selfie_base64:
+            import base64
+            raw_b64 = str(selfie_base64).split(",", 1)[-1]
+            try:
+                img_bytes = base64.b64decode(raw_b64)
+                selfie_sha256 = hashlib.sha256(img_bytes).hexdigest()
+                upload_dir = Path("uploads/attendance")
+                upload_dir.mkdir(parents=True, exist_ok=True)
+                filename = f"mobile_selfie_{uuid.uuid4().hex[:12]}.jpg"
+                file_path = upload_dir / filename
+                file_path.write_bytes(img_bytes)
+                selfie_path = f"uploads/attendance/{filename}"
+            except Exception:
+                pass
+
+        try:
+            record = _create_attendance_record(
+                employee=employee,
+                employee_email=user.email,
+                action="checkout",
+                method=method,
+                device_time=str(device_timestamp),
+                source="mobile_app",
+                selfie_path=selfie_path,
+                assignment=assignment,
+                site=site,
+                policy=policy,
+                accuracy=str(accuracy) if accuracy is not None else None,
+                lat=lat_f,
+                lng=lng_f,
+                selfie_sha256=selfie_sha256,
+                employee_user_id=user.id,
+                work_plan=work_plan,
+                source_request_id=f"mobile:{client_event_id}",
+                created_by_user_id=user.id,
+            )
+        except Exception as exc:
+            resp_data = {"error": "INTERNAL_ERROR", "message": str(exc)}
+            _complete_record("failed", 500, resp_data)
+            return _mobile_error("INTERNAL_ERROR", "Gagal mencatat presensi.", 500)
+
+        receipt = {
+            "receipt_id": f"rcpt_{uuid.uuid4().hex[:16]}",
+            "client_event_id": client_event_id,
+            "server_event_id": record.get("id"),
+            "action": "checkout",
+            "status": "accepted",
+            "occurred_at": record.get("created_at") or _now_ts(),
+            "date": record.get("date"),
+            "time": record.get("time"),
+            "site_name": site.get("name"),
+            "message": "Presensi pulang berhasil dicatat.",
+        }
+        _complete_record("accepted", 200, receipt)
+        return _mobile_success(receipt, 200)
+
     return bp
 
 
