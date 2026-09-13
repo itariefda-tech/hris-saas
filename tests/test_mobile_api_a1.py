@@ -191,6 +191,7 @@ def test_a1_openapi_contract_is_parseable_and_matches_foundation_routes(mobile_a
         "/auth/login", "/auth/refresh", "/auth/logout", "/auth/sessions",
         "/auth/sessions/{session_id}", "/bootstrap", "/me",
         "/operations/{client_event_id}",
+        "/attendance/today", "/attendance/checkin", "/attendance/checkout",
     }
     assert declared == expected
     runtime = {

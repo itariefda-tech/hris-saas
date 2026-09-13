@@ -77,6 +77,29 @@
         "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}, {"$ref": "#/components/parameters/DeviceSession"}, {"name": "client_event_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
         "responses": {"200": {"description": "Same-user same-tenant receipt status", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReceiptEnvelope"}}}}, "401": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}, "422": {"$ref": "#/components/responses/Error"}}
       }
+    },
+    "/attendance/today": {
+      "get": {
+        "operationId": "mobileAttendanceToday",
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}, {"$ref": "#/components/parameters/DeviceSession"}],
+        "responses": {"200": {"description": "Today attendance context and readiness", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AttendanceTodayEnvelope"}}}}, "401": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/attendance/checkin": {
+      "post": {
+        "operationId": "mobileAttendanceCheckin",
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}, {"$ref": "#/components/parameters/DeviceSession"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AttendanceActionRequest"}}}},
+        "responses": {"201": {"description": "Check-in accepted", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AttendanceReceiptEnvelope"}}}}, "400": {"$ref": "#/components/responses/Error"}, "401": {"$ref": "#/components/responses/Error"}, "409": {"$ref": "#/components/responses/Error"}, "422": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/attendance/checkout": {
+      "post": {
+        "operationId": "mobileAttendanceCheckout",
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}, {"$ref": "#/components/parameters/DeviceSession"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AttendanceActionRequest"}}}},
+        "responses": {"200": {"description": "Check-out accepted", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AttendanceReceiptEnvelope"}}}}, "400": {"$ref": "#/components/responses/Error"}, "401": {"$ref": "#/components/responses/Error"}, "409": {"$ref": "#/components/responses/Error"}, "422": {"$ref": "#/components/responses/Error"}}
+      }
     }
   },
   "components": {
@@ -117,7 +140,22 @@
       "ErrorEnvelope": {"type": "object", "required": ["ok", "code", "message", "retryable", "correlation_id", "field_errors"], "properties": {"ok": {"const": false}, "code": {"type": "string"}, "message": {"type": "string"}, "retryable": {"type": "boolean"}, "correlation_id": {"type": "string", "format": "uuid"}, "field_errors": {"type": "array", "items": {"type": "object"}}}},
       "TokenEnvelope": {"allOf": [{"$ref": "#/components/schemas/SuccessEnvelope"}], "description": "data contains opaque access/refresh token pair and expiry instants."},
       "BootstrapEnvelope": {"allOf": [{"$ref": "#/components/schemas/SuccessEnvelope"}], "description": "data contains compatibility, identity, authorization capabilities, employment, assignment, today, sync, and policy_capabilities."},
-      "ReceiptEnvelope": {"allOf": [{"$ref": "#/components/schemas/SuccessEnvelope"}], "description": "data contains operation type, client event ID, terminal/processing status, bounded stored response, and timestamps."}
+      "ReceiptEnvelope": {"allOf": [{"$ref": "#/components/schemas/SuccessEnvelope"}], "description": "data contains operation type, client event ID, terminal/processing status, bounded stored response, and timestamps."},
+      "AttendanceActionRequest": {
+        "type": "object",
+        "required": ["client_event_id", "method"],
+        "properties": {
+          "client_event_id": {"type": "string", "format": "uuid"},
+          "method": {"type": "string", "enum": ["gps", "gps_selfie", "qr"]},
+          "lat": {"type": "number"},
+          "lon": {"type": "number"},
+          "accuracy": {"type": "number"},
+          "selfie_base64": {"type": "string"},
+          "device_timestamp": {"type": "string"}
+        }
+      },
+      "AttendanceTodayEnvelope": {"allOf": [{"$ref": "#/components/schemas/SuccessEnvelope"}], "description": "data contains today date, duty_status, site geofence, shift, and policy."},
+      "AttendanceReceiptEnvelope": {"allOf": [{"$ref": "#/components/schemas/SuccessEnvelope"}], "description": "data contains receipt_id, client_event_id, server_event_id, status, occurred_at, and message."}
     }
   }
 }
