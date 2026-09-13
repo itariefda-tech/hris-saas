@@ -42,14 +42,15 @@
           <div class="dot" aria-hidden="true"></div>
           <div class="brand-title">{{ hris_brand_title or "HRIS PRO" }}</div>
         </div>
-        <button class="btn secondary collapse-btn" type="button" id="btnToggleSidebar" aria-label="Toggle sidebar">
+        <button class="btn secondary collapse-btn" type="button" id="btnToggleSidebar" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="dashboardNavigation" aria-expanded="true">
+          <span class="sr-only">Toggle sidebar</span>
           <svg class="collapse-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M14 6 8 12l6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             <path d="M19 6 13 12l6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
       </div>
-      <nav class="nav">
+      <nav class="nav" id="dashboardNavigation">
         {% if permissions.get("view_overview") and menu_visibility.get("overview", true) %}
         <a href="{{ url_for('admin.overview') }}" class="{% if active == 'overview' %}active{% endif %}" title="Dashboard" data-i18n-title="nav.dashboard">
           <span class="nav-icon" aria-hidden="true">
@@ -227,6 +228,7 @@
         {% endif %}
       </nav>
     </aside>
+    <script src="{{ url_for('static', filename='js/sidebar.js') }}?v={{ boot_id|default('') }}"></script>
 
     <main class="content">
       <div class="topbar">
@@ -328,7 +330,6 @@
   <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
   <script src="{{ url_for('static', filename='js/change_password.js') }}"></script>
   <script src="{{ url_for('static', filename='js/profile_photo.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/sidebar.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dashboard_back_guard.js') }}"></script>
   <script src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>
   <script>

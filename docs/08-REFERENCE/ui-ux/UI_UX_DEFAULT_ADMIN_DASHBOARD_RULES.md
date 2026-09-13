@@ -9,6 +9,7 @@ supersedes: []
 code_references:
   - templates/dashboard/base.html
   - static/css/dashboard.css
+  - static/js/sidebar.js
 ---
 
 > Approved UI reference. Canonical module/domain rules and runtime evidence take precedence.
@@ -46,6 +47,26 @@ Agent tidak boleh membuat gaya baru jika komponen default sudah tersedia.
 - Halaman admin baru wajib extend `dashboard/base.html`.
 - Halaman admin baru wajib memakai class existing lebih dulu sebelum membuat class baru.
 - Class baru hanya boleh dibuat jika ada kebutuhan reusable yang belum tertutup oleh class default.
+
+## Sidebar collapse
+
+- `dashboard/base.html`, `dashboard.css`, dan `sidebar.js` tetap menjadi satu jalur
+  layout, style, dan state sidebar. Script dimuat satu kali setelah markup sidebar,
+  sebelum konten utama; state tersimpan memakai `gmi_sidebar_collapsed`.
+- Desktop berpindah langsung antara lebar 220px dan 84px. Jangan menambahkan transisi
+  grid, width, padding, atau ikon collapse: label/submenu berubah secara langsung,
+  sehingga animasi ukuran membuat perubahan layout berjalan tidak serempak.
+- Mobile sampai 900px tetap memakai rail 72px. Padding collapsed desktop hanya berlaku
+  di atas breakpoint tersebut; toggle preferensi tidak mengubah ukuran rail mobile.
+- Style submenu hover/aktif ditulis sekali per state dan override tema. Jangan
+  mempertahankan deklarasi lama lalu menimpanya dengan blok selector yang sama.
+  Hover submenu tidak menggeser padding teks; active state tetap memakai aksen existing.
+- Tombol memakai ukuran/padding sidebar sendiri agar `.btn` umum tidak menimpanya.
+  Keyboard, `aria-controls`, `aria-expanded`, storage yang tidak tersedia, dan
+  inisialisasi script berulang harus tetap bekerja tanpa timer atau animation loop.
+- Regression lokal: `tests/test_sidebar_collapsed_layout.py` dan
+  `tests/test_sidebar_browser.py`. Browser test memakai context sintetis, asset asli,
+  Playwright dan Chrome lokal; tidak membuka database atau endpoint operasional.
 
 ## Typography Rules
 
