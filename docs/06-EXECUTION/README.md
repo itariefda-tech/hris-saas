@@ -22,6 +22,9 @@ prove otherwise.
 
 ## Baseline-related concerns
 
+- [Employee Legacy Dashboard Entry Point](active-roadmaps/employee-legacy-dashboard-unification.md)
+  ? Batch 1/A navigation/menu capability locally verified; legacy readiness/actions and certification remain Batch B/C.
+
 - [Android Mobile](active-roadmaps/android-mobile-roadmap.md) — local/default-off
   foundation; live HTTPS/device and external security/release gates remain.
 - [Assignment & Deployment](active-roadmaps/assignment-deployment.md) — canonical

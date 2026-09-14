@@ -22,9 +22,11 @@
   </script>
   <title>{{ (employee_scope_display.primary_value.split(',')[0] if employee_scope_display and employee_scope_display.primary_value else "Pegawai") }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_mobile.css', v='patrolops-alert-20260507') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_mobile.css', v='legacy-services-20260914') }}" />
 </head>
 <body class="employee-body" data-email="{{ user.email }}" data-dashboard-home="{{ url_for('dashboard_employee') }}">
+  <script id="legacyCapabilities" type="application/json">{{ legacy_capabilities|default({}, true)|tojson }}</script>
+  <script>window.__employeeLegacyCapabilities = {{ legacy_capabilities|default({}, true)|tojson }};</script>
   <div class="employee-shell">
     <header class="employee-header">
       <div class="header-top">
@@ -82,6 +84,8 @@
       <button class="btn secondary" type="button" id="btnEmployeeProfile">Next</button>
     </div>
     {% endif %}
+
+    {% include "dashboard/_employee_legacy_services.html" %}
 
     <div class="swipe-viewport">
       <div class="swipe-track" id="swipeTrack">
@@ -166,13 +170,13 @@
                   <span id="clockHH">00</span><span id="clockColon" class="clock-colon">:</span><span id="clockMM">00</span>
                 </div>
               </div>
-              <span class="presence-status-badge is-ready" id="presenceStatusTitle" role="status" aria-live="polite">
-                <span data-i18n="employee.ready_attendance">Siap Attendance</span>
+              <span class="presence-status-badge" id="presenceStatusTitle" role="status" aria-live="polite">
+                Memeriksa kesiapan presensi...
               </span>
               <span class="network-alert" id="netStatusAlert" aria-live="assertive"></span>
             </div>
             <div class="presence-actions">
-              <button class="btn-presence btn-checkin" id="btnCheckin" type="button">
+              <button class="btn-presence btn-checkin" id="btnCheckin" type="button" disabled aria-disabled="true">
                 <span class="btn-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" role="img" aria-hidden="true">
                     <path d="M12 2a7 7 0 1 0 7 7 7 7 0 0 0-7-7zm1 7V5h-2v6h6V9z"/>
@@ -181,7 +185,7 @@
                 <span class="btn-label" data-i18n="employee.checkin">Masuk</span>
                 <span class="btn-spinner" aria-hidden="true"></span>
               </button>
-              <button class="btn-presence btn-checkout" id="btnCheckout" type="button">
+              <button class="btn-presence btn-checkout" id="btnCheckout" type="button" disabled aria-disabled="true">
                 <span class="btn-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" role="img" aria-hidden="true">
                     <path d="M12 2a7 7 0 1 0 7 7 7 7 0 0 0-7-7zm-1 11h2v6h-2zm0-8h2v6h-2z"/>
@@ -377,7 +381,7 @@
           <div class="leave-toast" id="leaveToast" role="status" aria-live="polite"></div>
         </section>
 
-        <section class="swipe-pane patrol-ops-pane" data-pane="2" aria-label="Patrol / Guard Tour">
+        <section class="swipe-pane patrol-ops-pane" data-pane="2" aria-label="Patrol / Guard Tour"{% if not legacy_capabilities.guard_tour %} hidden{% endif %}>
           <div class="card mobile-card patrol-hero-card">
             <div class="patrol-hero-top">
               <div>
@@ -494,7 +498,7 @@
 
         </section>
 
-        <section class="swipe-pane patrol-pane" data-pane="3" aria-label="Patroli Notes dan Report">
+        <section class="swipe-pane patrol-pane" data-pane="3" aria-label="Patroli Notes dan Report"{% if not legacy_capabilities.patrol_ops %} hidden{% endif %}>
           <div class="card mobile-card patrol-note-card">
             <div class="card-header">
               <div>
@@ -564,7 +568,7 @@
           </div>
         </section>
 
-        <section class="swipe-pane" data-pane="4" aria-label="Komunikasi Operasional">
+        <section class="swipe-pane" data-pane="4" aria-label="Komunikasi Operasional"{% if not (legacy_capabilities.chat or legacy_capabilities.announcement or legacy_capabilities.incident) %} hidden{% endif %}>
           <div class="card mobile-card employee-comm-shell">
             <div class="employee-comm-topbar">
               <div class="employee-comm-topline">
@@ -573,7 +577,7 @@
               </div>
             </div>
             <div class="employee-comm-stack">
-              <div class="employee-comm-card employee-chat-room-panel">
+              <div class="employee-comm-card employee-chat-room-panel" data-legacy-feature="chat"{% if not legacy_capabilities.chat %} hidden{% endif %}>
                 <div class="employee-comm-head">
                   <div class="employee-comm-title">Room</div>
                 </div>
@@ -595,7 +599,7 @@
                   <div class="muted">Memuat room chat...</div>
                 </div>
               </div>
-              <div class="employee-comm-card employee-chat-stage-card">
+              <div class="employee-comm-card employee-chat-stage-card" data-legacy-feature="chat"{% if not legacy_capabilities.chat %} hidden{% endif %}>
                 <div class="employee-chat-stage-head">
                   <div class="employee-chat-stage-title" id="employeeChatRoomTitle"></div>
                 </div>
@@ -622,7 +626,7 @@
                 <div class="presence-toast" id="employeeChatToast" role="status" aria-live="polite"></div>
               </div>
               <div class="employee-comm-meta-grid">
-                <div class="employee-comm-card employee-comm-side-card">
+                <div class="employee-comm-card employee-comm-side-card" data-legacy-feature="announcement"{% if not legacy_capabilities.announcement %} hidden{% endif %}>
                   <div class="employee-comm-head">
                     <div class="employee-comm-title">Pengumuman</div>
                     <span class="panel-badge" id="employeeAnnouncementBadge">0 unread</span>
@@ -631,14 +635,14 @@
                     <div class="muted">Memuat pengumuman...</div>
                   </div>
                 </div>
-                <div class="employee-comm-card employee-comm-side-card">
+                <div class="employee-comm-card employee-comm-side-card" data-legacy-feature="incident"{% if not legacy_capabilities.incident %} hidden{% endif %}>
                   <div class="employee-comm-title employee-comm-side-title">Incident Aktif</div>
                   <div class="story-list employee-comm-feed-list" id="employeeIncidentList">
                     <div class="muted">Memuat incident...</div>
                   </div>
                 </div>
               </div>
-              <div class="employee-comm-card employee-comm-report-card">
+              <div class="employee-comm-card employee-comm-report-card" data-legacy-feature="incident"{% if not legacy_capabilities.incident %} hidden{% endif %}>
                 <div class="employee-comm-title employee-comm-side-title">Laporkan Kejadian</div>
                 <form id="employeeIncidentForm" class="stack employee-incident-form">
                   <div class="form-row" style="margin:0;">
@@ -682,7 +686,7 @@
         </span>
         <span class="nav-label" data-i18n="nav.leave">Izin</span>
       </button>
-        <button class="nav-btn" data-tab="2" type="button">
+        <button class="nav-btn" data-tab="2" type="button"{% if not legacy_capabilities.guard_tour %} hidden{% endif %}>
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <path d="M12 4l5 2.25v5.75c0 3.5-2.3 6.9-5 8-2.7-1.1-5-4.5-5-8V6.25L12 4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -691,7 +695,7 @@
           </span>
           <span class="nav-label" data-i18n="nav.patrol">Patroli</span>
         </button>
-        <button class="nav-btn" data-tab="3" type="button">
+        <button class="nav-btn" data-tab="3" type="button"{% if not legacy_capabilities.patrol_ops %} hidden{% endif %}>
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <path d="M12 4l5 2.25v5.75c0 3.5-2.3 6.9-5 8-2.7-1.1-5-4.5-5-8V6.25L12 4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -700,7 +704,7 @@
           </span>
           <span class="nav-label">Ops</span>
         </button>
-        <button class="nav-btn" data-tab="4" type="button">
+        <button class="nav-btn" data-tab="4" type="button"{% if not (legacy_capabilities.chat or legacy_capabilities.announcement or legacy_capabilities.incident) %} hidden{% endif %}>
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -841,6 +845,15 @@
 
   <script>
     (function () {
+      const legacyCapabilities = () => (
+        window.__employeeLegacyCapabilities && typeof window.__employeeLegacyCapabilities === "object"
+          ? window.__employeeLegacyCapabilities
+          : {}
+      );
+      const canChat = () => Boolean(legacyCapabilities().chat);
+      const canAnnouncements = () => Boolean(legacyCapabilities().announcement);
+      const canIncidents = () => Boolean(legacyCapabilities().incident);
+      if (!canChat() && !canAnnouncements() && !canIncidents()) return;
       const roomList = document.getElementById("employeeChatRoomList");
       const messageList = document.getElementById("employeeChatMessageList");
       const roomTitle = document.getElementById("employeeChatRoomTitle");
@@ -1158,6 +1171,7 @@
       }
 
       async function loadRooms(options = {}) {
+        if (!canChat()) return;
         const silent = Boolean(options.silent);
         const refreshSelection = Boolean(options.refreshSelection);
         try {
@@ -1191,6 +1205,7 @@
       }
 
       async function loadMessages(roomId, options = {}) {
+        if (!canChat()) return;
         const refreshRooms = options.refreshRooms !== false;
         if (!roomId) return;
         const room = roomsCache.find((item) => Number(item.id) === Number(roomId));
@@ -1210,6 +1225,7 @@
       }
 
       async function loadThreads(roomId) {
+        if (!canChat()) return;
         if (!roomId) {
           threadsCache = [];
           selectedThreadId = 0;
@@ -1233,6 +1249,7 @@
       }
 
       async function loadAnnouncements(options = {}) {
+        if (!canAnnouncements()) return;
         const silent = Boolean(options.silent);
         try {
           const payload = await requestJson("/api/announcement/list", { method: "GET", headers: {} });
@@ -1252,6 +1269,7 @@
       }
 
       async function loadIncidents() {
+        if (!canIncidents()) return;
         try {
           const payload = await requestJson("/api/incident/list", { method: "GET", headers: {} });
           incidentsCache = Array.isArray(payload.data) ? payload.data : [];
@@ -1263,6 +1281,7 @@
 
       sendForm?.addEventListener("submit", async (event) => {
         event.preventDefault();
+        if (!canChat()) return;
         if (!selectedRoomId) {
           showToast("Pilih room chat terlebih dahulu.");
           return;
@@ -1296,6 +1315,7 @@
 
       threadCreateForm?.addEventListener("submit", async (event) => {
         event.preventDefault();
+        if (!canChat()) return;
         if (!selectedRoomId) {
           showToast("Pilih room chat terlebih dahulu.");
           return;
@@ -1331,6 +1351,7 @@
 
       incidentForm?.addEventListener("submit", async (event) => {
         event.preventDefault();
+        if (!canIncidents()) return;
         if (!incidentForm) return;
         const formData = new FormData(incidentForm);
         if (incidentSubmit) {
@@ -1372,6 +1393,7 @@
 
       roomTabs?.querySelectorAll("[data-room-filter]").forEach((button) => {
         button.addEventListener("click", async () => {
+          if (!canChat()) return;
           selectedRoomFilter = button.dataset.roomFilter || "site";
           applyRoomTabs();
           const visibleRooms = filteredRooms();
@@ -1390,6 +1412,7 @@
       });
 
       roleSelect?.addEventListener("change", async () => {
+        if (!canChat()) return;
         selectedRoleName = String(roleSelect.value || "").toLowerCase();
         selectedRoomFilter = "role";
         applyRoomTabs();
@@ -1409,20 +1432,20 @@
 
       document.addEventListener("DOMContentLoaded", () => {
         applyRoomTabs();
-        loadRooms({ refreshSelection: true });
-        loadAnnouncements({ silent: true });
-        loadIncidents();
+        if (canChat()) loadRooms({ refreshSelection: true });
+        if (canAnnouncements()) loadAnnouncements({ silent: true });
+        if (canIncidents()) loadIncidents();
         window.setInterval(() => {
-          loadRooms({ silent: false });
-          loadAnnouncements({ silent: false });
-          loadIncidents();
+          if (canChat()) loadRooms({ silent: false });
+          if (canAnnouncements()) loadAnnouncements({ silent: false });
+          if (canIncidents()) loadIncidents();
         }, 30000);
       });
     })();
   </script>
 
   <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/dashboard_employee_mobile.js', v='patrolops-alert-20260507') }}"></script>
+  <script src="{{ url_for('static', filename='js/dashboard_employee_mobile.js', v='legacy-server-state-20260914') }}"></script>
   <script src="{{ url_for('static', filename='js/change_password.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dashboard_back_guard.js') }}"></script>
   <script src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>
@@ -1438,24 +1461,6 @@
           toggle.setAttribute("aria-expanded", String(!isCollapsed));
         });
       });
-
-      // Handle Patroli page visibility
-      (function(){
-        const patroli_pane = document.querySelector('[data-pane="3"]');
-        const patroli_nav_btn = document.querySelector('[data-tab="3"]');
-        const patroli_ops_pane = document.querySelector('[data-pane="2"]');
-        const patroli_ops_nav_btn = document.querySelector('[data-tab="2"]');
-        
-        function updatePatroliVisibility() {
-          if (!patroli_pane || !patroli_nav_btn) return;
-          patroli_pane.style.display = "";
-          patroli_nav_btn.style.display = "";
-          if (patroli_ops_pane) patroli_ops_pane.style.display = "";
-          if (patroli_ops_nav_btn) patroli_ops_nav_btn.style.display = "";
-        }
-
-        updatePatroliVisibility();
-      })();
     })();
   </script>
 </body>

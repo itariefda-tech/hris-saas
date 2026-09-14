@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-09-12
+last_verified: 2026-09-14
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -529,3 +529,45 @@ activation -> Assignment handoff. It does not authorize target mutation or exter
 rollout: a named non-production target, operator/reviewer, change window, backup and
 incident owners, target-native recovery evidence, and Product/HR/Operations/Security
 sign-off remain mandatory. Evidence: [Employee Import Phase 18 local UAT rehearsal](../08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE18_LOCAL_UAT_REHEARSAL.md).
+
+## Employee self-service entry points
+
+`/dashboard/pegawai` retains the legacy UI and now includes a collapsible
+`Layanan karyawan` menu linking to existing v2 Attendance, personal/HR, documents,
+Payroll, and operational pages. `/dashboard/pegawai-enterprise` and its feature
+routes retain their behavior. Login/onboarding and v2 Home destinations are unchanged.
+
+Only the legacy route adds `legacy_vertical_access`, using the existing effective
+policy helper `_employee_v2_vertical_access` and dated Work Plan context. Enterprise
+and Payroll access come from the shared Employee dashboard context. Unavailable
+services render explanatory text without an active link. Destinations keep their
+server guards; refreshing legacy recomputes availability. This menu does not call
+the v2 aggregate API, add an endpoint, or create Employee/Attendance/Payroll facts.
+
+Batch B adds the guarded read-only endpoint `/api/employee/legacy-state` for the
+legacy page. It composes existing Attendance readiness, Assignment/Site timezone,
+open overnight checkout resolution, compatibility read projection, and effective
+vertical/communication capability. It does not assemble the Dashboard V2 aggregate,
+create a writer, or change the Attendance-to-Payroll authority chain.
+
+Legacy buttons stay disabled until that server state is available. The server owns
+the current business date, active check-in/check-out action, allowed method, and
+requirements; GPS/selfie/QR in the browser only provide capture evidence. A submitted
+action uses the existing proof and writer routes with an idempotency key, then refreshes
+the server state before updating the screen. An unknown network result keeps the key
+for server reconciliation rather than blindly submitting again. When an overnight
+checkout is closed, the adapter returns the live Site date for the next check-in view.
+
+Guard Tour, Patroli Ops, and each communication surface are server-rendered and
+runtime-gated by the same effective capability source; denied panels are hidden and
+do not initialize or poll their feature endpoints. Leave keeps its existing owner and
+routes, while the legacy history now exposes only server-provided draft submit/cancel
+actions with duplicate-submit guards.
+
+Batch C completed local certification in the
+[execution plan](../06-EXECUTION/active-roadmaps/employee-legacy-dashboard-unification.md).
+It adds disposable proof that legacy and V2 expose the same shared check-in result,
+that legacy rehydrates the server action after reload, that an initial state-fetch
+failure keeps actions disabled until a successful reload, and that an active session
+hides revoked vertical capability. Real GPS/camera/QR, native Android, and production
+acceptance remain operator-owned UAT gates.

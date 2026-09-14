@@ -1,89 +1,218 @@
 ---
-title: Employee Legacy Dashboard Unification Checklist
-document_type: active
-status: DRAFT
+title: Employee Legacy Dashboard Entry Point and Unification Plan
+document_type: execution
+status: ACTIVE
 module: employee
 owner: employee
+concern: employee-legacy-dashboard-unification
 created_at: 2026-09-13
+last_verified: 2026-09-14
+verified_against_commit: worktree
+supersedes: []
+code_references:
+  - app.py
+  - templates/dashboard/employee.html
+  - static/css/employee_mobile.css
+  - static/js/dashboard_employee_mobile.js
+  - templates/dashboard/_employee_v2_bottom_nav.html
+  - tests/test_employee_dashboard_v2.py
+  - tests/test_operational_communication.py
 ---
 
-# Employee Legacy Dashboard Unification Checklist
+# Employee Legacy Dashboard Entry Point and Unification Plan
 
-## Scope Lock (Wajib)
+Status: **Phase 0 dan Batch 1/A sampai 3/C selesai lokal; operator/device/production UAT tetap terpisah.**
+Status aktif tidak menyatakan seluruh pemulihan atau production acceptance sudah tersedia.
+Baseline dan hasil verifikasi disimpan di
+[Phase 0 evidence](../../07-EVIDENCE/regression-reports/20260914-employee-legacy-dashboard-phase0.md).
 
-- [ ] Perubahan hanya untuk dashboard employee lama (`/dashboard/pegawai`)
-- [ ] Tidak mengubah behavior, route, payload, template, atau JS dashboard employee v2 (`/dashboard/pegawai-enterprise`)
-- [ ] Tidak melakukan refactor lintas modul di luar kebutuhan koneksi legacy ke logic canonical yang sudah ada
-- [ ] Tidak mengubah business rule Attendance -> Timesheet/Overtime -> Payroll
+## Tujuan dan batas entry point
 
-## Objective
+Pulihkan kegunaan beranda lama di `/dashboard/pegawai` sebagai pintu masuk tambahan
+ke fitur Employee v2 yang sudah tersedia. Pertahankan identitas visual lama dan dua
+URL dashboard. Legacy tidak menjadi domain owner atau tempat menyalin implementasi v2.
 
-- [ ] Dua entry point employee tetap aktif (legacy + v2)
-- [ ] Legacy memakai jalur logic/backend yang sama dengan jalur canonical saat ini
-- [ ] Perbedaan legacy vs v2 hanya pada UI/UX dan struktur tampilan
-- [ ] Value domain (status, angka, capability, hasil aksi) konsisten antar dashboard untuk user yang sama
+Tahap pertama bersifat additive: ringkasan dan aksi legacy existing tetap tersedia,
+ditambah navigasi biasa ke halaman v2 sesuai capability. Tidak ada penggantian landing
+setelah login/onboarding atau perubahan tombol Home di v2 pada tahap ini. Home v2
+saat ini kembali ke `/dashboard/pegawai-enterprise`; browser Back dapat kembali ke
+legacy. Jika kelak semua login/Home harus menuju legacy, itu perlu rancangan routing
+tersendiri karena menyentuh v2/auth dan melampaui scope lock awal.
 
-## Guardrail Teknis
+Kesamaan nilai domain adalah target verifikasi, bukan asumsi dari penggunaan endpoint
+bersama. Tabel `attendance` yang masih dibaca untuk sebagian tampilan merupakan
+compatibility projection; authority tetap mengikuti
+[ADR-005](../../04-DECISIONS/ADR-005-attendance-payroll-authority.md).
 
-- [ ] Dilarang edit file v2 berikut kecuali ada persetujuan eksplisit:
-- [ ] `templates/dashboard/employee_v2.html`
-- [ ] `templates/dashboard/employee_v2_page.html`
-- [ ] `templates/dashboard/employee_v2_attendance_group.html`
-- [ ] `templates/dashboard/employee_v2_personal_group.html`
-- [ ] `templates/dashboard/employee_v2_patrol_group.html`
-- [ ] `templates/dashboard/employee_v2_guardtur_group.html`
-- [ ] `static/js/employee_v2.js`
-- [ ] `static/js/employee_v2_pages.js`
+## Scope lock dan batas Android
+
+- Perubahan implementasi pertama dibatasi pada template/CSS/JS legacy serta test
+  terarah. Perubahan pada route legacy di `app.py` hanya bila data yang diperlukan
+  tidak tersedia, dalam commit terpisah setelah inspeksi ulang perubahan concurrent.
+- Pertahankan route, payload, template, JS, CSS, partial, dan behavior v2. Freeze
+  mencakup `employee_v2*.html`, `_employee_v2*.html`, `employee_v2*.js`, dan stylesheet
+  v2; termasuk `_employee_v2_bottom_nav.html` yang belum tercantum pada draft awal.
+- Jangan memakai `?v=2`, `/dashboard/pegawai-v2`, atau partial preview sebagai jalan
+  melewati entitlement. Link harus menuju route v2 normal dengan guard existing.
+- Tidak mengubah Mobile API, `services/mobile_api.py`, `contracts/mobile/openapi-v1.yaml`,
+  mobile Blueprint di `app.py`, native Android, mobile tests, atau roadmap Android.
+- Tidak mengubah business policy, permission model, migration, login/onboarding,
+  domain writers, atau chain Employee -> Assignment -> Roster -> Attendance ->
+  Timesheet/Overtime -> Payroll. Tidak menghapus compatibility path.
+- Site/Branch/Project/Penempatan tetap satu lokasi operational dengan `site_id`;
+  Client tetap owner customer. Header lokasi bukan bukti roster siap.
+- Gunakan worktree task dari `origin/dev`; jangan switch/pull checkout yang sedang
+  dipakai agent lain. Sebelum integrasi, fetch ulang dan periksa perubahan file/hunk.
+  Integrasi ke `dev` secara serial; tidak push paksa atau promosi ke `main`.
+
+Batas di atas mengikuti [Android core/web/mobile boundary](../../05-MODULES/android-mobile-blueprint.md#11-corewebmobile-boundary).
+Isolasi Git mengurangi bentrok file, bukan menjamin tidak ada dampak shared backend.
+Lokasi kerja dan uncommitted work Gemini belum diverifikasi; tidak ada komunikasi
+ke agent/service eksternal dalam Phase 0.
+
+## Matriks navigasi target
+
+Matriks ini adalah target lintas batch. Batch 1 memasang menu Presensi, Kepegawaian
+dan Operasional; shortcut Jadwal tersendiri serta perubahan panel existing belum termasuk. Link v2
+hanya ditampilkan ketika enterprise capability dan capability tujuan mengizinkan.
+Jika tidak tersedia, tampilkan keterangan yang jelas tanpa link aktif; server tetap
+melakukan pemeriksaan pada direct URL. Gunakan `url_for()` dan navigasi full-page
+agar tidak menyalin initializer/partial v2 ke halaman legacy.
+
+| Bagian legacy | Perlakuan tahap awal | Tujuan existing / keputusan |
+|---|---|---|
+| Header, identitas, Client/Site | Pertahankan tampilan; gunakan context existing | Detail profil opsional ke `dashboard_employee_enterprise_personal` |
+| Masuk/Pulang, lokasi, selfie | Pertahankan aksi existing; perbaikan readiness masuk Phase 2 | Tambah akses ke `dashboard_employee_enterprise_attendance` |
+| Riwayat/ringkasan presensi | Pertahankan ringkasan; tampilkan periode/sumber yang jelas | `dashboard_employee_enterprise_attendance_report` |
+| Selfie tersimpan | Link fitur existing, tanpa membuat bank foto kedua | `dashboard_employee_enterprise_attendance_selfie_bank` |
+| Izin/cuti | Form dan riwayat existing tetap; jangan campur dengan koreksi presensi | `dashboard_employee_enterprise_personal_hr` |
+| Koreksi presensi | Link terpisah dari Izin/cuti | `dashboard_employee_enterprise_attendance_permission` |
+| Guard Tour: route/start/scan | Pertahankan compatibility actions; label mengikuti fungsi sebenarnya | `dashboard_employee_enterprise_guardtur` |
+| Patroli Ops: notes/report/incident | Pertahankan surface existing sesuai capability | `dashboard_employee_enterprise_patrol`; incident ke `dashboard_employee_enterprise_patrol_incident` |
+| Emergency/SOS | Link ke flow existing; klik link tidak boleh langsung mengirim laporan | `dashboard_employee_enterprise_emergency` |
+| Chat, thread, announcement, incident komunikasi | Tetap dalam panel komunikasi legacy | Tidak ada route chat v2 khusus yang terbukti dari inventaris; jangan membuat link perkiraan |
+| Jadwal | Jangan menganggap label Site/Assignment sebagai jadwal | Tinjau panel personal existing sebelum menambah shortcut; sumber tetap `employee_rosters` |
+| Slip gaji | Link read-only, mengikuti capability payroll | `dashboard_employee_enterprise_personal_payroll` |
+| Dokumen dan pengaturan | Link fitur existing | `dashboard_employee_enterprise_personal_documents`, `dashboard_employee_enterprise_personal_settings` |
+| Logout/change password | Pertahankan mekanisme existing | Tidak mengganti session/account owner |
+
+Nama pane/tab Patrol pada legacy tidak sepenuhnya sejalan dengan fungsinya. Mapping
+harus mengikuti handler/API, bukan nama CSS atau angka tab. Akses v2 awal sebaiknya
+berupa area menu tersendiri agar filter/list/form existing tidak tercampur.
+
+## Batch execution (2026-09-14)
+
+User meminta fase dikelompokkan untuk percepatan; setiap batch tetap memiliki gate
+sendiri. Nomor fase tetap dipertahankan untuk traceability, bukan dieksekusi sebagai
+empat pekerjaan terpisah tanpa regression.
+
+| Batch | Gabungan fase | Deliverable dan batas | Gate akhir |
+|---|---|---|---|
+| 1 / A - SELESAI LOKAL - Entry point dan capability menu | Phase 1 + bagian Phase 3 untuk menu baru + Phase 4 terarah | Menu layanan legacy dengan link normal ke v2, entitlement/payroll/effective vertical policy; tanpa aggregate endpoint/JS baru atau perubahan writer | Read/navigation/policy parity, no-business-write legacy GET, auth/revocation, destination GET, v2 regression, browser desktop/mobile, dokumentasi |
+| 2 / B - SELESAI LOKAL - Readiness dan aksi legacy | Phase 2 + sisa Phase 3 pada panel/actions existing + Phase 4 dependency | Read adapter server untuk readiness/date/overnight state, refresh fakta sesudah aksi, Leave action guards, capability panel/polling guard | Disposable read/action/retry/persistence/tenant tests; writer, policy, dan Mobile contract tidak berubah |
+| 3 / C - SELESAI LOKAL - Certification dan handoff | Sisa Phase 4 + Done Criteria | Cross-dashboard parity, downstream relevan, hard reload/Back/error/retry, operator UAT checklist dan residual gaps | Tidak ada kegagalan dalam scope: 19 test legacy, 27 dependency test, dan 1 browser flow Attendance-to-Payroll; device/production acceptance tetap terpisah |
+
+Batch A tidak menandai seluruh Phase 3 selesai: visibility/action state pada panel
+legacy existing dan communication tetap Batch B. Full aggregate GET tidak diperlukan
+untuk menu; route legacy menambahkan hasil helper effective policy v2 ke context,
+sedangkan entitlement/payroll berasal dari context yang sudah dibagi dengan v2.
+Rendering SSR dan elemen HTML `details` menghindari fetch/loading/error/retry/bootstrap
+baru untuk navigasi. Refresh halaman memperoleh capability terkini; server tujuan
+menegakkan guard jika capability berubah setelah halaman dibuka.
 
 ## Phase 0 - Baseline & Freeze
 
-- [ ] Capture baseline endpoint yang dipakai legacy:
-- [ ] `static/js/dashboard_employee_mobile.js`
-- [ ] Capture baseline route legacy:
-- [ ] `app.py` route `/dashboard/pegawai`
-- [ ] Catat endpoint/action yang dipakai legacy untuk Attendance, Leave, Patrol, Chat, Incident, Announcement
-- [ ] Definisikan daftar area yang dikecualikan (v2 surfaces)
+- [x] Periksa Git state dan gunakan worktree terisolasi dari `origin/dev`.
+- [x] Baca baseline aplikasi, module/ADR relevan, dan roadmap ini.
+- [x] Capture route legacy/v2, shared context, payload, dan navigasi kembali.
+- [x] Petakan endpoint Attendance, Leave, Guard Tour, Patrol Ops, Communication,
+  serta profile/settings dependencies, termasuk JavaScript inline.
+- [x] Catat owner, persistence, guard, kontrak respons, risiko, dan batas bukti statis.
+- [x] Definisikan scope freeze v2/Mobile dan matriks navigasi target.
+- [x] Tentukan gate implementasi dan verifikasi berikutnya; catat hasil di evidence.
 
-## Phase 1 - Read Model Unification (Legacy Only)
+## Phase 1 - Navigasi dan read state minimum (Legacy Only)
 
-- [ ] Tambahkan satu endpoint state agregat khusus consumer legacy (tanpa ubah kontrak v2)
-- [ ] Endpoint state legacy menarik data dari service/canonical source yang sama dengan domain saat ini
-- [ ] Legacy UI bootstrap read state dari endpoint agregat ini
-- [ ] Hindari duplikasi kalkulasi business state di JS legacy
+- [x] Rekonfirmasi baseline `origin/dev` dan overlap Gemini sebelum coding.
+- [x] Tambahkan area akses fitur v2 ke legacy, mengikuti matriks dan capability server.
+- [x] Tentukan sumber capability yang konsisten dengan payload v2. Context legacy
+  memiliki `employee_access_summary`, tetapi flag vertical-nya belum setara dengan
+  `_employee_v2_vertical_access()` yang mempertimbangkan policy efektif.
+- [x] Evaluasi reuse kontrak GET `/api/employee/dashboard-v2` tanpa perubahan kontrak,
+  atau context khusus legacy yang hanya memanggil helper existing. API GET ini juga
+  menyusun data komunikasi; jangan menganggap semua helper GET bebas write incidental.
+- [x] Endpoint agregat baru **bersyarat**, hanya jika terbukti ada kebutuhan yang tidak
+  dapat dipenuhi context/endpoint existing. Catat alasan, consumer, guard, respons,
+  freshness, biaya query dan uji parity sebelum memilihnya. Jangan menciptakan kalkulasi
+  domain baru atau memperluas akses data.
+- [x] Pertahankan beranda legacy untuk user tanpa entitlement v2. Jangan menampilkan
+  link mati/loop redirect atau menggunakan preview untuk melewati guard.
+- [x] Verifikasi keyboard/focus, mobile overflow, loading/error/retry, double init,
+  hard refresh, browser Back, dan Home v2 yang tetap menuju v2.
 
-## Phase 2 - Action Path Alignment (Legacy Only)
+Gate Phase 1: navigasi dan capability terbukti; belum berarti readiness/action parity
+atau seluruh pemulihan dashboard telah selesai.
 
-- [ ] Attendance action legacy tetap endpoint existing tetapi logic writer dipastikan satu jalur canonical
-- [ ] Leave action legacy tetap endpoint existing tetapi logic writer dipastikan satu jalur canonical
-- [ ] Patrol action legacy tetap endpoint existing tetapi logic writer dipastikan satu jalur canonical
-- [ ] Chat/Incident/Announcement action legacy tetap endpoint existing dengan service path yang sama
-- [ ] Tambahkan adapter tipis bila diperlukan, tanpa ubah API v2
+## Phase 2 - Readiness dan Action Path Alignment (Legacy Only)
+
+- [x] Legacy menampilkan readiness/blocker server; state GPS/selfie lokal hanya
+  kesiapan capture, bukan keputusan eligibility. Policy metode tidak di-hard-code.
+- [x] Trace Attendance proof -> POST checkin/checkout -> writer -> canonical event
+  -> respons -> refresh legacy/v2. Uji penolakan, retry, duplicate, overnight/timezone.
+- [x] Refresh status dari respons/read model server; hindari memakai jam browser
+  sebagai fakta waktu presensi setelah sukses.
+- [x] Trace Leave create/submit/cancel dan status canonical. Jangan menyamakan Leave
+  dengan Attendance regularization atau mengubah aturan draft/submit.
+- [x] Trace Patrol/Communication action ke owner existing; validasi request_id,
+  room/site/tenant scope, error, persist/reload, dan incidental side effects.
+- [x] Tambahkan adapter tipis hanya pada legacy jika diperlukan. Defect shared writer
+  yang berdampak Mobile dipisahkan untuk koordinasi; jangan refactor lintas domain.
 
 ## Phase 3 - Capability & Policy Parity (Legacy Only)
 
-- [ ] Capability di legacy mengikuti sumber policy/addon yang sama (guard_tour, patrol_ops, payroll, communication)
-- [ ] Legacy hide/disable surface mengikuti state capability canonical
-- [ ] Validasi tenant isolation dan scope site/client tetap fail-closed
+- [x] Legacy mengikuti effective capability yang sama dengan v2 untuk guard_tour,
+  patrol_ops, payroll, dan masing-masing fitur communication.
+- [x] Disabled/forbidden state harus jelas; role, tenant, Site dan direct URL tetap
+  fail-closed. Hide/disable UI tidak menggantikan authorization backend.
+- [x] Uji policy ON tanpa addon, policy OFF dengan addon, override Employee atas Site,
+  missing/inactive Employee, missing Assignment/roster, entitlement OFF, expired session.
+- [x] Nilai domain dibandingkan pada user, tenant, Site, business date/periode dan
+  state yang sama; jangan menjadikan compatibility projection sebagai authority baru.
 
-## Phase 4 - Verification
+## Phase 4 - Verification dan handoff
 
-- [ ] Tambahkan test parity read: legacy vs v2 value domain harus sama untuk user yang sama
-- [ ] Tambahkan test parity action: aksi dari legacy harus tercermin identik saat dibaca dari v2
-- [ ] Pastikan test existing v2 tetap hijau tanpa modifikasi test expectation v2
-- [ ] Jalankan regression test terarah untuk area employee, attendance, leave, patrol, communication
+- [x] Targeted template/navigation checks dan regression `tests/test_employee_dashboard_v2.py`.
+- [x] Disposable read/action parity legacy -> v2 dan v2 -> legacy, termasuk no-write
+  pada navigasi serta satu action/satu event saat retry yang sah.
+- [x] Relevant Leave, Patrol, Communication dan tenant-scope regressions.
+- [x] Attendance/Payroll downstream dan Mobile compatibility bila shared helper/writer
+  tersentuh; migration rehearsal hanya bila ada migration terpisah yang disetujui.
+- [x] Browser/E2E desktop/mobile, loading/empty/error/retry, hard reload, Back,
+  capability denial, duplicate initialization, dan persistence setelah aksi.
+- [x] Catat PASS/FAIL/SKIP, root cause, rerun, coverage nyata, dan residual gap.
+- [x] Update canonical module documentation setelah behavior diimplementasikan;
+  simpan hasil verifikasi sebagai evidence, bukan architecture authority baru.
 
-## Deliverables
+## Done criteria dan langkah terdekat
 
-- [ ] Dokumen mapping endpoint legacy -> canonical logic owner
-- [ ] Endpoint state agregat untuk legacy (read path)
-- [ ] Adapter/action alignment pada legacy path
-- [ ] Test parity minimal untuk read dan action
-- [ ] Catatan risiko/residual gap
+Feature selesai setelah navigasi tersambung, UI legacy usable, guard v2/Mobile tetap,
+read/action parity terbukti, domain ownership terjaga, dan semua gate relevan lulus.
+Tidak perlu endpoint baru apabila reuse existing cukup.
 
-## Done Criteria
+Batch 2/B menyelesaikan readiness dan capability panel legacy dengan adapter GET
+`/api/employee/legacy-state`. Adapter tersebut membangun Site-local business date,
+keputusan readiness existing, state checkout overnight, compatibility read projection,
+dan capability efektif tanpa memakai aggregate Dashboard V2 atau writer baru. Hasil
+dan batas verifikasi ada di
+[Batch 2 evidence](../../07-EVIDENCE/regression-reports/20260914-employee-legacy-batch2.md).
 
-- [ ] Dashboard employee lama tetap tampil dengan UI lama
-- [ ] Dashboard employee v2 tidak berubah
-- [ ] Nilai domain utama konsisten antar legacy dan v2
-- [ ] Tidak ada regression pada chain canonical Employee -> Assignment -> Roster -> Attendance -> Timesheet/Overtime -> Payroll
-- [ ] Dokumentasi canonical/module diperbarui bila implementasi selesai
+Batch 3/C menyelesaikan sertifikasi lokal. Ia membuktikan state check-in yang sama
+terbaca pada adapter legacy dan payload V2, rehydration setelah reload, keadaan gagal
+memuat yang tetap fail-closed sampai refresh berhasil, serta penyembunyian panel
+vertical saat capability dicabut pada sesi aktif. Bukti lengkap dan checklist UAT ada
+di [Batch 3 evidence](../../07-EVIDENCE/regression-reports/20260914-employee-legacy-batch3.md).
+
+Langkah berikutnya adalah **UAT operator pada device target**, prioritas P1 karena
+masih memerlukan GPS/kamera/QR nyata dan acceptance operator. Aman disiapkan dengan
+data non-produksi yang disetujui; native Android, perubahan landing login/Home,
+entitlement policy, dan deploy tetap memerlukan scope/acceptance terpisah.
