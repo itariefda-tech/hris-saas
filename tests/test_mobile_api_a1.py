@@ -29,9 +29,17 @@ def mobile_api_a1(tmp_path, monkeypatch):
     monkeypatch.setattr(presensi, "DB_PATH", str(db_path))
     monkeypatch.setenv("FLASK_SECRET", "mobile-a1-test-secret")
     monkeypatch.setenv("DISABLE_PLATFORM_OWNER_SEED", "1")
+    monkeypatch.setenv("ENABLE_SEED_DATA", "0")
+    monkeypatch.setenv("DEMO_TENANT_ENABLED", "0")
     monkeypatch.setenv("MOBILE_API_ENABLED", "1")
     monkeypatch.setenv("MOBILE_MIN_SUPPORTED_VERSION", "1.0.0")
     monkeypatch.setenv("MOBILE_RECOMMENDED_VERSION", "1.2.0")
+    monkeypatch.setattr(presensi, "ENABLE_SEED_DATA", False, raising=False)
+    monkeypatch.setattr(presensi, "DEMO_TENANT_ENABLED", False, raising=False)
+    monkeypatch.setattr(presensi, "OWNER_USERNAME", "", raising=False)
+    monkeypatch.setattr(presensi, "OWNER_PASSWORD", "", raising=False)
+    monkeypatch.setattr(presensi, "DEMO_TENANT_ADMIN_USERNAME", "", raising=False)
+    monkeypatch.setattr(presensi, "DEMO_TENANT_ADMIN_PASSWORD", "", raising=False)
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
 
@@ -331,6 +339,41 @@ def test_login_accepts_canonical_provisioning_and_rejects_missing_employee(mobil
     )
     assert missing.status_code == 403
     assert missing.get_json()["code"] == "EMPLOYEE_IDENTITY_INVALID"
+
+
+def test_login_accepts_hr_superadmin_tenant_admin_without_employee_record(mobile_api_a1):
+    user_email = "demo.admin.mobile@test.local"
+    password = "Demo-Admin-123!"
+    conn = sqlite3.connect(mobile_api_a1["path"])
+    try:
+        conn.execute(
+            """
+            INSERT INTO users (
+                id,email,name,role,password_hash,is_active,created_at,updated_at,
+                must_change_password,tier,theme_preference,tenant_id
+            ) VALUES (?,?,?,?,?,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,0,'enterprise','light',?)
+            """,
+            (
+                9999,
+                user_email,
+                "Demo Admin",
+                "hr_superadmin",
+                presensi._generate_password_hash(password),
+                9101,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    client = mobile_api_a1["app"].test_client()
+    response = _login(
+        client,
+        {"email": user_email, "password": password},
+        installation="installation-demo-admin",
+    )
+    assert response.status_code == 201
+    assert response.get_json()["data"]["identity"]["roles"] == ["hr_superadmin"]
 
 
 def test_refresh_rotation_ancestor_reuse_revokes_family_and_logout_is_idempotent(mobile_api_a1):

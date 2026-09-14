@@ -62,3 +62,8 @@ python scripts/validate_docs.py
 ## Contribution and agent guidance
 
 Follow [`AGENTS.md`](AGENTS.md). Preserve tenant isolation, canonical domain ownership, existing UI patterns, backend validation, reload persistence, and regression coverage. Update canonical documentation when implementation behavior changes; store completed verification as evidence, not as a new roadmap.
+
+
+next rancangan :
+rancang approval secara bulk, semisal ada kasus seorang employee sakit parah sampai tidak bisa mengajukan izin sampai berhari hari karena masuk rumah sakit sampai dengan 10 hari, setelah hari ke 11 employee tersebut baru akan mengajukan approval,&#x20;
+kasus kedua ada employee yang ponselnya rusak, karena itu 5 hari dia tetap masuk sesuai jadwal namun tidak melakukan cek in, di hari ke 6 dia mau ajukan approval tentunya di dukung bukti foto, bagaimana apakah modul atau feature approval bulk sudah ada atau belum jika belum maka lanjut buatkan

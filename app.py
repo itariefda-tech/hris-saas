@@ -77929,15 +77929,19 @@ def _mobile_user_identity(user_id: int, expected: dict, conn: sqlite3.Connection
         service.revoke_session(user.id, str(expected["session_key"]), reason="TENANT_MISMATCH")
         return None, _mobile_error("IDENTITY_SCOPE_CHANGED", "Scope akun berubah. Silakan login ulang.", 401)
     employee = _employee_for_user(user, only_active=False)
-    if (
-        user.role not in {"employee", "supervisor"}
-        or not employee
-        or int(_row_get(employee, "is_active") or 0) != 1
-        or _row_get(employee, "deleted_at") is not None
-        or int(_row_get(employee, "tenant_id") or 0) != int(tenant_id)
-    ):
+    allowed_roles = {"employee", "supervisor", "hr_superadmin", "manager_operational", "admin_asistent"}
+    if user.role not in allowed_roles:
         service.revoke_session(user.id, str(expected["session_key"]), reason="EMPLOYEE_IDENTITY_INVALID")
         return None, _mobile_error("EMPLOYEE_IDENTITY_INVALID", "Relasi Employee tidak aktif atau tidak valid.", 403)
+    if user.role in {"employee", "supervisor"}:
+        if (
+            not employee
+            or int(_row_get(employee, "is_active") or 0) != 1
+            or _row_get(employee, "deleted_at") is not None
+            or int(_row_get(employee, "tenant_id") or 0) != int(tenant_id)
+        ):
+            service.revoke_session(user.id, str(expected["session_key"]), reason="EMPLOYEE_IDENTITY_INVALID")
+            return None, _mobile_error("EMPLOYEE_IDENTITY_INVALID", "Relasi Employee tidak aktif atau tidak valid.", 403)
     if not secrets.compare_digest(
         credential_fingerprint(_mobile_auth_state_source(row, employee, int(tenant_id))),
         str(expected["credential_fingerprint"]),
@@ -77986,7 +77990,8 @@ def _mobile_opaque_reference(kind: str, tenant_id: int, source_id: object) -> st
     return f"{kind}_{digest}"
 
 
-def _mobile_auth_state_source(user_row: sqlite3.Row, employee: dict, tenant_id: int) -> str:
+def _mobile_auth_state_source(user_row: sqlite3.Row, employee: dict | None, tenant_id: int) -> str:
+    employee_data = employee or {}
     return json.dumps(
         {
             "user_id": int(_row_get(user_row, "id") or 0),
@@ -77995,11 +78000,11 @@ def _mobile_auth_state_source(user_row: sqlite3.Row, employee: dict, tenant_id: 
             "role": _normalize_role(str(_row_get(user_row, "role") or "")),
             "tenant_id": int(tenant_id),
             "user_updated_at": _row_get(user_row, "updated_at"),
-            "employee_id": int(_row_get(employee, "id") or 0),
-            "employee_tenant_id": int(_row_get(employee, "tenant_id") or 0),
-            "employee_active": int(_row_get(employee, "is_active") or 0),
-            "employee_deleted_at": _row_get(employee, "deleted_at"),
-            "employee_updated_at": _row_get(employee, "updated_at"),
+            "employee_id": int(_row_get(employee_data, "id") or 0),
+            "employee_tenant_id": int(_row_get(employee_data, "tenant_id") or 0),
+            "employee_active": int(_row_get(employee_data, "is_active") or 0),
+            "employee_deleted_at": _row_get(employee_data, "deleted_at"),
+            "employee_updated_at": _row_get(employee_data, "updated_at"),
         },
         ensure_ascii=True,
         sort_keys=True,
@@ -78008,13 +78013,15 @@ def _mobile_auth_state_source(user_row: sqlite3.Row, employee: dict, tenant_id: 
     )
 
 
-def _mobile_identity_projection(user: User, employee: dict, tenant_id: int) -> dict:
-    employee_id = int(_row_get(employee, "id") or 0) or None
+def _mobile_identity_projection(user: User, employee: dict | None, tenant_id: int) -> dict:
+    employee_id = int(_row_get(employee, "id") or 0) if employee else None
+    employee_number = _row_get(employee, "employee_number") or _row_get(employee, "nik") if employee else None
+    display_name = (_row_get(employee, "full_name") or _row_get(employee, "name") or user.name) if employee else user.name
     return {
         "user_id": _mobile_opaque_reference("usr", tenant_id, user.id),
         "employee_id": _mobile_opaque_reference("emp", tenant_id, employee_id),
-        "employee_number": _row_get(employee, "employee_number") or _row_get(employee, "nik"),
-        "display_name": _row_get(employee, "full_name") or _row_get(employee, "name") or user.name,
+        "employee_number": employee_number,
+        "display_name": display_name,
         "roles": [user.role],
     }
 
@@ -78133,12 +78140,16 @@ def mobile_api_bp() -> Blueprint:
         user = _user_row_to_user(row, "light")
         tenant_id = _resolve_tenant_id_for_user(user)
         employee = _employee_for_user(user, only_active=False)
-        if (user.role not in {"employee", "supervisor"} or not tenant_id or not employee
-                or int(_row_get(employee, "is_active") or 0) != 1
-                or _row_get(employee, "deleted_at") is not None
-                or int(_row_get(employee, "tenant_id") or 0) != int(tenant_id)):
+        allowed_roles = {"employee", "supervisor", "hr_superadmin", "manager_operational", "admin_asistent"}
+        if user.role not in allowed_roles or not tenant_id:
             _record_login_attempt(email, ip_address, False)
             return _mobile_error("EMPLOYEE_IDENTITY_INVALID", "Relasi Employee tidak aktif atau tidak valid.", 403)
+        if user.role in {"employee", "supervisor"}:
+            if (not employee or int(_row_get(employee, "is_active") or 0) != 1
+                    or _row_get(employee, "deleted_at") is not None
+                    or int(_row_get(employee, "tenant_id") or 0) != int(tenant_id)):
+                _record_login_attempt(email, ip_address, False)
+                return _mobile_error("EMPLOYEE_IDENTITY_INVALID", "Relasi Employee tidak aktif atau tidak valid.", 403)
         conn = _db_connect()
         try:
             pair = MobileTokenService(conn).issue_session(
