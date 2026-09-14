@@ -2896,3 +2896,55 @@ html[data-theme="light"] .patrol-progress-track{
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.legacy-services{
+  margin: 0 0 16px;
+  padding: 4px 16px;
+  border: 1px solid var(--border, #64748b);
+  border-radius: 16px;
+  color: var(--text, #e2e8f0);
+  background: var(--panel, #172033);
+}
+.legacy-services summary{
+  cursor: pointer;
+  padding: 12px 0;
+  min-height: 44px;
+  font-weight: 700;
+}
+.legacy-services-hint{
+  display: block;
+  margin: 4px 0 0 20px;
+  font-size: .875rem;
+  font-weight: 400;
+}
+.legacy-services-grid{
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  padding: 8px 0;
+}
+.legacy-services-grid h2{
+  font-size: 1rem;
+  margin: 0 0 10px;
+}
+.legacy-service-link{
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--border, #64748b);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.legacy-service-link:hover{ text-decoration: underline; }
+.legacy-service-link--disabled small{ flex-basis: 100%; font-weight: 400; }
+.legacy-service-link--disabled:hover{ text-decoration: none; }
+.legacy-services summary:focus-visible,
+.legacy-service-link:focus-visible{ outline: 3px solid #38bdf8; outline-offset: 3px; }
+.legacy-services-note{ font-size: .875rem; line-height: 1.6; margin: 12px 0; }
+@media (max-width: 640px){
+  .legacy-services-grid{ grid-template-columns: minmax(0, 1fr); }
+}

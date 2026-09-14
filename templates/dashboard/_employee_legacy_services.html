@@ -1,0 +1,42 @@
+{# Ordinary links keep each v2 page's guards, assets and initialization intact. #}
+{% set access = employee_access_summary|default({}, true) %}
+{% set vertical = legacy_vertical_access|default({}, true) %}
+{% macro service_link(label, endpoint, enabled=true) %}
+  {% if enabled %}
+    <a class="legacy-service-link" href="{{ url_for(endpoint) }}">{{ label }}<span aria-hidden="true">↗</span></a>
+  {% else %}
+    <span class="legacy-service-link legacy-service-link--disabled" aria-disabled="true">{{ label }}<small>Belum tersedia untuk akun Anda</small></span>
+  {% endif %}
+{% endmacro %}
+<details class="legacy-services" id="legacyServices">
+  <summary><span>Layanan karyawan</span><span class="legacy-services-hint">Buka menu layanan</span></summary>
+  {% if access.get('employee_dashboard_enterprise_enabled') %}
+    <nav class="legacy-services-grid" aria-label="Layanan karyawan">
+      <section aria-labelledby="legacyAttendanceServices">
+        <h2 id="legacyAttendanceServices">Presensi</h2>
+        {{ service_link('Masuk / Pulang', 'dashboard_employee_enterprise_attendance') }}
+        {{ service_link('Riwayat presensi', 'dashboard_employee_enterprise_attendance_report') }}
+        {{ service_link('Koreksi presensi', 'dashboard_employee_enterprise_attendance_permission') }}
+        {{ service_link('Riwayat selfie', 'dashboard_employee_enterprise_attendance_selfie_bank') }}
+      </section>
+      <section aria-labelledby="legacyPersonalServices">
+        <h2 id="legacyPersonalServices">Kepegawaian</h2>
+        {{ service_link('Profil saya', 'dashboard_employee_enterprise_personal') }}
+        {{ service_link('Izin dan cuti', 'dashboard_employee_enterprise_personal_hr') }}
+        {{ service_link('Dokumen saya', 'dashboard_employee_enterprise_personal_documents') }}
+        {{ service_link('Slip gaji', 'dashboard_employee_enterprise_personal_payroll', access.get('payroll_enabled')) }}
+        {{ service_link('Pengaturan', 'dashboard_employee_enterprise_personal_settings') }}
+      </section>
+      <section aria-labelledby="legacyOperationsServices">
+        <h2 id="legacyOperationsServices">Operasional</h2>
+        {{ service_link('Guard Tour', 'dashboard_employee_enterprise_guardtur', vertical.get('guard_tour')) }}
+        {{ service_link('Patroli Ops', 'dashboard_employee_enterprise_patrol', vertical.get('patrol_ops')) }}
+        {{ service_link('Laporan kejadian', 'dashboard_employee_enterprise_patrol_incident', vertical.get('patrol_ops')) }}
+        {{ service_link('Bantuan darurat', 'dashboard_employee_enterprise_emergency', vertical.get('patrol_ops')) }}
+      </section>
+    </nav>
+    <p class="legacy-services-note">Layanan terbuka di halaman masing-masing. Gunakan tombol kembali browser untuk kembali ke beranda ini.</p>
+  {% else %}
+    <p class="legacy-services-note" role="status">Menu layanan lanjutan belum tersedia untuk akun Anda. Anda tetap dapat menggunakan layanan yang tersedia di beranda ini.</p>
+  {% endif %}
+</details>

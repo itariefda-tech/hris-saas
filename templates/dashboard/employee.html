@@ -22,7 +22,7 @@
   </script>
   <title>{{ (employee_scope_display.primary_value.split(',')[0] if employee_scope_display and employee_scope_display.primary_value else "Pegawai") }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_mobile.css', v='patrolops-alert-20260507') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_mobile.css', v='legacy-services-20260914') }}" />
 </head>
 <body class="employee-body" data-email="{{ user.email }}" data-dashboard-home="{{ url_for('dashboard_employee') }}">
   <div class="employee-shell">
@@ -82,6 +82,8 @@
       <button class="btn secondary" type="button" id="btnEmployeeProfile">Next</button>
     </div>
     {% endif %}
+
+    {% include "dashboard/_employee_legacy_services.html" %}
 
     <div class="swipe-viewport">
       <div class="swipe-track" id="swipeTrack">

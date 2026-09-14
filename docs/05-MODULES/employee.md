@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-09-12
+last_verified: 2026-09-14
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -529,3 +529,22 @@ activation -> Assignment handoff. It does not authorize target mutation or exter
 rollout: a named non-production target, operator/reviewer, change window, backup and
 incident owners, target-native recovery evidence, and Product/HR/Operations/Security
 sign-off remain mandatory. Evidence: [Employee Import Phase 18 local UAT rehearsal](../08-REFERENCE/employee/EMPLOYEE_IMPORT_PHASE18_LOCAL_UAT_REHEARSAL.md).
+
+## Employee self-service entry points
+
+`/dashboard/pegawai` retains the legacy UI and now includes a collapsible
+`Layanan karyawan` menu linking to existing v2 Attendance, personal/HR, documents,
+Payroll, and operational pages. `/dashboard/pegawai-enterprise` and its feature
+routes retain their behavior. Login/onboarding and v2 Home destinations are unchanged.
+
+Only the legacy route adds `legacy_vertical_access`, using the existing effective
+policy helper `_employee_v2_vertical_access` and dated Work Plan context. Enterprise
+and Payroll access come from the shared Employee dashboard context. Unavailable
+services render explanatory text without an active link. Destinations keep their
+server guards; refreshing legacy recomputes availability. This menu does not call
+the v2 aggregate API, add an endpoint, or create Employee/Attendance/Payroll facts.
+
+This is Batch A (navigation plus menu capability). Readiness/action parity and
+capability behavior of existing legacy panels remain Batch B; comprehensive
+certification remains Batch C in the
+[execution plan](../06-EXECUTION/active-roadmaps/employee-legacy-dashboard-unification.md).

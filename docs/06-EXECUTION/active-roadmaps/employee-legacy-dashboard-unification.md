@@ -1,13 +1,13 @@
 ---
 title: Employee Legacy Dashboard Entry Point and Unification Plan
 document_type: execution
-status: DRAFT
+status: ACTIVE
 module: employee
 owner: employee
 concern: employee-legacy-dashboard-unification
 created_at: 2026-09-13
 last_verified: 2026-09-14
-verified_against_commit: b24dd97
+verified_against_commit: worktree
 supersedes: []
 code_references:
   - app.py
@@ -21,8 +21,8 @@ code_references:
 
 # Employee Legacy Dashboard Entry Point and Unification Plan
 
-Status: **Phase 0 selesai untuk audit statis dan rancangan; Phase 1-4 belum
-diimplementasikan.** DRAFT tetap berarti rancangan target belum tersedia di runtime.
+Status: **Phase 0 dan Batch 1/A selesai lokal; Batch 2/B menjadi langkah berikutnya.**
+Batch B/C belum selesai. Status aktif tidak menyatakan seluruh pemulihan sudah tersedia.
 Baseline dan hasil verifikasi disimpan di
 [Phase 0 evidence](../../07-EVIDENCE/regression-reports/20260914-employee-legacy-dashboard-phase0.md).
 
@@ -72,7 +72,8 @@ ke agent/service eksternal dalam Phase 0.
 
 ## Matriks navigasi target
 
-Semua baris berikut adalah rancangan, bukan klaim fitur telah dipasang. Link v2
+Matriks ini adalah target lintas batch. Batch 1 memasang menu Presensi, Kepegawaian
+dan Operasional; shortcut Jadwal tersendiri serta perubahan panel existing belum termasuk. Link v2
 hanya ditampilkan ketika enterprise capability dan capability tujuan mengizinkan.
 Jika tidak tersedia, tampilkan keterangan yang jelas tanpa link aktif; server tetap
 melakukan pemeriksaan pada direct URL. Gunakan `url_for()` dan navigasi full-page
@@ -99,6 +100,26 @@ Nama pane/tab Patrol pada legacy tidak sepenuhnya sejalan dengan fungsinya. Mapp
 harus mengikuti handler/API, bukan nama CSS atau angka tab. Akses v2 awal sebaiknya
 berupa area menu tersendiri agar filter/list/form existing tidak tercampur.
 
+## Batch execution (2026-09-14)
+
+User meminta fase dikelompokkan untuk percepatan; setiap batch tetap memiliki gate
+sendiri. Nomor fase tetap dipertahankan untuk traceability, bukan dieksekusi sebagai
+empat pekerjaan terpisah tanpa regression.
+
+| Batch | Gabungan fase | Deliverable dan batas | Gate akhir |
+|---|---|---|---|
+| 1 / A - SELESAI LOKAL - Entry point dan capability menu | Phase 1 + bagian Phase 3 untuk menu baru + Phase 4 terarah | Menu layanan legacy dengan link normal ke v2, entitlement/payroll/effective vertical policy; tanpa aggregate endpoint/JS baru atau perubahan writer | Read/navigation/policy parity, no-business-write legacy GET, auth/revocation, destination GET, v2 regression, browser desktop/mobile, dokumentasi |
+| 2 / B - Readiness dan aksi legacy | Phase 2 + sisa Phase 3 pada panel/actions existing + Phase 4 dependency | Server readiness, refresh fakta dari server, Leave/Patrol/Communication action consistency, disable/hide legacy panel dengan guard canonical | Disposable read/action/retry/persistence/tenant tests; koordinasikan shared writer jika muncul defect; tidak mengubah policy atau Mobile contract |
+| 3 / C - Certification dan handoff | Sisa Phase 4 + Done Criteria | Cross-dashboard parity dua arah, downstream relevan, hard reload/Back/error/retry, operator UAT checklist dan residual gaps | Zero unexplained in-scope failures; bukti test/counts; device/production acceptance tetap terpisah |
+
+Batch A tidak menandai seluruh Phase 3 selesai: visibility/action state pada panel
+legacy existing dan communication tetap Batch B. Full aggregate GET tidak diperlukan
+untuk menu; route legacy menambahkan hasil helper effective policy v2 ke context,
+sedangkan entitlement/payroll berasal dari context yang sudah dibagi dengan v2.
+Rendering SSR dan elemen HTML `details` menghindari fetch/loading/error/retry/bootstrap
+baru untuk navigasi. Refresh halaman memperoleh capability terkini; server tujuan
+menegakkan guard jika capability berubah setelah halaman dibuka.
+
 ## Phase 0 - Baseline & Freeze
 
 - [x] Periksa Git state dan gunakan worktree terisolasi dari `origin/dev`.
@@ -112,21 +133,21 @@ berupa area menu tersendiri agar filter/list/form existing tidak tercampur.
 
 ## Phase 1 - Navigasi dan read state minimum (Legacy Only)
 
-- [ ] Rekonfirmasi baseline `origin/dev` dan overlap Gemini sebelum coding.
-- [ ] Tambahkan area akses fitur v2 ke legacy, mengikuti matriks dan capability server.
-- [ ] Tentukan sumber capability yang konsisten dengan payload v2. Context legacy
+- [x] Rekonfirmasi baseline `origin/dev` dan overlap Gemini sebelum coding.
+- [x] Tambahkan area akses fitur v2 ke legacy, mengikuti matriks dan capability server.
+- [x] Tentukan sumber capability yang konsisten dengan payload v2. Context legacy
   memiliki `employee_access_summary`, tetapi flag vertical-nya belum setara dengan
   `_employee_v2_vertical_access()` yang mempertimbangkan policy efektif.
-- [ ] Evaluasi reuse kontrak GET `/api/employee/dashboard-v2` tanpa perubahan kontrak,
+- [x] Evaluasi reuse kontrak GET `/api/employee/dashboard-v2` tanpa perubahan kontrak,
   atau context khusus legacy yang hanya memanggil helper existing. API GET ini juga
   menyusun data komunikasi; jangan menganggap semua helper GET bebas write incidental.
-- [ ] Endpoint agregat baru **bersyarat**, hanya jika terbukti ada kebutuhan yang tidak
+- [x] Endpoint agregat baru **bersyarat**, hanya jika terbukti ada kebutuhan yang tidak
   dapat dipenuhi context/endpoint existing. Catat alasan, consumer, guard, respons,
   freshness, biaya query dan uji parity sebelum memilihnya. Jangan menciptakan kalkulasi
   domain baru atau memperluas akses data.
-- [ ] Pertahankan beranda legacy untuk user tanpa entitlement v2. Jangan menampilkan
+- [x] Pertahankan beranda legacy untuk user tanpa entitlement v2. Jangan menampilkan
   link mati/loop redirect atau menggunakan preview untuk melewati guard.
-- [ ] Verifikasi keyboard/focus, mobile overflow, loading/error/retry, double init,
+- [x] Verifikasi keyboard/focus, mobile overflow, loading/error/retry, double init,
   hard refresh, browser Back, dan Home v2 yang tetap menuju v2.
 
 Gate Phase 1: navigasi dan capability terbukti; belum berarti readiness/action parity
@@ -178,8 +199,10 @@ Feature selesai setelah navigasi tersambung, UI legacy usable, guard v2/Mobile t
 read/action parity terbukti, domain ownership terjaga, dan semua gate relevan lulus.
 Tidak perlu endpoint baru apabila reuse existing cukup.
 
-Langkah berikutnya adalah **Phase 1: navigasi v2 dari beranda legacy dengan capability
-server**, prioritas P1 untuk mencegah akses/menu menyesatkan sebelum memperluas UI.
-Aman sebagai perubahan web terisolasi setelah overlap diperiksa. Mengganti landing
-login/Home v2, mengubah entitlement, memperbaiki shared writer, atau deploy berada di
-luar paket Phase 1 dan harus dibahas sebagai scope terpisah.
+Batch 1/A memasang navigasi dan capability menu; rincian hasil dan batas bukti ada di
+[Batch 1 evidence](../../07-EVIDENCE/regression-reports/20260914-employee-legacy-batch1.md).
+Langkah berikutnya adalah **Batch 2/B: readiness server dan parity aksi legacy**,
+prioritas P1 karena kesiapan capture lokal belum cukup membuktikan eligibility roster,
+policy, dan hasil tersimpan. Aman dimulai dengan audit/test disposable dan perbaikan
+UI legacy; perubahan shared writer yang berdampak Android perlu koordinasi scope.
+Penggantian landing login/Home v2, entitlement policy, dan deploy tetap di luar batch.

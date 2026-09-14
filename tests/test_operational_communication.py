@@ -52,8 +52,8 @@ def _seed_communication_data(db_path: Path) -> None:
         )
         conn.execute(
             """
-            INSERT INTO shifts (id, tenant_id, name, start_time, end_time, is_active, created_at)
-            VALUES (1, 1, 'Morning', '08:00', '17:00', 1, '2026-01-01 00:00:00')
+            INSERT INTO shifts (id, tenant_id, scope_type, client_id, name, start_time, end_time, is_active, created_at)
+            VALUES (1, 1, 'CLIENT', 1, 'Morning', '08:00', '17:00', 1, '2026-01-01 00:00:00')
             """
         )
         conn.execute(
