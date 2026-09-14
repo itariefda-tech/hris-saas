@@ -1,0 +1,47 @@
+<details class="card mobile-card legacy-detail" id="legacySchedule">
+  <summary>Jadwal kerja mendatang</summary>
+  <p class="muted">10 jadwal terdekat dari roster kerja.</p>
+  {% for item in legacy_schedule|default([]) %}
+  <div class="legacy-record">
+    <strong>{{ item.schedule_date }} · {{ item.shift_name }}</strong>
+    <span>{{ item.start_time or '-' }} – {{ item.end_time or '-' }} · {{ item.status }}</span>
+  </div>
+  {% else %}
+  <p class="muted">Belum ada jadwal roster mendatang.</p>
+  {% endfor %}
+</details>
+<details class="card mobile-card legacy-detail" id="legacyAttendanceReport"{% if legacy_report %} open{% endif %}>
+  <summary>Laporan presensi</summary>
+  <form method="get" action="{{ url_for('dashboard_employee') }}#legacyAttendanceReport" class="legacy-report-filter">
+    <input type="hidden" name="report" value="1" />
+    <label>Periode
+      <select class="input" name="period">
+        {% for value, label in [('week', 'Minggu ini'), ('month', 'Bulan ini'), ('custom', 'Rentang tanggal')] %}
+        <option value="{{ value }}"{% if (legacy_report.period_mode if legacy_report else 'month') == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Tanggal mulai (rentang tanggal)<input class="input" type="date" name="start" value="{{ legacy_report.period_start if legacy_report else '' }}" /></label>
+    <label>Tanggal akhir (rentang tanggal)<input class="input" type="date" name="end" value="{{ legacy_report.period_end if legacy_report else '' }}" /></label>
+    <button class="btn primary" type="submit">Tampilkan</button>
+  </form>
+  {% if legacy_report %}
+  <p>{{ legacy_report.period_start }} – {{ legacy_report.period_end }}</p>
+  <dl class="legacy-facts">
+    {% for key, label in [('present', 'Hadir'), ('late', 'Terlambat'), ('permission', 'Izin / sakit'), ('absent', 'Tidak hadir'), ('total_hours', 'Total jam'), ('avg_checkin', 'Rata-rata masuk')] %}
+    <dt>{{ label }}</dt><dd>{{ legacy_report.summary[key] }}</dd>
+    {% endfor %}
+  </dl>
+  {% for item in legacy_report.logs %}
+  <div class="legacy-record">
+    <strong>{{ item.date }} · {{ item.status }}</strong>
+    <span>Masuk {{ item.checkin }} · Pulang {{ item.checkout }} · {{ item.duration }}</span>
+    <span>{{ item.method }} · Risiko {{ item.risk }}</span>
+  </div>
+  {% else %}
+  <p class="muted">Tidak ada log presensi pada periode ini.</p>
+  {% endfor %}
+  {% else %}
+  <p class="muted">Pilih periode lalu tampilkan untuk melihat rincian presensi.</p>
+  {% endif %}
+</details>

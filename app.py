@@ -3548,6 +3548,16 @@ def create_app() -> Flask:
             "announcement": bool(context["employee_access_summary"].get("announcement_enabled")),
             "incident": bool(context["employee_access_summary"].get("incident_enabled")),
         }
+        context["legacy_leave_types"] = _leave_type_option_payload(_resolve_leave_policy_for_user(user))
+        employee = _employee_for_user(user)
+        context["legacy_schedule"] = _employee_dashboard_v2_schedule_rows(
+            user, employee_id=_row_get(employee, "id"), limit=10
+        )
+        # Load the shared report only when requested; opening the dashboard stays light.
+        context["legacy_report"] = (
+            _employee_dashboard_v2_attendance_report_payload(user)
+            if request.args.get("report") == "1" else None
+        )
         return render_template("dashboard/employee.html", **context)
 
     @app.route("/dashboard/pegawai-enterprise", methods=["GET"])
@@ -26633,6 +26643,10 @@ def _attendance_break_readiness_for_user(
         block("break_already_open", "Break In sudah tercatat. Lakukan Break Out terlebih dahulu.")
     if action_norm == ATTENDANCE_ACTION_BREAK_END and not break_state["break_open"]:
         block("break_start_missing", "Belum ada Break In yang aktif.")
+    # The compatibility writer has a unique (employee_email, date, action)
+    # constraint. Do not offer another cycle that this writer cannot persist.
+    if break_state["break_ended"]:
+        block("break_completed", "Break In/Out untuk hari kerja ini sudah selesai.")
 
     payload["ready"] = not blockers
     return payload
@@ -53841,6 +53855,12 @@ def _employee_legacy_dashboard_state(user: User, *, method: str | None = None) -
     )
     active_readiness = checkout_readiness if active_action == ATTENDANCE_ACTION_CHECKOUT else checkin_readiness
     display_date = checkout_date if active_action == ATTENDANCE_ACTION_CHECKOUT else live_date
+    break_readiness = {
+        action: _attendance_break_readiness_for_user(
+            user, action=action, method=selected_method, date_key=display_date,
+        )
+        for action in (ATTENDANCE_ACTION_BREAK_START, ATTENDANCE_ACTION_BREAK_END)
+    }
     records = _list_attendance_today(user.email, display_date, limit=20)
     vertical = _employee_v2_vertical_access(
         user,
@@ -53865,7 +53885,9 @@ def _employee_legacy_dashboard_state(user: User, *, method: str | None = None) -
         "readiness": {
             "checkin": checkin_readiness,
             "checkout": checkout_readiness,
+            **break_readiness,
         },
+        "break": break_readiness[ATTENDANCE_ACTION_BREAK_START].get("break") or {},
         "capabilities": {
             "attendance": True,
             "leave": True,

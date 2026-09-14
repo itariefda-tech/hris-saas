@@ -18,11 +18,12 @@
         {{ service_link('Riwayat presensi', 'dashboard_employee_enterprise_attendance_report') }}
         {{ service_link('Koreksi presensi', 'dashboard_employee_enterprise_attendance_permission') }}
         {{ service_link('Riwayat selfie', 'dashboard_employee_enterprise_attendance_selfie_bank') }}
+        {{ service_link('Validasi selfie', 'dashboard_employee_enterprise_selfie') }}
       </section>
       <section aria-labelledby="legacyPersonalServices">
         <h2 id="legacyPersonalServices">Kepegawaian</h2>
         {{ service_link('Profil saya', 'dashboard_employee_enterprise_personal') }}
-        {{ service_link('Izin dan cuti', 'dashboard_employee_enterprise_personal_hr') }}
+        {{ service_link('Izin dan cuti', 'dashboard_employee_enterprise_attendance_permission') }}
         {{ service_link('Dokumen saya', 'dashboard_employee_enterprise_personal_documents') }}
         {{ service_link('Slip gaji', 'dashboard_employee_enterprise_personal_payroll', access.get('payroll_enabled')) }}
         {{ service_link('Pengaturan', 'dashboard_employee_enterprise_personal_settings') }}
@@ -35,8 +36,8 @@
         {{ service_link('Bantuan darurat', 'dashboard_employee_enterprise_emergency', vertical.get('patrol_ops')) }}
       </section>
     </nav>
-    <p class="legacy-services-note">Layanan terbuka di halaman masing-masing. Gunakan tombol kembali browser untuk kembali ke beranda ini.</p>
+    <p class="legacy-services-note">Layanan menggunakan data dan proses yang sama untuk kedua dashboard. Pilih Dashboard legacy di halaman layanan untuk kembali.</p>
   {% else %}
-    <p class="legacy-services-note" role="status">Menu layanan lanjutan belum tersedia untuk akun Anda. Anda tetap dapat menggunakan layanan yang tersedia di beranda ini.</p>
+    <p class="legacy-services-note" role="status">Menu layanan ini belum tersedia untuk akun Anda. Ketersediaan mengikuti hak akses akun.</p>
   {% endif %}
 </details>

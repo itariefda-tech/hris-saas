@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: attendance
 owner: attendance
-last_verified: 2026-09-09
+last_verified: 2026-09-14
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/ATTENDANCE_ARCHITECTURE.md
@@ -20,6 +20,18 @@ code_references:
 Attendance owns proof/readiness, check-in/out and breaks, immutable `attendance_events`, derived `attendance_calculations`, policies/devices, correction/manual-request history, auto-checkout processing, and audit evidence.
 
 Daily schedule/work-mode context is consumed from the Shift & Work Mode owner. Approved leave/corrections affect eligibility or calculation through their own workflow. The legacy `attendance` table may remain for compatibility but is not Payroll authority.
+
+Employee legacy self-service consumes the shared break readiness and event-based
+Break Management contract through `/api/employee/legacy-state`. Break In/Out posts
+to `/api/attendance/break-start` and `/api/attendance/break-end`, using the existing
+proof, validation, canonical event writer and server-owned business date. Its
+Remote/Client Visit context inputs follow readiness requirements and submit the
+same task/client/work context fields accepted by the existing check-in/out and
+break writers. UI visibility does not replace policy, tenant or lifecycle guards.
+The shared break readiness guard rejects a second pair after a completed daily
+Break In/Out, matching the existing compatibility table's unique daily action
+constraint. Supporting multiple pairs requires a separate persistence decision;
+this UI alignment does not change that constraint or the canonical event schema.
 
 Untuk aksi Attendance live tanpa `date` eksplisit, business date dihitung dari timezone Site pada Assignment aktif. Fallback `Asia/Jakarta` hanya dipakai untuk mencari Assignment awal, sehingga host UTC tidak memilih roster hari sebelumnya. Request historical/read-only dengan tanggal eksplisit tetap memakai tanggal tersebut.
 

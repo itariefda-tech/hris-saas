@@ -593,6 +593,12 @@ def test_employee_v2_break_buttons_follow_event_based_break_scope(employee_v2_db
         assert break_end.status_code == 200
         assert break_end.get_json()["data"]["action"] == "break_end"
 
+        # The existing daily-action unique index permits one persisted break
+        # pair; readiness must not offer another start that would raise SQL 500.
+        completed = client.get("/api/attendance/readiness?action=break_start&method=gps")
+        assert completed.status_code == 409
+        assert "break_completed" in {item["code"] for item in completed.get_json()["data"]["blockers"]}
+
 
 def test_employee_v2_attendance_permission_renders_regularization_form(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)

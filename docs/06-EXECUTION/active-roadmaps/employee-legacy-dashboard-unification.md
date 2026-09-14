@@ -6,7 +6,7 @@ module: employee
 owner: employee
 concern: employee-legacy-dashboard-unification
 created_at: 2026-09-13
-last_verified: 2026-09-14
+last_verified: 2026-09-15
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -216,3 +216,51 @@ Langkah berikutnya adalah **UAT operator pada device target**, prioritas P1 kare
 masih memerlukan GPS/kamera/QR nyata dan acceptance operator. Aman disiapkan dengan
 data non-produksi yang disetujui; native Android, perubahan landing login/Home,
 entitlement policy, dan deploy tetap memerlukan scope/acceptance terpisah.
+
+## Follow-up yang disetujui: navbar dan Attendance legacy (2026-09-14)
+
+Scope lanjutan dari pengguna mencakup visibilitas tombol floating navbar sesuai
+capability, Break In/Out, dan konteks kerja wajib. Navbar memperlakukan `hidden`
+secara konsisten terhadap CSS display, menghitung ulang offset panel, dan memulihkan
+focus ke tab tersedia saat capability aktif dicabut. Break dan konteks kerja memakai
+readiness, proof dan endpoint domain existing; tidak ada schema atau writer baru.
+
+Mandatory browser verification menemukan drift langsung pada shared break
+readiness: setelah satu pasangan break selesai, readiness mengizinkan pasangan
+berikutnya sementara unique daily-action constraint menolak penyimpanannya dengan
+SQL error. Guard `break_completed` menyelaraskan readiness dengan batas persistence
+yang sudah berlaku. Ini merupakan koreksi dependency langsung; V2 frontend,
+Mobile contract dan schema tetap dipertahankan. Multi-break per hari tidak diaktifkan.
+
+Pencarian gap lanjutan saat itu bersifat read-only. Sisa gap adalah jenis cuti/draft, rincian Work Plan,
+Jadwal, laporan rinci dan akses layanan detail. Pengguna kemudian mengotorisasi
+penyetaraan fungsi pada 15 September; status implementasi terbaru ada di bawah.
+
+## Penyetaraan fungsi yang disetujui (2026-09-15)
+
+Target kini adalah dua alternatif dashboard dengan kelengkapan fungsi yang sama
+untuk akun/hak akses yang sama. Scope freeze awal diperluas secara terbatas untuk
+link kembali ke legacy pada header halaman layanan bersama. Home V2 dan login tidak
+berubah. Patrol/Guard Tour tetap dikecualikan dari perluasan fitur ini.
+
+- Pilihan cuti native mengikuti policy, dengan Simpan Draft dan Kirim melalui writer
+  Leave existing; riwayat submit/cancel memakai guard server yang sama.
+- Rincian Work Plan menampilkan tanggal, shift/jam, mode kerja, radius, sumber dan status.
+- Shortcut Jadwal menampilkan 10 roster mendatang dari helper bersama.
+- Laporan native memakai filter minggu/bulan/rentang, summary dan log yang sama
+  dengan V2, termasuk batas tampilan 45 log. Query dijalankan saat laporan diminta.
+- Profil, kelengkapan dokumen, payroll, koreksi dan evidence/validasi selfie memakai
+  halaman layanan bersama. Link Izin dan cuti menuju Attendance Permission.
+- Halaman layanan menyediakan link Dashboard legacy. Perbedaan penempatan panel
+  tidak dianggap kekurangan fungsi; tidak ada writer atau owner domain baru.
+
+Sesuai permintaan pengguna, verifikasi tahap ini dibatasi pada pemeriksaan sintaks,
+render dan route terarah; tidak mengulang suite besar. Manual UAT menjadi checkpoint
+berikutnya (P1): cuti/draft, filter laporan, jadwal dan navigasi kembali pada device.
+Hasil uji tahap navbar/break sebelumnya tidak diklaim sebagai bukti perubahan baru.
+
+Verifikasi follow-up: 2 focused smoke test PASS, 0 FAIL, 0 SKIP pada hasil akhir;
+JavaScript syntax, Python AST, 4 template Jinja dan `git diff --check` lulus.
+Percobaan pertama smoke panel berhenti karena fixture roster tanpa tenant;
+fixture diperbaiki memakai helper tenant existing lalu test yang sama lulus.
+Belum ada browser/device UAT baru atau pembuktian submit Leave end-to-end tahap ini.

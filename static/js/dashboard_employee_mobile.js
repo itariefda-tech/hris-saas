@@ -71,6 +71,17 @@ const qrData = document.getElementById("qrData");
 const qrBlock = document.querySelector(".tool-qr");
 const btnCheckin = document.getElementById("btnCheckin");
 const btnCheckout = document.getElementById("btnCheckout");
+const btnBreakStart = document.getElementById("btnBreakStart");
+const btnBreakEnd = document.getElementById("btnBreakEnd");
+const legacyWorkContext = document.getElementById("legacyWorkContext");
+const legacyTaskContext = document.getElementById("legacyTaskContext");
+const legacyClientContext = document.getElementById("legacyClientContext");
+const legacyGeneralContext = document.getElementById("legacyGeneralContext");
+const attendanceButtons = { checkin: btnCheckin, checkout: btnCheckout, break_start: btnBreakStart, break_end: btnBreakEnd };
+const attendanceEndpoints = {
+  checkin: "/api/attendance/checkin", checkout: "/api/attendance/checkout",
+  break_start: "/api/attendance/break-start", break_end: "/api/attendance/break-end",
+};
 
 function normalizeTheme(theme){
   return THEME_OPTIONS.includes(theme) ? theme : (THEME_OPTIONS.includes("dark") ? "dark" : THEME_OPTIONS[0] || "dark");
@@ -109,6 +120,7 @@ const leaveTo = document.getElementById("leaveTo");
 const leaveReason = document.getElementById("leaveReason");
 const leaveAttachment = document.getElementById("leaveAttachment");
 const btnLeave = document.getElementById("btnLeave");
+const btnLeaveDraft = document.getElementById("btnLeaveDraft");
 const leaveToast = document.getElementById("leaveToast");
 const leaveStory = document.getElementById("leaveStory");
 const leaveActionButtons = Array.from(document.querySelectorAll(".leave-action-btn"));
@@ -309,6 +321,7 @@ function updatePresenceReadiness(){
   const requirements = readiness?.requires || {};
   const hasSelfie = Boolean(selfieFile?.files?.length) && selfiePreview?.style?.display !== "none";
   const hasQr = Boolean(qrData?.value?.trim());
+  const contextReady = legacyContextReady(readiness);
   const localEvidenceReady = Boolean(
     isOnline
     && (!requirements.location || (locationActive && hasLocation))
@@ -316,13 +329,14 @@ function updatePresenceReadiness(){
     && (!requirements.qr || hasQr)
   );
   const serverReady = Boolean(attendanceStateAvailable && readiness?.ready);
-  const ready = serverReady && localEvidenceReady && !attendanceSubmitting;
+  const ready = serverReady && localEvidenceReady && contextReady && !attendanceSubmitting;
   const blocker = readiness?.blockers?.[0]?.message || "Status presensi belum dapat diverifikasi. Coba lagi.";
 
   if (presenceStatusTitle) {
     let label = "Memeriksa kesiapan presensi...";
     if (attendanceStateAvailable) {
       if (!serverReady) label = blocker;
+      else if (!contextReady) label = "Lengkapi konteks kerja wajib terlebih dahulu.";
       else if (!localEvidenceReady) label = "Lengkapi bukti presensi terlebih dahulu.";
       else label = activeAction === "checkout" ? "Siap Pulang" : "Siap Masuk";
     }
@@ -345,7 +359,58 @@ function updatePresenceReadiness(){
     btnCheckout.disabled = !canCheckout;
     btnCheckout.setAttribute("aria-disabled", canCheckout ? "false" : "true");
   }
+  ["break_start", "break_end"].forEach((action) => {
+    const button = attendanceButtons[action];
+    const decision = legacyAttendanceState?.readiness?.[action];
+    const requirements = decision?.requires || {};
+    const enabled = Boolean(attendanceStateAvailable && legacyAttendanceState?.break?.enabled
+      && decision?.ready && isOnline && !attendanceSubmitting && legacyContextReady(decision)
+      && (!requirements.location || (locationActive && hasLocation))
+      && (!requirements.selfie || hasSelfie) && (!requirements.qr || hasQr));
+    if (button) {
+      button.disabled = !enabled;
+      button.setAttribute("aria-disabled", String(!enabled));
+    }
+  });
 }
+
+function legacyContextReady(readiness){
+  const requires = readiness?.requires || {};
+  return (!requires.task_context || Boolean(legacyTaskContext?.value.trim() || legacyGeneralContext?.value.trim()))
+    && (!requires.client_context || Boolean(legacyClientContext?.value.trim()));
+}
+
+function renderLegacyWorkContext(readiness){
+  if (!legacyWorkContext) return;
+  const requires = readiness?.requires || {};
+  const summary = readiness?.work_plan_summary || {};
+  const mode = summary.work_mode || readiness?.work_plan?.work_mode || "ONSITE";
+  legacyWorkContext.hidden = !(requires.task_context || requires.client_context || mode !== "ONSITE");
+  document.getElementById("legacyWorkModeLabel").textContent = `Konteks kerja · ${summary.work_mode_label || mode}`;
+  document.getElementById("legacyTaskContextField").hidden = !requires.task_context;
+  document.getElementById("legacyClientContextField").hidden = !requires.client_context;
+  legacyTaskContext.required = Boolean(requires.task_context);
+  legacyClientContext.required = Boolean(requires.client_context);
+}
+
+function appendLegacyWorkContext(formData, readiness){
+  if (!legacyContextReady(readiness)) {
+    const requires = readiness?.requires || {};
+    const missingClient = requires.client_context && !legacyClientContext?.value.trim();
+    (missingClient ? legacyClientContext : legacyTaskContext)?.focus();
+    return false;
+  }
+  if (legacyWorkContext?.hidden) return true;
+  if (!legacyTaskContext?.closest('[hidden]') && legacyTaskContext?.value.trim()) formData.append("mobile_task_context", legacyTaskContext.value.trim());
+  if (!legacyClientContext?.closest('[hidden]') && legacyClientContext?.value.trim()) formData.append("client_visit_context", legacyClientContext.value.trim());
+  if (legacyGeneralContext?.value.trim()) formData.append("work_context", legacyGeneralContext.value.trim());
+  formData.append("work_context_enforced", "1");
+  return true;
+}
+
+[legacyTaskContext, legacyClientContext, legacyGeneralContext].forEach((input) => {
+  input?.addEventListener("input", updatePresenceReadiness);
+});
 
 function setLocationStatus(active){
   locationActive = active;
@@ -735,7 +800,7 @@ function renderDailyReport(records){
   records.forEach((row) => {
     const rowEl = document.createElement("div");
     rowEl.className = "daily-report-row";
-    const statusLabel = row.action === "checkout" ? "Pulang" : "Hadir";
+    const statusLabel = { checkin: "Hadir", checkout: "Pulang", break_start: "Break In", break_end: "Break Out" }[row.action] || "Presensi";
     const methodBadge = createMethodBadge(row.method);
     const timeText = row.time ? row.time.slice(0,5) : "-";
     rowEl.innerHTML = `
@@ -2077,7 +2142,7 @@ function scrollActivePaneToTop(){
   });
 }
 
-function go(index){
+function go(index, options = {}){
   const panes = Array.from(document.querySelectorAll(".swipe-pane:not([hidden])"));
   if (!panes.length || !swipeTrack) return;
   const requested = panes.find((pane) => Number(pane.dataset.pane) === Number(index));
@@ -2085,20 +2150,24 @@ function go(index){
   swipeIndex = Number(activePane.dataset.pane || 0);
   const offset = panes.indexOf(activePane) * 100;
   swipeTrack.style.transform = `translateX(-${offset}%)`;
-  scrollActivePaneToTop();
+  if (!options.preserveScroll) scrollActivePaneToTop();
   navButtons.forEach((btn) => {
     const tab = parseInt(btn.dataset.tab, 10);
     if (Number.isNaN(tab)) return;
     btn.classList.toggle("active", tab === swipeIndex);
+    if (tab === swipeIndex) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
   });
   if (swipeIndex !== 1) {
     closeLeaveSheet();
     closeLeaveDetail();
   }
-  if (swipeIndex === 2) {
+  if (swipeIndex === 2 && !options.preserveScroll) {
+    if (!patrolBound) initPatrol();
     loadPatrolStatus({ silent: true });
   }
-  if (swipeIndex === 3) {
+  if (swipeIndex === 3 && !options.preserveScroll) {
+    if (!patrolOpsBound) initPatrolOps();
     loadPatrolOpsTimeline();
   }
 }
@@ -2370,7 +2439,7 @@ leaveAttachment?.addEventListener("change", () => {
 });
 
 function setPresenceLoading(activeBtn, isLoading){
-  [btnCheckin, btnCheckout].forEach((btn) => {
+  Object.values(attendanceButtons).forEach((btn) => {
     if (!btn) return;
     const label = btn.querySelector(".btn-label");
     if (label) {
@@ -2426,6 +2495,7 @@ async function ensureLocation(){
 }
 
 function setLegacyCapabilities(capabilities){
+  const focusedElement = document.activeElement;
   legacyCapabilities = capabilities && typeof capabilities === "object" ? capabilities : {};
   window.__employeeLegacyCapabilities = legacyCapabilities;
   const featureMap = {
@@ -2445,11 +2515,19 @@ function setLegacyCapabilities(capabilities){
   document.querySelectorAll("[data-legacy-feature]").forEach((node) => {
     node.toggleAttribute("hidden", !hasLegacyCapability(node.dataset.legacyFeature));
   });
-  if (!document.querySelector(`.swipe-pane[data-pane="${swipeIndex}"]:not([hidden])`)) go(0);
+  // Hiding an earlier pane changes the track offset even if the active pane stays.
+  go(swipeIndex, { preserveScroll: true });
+  if (focusedElement?.closest('[hidden]')) {
+    document.querySelector(`.nav-btn[data-tab="${swipeIndex}"]`)?.focus();
+  }
 }
 
 function renderLegacyAttendanceState(state){
   legacyAttendanceState = state || null;
+  // A lost HTTP response may still have persisted the break. Retire its attempt
+  // key after server reconciliation so a later workday gets a fresh key.
+  const confirmedBreak = state?.break?.latest_break_action;
+  if (confirmedBreak) delete attendanceAttemptKeys[confirmedBreak];
   hasCheckedIn = Boolean(state?.attendance_state?.checked_in && !state?.attendance_state?.checked_out);
   const records = Array.isArray(state?.records) ? state.records : [];
   const checkin = records.find((row) => row.action === "checkin");
@@ -2463,6 +2541,37 @@ function renderLegacyAttendanceState(state){
     lastActionBadge.classList.toggle("out", badge === "OUT");
   }
   if (lastActionTime) lastActionTime.textContent = (checkout || checkin)?.time || "--:--";
+  renderLegacyWorkContext(state?.readiness?.[state?.active_action]);
+  const planDetails = document.getElementById("legacyWorkPlanDetails");
+  if (planDetails) {
+    const plan = state?.readiness?.[state?.active_action]?.work_plan_summary || {};
+    const facts = [
+      ["Tanggal", plan.date || "-"],
+      ["Shift", plan.shift_name || "Belum ada shift"],
+      ["Jam kerja", plan.time_label || "-"],
+      ["Mode kerja", plan.work_mode_label || "-"],
+      ["Sumber jadwal", plan.source_label || "-"],
+      ["Lokasi", plan.requires_site_geofence ? `Radius ${plan.radius_label || "-"}` : (plan.geofence_label || "-")],
+      ["Status", plan.is_off_day ? "Hari libur" : plan.ready ? "Rencana kerja tersedia" : "Rencana kerja belum siap"],
+    ];
+    planDetails.replaceChildren(...facts.flatMap(([label, value]) => {
+      const term = document.createElement("dt");
+      const detail = document.createElement("dd");
+      term.textContent = label;
+      detail.textContent = value;
+      return [term, detail];
+    }));
+  }
+  const breakControls = document.getElementById("legacyBreakControls");
+  if (breakControls) breakControls.hidden = !state?.break?.enabled;
+  const breakStatus = document.getElementById("legacyBreakStatus");
+  if (breakStatus) {
+    const action = state?.break?.break_open ? "break_end" : "break_start";
+    const decision = state?.readiness?.[action];
+    breakStatus.textContent = decision?.ready
+      ? (state?.break?.break_open ? "Istirahat berlangsung. Pilih Break Out setelah selesai." : "Siap memulai istirahat.")
+      : (decision?.blockers?.[0]?.message || "Status istirahat belum tersedia.");
+  }
   renderDailyReport(records);
   refreshMasukKpi();
   updatePresenceReadiness();
@@ -2503,7 +2612,8 @@ function attendanceIdempotencyKey(action){
 }
 
 async function submitAttendance(url, labelEl, action){
-  if (!attendanceStateAvailable || legacyAttendanceState?.active_action !== action) {
+  const readiness = legacyAttendanceState?.readiness?.[action];
+  if (!attendanceStateAvailable || !readiness?.ready) {
     return { ok: false, message: "Status presensi belum siap. Tarik ulang data terlebih dahulu." };
   }
   applyAttendanceModes();
@@ -2513,7 +2623,12 @@ async function submitAttendance(url, labelEl, action){
     method = enabledModes[0];
     if (attMethod) attMethod.value = method;
   }
-  const requirements = legacyAttendanceState?.readiness?.[action]?.requires || {};
+  const requirements = readiness.requires || {};
+  const formData = new FormData();
+  appendCsrf(formData);
+  if (!appendLegacyWorkContext(formData, readiness)) {
+    return { ok: false, message: "Lengkapi konteks kerja wajib terlebih dahulu." };
+  }
 
   // Validate method-specific requirements
   let locationData = null;
@@ -2552,12 +2667,10 @@ async function submitAttendance(url, labelEl, action){
     }
   }
 
-  const formData = new FormData();
-  appendCsrf(formData);
   formData.append("method", method);
   formData.append("device_meta_json", JSON.stringify(buildAttendanceDeviceMeta()));
   try {
-    const proof = await fetchAttendanceProof(action, method, legacyAttendanceState?.date);
+    const proof = await fetchAttendanceProof(action, method, readiness.date || legacyAttendanceState?.date);
     if (proof) {
       formData.append("attendance_proof", proof);
     }
@@ -2672,20 +2785,20 @@ async function handleAttendanceLegacy(action){
 
 async function handleAttendance(action){
   const isCheckin = action === "checkin";
-  const url = isCheckin ? "/api/attendance/checkin" : "/api/attendance/checkout";
+  const url = attendanceEndpoints[action];
   const labelEl = isCheckin ? checkinStatus : checkoutStatus;
-  const activeBtn = isCheckin ? btnCheckin : btnCheckout;
+  const activeBtn = attendanceButtons[action];
   if (!activeBtn || attendanceSubmitting) return;
   attendanceSubmitting = true;
   updatePresenceReadiness();
   const current = await refreshLegacyDashboardState({ silent: true });
-  if (!current || legacyAttendanceState?.active_action !== action) {
+  if (!current || !legacyAttendanceState?.readiness?.[action]?.ready) {
     attendanceSubmitting = false;
     updatePresenceReadiness();
     showToast("error", "Status presensi berubah atau belum dapat diverifikasi. Coba lagi.", { target: attToast });
     return;
   }
-  if (!isCheckin) {
+  if (action === "checkout") {
     const confirmText = window.prompt('Ketik "yes" untuk konfirmasi pulang');
     if (!confirmText || confirmText.trim().toLowerCase() !== "yes") {
       attendanceSubmitting = false;
@@ -2716,6 +2829,8 @@ async function handleAttendance(action){
 
 btnCheckin?.addEventListener("click", () => handleAttendance("checkin"));
 btnCheckout?.addEventListener("click", () => handleAttendance("checkout"));
+btnBreakStart?.addEventListener("click", () => handleAttendance("break_start"));
+btnBreakEnd?.addEventListener("click", () => handleAttendance("break_end"));
 
 /**
  * Restore attendance state dari server setelah login
@@ -2983,8 +3098,8 @@ async function transitionLeaveRequest(requestId, action, button){
   }
 }
 
-btnLeave?.addEventListener("click", async () => {
-  if (btnLeave.disabled) return;
+async function submitLegacyLeave(requestAction) {
+  if (btnLeave?.disabled || btnLeaveDraft?.disabled || !leaveType?.value) return;
   if (!leaveFrom.value || !leaveTo.value) {
     showToast("error", "Tanggal mulai dan akhir wajib diisi.", { target: leaveToast });
     return;
@@ -3019,7 +3134,9 @@ btnLeave?.addEventListener("click", async () => {
   }
   const formData = new FormData();
   appendCsrf(formData);
-  formData.append("type", leaveType.value);
+  formData.append("type", leaveType.selectedOptions[0].dataset.legacyType);
+  formData.append("permission_type", leaveType.value);
+  formData.append("request_action", requestAction);
   formData.append("date_from", parsedFrom.iso);
   formData.append("date_to", parsedTo.iso);
   formData.append("reason", leaveReason.value.trim());
@@ -3027,8 +3144,10 @@ btnLeave?.addEventListener("click", async () => {
     formData.append("attachment", file);
   }
   btnLeave.disabled = true;
-  const idleLabel = btnLeave.textContent;
-  btnLeave.textContent = "Mengirim...";
+  if (btnLeaveDraft) btnLeaveDraft.disabled = true;
+  const activeButton = requestAction === "draft" ? btnLeaveDraft : btnLeave;
+  const idleLabel = activeButton.textContent;
+  activeButton.textContent = requestAction === "draft" ? "Menyimpan..." : "Mengirim...";
   try {
     const result = await safeFetch("/api/leave/request", {
       method: "POST",
@@ -3041,11 +3160,16 @@ btnLeave?.addEventListener("click", async () => {
       closeLeaveSheet();
       await loadLeaveStory();
     }
+  } catch (error) {
+    showToast("error", "Pengajuan belum terkonfirmasi. Periksa riwayat sebelum mencoba lagi.", { target: leaveToast });
   } finally {
     btnLeave.disabled = false;
-    btnLeave.textContent = idleLabel;
+    if (btnLeaveDraft) btnLeaveDraft.disabled = false;
+    activeButton.textContent = idleLabel;
   }
-});
+}
+btnLeave?.addEventListener("click", () => submitLegacyLeave("submit"));
+btnLeaveDraft?.addEventListener("click", () => submitLegacyLeave("draft"));
 
 function initStatusLabels(){
   if (checkinStatus) checkinStatus.dataset.label = "Check-in";
@@ -3147,8 +3271,9 @@ function initHelpModal(){
 function openLeaveSheet(type){
   if (!leaveSheet || !leaveType) return;
   leaveType.value = type;
+  if (!leaveType.value) return;
   if (leaveTypeLabel) {
-    leaveTypeLabel.textContent = type.charAt(0).toUpperCase() + type.slice(1);
+    leaveTypeLabel.textContent = leaveType.selectedOptions[0].textContent;
   }
   leaveSheet.classList.add("leave-sheet-open");
   leaveSheet.setAttribute("aria-hidden", "false");
@@ -3166,6 +3291,9 @@ function initLeaveActions(){
     btn.addEventListener("click", () => openLeaveSheet(btn.dataset.type || "izin"));
   });
   btnLeaveRefresh?.addEventListener("click", () => loadLeaveStory());
+  leaveType?.addEventListener("change", () => {
+    if (leaveTypeLabel) leaveTypeLabel.textContent = leaveType.selectedOptions[0]?.textContent || "Izin dan cuti";
+  });
   leaveSheetClose?.addEventListener("click", () => closeLeaveSheet());
 }
 
@@ -3238,11 +3366,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
   initLeaveActions();
+  document.querySelectorAll("[data-legacy-section]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const target = document.getElementById(button.dataset.legacySection);
+      if (!target) return;
+      if (target.tagName === "DETAILS") target.open = true;
+      go(1, { preserveScroll: true });
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
   initLeaveDetail();
   loadLeaveStory();
   loadMonthlySummary();
 
-  go(0);
+  const showingReport = document.body.dataset.initialPane === "1";
+  go(showingReport ? 1 : 0, { preserveScroll: showingReport });
+  if (showingReport) document.getElementById("legacyAttendanceReport")?.scrollIntoView({ block: "start" });
   refreshLocationKpi();
   refreshLocationCoords();
   refreshMasukKpi();

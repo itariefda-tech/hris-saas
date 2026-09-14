@@ -22,9 +22,9 @@
   </script>
   <title>{{ (employee_scope_display.primary_value.split(',')[0] if employee_scope_display and employee_scope_display.primary_value else "Pegawai") }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_mobile.css', v='legacy-services-20260914') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_mobile.css', v='legacy-functional-parity-20260915') }}" />
 </head>
-<body class="employee-body" data-email="{{ user.email }}" data-dashboard-home="{{ url_for('dashboard_employee') }}">
+<body class="employee-body" data-email="{{ user.email }}" data-dashboard-home="{{ url_for('dashboard_employee') }}" data-initial-pane="{{ 1 if legacy_report else 0 }}">
   <script id="legacyCapabilities" type="application/json">{{ legacy_capabilities|default({}, true)|tojson }}</script>
   <script>window.__employeeLegacyCapabilities = {{ legacy_capabilities|default({}, true)|tojson }};</script>
   <div class="employee-shell">
@@ -86,6 +86,11 @@
     {% endif %}
 
     {% include "dashboard/_employee_legacy_services.html" %}
+    <nav class="legacy-shortcuts" aria-label="Layanan dashboard">
+      <button class="btn secondary" type="button" data-legacy-section="leave-card">Izin dan cuti</button>
+      <button class="btn secondary" type="button" data-legacy-section="legacySchedule">Jadwal kerja</button>
+      <button class="btn secondary" type="button" data-legacy-section="legacyAttendanceReport">Laporan presensi</button>
+    </nav>
 
     <div class="swipe-viewport">
       <div class="swipe-track" id="swipeTrack">
@@ -175,6 +180,22 @@
               </span>
               <span class="network-alert" id="netStatusAlert" aria-live="assertive"></span>
             </div>
+            <details class="legacy-work-plan">
+              <summary>Rencana kerja hari ini</summary>
+              <dl id="legacyWorkPlanDetails" class="legacy-facts"><dt>Status</dt><dd>Memuat rencana kerja...</dd></dl>
+            </details>
+            <div class="legacy-work-context" id="legacyWorkContext" hidden>
+              <strong id="legacyWorkModeLabel">Konteks kerja</strong>
+              <label id="legacyClientContextField" hidden>Client / tujuan kunjungan
+                <input class="input" id="legacyClientContext" name="client_visit_context" type="text" />
+              </label>
+              <label id="legacyTaskContextField" hidden>Tugas yang dikerjakan
+                <textarea class="input" id="legacyTaskContext" name="mobile_task_context" rows="2"></textarea>
+              </label>
+              <label>Catatan konteks kerja (opsional)
+                <textarea class="input" id="legacyGeneralContext" name="work_context" rows="2"></textarea>
+              </label>
+            </div>
             <div class="presence-actions">
               <button class="btn-presence btn-checkin" id="btnCheckin" type="button" disabled aria-disabled="true">
                 <span class="btn-icon" aria-hidden="true">
@@ -194,6 +215,13 @@
                 <span class="btn-label" data-i18n="employee.checkout">Pulang</span>
                 <span class="btn-spinner" aria-hidden="true"></span>
               </button>
+            </div>
+            <div class="legacy-break-controls" id="legacyBreakControls" hidden>
+              <div class="presence-actions">
+                <button class="btn secondary" id="btnBreakStart" type="button" disabled aria-disabled="true"><span class="btn-label">Break In</span></button>
+                <button class="btn secondary" id="btnBreakEnd" type="button" disabled aria-disabled="true"><span class="btn-label">Break Out</span></button>
+              </div>
+              <p class="muted" id="legacyBreakStatus" role="status" aria-live="polite"></p>
             </div>
             <div class="presence-method-label-pro" id="presenceMethodLabel">
               <span class="presence-method-label-track">Metode GPS+SELFIE</span>
@@ -244,10 +272,10 @@
           </div>
         </section>
 
-        <section class="swipe-pane" data-pane="1" aria-label="Izin">
+        <section class="swipe-pane" data-pane="1" aria-label="Izin, jadwal dan laporan" id="leave-card">
           <div class="card mobile-card">
             <div class="leave-header">
-              <h4>Izin</h4>
+              <h4>Izin dan cuti</h4>
               <div class="leave-summary">
                 <span id="leavePendingCount">Menunggu: 0</span>
                 <button class="icon-btn" id="btnLeaveRefresh" type="button" aria-label="Refresh">
@@ -261,30 +289,21 @@
               </div>
             </div>
             <div class="leave-quick-actions">
-              <button class="leave-action-btn" data-type="izin" type="button">
-                <span class="action-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" role="img" aria-hidden="true">
-                    <path d="M7 2h7l5 5v15a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V8h4.5"/>
-                  </svg>
-                </span>
-                <span data-i18n="leave.permission">Izin</span>
-              </button>
-              <button class="leave-action-btn" data-type="sakit" type="button">
-                <span class="action-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" role="img" aria-hidden="true">
-                    <path d="M11 4h2v16h-2zM10 10h4v10h-4zM14 6h4v14h-4z"/>
-                  </svg>
-                </span>
-                <span data-i18n="leave.sick">Sakit</span>
-              </button>
+              {% for option in legacy_leave_types|default([]) %}
+              <button class="leave-action-btn" data-type="{{ option.value }}" type="button">{{ option.label }}</button>
+              {% else %}
+              <p class="muted" role="status">Tidak ada jenis izin atau cuti yang diaktifkan dalam policy Anda.</p>
+              {% endfor %}
             </div>
 
             <div class="leave-sheet" id="leaveSheet" aria-hidden="true">
               <div class="leave-sheet-panel" aria-labelledby="leaveSheetTitle">
                 <div class="leave-sheet-title" id="leaveSheetTitle">Ajukan <span id="leaveTypeLabel">Izin</span></div>
-                <select id="leaveType" class="input hidden">
-                  <option value="izin">Izin</option>
-                  <option value="sakit">Sakit</option>
+                <label class="label" for="leaveType">Jenis izin / cuti</label>
+                <select id="leaveType" class="input">
+                  {% for option in legacy_leave_types|default([]) %}
+                  <option value="{{ option.value }}" data-legacy-type="{{ option.legacy_type }}">{{ option.label }}</option>
+                  {% endfor %}
                 </select>
                 <div class="field-group">
                   <label class="label">Tanggal</label>
@@ -299,6 +318,7 @@
                   <label class="label" data-i18n="leave.attachment_optional">Lampiran (opsional)</label>
                   <input type="file" id="leaveAttachment" class="input" accept="image/*,application/pdf" />
                 </div>
+                <button class="btn secondary full" id="btnLeaveDraft" type="button">Simpan Draft</button>
                 <button class="btn primary full" id="btnLeave" type="button" data-i18n="leave.send">Kirim</button>
                 <button class="btn secondary full" id="leaveSheetClose" type="button" data-i18n="common.close">Tutup</button>
               </div>
@@ -340,6 +360,7 @@
             </div>
           </div>
 
+          {% include "dashboard/_employee_legacy_schedule_report.html" %}
           <div class="card mobile-card">
             <h4 id="attendanceSummaryTitle" data-i18n="employee.month_summary">Ringkasan Periode Payroll</h4>
             <div class="muted" id="attendanceSummaryMeta">Memuat periode...</div>
@@ -669,7 +690,7 @@
 
   <div class="floating-nav bottom-nav-floating" id="floatingNav">
       <div class="drag-handle" id="navHandle" aria-hidden="true">??</div>
-      <button class="nav-btn active" data-tab="0" type="button">
+      <button class="nav-btn active" data-tab="0" type="button" aria-current="page" aria-label="Presensi" title="Presensi">
         <span class="nav-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none">
             <path d="M12 2c-2.79 0-5 2.21-5 5 0 4.42 5 11 5 11s5-6.58 5-11c0-2.79-2.21-5-5-5zm0 7c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z" fill="currentColor"/>
@@ -677,7 +698,7 @@
         </span>
         <span class="nav-label" data-i18n="nav.attendance">Attendance</span>
       </button>
-      <button class="nav-btn" data-tab="1" type="button">
+      <button class="nav-btn" data-tab="1" type="button" aria-label="Izin dan riwayat" title="Izin dan riwayat">
         <span class="nav-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none">
             <path d="M6 3h12a2 2 0 0 1 2 2v14l-3-3H6a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -686,7 +707,7 @@
         </span>
         <span class="nav-label" data-i18n="nav.leave">Izin</span>
       </button>
-        <button class="nav-btn" data-tab="2" type="button"{% if not legacy_capabilities.guard_tour %} hidden{% endif %}>
+        <button class="nav-btn" data-tab="2" type="button" aria-label="Guard Tour" title="Guard Tour"{% if not legacy_capabilities.guard_tour %} hidden{% endif %}>
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <path d="M12 4l5 2.25v5.75c0 3.5-2.3 6.9-5 8-2.7-1.1-5-4.5-5-8V6.25L12 4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -695,7 +716,7 @@
           </span>
           <span class="nav-label" data-i18n="nav.patrol">Patroli</span>
         </button>
-        <button class="nav-btn" data-tab="3" type="button"{% if not legacy_capabilities.patrol_ops %} hidden{% endif %}>
+        <button class="nav-btn" data-tab="3" type="button" aria-label="Patroli Ops" title="Patroli Ops"{% if not legacy_capabilities.patrol_ops %} hidden{% endif %}>
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <path d="M12 4l5 2.25v5.75c0 3.5-2.3 6.9-5 8-2.7-1.1-5-4.5-5-8V6.25L12 4z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -704,7 +725,7 @@
           </span>
           <span class="nav-label">Ops</span>
         </button>
-        <button class="nav-btn" data-tab="4" type="button"{% if not (legacy_capabilities.chat or legacy_capabilities.announcement or legacy_capabilities.incident) %} hidden{% endif %}>
+        <button class="nav-btn" data-tab="4" type="button" aria-label="Komunikasi" title="Komunikasi"{% if not (legacy_capabilities.chat or legacy_capabilities.announcement or legacy_capabilities.incident) %} hidden{% endif %}>
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
@@ -715,7 +736,7 @@
         </button>
         <form method="post" action="{{ url_for('logout') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <button class="nav-btn nav-logout" type="submit">
+        <button class="nav-btn nav-logout" type="submit" aria-label="Keluar" title="Keluar">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <path d="M9 16l-4-4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1445,7 +1466,7 @@
   </script>
 
   <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/dashboard_employee_mobile.js', v='legacy-server-state-20260914') }}"></script>
+  <script src="{{ url_for('static', filename='js/dashboard_employee_mobile.js', v='legacy-functional-parity-20260915') }}"></script>
   <script src="{{ url_for('static', filename='js/change_password.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dashboard_back_guard.js') }}"></script>
   <script src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>

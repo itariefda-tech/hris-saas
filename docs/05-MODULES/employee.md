@@ -564,6 +564,29 @@ do not initialize or poll their feature endpoints. Leave keeps its existing owne
 routes, while the legacy history now exposes only server-provided draft submit/cancel
 actions with duplicate-submit guards.
 
+The floating legacy navbar respects `hidden` even when button CSS declares an
+explicit display mode. Capability refresh hides/shows Guard Tour, Patroli Ops and
+Communication buttons together with their panels, recalculates the swipe offset,
+and returns focus to an available tab when the current feature is revoked.
+
+Legacy Attendance also exposes Break In/Out when the canonical roster Work Plan
+resolves an event-based Break Management policy. The read adapter includes the
+shared break readiness decisions and current break state; buttons remain disabled
+before check-in, after checkout, or when the requested break transition is blocked.
+Actions use the existing break endpoints, proof and per-attempt idempotency keys.
+Reload restores the server break state; confirmed results retire an uncertain
+attempt key before a later workday. Daily history labels break events separately.
+Shared break readiness also blocks a completed daily pair, matching the existing
+unique daily action constraint of the compatibility writer rather than offering
+a second cycle that would fail to persist.
+
+Required task/client context follows the server readiness `requires` contract.
+The legacy form sends `mobile_task_context`, `client_visit_context` and optional
+`work_context` to the existing Attendance writers. Mandatory context is checked
+before capture/submission and remains subject to backend validation. Context is
+kept in the current page only; after reload the employee re-enters required text.
+No V2 page, Mobile API contract, schedule owner, writer or schema is replaced.
+
 Batch C completed local certification in the
 [execution plan](../06-EXECUTION/active-roadmaps/employee-legacy-dashboard-unification.md).
 It adds disposable proof that legacy and V2 expose the same shared check-in result,
@@ -571,3 +594,33 @@ that legacy rehydrates the server action after reload, that an initial state-fet
 failure keeps actions disabled until a successful reload, and that an active session
 hides revoked vertical capability. Real GPS/camera/QR, native Android, and production
 acceptance remain operator-owned UAT gates.
+
+
+### Legacy functional parity (2026-09-15)
+
+Legacy and V2 are alternative dashboard presentations for the same Employee services.
+For the same account, shared service routes retain the same entitlement and permission
+guards. Layout differences do not introduce a separate business process or data owner.
+
+The native legacy Leave form uses `_leave_type_option_payload` from the effective
+Leave Policy (annual, sick, permission, special, unpaid when enabled). It sends
+`permission_type`, compatible base `type`, and `request_action=draft|submit` to the
+existing Leave endpoint. Both buttons lock while submitting; history retains shared
+submit/cancel actions. Backend policy and validation for the requested dates remain
+authoritative; disabled types are not offered as unconditional options.
+
+The legacy Work Plan details use the active Attendance readiness summary. Upcoming
+schedule uses `_employee_dashboard_v2_schedule_rows` over canonical employee rosters.
+The native report is loaded on demand with `report=1` and the same week/month/custom
+report helper as V2, including IN/OUT, duration, risk, total hours and absence summary.
+It retains the shared report's 45-row display limit. Dashboard shortcuts expose Leave,
+schedule and report directly; applying filters restores the report panel.
+
+Profile, document completeness, payroll, regularization and selfie services reuse
+existing guarded detail pages. The common detail-page header includes an explicit
+return link to legacy; V2 Home and login routing remain unchanged. Personal HR's
+unconnected bank/address choices and placeholder features are not copied into legacy.
+
+This follow-up uses focused syntax/render checks by user request. Manual device/UAT
+acceptance of the new panels and Leave draft/submit flow is pending; previous broad
+verification results do not certify this follow-up.
