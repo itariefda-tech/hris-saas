@@ -3525,6 +3525,17 @@ def create_app() -> Flask:
             context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user, "preview")
             context["is_dashboard_v2_preview"] = True
             return render_template("dashboard/employee_v2.html", **context)
+        # Legacy navigation only: reuse effective policy without assembling the
+        # full v2 payload (which also loads communication rooms and summaries).
+        context["legacy_vertical_access"] = {}
+        if context["employee_access_summary"]["employee_dashboard_enterprise_enabled"]:
+            work_plan = _resolve_employee_work_plan(user.id, _today_key())
+            context["legacy_vertical_access"] = _employee_v2_vertical_access(
+                user,
+                site_id=_row_get(context["active_site"], "id"),
+                client_id=_row_get(context["active_client"], "id"),
+                shift_id=work_plan.get("shift_id"),
+            )
         return render_template("dashboard/employee.html", **context)
 
     @app.route("/dashboard/pegawai-enterprise", methods=["GET"])
