@@ -21,7 +21,7 @@ code_references:
 
 # Employee Legacy Dashboard Entry Point and Unification Plan
 
-Status: **Phase 0, Batch 1/A, dan Batch 2/B selesai lokal; Batch 3/C menjadi langkah berikutnya.**
+Status: **Phase 0 dan Batch 1/A sampai 3/C selesai lokal; operator/device/production UAT tetap terpisah.**
 Status aktif tidak menyatakan seluruh pemulihan atau production acceptance sudah tersedia.
 Baseline dan hasil verifikasi disimpan di
 [Phase 0 evidence](../../07-EVIDENCE/regression-reports/20260914-employee-legacy-dashboard-phase0.md).
@@ -110,7 +110,7 @@ empat pekerjaan terpisah tanpa regression.
 |---|---|---|---|
 | 1 / A - SELESAI LOKAL - Entry point dan capability menu | Phase 1 + bagian Phase 3 untuk menu baru + Phase 4 terarah | Menu layanan legacy dengan link normal ke v2, entitlement/payroll/effective vertical policy; tanpa aggregate endpoint/JS baru atau perubahan writer | Read/navigation/policy parity, no-business-write legacy GET, auth/revocation, destination GET, v2 regression, browser desktop/mobile, dokumentasi |
 | 2 / B - SELESAI LOKAL - Readiness dan aksi legacy | Phase 2 + sisa Phase 3 pada panel/actions existing + Phase 4 dependency | Read adapter server untuk readiness/date/overnight state, refresh fakta sesudah aksi, Leave action guards, capability panel/polling guard | Disposable read/action/retry/persistence/tenant tests; writer, policy, dan Mobile contract tidak berubah |
-| 3 / C - Certification dan handoff | Sisa Phase 4 + Done Criteria | Cross-dashboard parity dua arah, downstream relevan, hard reload/Back/error/retry, operator UAT checklist dan residual gaps | Zero unexplained in-scope failures; bukti test/counts; device/production acceptance tetap terpisah |
+| 3 / C - SELESAI LOKAL - Certification dan handoff | Sisa Phase 4 + Done Criteria | Cross-dashboard parity, downstream relevan, hard reload/Back/error/retry, operator UAT checklist dan residual gaps | Tidak ada kegagalan dalam scope: 19 test legacy, 27 dependency test, dan 1 browser flow Attendance-to-Payroll; device/production acceptance tetap terpisah |
 
 Batch A tidak menandai seluruh Phase 3 selesai: visibility/action state pada panel
 legacy existing dan communication tetap Batch B. Full aggregate GET tidak diperlukan
@@ -187,7 +187,7 @@ atau seluruh pemulihan dashboard telah selesai.
 - [x] Relevant Leave, Patrol, Communication dan tenant-scope regressions.
 - [x] Attendance/Payroll downstream dan Mobile compatibility bila shared helper/writer
   tersentuh; migration rehearsal hanya bila ada migration terpisah yang disetujui.
-- [ ] Browser/E2E desktop/mobile, loading/empty/error/retry, hard reload, Back,
+- [x] Browser/E2E desktop/mobile, loading/empty/error/retry, hard reload, Back,
   capability denial, duplicate initialization, dan persistence setelah aksi.
 - [x] Catat PASS/FAIL/SKIP, root cause, rerun, coverage nyata, dan residual gap.
 - [x] Update canonical module documentation setelah behavior diimplementasikan;
@@ -206,8 +206,13 @@ dan capability efektif tanpa memakai aggregate Dashboard V2 atau writer baru. Ha
 dan batas verifikasi ada di
 [Batch 2 evidence](../../07-EVIDENCE/regression-reports/20260914-employee-legacy-batch2.md).
 
-Langkah berikutnya adalah **Batch 3/C: certification dan handoff**, prioritas P1
-karena perlu memperluas parity lintas dashboard/downstream, Back/reload/error/retry,
-dan checklist UAT operator. Aman dikerjakan lokal dengan data disposable; UAT device,
-native Android, perubahan landing login/Home, entitlement policy, dan deploy tetap
-memerlukan scope/acceptance terpisah.
+Batch 3/C menyelesaikan sertifikasi lokal. Ia membuktikan state check-in yang sama
+terbaca pada adapter legacy dan payload V2, rehydration setelah reload, keadaan gagal
+memuat yang tetap fail-closed sampai refresh berhasil, serta penyembunyian panel
+vertical saat capability dicabut pada sesi aktif. Bukti lengkap dan checklist UAT ada
+di [Batch 3 evidence](../../07-EVIDENCE/regression-reports/20260914-employee-legacy-batch3.md).
+
+Langkah berikutnya adalah **UAT operator pada device target**, prioritas P1 karena
+masih memerlukan GPS/kamera/QR nyata dan acceptance operator. Aman disiapkan dengan
+data non-produksi yang disetujui; native Android, perubahan landing login/Home,
+entitlement policy, dan deploy tetap memerlukan scope/acceptance terpisah.

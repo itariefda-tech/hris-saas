@@ -564,5 +564,10 @@ do not initialize or poll their feature endpoints. Leave keeps its existing owne
 routes, while the legacy history now exposes only server-provided draft submit/cancel
 actions with duplicate-submit guards.
 
-Batch C remains the certification/handoff phase in the
+Batch C completed local certification in the
 [execution plan](../06-EXECUTION/active-roadmaps/employee-legacy-dashboard-unification.md).
+It adds disposable proof that legacy and V2 expose the same shared check-in result,
+that legacy rehydrates the server action after reload, that an initial state-fetch
+failure keeps actions disabled until a successful reload, and that an active session
+hides revoked vertical capability. Real GPS/camera/QR, native Android, and production
+acceptance remain operator-owned UAT gates.

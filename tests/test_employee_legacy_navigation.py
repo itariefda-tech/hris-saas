@@ -249,6 +249,62 @@ def test_legacy_state_reconciles_checkin_through_shared_attendance_writer(employ
         assert conn.execute('SELECT COUNT(*) FROM attendance_events').fetchone()[0] == 1
 
 
+def test_legacy_and_v2_attendance_read_models_agree_after_shared_checkin(employee_v2_db):
+    """The two dashboards may read differently, but must expose one writer result."""
+    _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name='Legacy V2 Attendance Parity Tenant',
+    )
+    _seed_employee_v2_roster(employee_v2_db)
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    with app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        legacy_before = client.get('/api/employee/legacy-state?method=gps').get_json()['data']
+        v2_before = client.get('/api/employee/dashboard-v2').get_json()['data']['attendance']
+        assert legacy_before['active_action'] == 'checkin'
+        assert v2_before['checkin_exists'] is False
+
+        proof_response = client.get(
+            f"/api/attendance/proof?action=checkin&method=gps&date={legacy_before['date']}"
+        )
+        assert proof_response.status_code == 200
+        proof = proof_response.get_json()['data']['attendance_proof']
+        with client.session_transaction() as session:
+            csrf_token = 'legacy-v2-parity-csrf-token'
+            session['csrf_token'] = csrf_token
+        response = client.post(
+            '/api/attendance/checkin',
+            data={
+                'method': 'gps',
+                'lat': '-6.200000',
+                'lng': '106.816666',
+                'accuracy': '12',
+                'device_time': '2026-09-14T09:01:00+07:00',
+                'attendance_proof': proof,
+                'csrf_token': csrf_token,
+            },
+            headers={'Idempotency-Key': 'legacy-v2-parity-checkin', 'X-CSRF-Token': csrf_token},
+        )
+        assert response.status_code == 200, response.get_json()
+
+        legacy_after = client.get('/api/employee/legacy-state?method=gps').get_json()['data']
+        v2_after = client.get('/api/employee/dashboard-v2').get_json()['data']['attendance']
+        assert legacy_after['active_action'] == 'checkout'
+        assert legacy_after['attendance_state'] == {'checked_in': True, 'checked_out': False}
+        assert [row['action'] for row in legacy_after['records']] == ['checkin']
+        assert v2_after['date'] == legacy_after['live_date']
+        assert v2_after['checkin_exists'] is True
+        assert v2_after['checkout_exists'] is False
+        assert [row['action'] for row in v2_after['records']] == ['checkin']
+
+    with sqlite3.connect(employee_v2_db) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM attendance').fetchone()[0] == 1
+        assert conn.execute('SELECT COUNT(*) FROM attendance_events').fetchone()[0] == 1
+
+
 def test_legacy_state_returns_to_live_date_after_an_overnight_checkout(employee_v2_db, monkeypatch):
     _seed_employee_v2_data(employee_v2_db)
     with sqlite3.connect(employee_v2_db) as conn:
@@ -326,6 +382,14 @@ def test_legacy_browser_waits_for_server_state_and_skips_denied_verticals(employ
             page.wait_for_function("""
                 () => document.getElementById('presenceStatusTitle')?.textContent?.toUpperCase() === 'SIAP PULANG'
             """)
+            # The rendered success state is only an intermediate convenience. A
+            # reload must rehydrate the next action from the server-owned state.
+            page.reload(wait_until='domcontentloaded')
+            page.wait_for_function("""
+                () => document.getElementById('presenceStatusTitle')?.textContent?.toUpperCase() === 'SIAP PULANG'
+            """)
+            assert page.locator('#btnCheckin').is_disabled()
+            assert not page.locator('#btnCheckout').is_disabled()
             assert page_errors == []
             context.close()
             browser.close()
@@ -336,6 +400,115 @@ def test_legacy_browser_waits_for_server_state_and_skips_denied_verticals(employ
     with sqlite3.connect(employee_v2_db) as conn:
         assert conn.execute('SELECT COUNT(*) FROM attendance').fetchone()[0] == 1
         assert conn.execute('SELECT COUNT(*) FROM attendance_events').fetchone()[0] == 1
+
+
+def test_legacy_browser_recovers_from_initial_state_error_after_reload(employee_v2_db):
+    assert sync_playwright is not None, 'Browser verification requires Playwright'
+    _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name='Legacy Browser Retry Tenant',
+    )
+    _seed_employee_v2_roster(employee_v2_db)
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    port = _free_port()
+    server = make_server('127.0.0.1', port, app, threaded=True)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    base = f'http://127.0.0.1:{port}'
+    state_route = '**/api/employee/legacy-state*'
+
+    def abort_legacy_state(route):
+        route.abort()
+
+    try:
+        with sync_playwright() as p:
+            browser = _launch_chromium(p)
+            context = browser.new_context(
+                base_url=base,
+                viewport={'width': 390, 'height': 844},
+                geolocation={'latitude': -6.2, 'longitude': 106.816666},
+                permissions=['geolocation'],
+            )
+            context.set_default_timeout(30000)
+            _login_browser_context(context, base, 'guard@acme.test')
+            page = context.new_page()
+            page_errors = []
+            page.on('pageerror', lambda error: page_errors.append(str(error)))
+            page.route(state_route, abort_legacy_state)
+            page.goto(base + '/dashboard/pegawai', wait_until='domcontentloaded')
+            page.locator('#attToast.show').wait_for()
+            assert page.locator('#btnCheckin').is_disabled()
+            assert page.locator('#btnCheckout').is_disabled()
+            assert 'Koneksi bermasalah' in page.locator('#attToast').inner_text()
+
+            page.unroute(state_route, abort_legacy_state)
+            page.reload(wait_until='domcontentloaded')
+            page.wait_for_function("""
+                () => document.getElementById('presenceStatusTitle')?.textContent?.toUpperCase() === 'SIAP MASUK'
+            """)
+            assert not page.locator('#btnCheckin').is_disabled()
+            assert page.locator('#btnCheckout').is_disabled()
+            assert page_errors == []
+            context.close()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+
+
+def test_legacy_browser_hides_revoked_verticals_in_the_active_session(employee_v2_db):
+    assert sync_playwright is not None, 'Browser verification requires Playwright'
+    _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name='Legacy Browser Revocation Tenant',
+    )
+    _seed_employee_v2_roster(employee_v2_db)
+    _enable_employee_dashboard_v2_security_addons()
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    port = _free_port()
+    server = make_server('127.0.0.1', port, app, threaded=True)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    base = f'http://127.0.0.1:{port}'
+    try:
+        with sync_playwright() as p:
+            browser = _launch_chromium(p)
+            context = browser.new_context(base_url=base, viewport={'width': 1366, 'height': 900})
+            context.set_default_timeout(30000)
+            _login_browser_context(context, base, 'guard@acme.test')
+            page = context.new_page()
+            page_errors = []
+            page.on('pageerror', lambda error: page_errors.append(str(error)))
+            page.goto(base + '/dashboard/pegawai', wait_until='domcontentloaded')
+            page.wait_for_function("""
+                () => window.__employeeLegacyCapabilities?.guard_tour === true
+                  && window.__employeeLegacyCapabilities?.patrol_ops === true
+            """)
+            assert not page.locator('[data-pane="2"]').is_hidden()
+            assert not page.locator('[data-pane="3"]').is_hidden()
+
+            presensi._set_global_addons([])
+            page.evaluate('window.dispatchEvent(new Event("online"))')
+            page.wait_for_function("""
+                () => window.__employeeLegacyCapabilities?.guard_tour === false
+                  && window.__employeeLegacyCapabilities?.patrol_ops === false
+            """)
+            assert page.locator('[data-pane="2"]').is_hidden()
+            assert page.locator('[data-pane="3"]').is_hidden()
+            assert page_errors == []
+            context.close()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
 
 
 @pytest.mark.parametrize('width,height', [(390, 844), (1366, 900)])
