@@ -2,6 +2,7 @@
 import re
 import sqlite3
 import threading
+from datetime import datetime
 import pytest
 from werkzeug.serving import make_server
 
@@ -89,7 +90,9 @@ def test_legacy_vertical_links_match_v2_effective_policy(employee_v2_db, addon, 
     app.config.update(TESTING=True)
     with app.test_client() as client:
         assert _login_employee(client).status_code == 200
-        menu = _menu(client.get('/dashboard/pegawai'))
+        legacy_response = client.get('/dashboard/pegawai')
+        legacy_html = legacy_response.get_data(as_text=True)
+        menu = _menu(legacy_response)
         capabilities = client.get('/api/employee/dashboard-v2').get_json()['data']['capabilities']
         assert capabilities['guard_tour'] is expected
         assert capabilities['patrol_ops'] is expected
@@ -98,6 +101,11 @@ def test_legacy_vertical_links_match_v2_effective_policy(employee_v2_db, addon, 
         if not expected:
             assert 'aria-disabled="true"' in menu
             assert client.get('/api/employee/dashboard-v2/partial/guardtur').status_code == 404
+            assert 'data-pane="2" aria-label="Patrol / Guard Tour" hidden' in legacy_html
+            assert 'data-pane="3" aria-label="Patroli Notes dan Report" hidden' in legacy_html
+        else:
+            assert 'data-pane="2" aria-label="Patrol / Guard Tour" hidden' not in legacy_html
+            assert 'data-pane="3" aria-label="Patroli Notes dan Report" hidden' not in legacy_html
         # Named route links must be registered, render their destination, and never
         # send users back to legacy via an entitlement redirect.
         for url in re.findall(r'href="([^"]+)"', menu):
@@ -147,6 +155,187 @@ def test_legacy_menu_does_not_inherit_another_tenants_entitlement(employee_v2_db
         capabilities = client.get('/api/employee/dashboard-v2').get_json()['data']['capabilities']
         assert 'href="/dashboard/pegawai-enterprise/attendance"' in menu
         assert ('href="/dashboard/pegawai-enterprise/personal/payroll"' in menu) == capabilities['payroll']
+
+
+def test_legacy_state_adapter_reuses_server_readiness_without_v2_aggregate(employee_v2_db, monkeypatch):
+    _seed_employee_v2_data(employee_v2_db)
+    tenant_id = _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name='Legacy State Adapter Tenant',
+    )
+    _seed_employee_v2_roster(employee_v2_db)
+    presensi._set_owner_console_addons([presensi.ADDON_PATROL], tenant_id)
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    with app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        before = _business_snapshot(employee_v2_db)
+
+        def unexpected_payload(*args, **kwargs):
+            pytest.fail('Legacy state must not load the full v2 aggregate')
+
+        monkeypatch.setattr(presensi, '_employee_dashboard_v2_payload', unexpected_payload)
+        response = client.get('/api/employee/legacy-state?method=gps')
+        assert response.status_code == 200
+        payload = response.get_json()['data']
+        assert payload['selected_method'] == 'gps'
+        assert payload['active_action'] == 'checkin'
+        assert payload['date'] == payload['live_date']
+        assert payload['records'] == []
+        assert payload['readiness']['checkin']['date'] == payload['live_date']
+        assert payload['readiness']['checkout']['date'] == payload['date']
+        assert payload['capabilities']['guard_tour'] is True
+        assert _business_snapshot(employee_v2_db) == before
+
+
+def test_legacy_state_rejects_unknown_attendance_method(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    with app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        response = client.get('/api/employee/legacy-state?method=unknown')
+        assert response.status_code == 400
+        assert response.get_json()['ok'] is False
+
+
+def test_legacy_state_reconciles_checkin_through_shared_attendance_writer(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name='Legacy Attendance Reconciliation Tenant',
+    )
+    _seed_employee_v2_roster(employee_v2_db)
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    with app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        initial = client.get('/api/employee/legacy-state?method=gps').get_json()['data']
+        assert initial['active_action'] == 'checkin'
+        assert initial['readiness']['checkin']['ready'] is True
+        proof_response = client.get(
+            f"/api/attendance/proof?action=checkin&method=gps&date={initial['date']}"
+        )
+        assert proof_response.status_code == 200
+        proof = proof_response.get_json()['data']['attendance_proof']
+        with client.session_transaction() as session:
+            csrf_token = 'legacy-state-csrf-token'
+            session['csrf_token'] = csrf_token
+        form_data = {
+            'method': 'gps',
+            'lat': '-6.200000',
+            'lng': '106.816666',
+            'accuracy': '12',
+            'device_time': '2026-09-14T09:01:00+07:00',
+            'attendance_proof': proof,
+            'csrf_token': csrf_token,
+        }
+        headers = {
+            'Idempotency-Key': 'legacy-state-reconciliation-checkin',
+            'X-CSRF-Token': csrf_token,
+        }
+        result = client.post('/api/attendance/checkin', data=form_data, headers=headers)
+        assert result.status_code == 200, result.get_json()
+        replay = client.post('/api/attendance/checkin', data=form_data, headers=headers)
+        assert replay.status_code == 200, replay.get_json()
+        reconciled = client.get('/api/employee/legacy-state?method=gps').get_json()['data']
+        assert reconciled['active_action'] == 'checkout'
+        assert reconciled['attendance_state'] == {'checked_in': True, 'checked_out': False}
+        assert [row['action'] for row in reconciled['records']] == ['checkin']
+    with sqlite3.connect(employee_v2_db) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM attendance').fetchone()[0] == 1
+        assert conn.execute('SELECT COUNT(*) FROM attendance_events').fetchone()[0] == 1
+
+
+def test_legacy_state_returns_to_live_date_after_an_overnight_checkout(employee_v2_db, monkeypatch):
+    _seed_employee_v2_data(employee_v2_db)
+    with sqlite3.connect(employee_v2_db) as conn:
+        conn.executemany(
+            """INSERT INTO attendance (employee_email, date, time, action, method, created_at)
+               VALUES ('guard@acme.test', '2026-09-13', ?, ?, 'gps', ?)""",
+            [
+                ('22:00', 'checkin', '2026-09-13 22:00:00'),
+                ('06:00', 'checkout', '2026-09-14 06:00:00'),
+            ],
+        )
+    monkeypatch.setattr(presensi, '_attendance_business_date_for_user', lambda *_args, **_kwargs: '2026-09-14')
+    monkeypatch.setattr(presensi, '_attendance_local_now', lambda *_args, **_kwargs: datetime(2026, 9, 14, 7, 0, 0))
+    monkeypatch.setattr(
+        presensi,
+        '_attendance_open_business_date',
+        lambda *_args, **_kwargs: ('2026-09-13', {'is_overnight': True}),
+    )
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    with app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        state = client.get('/api/employee/legacy-state?method=gps').get_json()['data']
+    assert state['active_action'] == 'checkin'
+    assert state['live_date'] == '2026-09-14'
+    assert state['checkout_date'] == '2026-09-13'
+    assert state['date'] == '2026-09-14'
+    assert state['records'] == []
+
+
+def test_legacy_browser_waits_for_server_state_and_skips_denied_verticals(employee_v2_db):
+    assert sync_playwright is not None, 'Browser verification requires Playwright'
+    _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name='Legacy Browser Server State Tenant',
+    )
+    _seed_employee_v2_roster(employee_v2_db)
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    port = _free_port()
+    server = make_server('127.0.0.1', port, app, threaded=True)
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    base = f'http://127.0.0.1:{port}'
+    try:
+        with sync_playwright() as p:
+            browser = _launch_chromium(p)
+            context = browser.new_context(
+                base_url=base,
+                viewport={'width': 390, 'height': 844},
+                geolocation={'latitude': -6.2, 'longitude': 106.816666},
+                permissions=['geolocation'],
+            )
+            context.set_default_timeout(30000)
+            _login_browser_context(context, base, 'guard@acme.test')
+            page = context.new_page()
+            requested_paths = []
+            page_errors = []
+            page.on('request', lambda request: requested_paths.append(request.url))
+            page.on('pageerror', lambda error: page_errors.append(str(error)))
+            page.goto(base + '/dashboard/pegawai', wait_until='domcontentloaded')
+            page.wait_for_function("""
+                () => document.getElementById('presenceStatusTitle')?.textContent
+                  !== 'Memeriksa kesiapan presensi...'
+            """)
+            assert page.locator('[data-pane="2"]').is_hidden()
+            assert page.locator('[data-pane="3"]').is_hidden()
+            assert page.locator('[data-pane="4"]').is_hidden()
+            assert not any('/api/patrol/' in url or '/api/chat/' in url for url in requested_paths)
+            page.wait_for_function("() => !document.getElementById('btnCheckin').disabled")
+            assert page.locator('#presenceStatusTitle').inner_text().upper() == 'SIAP MASUK'
+            page.locator('#btnCheckin').click()
+            page.wait_for_function("""
+                () => document.getElementById('presenceStatusTitle')?.textContent?.toUpperCase() === 'SIAP PULANG'
+            """)
+            assert page_errors == []
+            context.close()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        server_thread.join(timeout=5)
+    with sqlite3.connect(employee_v2_db) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM attendance').fetchone()[0] == 1
+        assert conn.execute('SELECT COUNT(*) FROM attendance_events').fetchone()[0] == 1
 
 
 @pytest.mark.parametrize('width,height', [(390, 844), (1366, 900)])

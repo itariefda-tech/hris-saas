@@ -31,6 +31,23 @@ const clockMM = document.getElementById("clockMM");
 const clockColon = document.getElementById("clockColon");
 const bodyEl = document.body;
 
+function readLegacyCapabilities(){
+  const node = document.getElementById("legacyCapabilities");
+  try {
+    const parsed = JSON.parse(node?.textContent || "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+let legacyCapabilities = readLegacyCapabilities();
+window.__employeeLegacyCapabilities = legacyCapabilities;
+
+function hasLegacyCapability(name){
+  return Boolean(legacyCapabilities && legacyCapabilities[name]);
+}
+
 const swipeTrack = document.getElementById("swipeTrack");
 const swipeViewport = document.querySelector(".swipe-viewport");
 const navButtons = Array.from(document.querySelectorAll(".nav-btn"));
@@ -181,7 +198,13 @@ let attendanceSelfieCapturedAt = "";
 let locationActive = false;
 let hasLocation = false;
 let isOnline = navigator.onLine;
-let hasCheckedIn = lastActionBadge?.textContent === "IN";
+let hasCheckedIn = false;
+let legacyAttendanceState = null;
+let attendanceStateAvailable = false;
+let attendanceStateRequestSequence = 0;
+let attendanceSubmitting = false;
+const attendanceAttemptKeys = {};
+const leaveActionInFlight = new Set();
 let patrolState = null;
 let patrolMode = "qr";
 let patrolAllowedModes = ["qr"];
@@ -281,59 +304,44 @@ function appendCsrf(formData){
 }
 
 function updatePresenceReadiness(){
-  if (!presenceStatusTitle) {
-    console.log("[READINESS] presenceStatusTitle not found");
-    return;
+  const activeAction = legacyAttendanceState?.active_action || "checkin";
+  const readiness = legacyAttendanceState?.readiness?.[activeAction] || null;
+  const requirements = readiness?.requires || {};
+  const hasSelfie = Boolean(selfieFile?.files?.length) && selfiePreview?.style?.display !== "none";
+  const hasQr = Boolean(qrData?.value?.trim());
+  const localEvidenceReady = Boolean(
+    isOnline
+    && (!requirements.location || (locationActive && hasLocation))
+    && (!requirements.selfie || hasSelfie)
+    && (!requirements.qr || hasQr)
+  );
+  const serverReady = Boolean(attendanceStateAvailable && readiness?.ready);
+  const ready = serverReady && localEvidenceReady && !attendanceSubmitting;
+  const blocker = readiness?.blockers?.[0]?.message || "Status presensi belum dapat diverifikasi. Coba lagi.";
+
+  if (presenceStatusTitle) {
+    let label = "Memeriksa kesiapan presensi...";
+    if (attendanceStateAvailable) {
+      if (!serverReady) label = blocker;
+      else if (!localEvidenceReady) label = "Lengkapi bukti presensi terlebih dahulu.";
+      else label = activeAction === "checkout" ? "Siap Pulang" : "Siap Masuk";
+    }
+    presenceStatusTitle.textContent = label;
+    presenceStatusTitle.classList.toggle("is-ready", ready);
+    presenceStatusTitle.classList.toggle("is-done", Boolean(legacyAttendanceState?.attendance_state?.checked_out));
+    presenceStatusTitle.setAttribute("aria-label", label);
   }
-  
-  const isStatusDone = presenceStatusTitle.classList.contains("is-done");
-  if (isStatusDone && !hasCheckedIn) {
-    console.log("[READINESS] Skipped: Status already is-done (final state)");
-    return;
+  if (netStatusAlert) {
+    netStatusAlert.textContent = attendanceStateAvailable && !serverReady ? blocker : "";
   }
-  const shouldRefreshStatusLabel = !isStatusDone;
-  
-  // Get current selected method
-  const currentMethod = attMethod?.value || "gps_selfie";
-  console.log("[READINESS] Current method:", currentMethod);
-  
-  // Determine readiness for check-in vs check-out
-  let checkinReady = false;
-  let checkoutReady = false;
-  
-  if (currentMethod === "gps") {
-    // GPS only: needs location only, selfie NOT required
-    checkinReady = isOnline && locationActive && hasLocation;
-    checkoutReady = checkinReady;
-  } else if (currentMethod === "gps_selfie") {
-    // GPS + Selfie: check-in needs selfie, check-out does not
-    const hasSelfie = selfieFile?.files?.length > 0 && selfiePreview?.style?.display !== "none";
-    checkinReady = isOnline && locationActive && hasLocation && hasSelfie;
-    checkoutReady = isOnline && locationActive && hasLocation;
-    console.log("[READINESS] GPS+Selfie check:", {isOnline, locationActive, hasLocation, hasSelfie, checkinReady, checkoutReady});
-  } else if (currentMethod === "qr") {
-    // QR mode: needs QR data, location not required
-    const hasQr = qrData?.value && qrData.value.trim() !== "";
-    checkinReady = isOnline && hasQr;
-    checkoutReady = checkinReady;
-  }
-  
-  const statusReady = hasCheckedIn ? checkoutReady : checkinReady;
-  if (shouldRefreshStatusLabel) {
-    console.log("[READINESS] Setting status to:", statusReady ? "Siap Absen" : "Belum siap Absen");
-    presenceStatusTitle.textContent = statusReady ? "Siap Absen" : "Belum siap Absen";
-    presenceStatusTitle.classList.toggle("is-ready", statusReady);
-    presenceStatusTitle.setAttribute("aria-label", statusReady ? "Siap Absen" : "Belum siap Absen");
-  }
-  if (btnLocation) {
-    btnLocation.classList.toggle("is-warning", !hasLocation);
-  }
+  if (btnLocation) btnLocation.classList.toggle("is-warning", Boolean(requirements.location) && !hasLocation);
+  const canCheckin = ready && activeAction === "checkin";
+  const canCheckout = ready && activeAction === "checkout";
   if (btnCheckin) {
-    btnCheckin.disabled = !checkinReady;
-    btnCheckin.setAttribute("aria-disabled", checkinReady ? "false" : "true");
+    btnCheckin.disabled = !canCheckin;
+    btnCheckin.setAttribute("aria-disabled", canCheckin ? "false" : "true");
   }
   if (btnCheckout) {
-    const canCheckout = checkoutReady && hasCheckedIn;
     btnCheckout.disabled = !canCheckout;
     btnCheckout.setAttribute("aria-disabled", canCheckout ? "false" : "true");
   }
@@ -411,13 +419,14 @@ function resetSelfieSelection(){
 }
 
 function refreshMasukKpi(){
+  const records = legacyAttendanceState?.records || [];
+  const checkin = records.find((row) => row.action === "checkin");
+  const checkout = records.find((row) => row.action === "checkout");
   if (kpiMasukValue) {
-    const timeText = (lastActionTime?.textContent?.trim() || "--:--");
-    kpiMasukValue.textContent = timeText;
+    kpiMasukValue.textContent = (checkin?.time || "--:--").slice(0, 5);
   }
   if (kpiMasukMeta) {
-    const badgeText = (lastActionBadge?.textContent?.trim() || "-");
-    const statusText = badgeText === "IN" ? "Masuk tercatat" : badgeText === "OUT" ? "Pulang tercatat" : "Belum absen";
+    const statusText = checkout ? "Pulang tercatat" : checkin ? "Masuk tercatat" : "Belum absen";
     kpiMasukMeta.textContent = `Status: ${statusText}`;
   }
 }
@@ -548,7 +557,7 @@ async function safeFetch(url, options = {}){
   try {
     res = await fetch(url, options);
   } catch (err) {
-    return { ok: false, data: null, message: "Koneksi bermasalah. Coba lagi." };
+    return { ok: false, data: null, message: "Koneksi bermasalah. Coba lagi.", networkError: true };
   }
   let data = null;
   try {
@@ -556,14 +565,15 @@ async function safeFetch(url, options = {}){
   } catch (err) {
     data = null;
   }
-  const ok = res.ok;
+  const ok = res.ok && data?.ok !== false;
   const message = data?.message || (ok ? "Berhasil." : "Permintaan gagal.");
-  return { ok, data, message, status: res.status };
+  return { ok, data, message, status: res.status, networkError: false };
 }
 
-async function fetchAttendanceProof(action, method){
+async function fetchAttendanceProof(action, method, businessDate){
   if (method === "qr") return "";
   const params = new URLSearchParams({ action, method });
+  if (businessDate) params.set("date", businessDate);
   const result = await safeFetch(`/api/attendance/proof?${params.toString()}`);
   if (!result.ok) {
     throw new Error(result.message || "Bukti presensi tidak tersedia.");
@@ -739,18 +749,11 @@ function renderDailyReport(records){
 
 async function loadDailyReport(){
   if (!dailyReportRows) return;
-  try {
-    const today = await safeFetch("/api/attendance/today");
-    if (!today.ok) {
-      dailyReportRows.innerHTML = '<div class="daily-report-row empty"><div class="muted">Gagal memuat laporan harian.</div></div>';
-      return;
-    }
-    const records = today.data?.data || [];
-    renderDailyReport(records);
-  } catch (err) {
-    dailyReportRows.innerHTML = '<div class="daily-report-row empty"><div class="muted">Gagal memuat laporan harian.</div></div>';
-    console.error(err);
+  if (!attendanceStateAvailable) {
+    dailyReportRows.innerHTML = '<div class="daily-report-row empty"><div class="muted">Status presensi belum dapat dimuat.</div></div>';
+    return;
   }
+  renderDailyReport(legacyAttendanceState?.records || []);
 }
 
 function showPatrolToast(type, message, opts = {}){
@@ -1140,6 +1143,7 @@ function renderPatrolOpsTimeline(rows){
 }
 
 async function loadPatrolOpsTimeline(options = {}){
+  if (!hasLegacyCapability("patrol_ops")) return false;
   const showFailureAlert = Boolean(options.showFailureAlert);
   if (!patrolOpsTimeline) return false;
   if (patrolOpsLoading) return false;
@@ -1678,6 +1682,7 @@ function renderPatrolState(data){
 }
 
 async function loadPatrolStatus(opts = {}){
+  if (!hasLegacyCapability("guard_tour")) return false;
   if (!patrolRouteLabel) return;
   const silent = Boolean(opts.silent);
   try {
@@ -1945,6 +1950,7 @@ function initPatrolSelfie(){
 }
 
 function initPatrol(){
+  if (!hasLegacyCapability("guard_tour")) return false;
   if (!patrolRouteLabel) return;
   if (patrolBound) return;
   patrolBound = true;
@@ -2037,6 +2043,7 @@ function addPatrolOpsListener(target, type, handler){
 }
 
 function initPatrolOps(){
+  if (!hasLegacyCapability("patrol_ops")) return false;
   if (!patrolOpsForm) {
     showPatrolOpsAlert("error", "Form Patroli Ops tidak ditemukan. Refresh halaman atau hubungi admin.");
     return false;
@@ -2071,10 +2078,12 @@ function scrollActivePaneToTop(){
 }
 
 function go(index){
-  const paneCount = document.querySelectorAll(".swipe-pane").length;
-  const max = Math.max(0, paneCount - 1);
-  swipeIndex = Math.max(0, Math.min(max, index));
-  const offset = swipeIndex * 100;
+  const panes = Array.from(document.querySelectorAll(".swipe-pane:not([hidden])"));
+  if (!panes.length || !swipeTrack) return;
+  const requested = panes.find((pane) => Number(pane.dataset.pane) === Number(index));
+  const activePane = requested || panes[0];
+  swipeIndex = Number(activePane.dataset.pane || 0);
+  const offset = panes.indexOf(activePane) * 100;
   swipeTrack.style.transform = `translateX(-${offset}%)`;
   scrollActivePaneToTop();
   navButtons.forEach((btn) => {
@@ -2087,10 +2096,10 @@ function go(index){
     closeLeaveDetail();
   }
   if (swipeIndex === 2) {
-    loadPatrolOpsTimeline();
+    loadPatrolStatus({ silent: true });
   }
   if (swipeIndex === 3) {
-    loadPatrolStatus({ silent: true });
+    loadPatrolOpsTimeline();
   }
 }
 
@@ -2128,8 +2137,10 @@ function initSwipe(){
     const dx = touch.clientX - startX;
     const dy = touch.clientY - startY;
     if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 50) {
-      if (dx < 0) go(swipeIndex + 1);
-      if (dx > 0) go(swipeIndex - 1);
+      const panes = Array.from(document.querySelectorAll(".swipe-pane:not([hidden])"));
+      const current = panes.findIndex((pane) => Number(pane.dataset.pane) === swipeIndex);
+      const next = panes[current + (dx < 0 ? 1 : -1)];
+      if (next) go(Number(next.dataset.pane));
     }
   });
 }
@@ -2414,7 +2425,87 @@ async function ensureLocation(){
   return { lat: nextLat, lon: nextLon, accuracy: lastAccuracy, deviceTime: lastDeviceTime };
 }
 
+function setLegacyCapabilities(capabilities){
+  legacyCapabilities = capabilities && typeof capabilities === "object" ? capabilities : {};
+  window.__employeeLegacyCapabilities = legacyCapabilities;
+  const featureMap = {
+    guard_tour: ["2"],
+    patrol_ops: ["3"],
+  };
+  Object.entries(featureMap).forEach(([feature, paneIds]) => {
+    const enabled = hasLegacyCapability(feature);
+    paneIds.forEach((paneId) => {
+      document.querySelector(`.swipe-pane[data-pane="${paneId}"]`)?.toggleAttribute("hidden", !enabled);
+      document.querySelector(`.nav-btn[data-tab="${paneId}"]`)?.toggleAttribute("hidden", !enabled);
+    });
+  });
+  const communicationEnabled = hasLegacyCapability("chat") || hasLegacyCapability("announcement") || hasLegacyCapability("incident");
+  document.querySelector('.swipe-pane[data-pane="4"]')?.toggleAttribute("hidden", !communicationEnabled);
+  document.querySelector('.nav-btn[data-tab="4"]')?.toggleAttribute("hidden", !communicationEnabled);
+  document.querySelectorAll("[data-legacy-feature]").forEach((node) => {
+    node.toggleAttribute("hidden", !hasLegacyCapability(node.dataset.legacyFeature));
+  });
+  if (!document.querySelector(`.swipe-pane[data-pane="${swipeIndex}"]:not([hidden])`)) go(0);
+}
+
+function renderLegacyAttendanceState(state){
+  legacyAttendanceState = state || null;
+  hasCheckedIn = Boolean(state?.attendance_state?.checked_in && !state?.attendance_state?.checked_out);
+  const records = Array.isArray(state?.records) ? state.records : [];
+  const checkin = records.find((row) => row.action === "checkin");
+  const checkout = records.find((row) => row.action === "checkout");
+  if (checkinStatus) checkinStatus.textContent = `Check-in: ${checkin?.time || "-"}`;
+  if (checkoutStatus) checkoutStatus.textContent = `Check-out: ${checkout?.time || "-"}`;
+  if (lastActionBadge) {
+    const badge = checkout ? "OUT" : checkin ? "IN" : "-";
+    lastActionBadge.textContent = badge;
+    lastActionBadge.classList.toggle("in", badge === "IN");
+    lastActionBadge.classList.toggle("out", badge === "OUT");
+  }
+  if (lastActionTime) lastActionTime.textContent = (checkout || checkin)?.time || "--:--";
+  renderDailyReport(records);
+  refreshMasukKpi();
+  updatePresenceReadiness();
+}
+
+async function refreshLegacyDashboardState(options = {}){
+  const sequence = ++attendanceStateRequestSequence;
+  const selectedMethod = attMethod?.value || "";
+  const params = new URLSearchParams();
+  if (selectedMethod) params.set("method", selectedMethod);
+  const result = await safeFetch(`/api/employee/legacy-state?${params.toString()}`);
+  if (sequence !== attendanceStateRequestSequence) return false;
+  if (!result.ok || !result.data?.data) {
+    attendanceStateAvailable = false;
+    updatePresenceReadiness();
+    if (!options.silent) showToast("error", result.message || "Status presensi belum dapat dimuat.", { target: attToast, persist: true });
+    return false;
+  }
+  const state = result.data.data;
+  attendanceStateAvailable = true;
+  const activeReadiness = state.readiness?.[state.active_action] || {};
+  const allowedMethods = Array.isArray(activeReadiness.allowed_methods) ? activeReadiness.allowed_methods : [];
+  if (allowedMethods.length && attMethod && !allowedMethods.includes(attMethod.value) && !options.methodReconciled) {
+    setMethod(allowedMethods[0], { refresh: false });
+    return refreshLegacyDashboardState({ ...options, methodReconciled: true, silent: true });
+  }
+  setLegacyCapabilities(state.capabilities || legacyCapabilities);
+  renderLegacyAttendanceState(state);
+  return true;
+}
+
+function attendanceIdempotencyKey(action){
+  if (!attendanceAttemptKeys[action]) {
+    const unique = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    attendanceAttemptKeys[action] = `legacy-${action}-${unique}`;
+  }
+  return attendanceAttemptKeys[action];
+}
+
 async function submitAttendance(url, labelEl, action){
+  if (!attendanceStateAvailable || legacyAttendanceState?.active_action !== action) {
+    return { ok: false, message: "Status presensi belum siap. Tarik ulang data terlebih dahulu." };
+  }
   applyAttendanceModes();
   const enabledModes = getEnabledAttendanceModes();
   let method = attMethod?.value || "gps_selfie";
@@ -2422,6 +2513,7 @@ async function submitAttendance(url, labelEl, action){
     method = enabledModes[0];
     if (attMethod) attMethod.value = method;
   }
+  const requirements = legacyAttendanceState?.readiness?.[action]?.requires || {};
 
   // Validate method-specific requirements
   let locationData = null;
@@ -2429,7 +2521,7 @@ async function submitAttendance(url, labelEl, action){
   
   if (method === "qr") {
     // QR mode: validate QR data
-    if (!qrData?.value?.trim()) {
+    if (requirements.qr && !qrData?.value?.trim()) {
       showToast("error", "QR code wajib di-scan.", { target: attToast });
       return { ok: false };
     }
@@ -2440,15 +2532,17 @@ async function submitAttendance(url, labelEl, action){
     }
   } else {
     // GPS and GPS+Selfie modes: require location
-    try {
-      locationData = await ensureLocation();
-    } catch (err) {
-      showToast("error", "Lokasi GPS wajib diisi.", { target: attToast });
-      return { ok: false };
+    if (requirements.location) {
+      try {
+        locationData = await ensureLocation();
+      } catch (err) {
+        showToast("error", "Lokasi GPS wajib diisi.", { target: attToast });
+        return { ok: false };
+      }
     }
 
-    // GPS+Selfie specific: validate selfie
-    if (method === "gps_selfie") {
+    // The attendance decision, rather than the label, owns selfie requirement.
+    if (requirements.selfie) {
       showToast("info", "Mengambil selfie live...", { target: attToast });
       selfiePayload = await resolveAttendanceSelfiePayload();
       if (!selfiePayload) {
@@ -2463,7 +2557,7 @@ async function submitAttendance(url, labelEl, action){
   formData.append("method", method);
   formData.append("device_meta_json", JSON.stringify(buildAttendanceDeviceMeta()));
   try {
-    const proof = await fetchAttendanceProof(action, method);
+    const proof = await fetchAttendanceProof(action, method, legacyAttendanceState?.date);
     if (proof) {
       formData.append("attendance_proof", proof);
     }
@@ -2492,16 +2586,15 @@ async function submitAttendance(url, labelEl, action){
     formData.append("qr_data", qrData.value.trim());
   }
 
-  const result = await safeFetch(url, { method: "POST", body: formData });
-  showToast(result.ok ? "success" : "error", result.message || "Selesai.", { target: attToast });
-  if (result.ok && labelEl) {
-    const now = new Date();
-    labelEl.textContent = `${labelEl.dataset.label}: ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
-  }
-  return { ok: result.ok };
+  const result = await safeFetch(url, {
+    method: "POST",
+    headers: { "Idempotency-Key": attendanceIdempotencyKey(action) },
+    body: formData,
+  });
+  return result;
 }
 
-async function handleAttendance(action){
+async function handleAttendanceLegacy(action){
   const isCheckin = action === "checkin";
   const url = isCheckin ? "/api/attendance/checkin" : "/api/attendance/checkout";
   const labelEl = isCheckin ? checkinStatus : checkoutStatus;
@@ -2577,6 +2670,50 @@ async function handleAttendance(action){
   }
 }
 
+async function handleAttendance(action){
+  const isCheckin = action === "checkin";
+  const url = isCheckin ? "/api/attendance/checkin" : "/api/attendance/checkout";
+  const labelEl = isCheckin ? checkinStatus : checkoutStatus;
+  const activeBtn = isCheckin ? btnCheckin : btnCheckout;
+  if (!activeBtn || attendanceSubmitting) return;
+  attendanceSubmitting = true;
+  updatePresenceReadiness();
+  const current = await refreshLegacyDashboardState({ silent: true });
+  if (!current || legacyAttendanceState?.active_action !== action) {
+    attendanceSubmitting = false;
+    updatePresenceReadiness();
+    showToast("error", "Status presensi berubah atau belum dapat diverifikasi. Coba lagi.", { target: attToast });
+    return;
+  }
+  if (!isCheckin) {
+    const confirmText = window.prompt('Ketik "yes" untuk konfirmasi pulang');
+    if (!confirmText || confirmText.trim().toLowerCase() !== "yes") {
+      attendanceSubmitting = false;
+      updatePresenceReadiness();
+      showToast("error", "Konfirmasi dibatalkan.", { target: attToast });
+      return;
+    }
+  }
+  setPresenceLoading(activeBtn, true);
+  try {
+    const result = await submitAttendance(url, labelEl, action);
+    if (result.ok) {
+      delete attendanceAttemptKeys[action];
+      showToast("success", result.message || "Presensi tercatat.", { target: attToast });
+    } else if (result.networkError) {
+      showToast("info", "Status kirim belum pasti. Sistem memeriksa catatan server...", { target: attToast, persist: true });
+    } else {
+      delete attendanceAttemptKeys[action];
+      showToast("error", result.message || "Presensi gagal dikirim.", { target: attToast });
+    }
+    await refreshLegacyDashboardState({ silent: !result.networkError });
+  } finally {
+    attendanceSubmitting = false;
+    setPresenceLoading(activeBtn, false);
+    updatePresenceReadiness();
+  }
+}
+
 btnCheckin?.addEventListener("click", () => handleAttendance("checkin"));
 btnCheckout?.addEventListener("click", () => handleAttendance("checkout"));
 
@@ -2584,7 +2721,7 @@ btnCheckout?.addEventListener("click", () => handleAttendance("checkout"));
  * Restore attendance state dari server setelah login
  * Fitur: Jika user sudah checkin, state tetap persisted meskipun logout
  */
-async function restoreAttendanceState(){
+async function restoreAttendanceStateLegacy(){
   try {
     const result = await safeFetch("/api/attendance/today");
     console.log("[RESTORE] API response:", result);
@@ -2722,6 +2859,10 @@ async function restoreAttendanceState(){
   }
 }
 
+async function restoreAttendanceState(){
+  return refreshLegacyDashboardState({ silent: false });
+}
+
 async function loadLeaveStory(){
   if (!leaveStory) return;
   try {
@@ -2784,7 +2925,36 @@ async function loadLeaveStory(){
       meta.textContent = "Tap untuk detail";
       rowBottom.append(statusBadge, meta);
 
+      let actionRow = null;
+      if (r.can_submit || r.can_cancel) {
+        actionRow = document.createElement("div");
+        actionRow.className = "story-row";
+        if (r.can_submit) {
+          const submit = document.createElement("button");
+          submit.type = "button";
+          submit.className = "btn secondary";
+          submit.textContent = "Kirim draft";
+          submit.addEventListener("click", (event) => {
+            event.stopPropagation();
+            transitionLeaveRequest(Number(r.id || 0), "submit", submit);
+          });
+          actionRow.appendChild(submit);
+        }
+        if (r.can_cancel) {
+          const cancel = document.createElement("button");
+          cancel.type = "button";
+          cancel.className = "btn secondary";
+          cancel.textContent = "Batalkan";
+          cancel.addEventListener("click", (event) => {
+            event.stopPropagation();
+            transitionLeaveRequest(Number(r.id || 0), "cancel", cancel);
+          });
+          actionRow.appendChild(cancel);
+        }
+      }
+
       item.append(rowTop, rowBottom);
+      if (actionRow) item.appendChild(actionRow);
       leaveStory.appendChild(item);
     });
   } catch (err) {
@@ -2792,7 +2962,29 @@ async function loadLeaveStory(){
   }
 }
 
+async function transitionLeaveRequest(requestId, action, button){
+  if (!requestId || leaveActionInFlight.has(requestId)) return;
+  leaveActionInFlight.add(requestId);
+  if (button) button.disabled = true;
+  try {
+    const result = await safeFetch(`/api/leave/requests/${requestId}/${action}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": csrfToken,
+      },
+      body: JSON.stringify({}),
+    });
+    showToast(result.ok ? "success" : "error", result.message || "Pengajuan izin belum dapat diperbarui.", { target: leaveToast });
+    if (result.ok) await loadLeaveStory();
+  } finally {
+    leaveActionInFlight.delete(requestId);
+    if (button) button.disabled = false;
+  }
+}
+
 btnLeave?.addEventListener("click", async () => {
+  if (btnLeave.disabled) return;
   if (!leaveFrom.value || !leaveTo.value) {
     showToast("error", "Tanggal mulai dan akhir wajib diisi.", { target: leaveToast });
     return;
@@ -2834,16 +3026,24 @@ btnLeave?.addEventListener("click", async () => {
   if (file) {
     formData.append("attachment", file);
   }
-  const result = await safeFetch("/api/leave/request", {
-    method: "POST",
-    body: formData,
-  });
-  showToast(result.ok ? "success" : "error", result.message || "Selesai.", { target: leaveToast });
-  if (result.ok) {
-    leaveReason.value = "";
-    leaveAttachment.value = "";
-    closeLeaveSheet();
-    loadLeaveStory();
+  btnLeave.disabled = true;
+  const idleLabel = btnLeave.textContent;
+  btnLeave.textContent = "Mengirim...";
+  try {
+    const result = await safeFetch("/api/leave/request", {
+      method: "POST",
+      body: formData,
+    });
+    showToast(result.ok ? "success" : "error", result.message || "Selesai.", { target: leaveToast });
+    if (result.ok) {
+      leaveReason.value = "";
+      leaveAttachment.value = "";
+      closeLeaveSheet();
+      await loadLeaveStory();
+    }
+  } finally {
+    btnLeave.disabled = false;
+    btnLeave.textContent = idleLabel;
   }
 });
 
@@ -2852,7 +3052,7 @@ function initStatusLabels(){
   if (checkoutStatus) checkoutStatus.dataset.label = "Check-out";
 }
 
-function setMethod(value){
+function setMethod(value, options = {}){
   if (!attMethod) return;
   attMethod.value = value;
   const label = getMethodLabel(value);
@@ -2878,43 +3078,33 @@ function setMethod(value){
   }
   refreshAbsentKpi();
   // Update presence readiness status when method changes
-  updatePresenceReadiness();
+  if (options.refresh !== false) updatePresenceReadiness();
 }
 
 function isAttendanceModeEnabled(mode){
-  if (ownerAttendanceModes && typeof ownerAttendanceModes[mode] === "boolean") {
-    return ownerAttendanceModes[mode];
-  }
-  const key = attendanceModeStorage[mode];
-  if (!key) return true;
-  const stored = localStorage.getItem(key);
-  return stored === null ? true : stored === "1";
+  const activeReadiness = legacyAttendanceState?.readiness?.[legacyAttendanceState?.active_action] || {};
+  return Array.isArray(activeReadiness.allowed_methods) && activeReadiness.allowed_methods.includes(mode);
 }
 
 function getEnabledAttendanceModes(){
-  const modes = [];
-  if (isAttendanceModeEnabled("gps_selfie")) modes.push("gps_selfie");
-  if (isAttendanceModeEnabled("gps")) modes.push("gps");
-  if (isAttendanceModeEnabled("qr")) modes.push("qr");
-  if (!modes.length) {
-    modes.push("gps_selfie");
-  }
-  return modes;
+  const activeReadiness = legacyAttendanceState?.readiness?.[legacyAttendanceState?.active_action] || {};
+  return Array.isArray(activeReadiness.allowed_methods) ? activeReadiness.allowed_methods : [];
 }
 
 function applyAttendanceModes(){
   if (!attMethod) return;
   const enabled = getEnabledAttendanceModes();
+  if (!enabled.length) return;
   const current = attMethod.value || enabled[0];
   const next = enabled.includes(current) ? current : enabled[0];
-  setMethod(next);
+  setMethod(next, { refresh: false });
 }
 
 function initMethodChips(){
   if (!attMethod || !modeChips.length) return;
-  setMethod(attMethod.value || "gps_selfie");
+  setMethod(attMethod.value || "gps_selfie", { refresh: false });
   
-  // Disable method toggle - chips are for display only now
+  // The effective method is server-owned. Chips remain informational only.
   modeChips.forEach((chip) => {
     chip.style.pointerEvents = "none";
     chip.style.opacity = "0.6";
@@ -3023,17 +3213,7 @@ function startClock(){
   clockTimer = window.setInterval(tickClock, 1000);
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  safeInit("Patroli Ops", initPatrolOps, {
-    onError: () => {
-      showPatrolOpsAlert("error", "Modul Patroli Ops gagal siap. Refresh halaman atau hubungi admin.");
-    },
-  });
-  safeInit("Guard Tour", initPatrol, {
-    onError: () => {
-      showPatrolToast("error", "Modul Guard Tour gagal siap. Refresh halaman atau hubungi admin.");
-    },
-  });
+document.addEventListener("DOMContentLoaded", async () => {
   initTheme();
   initProfile();
   startClock();
@@ -3042,22 +3222,25 @@ document.addEventListener("DOMContentLoaded", () => {
   initNavDrag();
   initStatusLabels();
   initMethodChips();
-  applyAttendanceModes();
   initHelpModal();
   updateOnlineStatus();
   checkLocationStatus();
   hasLocation = Boolean(latEl?.value && lonEl?.value);
-
-  // Load persistent checkin state dari server SEBELUM update readiness
-  restoreAttendanceState();
-
-  // SETELAH restore state, baru update readiness
-  updatePresenceReadiness();
+  await restoreAttendanceState();
+  if (hasLegacyCapability("patrol_ops")) {
+    safeInit("Patroli Ops", initPatrolOps, {
+      onError: () => showPatrolOpsAlert("error", "Modul Patroli Ops gagal siap. Refresh halaman atau hubungi admin."),
+    });
+  }
+  if (hasLegacyCapability("guard_tour")) {
+    safeInit("Guard Tour", initPatrol, {
+      onError: () => showPatrolToast("error", "Modul Guard Tour gagal siap. Refresh halaman atau hubungi admin."),
+    });
+  }
   initLeaveActions();
   initLeaveDetail();
   loadLeaveStory();
   loadMonthlySummary();
-  loadDailyReport();
 
   go(0);
   refreshLocationKpi();
@@ -3071,7 +3254,10 @@ window.addEventListener("resize", () => {
   if (navResizeTimer) window.clearTimeout(navResizeTimer);
   navResizeTimer = window.setTimeout(initNavPosition, 150);
 });
-window.addEventListener("online", updateOnlineStatus);
+window.addEventListener("online", () => {
+  updateOnlineStatus();
+  refreshLegacyDashboardState({ silent: true });
+});
 window.addEventListener("offline", updateOnlineStatus);
 window.addEventListener("pagehide", () => {
   stopScan();
@@ -3084,5 +3270,6 @@ document.addEventListener("visibilitychange", () => {
     if (clockTimer) window.clearInterval(clockTimer);
   } else {
     startClock();
+    refreshLegacyDashboardState({ silent: true });
   }
 });

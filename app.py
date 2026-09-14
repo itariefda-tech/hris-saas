@@ -3527,15 +3527,27 @@ def create_app() -> Flask:
             return render_template("dashboard/employee_v2.html", **context)
         # Legacy navigation only: reuse effective policy without assembling the
         # full v2 payload (which also loads communication rooms and summaries).
-        context["legacy_vertical_access"] = {}
-        if context["employee_access_summary"]["employee_dashboard_enterprise_enabled"]:
-            work_plan = _resolve_employee_work_plan(user.id, _today_key())
-            context["legacy_vertical_access"] = _employee_v2_vertical_access(
-                user,
-                site_id=_row_get(context["active_site"], "id"),
-                client_id=_row_get(context["active_client"], "id"),
-                shift_id=work_plan.get("shift_id"),
-            )
+        work_plan = _resolve_employee_work_plan(user.id, _today_key())
+        legacy_vertical = _employee_v2_vertical_access(
+            user,
+            site_id=_row_get(context["active_site"], "id"),
+            client_id=_row_get(context["active_client"], "id"),
+            shift_id=work_plan.get("shift_id"),
+        )
+        context["legacy_vertical_access"] = (
+            legacy_vertical
+            if context["employee_access_summary"]["employee_dashboard_enterprise_enabled"]
+            else {}
+        )
+        context["legacy_capabilities"] = {
+            "attendance": True,
+            "leave": True,
+            "guard_tour": bool(legacy_vertical.get("guard_tour")),
+            "patrol_ops": bool(legacy_vertical.get("patrol_ops")),
+            "chat": bool(context["employee_access_summary"].get("chat_enabled")),
+            "announcement": bool(context["employee_access_summary"].get("announcement_enabled")),
+            "incident": bool(context["employee_access_summary"].get("incident_enabled")),
+        }
         return render_template("dashboard/employee.html", **context)
 
     @app.route("/dashboard/pegawai-enterprise", methods=["GET"])
@@ -5532,9 +5544,19 @@ def create_app() -> Flask:
         if method not in {"gps", "gps_selfie"}:
             return jsonify(ok=False, message="Proof hanya untuk GPS attendance."), 400
         if action in {ATTENDANCE_ACTION_BREAK_START, ATTENDANCE_ACTION_BREAK_END}:
-            readiness = _attendance_break_readiness_for_user(user, action=action, method=method)
+            readiness = _attendance_break_readiness_for_user(
+                user,
+                action=action,
+                method=method,
+                date_key=request.args.get("date"),
+            )
         else:
-            readiness = _attendance_readiness_for_user(user, action=action, method=method)
+            readiness = _attendance_readiness_for_user(
+                user,
+                action=action,
+                method=method,
+                date_key=request.args.get("date"),
+            )
         if not readiness.get("ready"):
             message = (readiness.get("blockers") or [{}])[0].get("message") or "Presensi belum siap."
             return jsonify(ok=False, message=message, data={"readiness": readiness}), 400
@@ -5585,6 +5607,24 @@ def create_app() -> Flask:
         if not readiness.get("ready"):
             message = (readiness.get("blockers") or [{}])[0].get("message") or "Presensi belum siap."
         return jsonify(ok=bool(readiness.get("ready")), message=message, data=readiness), status_code
+
+    @app.route("/api/employee/legacy-state", methods=["GET"])
+    def employee_legacy_state():
+        """Read-only server state for the legacy employee entry dashboard.
+
+        This adapter deliberately reuses the attendance decision and compatibility
+        projection already used by the shared writers.  It supplies a Site-local
+        business date and resolves an open overnight check-in before returning
+        records, so the legacy UI never derives attendance state from browser time.
+        """
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        requested_method = _normalize_attendance_method(request.args.get("method"))
+        if request.args.get("method") and requested_method not in {"gps", "gps_selfie", "qr"}:
+            return jsonify(ok=False, message="Metode presensi tidak dikenal."), 400
+        return jsonify(ok=True, data=_employee_legacy_dashboard_state(user, method=requested_method)), 200
 
     @app.route("/api/attendance/checkin", methods=["POST"])
     def attendance_checkin():
@@ -53753,6 +53793,88 @@ def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
         "duty_minutes": duty_minutes,
         "duty_hours_label": _employee_dashboard_v2_minutes_label(duty_minutes),
         "records": rows,
+    }
+
+
+def _employee_legacy_dashboard_state(user: User, *, method: str | None = None) -> dict:
+    """Return the minimum server-owned state required by the legacy dashboard.
+
+    The legacy dashboard is an entry point, not an Attendance domain owner.  Keep
+    the state here intentionally narrow and compose it from the canonical
+    readiness decision, active Assignment/Site timezone, and the read
+    compatibility projection used by the Attendance UI.
+    """
+    live_date = _attendance_business_date_for_user(user)
+    assignment, site, client, _employee, _policy = _active_assignment_context(user, live_date)
+    local_now = _attendance_local_now(_row_get(site, "timezone") if site else None)
+    checkout_date, overnight_snapshot = _attendance_open_business_date(
+        user.email,
+        calendar_date=local_now.date().isoformat(),
+        event_time=local_now.strftime("%H:%M"),
+    )
+    method_config = _employee_dashboard_v2_attendance_method_config(user, live_date)
+    selected_method = method or _normalize_attendance_method(method_config.get("effective_method"))
+    if selected_method not in {"gps", "gps_selfie", "qr"}:
+        selected_method = "gps"
+
+    # Check-in always evaluates the live Site-local date.  Check-out follows an
+    # open overnight instance when one exists, matching the shared checkout writer.
+    checkin_readiness = _attendance_readiness_for_user(
+        user,
+        action=ATTENDANCE_ACTION_CHECKIN,
+        method=selected_method,
+        date_key=live_date,
+    )
+    checkout_readiness = _attendance_readiness_for_user(
+        user,
+        action=ATTENDANCE_ACTION_CHECKOUT,
+        method=selected_method,
+        date_key=checkout_date,
+    )
+    attendance_state = checkout_readiness.get("attendance_state") or {}
+    checked_in = bool(attendance_state.get("checked_in"))
+    checked_out = bool(attendance_state.get("checked_out"))
+    active_action = (
+        ATTENDANCE_ACTION_CHECKOUT
+        if checked_in and not checked_out
+        else ATTENDANCE_ACTION_CHECKIN
+    )
+    active_readiness = checkout_readiness if active_action == ATTENDANCE_ACTION_CHECKOUT else checkin_readiness
+    display_date = checkout_date if active_action == ATTENDANCE_ACTION_CHECKOUT else live_date
+    records = _list_attendance_today(user.email, display_date, limit=20)
+    vertical = _employee_v2_vertical_access(
+        user,
+        site_id=_row_get(site, "id"),
+        client_id=_row_get(client, "id") or _row_get(site, "client_id"),
+        shift_id=(active_readiness.get("work_plan") or {}).get("shift_id"),
+    )
+    client_id = int(_row_get(client, "id") or _row_get(site, "client_id") or 0) or None
+    return {
+        "date": display_date,
+        "live_date": live_date,
+        "checkout_date": checkout_date,
+        "is_overnight_open": bool(overnight_snapshot),
+        "selected_method": selected_method,
+        "method_config": method_config,
+        "active_action": active_action,
+        "attendance_state": {
+            "checked_in": checked_in,
+            "checked_out": checked_out,
+        },
+        "records": records,
+        "readiness": {
+            "checkin": checkin_readiness,
+            "checkout": checkout_readiness,
+        },
+        "capabilities": {
+            "attendance": True,
+            "leave": True,
+            "guard_tour": bool(vertical.get("guard_tour")),
+            "patrol_ops": bool(vertical.get("patrol_ops")),
+            "chat": _communication_feature_available(user, "chat", client_id),
+            "announcement": _communication_feature_available(user, "announcement", client_id),
+            "incident": _communication_feature_available(user, "incident", client_id),
+        },
     }
 
 

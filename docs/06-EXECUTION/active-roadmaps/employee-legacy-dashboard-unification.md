@@ -21,8 +21,8 @@ code_references:
 
 # Employee Legacy Dashboard Entry Point and Unification Plan
 
-Status: **Phase 0 dan Batch 1/A selesai lokal; Batch 2/B menjadi langkah berikutnya.**
-Batch B/C belum selesai. Status aktif tidak menyatakan seluruh pemulihan sudah tersedia.
+Status: **Phase 0, Batch 1/A, dan Batch 2/B selesai lokal; Batch 3/C menjadi langkah berikutnya.**
+Status aktif tidak menyatakan seluruh pemulihan atau production acceptance sudah tersedia.
 Baseline dan hasil verifikasi disimpan di
 [Phase 0 evidence](../../07-EVIDENCE/regression-reports/20260914-employee-legacy-dashboard-phase0.md).
 
@@ -109,7 +109,7 @@ empat pekerjaan terpisah tanpa regression.
 | Batch | Gabungan fase | Deliverable dan batas | Gate akhir |
 |---|---|---|---|
 | 1 / A - SELESAI LOKAL - Entry point dan capability menu | Phase 1 + bagian Phase 3 untuk menu baru + Phase 4 terarah | Menu layanan legacy dengan link normal ke v2, entitlement/payroll/effective vertical policy; tanpa aggregate endpoint/JS baru atau perubahan writer | Read/navigation/policy parity, no-business-write legacy GET, auth/revocation, destination GET, v2 regression, browser desktop/mobile, dokumentasi |
-| 2 / B - Readiness dan aksi legacy | Phase 2 + sisa Phase 3 pada panel/actions existing + Phase 4 dependency | Server readiness, refresh fakta dari server, Leave/Patrol/Communication action consistency, disable/hide legacy panel dengan guard canonical | Disposable read/action/retry/persistence/tenant tests; koordinasikan shared writer jika muncul defect; tidak mengubah policy atau Mobile contract |
+| 2 / B - SELESAI LOKAL - Readiness dan aksi legacy | Phase 2 + sisa Phase 3 pada panel/actions existing + Phase 4 dependency | Read adapter server untuk readiness/date/overnight state, refresh fakta sesudah aksi, Leave action guards, capability panel/polling guard | Disposable read/action/retry/persistence/tenant tests; writer, policy, dan Mobile contract tidak berubah |
 | 3 / C - Certification dan handoff | Sisa Phase 4 + Done Criteria | Cross-dashboard parity dua arah, downstream relevan, hard reload/Back/error/retry, operator UAT checklist dan residual gaps | Zero unexplained in-scope failures; bukti test/counts; device/production acceptance tetap terpisah |
 
 Batch A tidak menandai seluruh Phase 3 selesai: visibility/action state pada panel
@@ -155,42 +155,42 @@ atau seluruh pemulihan dashboard telah selesai.
 
 ## Phase 2 - Readiness dan Action Path Alignment (Legacy Only)
 
-- [ ] Legacy menampilkan readiness/blocker server; state GPS/selfie lokal hanya
+- [x] Legacy menampilkan readiness/blocker server; state GPS/selfie lokal hanya
   kesiapan capture, bukan keputusan eligibility. Policy metode tidak di-hard-code.
-- [ ] Trace Attendance proof -> POST checkin/checkout -> writer -> canonical event
+- [x] Trace Attendance proof -> POST checkin/checkout -> writer -> canonical event
   -> respons -> refresh legacy/v2. Uji penolakan, retry, duplicate, overnight/timezone.
-- [ ] Refresh status dari respons/read model server; hindari memakai jam browser
+- [x] Refresh status dari respons/read model server; hindari memakai jam browser
   sebagai fakta waktu presensi setelah sukses.
-- [ ] Trace Leave create/submit/cancel dan status canonical. Jangan menyamakan Leave
+- [x] Trace Leave create/submit/cancel dan status canonical. Jangan menyamakan Leave
   dengan Attendance regularization atau mengubah aturan draft/submit.
-- [ ] Trace Patrol/Communication action ke owner existing; validasi request_id,
+- [x] Trace Patrol/Communication action ke owner existing; validasi request_id,
   room/site/tenant scope, error, persist/reload, dan incidental side effects.
-- [ ] Tambahkan adapter tipis hanya pada legacy jika diperlukan. Defect shared writer
+- [x] Tambahkan adapter tipis hanya pada legacy jika diperlukan. Defect shared writer
   yang berdampak Mobile dipisahkan untuk koordinasi; jangan refactor lintas domain.
 
 ## Phase 3 - Capability & Policy Parity (Legacy Only)
 
-- [ ] Legacy mengikuti effective capability yang sama dengan v2 untuk guard_tour,
+- [x] Legacy mengikuti effective capability yang sama dengan v2 untuk guard_tour,
   patrol_ops, payroll, dan masing-masing fitur communication.
-- [ ] Disabled/forbidden state harus jelas; role, tenant, Site dan direct URL tetap
+- [x] Disabled/forbidden state harus jelas; role, tenant, Site dan direct URL tetap
   fail-closed. Hide/disable UI tidak menggantikan authorization backend.
-- [ ] Uji policy ON tanpa addon, policy OFF dengan addon, override Employee atas Site,
+- [x] Uji policy ON tanpa addon, policy OFF dengan addon, override Employee atas Site,
   missing/inactive Employee, missing Assignment/roster, entitlement OFF, expired session.
-- [ ] Nilai domain dibandingkan pada user, tenant, Site, business date/periode dan
+- [x] Nilai domain dibandingkan pada user, tenant, Site, business date/periode dan
   state yang sama; jangan menjadikan compatibility projection sebagai authority baru.
 
 ## Phase 4 - Verification dan handoff
 
-- [ ] Targeted template/navigation checks dan regression `tests/test_employee_dashboard_v2.py`.
-- [ ] Disposable read/action parity legacy -> v2 dan v2 -> legacy, termasuk no-write
+- [x] Targeted template/navigation checks dan regression `tests/test_employee_dashboard_v2.py`.
+- [x] Disposable read/action parity legacy -> v2 dan v2 -> legacy, termasuk no-write
   pada navigasi serta satu action/satu event saat retry yang sah.
-- [ ] Relevant Leave, Patrol, Communication dan tenant-scope regressions.
-- [ ] Attendance/Payroll downstream dan Mobile compatibility bila shared helper/writer
+- [x] Relevant Leave, Patrol, Communication dan tenant-scope regressions.
+- [x] Attendance/Payroll downstream dan Mobile compatibility bila shared helper/writer
   tersentuh; migration rehearsal hanya bila ada migration terpisah yang disetujui.
 - [ ] Browser/E2E desktop/mobile, loading/empty/error/retry, hard reload, Back,
   capability denial, duplicate initialization, dan persistence setelah aksi.
-- [ ] Catat PASS/FAIL/SKIP, root cause, rerun, coverage nyata, dan residual gap.
-- [ ] Update canonical module documentation setelah behavior diimplementasikan;
+- [x] Catat PASS/FAIL/SKIP, root cause, rerun, coverage nyata, dan residual gap.
+- [x] Update canonical module documentation setelah behavior diimplementasikan;
   simpan hasil verifikasi sebagai evidence, bukan architecture authority baru.
 
 ## Done criteria dan langkah terdekat
@@ -199,10 +199,15 @@ Feature selesai setelah navigasi tersambung, UI legacy usable, guard v2/Mobile t
 read/action parity terbukti, domain ownership terjaga, dan semua gate relevan lulus.
 Tidak perlu endpoint baru apabila reuse existing cukup.
 
-Batch 1/A memasang navigasi dan capability menu; rincian hasil dan batas bukti ada di
-[Batch 1 evidence](../../07-EVIDENCE/regression-reports/20260914-employee-legacy-batch1.md).
-Langkah berikutnya adalah **Batch 2/B: readiness server dan parity aksi legacy**,
-prioritas P1 karena kesiapan capture lokal belum cukup membuktikan eligibility roster,
-policy, dan hasil tersimpan. Aman dimulai dengan audit/test disposable dan perbaikan
-UI legacy; perubahan shared writer yang berdampak Android perlu koordinasi scope.
-Penggantian landing login/Home v2, entitlement policy, dan deploy tetap di luar batch.
+Batch 2/B menyelesaikan readiness dan capability panel legacy dengan adapter GET
+`/api/employee/legacy-state`. Adapter tersebut membangun Site-local business date,
+keputusan readiness existing, state checkout overnight, compatibility read projection,
+dan capability efektif tanpa memakai aggregate Dashboard V2 atau writer baru. Hasil
+dan batas verifikasi ada di
+[Batch 2 evidence](../../07-EVIDENCE/regression-reports/20260914-employee-legacy-batch2.md).
+
+Langkah berikutnya adalah **Batch 3/C: certification dan handoff**, prioritas P1
+karena perlu memperluas parity lintas dashboard/downstream, Back/reload/error/retry,
+dan checklist UAT operator. Aman dikerjakan lokal dengan data disposable; UAT device,
+native Android, perubahan landing login/Home, entitlement policy, dan deploy tetap
+memerlukan scope/acceptance terpisah.

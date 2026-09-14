@@ -544,7 +544,25 @@ services render explanatory text without an active link. Destinations keep their
 server guards; refreshing legacy recomputes availability. This menu does not call
 the v2 aggregate API, add an endpoint, or create Employee/Attendance/Payroll facts.
 
-This is Batch A (navigation plus menu capability). Readiness/action parity and
-capability behavior of existing legacy panels remain Batch B; comprehensive
-certification remains Batch C in the
+Batch B adds the guarded read-only endpoint `/api/employee/legacy-state` for the
+legacy page. It composes existing Attendance readiness, Assignment/Site timezone,
+open overnight checkout resolution, compatibility read projection, and effective
+vertical/communication capability. It does not assemble the Dashboard V2 aggregate,
+create a writer, or change the Attendance-to-Payroll authority chain.
+
+Legacy buttons stay disabled until that server state is available. The server owns
+the current business date, active check-in/check-out action, allowed method, and
+requirements; GPS/selfie/QR in the browser only provide capture evidence. A submitted
+action uses the existing proof and writer routes with an idempotency key, then refreshes
+the server state before updating the screen. An unknown network result keeps the key
+for server reconciliation rather than blindly submitting again. When an overnight
+checkout is closed, the adapter returns the live Site date for the next check-in view.
+
+Guard Tour, Patroli Ops, and each communication surface are server-rendered and
+runtime-gated by the same effective capability source; denied panels are hidden and
+do not initialize or poll their feature endpoints. Leave keeps its existing owner and
+routes, while the legacy history now exposes only server-provided draft submit/cancel
+actions with duplicate-submit guards.
+
+Batch C remains the certification/handoff phase in the
 [execution plan](../06-EXECUTION/active-roadmaps/employee-legacy-dashboard-unification.md).
