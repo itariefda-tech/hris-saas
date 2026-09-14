@@ -74,3 +74,4 @@ android-capacitor/
 # OneDrive conflict files
 *-AlarifiPC.*
 presensi-*.db
+.localhttps/
