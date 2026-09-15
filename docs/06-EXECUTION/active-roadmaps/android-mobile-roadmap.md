@@ -1119,3 +1119,21 @@ contains 34 collected Employee-account, Assignment, Attendance, and Supervisor c
 one combined-run Phase L setup hit a transient disposable SQLite WAL lock, and its
 exact isolated browser test reran at 2 PASS. This is recorded as environment noise, not
 an unresolved product failure.
+
+## 27. Accelerated A4-A8 implementation checkpoint
+
+On 2026-09-15 the user explicitly skipped the remaining device UAT for A4, A6, and
+A7 to continue the deadline path. Their source implementations remain available, but
+that decision is recorded as `UAT SKIP`, not as physical-device acceptance.
+
+A8 now adds a dedicated bearer-only Mobile Supervisor projection over the canonical
+`SupervisorApprovalInbox`. It exposes summary, assigned inbox, task detail, history,
+and online decision routes only for `leave_absence` and `duty_coverage_planned`.
+The server continues to enforce tenant, role, domain permission, exact assigned current
+step, routing/domain revision, and request-key idempotency. Cached Android inbox/history
+remain read-only while offline; action buttons require a freshly loaded online detail.
+
+Focused verification: Python syntax and `git diff --check` passed; Android
+`:app:compileDebugKotlin` passed. Per the user's deadline instruction, no broad test
+suite and no device UAT were run. A8 is therefore **IMPLEMENTED / UAT SKIP**; deployment,
+production enablement, and operational acceptance are outside this checkpoint.

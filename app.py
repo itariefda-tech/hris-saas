@@ -78078,8 +78078,15 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
     except ValueError:
         offline_max = 0
     attendance_enabled = user.role == "employee"
-    supervisor_enabled = user.role == "supervisor" and (
-        _can_approve_leave(user) or _tenant_user_has_permission(user, "duty_coverage.approve")
+    supervisor_enabled = (
+        user.role == "supervisor"
+        and _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False)
+        and _tenant_user_has_permission(user, "approval.workspace.view")
+        and _tenant_user_has_permission(user, "approval.routine.decide")
+        and (
+            _tenant_user_has_permission(user, "leave.approve")
+            or _tenant_user_has_permission(user, "duty_coverage.approve")
+        )
     )
     methods = [method for method in readiness.get("allowed_methods") or [] if method in {"gps", "gps_selfie"}]
     capabilities = {
@@ -78775,8 +78782,10 @@ def mobile_api_bp() -> Blueprint:
         return _mobile_success(receipt, 200)
 
     from services.mobile_employee import register_employee_routes
+    from services.mobile_supervisor import register_supervisor_routes
     import sys
     register_employee_routes(bp, sys.modules[__name__])
+    register_supervisor_routes(bp, sys.modules[__name__])
 
     return bp
 

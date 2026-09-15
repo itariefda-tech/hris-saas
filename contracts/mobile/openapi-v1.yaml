@@ -333,8 +333,42 @@
           }
         ]
       }
-    }
-,
+    },
+    "/supervisor/approvals": {
+      "get": {
+        "operationId": "mobileSupervisorApprovalList",
+        "description": "Exact assigned-step inbox for server-allowed Supervisor task types.",
+        "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}, "403": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/supervisor/approvals/summary": {
+      "get": {
+        "operationId": "mobileSupervisorApprovalSummary",
+        "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}, "403": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/supervisor/approvals/history": {
+      "get": {
+        "operationId": "mobileSupervisorApprovalHistory",
+        "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}, "403": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/supervisor/approvals/{task_key}": {
+      "get": {
+        "operationId": "mobileSupervisorApprovalDetail",
+        "parameters": [{"name": "task_key", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}, "403": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/supervisor/approvals/{task_key}/decision": {
+      "post": {
+        "operationId": "mobileSupervisorApprovalDecision",
+        "description": "Online-only CAS decision using routing/domain revisions and an idempotent request key.",
+        "parameters": [{"name": "task_key", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["decision", "expected_routing_revision", "expected_domain_revision", "request_key"], "properties": {"decision": {"type": "string", "enum": ["APPROVE", "REJECT"]}, "expected_routing_revision": {"type": "integer"}, "expected_domain_revision": {"type": "integer"}, "request_key": {"type": "string", "format": "uuid"}, "note": {"type": "string", "maxLength": 1000}}}}}},
+        "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}, "403": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}, "409": {"$ref": "#/components/responses/Error"}, "422": {"$ref": "#/components/responses/Error"}}
+      }
+    },
     "/auth/login": {
       "post": {
         "operationId": "mobileLogin",
