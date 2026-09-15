@@ -1383,3 +1383,14 @@ The repository's supplementary GitHub Actions workflow was manually invoked once
 2026-08-31 but ended in `startup_failure` before any job/log was created. It is not
 treated as build evidence and no GitHub account/runner setting was changed; clean-shell
 local verification remains the authoritative A2 exit evidence.
+
+## Current accelerated client slice (2026-09-15)
+
+Mobile adapters now include bounded Employee schedule, Leave request/history,
+regularization request/history and sanitized notification feed/ack. Domain creation
+receipts commit with the canonical Leave/correction writer; Android does not own
+approval or calculation. Attendance transport uses encrypted account-bound outbox
+payloads, stable IDs and receipt recovery. Offline acceptance is bounded by the server
+age setting and current business date; recorded time remains server-authoritative.
+Implementation is not full phase acceptance. See the active Android roadmap's
+accelerated checkpoint for the exact verification and device boundaries.

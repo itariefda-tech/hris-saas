@@ -3,7 +3,7 @@
   "info": {
     "title": "HRIS Mobile API",
     "version": "1.0.0",
-    "description": "A1 foundation contract. Mobile API is disabled unless MOBILE_API_ENABLED=1. Domain mutation endpoints are intentionally absent until their later roadmap phases."
+    "description": "Mobile auth, Attendance delivery and Employee self-service. Disabled unless MOBILE_API_ENABLED=1. Offline acceptance remains bounded by server policy."
   },
   "servers": [{"url": "/api/v1/mobile"}],
   "security": [{"mobileBearer": []}],

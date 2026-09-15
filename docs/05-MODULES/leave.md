@@ -37,3 +37,9 @@ memperluas rentang izin lintas Assignment.
 Untuk pegawai yang tetap hadir namun gagal check-in karena ponsel rusak, gunakan
 [presensi susulan beberapa hari](attendance.md#pengajuan-presensi-susulan-beberapa-hari).
 Jangan memakai izin sakit untuk menyatakan hari tersebut sebagai hadir.
+
+Mobile Employee request/history uses dedicated bearer adapters in
+`services/mobile_employee.py`. Submission shares `_submit_employee_leave` validation
+with the web flow; `_create_leave_request` retains domain ownership and commits the
+mobile idempotency receipt through its optional transaction callback. Mobile lists
+are exact Employee/User scoped with tenant verification; approval remains unchanged.

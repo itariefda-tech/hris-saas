@@ -56047,7 +56047,6 @@ def _submit_employee_leave(data, user, *, attachment_file=None, on_created=None)
     reason = (data.get("reason") or "").strip()
     attachment = (data.get("attachment") or "").strip()
     attachment_base64 = data.get("attachment_base64")
-    attachment_file = attachment_file
     normalized_leave_type = _normalize_leave_type_key(requested_leave_key or leave_type)
     submit = str(data.get("request_action") or data.get("action") or "submit").strip().lower() != "draft"
 

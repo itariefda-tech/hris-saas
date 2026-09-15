@@ -92,6 +92,53 @@ For every future task, the task owner must record `INPUT`, `SCOPE`, `ALLOWED PAT
 and `OUTPUT`. “Phase complete” means every exit criterion and required evidence passes;
 it never means source was merely written.
 
+## Accelerated A4/A6/A7 implementation checkpoint — 2026-09-15
+
+This record supersedes the capability-only checkpoint below for implementation status.
+User explicitly authorized pushing/promoting both repositories before continuation and
+again afterward, without running tests. Publication is source promotion, not deployment
+or evidence that phase exit/UAT has passed.
+
+- A4: encrypted durable Attendance payloads, transactional enqueue, account-bound
+  WorkManager delivery, shared serialized auth refresh, same-ID retries, lease recovery,
+  terminal receipt/error retention, private cached today context, and an Antrean screen
+  are implemented. Accepted/rejected/processing responses are distinguished; recovery
+  can reconstruct a receipt after the canonical event committed.
+- A6: mobile check-in/out now invoke the canonical signed QR validator for expiry,
+  Site and action, enforce method/selfie policy, and digest the complete QR payload.
+  The existing scanner is retained. Physical scan/expiry/replay acceptance is pending.
+- A7: dedicated bearer Employee endpoints provide Leave request/history, regularization
+  request/history, bounded schedule, and sanitized recipient-only notifications/ack.
+  Leave validation is shared with web; correction and Leave use canonical writers.
+  A callback commits creation receipts in the same domain transaction. Android has
+  capability-aware tabs, encrypted per-account drafts, bounded attachments, online
+  submission with retained IDs on uncertain responses, status lists/cache and paging.
+
+Important delivery boundaries:
+
+- No production flag, endpoint, signing identity, data, or deployment was changed.
+- Offline acceptance remains controlled by `MOBILE_ATTENDANCE_OFFLINE_MAX_AGE_SECONDS`.
+  With its default zero, the new delivery guard permits only the short 60-second
+  transport window. Older captures or a changed business date are rejected for
+  correction; arbitrary multi-day offline attendance is not implemented.
+- Attendance time remains server-authoritative; queued capture time is audit metadata,
+  not a silently substituted paid-work time. Changing this policy needs a separate
+  explicit decision. Android force-stop recovery still requires reopening the app;
+  WorkManager timing is subject to Android scheduling.
+- Notifications intentionally expose generic sanitized update text, not legacy HTML
+  or sensitive payloads. Leave/correction submissions are online-first; drafts are local.
+- The previous Android checkpoint built successfully. Before the no-test instruction,
+  two focused backend cases passed and the QR case failed due to a wrong test helper
+  name; that helper reference was corrected but was not rerun. No final test/build or
+  device acceptance is claimed for the subsequent changes.
+- A4/A6/A7 full roadmap exit remains HOLD for targeted device acceptance and unresolved
+  scope boundaries above. Preserve the user's successful A5 UAT as historical acceptance
+  of its tested build; it does not certify the newly modified delivery path.
+
+Next priority: one focused device acceptance covering queued send/restart, valid and
+expired QR, and one Leave/correction submission plus refresh. This is not permission
+for a broad suite or production rollout.
+
 ## 2. Program dependency gates
 
 ```mermaid
