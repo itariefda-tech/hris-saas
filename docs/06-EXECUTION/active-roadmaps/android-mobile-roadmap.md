@@ -65,10 +65,12 @@ to the tested A5 flow; it does not establish every offline, QR, or fleet scenari
   Target-device workflow acceptance remains pending.
 - **A8:** assigned Supervisor inbox/detail/history and revision-safe online decisions are implemented.
 - **A9:** Employee-self approved canonical payslip list/detail is implemented as an in-app read-only projection.
-- **A10–A11:** baseline controls and UI exist; full hardening/accessibility/performance
-  phase completion is not established.
+- **A10:** candidate hardening for screenshots, backup, Keystore failure, production
+  cleartext denial, sensitive-response caching, and role isolation is implemented;
+  device/Play policy acceptance remains skipped.
+- **A11:** baseline UI exists; full accessibility/performance completion is not established.
 - **A12:** Play release packaging remains incomplete. The accelerated debug candidate
-  is version `1.0.0-a9` (build 5); release API URL and protected signing remain separate.
+  is version `1.0.0-a10` (build 6); release API URL and protected signing remain separate.
 - **A13:** limited-pilot preparation and successful UAT evidence exist; final build,
   environment, distribution, and observation checklist remains open.
 - **A14:** broad production release is not established by this review.
@@ -1153,3 +1155,24 @@ Focused verification is limited to Python syntax, OpenAPI structure, `git diff -
 and Android Kotlin compilation. Broad suites and device UAT are skipped under the active
 deadline instruction. A9 is **IMPLEMENTED / UAT SKIP**; Payroll operator policy approval,
 deployment, and production enablement remain separate release gates.
+
+## 29. Accelerated A10 implementation checkpoint
+
+The A10 candidate enables `FLAG_SECURE`, excludes all app data from cloud backup and
+device transfer, deletes unreadable Keystore-encrypted cache entries, clears all
+account-scoped feature cache on logout, and denies cleartext in the main/release network
+configuration. Local HTTP allowlisting now exists only in the debug resource variant.
+Attendance fetch/poll/sync work no longer starts for a Supervisor without the server
+Attendance capability. Mobile API responses explicitly use private no-store headers.
+
+The Android repository `SECURITY.md` records the threat/control matrix, direct dependency
+inventory, residual decisions, and incident/revocation runbook. Single-certificate
+pinning is rejected without a backup-pin rotation process. Biometric gating and Play
+Integrity enforcement remain inactive until named Product/Security owners approve fleet,
+fallback, and false-positive policy; neither is claimed as protection.
+
+Focused verification is limited to resource/XML structure, secret-pattern review,
+dependency resolution, Python syntax, `git diff --check`, and Android Kotlin compilation.
+Broad security suites and device scenarios are skipped under the active deadline
+instruction. A10 is **IMPLEMENTED / EXTERNAL POLICY AND DEVICE UAT SKIP**; production
+enablement is not implied.

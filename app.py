@@ -78151,7 +78151,10 @@ def mobile_api_bp() -> Blueprint:
 
     @bp.after_request
     def _mobile_no_store(response):
-        response.headers.setdefault("Cache-Control", "no-store")
+        response.headers["Cache-Control"] = "no-store, private, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        response.headers["Cross-Origin-Resource-Policy"] = "same-site"
         response.headers.setdefault("Vary", "Authorization, X-Mobile-App-Version")
         return response
 
