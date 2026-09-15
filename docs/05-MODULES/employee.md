@@ -184,6 +184,33 @@ Validasi / Review Buffer parent binder inside an accessible modal. The former im
 workspace URL remains a guarded compatibility redirect into that modal; import API,
 tenant isolation, feature gate, review buffer, and Employee Draft ownership are unchanged.
 
+Add Employee dan Employee Detail/Edit memakai satu shared form owner:
+`templates/dashboard/partials/employee_create_form.html`. Keduanya memiliki enam parent
+tab dan child-tab/field yang sama; Detail menghidrasi field dari aggregate Employee
+canonical lalu menyimpan melalui endpoint Update Employee. Detail bukan projection
+read-only kedua dan tidak boleh memiliki konfigurasi field paralel. Aktivasi, Movement,
+Rehire, Assignment history, dan lifecycle lain tetap memakai action/domain owner
+masing-masing dan tidak dipindahkan ke submit form edit.
+Khusus Employee Detail, setiap child-tab menampilkan `Data Tersimpan` read-only di bawah
+shared input form. Projection ini membaca seluruh record canonical yang relevan,
+termasuk koleksi Family, Emergency Contact, Education, Experience, Certification,
+Bank Account, Compliance, Skill, Language, dan Document; data sensitif tetap memakai
+masking service existing. Add Employee tidak menampilkan projection tersebut.
+
+Header halaman default Employee Detail (`Personal` / `Basic Information`) menampilkan
+ringkasan status dengan bahasa operasional: status akun `Registered`/`Unregistered`,
+`Kesiapan Pengaktifan`, dan `Kesiapan Assignment`. Nilainya membaca snapshot canonical
+`EmployeeReadinessService`; ringkasan serta form pengaktifan tidak diulang pada tab Detail
+lain. Ringkasan menyatu dengan header melalui pembatas garis, tanpa judul atau card terpisah.
+Istilah internal `eligible` tetap menjadi kontrak service dan tidak dipaparkan sebagai label UI.
+
+Child-tab Documents pada Add Employee menerima beberapa baris dokumen digital dalam
+satu submit. Setiap baris memiliki file dan metadata sendiri; file PDF/JPG/PNG/WEBP
+maksimal 10 MB per file (dengan batas request global 12 MB) divalidasi sebelum Employee dibuat, disimpan pada private employee
+document storage, lalu metadata canonical dicatat di `employee_documents`. Kegagalan
+salah satu dokumen membatalkan batch metadata dan membersihkan file baru yang sudah
+sempat ditulis.
+
 List Employee menyediakan filter `Status Akun` dengan pilihan `Registered` dan
 `Unregistered`. `Registered` berarti terdapat User ber-role `employee` dengan tenant
 yang sama dan email persis sama dengan work email canonical Employee; status aktif

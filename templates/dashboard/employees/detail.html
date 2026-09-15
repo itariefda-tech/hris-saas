@@ -8,21 +8,36 @@
 {% endblock %}
 
 {% block body %}
-<div class="employee-detail-shell" data-employee-detail data-employee-id="{{ employee_id }}" data-active-tab="{{ active_tab }}" data-active-section="{{ active_section }}" data-csrf-token="{{ csrf_token }}">
+<div class="employee-detail-shell" data-employee-detail data-employee-id="{{ employee_id }}" data-active-tab="{{ active_tab }}" data-active-section="{{ active_section }}" data-csrf-token="{{ csrf_token }}" data-action-activation="{{ activation_endpoint }}">
   {% include "dashboard/employees/_header.html" %}
-  <div class="card hr-binder employee-binder">
-    {% include "dashboard/employees/_employee_data_tabs.html" %}
-    <div class="employee-binder__message" role="status" aria-live="polite" data-employee-detail-message></div>
-    <div class="hr-binder-panel">
-    {% include "dashboard/employees/tabs/_personal.html" %}
-    {% include "dashboard/employees/tabs/_employment.html" %}
-    {% include "dashboard/employees/tabs/_education_experience.html" %}
-    {% include "dashboard/employees/tabs/_payroll_finance.html" %}
-    {% include "dashboard/employees/tabs/_legal_compliance.html" %}
-    {% include "dashboard/employees/tabs/_additional_information.html" %}
-    </div>
+  <div class="card hr-binder employee-create-binder employee-detail-edit-binder">
+    {% set employee = update_employee %}
+    {% include "dashboard/partials/employee_create_form.html" %}
   </div>
 </div>
-<script id="employee-certificate-types" type="application/json">{{ certificate_types|default([])|tojson }}</script>
-<script src="{{ url_for('static', filename='js/employee_data_tab6_detail.js') }}" defer></script>
+<script>
+(() => {
+  const shell = document.querySelector('[data-employee-detail]');
+  const form = shell?.querySelector('[data-employee-activation-form]');
+  if (!form) return;
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const status = form.querySelector('[data-employee-activation-status]');
+    const body = Object.fromEntries(new FormData(form).entries());
+    status.textContent = 'Mengaktifkan...';
+    try {
+      const response = await fetch(shell.dataset.actionActivation, {
+        method: 'POST',
+        headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': shell.dataset.csrfToken || ''},
+        body: JSON.stringify(body),
+      });
+      const payload = await response.json();
+      if (!response.ok || payload.ok === false) throw new Error(payload.message || 'Aktivasi gagal.');
+      window.location.reload();
+    } catch (error) {
+      status.textContent = error.message || 'Aktivasi gagal.';
+    }
+  });
+})();
+</script>
 {% endblock %}

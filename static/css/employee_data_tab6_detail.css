@@ -65,6 +65,76 @@
   justify-content: flex-end;
 }
 
+.employee-detail-readiness {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.employee-activation-workflow h4,
+.employee-activation-workflow p {
+  margin: 0;
+}
+
+.employee-readiness-status small,
+.employee-activation-workflow > p {
+  color: var(--muted);
+}
+
+.employee-readiness-statuses {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.employee-readiness-status {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .018);
+}
+
+.employee-readiness-status > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+.employee-readiness-status strong.is-ready {
+  color: #22c55e;
+}
+
+.employee-readiness-status strong.is-pending {
+  color: #f59e0b;
+}
+
+.employee-activation-workflow {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.employee-activation-workflow form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.employee-activation-workflow form [data-employee-activation-status],
+.employee-activation-workflow form .btn {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
 .employee-detail-movement-action {
   display: inline-flex;
   align-items: center;
@@ -246,6 +316,32 @@ html[data-theme="light"] .employee-child-tab.is-active::after {
   display: grid;
 }
 
+.employee-document-entry-list {
+  display: grid;
+  gap: 12px;
+}
+
+.employee-document-entry {
+  display: grid;
+  gap: 10px;
+}
+
+.employee-document-entry.is-repeatable {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .018);
+}
+
+.employee-document-add,
+.employee-document-remove {
+  width: fit-content;
+}
+
+.employee-document-remove {
+  justify-self: end;
+}
+
 .employee-document-upload-badges {
   display: flex;
   flex-wrap: wrap;
@@ -332,6 +428,34 @@ html[data-theme="light"] .employee-document-upload-badge {
 
 .employee-data-section h4 {
   margin: 0 0 10px;
+}
+
+.employee-recorded-data {
+  margin-top: 16px;
+  background: color-mix(in srgb, var(--panel) 88%, var(--surface) 12%);
+  border-style: dashed;
+}
+
+.employee-recorded-data > h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.employee-recorded-data > h4::before {
+  content: "✓";
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--success-bg, rgba(22, 163, 74, .12));
+  color: var(--success, #15803d);
+  font-size: 12px;
+}
+
+.employee-recorded-empty {
+  margin: 0;
 }
 
 .employee-data-grid,
@@ -669,6 +793,11 @@ html[data-theme="light"] .employee-create-child-tab.is-active::after {
 
   .employee-detail-actions {
     justify-content: flex-start;
+  }
+
+  .employee-readiness-statuses,
+  .employee-activation-workflow form {
+    grid-template-columns: 1fr;
   }
 
   .employee-section-head {

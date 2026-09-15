@@ -17970,36 +17970,22 @@ def _save_upload(file_obj, subdir: str, max_size: int) -> str:
     return f"{normalized_subdir}/{filename}"
 
 
-def _resolve_department_id_by_name(conn: sqlite3.Connection, department_name: str | None) -> int | None:
-    """Resolve department ID by name, creating department if it doesn't exist."""
+def _resolve_department_id_by_name(
+    conn: sqlite3.Connection,
+    department_name: str | None,
+    tenant_id: int | None = None,
+) -> int | None:
+    """Resolve an existing exact-tenant Organization Unit by display name."""
     if not department_name:
         return None
-    
-    # First try to find existing department
-    cursor = conn.execute(
-        "SELECT id FROM departments WHERE name = ? AND deleted_at IS NULL",
-        (department_name,)
-    )
-    result = cursor.fetchone()
-    
-    if result:
-        return result[0]
-    
-    # If department doesn't exist, create it
-    try:
-        conn.execute(
-            "INSERT INTO departments (name, created_at) VALUES (?, CURRENT_TIMESTAMP)",
-            (department_name,)
-        )
-        return conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-    except sqlite3.IntegrityError:
-        # Handle race condition - another thread may have created the same department
-        cursor = conn.execute(
-            "SELECT id FROM departments WHERE name = ? AND deleted_at IS NULL",
-            (department_name,)
-        )
-        result = cursor.fetchone()
-        return result[0] if result else None
+    result = conn.execute(
+        """SELECT id FROM departments
+           WHERE name = ? COLLATE NOCASE AND tenant_id = ? AND deleted_at IS NULL
+             AND COALESCE(is_active, 1) = 1
+           ORDER BY id LIMIT 1""",
+        (department_name, tenant_id),
+    ).fetchone()
+    return int(result[0]) if result else None
 
 
 def _resolve_position_id_by_name(
@@ -18007,7 +17993,7 @@ def _resolve_position_id_by_name(
     position_name: str | None,
     tenant_id: int | None = None,
 ) -> int | None:
-    """Resolve position ID by name, creating position if it doesn't exist."""
+    """Resolve an existing exact-tenant Position by display name."""
     if not position_name:
         return None
     
@@ -18015,7 +18001,8 @@ def _resolve_position_id_by_name(
     cursor = conn.execute(
         """SELECT id FROM positions
            WHERE name = ? COLLATE NOCASE AND deleted_at IS NULL
-             AND COALESCE(tenant_id, 0) = COALESCE(?, 0)
+             AND tenant_id = ?
+             AND COALESCE(is_active, 1) = 1
            ORDER BY id LIMIT 1""",
         (position_name, tenant_id)
     )
@@ -18024,56 +18011,26 @@ def _resolve_position_id_by_name(
     if result:
         return result[0]
     
-    # If position doesn't exist, create it
-    try:
-        conn.execute(
-            "INSERT INTO positions (name, tenant_id, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
-            (position_name, tenant_id)
-        )
-        return conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-    except sqlite3.IntegrityError:
-        # Handle race condition - another thread may have created the same position
-        cursor = conn.execute(
-            """SELECT id FROM positions
-               WHERE name = ? COLLATE NOCASE AND deleted_at IS NULL
-                 AND COALESCE(tenant_id, 0) = COALESCE(?, 0)
-               ORDER BY id LIMIT 1""",
-            (position_name, tenant_id)
-        )
-        result = cursor.fetchone()
-        return result[0] if result else None
+    return None
 
 
-def _resolve_job_level_id_by_name(conn: sqlite3.Connection, job_level_name: str | None) -> int | None:
-    """Resolve job level ID by name, creating job level if it doesn't exist."""
+def _resolve_job_level_id_by_name(
+    conn: sqlite3.Connection,
+    job_level_name: str | None,
+    tenant_id: int | None = None,
+) -> int | None:
+    """Resolve an existing exact-tenant Job Level by display name."""
     if not job_level_name:
         return None
     
-    # First try to find existing job level
-    cursor = conn.execute(
-        "SELECT id FROM job_levels WHERE name = ? AND deleted_at IS NULL",
-        (job_level_name,)
-    )
-    result = cursor.fetchone()
-    
-    if result:
-        return result[0]
-    
-    # If job level doesn't exist, create it
-    try:
-        conn.execute(
-            "INSERT INTO job_levels (name, created_at) VALUES (?, CURRENT_TIMESTAMP)",
-            (job_level_name,)
-        )
-        return conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-    except sqlite3.IntegrityError:
-        # Handle race condition - another thread may have created the same job level
-        cursor = conn.execute(
-            "SELECT id FROM job_levels WHERE name = ? AND deleted_at IS NULL",
-            (job_level_name,)
-        )
-        result = cursor.fetchone()
-        return result[0] if result else None
+    result = conn.execute(
+        """SELECT id FROM job_levels
+           WHERE name = ? COLLATE NOCASE AND tenant_id = ? AND deleted_at IS NULL
+             AND COALESCE(is_active, 1) = 1
+           ORDER BY id LIMIT 1""",
+        (job_level_name, tenant_id),
+    ).fetchone()
+    return int(result[0]) if result else None
 
 
 def _static_root() -> str:
@@ -18153,6 +18110,78 @@ def _employee_document_file_payload(file_obj) -> dict:
         "file_size": file_size,
         "file_sha256": digest,
     }
+
+
+def _employee_document_form_entries(form: object) -> list[dict]:
+    """Return repeatable Add Employee document rows without changing legacy Edit fields."""
+    if not form or not hasattr(form, "getlist"):
+        return []
+    entries: list[dict] = []
+    seen: set[str] = set()
+    for raw_key in form.getlist("document_row_key"):
+        key = str(raw_key or "").strip()
+        if not key.isdigit() or key in seen:
+            continue
+        seen.add(key)
+        entries.append(
+            {
+                "row_key": key,
+                "file_field": f"document_file_{key}",
+                "document_type": (form.get(f"document_type_{key}") or "").strip() or None,
+                "document_name": (form.get(f"document_name_{key}") or "").strip() or None,
+                "document_number": (form.get(f"document_number_{key}") or "").strip() or None,
+                "issued_date": (form.get(f"issued_date_{key}") or "").strip() or None,
+                "expiry_date": (form.get(f"expiry_date_{key}") or "").strip() or None,
+                "document_notes": (form.get(f"document_notes_{key}") or "").strip() or None,
+            }
+        )
+    return entries
+
+
+def _employee_document_upload_error(payload: dict, files: object | None) -> str | None:
+    """Preflight all document rows before an employee root row is mutated."""
+    from services.employee.validation import validate_document_metadata
+
+    entries = list(payload.get("documents") or [])
+    repeatable_entries = bool(entries)
+    if not repeatable_entries:
+        entries = [{
+            "file_field": "file",
+            "document_type": payload.get("document_type"),
+            "document_name": payload.get("document_name"),
+            "document_number": payload.get("document_number"),
+            "issued_date": payload.get("issued_date"),
+            "expiry_date": payload.get("expiry_date"),
+            "document_notes": payload.get("document_notes"),
+        }]
+    for index, entry in enumerate(entries, start=1):
+        file_obj = files.get(entry.get("file_field") or "file") if files and hasattr(files, "get") else None
+        has_file = bool(file_obj and getattr(file_obj, "filename", ""))
+        has_metadata = any(
+            entry.get(key) not in (None, "")
+            for key in ("document_type", "document_name", "document_number", "issued_date", "expiry_date", "document_notes")
+        )
+        if not has_file:
+            if has_metadata and repeatable_entries:
+                return f"File untuk dokumen ke-{index} wajib dipilih."
+            continue
+        try:
+            file_payload = _employee_document_file_payload(file_obj)
+            validate_document_metadata({
+                **file_payload,
+                "document_type": entry.get("document_type") or "other",
+                "document_name": entry.get("document_name") or file_payload["original_filename"],
+                "document_number": entry.get("document_number"),
+                "issued_date": entry.get("issued_date"),
+                "expiry_date": entry.get("expiry_date"),
+                "verification_status": "unverified",
+                "is_confidential": False,
+                "notes": entry.get("document_notes"),
+                "antivirus_status": "pending",
+            })
+        except Exception as exc:
+            return f"Dokumen ke-{index} tidak valid: {exc}"
+    return None
 
 
 def _save_employee_document_file(file_obj, storage_key: str) -> None:
@@ -28125,6 +28154,7 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
     issued_date = (form.get("issued_date") or "").strip() or None
     expiry_date = (form.get("expiry_date") or "").strip() or None
     document_notes = (form.get("document_notes") or "").strip() or None
+    documents = _employee_document_form_entries(form)
     number_of_dependents_raw = (form.get("number_of_dependents") or "0").strip()
     number_of_dependents = int(number_of_dependents_raw) if number_of_dependents_raw.isdigit() else 0
     family_contact_name = (form.get("family_contact_name") or "").strip() or None
@@ -28243,6 +28273,7 @@ def _parse_employee_form(form: dict) -> tuple[dict, str | None]:
         "issued_date": issued_date,
         "expiry_date": expiry_date,
         "document_notes": document_notes,
+        "documents": documents,
         "number_of_dependents": number_of_dependents,
         "family_contact_name": family_contact_name,
         "family_contact_phone": family_contact_phone,
@@ -28314,7 +28345,7 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
     audit_events: list[dict] = []
     synced: list[str] = []
     errors: list[str] = []
-    storage_key = ""
+    saved_storage_keys: list[str] = []
     try:
         _ensure_employee_core7_phase10_schema(conn)
         permissions = _effective_permissions_for(user)
@@ -28407,11 +28438,15 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
             synced.append("family_member")
 
         # Resolve IDs from names for employment data
-        department_id = _resolve_department_id_by_name(conn, payload.get("department_name"))
+        department_id = _resolve_department_id_by_name(
+            conn, payload.get("department_name"), actor.get("tenant_id")
+        )
         position_id = _resolve_position_id_by_name(
             conn, payload.get("position_name"), actor.get("tenant_id")
         )
-        job_level_id = _resolve_job_level_id_by_name(conn, payload.get("job_level_name"))
+        job_level_id = _resolve_job_level_id_by_name(
+            conn, payload.get("job_level_name"), actor.get("tenant_id")
+        )
 
         current_employment = conn.execute(
             """
@@ -28608,38 +28643,55 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
             )
             synced.append("language")
 
-        document_file = files.get("file") if files and hasattr(files, "get") else None
-        if document_file and getattr(document_file, "filename", ""):
-            file_payload = _employee_document_file_payload(document_file)
-            storage_key = file_payload["storage_key"]
-            _save_employee_document_file(document_file, storage_key)
-            document_payload = {
-                **file_payload,
-                "document_type": payload.get("document_type") or "other",
-                "document_name": payload.get("document_name") or file_payload["original_filename"],
+        document_entries = list(payload.get("documents") or [])
+        repeatable_document_entries = bool(document_entries)
+        if not repeatable_document_entries:
+            document_entries = [{
+                "file_field": "file",
+                "document_type": payload.get("document_type"),
+                "document_name": payload.get("document_name"),
                 "document_number": payload.get("document_number"),
                 "issued_date": payload.get("issued_date"),
                 "expiry_date": payload.get("expiry_date"),
+                "document_notes": payload.get("document_notes"),
+            }]
+        for index, document_entry in enumerate(document_entries, start=1):
+            document_file = (
+                files.get(document_entry.get("file_field") or "file")
+                if files and hasattr(files, "get")
+                else None
+            )
+            if not document_file or not getattr(document_file, "filename", ""):
+                if _employee_tab6_has_any(
+                    document_entry,
+                    "document_type", "document_name", "document_number",
+                    "issued_date", "expiry_date", "document_notes",
+                ):
+                    if repeatable_document_entries:
+                        raise ValueError(f"File untuk dokumen ke-{index} wajib dipilih.")
+                    errors.append("Metadata dokumen belum disimpan karena file dokumen tidak diunggah.")
+                continue
+            file_payload = _employee_document_file_payload(document_file)
+            storage_key = file_payload["storage_key"]
+            _save_employee_document_file(document_file, storage_key)
+            saved_storage_keys.append(storage_key)
+            document_payload = {
+                **file_payload,
+                "document_type": document_entry.get("document_type") or "other",
+                "document_name": document_entry.get("document_name") or file_payload["original_filename"],
+                "document_number": document_entry.get("document_number"),
+                "issued_date": document_entry.get("issued_date"),
+                "expiry_date": document_entry.get("expiry_date"),
                 "verification_status": "unverified",
                 "is_confidential": False,
-                "notes": payload.get("document_notes"),
+                "notes": document_entry.get("document_notes"),
                 "antivirus_status": "pending",
             }
             document_service.create_document(actor, employee_id, document_payload)
-            storage_key = ""
             synced.append("document")
-        elif _employee_tab6_has_any(
-            payload,
-            "document_type",
-            "document_name",
-            "document_number",
-            "issued_date",
-            "expiry_date",
-            "document_notes",
-        ):
-            errors.append("Metadata dokumen belum disimpan karena file dokumen tidak diunggah.")
 
         conn.commit()
+        saved_storage_keys.clear()
         for event in audit_events:
             _audit_sensitive_route_event(
                 event.get("action") or "employee_data_tab6_post_create_sync",
@@ -28654,7 +28706,7 @@ def _sync_employee_data_tab6_post_create(employee_id: int, payload: dict, user: 
             )
     except Exception as exc:
         conn.rollback()
-        if storage_key:
+        for storage_key in saved_storage_keys:
             try:
                 os.remove(_employee_document_storage_path(storage_key))
             except OSError:
@@ -52166,8 +52218,8 @@ def _employee_update_form_context(
         tenant_clause = ""
         params: tuple[object, ...] = ()
         if tenant_id is not None and "tenant_id" in _table_columns(conn, table):
-            tenant_clause = " AND COALESCE(tenant_id, ?) = ?"
-            params = (tenant_id, tenant_id)
+            tenant_clause = " AND tenant_id = ?"
+            params = (tenant_id,)
         rows = conn.execute(
             f"SELECT id, name FROM {table} WHERE deleted_at IS NULL{tenant_clause} ORDER BY {order_by}",
             params,
@@ -52201,7 +52253,7 @@ def _employee_update_form_context(
         "sites": _list_sites_for_user_scope(user),
         "form_action": url_for("admin.employees_update", employee_id=employee_id),
         "form_cancel_url": url_for("admin.employees_detail", employee_id=employee_id),
-        "form_submit_label": "Update Employee",
+        "form_submit_label": "Update",
         "employee_form_label": "Update Employee",
         "internal_ho_enabled": internal_ho_status,
         "internal_ho_ready": internal_ho_status.get("ready", False),
@@ -85080,7 +85132,16 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/employees/<int:employee_id>", methods=["GET"])
     def employees_detail(employee_id: int):
-        from services.employee import EmployeeService, EmployeeSummaryService
+        from services.employee import (
+            AdditionalInfoService,
+            DocumentService,
+            EducationExperienceService,
+            EmployeeService,
+            EmployeeSummaryService,
+            EmploymentService,
+            LegalComplianceService,
+            PayrollFinanceService,
+        )
 
         user = _current_user()
         _require_admin(user)
@@ -85118,63 +85179,27 @@ def admin_bp() -> Blueprint:
             _ensure_employee_core7_phase10_schema(conn)
             employee = EmployeeService(conn).get_employee(actor, employee_id)
             summary = EmployeeSummaryService(conn).get_summary(actor, employee_id)
-            certificate_types = _certificate_type_options(
-                conn, _resolve_tenant_id_for_user(user)
+            activation_readiness = EmploymentService(conn).get_employment_detail(
+                actor, employee_id
+            ).get("activation_readiness") or {}
+            recorded_data = {
+                "personal": EmployeeService(conn).get_personal_detail(actor, employee_id),
+                "employment": EmploymentService(conn).get_employment_detail(actor, employee_id),
+                "education_experience": EducationExperienceService(conn).get_detail(actor, employee_id),
+                "payroll_finance": PayrollFinanceService(conn).get_detail(actor, employee_id),
+                "legal_compliance": LegalComplianceService(conn).get_detail(actor, employee_id),
+                "additional_information": AdditionalInfoService(conn).get_detail(actor, employee_id),
+                "documents": DocumentService(conn).get_detail(actor, employee_id),
+            }
+            update_form_context = _employee_update_form_context(
+                conn, user, employee_id, permissions
             )
+            if not update_form_context:
+                abort(404)
         except Exception as exc:
             return _employee_core7_error_response(exc)
         finally:
             conn.close()
-        endpoint_by_tab = {
-            "personal": url_for("admin.employees_personal_detail", employee_id=employee_id),
-            "employment": url_for("admin.employees_employment_detail", employee_id=employee_id),
-            "education-experience": url_for("admin.employees_education_experience_detail", employee_id=employee_id),
-            "payroll-finance": url_for("admin.employees_payroll_finance_detail", employee_id=employee_id),
-            "legal-compliance": url_for("admin.employees_legal_compliance_detail", employee_id=employee_id),
-            "additional-information": url_for("admin.employees_additional_info_detail", employee_id=employee_id),
-        }
-        mutation_by_tab = {
-            "personal": url_for("admin.employees_personal_profile_update", employee_id=employee_id),
-            "employment": url_for("admin.employees_employment_update", employee_id=employee_id),
-            "education-experience": url_for("admin.employees_education_experience_upsert", employee_id=employee_id, record_type="education"),
-            "payroll-finance": url_for("admin.employees_payroll_finance_profile_update", employee_id=employee_id),
-            "legal-compliance": url_for("admin.employees_legal_compliance_upsert", employee_id=employee_id),
-            "additional-information": url_for("admin.employees_additional_info_profile_update", employee_id=employee_id),
-        }
-        action_by_tab = {
-            "personal": {
-                "basic": f"{url_for('admin.employees_personal_detail', employee_id=employee_id)}/basic",
-                "identity": f"{url_for('admin.employees_personal_detail', employee_id=employee_id)}/identity",
-                "address": url_for("admin.employees_personal_address_update", employee_id=employee_id),
-                "family": url_for("admin.employees_personal_family_upsert", employee_id=employee_id),
-                "emergency": url_for("admin.employees_personal_emergency_update", employee_id=employee_id),
-            },
-            "employment": {
-                "employment": url_for("admin.employees_employment_update", employee_id=employee_id),
-                "activation": url_for("admin.employees_activate", employee_id=employee_id),
-                "contract": url_for("admin.employees_employment_contract_create", employee_id=employee_id),
-            },
-            "education-experience": {
-                "education": url_for("admin.employees_education_experience_upsert", employee_id=employee_id, record_type="education"),
-                "experience": url_for("admin.employees_education_experience_upsert", employee_id=employee_id, record_type="experience"),
-                "certification": url_for("admin.employees_education_experience_upsert", employee_id=employee_id, record_type="certification"),
-            },
-            "payroll-finance": {
-                "profile": url_for("admin.employees_payroll_finance_profile_update", employee_id=employee_id),
-                "bank": url_for("admin.employees_payroll_finance_bank_upsert", employee_id=employee_id),
-            },
-            "legal-compliance": {
-                "record": url_for("admin.employees_legal_compliance_upsert", employee_id=employee_id),
-            },
-            "additional-information": {
-                "profile": url_for("admin.employees_additional_info_profile_update", employee_id=employee_id),
-                "medical": url_for("admin.employees_additional_info_medical_update", employee_id=employee_id),
-                "skill": url_for("admin.employees_additional_info_repeatable_upsert", employee_id=employee_id, record_type="skill"),
-                "language": url_for("admin.employees_additional_info_repeatable_upsert", employee_id=employee_id, record_type="language"),
-                "upload": url_for("admin.employees_documents_upload", employee_id=employee_id),
-                "document_base": url_for("admin.employees_documents_detail", employee_id=employee_id),
-            },
-        }
         return render_template(
             "dashboard/employees/detail.html",
             user=user,
@@ -85184,11 +85209,26 @@ def admin_bp() -> Blueprint:
             employee_id=employee_id,
             active_tab=active_tab,
             active_section=active_section,
-            endpoint_by_tab=endpoint_by_tab,
-            mutation_by_tab=mutation_by_tab,
-            action_by_tab=action_by_tab,
             can_update=can_update,
-            certificate_types=certificate_types,
+            activation_readiness=activation_readiness,
+            activation_endpoint=url_for("admin.employees_activate", employee_id=employee_id),
+            update_employee=update_form_context["employee"],
+            employee_detail_mode=True,
+            recorded_data=recorded_data,
+            departments=update_form_context["departments"],
+            positions=update_form_context["positions"],
+            job_levels=update_form_context["job_levels"],
+            certificate_types=update_form_context["certificate_types"],
+            sites=update_form_context["sites"],
+            form_action=update_form_context["form_action"],
+            form_cancel_url=update_form_context["form_cancel_url"],
+            form_submit_label=update_form_context["form_submit_label"],
+            employee_form_label=update_form_context["employee_form_label"],
+            internal_ho_enabled=update_form_context["internal_ho_enabled"],
+            internal_ho_ready=update_form_context["internal_ho_ready"],
+            uploaded_documents=update_form_context["uploaded_documents"],
+            employee_nip_groups=update_form_context["employee_nip_groups"],
+            can_add=can_update,
         )
 
     @bp.route("/employees", methods=["POST"])
@@ -85207,6 +85247,10 @@ def admin_bp() -> Blueprint:
         payload, error = _parse_employee_form(request.form or {})
         if error:
             flash(f"Gagal menambahkan pegawai: {error}")
+            return redirect(url_for("admin.employees_create_form"))
+        document_error = _employee_document_upload_error(payload, request.files)
+        if document_error:
+            flash(f"Gagal menambahkan pegawai: {document_error}")
             return redirect(url_for("admin.employees_create_form"))
         target_tenant_id = _resolve_tenant_id_for_user(user)
         certificate_error = _certificate_type_selection_error(
@@ -85350,6 +85394,10 @@ def admin_bp() -> Blueprint:
         if error:
             flash(error)
             return redirect(url_for("admin.employees_detail", employee_id=employee_id))
+        document_error = _employee_document_upload_error(payload, request.files)
+        if document_error:
+            flash(document_error)
+            return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="additional-information"))
         target_tenant_id = _resolve_tenant_id_for_user(user)
         certificate_error = _certificate_type_selection_error(
             target_tenant_id, payload.get("certificate_type_id")
@@ -87721,10 +87769,21 @@ def admin_bp() -> Blueprint:
         try:
             _ensure_employee_core7_phase10_schema(conn)
             
-            # Dapatkan data tambahan untuk autocomplete
-            departments = conn.execute("SELECT id, name FROM departments WHERE deleted_at IS NULL ORDER BY name").fetchall()
-            positions = conn.execute("SELECT id, name FROM positions WHERE deleted_at IS NULL ORDER BY name").fetchall()
-            job_levels = conn.execute("SELECT id, name FROM job_levels WHERE deleted_at IS NULL ORDER BY level_number, name").fetchall()
+            # Pilihan Organization pada Add/Edit wajib exact-tenant; row legacy
+            # tanpa tenant bukan shared default.
+            tenant_id = _resolve_tenant_id_for_user(user)
+            departments = conn.execute(
+                "SELECT id, name FROM departments WHERE tenant_id = ? AND deleted_at IS NULL ORDER BY name",
+                (tenant_id,),
+            ).fetchall()
+            positions = conn.execute(
+                "SELECT id, name FROM positions WHERE tenant_id = ? AND deleted_at IS NULL ORDER BY name",
+                (tenant_id,),
+            ).fetchall()
+            job_levels = conn.execute(
+                "SELECT id, name FROM job_levels WHERE tenant_id = ? AND deleted_at IS NULL ORDER BY level_number, name",
+                (tenant_id,),
+            ).fetchall()
             certificate_types = _certificate_type_options(
                 conn, _resolve_tenant_id_for_user(user)
             )
@@ -87732,7 +87791,6 @@ def admin_bp() -> Blueprint:
             sites = _list_sites_for_user_scope(user)
             
             permissions = _effective_permissions_for(user)
-            tenant_id = _resolve_tenant_id_for_user(user)
             employee_import_enabled = bool(
                 tenant_id and _employee_import_feature_enabled(int(tenant_id))
             )

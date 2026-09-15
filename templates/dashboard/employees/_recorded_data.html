@@ -1,0 +1,60 @@
+{% macro value(value) -%}
+  {{ value if value not in [none, ''] else '-' }}
+{%- endmacro %}
+
+{% macro field(label, content) -%}
+<div class="employee-data-field"><span>{{ label }}</span><strong>{{ value(content) }}</strong></div>
+{%- endmacro %}
+
+{% macro empty(message='Belum ada data terekam.') -%}
+<p class="muted employee-recorded-empty">{{ message }}</p>
+{%- endmacro %}
+
+{% macro section(kind, data) -%}
+{% set personal = data.personal|default({}) %}
+{% set employment = data.employment|default({}) %}
+{% set education = data.education_experience|default({}) %}
+{% set payroll = data.payroll_finance|default({}) %}
+{% set legal = data.legal_compliance|default({}) %}
+{% set additional = data.additional_information|default({}) %}
+{% set documents = data.documents|default({}) %}
+<section class="employee-data-section employee-recorded-data" data-employee-recorded-data="{{ kind }}">
+  <h4>Data Tersimpan</h4>
+  {% if kind == 'personal-basic' %}
+    {% set row = personal.personal|default({}) %}
+    <div class="employee-data-grid">{{ field('Email', row.personal_email) }}{{ field('Telepon', row.primary_phone) }}{{ field('Tanggal Lahir', row.birth_date) }}{{ field('Tempat Lahir', row.birth_place) }}{{ field('Jenis Kelamin', row.gender) }}{{ field('Status Pernikahan', row.marital_status) }}{{ field('Agama', row.religion) }}{{ field('Golongan Darah', row.blood_type) }}{{ field('Kewarganegaraan', row.nationality) }}{{ field('Nomor Identitas', personal.identity.national_id_number) }}{{ field('NPWP', personal.identity.tax_number) }}</div>
+    {% for item in personal.addresses|default([]) %}<div class="employee-record-card"><div><strong>{{ item.address_type|default('Address')|title }}</strong><span>{{ [item.address_line, item.subdistrict, item.district, item.city, item.province, item.postal_code]|select|join(', ') }}</span></div></div>{% else %}{{ empty('Belum ada alamat terekam.') }}{% endfor %}
+  {% elif kind == 'personal-family' %}
+    {% for item in personal.family_members|default([]) %}<div class="employee-record-card"><div><strong>{{ value(item.full_name) }}</strong><span>{{ [item.relationship, item.phone_number, ('Tanggungan' if item.is_dependent else none)]|select|join(' · ') }}</span></div></div>{% else %}{{ empty() }}{% endfor %}
+  {% elif kind == 'personal-emergency' %}
+    {% for item in personal.emergency_contacts|default([]) %}<div class="employee-record-card"><div><strong>{{ value(item.full_name) }}</strong><span>{{ [item.relationship, item.phone_number, ('Utama' if item.is_primary else none)]|select|join(' · ') }}</span></div></div>{% else %}{{ empty() }}{% endfor %}
+  {% elif kind == 'employment-detail' %}
+    {% set row = employment.employment|default({}) %}<div class="employee-data-grid">{{ field('Status Bekerja', row.employment_status) }}{{ field('Status Karyawan', row.employment_type) }}{{ field('Tanggal Bergabung', row.join_date) }}{{ field('Tanggal Nonaktif', row.last_working_date) }}{{ field('Keterangan Nonaktif', row.exit_reason) }}</div>
+    {% for item in employment.contracts|default([]) %}<div class="employee-record-card"><div><strong>{{ value(item.contract_number or item.contract_type) }}</strong><span>{{ [item.contract_status, item.start_date, item.end_date]|select|join(' · ') }}</span></div></div>{% endfor %}
+  {% elif kind == 'employment-reporting' %}
+    {% set row = employment.employment|default({}) %}<div class="employee-data-grid">{{ field('Department', row.department_name) }}{{ field('Position', row.position_name) }}{{ field('Job Level', row.job_level_name) }}{{ field('Supervisor ID', row.supervisor_employee_id) }}{{ field('Manager ID', row.manager_employee_id) }}</div>
+  {% elif kind == 'employment-work' %}
+    {% set row = employment.employment|default({}) %}<div class="employee-data-grid">{{ field('Email Kerja', row.work_email) }}{{ field('Telepon Kerja', row.work_phone) }}{{ field('Divisi Project', row.project_or_division_name) }}{{ field('Work Location ID', row.work_location_id) }}</div>
+  {% elif kind == 'education' %}
+    {% for item in education.educations|default([]) %}<div class="employee-record-card"><div><strong>{{ value(item.institution_name) }}</strong><span>{{ [item.education_level, item.major, item.graduation_year]|select|join(' · ') }}</span></div></div>{% else %}{{ empty() }}{% endfor %}
+  {% elif kind == 'work-experience' %}
+    {% for item in education.experiences|default([]) %}<div class="employee-record-card"><div><strong>{{ value(item.company_name) }}</strong><span>{{ [item.position_name, item.industry, item.start_date, item.end_date]|select|join(' · ') }}</span></div></div>{% else %}{{ empty() }}{% endfor %}
+  {% elif kind == 'certification' %}
+    {% for item in education.certifications|default([]) %}<div class="employee-record-card"><div><strong>{{ value(item.certification_name) }}</strong><span>{{ [item.certificate_number, item.issuing_organization, item.issue_date, item.expiry_date]|select|join(' · ') }}</span></div></div>{% else %}{{ empty() }}{% endfor %}
+  {% elif kind == 'payroll' %}
+    {% set row = payroll.profile|default({}) %}<div class="employee-data-grid">{{ field('NPWP', row.tax_number) }}{{ field('PTKP', row.ptkp_status) }}{{ field('BPJS Kesehatan', row.bpjs_health_number) }}{{ field('BPJS Ketenagakerjaan', row.bpjs_employment_number) }}{{ field('Metode Pembayaran', row.payment_method) }}{{ field('Status Verifikasi', row.verification_status) }}</div>
+    {% for item in payroll.bank_accounts|default([]) %}<div class="employee-record-card"><div><strong>{{ value(item.bank_name) }}</strong><span>{{ [item.bank_branch, item.account_number, item.account_holder_name, ('Utama' if item.is_primary else none)]|select|join(' · ') }}</span></div></div>{% else %}{{ empty('Belum ada rekening terekam.') }}{% endfor %}
+  {% elif kind == 'legal' %}
+    {% for item in legal.compliance_records|default([]) %}<div class="employee-record-card"><div><strong>{{ value(item.compliance_type_label or item.compliance_type) }}</strong><span>{{ [item.document_number, item.status, item.expiry_date, item.expiry_status]|select|join(' · ') }}</span></div></div>{% else %}{{ empty() }}{% endfor %}
+  {% elif kind == 'additional-physical' %}
+    {% set row = additional.profile|default({}) %}<div class="employee-data-grid">{{ field('Ukuran Kaos', row.shirt_size) }}{{ field('Ukuran Celana', row.pants_size) }}{{ field('Ukuran Jaket', row.jacket_size) }}{{ field('Ukuran Sepatu', row.shoe_size) }}{{ field('Tinggi Badan', row.height_cm) }}{{ field('Berat Badan', row.weight_kg) }}</div>
+  {% elif kind == 'additional-notes' %}
+    {% set row = additional.profile|default({}) %}<div class="employee-data-grid">{{ field('Catatan Umum', row.general_notes) }}</div>
+    {% for item in additional.skills|default([]) %}<div class="employee-record-card"><div><strong>{{ value(item.skill_name) }}</strong><span>{{ value(item.skill_level) }}</span></div></div>{% endfor %}
+    {% for item in additional.languages|default([]) %}<div class="employee-record-card"><div><strong>{{ value(item.language_name) }}</strong><span>{{ value(item.language_level) }}</span></div></div>{% endfor %}
+    {% if not additional.skills and not additional.languages and not row.general_notes %}{{ empty() }}{% endif %}
+  {% elif kind == 'documents' %}
+    {% for item in documents.documents|default([]) %}<div class="employee-record-card"><div><strong>{{ value(item.document_name or item.document_type_label or item.document_type) }}</strong><span>{{ [item.document_number, item.verification_status, item.issued_date, item.expiry_date]|select|join(' · ') }}</span></div></div>{% else %}{{ empty() }}{% endfor %}
+  {% endif %}
+</section>
+{%- endmacro %}

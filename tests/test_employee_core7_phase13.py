@@ -404,6 +404,13 @@ def test_hr_management_navigation_defaults_to_assignment_form_and_exposes_worksp
 
 
 def test_employee_detail_has_six_data_tabs_and_inline_update_forms(phase13_db):
+    conn = sqlite3.connect(phase13_db)
+    conn.execute("INSERT INTO tenants (id,name,slug,organization_type,status,created_at) VALUES (2,'Other Tenant','other-tenant','company','active',CURRENT_TIMESTAMP)")
+    conn.execute("INSERT INTO departments (id,name,tenant_id,is_active,created_at) VALUES (99201,'Other Tenant Unit',2,1,CURRENT_TIMESTAMP)")
+    conn.execute("INSERT INTO job_levels (id,name,tenant_id,is_active,created_at) VALUES (99202,'Other Tenant Level',2,1,CURRENT_TIMESTAMP)")
+    conn.execute("INSERT INTO positions (id,name,tenant_id,is_active,created_at) VALUES (99203,'Other Tenant Position',2,1,CURRENT_TIMESTAMP)")
+    conn.commit()
+    conn.close()
     app = presensi.create_app(); app.config.update(TESTING=True)
     with app.test_client() as client:
         _login(client)
@@ -415,41 +422,33 @@ def test_employee_detail_has_six_data_tabs_and_inline_update_forms(phase13_db):
     html = response.get_data(as_text=True)
     invalid_html = invalid.get_data(as_text=True)
     assert response.status_code == 200
-    assert html.count('data-employee-tab="') == 6
-    assert html.count('data-employee-panel="') == 6
-    assert html.count('data-personal-section-tab="') == 3
-    assert html.count('data-personal-section-panel="') == 3
-    assert html.count('data-detail-section-tab="') == 9
-    assert html.count('data-detail-section-panel="') == 9
-    assert html.count('class="tab-btn hr-binder-tab employee-binder-tab') == 6
-    assert 'data-employee-tab="employment"' in html
-    assert 'data-employee-panel="employment"' in html
-    assert 'data-employee-tab="' + 'documents"' not in html
-    assert 'data-employee-panel="' + 'documents"' not in html
-    assert 'data-mutation-endpoint="/dashboard/admin/employees/9131/employment"' in html
-    assert 'data-action-upload="/dashboard/admin/employees/9131/documents/upload"' in html
+    assert html.count('data-employee-create-parent-tab="') == 6
+    assert html.count('class="employee-create-parent-panel') == 6
+    assert html.count('data-employee-create-child-tab="') == 12
+    assert html.count('class="tab-btn hr-binder-tab employee-create-parent-tab') == 6
+    assert 'action="/dashboard/admin/employees/9131/update"' in html
+    assert "Other Tenant Unit" not in html
+    assert "Other Tenant Level" not in html
+    assert "Other Tenant Position" not in html
+    assert 'data-initial-tab="employment"' in html
+    assert html.count('data-employee-recorded-data="') == 14
+    assert "Data Tersimpan" in html
     assert 'data-csrf-token=' in html
-    assert "employee_data_tab6_detail.js" in html
-    detail_js = (Path(__file__).resolve().parents[1] / "static" / "js" / "employee_data_tab6_detail.js").read_text(encoding="utf-8")
-    assert "API Ready" not in detail_js
-    assert "Raw Detail" not in detail_js
-    assert "employee-login-email-guidance" not in detail_js
-    assert "employee-child-overview" not in detail_js
-    assert "employee-child-panel__head" not in html
+    assert "employee_data_tab6_detail.js" not in html
     assert 'class="btn secondary employee-detail-update-action"' not in html
     assert html.count('class="btn secondary employee-detail-movement-action"') == 2
-    assert 'data-employee-tab="update"' not in html
-    assert 'data-employee-panel="update"' not in html
-    assert 'id="employee-detail-update"' not in html
+    assert 'id="employee-create-form"' in html
+    assert '>Update</button>' in html
+    assert '>Update Employee</button>' not in html
+    assert 'data-employee-import-open' not in html
     update_html = update_response.get_data(as_text=True)
     assert update_response.status_code == 200
-    assert 'data-employee-tab="update"' not in update_html
-    assert 'id="employee-detail-update"' not in update_html
-    assert 'action="/dashboard/admin/employees/9131/update"' not in update_html
+    assert 'data-initial-tab="personal"' in update_html
+    assert 'action="/dashboard/admin/employees/9131/update"' in update_html
     assert '/dashboard/admin/employees/9131/edit' not in html
     assert all(label in html for label in (
-        "Personal", "Employment", "Education &amp; Experience",
-        "Payroll &amp; Finance", "Legal &amp; Compliance", "Add On",
+        "Personal", "Employment", "Experience",
+        "Payroll", "Legal", "Additional",
     ))
     assert "Employment " + "Information" not in html
     assert invalid.status_code == 200
@@ -461,6 +460,35 @@ def test_employee_detail_has_six_data_tabs_and_inline_update_forms(phase13_db):
         legacy_documents = client.get("/dashboard/admin/employees/9131?tab=documents")
     assert legacy_documents.status_code == 200
     assert 'data-active-tab="additional-information"' in legacy_documents.get_data(as_text=True)
+
+
+def test_employee_form_organization_resolvers_are_exact_tenant_and_never_create(phase13_db):
+    conn = sqlite3.connect(phase13_db)
+    conn.execute("INSERT INTO tenants (id,name,slug,organization_type,status,created_at) VALUES (2,'Resolver Tenant','resolver-tenant','company','active',CURRENT_TIMESTAMP)")
+    conn.execute("INSERT INTO departments (id,name,tenant_id,is_active,created_at) VALUES (99101,'Shared Unit',1,1,CURRENT_TIMESTAMP)")
+    conn.execute("INSERT INTO departments (id,name,tenant_id,is_active,created_at) VALUES (99201,'Shared Unit',2,1,CURRENT_TIMESTAMP)")
+    conn.execute("INSERT INTO job_levels (id,name,tenant_id,is_active,created_at) VALUES (99102,'Shared Level',1,1,CURRENT_TIMESTAMP)")
+    conn.execute("INSERT INTO job_levels (id,name,tenant_id,is_active,created_at) VALUES (99202,'Shared Level',2,1,CURRENT_TIMESTAMP)")
+    conn.execute("INSERT INTO positions (id,name,tenant_id,is_active,created_at) VALUES (99103,'Shared Position',1,1,CURRENT_TIMESTAMP)")
+    conn.execute("INSERT INTO positions (id,name,tenant_id,is_active,created_at) VALUES (99203,'Shared Position',2,1,CURRENT_TIMESTAMP)")
+    conn.commit()
+    before = {
+        table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        for table in ("departments", "job_levels", "positions")
+    }
+
+    assert presensi._resolve_department_id_by_name(conn, "Shared Unit", 1) == 99101
+    assert presensi._resolve_job_level_id_by_name(conn, "Shared Level", 1) == 99102
+    assert presensi._resolve_position_id_by_name(conn, "Shared Position", 1) == 99103
+    assert presensi._resolve_department_id_by_name(conn, "New Unit", 1) is None
+    assert presensi._resolve_job_level_id_by_name(conn, "New Level", 1) is None
+    assert presensi._resolve_position_id_by_name(conn, "New Position", 1) is None
+    after = {
+        table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        for table in ("departments", "job_levels", "positions")
+    }
+    conn.close()
+    assert after == before
 
 
 def test_employee_legacy_root_update_endpoint_syncs_canonical_detail(phase13_db):
@@ -567,6 +595,7 @@ def test_employee_legacy_root_update_endpoint_syncs_canonical_detail(phase13_db)
             follow_redirects=False,
         )
         detail_after_save = client.get("/dashboard/admin/employees/9131/personal")
+        detail_page = client.get("/dashboard/admin/employees/9131?tab=education-experience")
 
     assert saved.status_code == 302
     assert saved.headers["Location"].endswith("/dashboard/admin/employees/9131")
@@ -574,6 +603,13 @@ def test_employee_legacy_root_update_endpoint_syncs_canonical_detail(phase13_db)
     personal_after_save = detail_after_save.get_json()["data"]["personal"]
     assert personal_after_save["personal_email"] == "synced.update@test.local"
     assert personal_after_save["primary_phone"] == "08135550999"
+    detail_html = detail_page.get_data(as_text=True)
+    assert detail_page.status_code == 200
+    assert "Data Tersimpan" in detail_html
+    assert "Universitas Canonical" in detail_html
+    assert "Bank Canonical" in detail_html
+    assert "Python" in detail_html
+    assert "English" in detail_html
 
 
 def test_employee_sidebar_defaults_to_list_without_duplicate_parent_navigation(phase13_db):
@@ -586,6 +622,8 @@ def test_employee_sidebar_defaults_to_list_without_duplicate_parent_navigation(p
     create_html = create_response.get_data(as_text=True)
     assert list_response.status_code == 200
     assert create_response.status_code == 200
+    assert "Data Tersimpan" not in create_html
+    assert 'data-employee-recorded-data="' not in create_html
     assert 'aria-label="Employee Management Parent Tabs"' not in list_html
     assert 'aria-label="Employee Management Parent Tabs"' not in create_html
     assert "Employee Management</h3>" not in list_html
@@ -620,7 +658,7 @@ def test_employee_sidebar_defaults_to_list_without_duplicate_parent_navigation(p
     assert 'bpjs_employment_number: "No. BPJS Ketenagakerjaan"' in detail_js
     assert 'class="hr-binder-panel employee-create-binder-panel"' in create_html
     assert create_html.count('data-employee-create-parent-tab="') == 6
-    assert create_html.count('data-employee-create-parent-panel="') == 6
+    assert create_html.count('class="employee-create-parent-panel') == 6
     assert create_html.count('data-employee-create-child-tab="') == 12
     assert create_html.count('data-employee-create-child-panel="') == 12
     assert "Employee " + "Core " + "7" not in create_html
@@ -639,6 +677,9 @@ def test_employee_sidebar_defaults_to_list_without_duplicate_parent_navigation(p
     assert "Certification" in create_html
     assert "Physical" in create_html
     assert "Documents" in create_html
+    assert 'name="document_row_key" value="0"' in create_html
+    assert 'name="document_file_0"' in create_html
+    assert 'data-employee-document-add' in create_html
     assert "Identity &amp; Address" not in create_html
     assert "Family Information" in create_html
     assert "Emergency Contact" in create_html
@@ -712,7 +753,18 @@ def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db)
               "emergency_contact_name": "Emergency Sync",
               "emergency_contact_phone": "08128880001",
               "emergency_contact_relation": "Istri",
+              "document_row_key": ["0", "1"],
+              "document_type_0": "ktp",
+              "document_name_0": "KTP Digital",
+              "document_number_0": "3174000000000101",
+              "issued_date_0": "2020-01-01",
+              "document_file_0": (io.BytesIO(b"%PDF-1.4\nKTP digital"), "ktp-digital.pdf"),
+              "document_type_1": "certificate",
+              "document_name_1": "Sertifikat Digital",
+              "expiry_date_1": "2028-12-31",
+              "document_file_1": (io.BytesIO(b"%PDF-1.4\nSertifikat digital"), "sertifikat.pdf"),
           },
+          content_type="multipart/form-data",
       )
     assert response.status_code == 302
 
@@ -731,6 +783,9 @@ def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db)
     bank = conn.execute("SELECT * FROM employee_bank_accounts WHERE employee_id=?", (employee_id,)).fetchone()
     additional = conn.execute("SELECT * FROM employee_additional_profiles WHERE employee_id=?", (employee_id,)).fetchone()
     compliance = {row["compliance_type"]: dict(row) for row in conn.execute("SELECT * FROM employee_compliance_records WHERE employee_id=?", (employee_id,)).fetchall()}
+    documents = [dict(row) for row in conn.execute(
+        "SELECT * FROM employee_documents WHERE employee_id=? ORDER BY id", (employee_id,)
+    ).fetchall()]
     conn.close()
 
     assert personal["birth_place"] == "Jakarta"
@@ -755,6 +810,47 @@ def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db)
     assert {"ktp", "npwp", "bpjs_kesehatan", "bpjs_tk", "kta", "skck", "sim_a", "sim_c"} <= set(compliance)
     assert compliance["kta"]["expiry_date"] == "2027-12-31"
     assert compliance["sim_c"]["status"] == "valid"
+    assert [item["document_type"] for item in documents] == ["ktp", "certificate"]
+    assert [item["document_name"] for item in documents] == ["KTP Digital", "Sertifikat Digital"]
+    assert all(os.path.exists(presensi._employee_document_storage_path(item["storage_key"])) for item in documents)
+
+
+def test_employee_create_rejects_invalid_document_before_creating_employee(phase13_db):
+    app = presensi.create_app(); app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        response = client.post(
+            "/dashboard/admin/employees/create",
+            data={
+                "csrf_token": "csrf-p13",
+                "nik": "EMP-DOC-BAD",
+                "name": "Invalid Document Employee",
+                "email": "invalid.document@test.local",
+                "no_hp": "08129990009",
+                "gender": "Laki-laki",
+                "status_nikah": "Belum Menikah",
+                "address": "Jl Invalid Document",
+                "site_id": "91302",
+                "document_row_key": "0",
+                "document_type_0": "ktp",
+                "document_name_0": "KTP Rusak",
+                "document_file_0": (io.BytesIO(b"bukan PDF"), "ktp-rusak.pdf"),
+            },
+            content_type="multipart/form-data",
+        )
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/dashboard/admin/employees/create")
+
+    conn = sqlite3.connect(phase13_db)
+    employee_count = conn.execute(
+        "SELECT COUNT(*) FROM employees WHERE email=?", ("invalid.document@test.local",)
+    ).fetchone()[0]
+    document_count = conn.execute(
+        "SELECT COUNT(*) FROM employee_documents WHERE document_name='KTP Rusak'"
+    ).fetchone()[0]
+    conn.close()
+    assert employee_count == 0
+    assert document_count == 0
 
 
 def test_admin_employee_update_persists_position_to_detail_and_directory(phase13_db):

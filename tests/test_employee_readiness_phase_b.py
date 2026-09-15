@@ -449,8 +449,52 @@ def test_phase_b_tenant_scope_and_ui_expose_separate_activation_action(employee_
     flask_app.config.update(TESTING=True)
     with flask_app.test_client() as client:
         _login(client)
-        response = client.get("/dashboard/admin/employees/80101?tab=employment")
+        response = client.get("/dashboard/admin/employees/80101")
+        employment = client.get("/dashboard/admin/employees/80101?tab=employment")
     html = response.get_data(as_text=True)
+    employment_html = employment.get_data(as_text=True)
     assert response.status_code == 200
     assert 'data-action-activation="/dashboard/admin/employees/80101/activate"' in html
-    assert "employee_data_tab6_detail.js" in html
+    assert "<form data-employee-activation-form" in html
+    assert "Aktifkan Employee" in html
+    assert "Kesiapan Employee" not in html
+    assert "Status kelengkapan sebelum pengaktifan dan penempatan kerja." not in html
+    assert 'class="employee-detail-readiness"' in html
+    assert html.index('class="employee-detail-readiness"') < html.index("</header>")
+    assert "Kesiapan Pengaktifan" in html
+    assert "Kesiapan Assignment" in html
+    assert "Unregistered" in html
+    assert "Memenuhi Syarat" in html
+    assert "Activation Readiness" not in html
+    assert employment.status_code == 200
+    assert 'class="employee-detail-readiness"' not in employment_html
+    assert "<form data-employee-activation-form" not in employment_html
+
+
+def test_phase_b_default_detail_shows_registered_and_assignment_ready_status(employee_readiness_phase_b_db):
+    conn = sqlite3.connect(employee_readiness_phase_b_db)
+    conn.execute("UPDATE employees SET is_active=1 WHERE id=80101")
+    conn.execute(
+        "UPDATE employee_employments SET employment_status='active' WHERE employee_id=80101"
+    )
+    conn.execute(
+        """INSERT INTO users (
+               id,email,name,role,password_hash,is_active,tier,tenant_id,created_at
+           ) VALUES (802,'ready.employee@example.test','Ready Employee','employee',
+                     'hash',1,'enterprise',1,CURRENT_TIMESTAMP)"""
+    )
+    conn.commit()
+    conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _login(client)
+        response = client.get("/dashboard/admin/employees/80101")
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "Registered" in html
+    assert "Akun login Employee aktif." in html
+    assert "Sudah Aktif" in html
+    assert "Employee dapat dipilih untuk Assignment baru." in html
+    assert "<form data-employee-activation-form" not in html

@@ -1,5 +1,6 @@
 <!-- Add Employee parent tabs using Employee Data Tab 6 Structure -->
-<form id="employee-create-form" method="post" action="{{ form_action or url_for('admin.employees_create') }}" enctype="multipart/form-data">
+{% from "dashboard/employees/_recorded_data.html" import section as recorded_section %}
+<form id="employee-create-form" method="post" action="{{ form_action or url_for('admin.employees_create') }}" enctype="multipart/form-data" data-initial-tab="{{ active_tab|default('personal') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <div class="alert error employee-submit-alert" data-employee-submit-alert role="alert" tabindex="-1" hidden></div>
   <div class="employee-create-binder-toolbar">
@@ -11,7 +12,7 @@
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="legal-compliance" aria-controls="employee-create-parent-panel-legal-compliance"><span class="hr-binder-tab__index">05</span><span class="hr-binder-tab__label">Legal</span></button>
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="additional-information" aria-controls="employee-create-parent-panel-additional-information"><span class="hr-binder-tab__index">06</span><span class="hr-binder-tab__label">Additional</span></button>
   </nav>
-  {% if employee_import_enabled|default(false) %}
+  {% if employee_import_enabled|default(false) and not employee_detail_mode|default(false) %}
   <div class="employee-create-binder-actions">
     <button class="btn" type="button" data-employee-import-open aria-haspopup="dialog" aria-controls="employee-import-modal">Import</button>
   </div>
@@ -49,6 +50,7 @@
           <div class="form-row"><label class="label" for="employee-postal-code">Kode Pos</label><input class="input" id="employee-postal-code" name="postal_code" value="{{ employee.postal_code if employee and employee.postal_code else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           <div class="form-row"><label class="label" for="employee-secondary-phone">HP Sekunder</label><input class="input" id="employee-secondary-phone" name="secondary_phone" value="{{ employee.secondary_phone if employee and employee.secondary_phone else '' }}" {% if not can_add %}disabled{% endif %} /></div>
         </div>
+        {% if employee_detail_mode|default(false) %}{{ recorded_section('personal-basic', recorded_data) }}{% endif %}
       </div>
       <div class="employee-create-child-panel" id="employee-create-child-personal-family" role="tabpanel" data-employee-create-child-panel="family" data-employee-create-child-group="personal" hidden>
         <h4>Family Information</h4>
@@ -58,6 +60,7 @@
           <div class="form-row"><label class="label" for="employee-family-contact-phone">Telepon Keluarga</label><input class="input" id="employee-family-contact-phone" name="family_contact_phone" value="{{ employee.family_contact_phone if employee and employee.family_contact_phone else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           <div class="form-row"><label class="label" for="employee-number-of-dependents">Jumlah Tanggungan</label><input class="input" id="employee-number-of-dependents" type="number" min="0" name="number_of_dependents" value="{{ employee.number_of_dependents if employee and employee.number_of_dependents is not none else 0 }}" {% if not can_add %}disabled{% endif %} /></div>
         </div>
+        {% if employee_detail_mode|default(false) %}{{ recorded_section('personal-family', recorded_data) }}{% endif %}
       </div>
       <div class="employee-create-child-panel" id="employee-create-child-personal-emergency" role="tabpanel" data-employee-create-child-panel="emergency" data-employee-create-child-group="personal" hidden>
         <h4>Emergency Contact</h4>
@@ -66,6 +69,7 @@
           <div class="form-row"><label class="label" for="employee-emergency-contact-relation">Hubungan</label><input class="input" id="employee-emergency-contact-relation" name="emergency_contact_relation" value="{{ employee.emergency_contact_relation if employee and employee.emergency_contact_relation else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           <div class="form-row"><label class="label" for="employee-emergency-contact-phone">Nomor Telepon</label><input class="input" id="employee-emergency-contact-phone" name="emergency_contact_phone" value="{{ employee.emergency_contact_phone if employee and employee.emergency_contact_phone else '' }}" {% if not can_add %}disabled{% endif %} /></div>
         </div>
+        {% if employee_detail_mode|default(false) %}{{ recorded_section('personal-emergency', recorded_data) }}{% endif %}
       </div>
       </div>
     </div>
@@ -89,6 +93,7 @@
             <div class="form-row"><label class="label" for="employee-last-working-date">Tanggal NonAktif</label><input class="input" id="employee-last-working-date" type="date" name="last_working_date" value="{{ employee.last_working_date if employee and employee.last_working_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
             <div class="form-row single"><label class="label" for="employee-exit-reason">Ket NonAktif</label><input class="input" id="employee-exit-reason" type="text" name="exit_reason" placeholder="Alasan nonaktif/resign/terminasi" value="{{ employee.exit_reason if employee and employee.exit_reason else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           </div>
+          {% if employee_detail_mode|default(false) %}{{ recorded_section('employment-detail', recorded_data) }}{% endif %}
         </div>
 
         <div class="employee-create-child-panel" id="employee-create-child-employment-reporting" role="tabpanel" data-employee-create-child-panel="reporting" data-employee-create-child-group="employment" hidden>
@@ -123,6 +128,7 @@
             </div>
             <div class="form-row"><label class="label" for="employee-supervisor-id">Supervisor ID</label><input class="input" id="employee-supervisor-id" type="number" name="supervisor_employee_id" placeholder="Opsional" value="{{ employee.supervisor_employee_id if employee and employee.supervisor_employee_id else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           </div>
+          {% if employee_detail_mode|default(false) %}{{ recorded_section('employment-reporting', recorded_data) }}{% endif %}
         </div>
 
         <div class="employee-create-child-panel" id="employee-create-child-employment-work" role="tabpanel" data-employee-create-child-panel="work" data-employee-create-child-group="employment" hidden>
@@ -153,6 +159,7 @@
               <p class="employee-create-note"><strong>Assignment</strong> membuat atau memperbarui penempatan aktif pada Master Assignment berdasarkan Site/Project yang dipilih. <strong>Divisi Project</strong> tetap disimpan terpisah sebagai Work Information dan kontrak Import Employee; keduanya boleh menampilkan nama yang sama.</p>
             </div>
           </div>
+          {% if employee_detail_mode|default(false) %}{{ recorded_section('employment-work', recorded_data) }}{% endif %}
         </div>
       </div>
     </div>
@@ -176,6 +183,7 @@
             <div class="form-row"><label class="label" for="employee-graduation-year">Tahun Lulus</label><input class="input" id="employee-graduation-year" type="number" name="graduation_year" placeholder="Contoh: 2020" value="{{ employee.graduation_year if employee and employee.graduation_year else '' }}" {% if not can_add %}disabled{% endif %} min="1950" max="2030" /></div>
             <div class="form-row single"><label class="label" for="employee-education-notes">Catatan Pendidikan</label><input class="input" id="employee-education-notes" type="text" name="education_notes" placeholder="Catatan tambahan tentang pendidikan" value="{{ employee.education_notes if employee and employee.education_notes else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           </div>
+          {% if employee_detail_mode|default(false) %}{{ recorded_section('education', recorded_data) }}{% endif %}
         </div>
 
         <div class="employee-create-child-panel" id="employee-create-child-work-experience" role="tabpanel" data-employee-create-child-panel="work-experience" data-employee-create-child-group="education-experience" hidden>
@@ -191,6 +199,7 @@
             <div class="form-row single"><label class="label" for="employee-reason-for-leaving">Alasan Keluar</label><input class="input" id="employee-reason-for-leaving" type="text" name="reason_for_leaving" placeholder="Alasan meninggalkan pekerjaan sebelumnya" value="{{ employee.reason_for_leaving if employee and employee.reason_for_leaving else '' }}" {% if not can_add %}disabled{% endif %} /></div>
             <div class="form-row single"><label class="label" for="employee-reference-contact">Kontak Referensi</label><input class="input" id="employee-reference-contact" type="text" name="reference_contact" placeholder="Kontak referensi dari pekerjaan sebelumnya" value="{{ employee.reference_contact if employee and employee.reference_contact else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           </div>
+          {% if employee_detail_mode|default(false) %}{{ recorded_section('work-experience', recorded_data) }}{% endif %}
         </div>
         <div class="employee-create-child-panel" id="employee-create-child-certification" role="tabpanel" data-employee-create-child-panel="certification" data-employee-create-child-group="education-experience" hidden>
           <h4>Certification</h4>
@@ -198,6 +207,7 @@
             <div class="form-row"><label class="label" for="employee-certificate-type">Jenis Sertifikat</label><select class="input" id="employee-certificate-type" name="certificate_type_id" {% if not can_add %}disabled{% endif %}><option value="">Pilih sertifikat</option>{% for certificate in certificate_types|default([]) %}<option value="{{ certificate.id }}" {% if employee and employee.certificate_type_id and employee.certificate_type_id|int == certificate.id|int %}selected{% endif %}>{{ certificate.certificate_code }} - {{ certificate.certificate_name }}</option>{% endfor %}</select></div>
             <div class="form-row"><label class="label" for="employee-certification-year">Tahun Sertifikasi</label><input class="input" id="employee-certification-year" type="number" name="certification_year" min="1950" max="2100" value="{{ employee.certification_year if employee and employee.certification_year else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           </div>
+          {% if employee_detail_mode|default(false) %}{{ recorded_section('certification', recorded_data) }}{% endif %}
         </div>
       </div>
     </div>
@@ -214,6 +224,7 @@
           <div class="form-row"><label class="label" for="employee-account-holder">Atas Nama</label><input class="input" id="employee-account-holder" type="text" name="account_holder_name" placeholder="Nama pemilik rekening" value="{{ employee.account_holder_name if employee and employee.account_holder_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           <div class="form-row"><label class="label" for="employee-ptkp-status">Status PTKP</label><select class="input" id="employee-ptkp-status" name="ptkp_status" {% if not can_add %}disabled{% endif %}><option value="tk0" {% if employee and employee.ptkp_status == 'tk0' %}selected{% endif %}>TK/0</option><option value="k1" {% if employee and employee.ptkp_status == 'k1' %}selected{% endif %}>K/1</option><option value="k2" {% if employee and employee.ptkp_status == 'k2' %}selected{% endif %}>K/2</option><option value="k3" {% if employee and employee.ptkp_status == 'k3' %}selected{% endif %}>K/3</option><option value="k4" {% if employee and employee.ptkp_status == 'k4' %}selected{% endif %}>K/4</option></select></div>
         </div>
+        {% if employee_detail_mode|default(false) %}{{ recorded_section('payroll', recorded_data) }}{% endif %}
       </div>
     </div>
   </section>
@@ -234,6 +245,7 @@
           <div class="form-row"><label class="label" for="employee-bpjs-health-number">No. BPJS Kesehatan</label><input class="input" id="employee-bpjs-health-number" type="text" name="bpjs_health_number" placeholder="No. BPJS Kesehatan" value="{{ employee.bpjs_health_number if employee and employee.bpjs_health_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           <div class="form-row"><label class="label" for="employee-bpjs-pension-number">No. BPJS Ketenagakerjaan</label><input class="input" id="employee-bpjs-pension-number" type="text" name="bpjs_pension_number" placeholder="No. BPJS Ketenagakerjaan" value="{{ employee.bpjs_pension_number if employee and employee.bpjs_pension_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
         </div>
+        {% if employee_detail_mode|default(false) %}{{ recorded_section('legal', recorded_data) }}{% endif %}
       </div>
     </div>
   </section>
@@ -255,6 +267,7 @@
             <div class="form-row"><label class="label" for="employee-height">Tinggi Badan (cm)</label><input class="input" id="employee-height" type="number" name="height" placeholder="dalam cm" value="{{ employee.height if employee and employee.height else '' }}" {% if not can_add %}disabled{% endif %} min="100" max="250" /></div>
             <div class="form-row"><label class="label" for="employee-weight">Berat Badan (kg)</label><input class="input" id="employee-weight" type="number" name="weight" placeholder="dalam kg" value="{{ employee.weight if employee and employee.weight else '' }}" {% if not can_add %}disabled{% endif %} min="30" max="200" /></div>
           </div>
+          {% if employee_detail_mode|default(false) %}{{ recorded_section('additional-physical', recorded_data) }}{% endif %}
         </div>
 
         <div class="employee-create-child-panel" id="employee-create-child-notes" role="tabpanel" data-employee-create-child-panel="notes" data-employee-create-child-group="additional-information" hidden>
@@ -264,12 +277,17 @@
             <div class="form-row single"><label class="label" for="employee-skills">Keterampilan</label><input class="input" id="employee-skills" type="text" name="skills" placeholder="Daftar keterampilan (pisahkan dengan koma)" value="{{ employee.skills if employee and employee.skills else '' }}" {% if not can_add %}disabled{% endif %} /></div>
             <div class="form-row single"><label class="label" for="employee-languages">Bahasa yang Dikuasai</label><input class="input" id="employee-languages" type="text" name="languages" placeholder="Daftar bahasa yang dikuasai (pisahkan dengan koma)" value="{{ employee.languages if employee and employee.languages else '' }}" {% if not can_add %}disabled{% endif %} /></div>
           </div>
+          {% if employee_detail_mode|default(false) %}{{ recorded_section('additional-notes', recorded_data) }}{% endif %}
         </div>
 
         <div class="employee-create-child-panel" id="employee-create-child-documents" role="tabpanel" data-employee-create-child-panel="documents" data-employee-create-child-group="additional-information" hidden>
           <h4>Documents</h4>
+          {% set repeatable_documents = not employee_detail_mode|default(false) %}
+          {% if repeatable_documents %}<div class="employee-document-entry-list" data-employee-document-list>{% endif %}
+          <div class="employee-document-entry{% if repeatable_documents %} is-repeatable{% endif %}" {% if repeatable_documents %}data-employee-document-row{% endif %}>
+          {% if repeatable_documents %}<input type="hidden" name="document_row_key" value="0" data-employee-document-row-key />{% endif %}
           <div class="employee-create-grid">
-            <div class="form-row"><label class="label" for="employee-document-type">Jenis Dokumen</label><select class="input" id="employee-document-type" name="document_type" {% if not can_add %}disabled{% endif %}>
+            <div class="form-row"><label class="label" for="employee-document-type{% if repeatable_documents %}-0{% endif %}">Jenis Dokumen</label><select class="input" id="employee-document-type{% if repeatable_documents %}-0{% endif %}" name="document_type{% if repeatable_documents %}_0{% endif %}" {% if repeatable_documents %}data-employee-document-field{% endif %} {% if not can_add %}disabled{% endif %}>
               <option value="">Pilih jenis dokumen</option>
               <option value="ktp" {% if employee and employee.document_type == 'ktp' %}selected{% endif %}>KTP</option>
               <option value="npwp" {% if employee and employee.document_type == 'npwp' %}selected{% endif %}>NPWP</option>
@@ -290,13 +308,19 @@
               <option value="bank_book" {% if employee and employee.document_type == 'bank_book' %}selected{% endif %}>Buku Rekening</option>
               <option value="other" {% if employee and employee.document_type == 'other' %}selected{% endif %}>Lainnya</option>
             </select></div>
-            <div class="form-row"><label class="label" for="employee-document-name">Nama Dokumen</label><input class="input" id="employee-document-name" type="text" name="document_name" placeholder="Nama dokumen (opsional)" value="{{ employee.document_name if employee and employee.document_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-            <div class="form-row"><label class="label" for="employee-document-number">Nomor Dokumen</label><input class="input" id="employee-document-number" type="text" name="document_number" placeholder="Nomor dokumen (opsional)" value="{{ employee.document_number if employee and employee.document_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-            <div class="form-row"><label class="label" for="employee-document-file">File Dokumen</label><input class="input" id="employee-document-file" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" {% if not can_add %}disabled{% endif %} /></div>
-            <div class="form-row"><label class="label" for="employee-document-issued">Tanggal Terbit</label><input class="input" id="employee-document-issued" type="date" name="issued_date" value="{{ employee.issued_date if employee and employee.issued_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-            <div class="form-row"><label class="label" for="employee-document-expiry">Tanggal Kadaluarsa</label><input class="input" id="employee-document-expiry" type="date" name="expiry_date" value="{{ employee.expiry_date if employee and employee.expiry_date else '' }}" {% if not can_add %}disabled{% endif %} /></div>
-            <div class="form-row single"><label class="label" for="employee-document-notes">Catatan Dokumen</label><input class="input" id="employee-document-notes" type="text" name="document_notes" placeholder="Catatan tambahan tentang dokumen" value="{{ employee.document_notes if employee and employee.document_notes else '' }}" {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-document-name{% if repeatable_documents %}-0{% endif %}">Nama Dokumen</label><input class="input" id="employee-document-name{% if repeatable_documents %}-0{% endif %}" type="text" name="document_name{% if repeatable_documents %}_0{% endif %}" placeholder="Nama dokumen (opsional)" value="{{ employee.document_name if employee and employee.document_name else '' }}" {% if repeatable_documents %}data-employee-document-field{% endif %} {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-document-number{% if repeatable_documents %}-0{% endif %}">Nomor Dokumen</label><input class="input" id="employee-document-number{% if repeatable_documents %}-0{% endif %}" type="text" name="document_number{% if repeatable_documents %}_0{% endif %}" placeholder="Nomor dokumen (opsional)" value="{{ employee.document_number if employee and employee.document_number else '' }}" {% if repeatable_documents %}data-employee-document-field{% endif %} {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-document-file{% if repeatable_documents %}-0{% endif %}">File Dokumen</label><input class="input" id="employee-document-file{% if repeatable_documents %}-0{% endif %}" type="file" name="{% if repeatable_documents %}document_file_0{% else %}file{% endif %}" accept=".pdf,.jpg,.jpeg,.png,.webp" {% if repeatable_documents %}data-employee-document-file{% endif %} {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-document-issued{% if repeatable_documents %}-0{% endif %}">Tanggal Terbit</label><input class="input" id="employee-document-issued{% if repeatable_documents %}-0{% endif %}" type="date" name="issued_date{% if repeatable_documents %}_0{% endif %}" value="{{ employee.issued_date if employee and employee.issued_date else '' }}" {% if repeatable_documents %}data-employee-document-field{% endif %} {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-document-expiry{% if repeatable_documents %}-0{% endif %}">Tanggal Kedaluwarsa</label><input class="input" id="employee-document-expiry{% if repeatable_documents %}-0{% endif %}" type="date" name="expiry_date{% if repeatable_documents %}_0{% endif %}" value="{{ employee.expiry_date if employee and employee.expiry_date else '' }}" {% if repeatable_documents %}data-employee-document-field{% endif %} {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row single"><label class="label" for="employee-document-notes{% if repeatable_documents %}-0{% endif %}">Catatan Dokumen</label><input class="input" id="employee-document-notes{% if repeatable_documents %}-0{% endif %}" type="text" name="document_notes{% if repeatable_documents %}_0{% endif %}" placeholder="Catatan tambahan tentang dokumen" value="{{ employee.document_notes if employee and employee.document_notes else '' }}" {% if repeatable_documents %}data-employee-document-field{% endif %} {% if not can_add %}disabled{% endif %} /></div>
           </div>
+          {% if repeatable_documents %}<button class="btn secondary employee-document-remove" type="button" data-employee-document-remove hidden>Hapus Dokumen</button>{% endif %}
+          </div>
+          {% if repeatable_documents %}
+          </div>
+          <button class="btn secondary employee-document-add" type="button" data-employee-document-add>+ Tambah Dokumen</button>
+          {% endif %}
           {% set existing_uploaded_documents = uploaded_documents|default([]) %}
           {% if existing_uploaded_documents %}
           <div class="employee-document-upload-badges" role="status" aria-label="Dokumen yang sudah diupload">
@@ -308,7 +332,8 @@
             {% endfor %}
           </div>
           {% endif %}
-          <p class="employee-create-note">Catatan: Untuk dokumen yang memerlukan verifikasi, upload akan dilakukan setelah employee disimpan karena membutuhkan employee ID.</p>
+          <p class="employee-create-note">File PDF/JPG/PNG/WEBP, maksimal 10 MB per dokumen dan 12 MB untuk seluruh submit. File disimpan privat dan dicatat setelah Employee ID terbentuk dalam submit yang sama.</p>
+          {% if employee_detail_mode|default(false) %}{{ recorded_section('documents', recorded_data) }}{% endif %}
         </div>
       </div>
     </div>
@@ -372,6 +397,9 @@
     const nipGenerateButton = nipDialog?.querySelector('[data-employee-nip-generate]');
     const nipSuccess = document.querySelector('[data-employee-nip-success]');
     const submitAlert = form.querySelector('[data-employee-submit-alert]');
+    const documentList = form.querySelector('[data-employee-document-list]');
+    const addDocumentButton = form.querySelector('[data-employee-document-add]');
+    let documentRowSequence = 0;
     let generatedNip = '';
     const previewNip = () => {
       const date = String(nipDateInput?.value || '').replaceAll('-', '').slice(2);
@@ -429,6 +457,66 @@
       const isManualOverride = Boolean(wasGenerated && nipInput.value !== wasGenerated);
       nipInput.dataset.nipSource = isManualOverride ? 'MANUAL' : (wasGenerated ? 'GENERATOR' : 'MANUAL');
     });
+
+    const refreshDocumentRemoveButtons = () => {
+      const rows = Array.from(documentList?.querySelectorAll('[data-employee-document-row]') || []);
+      rows.forEach((row) => {
+        const removeButton = row.querySelector('[data-employee-document-remove]');
+        if (removeButton) removeButton.hidden = rows.length === 1;
+      });
+    };
+    addDocumentButton?.addEventListener('click', () => {
+      const source = documentList?.querySelector('[data-employee-document-row]');
+      if (!source) return;
+      documentRowSequence += 1;
+      const key = String(documentRowSequence);
+      const row = source.cloneNode(true);
+      row.querySelectorAll('[name]').forEach((control) => {
+        if (control.name === 'document_row_key') {
+          control.value = key;
+          return;
+        }
+        control.name = control.name.replace(/_\d+$/, `_${key}`);
+        if (control.type === 'file') control.value = '';
+        else if (control.tagName === 'SELECT') control.selectedIndex = 0;
+        else control.value = '';
+        control.setCustomValidity?.('');
+      });
+      row.querySelectorAll('[id]').forEach((control) => {
+        control.id = control.id.replace(/-\d+$/, `-${key}`);
+      });
+      row.querySelectorAll('label[for]').forEach((label) => {
+        label.htmlFor = label.htmlFor.replace(/-\d+$/, `-${key}`);
+      });
+      documentList.appendChild(row);
+      refreshDocumentRemoveButtons();
+      row.querySelector('[data-employee-document-file]')?.focus();
+    });
+    documentList?.addEventListener('click', (event) => {
+      const removeButton = event.target.closest('[data-employee-document-remove]');
+      if (!removeButton) return;
+      removeButton.closest('[data-employee-document-row]')?.remove();
+      refreshDocumentRemoveButtons();
+    });
+    documentList?.addEventListener('input', (event) => {
+      const row = event.target.closest('[data-employee-document-row]');
+      row?.querySelector('[data-employee-document-file]')?.setCustomValidity('');
+    });
+    form.addEventListener('submit', (event) => {
+      if (!documentList) return;
+      for (const row of documentList.querySelectorAll('[data-employee-document-row]')) {
+        const file = row.querySelector('[data-employee-document-file]');
+        const hasMetadata = Array.from(row.querySelectorAll('[data-employee-document-field]'))
+          .some((control) => String(control.value || '').trim());
+        file?.setCustomValidity(hasMetadata && !file.files?.length ? 'Pilih file untuk dokumen ini.' : '');
+        if (file && !file.checkValidity()) {
+          event.preventDefault();
+          file.reportValidity();
+          return;
+        }
+      }
+    });
+    refreshDocumentRemoveButtons();
 
     const activate = (selector, activeAttr, key) => {
       form.querySelectorAll(selector).forEach((item) => {
@@ -524,5 +612,16 @@
     form.addEventListener('input', () => {
       if (submitAlert) submitAlert.hidden = true;
     });
+    const initialTab = form.dataset.initialTab || 'personal';
+    const initialPanel = form.querySelector(`[data-employee-create-parent-panel="${CSS.escape(initialTab)}"]`);
+    if (initialPanel) {
+      activate('[data-employee-create-parent-tab]', 'data-employee-create-parent-tab', initialTab);
+      form.querySelectorAll('[data-employee-create-parent-panel]').forEach((panel) => {
+        const isActive = panel === initialPanel;
+        panel.classList.toggle('is-active', isActive);
+        panel.hidden = !isActive;
+      });
+      activateFirstChild(initialPanel);
+    }
   })();
 </script>

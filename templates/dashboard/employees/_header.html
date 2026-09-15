@@ -19,4 +19,50 @@
     <a class="btn secondary employee-detail-movement-action" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id) }}">Create Movement</a>
     <a class="btn secondary employee-detail-movement-action" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id, status='APPLIED') }}">Movement History</a>
   </div>
+  {% if active_tab == 'personal' and active_section == 'basic' %}
+  {% set account_registered = (activation_readiness.account.linked_count or 0) > 0 %}
+  <div class="employee-detail-readiness" data-employee-activation-card>
+    <div class="employee-readiness-statuses" aria-label="Status kesiapan Employee">
+      <article class="employee-readiness-status">
+        <span>Status Akun</span>
+        <strong class="{% if account_registered %}is-ready{% else %}is-pending{% endif %}">{{ 'Registered' if account_registered else 'Unregistered' }}</strong>
+        <small>{% if activation_readiness.account.status == 'active' %}Akun login Employee aktif.{% elif activation_readiness.account.status == 'inactive' %}Akun sudah terdaftar tetapi belum aktif.{% elif activation_readiness.account.status == 'ambiguous' %}Terdapat lebih dari satu akun yang perlu diperiksa.{% else %}Belum ada akun login Employee.{% endif %}</small>
+      </article>
+      <article class="employee-readiness-status">
+        <span>Kesiapan Pengaktifan</span>
+        {% if activation_readiness.root_is_active %}
+        <strong class="is-ready">Sudah Aktif</strong>
+        <small>Employee sudah aktif secara operasional.</small>
+        {% elif activation_readiness.ready_for_activation %}
+        <strong class="is-ready">Memenuhi Syarat</strong>
+        <small>Data wajib untuk pengaktifan sudah lengkap.</small>
+        {% else %}
+        <strong class="is-pending">Belum Memenuhi Syarat</strong>
+        <small>Lengkapi data wajib yang tercantum di bawah.</small>
+        {% endif %}
+      </article>
+      <article class="employee-readiness-status">
+        <span>Kesiapan Assignment</span>
+        <strong class="{% if activation_readiness.assignment_eligible %}is-ready{% else %}is-pending{% endif %}">{{ 'Memenuhi Syarat' if activation_readiness.assignment_eligible else 'Belum Memenuhi Syarat' }}</strong>
+        <small>{% if activation_readiness.assignment_eligible %}Employee dapat dipilih untuk Assignment baru.{% elif not activation_readiness.root_is_active %}Employee harus diaktifkan terlebih dahulu.{% else %}Masih ada data wajib Assignment yang belum lengkap.{% endif %}</small>
+      </article>
+    </div>
+    {% if not activation_readiness.root_is_active %}
+    <div class="employee-activation-workflow">
+      <h4>Pengaktifan Employee</h4>
+      {% if activation_readiness.blockers %}
+      <p>Lengkapi data berikut sebelum Employee dapat diaktifkan:</p>
+      <ul>{% for blocker in activation_readiness.blockers %}<li>{{ blocker.message or blocker.code }}</li>{% endfor %}</ul>
+      {% else %}<p>Data wajib sudah memenuhi syarat pengaktifan.</p>{% endif %}
+      <form data-employee-activation-form>
+        <input type="hidden" name="expected_readiness_version" value="{{ activation_readiness.readiness_version or '' }}" />
+        <label class="form-row"><span class="label">Status Setelah Diaktifkan</span><select class="input" name="target_status" {% if not activation_readiness.ready_for_activation %}disabled{% endif %}><option value="active">Active</option><option value="probation">Probation</option><option value="contract">Contract</option><option value="permanent">Permanent</option></select></label>
+        <label class="form-row"><span class="label">Alasan Pengaktifan</span><input class="input" name="reason" maxlength="500" {% if not activation_readiness.ready_for_activation %}disabled{% endif %} /></label>
+        <div role="status" data-employee-activation-status></div>
+        <button class="btn" type="submit" {% if not activation_readiness.ready_for_activation %}disabled{% endif %}>Aktifkan Employee</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
 </header>
