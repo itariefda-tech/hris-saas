@@ -7,18 +7,7 @@ if exist "C:\Users\Administrator\.venv-presensi\Scripts\python.exe" (
   set "FLASK_PY=C:\Users\Administrator\.venv-presensi\Scripts\python.exe"
 )
 
-if not defined FLASK_PY if exist ".\.venv\pyvenv.cfg" (
-  for /f "usebackq tokens=1* delims==" %%A in (".\.venv\pyvenv.cfg") do (
-    if /I "%%A"=="home " (
-      for /f "tokens=* delims= " %%H in ("%%B") do set "VENV_HOME=%%H"
-    )
-  )
-  if defined VENV_HOME (
-    if exist "%VENV_HOME%\python.exe" (
-      set "FLASK_PY=.\.venv\Scripts\python.exe"
-    )
-  )
-)
+if not defined FLASK_PY if exist ".\.venv\Scripts\python.exe" set "FLASK_PY=.\.venv\Scripts\python.exe"
 
 if not defined FLASK_PY set "FLASK_PY=python"
 
