@@ -359,6 +359,7 @@
       {% if v2_page.key == "attendance_permission" %}
       {% set permission = attendance_permission_payload %}
       {% set regularization = permission.regularization|default({}) %}
+      <p><a class="small-action" href="{{ url_for('attendance_bulk.employee_page') }}">Pengajuan beberapa hari · izin sakit / presensi susulan</a></p>
       <section class="permission-hero" aria-label="Attendance permission command">
         <div>
           <span class="section-kicker">Permission Desk</span>

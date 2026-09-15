@@ -150,6 +150,7 @@ def create_app() -> Flask:
             "APPROVAL_ROUTING_ENABLED", "0"
         ),
         EMPLOYEE_IMPORT_STORAGE_ROOT=os.environ.get("EMPLOYEE_IMPORT_STORAGE_ROOT"),
+        ATTENDANCE_BULK_EVIDENCE_ROOT=os.environ.get("ATTENDANCE_BULK_EVIDENCE_ROOT"),
         RECRUITMENT_DOCUMENT_STORAGE_ROOT=os.path.abspath(
             os.environ.get("PRESENSI_RECRUITMENT_DOCUMENT_ROOT")
             or os.path.join(app.instance_path, "recruitment_documents")
@@ -1828,6 +1829,8 @@ def create_app() -> Flask:
     app.register_blueprint(employee_duty_coverage_bp())
     app.register_blueprint(approval_routing_admin_bp())
     app.register_blueprint(attendance_regularization_approval_bp())
+    from services.attendance_bulk import bulk_attendance_bp
+    app.register_blueprint(bulk_attendance_bp(sys.modules[__name__]))
     app.register_blueprint(timesheet_period_approval_bp())
     app.register_blueprint(mobile_api_bp())
     from organization import organization_bp
@@ -40048,6 +40051,7 @@ def _attendance_calculation_dry_run(
     start_date: str | None = None,
     end_date: str | None = None,
     persist: bool = False,
+    conn: sqlite3.Connection | None = None,
 ) -> dict:
     start_key = _normalize_date_input(start_date) or _today_key()
     end_key = _normalize_date_input(end_date) or start_key
@@ -40060,7 +40064,9 @@ def _attendance_calculation_dry_run(
     if not start_dt or not end_dt:
         blockers.append({"code": "invalid_period", "message": "Periode dry-run tidak valid."})
         return {"ready_for_stage5": False, "blocker_count": len(blockers), "warning_count": 0, "blockers": blockers, "warnings": warnings, "days": []}
-    conn = _db_connect()
+    owns_connection = conn is None
+    if conn is None:
+        conn = _db_connect()
     try:
         _ensure_attendance_event_contract_schema(conn)
         _ensure_attendance_calculation_dry_run_schema(conn)
@@ -40121,8 +40127,9 @@ def _attendance_calculation_dry_run(
             "days": days,
         }
     finally:
-        conn.commit()
-        conn.close()
+        if owns_connection:
+            conn.commit()
+            conn.close()
 
 
 def _canonical_attendance_calculation_run(
@@ -43906,6 +43913,7 @@ def _attendance_correction_dry_run_preview(
     employee_email: str | None,
     work_date: str,
     after_payload: dict,
+    conn: sqlite3.Connection | None = None,
 ) -> tuple[dict, dict]:
     before = _attendance_calculation_dry_run(
         employee_id=employee_id,
@@ -43914,6 +43922,7 @@ def _attendance_correction_dry_run_preview(
         start_date=work_date,
         end_date=work_date,
         persist=False,
+        conn=conn,
     )
     after = dict(before)
     after["dry_run_only"] = True
@@ -43922,7 +43931,7 @@ def _attendance_correction_dry_run_preview(
     return before, after
 
 
-def _create_attendance_correction_request(payload: dict, actor: User | None = None, *, submit: bool = False) -> dict:
+def _create_attendance_correction_request(payload: dict, actor: User | None = None, *, submit: bool = False, conn: sqlite3.Connection | None = None) -> dict:
     work_date = _normalize_date_input(payload.get("work_date") or payload.get("date"))
     if not work_date:
         raise ValueError("Tanggal koreksi tidak valid.")
@@ -43934,7 +43943,9 @@ def _create_attendance_correction_request(payload: dict, actor: User | None = No
         raise ValueError("Alasan koreksi wajib diisi.")
     before_payload = payload.get("before") if isinstance(payload.get("before"), dict) else {}
     after_payload = payload.get("after") if isinstance(payload.get("after"), dict) else {}
-    conn = _db_connect()
+    owns_connection = conn is None
+    if conn is None:
+        conn = _db_connect()
     try:
         _ensure_attendance_correction_schema(conn)
         identity = _attendance_context_identity_with_conn(
@@ -43960,6 +43971,7 @@ def _create_attendance_correction_request(payload: dict, actor: User | None = No
             employee_email=employee_email,
             work_date=work_date,
             after_payload=after_payload,
+            conn=conn,
         )
         correction_payload = {
             **payload,
@@ -44030,10 +44042,12 @@ def _create_attendance_correction_request(payload: dict, actor: User | None = No
                 correction_key=correction_key,
                 employee_user_id=employee_user_id,
             )
-        conn.commit()
-        return _attendance_correction_by_id(request_id) or {}
+        if owns_connection:
+            conn.commit()
+        return dict(conn.execute("SELECT * FROM attendance_correction_requests WHERE id = ?", (request_id,)).fetchone())
     finally:
-        conn.close()
+        if owns_connection:
+            conn.close()
 
 
 def _attendance_correction_by_id(request_id: int) -> dict | None:
@@ -44139,8 +44153,8 @@ def _list_attendance_regularization_requests_for_user(user: User | None, limit: 
             """
             SELECT *
             FROM attendance_correction_requests
-            WHERE employee_user_id = ?
-               OR lower(employee_email) = ?
+            WHERE (employee_user_id = ? OR lower(employee_email) = ?)
+              AND correction_key NOT LIKE 'bulk:%'
             ORDER BY updated_at DESC, id DESC
             LIMIT ?
             """,
@@ -44161,6 +44175,8 @@ def _attendance_regularization_owned_request(request_id: int, user: User | None)
     row = _attendance_correction_by_id(request_id)
     if not row:
         return None
+    if str(row.get("correction_key") or "").startswith("bulk:"):
+        return None  # Grouped submissions use the revision-checked bulk lifecycle.
     if int(row.get("employee_user_id") or 0) == int(user.id):
         return row
     if (row.get("employee_email") or "").strip().lower() == (user.email or "").strip().lower():
@@ -44296,6 +44312,17 @@ def _materialize_attendance_correction_with_conn(
     if not payloads:
         payloads = [("correction", None)]
     for index, (event_type, time_value) in enumerate(payloads):
+        event_date = work_date
+        after = json.loads(correction.get("after_json") or "{}")
+        if after.get("bulk") and contract.get("is_overnight") and time_value:
+            shift_start = str(contract.get("scheduled_start") or "")[:5]
+            shift_end = str(contract.get("scheduled_end") or "")[:5]
+            after_midnight = (
+                time_value < shift_start
+                and (event_type == ATTENDANCE_ACTION_CHECKOUT or time_value <= shift_end)
+            )
+            if after_midnight:
+                event_date = (_date_from_input(work_date) + timedelta(days=1)).isoformat()
         metadata = {
             "correction_request_id": int(correction.get("id") or 0),
             "correction_key": correction.get("correction_key"),
@@ -44308,7 +44335,7 @@ def _materialize_attendance_correction_with_conn(
             {
                 "event_type": event_type,
                 "event_source": "correction",
-                "event_time": f"{work_date}T{time_value}:00" if time_value else _now_ts(),
+                "event_time": f"{event_date}T{time_value}:00" if time_value else _now_ts(),
                 "work_date": work_date,
                 "source_request_id": f"correction:{correction.get('id')}:{index}:{event_type}",
                 "employee_id": employee_id,
@@ -44352,6 +44379,9 @@ def _transition_attendance_correction_request(
         if not row:
             raise ValueError("Correction request tidak ditemukan.")
         before = dict(row)
+        from services.attendance_bulk import validate_bulk_correction, recalculate_bulk_correction
+        if action_key == "APPROVE":
+            validate_bulk_correction(sys.modules[__name__], conn, before)
         current_status = str(row["status"] or "").upper()
         target_status = target_by_action[action_key]
         allowed = {
@@ -44380,6 +44410,7 @@ def _transition_attendance_correction_request(
         )
         if action_key == "APPROVE":
             _materialize_attendance_correction_with_conn(conn, before, actor)
+            recalculate_bulk_correction(sys.modules[__name__], conn, before)
         after = dict(conn.execute("SELECT * FROM attendance_correction_requests WHERE id = ?", (int(request_id),)).fetchone())
         _attendance_correction_history_with_conn(
             conn,

@@ -219,6 +219,7 @@ Shift master + Work Mode policy ── authoring input                   │
 | Attendance | Employee capture | Readiness/proof/check-in/out/break | ACTIVE-PARTIAL | Employee dashboard | canonical Attendance writer |
 | Attendance | Admin live | Tenant/Site live report and CSV | ACTIVE | Attendance page | events/calculations + legacy projection |
 | Attendance | Manual/regularization | Create/submit/cancel/approve/reject | ACTIVE-PARTIAL | Employee/Admin/Supervisor | correction/manual request tables |
+| Attendance | Bulk retrospective requests | Roster preview, multi-day submission/photo, grouped decision/cancel, revision and lock validation | ACTIVE — LOCAL VERIFIED | Employee Pengajuan beberapa hari / Manual Approval | `services/attendance_bulk.py` adapter → existing correction requests/events/calculations; no new domain owner |
 | Attendance | Auto checkout | Background calculation action | BACKEND-ONLY operationally | CLI/job | Attendance owner |
 | Leave | Requests | Create/list/submit/cancel | ACTIVE | Employee dashboard | `leave_requests` |
 | Leave | Approval | Approve/reject and Attendance effect | ACTIVE-PARTIAL | Admin approvals/Supervisor adapter | Leave owner |
