@@ -63,11 +63,12 @@ to the tested A5 flow; it does not establish every offline, QR, or fleet scenari
 - **A7:** schedule, Leave, regularization, sanitized notifications, encrypted drafts,
   submission receipts, histories, and capability-aware Android tabs are implemented.
   Target-device workflow acceptance remains pending.
-- **A8–A9:** Supervisor and payslip delivery not established by the reviewed client.
+- **A8:** assigned Supervisor inbox/detail/history and revision-safe online decisions are implemented.
+- **A9:** Employee-self approved canonical payslip list/detail is implemented as an in-app read-only projection.
 - **A10–A11:** baseline controls and UI exist; full hardening/accessibility/performance
   phase completion is not established.
 - **A12:** Play release packaging remains incomplete. The accelerated debug candidate
-  is version `1.0.0-a7` (build 3); release API URL and protected signing remain separate.
+  is version `1.0.0-a9` (build 5); release API URL and protected signing remain separate.
 - **A13:** limited-pilot preparation and successful UAT evidence exist; final build,
   environment, distribution, and observation checklist remains open.
 - **A14:** broad production release is not established by this review.
@@ -1137,3 +1138,18 @@ Focused verification: Python syntax and `git diff --check` passed; Android
 `:app:compileDebugKotlin` passed. Per the user's deadline instruction, no broad test
 suite and no device UAT were run. A8 is therefore **IMPLEMENTED / UAT SKIP**; deployment,
 production enablement, and operational acceptance are outside this checkpoint.
+
+## 28. Accelerated A9 implementation checkpoint
+
+A9 defines publication without introducing a new Payroll state: only the owning
+Employee's `approved` record with `approved_at` and canonical
+`approved_timesheet_and_overtime` authority is exposed. Mobile receives an opaque,
+sanitized list/detail projection; draft, legacy-source, cross-Employee, and cross-tenant
+records remain unavailable. Detail access is audited. Android renders the slip in-app,
+uses encrypted account-scoped cache, avoids public downloads, and clears feature cache
+on logout.
+
+Focused verification is limited to Python syntax, OpenAPI structure, `git diff --check`,
+and Android Kotlin compilation. Broad suites and device UAT are skipped under the active
+deadline instruction. A9 is **IMPLEMENTED / UAT SKIP**; Payroll operator policy approval,
+deployment, and production enablement remain separate release gates.

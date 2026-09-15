@@ -334,6 +334,21 @@
         ]
       }
     },
+    "/payroll/payslips": {
+      "get": {
+        "operationId": "mobilePayslipList",
+        "description": "Employee-self list containing only approved canonical Payroll records.",
+        "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}, "403": {"$ref": "#/components/responses/Error"}}
+      }
+    },
+    "/payroll/payslips/{reference}": {
+      "get": {
+        "operationId": "mobilePayslipDetail",
+        "description": "Read-only in-app payslip projection. Draft, legacy-source, and cross-employee records return not found.",
+        "parameters": [{"name": "reference", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}, "403": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}}
+      }
+    },
     "/supervisor/approvals": {
       "get": {
         "operationId": "mobileSupervisorApprovalList",

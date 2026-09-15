@@ -24,6 +24,16 @@ Payroll owns payroll records, employee payroll profiles as calculation inputs, g
 
 Software status is `FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING`: representative normal, Leave, and Overtime cycles use only approved/locked canonical upstream authority. Production cutover, target-policy approval, and operational rollback evidence remain separate.
 
+## Mobile payslip publication contract
+
+For the accelerated Android A9 scope, a Payroll record is published to its owning
+Employee only when all of these existing facts are true: `status = approved`,
+`approved_at` is present, and `official_calculation_source =
+approved_timesheet_and_overtime`. This definition adds no Payroll calculation or state
+transition. Drafts, legacy-source records, and records belonging to another Employee or
+tenant are unavailable. The Mobile API returns a sanitized in-app projection through an
+opaque reference, audits detail access, and does not provide a public-storage download.
+
 Assignment Phase E meneruskan exact Employee ID yang sudah dipilih ke resolver
 authority Payroll. Final authority lookup tetap menggunakan approved/locked
 Timesheet milik `employee_id` tersebut dan locked Overtime period; email hanya input

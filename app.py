@@ -78095,6 +78095,7 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
         "leave": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
         "notifications": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
         "regularizations": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
+        "payslips": {"enabled": bool(attendance_enabled and _payroll_enabled(user)), "reason": None if attendance_enabled and _payroll_enabled(user) else "PAYROLL_NOT_AVAILABLE", "version": 1},
     }
     assignment_projection = None
     if assignment:
@@ -78783,9 +78784,11 @@ def mobile_api_bp() -> Blueprint:
 
     from services.mobile_employee import register_employee_routes
     from services.mobile_supervisor import register_supervisor_routes
+    from services.mobile_payroll import register_payroll_routes
     import sys
     register_employee_routes(bp, sys.modules[__name__])
     register_supervisor_routes(bp, sys.modules[__name__])
+    register_payroll_routes(bp, sys.modules[__name__])
 
     return bp
 
