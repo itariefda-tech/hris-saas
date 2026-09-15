@@ -1,0 +1,102 @@
+"""Focused disposable integration checks for the new delivery and ESS slice."""
+import json
+import uuid
+from datetime import datetime, timezone
+
+import app as h
+from services.mobile_api import MobileIdempotencyService, request_digest
+from test_mobile_api_attendance import mobile_attendance_fixture, _login_mobile
+
+
+def test_qr_validation_and_lost_receipt_recovery(mobile_attendance_fixture, monkeypatch):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+    monkeypatch.setattr(h, "_qr_secret_for_client", lambda *args: "synthetic-qr-key")
+    def submit(qr, event=None):
+        return client.post("/api/v1/mobile/attendance/checkin", headers=headers,
+            json={"client_event_id": event or str(uuid.uuid4()), "method": "qr", "qr_data": qr})
+    for raw in ("", "garbage", h._build_qr_payload(9601, action="checkout", site_id=9701),
+                h._build_qr_payload(9601, action="checkin", site_id=9702)):
+        response = submit(raw)
+        assert response.status_code == 422, response.get_json()
+        assert response.get_json()["code"] == "QR_INVALID"
+    valid = h._build_qr_payload(9601, action="checkin", site_id=9701)
+    event = str(uuid.uuid4())
+    accepted = submit(valid, event)
+    assert accepted.status_code == 201, accepted.get_json()
+    conn = h._db_connect()
+    try:
+        conn.execute("UPDATE mobile_idempotency_records SET status='processing',response_json=NULL,response_status=NULL WHERE client_event_id=?", (event,))
+        conn.commit()
+    finally:
+        conn.close()
+    recovered = submit(valid, event)
+    assert recovered.status_code == 200
+    assert recovered.get_json()["data"]["status"] == "accepted"
+    assert recovered.get_json()["data"]["client_event_id"] == event
+    assert submit(valid + "tampered", event).status_code == 409
+
+
+def test_queue_processing_and_capture_bounds(mobile_attendance_fixture):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+    payload = {"client_event_id": str(uuid.uuid4()), "method": "gps", "lat": f["site_lat"], "lon": f["site_lng"],
+        "delivery_version": 1, "device_timestamp": datetime.now(timezone.utc).isoformat(), "site_id": f["site_id"], "business_date": f["today"]}
+    conn = h._db_connect()
+    try:
+        MobileIdempotencyService(conn).reserve(tenant_id=9501, user_id=9801, operation_type="attendance.checkin",
+            client_event_id=payload["client_event_id"], digest=request_digest(payload))
+        conn.commit()
+    finally:
+        conn.close()
+    pending = client.post("/api/v1/mobile/attendance/checkin", json=payload, headers=headers)
+    assert pending.status_code == 409
+    assert pending.get_json()["ok"] is False and pending.get_json()["retryable"] is True
+    payload["client_event_id"] = str(uuid.uuid4())
+    payload["business_date"] = "2020-01-01"
+    expired = client.post("/api/v1/mobile/attendance/checkin", json=payload, headers=headers)
+    assert expired.status_code == 422
+    assert expired.get_json()["code"] == "CAPTURE_EXPIRED"
+    replay = client.post("/api/v1/mobile/attendance/checkin", json=payload, headers=headers)
+    assert replay.get_json()["ok"] is False
+
+
+def test_employee_requests_receipts_and_private_feed(mobile_attendance_fixture):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+    for endpoint in ("/leave/requests", "/regularizations", "/notifications", "/schedule"):
+        assert client.get("/api/v1/mobile" + endpoint, headers=headers).status_code == 200
+        assert client.get("/api/v1/mobile" + endpoint).status_code >= 400
+    leave = {"client_event_id": str(uuid.uuid4()), "permission_type": "izin", "date_from": f["today"], "date_to": f["today"], "reason": "Synthetic request"}
+    response = client.post("/api/v1/mobile/leave/requests", json=leave, headers=headers)
+    assert response.status_code == 201, response.get_json()
+    replay = client.post("/api/v1/mobile/leave/requests", json=leave, headers=headers)
+    assert replay.get_json()["data"]["id"] == response.get_json()["data"]["id"]
+    conflict = client.post("/api/v1/mobile/leave/requests", json={**leave, "reason": "different"}, headers=headers)
+    assert conflict.status_code == 409
+    history = client.get("/api/v1/mobile/leave/requests", headers=headers).get_json()["data"]["items"]
+    assert len(history) == 1 and history[0]["status"] == "pending"
+    assert "employee_email" not in history[0] and "attachment_path" not in history[0]
+    correction = {"client_event_id": str(uuid.uuid4()), "regularization_type": "missing_checkin", "date": f["today"], "time": "08:00", "reason": "Synthetic correction"}
+    response = client.post("/api/v1/mobile/regularizations", json=correction, headers=headers)
+    assert response.status_code == 201, response.get_json()
+    assert client.post("/api/v1/mobile/regularizations", json=correction, headers=headers).get_json()["data"]["id"] == response.get_json()["data"]["id"]
+    conn = h._db_connect()
+    try:
+        conn.execute("INSERT INTO notifications(user_id,title,message,created_at) VALUES (9801,'Private title','<script>private</script>','2026-09-15')")
+        own = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        conn.execute("INSERT INTO notifications(user_id,title,message,created_at) VALUES (999999,'Foreign','Foreign','2026-09-15')")
+        foreign = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        conn.commit()
+    finally:
+        conn.close()
+    items = client.get("/api/v1/mobile/notifications", headers=headers).get_json()["data"]["items"]
+    assert any(row["id"] == own for row in items)
+    assert all(row["id"] != foreign for row in items)
+    assert "<script>" not in json.dumps(items)
+    for _ in range(2):
+        assert client.post(f"/api/v1/mobile/notifications/{own}/ack", json={}, headers=headers).status_code == 200
+    assert client.post(f"/api/v1/mobile/notifications/{foreign}/ack", json={}, headers=headers).status_code == 404

@@ -200,12 +200,13 @@ def test_a1_openapi_contract_is_parseable_and_matches_foundation_routes(mobile_a
         "/auth/sessions/{session_id}", "/bootstrap", "/me",
         "/operations/{client_event_id}",
         "/attendance/today", "/attendance/checkin", "/attendance/checkout",
+        "/leave/requests", "/regularizations", "/notifications", "/notifications/{notification_id}/ack", "/schedule",
     }
     assert declared == expected
     runtime = {
         str(rule).removeprefix("/api/v1/mobile").replace("<session_key>", "{session_id}").replace(
             "<client_event_id>", "{client_event_id}"
-        )
+        ).replace("<int:notification_id>", "{notification_id}")
         for rule in mobile_api_a1["app"].url_map.iter_rules()
         if str(rule).startswith("/api/v1/mobile")
     }

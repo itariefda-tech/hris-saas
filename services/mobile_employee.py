@@ -1,0 +1,198 @@
+"""Bearer-only Employee projections; canonical owners still create all requests."""
+from __future__ import annotations
+
+import json
+from datetime import date, timedelta
+
+from flask import make_response, request
+
+from services.mobile_api import MobileIdempotencyConflict, MobileIdempotencyService, request_digest
+
+
+def register_employee_routes(bp, h):
+    def identity():
+        actor, _, denied = h._mobile_bearer_identity()
+        if denied is not None:
+            return None, denied
+        if actor[0].role != "employee":
+            return None, h._mobile_error("FORBIDDEN", "Fitur ini khusus Employee.", 403)
+        return actor, None
+
+    def page():
+        try:
+            cursor = int(request.args.get("cursor") or 0)
+            if cursor < 0:
+                raise ValueError()
+            return cursor
+        except ValueError:
+            raise ValueError("Cursor tidak valid.")
+
+    def item(kind, row):
+        keys = ("id", "leave_type", "request_kind", "date_from", "date_to", "reason", "status", "created_at", "updated_at") if kind == "leave" else (
+            "id", "work_date", "correction_type", "reason", "status", "created_at", "updated_at")
+        return {key: row[key] for key in keys}
+
+    def history(kind):
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, employee, tenant = actor
+        try:
+            cursor = page()
+        except ValueError as exc:
+            return h._mobile_error("VALIDATION_FAILED", str(exc), 422)
+        table = "leave_requests" if kind == "leave" else "attendance_correction_requests"
+        conn = h._db_connect()
+        try:
+            rows = conn.execute(
+                f"SELECT r.* FROM {table} r JOIN employees e ON e.id=r.employee_id "
+                "WHERE r.employee_id=? AND r.employee_user_id=? AND e.tenant_id=? "
+                "AND (?=0 OR r.id<?) ORDER BY r.id DESC LIMIT 31",
+                (employee["id"], user.id, tenant, cursor, cursor),
+            ).fetchall()
+            return h._mobile_success({"items": [item(kind, r) for r in rows[:30]],
+                                      "next_cursor": str(rows[29]["id"]) if len(rows) > 30 else None})
+        finally:
+            conn.close()
+
+    def submit(kind):
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, employee, tenant = actor
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict) or not h._mobile_uuid4(payload.get("client_event_id")):
+            return h._mobile_error("VALIDATION_FAILED", "JSON dan client_event_id UUIDv4 diperlukan.", 422)
+        allowed = {"client_event_id", "permission_type", "date_from", "date_to", "reason", "attachment_base64"} if kind == "leave" else {
+            "client_event_id", "regularization_type", "date", "time", "reason"}
+        if set(payload) - allowed or any(not isinstance(value, str) for value in payload.values()):
+            return h._mobile_error("VALIDATION_FAILED", "Field pengajuan tidak valid.", 422)
+        if len(payload.get("reason", "")) > 2000 or len(payload.get("attachment_base64", "")) > 3_000_000:
+            return h._mobile_error("VALIDATION_FAILED", "Alasan/lampiran melebihi batas.", 422)
+        conn = h._db_connect()
+        try:
+            service = MobileIdempotencyService(conn)
+            reservation = service.reserve(tenant_id=tenant, user_id=user.id,
+                operation_type=f"{kind}.request", client_event_id=payload["client_event_id"], digest=request_digest(payload))
+            conn.commit()
+            if reservation["is_replay"]:
+                if reservation["status"] == "accepted":
+                    return h._mobile_success(json.loads(reservation["response_json"]), 201)
+                if reservation["status"] == "rejected":
+                    response = json.loads(reservation["response_json"])
+                    return h._mobile_error("VALIDATION_FAILED", response["message"], reservation["response_status"])
+                # A dead process before domain commit can be retried after its bounded lease.
+                changed = conn.execute("UPDATE mobile_idempotency_records SET updated_at=? WHERE id=? AND status='processing' "
+                    "AND updated_at < strftime('%Y-%m-%dT%H:%M:%SZ','now','-120 seconds')",
+                    (h._mobile_server_time(), reservation["id"])).rowcount
+                conn.commit()
+                if not changed:
+                    return h._mobile_error("OPERATION_PROCESSING", "Pengajuan masih diproses. Coba lagi dengan ID yang sama.", 409, retryable=True)
+        except MobileIdempotencyConflict:
+            return h._mobile_error("IDEMPOTENCY_CONFLICT", "ID telah digunakan untuk pengajuan berbeda.", 409)
+        finally:
+            conn.close()
+
+        receipt = {}
+
+        def created(conn, request_id):
+            # Domain row and receipt commit together. Failure rolls back both.
+            table = "leave_requests" if kind == "leave" else "attendance_correction_requests"
+            row = conn.execute(f"SELECT * FROM {table} WHERE id=?", (request_id,)).fetchone()
+            receipt.update(item(kind, row))
+            receipt["client_event_id"] = payload["client_event_id"]
+            MobileIdempotencyService(conn).complete(reservation["id"], tenant_id=tenant, user_id=user.id,
+                status="accepted", response_status=201, response=receipt)
+
+        try:
+            if kind == "leave":
+                result = make_response(h._submit_employee_leave(payload, user, on_created=created))
+                if result.status_code >= 400:
+                    raise ValueError((result.get_json() or {}).get("message") or "Pengajuan tidak valid.")
+            else:
+                values = h._attendance_regularization_payload_from_request(payload, user, submit=True)
+                assignment, site, client, owner, _ = h._active_assignment_context(user, values["work_date"])
+                if not assignment or not site or not owner or int(owner["id"]) != int(employee["id"]) or int(h._row_get(assignment, "tenant_id") or 0) != tenant:
+                    raise ValueError("Koreksi membutuhkan Assignment Employee pada tanggal tersebut.")
+                values["employee_id"] = employee["id"]
+                values["correction_key"] = f"mobile:{tenant}:{user.id}:{payload['client_event_id']}"
+                h._create_attendance_correction_request(values, user, submit=True, on_created=created)
+            return h._mobile_success(receipt, 201)
+        except (ValueError, h.DuplicateSubmissionError) as exc:
+            conn = h._db_connect()
+            try:
+                row = MobileIdempotencyService(conn).status(tenant_id=tenant, user_id=user.id, client_event_id=payload["client_event_id"])
+                if row and row["status"] == "accepted":
+                    return h._mobile_success(row["response"], 201)
+                MobileIdempotencyService(conn).complete(reservation["id"], tenant_id=tenant, user_id=user.id,
+                    status="rejected", response_status=422, response={"message": str(exc)})
+                conn.commit()
+            finally:
+                conn.close()
+            return h._mobile_error("VALIDATION_FAILED", str(exc), 422)
+
+    bp.add_url_rule("/leave/requests", "mobile_leave_history", lambda: history("leave"), methods=["GET"])
+    bp.add_url_rule("/leave/requests", "mobile_leave_submit", lambda: submit("leave"), methods=["POST"])
+    bp.add_url_rule("/regularizations", "mobile_regularization_history", lambda: history("regularization"), methods=["GET"])
+    bp.add_url_rule("/regularizations", "mobile_regularization_submit", lambda: submit("regularization"), methods=["POST"])
+
+    @bp.get("/notifications")
+    def mobile_notifications():
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, _, tenant = actor
+        try:
+            cursor = page()
+        except ValueError as exc:
+            return h._mobile_error("VALIDATION_FAILED", str(exc), 422)
+        conn = h._db_connect()
+        try:
+            rows = conn.execute("SELECT n.id,n.is_read,n.created_at FROM notifications n JOIN users u ON u.id=n.user_id "
+                "WHERE n.user_id=? AND u.tenant_id=? AND (?=0 OR n.id<?) ORDER BY n.id DESC LIMIT 31",
+                (user.id, tenant, cursor, cursor)).fetchall()
+            # Do not forward legacy HTML, employee details, links, or arbitrary notification payloads.
+            items = [{"id": r["id"], "title": "Pembaruan HRIS", "message": "Ada pembaruan untuk akun Anda. Periksa status pengajuan.",
+                      "is_read": bool(r["is_read"]), "created_at": r["created_at"]} for r in rows[:30]]
+            return h._mobile_success({"items": items, "next_cursor": str(rows[29]["id"]) if len(rows) > 30 else None})
+        finally:
+            conn.close()
+
+    @bp.post("/notifications/<int:notification_id>/ack")
+    def mobile_notification_ack(notification_id):
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, _, tenant = actor
+        conn = h._db_connect()
+        try:
+            changed = conn.execute("UPDATE notifications SET is_read=1,read_at=COALESCE(read_at,?) "
+                "WHERE id=? AND user_id=? AND EXISTS(SELECT 1 FROM users WHERE id=? AND tenant_id=?)",
+                (h._now_ts(), notification_id, user.id, user.id, tenant)).rowcount
+            conn.commit()
+            if not changed:
+                return h._mobile_error("NOT_FOUND", "Notifikasi tidak ditemukan.", 404)
+            return h._mobile_success({"id": notification_id, "is_read": True})
+        finally:
+            conn.close()
+
+    @bp.get("/schedule")
+    def mobile_schedule():
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, _, _ = actor
+        try:
+            start = date.fromisoformat(request.args.get("from") or h._attendance_business_date_for_user(user))
+            end = date.fromisoformat(request.args.get("to") or start.isoformat())
+            if not 0 <= (end - start).days <= 30:
+                raise ValueError()
+        except (ValueError, TypeError):
+            return h._mobile_error("VALIDATION_FAILED", "Rentang jadwal maksimal 31 hari.", 422)
+        items = []
+        for offset in range((end - start).days + 1):
+            day = (start + timedelta(days=offset)).isoformat()
+            plan = h._resolve_employee_work_plan(user.id, day)
+            items.append({"date": day, "shift_name": plan.get("shift_name"), "ready": bool(plan.get("ready")),
+                          "off_day": bool(plan.get("is_off_day")), "work_mode": plan.get("work_mode")})
+        return h._mobile_success({"items": items})

@@ -26,16 +26,66 @@ into gated work that AI coding agents can execute without Android Studio. It doe
 authorize production mutation, deployment, Play publication, creation of the Android
 repository, or implementation of any phase by itself.
 
-Current readiness at audit HEAD:
+Current readiness (lightweight review, 2026-09-15):
 
 ```text
 Backend domain readiness: PARTIAL
 Mobile API readiness: A1 FOUNDATION COMPLETE LOCALLY / DEFAULT-OFF
 Phase A0 technical contract: COMPLETE LOCALLY / EXTERNAL SIGN-OFF HOLD
 Phase A1 backend foundation: COMPLETE LOCALLY / INDEPENDENT SECURITY REVIEW RECOMMENDED
-Android implementation readiness: A3 LOCAL AUTH/BOOTSTRAP FOUNDATION VERIFIED / LIVE ENDPOINT + DEVICE ACCEPTANCE PENDING
-Attendance production flow: BLOCKED until A1 and A4 pass
+Android implementation readiness: A5 IMPLEMENTED / USER-REPORTED ATTENDANCE UAT PASS
+Attendance limited pilot: CANDIDATE for the accepted online flow; final build/environment gate remains
+Offline Attendance and full production roadmap exit: HOLD until A4 and applicable release gates pass
 ```
+
+### Deadline checkpoint — target use on 2026-09-16
+
+Source: existing execution records, a narrow read of the Android implementation, and
+the user's 2026-09-15 confirmation that A5 UAT was fixed and successful. No test suite,
+device UAT, or deep audit was repeated for this review. The user's acceptance applies
+to the tested A5 flow; it does not establish every offline, QR, or fleet scenario.
+
+- **A0:** technical contract complete; external release sign-offs remain separate.
+- **A1:** backend foundation complete locally; existing regression evidence available.
+- **A2:** repository/build/install foundation complete on the tested device; wider
+  device coverage is not claimed.
+- **A3:** auth/bootstrap implemented and device login/bootstrap success recorded in
+  the pilot checklist. The older Section 26 live-login HOLD is historical; the full
+  session/reinstall matrix is not inferred from login success.
+- **A4:** partial. Room/outbox foundations exist, but `OutboxSyncWorker` only recovers
+  leases; it does not submit queued Attendance. Do not advertise offline auto-sync.
+- **A5:** implementation and user-reported UAT accepted for the tested Attendance
+  flow. Retain this acceptance; repeat only a focused check after a relevant change.
+  The original phase's complete offline/lifecycle matrix remains dependent on A4.
+- **A6:** QR scanner code exists; full QR security/device acceptance is not recorded
+  in the reviewed evidence. Inclusion in tomorrow's scope depends on actual accepted
+  QR use, not the presence of a scanner button.
+- **A7:** capability foundation verified; ESS request/status workflows incomplete.
+- **A8–A9:** Supervisor and payslip delivery not established by the reviewed client.
+- **A10–A11:** baseline controls and UI exist; full hardening/accessibility/performance
+  phase completion is not established.
+- **A12:** release packaging/Play readiness incomplete. Current Android configuration
+  still labels the app `1.0.0-a3` and sets the release API base URL to empty.
+- **A13:** limited-pilot preparation and successful UAT evidence exist; final build,
+  environment, distribution, and observation checklist remains open.
+- **A14:** broad production release is not established by this review.
+
+**Acceleration recommendation, not an executed scope/release approval:** prioritize
+an online Attendance pilot on the accepted devices. Freeze the accepted A5 behavior;
+defer new ESS, Supervisor, payslip, advanced QR, and offline-sync delivery. This is a
+narrower delivery scope than the full A0–A14 roadmap and must not be marked as full
+roadmap completion.
+
+Before distributing the candidate, identify the accepted APK/backend versions, use
+the intended reachable HTTPS target, set a truthful build version and stable signing
+identity, and retain the accepted fallback/rollback path and a support owner. The
+current blank release URL means `assembleRelease` alone is not a usable delivery.
+Prefer the accepted candidate and a small approved employee/device group. Run one
+short final-build smoke check (login, today context, check-in/out, reload/server
+receipt); reuse the existing test evidence unless code changes justify targeted
+regression. Production activation, signing-key use, and external distribution still
+require explicit authorization. The six existing documentation-governance violations
+are separate cleanup work and should not trigger another broad audit before this pilot.
 
 For every future task, the task owner must record `INPUT`, `SCOPE`, `ALLOWED PATHS`,
 `FORBIDDEN PATHS`, `DEPENDENCIES`, `API CONTRACT`, `BUILD COMMAND`, `MANUAL ACCEPTANCE`,
@@ -431,6 +481,33 @@ produce one standard Attendance receipt.
 review; high reasoning; narrow QR/Attendance context.
 
 ## 11. Phase A7 — Employee Self-Service
+
+**Resumed checkpoint (2026-09-15):** `IN_PROGRESS / CAPABILITY_FOUNDATION_ONLY`.
+The Android implementation in `D:\Github\hris-android` currently parses bootstrap
+capabilities. Its interrupted JVM verification used Android JSON stubs; the resumed
+fix wires a test-only JSON implementation and verifies malformed/missing capability
+input alongside session-refresh regression. This does not complete A7's ESS flows.
+Current backend `_mobile_bootstrap_payload` still disables `leave` and
+`notifications` with `NOT_RELEASED_IN_A1`; dedicated Leave, regularization, and
+notification Mobile adapters remain pending. Android's signed-in `MainActivity`
+currently renders Attendance, so capability text in `AuthRoot` does not establish an
+accessible ESS screen. Full phase exit and device/manual acceptance remain HOLD.
+
+Local checkpoint verification on 2026-09-15:
+
+- Android targeted parser/refresh tests: 5 PASS / 0 FAIL / 0 SKIP.
+- Android full JVM suite: 14 PASS / 0 FAIL / 0 SKIP; `assembleDebug` passed.
+- `lintDebug` initially failed on the local SDK path's unescaped Windows drive
+  separator. After correcting ignored `local.properties`, a forced
+  `lintDebug --rerun-tasks` passed. No lint baseline or suppression was added.
+- Backend `tests/test_mobile_api_a1.py` and `tests/test_mobile_api_attendance.py`:
+  17 PASS / 0 FAIL / 0 SKIP on disposable fixture databases (128.77 seconds).
+- `git diff --check` passed in both repositories. Documentation validation reports
+  6 existing violations in the Phase 5 handoff, pilot checklist, and A5 evidence;
+  an in-memory comparison against the HEAD roadmap confirmed zero new violations.
+- No device/E2E acceptance, production enablement, publication, or deployment was
+  performed. Next A7 slice: define and implement the backend-owned Leave
+  request/status adapter before connecting its Android workflow.
 
 **Goal:** add Schedule, Leave, regularization, and notifications without expanding
 domain ownership.

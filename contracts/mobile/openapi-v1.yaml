@@ -8,6 +8,333 @@
   "servers": [{"url": "/api/v1/mobile"}],
   "security": [{"mobileBearer": []}],
   "paths": {
+    "/leave/requests": {
+      "get": {
+        "operationId": "mobileLeaveRequestsGet",
+        "description": "Bearer-authenticated Employee self scope. Cursor pages bounded to 30; schedule bounded to 31 days. POST request receipts are idempotent by client_event_id.",
+        "responses": {
+          "200": {
+            "description": "Scoped projection or acknowledgement"
+          },
+          "201": {
+            "description": "Request and receipt committed atomically"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "mobileLeaveRequestsPost",
+        "description": "Bearer-authenticated Employee self scope. Cursor pages bounded to 30; schedule bounded to 31 days. POST request receipts are idempotent by client_event_id.",
+        "responses": {
+          "200": {
+            "description": "Scoped projection or acknowledgement"
+          },
+          "201": {
+            "description": "Request and receipt committed atomically"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "client_event_id",
+                  "reason",
+                  "permission_type",
+                  "date_from",
+                  "date_to"
+                ],
+                "properties": {
+                  "client_event_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "permission_type": {
+                    "type": "string"
+                  },
+                  "date_from": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "date_to": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "attachment_base64": {
+                    "type": "string",
+                    "maxLength": 3000000
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/regularizations": {
+      "get": {
+        "operationId": "mobileRegularizationsGet",
+        "description": "Bearer-authenticated Employee self scope. Cursor pages bounded to 30; schedule bounded to 31 days. POST request receipts are idempotent by client_event_id.",
+        "responses": {
+          "200": {
+            "description": "Scoped projection or acknowledgement"
+          },
+          "201": {
+            "description": "Request and receipt committed atomically"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "mobileRegularizationsPost",
+        "description": "Bearer-authenticated Employee self scope. Cursor pages bounded to 30; schedule bounded to 31 days. POST request receipts are idempotent by client_event_id.",
+        "responses": {
+          "200": {
+            "description": "Scoped projection or acknowledgement"
+          },
+          "201": {
+            "description": "Request and receipt committed atomically"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "client_event_id",
+                  "reason",
+                  "regularization_type",
+                  "date",
+                  "time"
+                ],
+                "properties": {
+                  "client_event_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "regularization_type": {
+                    "enum": [
+                      "missing_checkin",
+                      "missing_checkout",
+                      "update_checkin",
+                      "update_checkout"
+                    ]
+                  },
+                  "date": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "time": {
+                    "type": "string",
+                    "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "operationId": "mobileNotificationsGet",
+        "description": "Bearer-authenticated Employee self scope. Cursor pages bounded to 30; schedule bounded to 31 days. POST request receipts are idempotent by client_event_id.",
+        "responses": {
+          "200": {
+            "description": "Scoped projection or acknowledgement"
+          },
+          "201": {
+            "description": "Request and receipt committed atomically"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ]
+      }
+    },
+    "/notifications/{notification_id}/ack": {
+      "post": {
+        "operationId": "mobileNotificationsNotification_IdAckPost",
+        "description": "Bearer-authenticated Employee self scope. Cursor pages bounded to 30; schedule bounded to 31 days. POST request receipts are idempotent by client_event_id.",
+        "responses": {
+          "200": {
+            "description": "Scoped projection or acknowledgement"
+          },
+          "201": {
+            "description": "Request and receipt committed atomically"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "notification_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/schedule": {
+      "get": {
+        "operationId": "mobileScheduleGet",
+        "description": "Bearer-authenticated Employee self scope. Cursor pages bounded to 30; schedule bounded to 31 days. POST request receipts are idempotent by client_event_id.",
+        "responses": {
+          "200": {
+            "description": "Scoped projection or acknowledgement"
+          },
+          "201": {
+            "description": "Request and receipt committed atomically"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ]
+      }
+    }
+,
     "/auth/login": {
       "post": {
         "operationId": "mobileLogin",

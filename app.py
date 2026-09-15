@@ -11364,130 +11364,7 @@ def create_app() -> Flask:
             data = _get_json()
         else:
             data = request.form or {}
-        permission_type = (data.get("permission_type") or "").strip().lower()
-        permission_map = {
-            "annual": ("izin", "Annual Leave / Cuti Tahunan"),
-            "annual_leave": ("izin", "Annual Leave / Cuti Tahunan"),
-            "cuti": ("izin", "Annual Leave / Cuti Tahunan"),
-            "cuti_tahunan": ("izin", "Annual Leave / Cuti Tahunan"),
-            "izin_terlambat": ("izin", "Izin terlambat"),
-            "terlambat": ("izin", "Izin terlambat"),
-            "izin_pulang_cepat": ("izin", "Izin pulang cepat"),
-            "pulang_cepat": ("izin", "Izin pulang cepat"),
-            "izin_tidak_masuk": ("izin", "Izin tidak masuk"),
-            "tidak_masuk": ("izin", "Izin tidak masuk"),
-            "sakit": ("sakit", "Sakit"),
-            "sick": ("sakit", "Sick Leave / Sakit"),
-            "cuti_khusus": ("izin", "Cuti / izin khusus"),
-            "special": ("izin", "Special Leave / Izin Khusus"),
-            "special_leave": ("izin", "Special Leave / Izin Khusus"),
-            "unpaid": ("izin", "Unpaid Leave"),
-            "unpaid_leave": ("izin", "Unpaid Leave"),
-            "izin": ("izin", "Izin"),
-            "permission": ("izin", "Permission / Izin"),
-        }
-        leave_type = (data.get("type") or "").strip().lower()
-        requested_leave_key = permission_type or leave_type
-        if requested_leave_key and requested_leave_key in permission_map:
-            leave_type = permission_map[requested_leave_key][0]
-            permission_label = permission_map[requested_leave_key][1]
-        else:
-            permission_label = permission_map.get(leave_type, (leave_type, leave_type.title()))[1]
-        date_from = (data.get("date_from") or "").strip()
-        date_to = (data.get("date_to") or "").strip()
-        reason = (data.get("reason") or "").strip()
-        attachment = (data.get("attachment") or "").strip()
-        attachment_base64 = data.get("attachment_base64")
-        attachment_file = request.files.get("attachment")
-        normalized_leave_type = _normalize_leave_type_key(requested_leave_key or leave_type)
-        submit = str(data.get("request_action") or data.get("action") or "submit").strip().lower() != "draft"
-
-        if leave_type not in {"izin", "sakit"}:
-            return jsonify(ok=False, message="Tipe izin tidak valid."), 400
-        if not date_from or not date_to:
-            return jsonify(ok=False, message="Tanggal izin wajib diisi."), 400
-        normalized_from = _normalize_date_input(date_from)
-        normalized_to = _normalize_date_input(date_to)
-        if not normalized_from or not normalized_to:
-            return jsonify(ok=False, message="Format tanggal izin tidak valid."), 400
-        if normalized_to < normalized_from:
-            return jsonify(ok=False, message="Tanggal selesai izin harus sama atau setelah tanggal mulai."), 400
-        assignment, site, client, employee, policy = _active_assignment_context(user, normalized_from)
-        if not assignment or not site or not client or not employee:
-            return jsonify(ok=False, message="Pengajuan izin membutuhkan Assignment aktif ke Site dan Client valid."), 400
-        leave_policy = _resolve_leave_policy_for_context(
-            employee_id=int(_row_get(employee, "id") or 0) or None,
-            client_id=int(_row_get(client, "id") or _row_get(site, "client_id") or 0) or None,
-            site_id=int(_row_get(site, "id") or 0) or None,
-            tenant_id=int(_row_get(assignment, "tenant_id") or _row_get(client, "tenant_id") or _row_get(site, "tenant_id") or _resolve_tenant_id_for_user(user) or 0) or None,
-            date_key=normalized_from,
-        )
-        if not _leave_policy_type_enabled(leave_policy, normalized_leave_type):
-            label = LEAVE_TYPE_OPTIONS.get(normalized_leave_type, {}).get("label") or normalized_leave_type.replace("_", " ").title()
-            return jsonify(ok=False, message=f"{label} tidak aktif pada Leave Policy scope ini."), 400
-        assignment_end = _date_from_input(_row_get(assignment, "end_date")) if _row_get(assignment, "end_date") else None
-        requested_to = _date_from_input(normalized_to)
-        if assignment_end and requested_to and requested_to > assignment_end:
-            return jsonify(ok=False, message="Rentang izin melewati akhir Assignment aktif."), 400
-        if _leave_request_overlaps(
-            user.email,
-            normalized_from,
-            normalized_to,
-            assignment_id=int(_row_get(assignment, "id") or 0),
-            employee_user_id=user.id,
-        ):
-            return jsonify(ok=False, message="Rentang izin sudah memiliki pengajuan aktif."), 400
-        if not reason:
-            return jsonify(ok=False, message="Alasan wajib diisi."), 400
-        if permission_label and permission_label.lower() not in reason.lower():
-            reason = f"[{permission_label}] {reason}"
-
-        attachment_path = None
-        if attachment_file and attachment_file.filename:
-            try:
-                attachment_path = _save_leave_attachment(
-                    attachment_file,
-                    "uploads/leave",
-                    2 * 1024 * 1024,
-                )
-            except ValueError as err:
-                return jsonify(ok=False, message=str(err)), 400
-            attachment = attachment_file.filename
-        elif attachment_base64:
-            try:
-                attachment_path = _save_base64_attachment(
-                    attachment_base64,
-                    "uploads/leave",
-                    2 * 1024 * 1024,
-                )
-            except ValueError as err:
-                return jsonify(ok=False, message=str(err)), 400
-
-        try:
-            request_id = _create_leave_request(
-                employee_email=user.email,
-                employee_id=int(_row_get(employee, "id") or 0),
-                employee_user_id=user.id,
-                assignment_id=int(_row_get(assignment, "id") or 0),
-                client_id=int(_row_get(client, "id") or _row_get(site, "client_id") or 0),
-                site_id=int(_row_get(site, "id") or 0),
-                leave_type=leave_type,
-                date_from=normalized_from,
-                date_to=normalized_to,
-                reason=reason,
-                attachment=attachment,
-                attachment_path=attachment_path,
-                submit=submit,
-                request_kind=requested_leave_key or leave_type,
-            )
-        except DuplicateSubmissionError as err:
-            return jsonify(ok=False, message=str(err)), 409
-        record = _get_leave_request_by_id(request_id) or {}
-        return jsonify(
-            ok=True,
-            message="Pengajuan izin dikirim." if submit else "Draft izin tersimpan.",
-            data=_leave_request_employee_payload(record),
-        ), 200
+        return _submit_employee_leave(data, user, attachment_file=request.files.get("attachment"))
 
     @app.route("/api/leave/my", methods=["GET"])
     def leave_my():
@@ -43922,7 +43799,7 @@ def _attendance_correction_dry_run_preview(
     return before, after
 
 
-def _create_attendance_correction_request(payload: dict, actor: User | None = None, *, submit: bool = False) -> dict:
+def _create_attendance_correction_request(payload: dict, actor: User | None = None, *, submit: bool = False, on_created=None) -> dict:
     work_date = _normalize_date_input(payload.get("work_date") or payload.get("date"))
     if not work_date:
         raise ValueError("Tanggal koreksi tidak valid.")
@@ -44030,6 +43907,8 @@ def _create_attendance_correction_request(payload: dict, actor: User | None = No
                 correction_key=correction_key,
                 employee_user_id=employee_user_id,
             )
+        if on_created is not None:
+            on_created(conn, request_id)
         conn.commit()
         return _attendance_correction_by_id(request_id) or {}
     finally:
@@ -56102,6 +55981,134 @@ def _invalidate_leave_approval_routing_with_conn(
     )
 
 
+def _submit_employee_leave(data, user, *, attachment_file=None, on_created=None):
+    permission_type = (data.get("permission_type") or "").strip().lower()
+    permission_map = {
+        "annual": ("izin", "Annual Leave / Cuti Tahunan"),
+        "annual_leave": ("izin", "Annual Leave / Cuti Tahunan"),
+        "cuti": ("izin", "Annual Leave / Cuti Tahunan"),
+        "cuti_tahunan": ("izin", "Annual Leave / Cuti Tahunan"),
+        "izin_terlambat": ("izin", "Izin terlambat"),
+        "terlambat": ("izin", "Izin terlambat"),
+        "izin_pulang_cepat": ("izin", "Izin pulang cepat"),
+        "pulang_cepat": ("izin", "Izin pulang cepat"),
+        "izin_tidak_masuk": ("izin", "Izin tidak masuk"),
+        "tidak_masuk": ("izin", "Izin tidak masuk"),
+        "sakit": ("sakit", "Sakit"),
+        "sick": ("sakit", "Sick Leave / Sakit"),
+        "cuti_khusus": ("izin", "Cuti / izin khusus"),
+        "special": ("izin", "Special Leave / Izin Khusus"),
+        "special_leave": ("izin", "Special Leave / Izin Khusus"),
+        "unpaid": ("izin", "Unpaid Leave"),
+        "unpaid_leave": ("izin", "Unpaid Leave"),
+        "izin": ("izin", "Izin"),
+        "permission": ("izin", "Permission / Izin"),
+    }
+    leave_type = (data.get("type") or "").strip().lower()
+    requested_leave_key = permission_type or leave_type
+    if requested_leave_key and requested_leave_key in permission_map:
+        leave_type = permission_map[requested_leave_key][0]
+        permission_label = permission_map[requested_leave_key][1]
+    else:
+        permission_label = permission_map.get(leave_type, (leave_type, leave_type.title()))[1]
+    date_from = (data.get("date_from") or "").strip()
+    date_to = (data.get("date_to") or "").strip()
+    reason = (data.get("reason") or "").strip()
+    attachment = (data.get("attachment") or "").strip()
+    attachment_base64 = data.get("attachment_base64")
+    attachment_file = attachment_file
+    normalized_leave_type = _normalize_leave_type_key(requested_leave_key or leave_type)
+    submit = str(data.get("request_action") or data.get("action") or "submit").strip().lower() != "draft"
+
+    if leave_type not in {"izin", "sakit"}:
+        return jsonify(ok=False, message="Tipe izin tidak valid."), 400
+    if not date_from or not date_to:
+        return jsonify(ok=False, message="Tanggal izin wajib diisi."), 400
+    normalized_from = _normalize_date_input(date_from)
+    normalized_to = _normalize_date_input(date_to)
+    if not normalized_from or not normalized_to:
+        return jsonify(ok=False, message="Format tanggal izin tidak valid."), 400
+    if normalized_to < normalized_from:
+        return jsonify(ok=False, message="Tanggal selesai izin harus sama atau setelah tanggal mulai."), 400
+    assignment, site, client, employee, policy = _active_assignment_context(user, normalized_from)
+    if not assignment or not site or not client or not employee:
+        return jsonify(ok=False, message="Pengajuan izin membutuhkan Assignment aktif ke Site dan Client valid."), 400
+    leave_policy = _resolve_leave_policy_for_context(
+        employee_id=int(_row_get(employee, "id") or 0) or None,
+        client_id=int(_row_get(client, "id") or _row_get(site, "client_id") or 0) or None,
+        site_id=int(_row_get(site, "id") or 0) or None,
+        tenant_id=int(_row_get(assignment, "tenant_id") or _row_get(client, "tenant_id") or _row_get(site, "tenant_id") or _resolve_tenant_id_for_user(user) or 0) or None,
+        date_key=normalized_from,
+    )
+    if not _leave_policy_type_enabled(leave_policy, normalized_leave_type):
+        label = LEAVE_TYPE_OPTIONS.get(normalized_leave_type, {}).get("label") or normalized_leave_type.replace("_", " ").title()
+        return jsonify(ok=False, message=f"{label} tidak aktif pada Leave Policy scope ini."), 400
+    assignment_end = _date_from_input(_row_get(assignment, "end_date")) if _row_get(assignment, "end_date") else None
+    requested_to = _date_from_input(normalized_to)
+    if assignment_end and requested_to and requested_to > assignment_end:
+        return jsonify(ok=False, message="Rentang izin melewati akhir Assignment aktif."), 400
+    if _leave_request_overlaps(
+        user.email,
+        normalized_from,
+        normalized_to,
+        assignment_id=int(_row_get(assignment, "id") or 0),
+        employee_user_id=user.id,
+    ):
+        return jsonify(ok=False, message="Rentang izin sudah memiliki pengajuan aktif."), 400
+    if not reason:
+        return jsonify(ok=False, message="Alasan wajib diisi."), 400
+    if permission_label and permission_label.lower() not in reason.lower():
+        reason = f"[{permission_label}] {reason}"
+
+    attachment_path = None
+    if attachment_file and attachment_file.filename:
+        try:
+            attachment_path = _save_leave_attachment(
+                attachment_file,
+                "uploads/leave",
+                2 * 1024 * 1024,
+            )
+        except ValueError as err:
+            return jsonify(ok=False, message=str(err)), 400
+        attachment = attachment_file.filename
+    elif attachment_base64:
+        try:
+            attachment_path = _save_base64_attachment(
+                attachment_base64,
+                "uploads/leave",
+                2 * 1024 * 1024,
+            )
+        except ValueError as err:
+            return jsonify(ok=False, message=str(err)), 400
+
+    try:
+        request_id = _create_leave_request(
+            employee_email=user.email,
+            employee_id=int(_row_get(employee, "id") or 0),
+            employee_user_id=user.id,
+            assignment_id=int(_row_get(assignment, "id") or 0),
+            client_id=int(_row_get(client, "id") or _row_get(site, "client_id") or 0),
+            site_id=int(_row_get(site, "id") or 0),
+            leave_type=leave_type,
+            date_from=normalized_from,
+            date_to=normalized_to,
+            reason=reason,
+            attachment=attachment,
+            attachment_path=attachment_path,
+            submit=submit,
+            request_kind=requested_leave_key or leave_type,
+            on_created=on_created,
+        )
+    except DuplicateSubmissionError as err:
+        return jsonify(ok=False, message=str(err)), 409
+    record = _get_leave_request_by_id(request_id) or {}
+    return jsonify(
+        ok=True,
+        message="Pengajuan izin dikirim." if submit else "Draft izin tersimpan.",
+        data=_leave_request_employee_payload(record),
+    ), 200
+
+
 def _create_leave_request(
     employee_email: str,
     employee_id: int,
@@ -56117,6 +56124,7 @@ def _create_leave_request(
     attachment_path: str | None,
     submit: bool = True,
     request_kind: str | None = None,
+    on_created=None,
 ) -> int:
     now_ts = _now_ts()
     skip_overlap_guard = (leave_type or "").strip().lower() == "guard_tour_setup"
@@ -56215,6 +56223,8 @@ def _create_leave_request(
                 request_id=request_id,
                 employee_user_id=employee_user_id,
             )
+        if on_created is not None:
+            on_created(conn, request_id)
         conn.commit()
         return request_id
     except sqlite3.IntegrityError as exc:
@@ -78045,8 +78055,9 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
     capabilities = {
         "attendance": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
         "supervisor_approvals": {"enabled": supervisor_enabled, "reason": None if supervisor_enabled else "NO_ASSIGNED_APPROVAL_CAPABILITY", "version": 1},
-        "leave": {"enabled": False, "reason": "NOT_RELEASED_IN_A1", "version": 1},
-        "notifications": {"enabled": False, "reason": "NOT_RELEASED_IN_A1", "version": 1},
+        "leave": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
+        "notifications": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
+        "regularizations": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
     }
     assignment_projection = None
     if assignment:
@@ -78350,6 +78361,7 @@ def mobile_api_bp() -> Blueprint:
                 "allow_gps": bool(int(policy.get("allow_gps", 1) or 0)),
                 "allow_qr": bool(int(policy.get("allow_qr", 1) or 0)),
                 "require_selfie": bool(int(policy.get("require_selfie", 1) or 0)),
+                "offline_max_age_seconds": max(0, int(os.environ.get("MOBILE_ATTENDANCE_OFFLINE_MAX_AGE_SECONDS") or 0)),
             },
             "readiness": {
                 "ready": bool(work_plan.get("ready")),
@@ -78387,25 +78399,13 @@ def mobile_api_bp() -> Blueprint:
             "lng": str(lng),
         }, sort_keys=True).encode("utf-8")).hexdigest()
 
-        conn = _db_connect()
-        try:
-            idem = MobileIdempotencyService(conn)
-            reservation = idem.reserve(
-                tenant_id=tenant_id,
-                user_id=user.id,
-                operation_type="attendance.checkin",
-                client_event_id=client_event_id,
-                digest=digest,
-            )
-            conn.commit()
-            if reservation.get("is_replay"):
-                raw_resp = reservation.get("response_json")
-                resp_payload = json.loads(raw_resp) if isinstance(raw_resp, str) else (raw_resp or reservation)
-                return _mobile_success(resp_payload, int(reservation.get("response_status") or 200))
-        except MobileIdempotencyConflict:
-            return _mobile_error("IDEMPOTENCY_CONFLICT", "client_event_id sudah digunakan dengan payload berbeda.", 409)
-        finally:
-            conn.close()
+        if payload.get("delivery_version") == 1 or method == "qr":
+            from services.mobile_api import request_digest
+            digest = request_digest(payload)
+        from services.mobile_attendance_delivery import reserve
+        reservation, replay = reserve(__import__(__name__), user, tenant_id, "checkin", client_event_id, digest)
+        if replay is not None:
+            return replay
 
         def _complete_record(status: str, response_status: int, response_data: dict):
             c = _db_connect()
@@ -78466,6 +78466,13 @@ def mobile_api_bp() -> Blueprint:
             _complete_record("rejected", 400, resp_data)
             return _mobile_error("ALREADY_CHECKED_IN", "Sudah check-in hari ini.", 400)
 
+        from services.mobile_attendance_delivery import proof_error
+        invalid = proof_error(__import__(__name__), payload, site, policy, "checkin")
+        if invalid:
+            code, message = invalid
+            _complete_record("rejected", 422, {"error": code, "message": message})
+            return _mobile_error(code, message, 422)
+
         lat_f = None
         lng_f = None
         if method in {"gps", "gps_selfie"}:
@@ -78496,7 +78503,13 @@ def mobile_api_bp() -> Blueprint:
             import base64
             raw_b64 = str(selfie_base64).split(",", 1)[-1]
             try:
-                img_bytes = base64.b64decode(raw_b64)
+                img_bytes = base64.b64decode(raw_b64, validate=True)
+                if len(img_bytes) > 2 * 1024 * 1024:
+                    raise ValueError("Selfie terlalu besar")
+                from io import BytesIO
+                from PIL import Image
+                with Image.open(BytesIO(img_bytes)) as image:
+                    image.verify()
                 selfie_sha256 = hashlib.sha256(img_bytes).hexdigest()
                 upload_dir = Path("uploads/attendance")
                 upload_dir.mkdir(parents=True, exist_ok=True)
@@ -78505,7 +78518,8 @@ def mobile_api_bp() -> Blueprint:
                 file_path.write_bytes(img_bytes)
                 selfie_path = f"uploads/attendance/{filename}"
             except Exception:
-                pass
+                _complete_record("rejected", 422, {"error": "SELFIE_INVALID", "message": "Selfie tidak valid atau melebihi 2 MB."})
+                return _mobile_error("SELFIE_INVALID", "Selfie tidak valid atau melebihi 2 MB.", 422)
 
         try:
             record = _create_attendance_record(
@@ -78525,11 +78539,11 @@ def mobile_api_bp() -> Blueprint:
                 selfie_sha256=selfie_sha256,
                 employee_user_id=user.id,
                 work_plan=work_plan,
-                source_request_id=f"mobile:{client_event_id}",
+                source_request_id=f"mobile:{tenant_id}:{user.id}:checkin:{client_event_id}",
                 created_by_user_id=user.id,
             )
         except Exception as exc:
-            resp_data = {"error": "INTERNAL_ERROR", "message": str(exc)}
+            resp_data = {"error": "INTERNAL_ERROR", "message": "Gagal mencatat presensi. Ajukan koreksi bila diperlukan."}
             _complete_record("failed", 500, resp_data)
             return _mobile_error("INTERNAL_ERROR", "Gagal mencatat presensi.", 500)
 
@@ -78577,25 +78591,13 @@ def mobile_api_bp() -> Blueprint:
             "lng": str(lng),
         }, sort_keys=True).encode("utf-8")).hexdigest()
 
-        conn = _db_connect()
-        try:
-            idem = MobileIdempotencyService(conn)
-            reservation = idem.reserve(
-                tenant_id=tenant_id,
-                user_id=user.id,
-                operation_type="attendance.checkout",
-                client_event_id=client_event_id,
-                digest=digest,
-            )
-            conn.commit()
-            if reservation.get("is_replay"):
-                raw_resp = reservation.get("response_json")
-                resp_payload = json.loads(raw_resp) if isinstance(raw_resp, str) else (raw_resp or reservation)
-                return _mobile_success(resp_payload, int(reservation.get("response_status") or 200))
-        except MobileIdempotencyConflict:
-            return _mobile_error("IDEMPOTENCY_CONFLICT", "client_event_id sudah digunakan dengan payload berbeda.", 409)
-        finally:
-            conn.close()
+        if payload.get("delivery_version") == 1 or method == "qr":
+            from services.mobile_api import request_digest
+            digest = request_digest(payload)
+        from services.mobile_attendance_delivery import reserve
+        reservation, replay = reserve(__import__(__name__), user, tenant_id, "checkout", client_event_id, digest)
+        if replay is not None:
+            return replay
 
         def _complete_record(status: str, response_status: int, response_data: dict):
             c = _db_connect()
@@ -78651,6 +78653,13 @@ def mobile_api_bp() -> Blueprint:
             )
         )
 
+        from services.mobile_attendance_delivery import proof_error
+        invalid = proof_error(__import__(__name__), payload, site, policy, "checkout")
+        if invalid:
+            code, message = invalid
+            _complete_record("rejected", 422, {"error": code, "message": message})
+            return _mobile_error(code, message, 422)
+
         lat_f = None
         lng_f = None
         if method in {"gps", "gps_selfie"}:
@@ -78676,7 +78685,13 @@ def mobile_api_bp() -> Blueprint:
             import base64
             raw_b64 = str(selfie_base64).split(",", 1)[-1]
             try:
-                img_bytes = base64.b64decode(raw_b64)
+                img_bytes = base64.b64decode(raw_b64, validate=True)
+                if len(img_bytes) > 2 * 1024 * 1024:
+                    raise ValueError("Selfie terlalu besar")
+                from io import BytesIO
+                from PIL import Image
+                with Image.open(BytesIO(img_bytes)) as image:
+                    image.verify()
                 selfie_sha256 = hashlib.sha256(img_bytes).hexdigest()
                 upload_dir = Path("uploads/attendance")
                 upload_dir.mkdir(parents=True, exist_ok=True)
@@ -78685,7 +78700,8 @@ def mobile_api_bp() -> Blueprint:
                 file_path.write_bytes(img_bytes)
                 selfie_path = f"uploads/attendance/{filename}"
             except Exception:
-                pass
+                _complete_record("rejected", 422, {"error": "SELFIE_INVALID", "message": "Selfie tidak valid atau melebihi 2 MB."})
+                return _mobile_error("SELFIE_INVALID", "Selfie tidak valid atau melebihi 2 MB.", 422)
 
         try:
             record = _create_attendance_record(
@@ -78705,11 +78721,11 @@ def mobile_api_bp() -> Blueprint:
                 selfie_sha256=selfie_sha256,
                 employee_user_id=user.id,
                 work_plan=work_plan,
-                source_request_id=f"mobile:{client_event_id}",
+                source_request_id=f"mobile:{tenant_id}:{user.id}:checkout:{client_event_id}",
                 created_by_user_id=user.id,
             )
         except Exception as exc:
-            resp_data = {"error": "INTERNAL_ERROR", "message": str(exc)}
+            resp_data = {"error": "INTERNAL_ERROR", "message": "Gagal mencatat presensi. Ajukan koreksi bila diperlukan."}
             _complete_record("failed", 500, resp_data)
             return _mobile_error("INTERNAL_ERROR", "Gagal mencatat presensi.", 500)
 
@@ -78727,6 +78743,10 @@ def mobile_api_bp() -> Blueprint:
         }
         _complete_record("accepted", 200, receipt)
         return _mobile_success(receipt, 200)
+
+    from services.mobile_employee import register_employee_routes
+    import sys
+    register_employee_routes(bp, sys.modules[__name__])
 
     return bp
 
