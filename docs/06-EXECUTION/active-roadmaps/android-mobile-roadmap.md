@@ -52,20 +52,22 @@ to the tested A5 flow; it does not establish every offline, QR, or fleet scenari
 - **A3:** auth/bootstrap implemented and device login/bootstrap success recorded in
   the pilot checklist. The older Section 26 live-login HOLD is historical; the full
   session/reinstall matrix is not inferred from login success.
-- **A4:** partial. Room/outbox foundations exist, but `OutboxSyncWorker` only recovers
-  leases; it does not submit queued Attendance. Do not advertise offline auto-sync.
+- **A4:** implementation complete for the bounded delivery contract: encrypted outbox,
+  automatic account-scoped delivery, stable retry ID, and terminal receipt status.
+  Target-device offline/restart acceptance remains pending.
 - **A5:** implementation and user-reported UAT accepted for the tested Attendance
   flow. Retain this acceptance; repeat only a focused check after a relevant change.
   The original phase's complete offline/lifecycle matrix remains dependent on A4.
-- **A6:** QR scanner code exists; full QR security/device acceptance is not recorded
-  in the reviewed evidence. Inclusion in tomorrow's scope depends on actual accepted
-  QR use, not the presence of a scanner button.
-- **A7:** capability foundation verified; ESS request/status workflows incomplete.
+- **A6:** scanner and server validation for signature, expiry, Site, action, method,
+  and selfie policy are implemented. Physical QR acceptance remains pending.
+- **A7:** schedule, Leave, regularization, sanitized notifications, encrypted drafts,
+  submission receipts, histories, and capability-aware Android tabs are implemented.
+  Target-device workflow acceptance remains pending.
 - **A8–A9:** Supervisor and payslip delivery not established by the reviewed client.
 - **A10–A11:** baseline controls and UI exist; full hardening/accessibility/performance
   phase completion is not established.
-- **A12:** release packaging/Play readiness incomplete. Current Android configuration
-  still labels the app `1.0.0-a3` and sets the release API base URL to empty.
+- **A12:** Play release packaging remains incomplete. The accelerated debug candidate
+  is version `1.0.0-a7` (build 3); release API URL and protected signing remain separate.
 - **A13:** limited-pilot preparation and successful UAT evidence exist; final build,
   environment, distribution, and observation checklist remains open.
 - **A14:** broad production release is not established by this review.
