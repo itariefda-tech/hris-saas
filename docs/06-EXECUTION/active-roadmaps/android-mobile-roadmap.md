@@ -68,9 +68,11 @@ to the tested A5 flow; it does not establish every offline, QR, or fleet scenari
 - **A10:** candidate hardening for screenshots, backup, Keystore failure, production
   cleartext denial, sensitive-response caching, and role isolation is implemented;
   device/Play policy acceptance remains skipped.
-- **A11:** baseline UI exists; full accessibility/performance completion is not established.
+- **A11:** one Employee V2-derived palette, typography, shapes, cards, status colors,
+  touch targets, and consistent Employee/Supervisor/Auth presentation are implemented;
+  visual/device acceptance remains skipped.
 - **A12:** Play release packaging remains incomplete. The accelerated debug candidate
-  is version `1.0.0-a10` (build 6); release API URL and protected signing remain separate.
+  is version `1.0.0-a11` (build 7); release API URL and protected signing remain separate.
 - **A13:** limited-pilot preparation and successful UAT evidence exist; final build,
   environment, distribution, and observation checklist remains open.
 - **A14:** broad production release is not established by this review.
@@ -1176,3 +1178,19 @@ dependency resolution, Python syntax, `git diff --check`, and Android Kotlin com
 Broad security suites and device scenarios are skipped under the active deadline
 instruction. A10 is **IMPLEMENTED / EXTERNAL POLICY AND DEVICE UAT SKIP**; production
 enablement is not implied.
+
+## 30. Accelerated A11 implementation checkpoint
+
+Android now uses one Compose theme derived from the active Dashboard Employee V2
+tokens: background `#EEF3F1`, white surface, navy `#112437`, green `#15936B`, blue
+`#2870BD`, gold `#C7922E`, and red `#D93F3C`. Auth, Attendance, Employee self-service,
+Supervisor approvals, and payslip surfaces share the same typography, rounded shapes,
+cards, semantic status colors, and minimum action sizing. Employee lists and sensitive
+payslip detail use scan-friendly cards; Supervisor raw summary JSON is replaced with
+human-readable fields; deprecated Material tab containers were replaced.
+
+Focused verification: `:app:compileDebugKotlin` and `git diff --check` pass. Broad tests,
+performance profiling, TalkBack, font-scale, and physical-device visual UAT are skipped
+under the active deadline instruction. A11 is **IMPLEMENTED / VISUAL AND DEVICE UAT
+SKIP**. The next gate is A12 release packaging/signing/compliance; production rollout is
+not implied.
