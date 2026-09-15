@@ -9,6 +9,7 @@
   {% set live_report_active = "manual_approval" %}
   {% include "dashboard/_live_report_tabs.html" %}
   <div class="hr-binder-panel">
+  {% if can_approve_manual %}<p><a class="btn secondary" href="{{ url_for('attendance_bulk.review_page') }}">Approval presensi beberapa hari</a></p>{% endif %}
 <div class="card">
   <div class="tabs live-report-child-tabs live-report-child-tabs--compact" role="tablist" aria-label="Manual Approval Sections">
     <button class="tab-btn live-report-child-tab active" data-tab="attendance" type="button" role="tab" aria-selected="true"><span>Attendance</span></button>

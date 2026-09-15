@@ -1,0 +1,90 @@
+from flask import session
+
+import app as r
+from tests.test_attendance_bulk import bulk_env, photo_bytes, counts
+from tests.test_attendance_correction_stage6 import _stage6_actor, _stage6_employee
+from tests.test_outsource_enterprise_playwright_smoke import _ServerThread, _free_port, _launch_chromium
+from playwright.sync_api import sync_playwright, expect
+
+
+def test_bulk_employee_to_approver_browser_and_hard_refresh(bulk_env, monkeypatch):
+    env = bulk_env
+    actors = {50400: _stage6_employee(), 59000: _stage6_actor()}
+    monkeypatch.setattr(r, "_current_user", lambda: actors.get((session.get("user") or {}).get("id")))
+    port = _free_port()
+    server = _ServerThread(env["app"], port)
+    server.start()
+    base = f"http://127.0.0.1:{port}"
+    errors = []
+    try:
+        with sync_playwright() as playwright:
+            browser = _launch_chromium(playwright)
+            def context_for(user_id):
+                context = browser.new_context(viewport={"width": 1280, "height": 900})
+                user = actors[user_id]
+                cookie = env["app"].session_interface.get_signing_serializer(env["app"]).dumps({
+                    "user": {"id": user.id, "email": user.email, "role": user.role}, "csrf_token": "bulk-browser-csrf"})
+                context.add_cookies([{"name": env["app"].config["SESSION_COOKIE_NAME"], "value": cookie, "url": base}])
+                return context
+            employee = context_for(50400)
+            page = employee.new_page()
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(base + "/dashboard/employee/attendance-bulk")
+            form = page.locator('[data-bulk-form]')
+            form.locator('[name=date_from]').fill("2026-07-18")
+            form.locator('[name=date_to]').fill("2026-07-22")
+            form.get_by_role("button", name="Tampilkan rincian tanggal").click()
+            expect(page.locator('[data-bulk-days] [data-date]')).to_have_count(5)
+            form.locator('[name=reason]').fill("Ponsel rusak lima hari, tetap bekerja sesuai jadwal.")
+            form.locator('[name=attachment]').set_input_files({"name": "bukti.png", "mimeType": "image/png", "buffer": photo_bytes()})
+            page.screenshot(path=str(env["tmp"] / "bulk-desktop.png"), full_page=True)
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.screenshot(path=str(env["tmp"] / "bulk-mobile.png"), full_page=True)
+            overflow = page.locator('[data-bulk-root]').evaluate("root => [...root.querySelectorAll('input,select,textarea,button')].filter(el => el.getClientRects().length && el.getBoundingClientRect().right > window.innerWidth).map(el => ({tag:el.tagName,name:el.name,right:el.getBoundingClientRect().right}))")
+            assert not overflow, overflow
+            form.get_by_role("button", name="Kirim untuk approval").click()
+            expect(page.locator('[data-bulk-history]')).to_contain_text("Menunggu approval", timeout=20000)
+            page.reload()
+            page.get_by_role("button", name="Riwayat", exact=True).click()
+            expect(page.locator('[data-bulk-history]')).to_contain_text("5 hari")
+            assert counts()["attendance_correction_requests"] == 5
+            assert counts()["attendance_events"] == 0
+
+            admin = context_for(59000)
+            review = admin.new_page()
+            review.on("pageerror", lambda error: errors.append(str(error)))
+            review.goto(base + "/dashboard/approvals/attendance-bulk")
+            expect(review.locator('[data-bulk-history]')).to_contain_text("5 hari")
+            review.get_by_text("Rincian tanggal dan keputusan").click()
+            review.screenshot(path=str(env["tmp"] / "bulk-review.png"), full_page=True)
+            with review.expect_popup() as popup:
+                review.get_by_role("link", name="Lihat bukti foto").click()
+            popup.value.wait_for_load_state()
+            assert popup.value.url.startswith(base + "/api/attendance/bulk/")
+            review.locator('[name=note]').fill("Bukti dan roster diverifikasi.")
+            review.get_by_role("button", name="Setujui seluruh hari").click()
+            expect(review.locator('[data-bulk-history]')).to_contain_text("Disetujui", timeout=20000)
+            review.reload()
+            expect(review.locator('[data-bulk-history]')).to_contain_text("Disetujui")
+            page.reload()
+            page.get_by_role("button", name="Riwayat", exact=True).click()
+            expect(page.locator('[data-bulk-history]')).to_contain_text("Disetujui")
+            assert counts()["attendance_events"] == 10
+            assert counts()["attendance_calculations"] == 5
+            page.get_by_role("button", name="Izin sakit", exact=True).click()
+            sick = page.locator('[data-bulk-sick]')
+            sick.locator('[name=date_from]').fill("2026-07-01")
+            sick.locator('[name=date_to]').fill("2026-07-10")
+            sick.locator('[name=reason]').fill("Rawat inap sepuluh hari; mengajukan setelah pulang.")
+            sick.locator('[name=attachment]').set_input_files({"name": "dokter.png", "mimeType": "image/png", "buffer": photo_bytes()})
+            sick.get_by_role("button", name="Kirim izin sakit").click()
+            expect(page.locator('[data-bulk-leaves]')).to_contain_text("2026-07-01 – 2026-07-10")
+            page.reload()
+            page.get_by_role("button", name="Riwayat", exact=True).click()
+            expect(page.locator('[data-bulk-leaves]')).to_contain_text("Menunggu approval")
+            assert counts()["attendance_events"] == 10
+            assert errors == []
+            browser.close()
+    finally:
+        server.stop()

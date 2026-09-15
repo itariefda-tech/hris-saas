@@ -4,12 +4,14 @@ document_type: canonical
 status: ACTIVE
 module: leave
 owner: leave
-last_verified: 2026-09-09
+last_verified: 2026-09-15
 verified_against_commit: worktree
 supersedes: []
 code_references:
   - app.py
   - tests/test_leave_policy_toggle.py
+  - tests/test_attendance_bulk.py
+  - tests/test_attendance_bulk_browser.py
 ---
 
 # Leave
@@ -17,3 +19,21 @@ code_references:
 Leave owns tenant-scoped policies, employee requests, validation, approval/rejection state, and the approved-leave effect consumed by Attendance. Request creation does not itself block attendance; only the approved canonical state does.
 
 Software status is `FUNCTIONAL`: request lifecycle, source-owned approval, Attendance effect, and paid/unpaid Payroll outcomes passed focused certification. Operational rollout remains separate from functional status.
+
+Pengajuan sakit beberapa hari sudah memakai satu `leave_requests` dengan
+`date_from`–`date_to`, termasuk tanggal lampau. Contoh rawat inap 10 hari yang baru
+diajukan setelah keluar rumah sakit tidak memerlukan sepuluh request harian.
+`POST /api/leave/request` menerima alasan dan lampiran gambar/PDF maksimal 2 MB,
+memeriksa jenis izin pada Leave Policy, overlap, serta Assignment awal dan batas
+akhir Assignment. Lampiran tetap mengikuti kontrak Leave existing (opsional).
+
+Tab **Izin sakit** pada `/dashboard/employee/attendance-bulk` adalah entrypoint UI
+tambahan ke endpoint Leave yang sama. Request, status approval, dan dampak
+Attendance tetap dimiliki Leave. UI menampilkan tanggal sakit sebenarnya, alasan
+keterlambatan, lampiran, serta status keputusan aktual setelah reload.
+Perubahan ini tidak menambah batas backdate, mengubah kuota/paid-unpaid, atau
+memperluas rentang izin lintas Assignment.
+
+Untuk pegawai yang tetap hadir namun gagal check-in karena ponsel rusak, gunakan
+[presensi susulan beberapa hari](attendance.md#pengajuan-presensi-susulan-beberapa-hari).
+Jangan memakai izin sakit untuk menyatakan hari tersebut sebagai hadir.

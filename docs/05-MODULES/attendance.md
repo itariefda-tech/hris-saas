@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: attendance
 owner: attendance
-last_verified: 2026-09-14
+last_verified: 2026-09-15
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/ATTENDANCE_ARCHITECTURE.md
@@ -13,11 +13,80 @@ code_references:
   - app.py
   - tests/test_attendance_payroll_playwright_e2e.py
   - tests/test_attendance_auto_checkout.py
+  - services/attendance_bulk.py
+  - tests/test_attendance_bulk.py
+  - tests/test_attendance_bulk_browser.py
 ---
 
 # Attendance
 
 Attendance owns proof/readiness, check-in/out and breaks, immutable `attendance_events`, derived `attendance_calculations`, policies/devices, correction/manual-request history, auto-checkout processing, and audit evidence.
+
+## Pengajuan presensi susulan beberapa hari
+
+Employee dapat membuka **Pengajuan beberapa hari** dari Izin dan cuti pada dashboard
+legacy atau halaman Permission pada Employee V2. Halaman
+`/dashboard/employee/attendance-bulk` memisahkan tab Presensi susulan, Izin sakit,
+dan Riwayat. Approver membuka **Approval presensi beberapa hari** dari Manual
+Approval (`/dashboard/approvals/attendance-bulk`).
+
+- Presensi susulan mendukung check-in yang hilang, atau check-in dan check-out
+  yang sama-sama belum tercatat. Rentang 1–31 hari kalender merupakan batas satu
+  kiriman, bukan batas maksimal keterlambatan pengajuan. Tanggal harus sebelum
+  business date hari ini pada timezone Site.
+- Preview membaca Assignment dan `employee_rosters` setiap tanggal. Hari OFF
+  dilewati; missing roster/publication tetap blocker. Jam dari roster adalah isian
+  awal yang wajib diperiksa Employee dan dapat disesuaikan dengan kehadiran nyata.
+  Shift lintas hari mempertahankan business date dan timestamp checkout hari berikutnya.
+- Alasan dan satu bukti foto JPG/PNG/WebP maksimal 2 MB wajib untuk seluruh kiriman.
+  File divalidasi dari isinya, disimpan privat, dan hash diikat pada pengajuan.
+  Foto yang hilang atau berubah memblokir approval.
+- Preview dan submit menolak event yang sudah ada, koreksi aktif yang bertabrakan,
+  izin pending/approved, Attendance terkunci, Timesheet approved/locked, dan Payroll
+  approved/paid. Approval mengulang validasi bukti, konflik, lock, dan hash jadwal.
+  Reopen mengikuti pemilik modul terkait; bulk tidak membuka periode secara otomatis.
+
+`services/attendance_bulk.py` adalah adapter batch atas owner Attendance yang sama.
+Satu hari menghasilkan satu `attendance_correction_requests`, dengan `bulk:` key
+dan metadata pengelompokan/bukti di `after_json`. Tidak ada tabel parent baru,
+migration, owner jadwal, atau writer Payroll baru. Create memakai satu transaksi;
+retry request UUID dengan isi dan foto yang sama mengembalikan pengajuan yang
+sudah ada, sedangkan isi berbeda ditolak. Koreksi berkelompok ditampilkan pada
+riwayat bulk dan memakai lifecycle bulk, bukan dipecah pada form regularization tunggal.
+
+Keputusan mempertahankan tenant dan scope Client/Site, permission Attendance dan
+Approval, larangan self-approval, serta revision check. Jika Approval Routing aktif,
+keputusan masuk melalui `AttendanceRegularizationApprovalAdapter` dan memerlukan
+approver yang benar-benar ditugaskan serta permission routing. Registry saat ini
+hanya mendukung `admin_direct` untuk `attendance_regularization`; bulk tidak menambah
+jalur Supervisor berjenjang. Tanpa routing aktif, approver memakai scope legacy
+yang sama dengan Manual Attendance. Approver harus berwenang atas seluruh Site
+dalam satu kiriman.
+
+Approval/rejection memproses seluruh hari yang masih pending secara atomik. Bila
+ada keputusan per hari melalui adapter existing, revision lama ditolak; setelah
+reload, keputusan bulk hanya memproses sisa pending. Status gabungan `PARTIAL`
+menampilkan keputusan masing-masing hari. Employee dapat membatalkan hari pending
+secara atomik; task routing ikut diinvalidasi. Approval mencatat history dan event
+`event_source=correction`, lalu menghitung ulang draft Attendance memakai identitas
+Employee seperti jalur finalisasi. Finalisasi Attendance, approval/lock Timesheet,
+dan lock Overtime tetap diperlukan sebelum Payroll dapat mengonsumsi hasilnya.
+
+API: `POST /api/attendance/bulk/preview`, `POST/GET /api/attendance/bulk`,
+`POST /api/attendance/bulk/<key>/decision`, `POST .../<key>/cancel`, dan
+`GET .../<key>/evidence`. Inbox approver memakai `GET /api/attendance/bulk?review=1`.
+Semua mutation memakai session dan CSRF existing. Endpoint evidence memeriksa
+pemilik atau approver tenant/Client/Site; file tidak dilayani oleh `/static` atau
+`/uploads`. Default storage adalah `instance/private/attendance-bulk`; environment
+`ATTENDANCE_BULK_EVIDENCE_ROOT` dapat menunjuk private persistent directory.
+Backup/restore deployment wajib mencakup database dan direktori bukti tersebut
+bersama-sama. Aktivasi storage pada host production memerlukan pekerjaan deployment
+terpisah; implementasi ini hanya diverifikasi memakai resource lokal disposable.
+
+Izin sakit rentang tanggal tetap memakai [Leave](leave.md), termasuk tanggal lampau
+dan lampiran, tanpa dibuat menjadi presensi hadir.
+
+## Existing Attendance contracts
 
 Daily schedule/work-mode context is consumed from the Shift & Work Mode owner. Approved leave/corrections affect eligibility or calculation through their own workflow. The legacy `attendance` table may remain for compatibility but is not Payroll authority.
 
