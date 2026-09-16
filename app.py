@@ -54062,12 +54062,15 @@ def _employee_dashboard_v2_selfie_bank_payload(user: User) -> dict:
     ]
     period_label = f"{month_names[today.month - 1]} {today.year}"
     rows: list[dict] = []
+    employee = _employee_for_user(user)
+    employee_id = int((employee or {}).get("id") or 0) or None
     conn = _db_connect()
     try:
         if _table_exists(conn, "attendance"):
             columns = _table_columns(conn, "attendance")
             wanted = [
                 "id",
+                "employee_id",
                 "date",
                 "time",
                 "action",
@@ -54088,11 +54091,16 @@ def _employee_dashboard_v2_selfie_bank_payload(user: User) -> dict:
             ]
             selected = [column for column in wanted if column in columns]
             if selected and {"id", "employee_email", "date", "time", "selfie_path"}.issubset(columns):
+                # Employee id survives an account-email change. Keep the email
+                # lookup only for pre-existing compatibility rows without it.
+                use_employee_identity = bool(employee_id and "employee_id" in columns)
+                identity_clause = "employee_id = ?" if use_employee_identity else "lower(employee_email) = ?"
+                identity_value: object = employee_id if use_employee_identity else str(user.email or "").strip().lower()
                 cur = conn.execute(
                     f"""
                     SELECT {", ".join(selected)}
                     FROM attendance
-                    WHERE lower(employee_email) = ?
+                    WHERE {identity_clause}
                       AND date >= ?
                       AND date <= ?
                       AND selfie_path IS NOT NULL
@@ -54100,7 +54108,7 @@ def _employee_dashboard_v2_selfie_bank_payload(user: User) -> dict:
                     ORDER BY date DESC, time DESC, id DESC
                     LIMIT 80
                     """,
-                    (str(user.email or "").strip().lower(), period_start, period_end),
+                    (identity_value, period_start, period_end),
                 )
                 rows = [dict(row) for row in cur.fetchall()]
     finally:

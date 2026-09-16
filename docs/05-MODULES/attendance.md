@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: attendance
 owner: attendance
-last_verified: 2026-09-15
+last_verified: 2026-09-16
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/ATTENDANCE_ARCHITECTURE.md
@@ -101,6 +101,14 @@ The shared break readiness guard rejects a second pair after a completed daily
 Break In/Out, matching the existing compatibility table's unique daily action
 constraint. Supporting multiple pairs requires a separate persistence decision;
 this UI alignment does not change that constraint or the canonical event schema.
+
+Employee V2 keeps a captured live selfie in browser memory only until the existing
+Attendance writer accepts the action. Its result is shown before the confirmation
+control, and a successful submission refreshes the Selfie Evidence view in the
+same dashboard shell. Evidence reads the canonical Employee identity when the
+compatibility `attendance.employee_id` is available, with the legacy email lookup
+retained only for older rows without that column; this does not add a writer or a
+second evidence owner.
 
 Untuk aksi Attendance live tanpa `date` eksplisit, business date dihitung dari timezone Site pada Assignment aktif. Fallback `Asia/Jakarta` hanya dipakai untuk mencari Assignment awal, sehingga host UTC tidak memilih roster hari sebelumnya. Request historical/read-only dengan tanggal eksplisit tetap memakai tanggal tersebut.
 

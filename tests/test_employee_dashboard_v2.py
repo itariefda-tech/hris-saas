@@ -2342,14 +2342,49 @@ def test_employee_v2_attendance_entry_loader_and_selfie_handoff_contract():
     assert 'data-v2-live-selfie-preview' in template
     assert 'MAX_ATTENDANCE_SELFIE_EDGE = 960' in js
     assert 'ATTENDANCE_ENTRY_LOADING_MAX_MS = 15_000' in js
+    assert 'ATTENDANCE_SELFIE_HANDOFF_MIN_MS = 5_000' in js
     assert 'prepareAttendanceEntry()' in js
     assert 'window.EmployeeV2GroupShell?.navigateToUrl?.(attendanceUrl)' in js
     assert 'dataUrlToBlob(liveSelfie.dataUrl)' in js
     assert '<strong>please wait</strong>' in template
     assert 'employee-v2-attendance-loader-orbit' in css
     assert 'prefers-reduced-motion: reduce' in css
+    assert 'attendance-transition-loader' in template
+    assert 'employee-v2-attendance-handoff-float' in css
+    assert 'data-v2-selfie-result-card' in template
+    assert template.index('data-v2-selfie-result />') < template.index('data-v2-confirm-selfie')
+    assert 'scrollIntoView({ behavior: "smooth", block: "center" })' in js
     assert '.selfie-capture-ready__preview' in css
     assert 'grid-template-columns: 38px minmax(0, 1fr) 46px;' in css
+
+
+def test_employee_v2_selfie_log_reads_canonical_employee_evidence(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        conn.execute("UPDATE assignments SET employee_id = 10 WHERE employee_user_id = 10")
+        conn.execute(
+            """
+            INSERT INTO attendance (
+                employee_id, employee_email, date, time, action, method, selfie_path, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (10, "retired-email@test.local", date.today().isoformat(), "08:00", "checkin", "gps_selfie", "uploads/attendance/selfie.jpg", "2026-09-16 08:00:00"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_request_context("/dashboard/employee/v2/attendance/selfie-bank"):
+        payload = presensi._employee_dashboard_v2_selfie_bank_payload(
+            presensi.User(id=10, email="guard@acme.test", role="employee")
+        )
+
+    assert payload["total"] == 1
+    assert payload["items"][0]["action_label"] == "Check In"
+    assert payload["items"][0]["image_url"]
 
 
 def test_employee_v2_partial_endpoint_returns_main_fragment(employee_v2_db):

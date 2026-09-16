@@ -17,6 +17,7 @@ function init(){
   const pak = "employee_v2_attendance_pending_action";
   const MAX_ATTENDANCE_SELFIE_EDGE = 960;
   const ATTENDANCE_ENTRY_LOADING_MAX_MS = 15_000;
+  const ATTENDANCE_SELFIE_HANDOFF_MIN_MS = 5_000;
   const grk = "employee_v2_guardtour_parent_route_id";
   const gsp = ["guardtur_map", "guardtur_scanner", "guardtur_report"];
   const A = pageKey === "selfie" || pageKey.startsWith("attendance");
@@ -534,6 +535,13 @@ function init(){
     loader.setAttribute("aria-busy", isLoading ? "true" : "false");
   }
 
+  function setAttendanceSelfieHandoffLoading(isLoading){
+    const loader = qs("[data-v2-attendance-transition-loader]");
+    if (!loader) return;
+    loader.hidden = !isLoading;
+    loader.setAttribute("aria-busy", isLoading ? "true" : "false");
+  }
+
   async function prepareAttendanceEntry(){
     setAttendanceEntryLoading(true);
     let timeoutId = null;
@@ -616,10 +624,14 @@ function init(){
 
     if (method === "gps_selfie" && !selfie && !liveSelfie) {
       setStatus(status, `Menyiapkan GPS dan membuka Selfie Validation untuk ${attendanceActionLabel(action)}...`, null);
-      if (lastPosition?.lat == null) await capturePosition();
+      setAttendanceSelfieHandoffLoading(true);
+      const handoffDelay = new Promise((resolve) => window.setTimeout(resolve, ATTENDANCE_SELFIE_HANDOFF_MIN_MS));
+      const position = lastPosition?.lat != null ? Promise.resolve(lastPosition) : capturePosition();
+      await Promise.all([position, handoffDelay]);
       try {
         window.sessionStorage?.setItem(pak, action);
       } catch (err) {
+        setAttendanceSelfieHandoffLoading(false);
         setStatus(status, "Browser tidak bisa menyiapkan live selfie untuk attendance.", false);
         return;
       }
@@ -681,6 +693,7 @@ function init(){
       renderLiveSelfieReady();
       await loadAttendanceToday();
       await refreshAttendanceReadiness(action === "checkin" ? "checkout" : action);
+      void window.EmployeeV2GroupShell?.reloadPanel?.("attendance_selfie_bank");
     }
   }
 
@@ -1215,10 +1228,11 @@ function init(){
     }
     stopCamera();
     const result = qs("[data-v2-selfie-result]");
+    const resultCard = qs("[data-v2-selfie-result-card]");
     if (result) {
       result.removeAttribute("src");
-      result.style.display = "none";
     }
+    if (resultCard) resultCard.hidden = true;
     setStatus(status, "Attendance dibatalkan. Kembali ke Masuk/Pulang...", null);
     const attendanceUrl = window.__EMPLOYEE_V2_PAGE__?.attendance_check_url || "/dashboard/pegawai-enterprise/attendance";
     window.location.href = attendanceUrl;
@@ -1673,7 +1687,11 @@ function init(){
     }
     if (result) {
       result.src = dataUrl;
-      result.style.display = "block";
+    }
+    const resultCard = qs("[data-v2-selfie-result-card]");
+    if (resultCard) {
+      resultCard.hidden = false;
+      window.requestAnimationFrame(() => resultCard.scrollIntoView({ behavior: "smooth", block: "center" }));
     }
     setStatus(status, "Selfie siap. Tekan OK untuk kembali ke Masuk / Pulang.", true);
     syncSelfieCameraControls();

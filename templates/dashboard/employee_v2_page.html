@@ -602,6 +602,10 @@
         <span class="attendance-entry-loader__spinner" aria-hidden="true"></span>
         <strong>please wait</strong>
       </section>
+      <section class="attendance-transition-loader" data-v2-attendance-transition-loader aria-live="polite" aria-busy="true" hidden>
+        <span class="attendance-transition-loader__spinner" aria-hidden="true"></span>
+        <strong>please wait</strong>
+      </section>
       <form class="command-panel attendance-action-panel" data-v2-attendance-form>
         <div class="section-head">
           <div>
@@ -704,11 +708,13 @@
           </div>
           <div class="attendance-action-grid selfie-record-actions">
             <button class="secondary-action" type="button" data-v2-camera-switch disabled>Switch Camera</button>
-            <button class="primary-action" type="button" data-v2-confirm-selfie disabled aria-label="OK, kembali ke halaman Masuk atau Pulang">OK</button>
             <button class="secondary-action selfie-cancel-action" type="button" data-v2-cancel-selfie>Batal</button>
             <a class="small-action" href="{{ v2_page.attendance_selfie_bank_url }}">Record selfie</a>
           </div>
-          <img class="selfie-result" alt="" data-v2-selfie-result />
+          <section class="selfie-result-card" data-v2-selfie-result-card hidden aria-label="Hasil capture selfie">
+            <img class="selfie-result" alt="Hasil capture selfie untuk attendance" data-v2-selfie-result />
+            <button class="primary-action" type="button" data-v2-confirm-selfie disabled aria-label="OK, kembali ke halaman Masuk atau Pulang">OK</button>
+          </section>
           <div class="inline-status" role="status" data-v2-camera-message></div>
         </div>
       </section>

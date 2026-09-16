@@ -178,6 +178,13 @@
     return true;
   }
 
+  async function reloadPanel(key){
+    const panel = root()?.querySelector(`[data-v2-panel][data-v2-panel-key="${key}"]`);
+    if (!panel) return false;
+    panel.dataset.v2PanelLazy = "1";
+    return loadLazyPanel(panel, key, { url: panel.dataset.v2PanelUrl || window.location.href });
+  }
+
   function scheduleWarmLazyPanels(){
     if (navigator.connection?.saveData) return;
     const run = async () => {
@@ -222,5 +229,5 @@
   primeHistoryState();
   ensureGuardSetupScript(activePanel()?.dataset.v2PanelKey || "");
   scheduleWarmLazyPanels();
-  window.EmployeeV2GroupShell = { navigateToUrl, qs, qsa };
+  window.EmployeeV2GroupShell = { navigateToUrl, reloadPanel, qs, qsa };
 })();
