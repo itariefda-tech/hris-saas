@@ -4,8 +4,8 @@ document_type: canonical
 status: ACTIVE
 module: saas-platform
 owner: platform
-last_verified: 2026-09-09
-verified_against_commit: 5e3724f
+last_verified: 2026-09-16
+verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/SAAS_TRANSFORMATION_ROADMAP.md
   - docs/90-ARCHIVE/legacy-documentation/workforce-saas-core/00-product-positioning.md
@@ -149,7 +149,8 @@ additive/lazy sampai alur UAT pertama yang berwenang dijalankan.
 
 Production deployment dari `main` memakai `deploy.sh` executable yang versioned.
 Script menolak checkout kotor/deploy paralel, memakai SQLite native backup yang
-divalidasi, memberi immutable image per commit, melakukan health/database gate, dan
+divalidasi, membuat target snapshot baru secara atomik dengan mode `0600` tanpa pernah
+menimpa snapshot yang sudah ada, memberi immutable image per commit, melakukan health/database gate, dan
 memulihkan image aplikasi sebelumnya bila release baru gagal. Restore database dan
 migration/cutover domain tetap tindakan terpisah yang membutuhkan keputusan eksplisit.
 Build context Docker dibatasi oleh `.dockerignore`; `.env`, database, upload, backup,
@@ -168,7 +169,8 @@ claim local implementation.
 
 Operational release tooling is implementation-ready but not target-activated.
 `deploy.sh --preflight [ENV_FILE] [DATA_DIR]` validates the production environment,
-persistent roots, and SQLite integrity without printing secrets. The tracked
+persistent roots (including probe create/remove pada direktori backup), and SQLite
+integrity without printing secrets. The tracked
 `.env.production.example` is deliberately rejected until its secret placeholder is
 replaced. `scripts/production_backup.py` creates a SQLite-safe snapshot plus
 upload/generated/import file archive, checksum, configurable `file:` or `rclone:`

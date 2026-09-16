@@ -123,3 +123,40 @@ def test_deploy_database_backup_is_consistent_and_fk_delta_is_enforced(tmp_path)
 
     assert failed.returncode != 0
     assert "foreign-key violation bertambah" in failed.stderr
+
+
+def test_deploy_database_backup_refuses_to_overwrite_an_existing_snapshot(tmp_path):
+    database = tmp_path / "source.db"
+    backup = tmp_path / "backup.db"
+    sqlite3.connect(database).close()
+    backup.write_bytes(b"existing backup must be preserved")
+
+    script = shlex.quote(str(DEPLOY_SCRIPT))
+    source = shlex.quote(str(database))
+    destination = shlex.quote(str(backup))
+    result = subprocess.run(
+        ["bash", "-c", f"source {script}; create_consistent_db_backup {source} {destination}"],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode != 0
+    assert "tidak akan ditimpa" in result.stderr
+    assert backup.read_bytes() == b"existing backup must be preserved"
+
+
+def test_deploy_database_backup_removes_its_incomplete_destination(tmp_path):
+    missing_source = tmp_path / "missing.db"
+    backup = tmp_path / "backup.db"
+
+    script = shlex.quote(str(DEPLOY_SCRIPT))
+    source = shlex.quote(str(missing_source))
+    destination = shlex.quote(str(backup))
+    result = subprocess.run(
+        ["bash", "-c", f"source {script}; create_consistent_db_backup {source} {destination}"],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode != 0
+    assert not backup.exists()

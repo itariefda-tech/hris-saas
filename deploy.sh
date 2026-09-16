@@ -119,6 +119,11 @@ production_preflight() {
         [ -w "$data_dir/$storage_dir" ] && [ -x "$data_dir/$storage_dir" ] \
             || die "persistent storage tidak writable: $data_dir/$storage_dir"
     done
+    local backup_probe
+    backup_probe="$(mktemp "$data_dir/backups/.hris-write-probe.XXXXXX")" \
+        || die "persistent storage tidak dapat membuat file backup: $data_dir/backups"
+    chmod 600 "$backup_probe" || die "persistent storage tidak dapat mengatur mode file backup"
+    rm -f "$backup_probe" || die "persistent storage tidak dapat membersihkan probe backup"
     printf '%-20s PASS\n' "Persistent Storage"
 
     if [ -s "$db_file" ]; then
@@ -179,17 +184,38 @@ import sqlite3
 import sys
 
 source_path, destination_path = sys.argv[1:]
-source = sqlite3.connect(f"file:{source_path}?mode=ro", uri=True, timeout=30)
-target = sqlite3.connect(destination_path)
 try:
+    descriptor = os.open(destination_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+except FileExistsError:
+    raise SystemExit(f"file backup sudah ada dan tidak akan ditimpa: {destination_path}")
+except OSError as exc:
+    reason = exc.strerror or str(exc)
+    raise SystemExit(f"tidak dapat membuat file backup {destination_path}: {reason}")
+else:
+    os.close(descriptor)
+
+source = None
+target = None
+completed = False
+try:
+    source = sqlite3.connect(f"file:{source_path}?mode=ro", uri=True, timeout=30)
+    target = sqlite3.connect(destination_path, timeout=30)
     source.backup(target)
     integrity = target.execute("PRAGMA integrity_check").fetchone()[0]
     if integrity != "ok":
         raise RuntimeError(f"backup integrity_check={integrity}")
     foreign_key_count = len(target.execute("PRAGMA foreign_key_check").fetchall())
+    completed = True
 finally:
-    target.close()
-    source.close()
+    if target is not None:
+        target.close()
+    if source is not None:
+        source.close()
+    if not completed:
+        try:
+            os.unlink(destination_path)
+        except FileNotFoundError:
+            pass
 
 os.chmod(destination_path, 0o600)
 print(foreign_key_count)
@@ -244,7 +270,7 @@ main() {
     local release_image
     local baseline_foreign_keys=0
 
-    for command_name in git docker curl python3 seq flock install; do
+    for command_name in git docker curl python3 seq flock install mktemp; do
         require_command "$command_name"
     done
 
@@ -328,6 +354,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         "") main ;;
         --preflight)
             require_command python3
+            require_command mktemp
             production_preflight "${2:-$REPO_DIR/.env}" "${3:-$DATA_DIR}"
             ;;
         --help|-h) usage ;;
