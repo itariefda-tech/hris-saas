@@ -53890,6 +53890,11 @@ def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
     assignment = _get_active_assignment(user.id)
     site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
     work_plan_summary = _employee_work_plan_summary(user, today, site=site)
+    scheduled_checkin_time = "-"
+    scheduled_checkout_time = "-"
+    if work_plan_summary.get("source") == "roster" and not work_plan_summary.get("is_off_day"):
+        scheduled_checkin_time = str(work_plan_summary.get("start_time") or "").strip() or "-"
+        scheduled_checkout_time = str(work_plan_summary.get("end_time") or "").strip() or "-"
     checkin = None
     checkout = None
     for row in rows:
@@ -53915,6 +53920,8 @@ def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
         "break": {**break_contract, **break_state},
         "checkin_time": (checkin or {}).get("time") or "-",
         "checkout_time": (checkout or {}).get("time") or "-",
+        "scheduled_checkin_time": scheduled_checkin_time,
+        "scheduled_checkout_time": scheduled_checkout_time,
         "method": (checkin or checkout or {}).get("method") or "-",
         "method_config": method_config,
         "work_plan": work_plan_summary,
@@ -55003,8 +55010,8 @@ def _employee_dashboard_v2_normalize_home_kpis(
         },
     ]
     small_fillers = [
-        {"key": "checkin_time", "label": "Jam Masuk", "value": attendance.get("checkin_time") or "-"},
-        {"key": "checkout_time", "label": "Jam Pulang", "value": attendance.get("checkout_time") or "-"},
+        {"key": "checkin_time", "label": "Jam Masuk", "value": attendance.get("scheduled_checkin_time") or "-"},
+        {"key": "checkout_time", "label": "Jam Pulang", "value": attendance.get("scheduled_checkout_time") or "-"},
         {"key": "duty_status", "label": "Status Dinas", "value": attendance.get("duty_status") or "OFF DUTY"},
         {"key": "absence_days", "label": "Tidak Masuk", "value": str(int(attendance_summary.get("absent") or 0))},
         {"key": "present_days", "label": "Kehadiran", "value": str(int(attendance_summary.get("present") or 0))},

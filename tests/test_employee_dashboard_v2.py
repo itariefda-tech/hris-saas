@@ -2462,12 +2462,19 @@ def test_employee_v2_selfie_log_reads_canonical_employee_evidence(employee_v2_db
 
 def test_employee_v2_home_shows_attendance_times_from_canonical_employee_identity(employee_v2_db, monkeypatch):
     _seed_employee_v2_data(employee_v2_db)
+    _attach_seed_employee_to_tenant(
+        employee_v2_db,
+        organization_type=presensi.TENANT_ORG_OUTSOURCING,
+        tenant_name="Home Roster KPI Tenant",
+    )
+    _seed_employee_v2_roster(employee_v2_db)
     _enable_employee_dashboard_v2_for_client()
     monkeypatch.setattr(presensi, "_today_key", lambda: "2026-09-08")
     monkeypatch.setattr(presensi, "_attendance_business_date_for_user", lambda _user: "2026-09-09")
     conn = sqlite3.connect(employee_v2_db)
     try:
         conn.execute("UPDATE assignments SET employee_id = 10 WHERE employee_user_id = 10")
+        conn.execute("UPDATE employee_rosters SET roster_date = '2026-09-09' WHERE employee_user_id = 10")
         conn.executemany(
             """
             INSERT INTO attendance (
@@ -2492,6 +2499,8 @@ def test_employee_v2_home_shows_attendance_times_from_canonical_employee_identit
         html = page.get_data(as_text=True)
         assert "Jam Masuk" in html
         assert "Jam Pulang" in html
+        assert "09:00" in html
+        assert "17:00" in html
         assert "08:03" in html
         assert "17:12" in html
 
@@ -2499,8 +2508,8 @@ def test_employee_v2_home_shows_attendance_times_from_canonical_employee_identit
         values = {item["key"]: item["value"] for item in data["kpi_small"]}
         assert data["attendance"]["checkin_time"] == "08:03"
         assert data["attendance"]["checkout_time"] == "17:12"
-        assert values["checkin_time"] == "08:03"
-        assert values["checkout_time"] == "17:12"
+        assert values["checkin_time"] == "09:00"
+        assert values["checkout_time"] == "17:00"
 
 
 def test_employee_v2_partial_endpoint_returns_main_fragment(employee_v2_db):
