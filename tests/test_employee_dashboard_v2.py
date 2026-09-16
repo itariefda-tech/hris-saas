@@ -2342,12 +2342,16 @@ def test_employee_v2_attendance_entry_loader_and_selfie_handoff_contract():
     assert 'data-v2-live-selfie-preview' in template
     assert 'MAX_ATTENDANCE_SELFIE_EDGE = 960' in js
     assert 'ATTENDANCE_ENTRY_LOADING_MAX_MS = 15_000' in js
+    assert 'const readiness = refreshAttendanceReadiness().catch(() => null);' in js
+    assert 'await Promise.all([readiness, animationMinimum]);' in js
     assert 'ATTENDANCE_SELFIE_HANDOFF_MIN_MS = 5_000' in js
     assert 'prepareAttendanceEntry()' in js
     assert 'window.EmployeeV2GroupShell?.navigateToUrl?.(attendanceUrl)' in js
     assert 'dataUrlToBlob(liveSelfie.dataUrl)' in js
     assert '<strong>please wait</strong>' in template
     assert 'employee-v2-attendance-loader-orbit' in css
+    assert 'employee-v2-attendance-entry-float' in css
+    assert 'position: fixed;' in css
     assert 'prefers-reduced-motion: reduce' in css
     assert 'attendance-transition-loader' in template
     assert 'employee-v2-attendance-handoff-float' in css
@@ -2358,6 +2362,69 @@ def test_employee_v2_attendance_entry_loader_and_selfie_handoff_contract():
     assert 'min-height: 252px;' in css
     assert '.selfie-capture-ready__preview' in css
     assert 'grid-template-columns: 38px minmax(0, 1fr) 46px;' in css
+
+
+def test_employee_v2_attendance_announcement_and_camera_controls_contract():
+    root = Path(presensi.__file__).resolve().parent
+    group_template = (root / "templates/dashboard/employee_v2_attendance_group.html").read_text(encoding="utf-8")
+    page_template = (root / "templates/dashboard/employee_v2_page.html").read_text(encoding="utf-8")
+    groups_css = (root / "static/css/employee_v2.groups.css").read_text(encoding="utf-8")
+    attendance_css = (root / "static/css/employee_v2.attendance.css").read_text(encoding="utf-8")
+    js = (root / "static/js/employee_v2_pages.js").read_text(encoding="utf-8")
+
+    assert 'data-v2-attendance-announcement-text' in group_template
+    assert 'data-v2-announcement-open' in group_template
+    assert 'data-v2-announcement-sheet' in group_template
+    assert 'employeeV2AttendanceAnnouncementMarquee' in groups_css
+    assert 'prefers-reduced-motion: reduce' in groups_css
+    assert 'safeFetch("/api/announcement/list"' in js
+    assert 'safeFetch("/api/announcement/read"' in js
+    assert 'X-CSRF-Token' in js
+    assert 'Attendance Action' not in page_template
+    assert 'selfie-preview-head' in page_template
+    assert 'selfie-camera-icon-button' in page_template
+    assert 'data-v2-camera-start disabled>Camera<' not in page_template
+    assert 'selfie-camera-actions [data-v2-camera-capture]' in attendance_css
+    assert 'selfie-record-actions {' in attendance_css
+
+
+def test_employee_v2_attendance_header_exposes_scoped_communication_announcements(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    presensi._set_global_addons([
+        presensi.ADDON_EMPLOYEE_DASHBOARD_ENTERPRISE,
+        presensi.ADDON_COMMUNICATION_CHAT,
+        presensi.ADDON_COMMUNICATION_ANNOUNCEMENT,
+    ])
+    presensi._set_communication_client_config(
+        1,
+        enabled=True,
+        tier="pro_plus",
+        message_limit_per_day=300,
+        attachment_limit_mb=5,
+    )
+    presensi._save_announcement(
+        title="Briefing Pagi",
+        message="Tetap waspada dan lakukan serah terima tepat waktu.",
+        target_type="global",
+        target_id=None,
+        actor=None,
+        expired_at=None,
+        is_mandatory=False,
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        response = client.get("/dashboard/pegawai-enterprise/attendance/check")
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert 'data-v2-announcement-open' in html
+        assert 'data-v2-announcement-sheet' in html
+        assert "Presensi masuk dan pulang memakai shared attendance" not in html
+        announcement_response = client.get("/api/announcement/list")
+        assert announcement_response.status_code == 200
+        assert announcement_response.get_json()["data"][0]["title"] == "Briefing Pagi"
 
 
 def test_employee_v2_selfie_log_reads_canonical_employee_evidence(employee_v2_db):

@@ -52,7 +52,15 @@
             </span>
           </div>
           <h1 data-v2-group-title>{{ v2_page.title }}</h1>
-          <p class="page-hero__description"><span data-v2-group-description>{{ v2_page.description }}</span></p>
+          <div class="attendance-hero-message">
+            <p class="page-hero__description attendance-announcement-marquee" aria-live="polite"><span data-v2-attendance-announcement-text>Tetap fokus, bekerja aman, dan selesaikan tugas terbaikmu hari ini.</span></p>
+            {% if dashboard_v2_payload.capabilities.communication_announcement %}
+            <button class="attendance-announcement-bell" type="button" data-v2-announcement-open aria-haspopup="dialog" aria-expanded="false" aria-label="Buka pengumuman" title="Pengumuman">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="attendance-announcement-bell__badge" data-v2-announcement-badge hidden>0</span>
+            </button>
+            {% endif %}
+          </div>
         </div>
         <div class="duty-pill" data-v2-duty-status>{{ dashboard_v2_payload.profile.duty_status }}</div>
       </section>
@@ -130,6 +138,24 @@
       <div class="panic-status" role="status" aria-live="polite" data-v2-panic-status></div>
     </div>
   </div>
+
+  {% if dashboard_v2_payload.capabilities.communication_announcement %}
+  <div class="attendance-announcement-sheet" hidden data-v2-announcement-sheet>
+    <section class="attendance-announcement-panel" role="dialog" aria-modal="true" aria-labelledby="attendance-announcement-title" tabindex="-1">
+      <header>
+        <div>
+          <span class="section-kicker">Pengumuman</span>
+          <h2 id="attendance-announcement-title">Info terbaru</h2>
+        </div>
+        <button class="attendance-announcement-close" type="button" data-v2-announcement-close aria-label="Tutup pengumuman" title="Tutup">×</button>
+      </header>
+      <div class="attendance-announcement-list" data-v2-announcement-list aria-live="polite">
+        <p>Memuat pengumuman...</p>
+      </div>
+      <button class="secondary-action" type="button" data-v2-announcement-close>Tutup</button>
+    </section>
+  </div>
+  {% endif %}
 
   <script defer src="{{ url_for('static', filename='js/employee_v2.js', v='roster-readiness-live-20260916') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_lifecycle.js', v='phase29-final-hardening-20260519') }}"></script>

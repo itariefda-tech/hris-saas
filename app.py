@@ -54583,7 +54583,7 @@ def _employee_v2_title_from_html(html: str) -> str:
 
 
 EMPLOYEE_V2_LAZY_PANEL_META = {
-    "attendance_check": {"title": "Masuk / Pulang", "kicker": "Attendance Ops", "description": "Presensi masuk dan pulang memakai shared attendance API dan proof anti-fraud."},
+    "attendance_check": {"title": "Masuk / Pulang", "kicker": "Attendance Ops", "description": "Tetap fokus, bekerja aman, dan selesaikan tugas terbaikmu hari ini."},
     "attendance_selfie": {"title": "Attendance Selfie", "kicker": "Live Capture", "description": "Capture selfie live untuk attendance proof sebelum Masuk/Pulang."},
     "attendance_selfie_bank": {"title": "Data record selfie", "kicker": "Attendance Evidence", "description": "Data record selfie attendance bulan berjalan, status verifikasi, dan reset payroll."},
     "attendance_permission": {"title": "Perizinan", "kicker": "Attendance Permission", "description": "Pengajuan izin pribadi untuk terlambat, pulang cepat, tidak masuk, sakit, dan izin khusus."},
@@ -55538,7 +55538,7 @@ def _employee_dashboard_v2_page_context(
             "title": "Masuk / Pulang",
             "kicker": "Attendance Ops",
             "theme": "light",
-            "description": "Presensi masuk dan pulang memakai shared attendance API dan proof anti-fraud.",
+            "description": "Tetap fokus, bekerja aman, dan selesaikan tugas terbaikmu hari ini.",
         },
         "attendance_selfie_bank": {
             "title": "Data record selfie",

@@ -195,6 +195,118 @@ function init(){
     if (csrfToken) formData.append("csrf_token", csrfToken);
   }
 
+  const DEFAULT_ATTENDANCE_MARQUEE = "Tetap fokus, bekerja aman, dan selesaikan tugas terbaikmu hari ini.";
+
+  function attendanceAnnouncementsAvailable(){
+    return Boolean(data.capabilities?.communication_announcement);
+  }
+
+  function setAttendanceAnnouncementMarquee(item){
+    const title = String(item?.title || "").trim();
+    const message = String(item?.message || "").trim();
+    const text = title && message ? `${title} — ${message}` : (message || title || DEFAULT_ATTENDANCE_MARQUEE);
+    const marquee = qs("[data-v2-attendance-announcement-text]");
+    if (marquee) marquee.textContent = text;
+  }
+
+  function setAttendanceAnnouncementBadge(unreadCount){
+    const badge = qs("[data-v2-announcement-badge]");
+    const openButton = qs("[data-v2-announcement-open]");
+    if (badge) {
+      badge.hidden = unreadCount < 1;
+      badge.textContent = unreadCount > 99 ? "99+" : String(unreadCount);
+    }
+    if (openButton) {
+      openButton.setAttribute(
+        "aria-label",
+        unreadCount ? `${unreadCount} pengumuman belum dibaca. Buka pengumuman.` : "Buka pengumuman"
+      );
+    }
+  }
+
+  async function markAttendanceAnnouncementRead(announcementId){
+    if (!announcementId) return false;
+    const result = await safeFetch("/api/announcement/read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({ announcement_id: announcementId }),
+    });
+    return result.ok;
+  }
+
+  function renderAttendanceAnnouncements(items){
+    const list = qs("[data-v2-announcement-list]");
+    if (!list) return;
+    list.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.textContent = "Belum ada pengumuman aktif.";
+      list.append(empty);
+      return;
+    }
+    items.forEach((item) => {
+      const entry = document.createElement("button");
+      entry.type = "button";
+      entry.className = `attendance-announcement-item${item.read_at ? "" : " is-unread"}`;
+      const title = document.createElement("strong");
+      title.textContent = String(item.title || "Pengumuman");
+      const message = document.createElement("span");
+      message.textContent = String(item.message || "");
+      const meta = document.createElement("small");
+      meta.textContent = String(item.created_at || "");
+      entry.append(title, message, meta);
+      entry.addEventListener("click", async () => {
+        if (!item.read_at) await markAttendanceAnnouncementRead(Number(item.id || 0));
+        await loadAttendanceAnnouncements();
+      });
+      list.append(entry);
+    });
+  }
+
+  async function loadAttendanceAnnouncements(){
+    if (!attendanceAnnouncementsAvailable()) {
+      setAttendanceAnnouncementMarquee(null);
+      return;
+    }
+    const result = await safeFetch("/api/announcement/list", {
+      method: "GET",
+      cache: false,
+      abortKey: "attendance_announcements",
+    });
+    if (!result.ok) return;
+    const items = Array.isArray(result.data) ? result.data : [];
+    const unreadItems = items.filter((item) => !item.read_at);
+    setAttendanceAnnouncementMarquee(unreadItems[0] || items[0] || null);
+    setAttendanceAnnouncementBadge(unreadItems.length);
+    renderAttendanceAnnouncements(items);
+  }
+
+  function initAttendanceAnnouncements(){
+    const openButton = qs("[data-v2-announcement-open]");
+    const sheet = qs("[data-v2-announcement-sheet]");
+    if (!openButton || !sheet || !attendanceAnnouncementsAvailable()) {
+      setAttendanceAnnouncementMarquee(null);
+      return;
+    }
+    const panel = sheet.querySelector(".attendance-announcement-panel");
+    const close = () => {
+      sheet.hidden = true;
+      openButton.setAttribute("aria-expanded", "false");
+      openButton.focus();
+    };
+    openButton.onclick = () => {
+      sheet.hidden = false;
+      openButton.setAttribute("aria-expanded", "true");
+      panel?.focus();
+    };
+    qsa("[data-v2-announcement-close]").forEach((button) => { button.onclick = close; });
+    sheet.onclick = (event) => { if (event.target === sheet) close(); };
+    sheet.onkeydown = (event) => { if (event.key === "Escape") close(); };
+    void loadAttendanceAnnouncements();
+    const pollId = window.setInterval(() => { void loadAttendanceAnnouncements(); }, 30_000);
+    lifecycle.registerMediaCleanup?.(() => window.clearInterval(pollId));
+  }
+
   function readLiveSelfie(){
     try {
       const raw = window.sessionStorage?.getItem(lsk);
@@ -545,12 +657,14 @@ function init(){
   async function prepareAttendanceEntry(){
     setAttendanceEntryLoading(true);
     let timeoutId = null;
-    const timeout = new Promise((resolve) => {
+    // Readiness starts immediately. The 15-second animation is only a visual
+    // minimum, never a gate before GPS/readiness work begins.
+    const readiness = refreshAttendanceReadiness().catch(() => null);
+    const animationMinimum = new Promise((resolve) => {
       timeoutId = window.setTimeout(resolve, ATTENDANCE_ENTRY_LOADING_MAX_MS);
     });
     try {
-      const readiness = refreshAttendanceReadiness().catch(() => null);
-      await Promise.race([readiness, timeout]);
+      await Promise.all([readiness, animationMinimum]);
     } finally {
       if (timeoutId) window.clearTimeout(timeoutId);
       setAttendanceEntryLoading(false);
@@ -2054,6 +2168,7 @@ function init(){
   const initialPatrolRouteId = G ? syncInitialPatrolRouteScope() : "";
   if (pageKey === "guardtur" && initialPatrolRouteId) storeParentPatrolRoute(initialPatrolRouteId);
   if (G) syncPatrolScanner();
+  if (A) initAttendanceAnnouncements();
   if (A) renderLiveSelfieReady();
   if (pageKey === "attendance_check") prepareAttendanceEntry();
   if (O) loadOpsTimeline();

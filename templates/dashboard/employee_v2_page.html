@@ -607,11 +607,6 @@
         <strong>please wait</strong>
       </section>
       <form class="command-panel attendance-action-panel" data-v2-attendance-form>
-        <div class="section-head">
-          <div>
-            <span class="section-kicker">Attendance Action</span>
-          </div>
-        </div>
         {% set attendance_method_config = dashboard_v2_payload.attendance.method_config %}
         <div class="attendance-method-command-grid">
           <div class="attendance-method-indicator" data-v2-attendance-method-indicator data-method="{{ attendance_method_config.effective_method }}">
@@ -696,14 +691,18 @@
       {% if v2_page.key in ["selfie", "attendance_selfie"] %}
       <section class="selfie-layout">
         <div class="camera-panel">
-          <h2 class="selfie-preview-title">Live selfie capture</h2>
+          <div class="selfie-preview-head">
+            <h2 class="selfie-preview-title">Live selfie capture</h2>
+            <button class="selfie-camera-icon-button" type="button" data-v2-camera-start disabled aria-label="Aktifkan camera" title="Aktifkan camera">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l1.5-2h5L16 7h4v12H4V7Zm8 9a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
           <div class="selfie-preview-card">
             <video class="camera-preview" autoplay muted playsinline data-v2-selfie-video></video>
             <div class="face-frame" aria-hidden="true"></div>
             <canvas data-v2-selfie-canvas hidden></canvas>
           </div>
           <div class="attendance-action-grid selfie-camera-actions">
-            <button class="primary-action" type="button" data-v2-camera-start disabled>Camera</button>
             <button class="secondary-action" type="button" data-v2-camera-capture disabled>Capture</button>
           </div>
           <div class="attendance-action-grid selfie-record-actions">

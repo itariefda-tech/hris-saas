@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-09-14
+last_verified: 2026-09-16
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -599,6 +599,12 @@ runtime-gated by the same effective capability source; denied panels are hidden 
 do not initialize or poll their feature endpoints. Leave keeps its existing owner and
 routes, while the legacy history now exposes only server-provided draft submit/cancel
 actions with duplicate-submit guards.
+
+Employee V2 Attendance consumes the existing capability-gated Communication
+Announcement read and acknowledgement endpoints for its header marquee and bell
+inbox. It displays only the recipient-scoped active announcements returned by that
+owner, records an acknowledgement through the same read endpoint, and does not create
+an Attendance writer, notification table, or parallel Communication feed.
 
 The floating legacy navbar respects `hidden` even when button CSS declares an
 explicit display mode. Capability refresh hides/shows Guard Tour, Patroli Ops and
