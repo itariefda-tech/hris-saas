@@ -2004,6 +2004,9 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "background: #f4f6f8 !important" in home_css_text
     assert "border-color: rgba(132, 143, 156, .24) !important" in home_css_text
     assert "width: 30px !important" in home_css_text
+    assert "aspect-ratio: 1 / 1 !important" in home_css_text
+    assert "employeev2:after-init" in js_home_text
+    assert 'event.detail?.pageKey !== "home"' in js_home_text
     assert "width: 20px !important" in css_text
     assert "width: 20px !important" in home_css_text
     assert "css/employee_v2.css" in home_html

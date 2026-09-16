@@ -382,7 +382,7 @@
   [data-v2-page="personal_payroll"],
   [data-v2-page="personal_settings"]
 ) .smart-ops-kpi-grid > :is(span, article) > strong {
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.12;
 }
 
@@ -423,7 +423,7 @@
     [data-v2-page="personal_payroll"],
     [data-v2-page="personal_settings"]
   ) .smart-ops-kpi-grid > :is(span, article) > strong {
-    font-size: 13px;
+    font-size: 12px;
   }
 }
 

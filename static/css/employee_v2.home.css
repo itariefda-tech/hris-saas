@@ -17,7 +17,7 @@
 
 .employee-v2-main[data-v2-page="home"] .facility-tile,
 .dashboard-home .facility-tile {
-  aspect-ratio: auto;
+  aspect-ratio: 1 / 1;
   min-height: 0;
   padding: 6px;
   border-radius: calc(var(--radius-medium) + 6px);
@@ -129,7 +129,7 @@ body.employee-v2-home .dashboard-home .facility-grid .facility-tile > .facility-
 }
 
 body.employee-v2-home .dashboard-home .facility-grid .facility-tile {
-  aspect-ratio: auto !important;
+  aspect-ratio: 1 / 1 !important;
   min-height: 0 !important;
   padding: 6px !important;
   background: #f4f6f8 !important;

@@ -55,6 +55,7 @@
   const panicSheet = document.querySelector("[data-v2-panic-sheet]");
   const panicStatus = document.querySelector("[data-v2-panic-status]");
   const panicSend = document.querySelector("[data-v2-panic-send]");
+  let facilityRollResizeBound = false;
 
   function setText(selector, value){
     document.querySelectorAll(selector).forEach((node) => {
@@ -328,9 +329,20 @@
       });
     });
     syncFacilityRoll();
-    window.addEventListener("resize", syncFacilityRoll, { passive: true });
-    window.visualViewport?.addEventListener("resize", syncFacilityRoll, { passive: true });
+    if (!facilityRollResizeBound) {
+      facilityRollResizeBound = true;
+      window.addEventListener("resize", syncFacilityRoll, { passive: true });
+      window.visualViewport?.addEventListener("resize", syncFacilityRoll, { passive: true });
+    }
   }
+
+  // Partial navigation replaces Home while this shared script remains loaded.
+  // Rebind the replacement panel so its Facilities launcher is never left inert.
+  window.addEventListener("employeev2:after-init", (event) => {
+    if (event.detail?.pageKey !== "home") return;
+    bindFacilityRoll();
+    renderFacilities(window.__EMPLOYEE_DASHBOARD_V2__?.facilities || []);
+  });
 
   function render(data){
     if (!data || typeof data !== "object") return;
