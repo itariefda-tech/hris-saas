@@ -22,6 +22,7 @@
   const lifecycleBatchDetailTemplate = root.dataset.lifecycleBatchDetailTemplate || '';
   const accountPreviewUrl = root.dataset.accountPreviewUrl || '';
   const accountExecuteUrl = root.dataset.accountExecuteUrl || '';
+  const accountBulkReissueUrl = root.dataset.accountBulkReissueUrl || '';
   const accountBatchDetailTemplate = root.dataset.accountBatchDetailTemplate || '';
   const accountReissueTemplate = root.dataset.accountReissueTemplate || '';
   const csrfToken = root.dataset.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || '';
@@ -57,6 +58,9 @@
   const accountModal = document.querySelector('[data-employee-account-modal]');
   const accountForm = accountModal?.querySelector('[data-employee-account-form]');
   const accountFormState = accountModal?.querySelector('[data-employee-account-form-state]');
+  const accountBulkReissueModal = document.querySelector('[data-employee-account-bulk-reissue-modal]');
+  const accountBulkReissueForm = accountBulkReissueModal?.querySelector('[data-employee-account-bulk-reissue-form]');
+  const accountBulkReissueState = accountBulkReissueModal?.querySelector('[data-employee-account-bulk-reissue-state]');
   const accountExecutePanel = modal?.querySelector('[data-employee-account-execute-panel]');
   const accountExecute = modal?.querySelector('[data-employee-account-execute]');
   const accountRefresh = modal?.querySelector('[data-employee-account-refresh]');
@@ -240,6 +244,20 @@
     accountForm.reset();
     if (accountFormState) accountFormState.textContent = '';
     accountForm.querySelector('[name="private_delivery_acknowledged"]')?.focus();
+  };
+
+  const setAccountBulkReissueModalOpen = (open) => {
+    if (!accountBulkReissueModal || !accountBulkReissueForm) return;
+    accountBulkReissueModal.hidden = !open;
+    accountBulkReissueModal.setAttribute('aria-hidden', open ? 'false' : 'true');
+    document.body.style.overflow = open ? 'hidden' : '';
+    if (!open) {
+      lastFocused?.focus?.();
+      return;
+    }
+    accountBulkReissueForm.reset();
+    if (accountBulkReissueState) accountBulkReissueState.textContent = '';
+    accountBulkReissueForm.querySelector('[name="private_delivery_acknowledged"]')?.focus();
   };
 
   const targetKeysForType = (type) => ({
@@ -715,6 +733,50 @@
     }
   };
 
+  const reissueSelectedAccounts = async () => {
+    const employeeIds = selectedIds();
+    const acknowledged = accountBulkReissueForm?.querySelector('[name="private_delivery_acknowledged"]')?.checked === true;
+    if (!employeeIds.length || requestPending || !accountBulkReissueUrl) return;
+    if (!acknowledged) {
+      if (accountBulkReissueState) accountBulkReissueState.textContent = 'Konfirmasi penyampaian kredensial melalui jalur privat wajib dicentang.';
+      return;
+    }
+    if (!window.confirm(`Reset password untuk ${employeeIds.length} Employee terpilih? Password sebelumnya langsung tidak berlaku dan seluruh sesi aktif akan dicabut.`)) return;
+    requestPending = true;
+    syncSelection();
+    if (accountBulkReissueState) accountBulkReissueState.textContent = 'Memeriksa seluruh akun dan mereset password secara atomic…';
+    try {
+      const response = await fetch(accountBulkReissueUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken,
+          'Idempotency-Key': globalThis.crypto?.randomUUID?.() || `bulk-reissue-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        },
+        body: JSON.stringify({ employee_ids: employeeIds, private_delivery_acknowledged: true }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.message || 'Reset password bulk tidak dapat dijalankan.');
+      const result = payload.data || {};
+      setAccountBulkReissueModalOpen(false);
+      if (modalTitle) modalTitle.textContent = 'Password sementara berhasil dibuat ulang';
+      if (modalState) modalState.textContent = `${result.reset_count || 0} password berhasil direset secara atomic. Password lama dan sesi aktif telah dicabut; password baru hanya tersedia pada response ini.`;
+      if (modalSummary) modalSummary.hidden = true;
+      if (phaseNote) phaseNote.textContent = 'Sampaikan setiap password sementara melalui jalur privat. Employee kembali berstatus Setup pending dan wajib mengganti password saat login berikutnya.';
+      if (movementExecutePanel) movementExecutePanel.hidden = true;
+      if (lifecycleExecutePanel) lifecycleExecutePanel.hidden = true;
+      if (accountExecutePanel) accountExecutePanel.hidden = true;
+      setModalOpen(true);
+      renderCredentialCards(result.credentials || [], 'Password sementara berhasil dibuat ulang');
+    } catch (error) {
+      if (accountBulkReissueState) accountBulkReissueState.textContent = error?.message || 'Reset password bulk gagal; tidak ada akun yang berubah parsial.';
+    } finally {
+      requestPending = false;
+      syncSelection();
+    }
+  };
+
   const renderLifecycleExecution = (data) => {
     if (!modalList || !modalState) return;
     modalState.textContent = `${data.completed_count || 0} Employee selesai diproses secara atomic dalam batch ${data.batch_id}. Hard delete tidak digunakan.`;
@@ -902,6 +964,12 @@
         setAccountModalOpen(true);
         return;
       }
+      if (action === 'account_reissue') {
+        closeMenu();
+        lastFocused = button;
+        setAccountBulkReissueModalOpen(true);
+        return;
+      }
       previewAction(action, button);
     });
   });
@@ -984,6 +1052,16 @@
   accountModal?.addEventListener('click', (event) => {
     if (event.target === accountModal) setAccountModalOpen(false);
   });
+  accountBulkReissueForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    reissueSelectedAccounts();
+  });
+  document.querySelectorAll('[data-employee-account-bulk-reissue-close]').forEach((button) => {
+    button.addEventListener('click', () => setAccountBulkReissueModalOpen(false));
+  });
+  accountBulkReissueModal?.addEventListener('click', (event) => {
+    if (event.target === accountBulkReissueModal) setAccountBulkReissueModalOpen(false);
+  });
   accountExecute?.addEventListener('click', executeAccount);
   accountRefresh?.addEventListener('click', () => window.location.reload());
   root.querySelectorAll('[data-employee-account-reissue]').forEach((button) => {
@@ -1012,6 +1090,10 @@
     }
     if (accountModal && !accountModal.hidden) {
       setAccountModalOpen(false);
+      return;
+    }
+    if (accountBulkReissueModal && !accountBulkReissueModal.hidden) {
+      setAccountBulkReissueModalOpen(false);
       return;
     }
     if (modal && !modal.hidden) {

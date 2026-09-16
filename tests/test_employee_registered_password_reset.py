@@ -87,6 +87,91 @@ def test_registered_reset_api_login_completion_and_one_time_replay(employee_acco
     conn.close()
 
 
+def test_bulk_reset_route_is_atomic_tenant_scoped_and_one_time(employee_account_phase_k_db):
+    data = employee_account_phase_k_db
+    conn = _connect(data)
+    try:
+        service = AccountProvisioningService(conn, password_hasher=presensi._generate_password_hash)
+        first = service.create(_actor(data), tenant_id=data['tenant_a'], employee_id=81005)
+        second = service.create(_actor(data), tenant_id=data['tenant_a'], employee_id=81006)
+        for created in (first, second):
+            conn.execute(
+                """
+                INSERT INTO user_sessions (user_id,tenant_id,session_fingerprint,status,created_at,last_seen_at)
+                VALUES (?,?,?,'active',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                """,
+                (created['user_id'], data['tenant_a'], f"bulk-reset-{created['user_id']}"),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    application = presensi.create_app()
+    application.config.update(TESTING=True)
+    admin = application.test_client()
+    _login(admin, 'bulk-h-admin@test.local', 'hr_superadmin', data['tenant_a'])
+    endpoint = '/dashboard/admin/employees/bulk/account/reissue'
+    headers = {'X-CSRF-Token': 'csrf-bulk-phase-h', 'Idempotency-Key': 'bulk-reset-route-001'}
+    denied = admin.post(endpoint, json={'employee_ids': [81005, 82001], 'private_delivery_acknowledged': True}, headers=headers)
+    assert denied.status_code == 404
+    conn = _connect(data)
+    try:
+        original_hash = conn.execute('SELECT password_hash FROM users WHERE id=?', (first['user_id'],)).fetchone()[0]
+    finally:
+        conn.close()
+    blocked = admin.post(endpoint, json={'employee_ids': [81005, 81003], 'private_delivery_acknowledged': True}, headers=headers)
+    assert blocked.status_code == 422
+    conn = _connect(data)
+    try:
+        assert conn.execute('SELECT password_hash FROM users WHERE id=?', (first['user_id'],)).fetchone()[0] == original_hash
+        assert conn.execute('SELECT status FROM user_sessions WHERE user_id=?', (first['user_id'],)).fetchone()[0] == 'active'
+    finally:
+        conn.close()
+
+    reset = admin.post(endpoint, json={'employee_ids': [81005, 81006], 'private_delivery_acknowledged': True}, headers=headers)
+    assert reset.status_code == 201, reset.get_json()
+    result = reset.get_json()['data']
+    assert result['selected_count'] == 2
+    assert result['reset_count'] == 2
+    assert result['atomic'] is True
+    passwords = {item['employee_id']: item['temporary_password'] for item in result['credentials']}
+    assert set(passwords) == {81005, 81006}
+    assert all(password.startswith('GMI-') and len(password) == 8 for password in passwords.values())
+
+    conn = _connect(data)
+    try:
+        for created, employee_id in ((first, 81005), (second, 81006)):
+            password_hash = conn.execute('SELECT password_hash FROM users WHERE id=?', (created['user_id'],)).fetchone()[0]
+            assert check_password_hash(password_hash, passwords[employee_id])
+            assert not check_password_hash(password_hash, created['temporary_password'])
+            assert conn.execute('SELECT status FROM user_sessions WHERE user_id=?', (created['user_id'],)).fetchone()[0] == 'revoked'
+        dump = '\n'.join(conn.iterdump())
+        assert not any(password in dump for password in passwords.values())
+    finally:
+        conn.close()
+
+    replay = admin.post(endpoint, json={'employee_ids': [81005, 81006], 'private_delivery_acknowledged': True}, headers=headers)
+    assert replay.status_code == 200
+    assert replay.get_json()['data']['idempotent_replay'] is True
+    assert replay.get_json()['data']['credentials'] == []
+
+
+def test_bulk_reset_option_is_rendered_for_authorized_employee_admin(employee_account_phase_k_db):
+    data = employee_account_phase_k_db
+    application = presensi.create_app()
+    application.config.update(TESTING=True)
+    admin = application.test_client()
+    _login(admin, 'bulk-h-admin@test.local', 'hr_superadmin', data['tenant_a'])
+
+    response = admin.get('/dashboard/admin/employees')
+    html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert 'data-employee-bulk-action="account_reissue"' in html
+    assert 'data-account-bulk-reissue-url="/dashboard/admin/employees/bulk/account/reissue"' in html
+    assert 'data-employee-account-bulk-reissue-modal' in html
+
+
 @pytest.mark.parametrize('defect', ['permission', 'role', 'tenant', 'disabled', 'inactive', 'foreign_user', 'ambiguous'])
 def test_registered_reset_rejects_invalid_target_without_mutation(employee_account_phase_k_db, defect):
     data = employee_account_phase_k_db

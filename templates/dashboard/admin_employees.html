@@ -249,6 +249,7 @@
   data-lifecycle-batch-detail-template="{{ employee_bulk_lifecycle_urls.batch_detail_template }}"
   data-account-preview-url="{{ employee_bulk_account_urls.preview }}"
   data-account-execute-url="{{ employee_bulk_account_urls.execute }}"
+  data-account-bulk-reissue-url="{{ employee_bulk_account_urls.bulk_reissue }}"
   data-account-batch-detail-template="{{ employee_bulk_account_urls.batch_detail_template }}"
   data-account-reissue-template="{{ employee_bulk_account_urls.reissue_template }}"
   data-csrf-token="{{ csrf_token }}"
@@ -436,6 +437,7 @@
                 {% if employee_bulk_capabilities.resign %}<button type="button" role="menuitem" data-employee-bulk-action="resign">Employee Exit</button>{% endif %}
                 {% if employee_bulk_capabilities.archive %}<button type="button" role="menuitem" data-employee-bulk-action="archive">Nonaktifkan / Arsipkan</button>{% endif %}
                 {% if employee_bulk_capabilities.account_provision %}<button type="button" role="menuitem" data-employee-bulk-action="account_provision">Daftarkan Akun</button>{% endif %}
+                {% if employee_bulk_capabilities.account_provision %}<button type="button" role="menuitem" data-employee-bulk-action="account_reissue">Reset password</button>{% endif %}
               </div>
             </div>
           </div>
@@ -742,6 +744,29 @@
       <div class="employee-modal-footer">
         <button class="btn secondary" type="button" data-employee-account-close>Batal</button>
         <button class="btn" type="submit">Buat Preview Akun</button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<div class="employee-modal-backdrop" data-employee-account-bulk-reissue-modal hidden aria-hidden="true">
+  <section class="employee-modal-card employee-bulk-preview-card" role="dialog" aria-modal="true" aria-labelledby="employee-account-bulk-reissue-title">
+    <form class="employee-account-confirmation" data-employee-account-bulk-reissue-form>
+      <div class="employee-modal-header">
+        <h3 id="employee-account-bulk-reissue-title">Reset password Employee terpilih</h3>
+        <button class="employee-modal-close" type="button" data-employee-account-bulk-reissue-close aria-label="Tutup reset password bulk">&times;</button>
+      </div>
+      <div class="employee-modal-body">
+        <p>Password lama dan seluruh sesi aktif setiap Employee terpilih akan dicabut. Seluruh pilihan harus memiliki akun Employee yang aktif dan eligible; bila satu tidak valid, tidak ada password yang direset.</p>
+        <label class="employee-bulk-acknowledgement">
+          <input type="checkbox" name="private_delivery_acknowledged" value="1" />
+          <span>Saya akan menyampaikan setiap password sementara melalui jalur privat dan tidak menyalinnya ke grup, dokumen, atau spreadsheet.</span>
+        </label>
+        <p class="employee-bulk-preview-state" data-employee-account-bulk-reissue-state aria-live="polite"></p>
+      </div>
+      <div class="employee-modal-footer">
+        <button class="btn secondary" type="button" data-employee-account-bulk-reissue-close>Batal</button>
+        <button class="btn employee-resign-submit" type="submit">Reset password terpilih</button>
       </div>
     </form>
   </section>

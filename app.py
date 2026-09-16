@@ -84107,6 +84107,7 @@ def admin_bp() -> Blueprint:
             employee_bulk_account_urls={
                 "preview": url_for("admin.employees_bulk_account_preview"),
                 "execute": url_for("admin.employees_bulk_account_execute"),
+                "bulk_reissue": url_for("admin.employees_bulk_account_reissue"),
                 "batch_detail_template": url_for(
                     "admin.employees_bulk_account_batch_detail",
                     batch_id=0,
@@ -84651,6 +84652,77 @@ def admin_bp() -> Blueprint:
         response.headers["Cache-Control"] = "no-store, private"
         response.headers["Pragma"] = "no-cache"
         return response, 201 if not result.get("idempotent_replay") else 200
+
+    @bp.route("/employees/bulk/account/reissue", methods=["POST"])
+    def employees_bulk_account_reissue():
+        from services.account_provisioning import (
+            EmployeeBulkPasswordResetCoordinator,
+            ensure_employee_account_phase_k_schema,
+        )
+        from services.employee import EmployeeServiceError
+
+        user = _current_user()
+        _require_admin(user)
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=["employee_account.provision"],
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return jsonify(ok=False, code="tenant_context_required", message="Tenant context wajib untuk reset password."), 403
+        payload = request.get_json(silent=True) or {}
+        permissions = _effective_permissions_for(user)
+        audits: list[dict] = []
+        conn = _db_connect()
+        try:
+            ensure_employee_account_phase_k_schema(conn)
+            result = EmployeeBulkPasswordResetCoordinator(
+                conn,
+                password_hasher=_generate_password_hash,
+                audit_hook=audits.append,
+            ).reset(
+                _employee_core7_actor_payload(user, permissions),
+                tenant_id=int(tenant_id),
+                employee_ids=payload.get("employee_ids"),
+                private_delivery_acknowledged=payload.get("private_delivery_acknowledged"),
+                idempotency_key=request.headers.get("Idempotency-Key") or "",
+            )
+            conn.commit()
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            return jsonify(exc.to_dict()), exc.status_code
+        except Exception as exc:
+            conn.rollback()
+            return _employee_core7_error_response(exc)
+        finally:
+            conn.close()
+        audit_hook = _employee_core7_audit_hook(user)
+        for event in audits:
+            audit_hook(event)
+        _audit_sensitive_route_event(
+            "employee_bulk_account_reissue",
+            user,
+            target_resource="employee_directory_selection",
+            action="employee_bulk_temporary_credential_reissue",
+            entity_type="employee_bulk_password_reset",
+            tenant_id=int(tenant_id),
+            after_state={
+                "selected_count": result["selected_count"],
+                "reset_count": result["reset_count"],
+                "credentials_persisted": False,
+                "sessions_revoked": not result["idempotent_replay"],
+                "idempotent_replay": result["idempotent_replay"],
+            },
+            severity="critical",
+        )
+        response = jsonify(ok=True, data=result)
+        response.headers["Cache-Control"] = "no-store, private"
+        response.headers["Pragma"] = "no-cache"
+        return response, 201 if not result["idempotent_replay"] else 200
 
     @bp.route("/employees/bulk/account/batches/<int:batch_id>", methods=["GET"])
     def employees_bulk_account_batch_detail(batch_id: int):

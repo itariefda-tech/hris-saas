@@ -280,27 +280,7 @@ class AccountProvisioningService:
         if len(key) < 8 or len(key) > 200:
             raise EmployeeValidationError("Idempotency-Key wajib 8 sampai 200 karakter.")
         key_hash = self._hash(key)
-        provisioning_row = self.conn.execute(
-            """
-            SELECT p.*,u.email,u.name,u.role,u.is_active,u.must_change_password,
-                   e.is_active AS employee_is_active,
-                   lower(COALESCE(NULLIF(ee.employment_status,''),'inactive')) AS employment_status,
-                   COALESCE(NULLIF(ee.employee_number,''),NULLIF(e.employee_number,''),e.nik) AS employee_number
-            FROM employee_account_provisionings p
-            JOIN users u ON u.id=p.user_id AND u.tenant_id=p.tenant_id
-            JOIN employees e ON e.id=p.employee_id AND e.tenant_id=p.tenant_id AND e.deleted_at IS NULL
-            LEFT JOIN employee_employments ee ON ee.employee_id=e.id AND ee.deleted_at IS NULL
-            WHERE p.employee_id=? AND p.tenant_id=?
-            LIMIT 1
-            """,
-            (employee_id, tenant_id),
-        ).fetchone()
-        if provisioning_row:
-            provisioning = dict(provisioning_row)
-        else:
-            provisioning = self._registered_reset_target(actor_user, tenant_id, employee_id)
-        if provisioning["status"] == "READY" and actor_user.role not in {"hr_superadmin", "owner"}:
-            raise EmployeeServiceForbidden("Reset akun Registered hanya tersedia untuk superadmin.")
+        provisioning = self._reissue_target(actor_user, tenant_id, employee_id)
         replay = self.conn.execute(
             """
             SELECT id,credential_version,expires_at FROM employee_account_credential_issues
@@ -321,12 +301,6 @@ class AccountProvisioningService:
                 "temporary_password": None,
                 "idempotent_replay": True,
             }
-        if provisioning["status"] not in {"SETUP_PENDING", "READY"}:
-            raise EmployeeValidationError("Akun nonaktif tidak dapat direset.")
-        if str(provisioning.get("role") or "").lower() != "employee" or int(provisioning.get("is_active") or 0) != 1:
-            raise EmployeeValidationError("Akun Employee tidak aktif atau identity-nya tidak valid.")
-        if int(provisioning.get("employee_is_active") or 0) != 1 or provisioning.get("employment_status") not in LOGIN_ELIGIBLE_STATUSES:
-            raise EmployeeValidationError("Lifecycle Employee tidak lagi eligible untuk login.")
         password = self.generate_temporary_credential()
         password_hash = self.password_hasher(password)
         now_dt = self._now()
@@ -417,6 +391,52 @@ class AccountProvisioningService:
             }
         )
         return result
+
+    def prepare_reissue(self, actor: Any, *, tenant_id: int, employee_id: int) -> dict:
+        """Validate a reset target without creating a credential or revoking sessions."""
+        actor_user = self._assert_actor(actor, tenant_id)
+        provisioning = self._reissue_target(actor_user, tenant_id, employee_id)
+        return {
+            "employee_id": employee_id,
+            "employee_number": provisioning.get("employee_number"),
+            "full_name": provisioning.get("name"),
+            "work_email": provisioning.get("email"),
+            "account_state": "registered_setup_pending" if provisioning["status"] == "SETUP_PENDING" else "registered_ready",
+            "employment_status": provisioning.get("employment_status"),
+            "outcome": "eligible",
+            "blockers": [],
+            "warnings": [],
+        }
+
+    def _reissue_target(self, actor_user: EmployeeActor, tenant_id: int, employee_id: int) -> dict:
+        provisioning_row = self.conn.execute(
+            """
+            SELECT p.*,u.email,u.name,u.role,u.is_active,u.must_change_password,
+                   e.is_active AS employee_is_active,
+                   lower(COALESCE(NULLIF(ee.employment_status,''),'inactive')) AS employment_status,
+                   COALESCE(NULLIF(ee.employee_number,''),NULLIF(e.employee_number,''),e.nik) AS employee_number
+            FROM employee_account_provisionings p
+            JOIN users u ON u.id=p.user_id AND u.tenant_id=p.tenant_id
+            JOIN employees e ON e.id=p.employee_id AND e.tenant_id=p.tenant_id AND e.deleted_at IS NULL
+            LEFT JOIN employee_employments ee ON ee.employee_id=e.id AND ee.deleted_at IS NULL
+            WHERE p.employee_id=? AND p.tenant_id=?
+            LIMIT 1
+            """,
+            (employee_id, tenant_id),
+        ).fetchone()
+        if provisioning_row:
+            provisioning = dict(provisioning_row)
+        else:
+            provisioning = self._registered_reset_target(actor_user, tenant_id, employee_id)
+        if provisioning["status"] == "READY" and actor_user.role not in {"hr_superadmin", "owner"}:
+            raise EmployeeServiceForbidden("Reset akun Registered hanya tersedia untuk superadmin.")
+        if provisioning["status"] not in {"SETUP_PENDING", "READY"}:
+            raise EmployeeValidationError("Akun nonaktif tidak dapat direset.")
+        if str(provisioning.get("role") or "").lower() != "employee" or int(provisioning.get("is_active") or 0) != 1:
+            raise EmployeeValidationError("Akun Employee tidak aktif atau identity-nya tidak valid.")
+        if int(provisioning.get("employee_is_active") or 0) != 1 or provisioning.get("employment_status") not in LOGIN_ELIGIBLE_STATUSES:
+            raise EmployeeValidationError("Lifecycle Employee tidak lagi eligible untuk login.")
+        return provisioning
 
     def _registered_reset_target(self, actor: EmployeeActor, tenant_id: int, employee_id: int) -> dict:
         """Bind a legacy registered account once, using the Directory contract."""
@@ -941,4 +961,135 @@ class EmployeeBulkAccountCoordinator:
             "credentials_available": False,
             "items": items,
             "events": events,
+        }
+
+
+class EmployeeBulkPasswordResetCoordinator:
+    """Atomic server-side reset for a selected Employee cohort.
+
+    Credentials remain response-only.  The caller must deliver each credential
+    privately and cannot recover it by replaying the same idempotency key.
+    """
+
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        password_hasher: PasswordHasher,
+        audit_hook: AuditHook | None = None,
+        now_factory: Callable[[], datetime] | None = None,
+    ):
+        self.conn = conn
+        self.password_hasher = password_hasher
+        self.audit_hook = audit_hook or (lambda _event: None)
+        self.now_factory = now_factory
+
+    @staticmethod
+    def _normalize_ids(raw_ids: Any) -> list[int]:
+        return EmployeeBulkAccountCoordinator._normalize_ids(raw_ids)
+
+    @staticmethod
+    def _item_key(idempotency_key: str, employee_id: int) -> str:
+        digest = hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
+        return f"bulk-reset:{digest}:{employee_id}"
+
+    def reset(
+        self,
+        actor: Any,
+        *,
+        tenant_id: int,
+        employee_ids: Any,
+        private_delivery_acknowledged: Any,
+        idempotency_key: str,
+    ) -> dict:
+        actor_user = AccountProvisioningService._assert_actor(actor, tenant_id)
+        if private_delivery_acknowledged is not True:
+            raise EmployeeValidationError(
+                "Konfirmasi penyampaian kredensial melalui jalur privat wajib dicentang.",
+                details={"field": "private_delivery_acknowledged"},
+            )
+        key = str(idempotency_key or "").strip()
+        if len(key) < 8 or len(key) > 200:
+            raise EmployeeValidationError("Idempotency-Key wajib 8 sampai 200 karakter.")
+        ids = self._normalize_ids(employee_ids)
+        placeholders = ",".join("?" for _ in ids)
+        count = int(
+            self.conn.execute(
+                f"SELECT COUNT(*) FROM employees WHERE tenant_id=? AND deleted_at IS NULL AND id IN ({placeholders})",
+                (tenant_id, *ids),
+            ).fetchone()[0]
+            or 0
+        )
+        if count != len(ids):
+            raise EmployeeServiceNotFound("Satu atau lebih Employee tidak tersedia dalam tenant ini.")
+
+        validator = AccountProvisioningService(
+            self.conn,
+            password_hasher=self.password_hasher,
+            now_factory=self.now_factory,
+        )
+        # Validate every target before the first password/session mutation.
+        prepared = [
+            validator.prepare_reissue(actor_user, tenant_id=tenant_id, employee_id=employee_id)
+            for employee_id in ids
+        ]
+        audits: list[dict] = []
+        writer = AccountProvisioningService(
+            self.conn,
+            password_hasher=self.password_hasher,
+            audit_hook=audits.append,
+            now_factory=self.now_factory,
+        )
+        credentials: list[dict] = []
+        results: list[dict] = []
+        self.conn.execute("SAVEPOINT employee_bulk_password_reset")
+        try:
+            for item in prepared:
+                employee_id = int(item["employee_id"])
+                result = writer.reissue(
+                    actor_user,
+                    tenant_id=tenant_id,
+                    employee_id=employee_id,
+                    idempotency_key=self._item_key(key, employee_id),
+                )
+                results.append({
+                    "employee_id": employee_id,
+                    "employee_number": result.get("employee_number"),
+                    "user_id": result.get("user_id"),
+                    "credential_issue_id": result.get("credential_issue_id"),
+                    "credential_version": result.get("credential_version"),
+                    "credential_expires_at": result.get("credential_expires_at"),
+                    "idempotent_replay": bool(result.get("idempotent_replay")),
+                })
+                if not result.get("idempotent_replay"):
+                    credentials.append({
+                        key: result[key]
+                        for key in (
+                            "employee_id", "employee_number", "full_name", "work_email", "user_id",
+                            "credential_issue_id", "credential_expires_at", "temporary_password", "credential_one_time",
+                        )
+                    })
+            self.conn.execute("RELEASE SAVEPOINT employee_bulk_password_reset")
+        except Exception as exc:
+            self.conn.execute("ROLLBACK TO SAVEPOINT employee_bulk_password_reset")
+            self.conn.execute("RELEASE SAVEPOINT employee_bulk_password_reset")
+            audits.clear()
+            if isinstance(exc, EmployeeServiceError):
+                raise
+            raise EmployeeBulkConflict(
+                "Seluruh reset password dibatalkan; tidak ada akun yang berubah parsial."
+            ) from exc
+        for audit in audits:
+            self.audit_hook(audit)
+        replay = bool(results) and all(item["idempotent_replay"] for item in results)
+        return {
+            "action": "account_reissue",
+            "selected_count": len(ids),
+            "reset_count": len(credentials),
+            "credentials": credentials,
+            "credentials_one_time": not replay,
+            "results": results,
+            "idempotent_replay": replay,
+            "atomic": True,
+            "private_delivery_acknowledged": True,
         }
