@@ -2354,6 +2354,8 @@ def test_employee_v2_attendance_entry_loader_and_selfie_handoff_contract():
     assert 'data-v2-selfie-result-card' in template
     assert template.index('data-v2-selfie-result />') < template.index('data-v2-confirm-selfie')
     assert 'scrollIntoView({ behavior: "smooth", block: "center" })' in js
+    assert '.selfie-layout .selfie-preview-card' in css
+    assert 'min-height: 252px;' in css
     assert '.selfie-capture-ready__preview' in css
     assert 'grid-template-columns: 38px minmax(0, 1fr) 46px;' in css
 

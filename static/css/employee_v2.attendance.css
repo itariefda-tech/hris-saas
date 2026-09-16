@@ -1769,6 +1769,7 @@
 }
 
 .employee-v2-body--attendance .selfie-layout .camera-panel {
+  min-height: 0;
   border-color: rgba(212, 162, 76, .24);
   border-radius: 26px;
 }
@@ -1778,7 +1779,14 @@
 }
 
 .employee-v2-body--attendance .selfie-layout .selfie-preview-card {
+  min-height: 252px;
+  height: 252px;
   border-radius: 18px;
+}
+
+.employee-v2-body--attendance .selfie-layout .camera-preview {
+  min-height: 252px;
+  height: 252px;
 }
 
 .employee-v2-body--attendance .selfie-layout .selfie-camera-actions,
