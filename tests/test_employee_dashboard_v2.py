@@ -2460,9 +2460,11 @@ def test_employee_v2_selfie_log_reads_canonical_employee_evidence(employee_v2_db
     assert payload["items"][0]["image_url"]
 
 
-def test_employee_v2_home_shows_attendance_times_from_canonical_employee_identity(employee_v2_db):
+def test_employee_v2_home_shows_attendance_times_from_canonical_employee_identity(employee_v2_db, monkeypatch):
     _seed_employee_v2_data(employee_v2_db)
     _enable_employee_dashboard_v2_for_client()
+    monkeypatch.setattr(presensi, "_today_key", lambda: "2026-09-08")
+    monkeypatch.setattr(presensi, "_attendance_business_date_for_user", lambda _user: "2026-09-09")
     conn = sqlite3.connect(employee_v2_db)
     try:
         conn.execute("UPDATE assignments SET employee_id = 10 WHERE employee_user_id = 10")
@@ -2473,8 +2475,8 @@ def test_employee_v2_home_shows_attendance_times_from_canonical_employee_identit
             ) VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             [
-                (10, "former-guard@acme.test", date.today().isoformat(), "08:03", "checkin", "gps_selfie", "2026-09-16 08:03:00"),
-                (10, "former-guard@acme.test", date.today().isoformat(), "17:12", "checkout", "gps_selfie", "2026-09-16 17:12:00"),
+                (10, "former-guard@acme.test", "2026-09-09", "08:03", "checkin", "gps_selfie", "2026-09-09 08:03:00"),
+                (10, "former-guard@acme.test", "2026-09-09", "17:12", "checkout", "gps_selfie", "2026-09-09 17:12:00"),
             ],
         )
         conn.commit()

@@ -53877,7 +53877,10 @@ def _employee_scope_display(
 
 
 def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
-    today = _today_key()
+    # Home must use the same Site-local business date as Attendance readiness
+    # and the shared writer. A server-local date can otherwise hide an already
+    # recorded IN/OUT around timezone boundaries.
+    today = _attendance_business_date_for_user(user)
     # Attendance evidence is owned by the employee identity.  Email remains a
     # compatibility lookup for older records, but must not hide valid check-in
     # / check-out rows after an employee's contact email changes.

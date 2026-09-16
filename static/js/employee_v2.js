@@ -315,6 +315,7 @@
         section.classList.toggle("is-expanded", isOpen);
         section.classList.toggle("open", isOpen);
         section.classList.toggle("is-collapsed", !isOpen);
+        section.dataset.facilityExpanded = isOpen ? "true" : "false";
         toggle?.setAttribute("aria-expanded", isOpen ? "true" : "false");
         toggle?.setAttribute("aria-label", isOpen ? "Tutup fasilitas utama" : "Buka fasilitas utama");
         window.requestAnimationFrame(syncFacilityRoll);
@@ -323,7 +324,7 @@
       applyFacilityState(section.classList.contains("is-expanded") || section.classList.contains("open"));
       toggle?.addEventListener("click", (event) => {
         event.preventDefault();
-        applyFacilityState(!section.classList.contains("is-expanded"));
+        applyFacilityState(section.dataset.facilityExpanded !== "true");
       });
     });
     syncFacilityRoll();

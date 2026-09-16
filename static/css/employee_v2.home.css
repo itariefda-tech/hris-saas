@@ -139,7 +139,7 @@ body.employee-v2-home .dashboard-home .facility-grid .facility-tile {
 @media (max-width: 640px) {
   .employee-v2-main[data-v2-page="home"] .facility-dot-menu,
   .dashboard-home .facility-dot-menu {
-    padding: 10px;
+    padding: 10px 10px 14px;
   }
 
   .employee-v2-main[data-v2-page="home"] .facility-grid,

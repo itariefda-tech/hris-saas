@@ -2504,8 +2504,11 @@ body.employee-v2-body {
 
 .employee-v2-home .facility-section {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
   margin: 16px 0;
-  padding: 14px 14px 62px;
+  padding: 14px;
   border: 1px solid var(--v2-line);
   border-radius: 14px;
   background: var(--v2-surface);
@@ -2558,10 +2561,9 @@ body.employee-v2-body {
 }
 
 .employee-v2-home .facility-roll-button {
-  position: absolute;
+  position: relative;
   z-index: 4;
-  left: 50%;
-  bottom: 0;
+  justify-self: center;
   display: grid;
   place-items: center;
   width: 48px;
@@ -2575,7 +2577,7 @@ body.employee-v2-body {
   backdrop-filter: blur(12px);
   cursor: pointer;
   touch-action: manipulation;
-  transform: translateX(-50%);
+  transform: none;
   transition:
     transform .28s cubic-bezier(.2, .8, .2, 1),
     border-color .22s ease,
@@ -2589,7 +2591,7 @@ body.employee-v2-body {
   border-color: rgba(212, 162, 76, .58);
   background: rgba(255, 249, 238, .94);
   box-shadow: 0 16px 34px rgba(120, 83, 30, .18), inset 0 1px 0 rgba(255, 255, 255, .94);
-  transform: translateX(-50%) translateY(-1px);
+  transform: translateY(-1px);
 }
 
 .employee-v2-home .facility-roll-button span {
