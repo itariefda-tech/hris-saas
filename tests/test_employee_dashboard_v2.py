@@ -2324,6 +2324,7 @@ def test_employee_v2_attendance_readiness_is_last_and_collapsed_by_default():
     assert 'data-v2-attendance-readiness-content hidden' in attendance_block
     assert '.attendance-readiness-toggle[aria-expanded="true"]' in css
     assert "bindAttendanceReadinessCollapse()" in js
+    assert 'safeFetch(`/api/attendance/readiness?${params.toString()}`, { cache: "no-store" })' in js
     assert 'class="readiness-grid attendance-device-readiness"' in attendance_block
     assert "data-v2-readiness-battery" not in attendance_block
     assert ".readiness-grid.attendance-device-readiness" in css

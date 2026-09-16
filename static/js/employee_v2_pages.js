@@ -487,7 +487,7 @@ function init(){
   async function loadAttendanceReadiness(action = "checkin", render = true){
     const method = qs("[data-v2-att-method]")?.value || "gps_selfie";
     const params = new URLSearchParams({ action, method });
-    const result = await safeFetch(`/api/attendance/readiness?${params.toString()}`);
+    const result = await safeFetch(`/api/attendance/readiness?${params.toString()}`, { cache: "no-store" });
     const readiness = result.data?.data || result.data || null;
     if (readiness) {
       attendanceReadinessByAction[action] = readiness;
