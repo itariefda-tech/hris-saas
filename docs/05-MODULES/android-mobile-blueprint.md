@@ -708,6 +708,25 @@ Android may warn about poor accuracy but must not hardcode radius. Server-owned 
 Work Mode/Attendance policy decides geofence and risk behavior. Do not request
 background location for basic Attendance.
 
+Current Android adapter requests high-accuracy current location through Google Play
+services Fused Location, with zero historical-cache age requested. After 3 seconds,
+available platform fused/GPS/network providers provide a concurrent fallback, including
+when Play services is unavailable. Capture has one visible 30-second total timeout;
+the first valid device fix wins. Precise/coarse permission is requested together and
+precise permission remains required. Samples older than 15 seconds or with invalid
+coordinates/accuracy/timestamps are rejected before display. Fused requests and platform
+listeners are cancelled on success, failure, timeout or screen/background cancellation.
+Device fixes remain memory-only
+until submission and expire after 60 seconds using the monotonic device clock; Site/
+business-date changes and backgrounding invalidate them. This freshness bound concerns
+the capture UI only, not server offline-delivery or paid-work policy.
+The existing Mobile V1 `lat`, `lon`, `accuracy`, and `device_timestamp` fields carry
+device evidence through the encrypted outbox; Site coordinates are never substituted.
+GPS accuracy is displayed without making a local geofence acceptance decision.
+Redmi capture/recapture and foreground invalidation were verified on 2026-09-17;
+the owner subsequently confirmed GPS success. Broader permission/device matrices and
+Attendance receipt acceptance remain separate from this focused GPS acceptance.
+
 ## 36. Camera/Selfie
 
 CameraX captures into app-private, no-gallery/no-backup storage. Normalize orientation,
@@ -1394,3 +1413,67 @@ payloads, stable IDs and receipt recovery. Offline acceptance is bounded by the 
 age setting and current business date; recorded time remains server-authoritative.
 Implementation is not full phase acceptance. See the active Android roadmap's
 accelerated checkpoint for the exact verification and device boundaries.
+
+### Production release evidence controls
+
+The Android repository owns `scripts/a14_release_gate.py` and the operational
+`docs/release/A14_RELEASE_RUNBOOK.md`. The offline evaluator binds owner-supplied
+release evidence to exact artifact/OpenAPI hashes, validates staged observation
+counts against an explicitly approved policy, and requires UAT, recovery, support,
+and post-release evidence. It preserves output snapshots through exclusive creation;
+the release owner retains them in immutable storage. This is an evidence validator,
+not a deployment engine or independent authentication of owner sign-offs.
+Release APK and AAB entry tasks both require protected signing and a valid HTTPS
+endpoint. No backend flags, minimum-version policy, domain writers, schema, or
+production state are changed by these controls. UAT and production execution remain
+separate from local implementation completion.
+
+### Native login presentation
+
+Android login uses an auth-specific Compose theme following the user's 2026-09-16
+image reference: pastel geometric facets, the GroupMitraIndonesia logo and company
+heading, a bright cream-gold translucent rounded card, a combined gradient
+`HRIS EMPLOYEE LOGIN` heading (30.8 sp maximum, reduced from 44 sp), and green/blue
+primary gradient. Decorative shapes are drawn natively; the reference is not embedded
+as a screenshot. Inside the card, a cached decorative underlay adds a faint square
+grid, outlined squares and constellation polygons in palette-aligned gray and green,
+with 0.54/1.08/1.8 dp line weights. The cream panel uses a 15% white tint for brightness.
+The decoration stays
+behind the controls, within the rounded card and outside the input/accessibility tree.
+Native layout adapts to keyboard, viewport and font size.
+The description reads `Akses layanan kepegawaian anda`; heading and description fit
+one row by reducing text size only when the available width requires it.
+The Employee workspace theme remains separate. Password input is held only in
+composition memory, with a visibility toggle and no saved-instance persistence.
+Business account registration is omitted from Android. Existing email authentication
+keeps its Mobile API adapter; phone login, Employee registration and password recovery
+are optional UI callbacks, disabled until separately integrated. Web registration,
+auth endpoints, and security rules are unchanged. The separately authorized 2026-09-16
+follow-up built the debug APK and installed/launched it on the connected Redmi.
+Automated tests and lint were not run for this UI change at the user's request;
+manual visual acceptance remains pending. Build/launch evidence is in roadmap Sections 34–35.
+
+### Native Attendance presentation
+
+The Employee Attendance screen follows the supplied company dashboard reference:
+company/Site header, navy-to-teal duty banner, quick actions, schedule/readiness/radius
+tiles, capture panel, and today's server-returned Attendance report. Styling is scoped
+to this surface. EmployeeWorkspace supplies its capability-filtered destinations to
+the new header/menu; Leave, Notifications, Schedule, Corrections, Payslips and Outbox
+retain their existing owners and request contracts. The previous top tab row appears
+on secondary services, with Presensi available to return to the dashboard.
+
+Camera, policy-allowed QR capture, refresh, outbox/status navigation, and the existing
+submission callback remain connected. Full history, language selection,
+and connectivity measurement are labelled mocks until implemented. GPS acquisition
+uses the foreground adapter in Section 35. The dashboard
+does not invent a roster, successful GPS capture, verified time sync, or accepted
+receipt. Synthetic design data exists only in a labelled Compose preview.
+
+The former client substituted Site coordinates when no device capture existed. This
+unsafe fallback is removed from the presentation adapter: a mock never supplies
+Attendance proof. GPS submission requires fresh device coordinates and precise
+permission; QR submission retains backend validation and fails visibly if the server requires
+additional location evidence. Camera capture alone is not labelled facial validation.
+Server readiness/policy, duty state, required selfie and loading guard the action
+buttons. No backend route, schema, permission model or payroll behavior changed.

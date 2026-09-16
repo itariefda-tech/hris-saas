@@ -26,15 +26,15 @@ into gated work that AI coding agents can execute without Android Studio. It doe
 authorize production mutation, deployment, Play publication, creation of the Android
 repository, or implementation of any phase by itself.
 
-Current readiness (lightweight review, 2026-09-15):
+Current readiness (lightweight review, 2026-09-16; GPS follow-up in Section 37):
 
 ```text
 Backend domain readiness: PARTIAL
 Mobile API readiness: A1 FOUNDATION COMPLETE LOCALLY / DEFAULT-OFF
 Phase A0 technical contract: COMPLETE LOCALLY / EXTERNAL SIGN-OFF HOLD
 Phase A1 backend foundation: COMPLETE LOCALLY / INDEPENDENT SECURITY REVIEW RECOMMENDED
-Android implementation readiness: A5 IMPLEMENTED / USER-REPORTED ATTENDANCE UAT PASS
-Attendance limited pilot: CANDIDATE for the accepted online flow; final build/environment gate remains
+Android implementation readiness: A5 FOREGROUND GPS WIRED / CURRENT-BUILD DEVICE UAT PENDING
+Attendance limited pilot: prior A5 acceptance retained for its tested build; new GPS/build gate remains
 Offline Attendance and full production roadmap exit: HOLD until A4 and applicable release gates pass
 ```
 
@@ -56,7 +56,8 @@ to the tested A5 flow; it does not establish every offline, QR, or fleet scenari
   automatic account-scoped delivery, stable retry ID, and terminal receipt status.
   Target-device offline/restart acceptance remains pending.
 - **A5:** implementation and user-reported UAT accepted for the tested Attendance
-  flow. Retain this acceptance; repeat only a focused check after a relevant change.
+  flow. Section 37 replaces the later dashboard GPS mock with device acquisition;
+  focused permission/GPS/receipt UAT on the current build remains pending.
   The original phase's complete offline/lifecycle matrix remains dependent on A4.
 - **A6:** scanner and server validation for signature, expiry, Site, action, method,
   and selfie policy are implemented. Physical QR acceptance remains pending.
@@ -78,7 +79,8 @@ to the tested A5 flow; it does not establish every offline, QR, or fleet scenari
 - **A13:** controlled-pilot matrix, issue log, rollback runbook, and device smoke tooling
   are prepared. Prior A5 UAT and Redmi install/launch evidence remain valid only for
   their tested scope; signed distribution and broader workflow acceptance remain HOLD.
-- **A14:** broad production release is not established by this review.
+- **A14:** local release-evidence tooling and staged rollout controls are implemented;
+  UAT and production execution remain pending. See Section 33.
 
 **Acceleration recommendation, not an executed scope/release approval:** prioritize
 an online Attendance pilot on the accepted devices. Freeze the accepted A5 behavior;
@@ -862,6 +864,10 @@ human operators perform functional acceptance. High reasoning.
 
 ## 18. Phase A14 — Production Release
 
+**Implementation status (2026-09-16):** local release controls implemented in the
+Android repository. UAT deferred at user request; production phase exit remains HOLD.
+See Section 33 for the implemented scope and verification boundary.
+
 **Goal:** staged, observable, recoverable production availability.
 
 **Prerequisites:** A13 signed; explicit user/business authorization; production change
@@ -1248,3 +1254,337 @@ A13 is **PREPARED / CLOSED DISTRIBUTION NO-GO**. Its prerequisite signed A12 bui
 still missing, and the named pilot scope/owners, API 26/current API/low-memory device
 matrix, real workflow reconciliation, monitoring, rollback drill, and sign-offs remain
 open. A14 is not authorized by this checkpoint.
+
+## 33. A14 local implementation checkpoint — 2026-09-16
+
+**Status:** `LOCAL_CONTROLS_IMPLEMENTED / UAT_DEFERRED / PRODUCTION_EXIT_HOLD`.
+
+**INPUT:** user authorized Phase 14 implementation and deferred manual UAT; the Redmi
+was available for debug installation. **SCOPE:** local release packaging guard and
+staged production evidence controls. **ALLOWED PATHS:** Android build configuration,
+scripts, release documentation, and this backend roadmap/canonical blueprint.
+**FORBIDDEN PATHS:** production configuration/data, Play publication, signing material,
+domain/schema/permission changes. **DEPENDENCIES:** existing A12 protected signing,
+A13 acceptance/rollback evidence and backend-owned OpenAPI V1.
+**API CONTRACT:** unchanged; its checksum is bound into the release evaluation.
+**BUILD COMMAND:** `./gradlew.bat testDebugUnitTest assembleDebug lintDebug`.
+**MANUAL ACCEPTANCE:** deferred by user; install/launch smoke is not workflow UAT.
+**OUTPUT:** reviewable local controls and release-owner runbook; no production rollout.
+
+Implemented in `D:\Github\hris-android`:
+
+- `scripts/a14_release_gate.py`: standard-library offline evidence validator, exact
+  AAB/contract SHA-256 binding, app/API/backend/source identities, named gate evidence,
+  owner-approved count thresholds, strictly increasing rollout stages, minimum sample
+  and observation windows, zero-tolerance integrity/security counters, and final review.
+  Missing or invalid evidence returns HOLD/nonzero. Output snapshots use exclusive
+  creation and preserve input hashes; external immutable retention remains owner-owned.
+- `docs/release/a14-release-record.example.json` and `A14_RELEASE_RUNBOOK.md`: pending
+  template, explicit operational metrics, stage decisions, incident/rollback response,
+  support ownership and supported-version handoff. Percentages are proposals until
+  approved; sign-off references are owner attestations, not independently authenticated.
+- Both `assembleRelease` and `bundleRelease` depend on release readiness. URL validation
+  parses HTTPS with a hostname and rejects embedded credentials/query/fragment.
+  Source contains no new release endpoint, signing material or production activation.
+
+Verification:
+
+- Release gate regression: **15 PASS / 0 FAIL / 0 SKIP**, including malformed inputs,
+  pending UAT, missing telemetry, changed artifact/contract, unsafe stage sequence,
+  threshold breaches, and refusal to overwrite an existing snapshot.
+- Android JVM: **14 PASS / 0 FAIL / 0 SKIP**; `assembleDebug` and `lintDebug` PASS.
+  Initial Kotlin DSL compilation failed because the Gradle `java` accessor shadowed
+  a fully-qualified URI reference; explicit URI import fixed it and the gate reran green.
+- `verifyReleaseReadiness`: expected rejection of missing HTTPS release configuration.
+  `assembleRelease --dry-run` confirms the readiness dependency; this is not signed
+  release build evidence. Owner-signed release AAB verification remains pending.
+- Redmi `2201116SG`, Android 13/API 33: `adb install -r` succeeded; the existing device
+  smoke script reported PASS for launch of `1.0.0-rc1-debug`. No cold-launch duration
+  was returned, so no timing/performance claim is made. APK SHA-256:
+  `69a68126212c12b53ec155bf9f398854a3095d7924aafc25447b71f54385162d`.
+- `git diff --check`: PASS in both repositories. Documentation validator still reports
+  the six previously recorded governance violations in Phase 5/pilot documentation
+  (metadata and duplicate Android canonical authority); no new violation was introduced.
+
+Next priority: focused A13 UAT against the accepted signed candidate when the user
+resumes acceptance, then release-owner completion of the production evidence record.
+UAT is deliberately deferred, not reported PASS. Actual staged production execution,
+observed fleet metrics, legal/policy/signing approvals and post-release acceptance are
+external exit criteria; Phase A14 overall is not marked DONE by local tooling alone.
+
+## 34. Android login design checkpoint — 2026-09-16
+
+**Status:** `UI_SOURCE_IMPLEMENTED / BUILD_AND_CONNECTION_DEFERRED / MANUAL_UAT_PENDING`.
+
+**INPUT:** user requested professional Android auth/login matching HRIS SaaS, with
+business registration hidden; no system tests, build or launch in this step.
+**SCOPE:** native login presentation only. **ALLOWED PATHS:** Android auth Compose UI,
+local drawable assets and Android documentation. **FORBIDDEN PATHS:** backend auth,
+registration endpoints, production, signing, workspace UI, build/install/launch.
+**DEPENDENCIES:** existing `AuthState` and email-login callback.
+**API CONTRACT:** unchanged; no new phone/signup/reset connection.
+**BUILD COMMAND:** deferred by user, do not execute in this checkpoint.
+**MANUAL ACCEPTANCE:** user will review after a separate build/install/launch step.
+**OUTPUT:** source UI with design-time previews, no new APK.
+
+Implementation in the Android repository:
+
+- `HrisLoginScreen.kt` implements the branded card, logo/date/clock header, gold or
+  silver divider, theme toggle, rounded fields, email/phone selector, password
+  visibility, gradient primary action, Employee registration and recovery actions.
+- `AuthLoginTheme.kt` scopes web-derived light/dark tokens to authentication; existing
+  Employee/Supervisor themes are unchanged. The logo is the first frame of the existing
+  web GIF, converted losslessly to a local PNG; no new brand illustration is invented.
+- The layout scrolls around the keyboard and supports a bounded reading width without
+  a fixed card height. Controls have minimum 48 dp targets; notices expose polite
+  accessibility announcements. Button text uses dark ink for gradient contrast.
+- Loading preserves form composition, blocks duplicate submit and hides the password.
+  Credentials use memory-only state, never `rememberSaveable`. Display-only theme
+  preference can survive recreation. The clock is local device time, not Attendance
+  business-date authority.
+- `AuthView.kt` remains the existing email adapter. Optional phone/Employee signup/
+  recovery callbacks default to disabled; no fake success or new backend route exists.
+  Business signup has no Android control or entry point. Web login is unchanged.
+- Preview declarations cover light, dark, narrow/error, loading, and unavailable state.
+  They are source fixtures only and have not been rendered or executed.
+
+No automated tests, lint, build, device installation, launch, or system UAT were run
+for this UI change, per the user's explicit instruction. Earlier A14 APK/build evidence
+in Section 33 applies to the earlier source and does not verify this design. Exact
+rendering, large-font/keyboard layout, accessibility and device behavior remain pending.
+Next authorized step is a separate build/install/launch request, followed by manual
+UAT; new authentication-action integration remains a separate implementation step.
+
+### Authorized debug launch follow-up
+
+The user subsequently authorized launching on the connected Redmi. `assembleDebug`
+passed in 48 seconds; installation with `adb install -r` succeeded without clearing
+application data. Android reported `Status: ok`, `LaunchState: COLD`, and `MainActivity`
+for `id.my.feira.app.hris.mobile.debug`, with a 2,009 ms launch. APK SHA-256:
+`b29737749f2b225f020d0883007d214727b85af0262deb758ceaaeefa78f7d24`.
+Current checkpoint: `DEBUG_BUILT_INSTALLED_LAUNCHED / MANUAL_UAT_PENDING`.
+No automated suite, lint, account operation, or business-workflow UAT was executed.
+The user reviews the visual design on-device; phone/signup/recovery integration remains deferred.
+
+## 35. Reference-image login redesign and launch — 2026-09-16
+
+**INPUT:** user supplied the pastel geometric GMI login reference and authorized
+redesign followed by launch on Redmi. **SCOPE / ALLOWED PATHS:** Android auth UI,
+local icons and Android documentation. **FORBIDDEN PATHS:** production, backend auth,
+new registration/session policy, signing changes. **DEPENDENCIES / API CONTRACT:**
+existing email login and AuthState remain unchanged. **BUILD COMMAND:**
+`./gradlew.bat assembleDebug`. **MANUAL ACCEPTANCE:** user-owned, pending.
+**OUTPUT:** updated source and installed/launched debug APK.
+
+The previous cream-card/clock layout is superseded by a pastel geometric background,
+centered GMI company identity, translucent rounded login card, gradient HRIS heading,
+Employee Login subtitle, pill method selector, white rounded fields, green/blue primary
+button with arrow, Employee registration action, and reference footer/taglines.
+Native Canvas facets replace any screenshot background dependency. Scroll/keyboard
+handling, password visibility, in-memory credentials and loading/error states remain.
+Business registration stays omitted per the prior explicit instruction. The reference's
+Remember me checkbox is represented by the existing-session "Sesi aman" indicator;
+no unsupported session preference or password persistence is introduced. Phone,
+registration and recovery actions remain disabled until their separate integration.
+
+`assembleDebug` PASS (31 seconds). `adb install -r` succeeded without clearing app data.
+Launch returned `Status: ok`, `LaunchState: COLD`, `MainActivity`, 2,500 ms.
+APK SHA-256: `9a30316fd9f88942d3a1b32b345a35322031bdea4573467ec90e3ea6b2d71810`.
+No automated tests, lint, screenshots, or business-workflow UAT were run; visual parity
+and usability are for the user's manual review on Redmi. Checkpoint:
+`REFERENCE_DESIGN_BUILT_INSTALLED_LAUNCHED / MANUAL_UAT_PENDING`.
+
+### Internal card ornament follow-up
+
+User requested square grid lines and constellation polygons inside the login form.
+`authFormPattern` now draws cached square-grid geometry, outlined offset squares,
+constellation nodes and polygon edges at 0.45/0.9/1.5 dp behind the form content.
+A soft central veil preserves text contrast. Decoration is clipped to the existing
+card, noninteractive, static, and introduces no new dependency or auth behavior.
+
+`assembleDebug` PASS (30 seconds); Redmi update install succeeded without clearing data.
+Launch returned `Status: ok`, `COLD`, 2,427 ms. APK SHA-256:
+`80cceed5a72da53ceced3564bfd765d9d8af9d6f65596582ce2c6b61bb6dfc0d`.
+No automated suite/lint or business UAT ran. Visual acceptance remains user-owned.
+
+### Cream-gold card and compact title follow-up
+
+User requested a brighter cream/gold card, a combined `HRIS EMPLOYEE LOGIN` title
+at 30% below the former 44 sp heading, and exact single-row description
+`Akses layanan kepegawaian anda`. The card and central decorative veil now use warm
+cream tones with a subtle gold border. Title retains its bold gradient at a 30.8 sp
+maximum; measured width shrinks text only as needed to keep both text elements on
+one row without truncation. Form behavior and grid/constellation ornaments are unchanged.
+
+`assembleDebug` PASS (29 seconds); Redmi update installation succeeded without clearing
+data. Launch returned `Status: ok`, `COLD`, 2,896 ms. APK SHA-256:
+`c7c69bf842ac5182d8281907de9e4ba0cf2ab4a2455a84c511acbce23179cf98`.
+No automated suite or lint ran; visual UAT remains with the user.
+
+### Brighter panel and gray/green ornament follow-up
+
+Panel and center veil retain cream with a 15% white color blend for the requested
+brightness lift. Internal grid/constellations use only palette gray and green; former
+blue/gold ornament accents are replaced. Stroke widths increased 20% to
+0.54/1.08/1.8 dp with slightly stronger opacity. Controls and auth behavior are unchanged.
+`assembleDebug` PASS (29 seconds); Redmi update install succeeded without clearing data.
+Launch: `Status: ok`, `COLD`, 2,188 ms. APK SHA-256:
+`ba85cd539dd42670224747f06902ad21e1069ae8015a71b45901cdf8d88bcbdf`.
+No automated tests/lint ran; visual acceptance remains manual.
+
+### Identity and tagline alignment follow-up
+
+The company slogan `People Empower Business Forward` now stays on one row beside the
+raised logo. `PEOPLE • PROCESS • A BETTER TOMORROW` is 9 sp (one point larger than
+before). The panel security line was replaced with the supplied reference text:
+`Take the right solution for your business with GROUP MITRA INDONESIA`; the footer is
+now a forced single row: `Together We Build a Brighter Tomorrow`.
+
+`assembleDebug` PASS (29 seconds); Redmi update installation preserved app data.
+Launch returned `Status: ok`, `COLD`, 5,053 ms. APK SHA-256:
+`3088210a7f9d22a7168adbf363769a67802a76f34abc657ef1c6496945245a8b`.
+No automated tests/lint ran; visual acceptance remains manual.
+
+## 36. Reference-image Attendance dashboard — 2026-09-16
+
+**INPUT:** user supplied the Attendance dashboard reference and requested existing
+actions remain connected, with mocks for unavailable features. **SCOPE / ALLOWED
+PATHS:** native Attendance presentation, existing Employee navigation integration,
+and Android documentation. **FORBIDDEN PATHS:** backend business rules, schema,
+permission model, production, release signing and publication. **DEPENDENCIES / API
+CONTRACT:** existing Attendance context, camera/QR capture, presenter/outbox and
+capability-filtered Employee destinations. **BUILD COMMAND:** `./gradlew.bat
+assembleDebug`. **MANUAL ACCEPTANCE:** user-owned, pending. **OUTPUT:** updated
+source and debug APK installed/launched on the previously authorized Redmi.
+
+The dashboard now has the GMI identity, Site header, navy/teal duty banner, shortcut
+tiles, schedule/readiness/radius cards, capture panel, Masuk/Pulang actions, and daily
+report. Native Canvas waves and architectural lines follow the reference palette;
+no reference screenshot is embedded. Secondary services retain their existing
+navigation with a Presensi entry to return to the dashboard.
+
+Camera, policy-allowed QR scanning, Refresh, Izin, Notifications and Antrean use
+existing callbacks/routes. Full Attendance history, language selection, GPS capture
+and connectivity measurement are explicitly labelled mocks. Mock dialogs do not
+submit or persist data. Time is labelled device time, not verified server sync.
+Runtime roster, duty/readiness and receipt data come from the existing server/cache
+contract; synthetic data appears only in a labelled Compose design preview.
+
+Source inspection found the old GPS adapter had no actual coordinate capture and
+substituted Site coordinates. This fallback is removed: GPS submission is disabled
+until genuine device coordinates can be captured. QR submission remains connected
+to server validation and may be rejected if additional location proof is required.
+Required selfie, readiness, duty state and loading still guard submission. This is
+a UI checkpoint with incomplete GPS functionality, not completed Attendance UAT.
+
+`assembleDebug` PASS; final invocation reports 39 tasks up-to-date and BUILD
+SUCCESSFUL in 1 second. `git diff --check` passed. Redmi update installation
+(`adb install -r`) succeeded without clearing application data. Launch returned
+`Status: ok`, `LaunchState: UNKNOWN (0)`, `MainActivity`, `WaitTime: 3029` ms.
+APK SHA-256: `13fbe93d92d1ac8027e2ff5e70a29ff4f4e25af9370c422edad73775e78f1f27`.
+No automated test suite, lint, login, attendance submission or visual/device UAT was
+performed. Launch confirmation does not prove the authenticated dashboard was
+visually reviewed. Checkpoint: `DESIGN_BUILT_INSTALLED_LAUNCHED / MANUAL_UAT_PENDING`.
+
+## 37. Foreground GPS integration after roadmap audit — 2026-09-16
+
+**Status:** `SOURCE_WIRED / STRUCTURE_PASS / COMPILE_PASS / DEVICE_UAT_PENDING`.
+
+**INPUT:** user authorized the recommended next work with accelerated, lightweight
+structural verification. **SCOPE / ALLOWED PATHS:** Android foreground GPS, Attendance
+UI/presenter wiring and related canonical/execution documentation. **FORBIDDEN PATHS:**
+backend business rules, schema, production, signing/publication and real-data UAT.
+**DEPENDENCIES:** existing foreground permissions, Android LocationManager, server
+Attendance context and encrypted outbox. **API CONTRACT:** existing `lat`, `lon`,
+`accuracy`, `device_timestamp`; no new endpoint. **BUILD COMMAND:** attempted
+`./gradlew.bat :app:compileDebugKotlin --console=plain`; stopped during stalled Gradle
+daemon startup, before compiler output. **MANUAL ACCEPTANCE:** not run. **OUTPUT:**
+reviewable source replacing the section 36 GPS mock; no new APK/install claim.
+
+`ForegroundLocation.kt` requests precise device GPS only after a user action, with
+fine/coarse permissions requested together, a 15-second timeout, permission/disabled
+GPS/error feedback and retry. Listener cleanup runs on success, failure, timeout and
+cancellation. Leaving the screen/backgrounding cancels acquisition. Captured fixes
+expire after 60 seconds using monotonic time; Site/date changes and backgrounding
+clear the fix. This is client capture freshness, not a change to offline-delivery,
+geofence or paid-work policy. Android performs no spoof-resistance certification.
+
+Dashboard GPS controls now invoke capture and display its real availability/accuracy.
+Submit rechecks permission/freshness and forwards device coordinates, accuracy and
+capture time through MainActivity → AttendancePresenter → AttendanceSubmitRequest →
+the existing encrypted outbox. Site coordinates are never used as device evidence.
+Readiness, duty status and required selfie still guard the action; server acceptance
+and receipt remain authoritative. QR behavior and unrelated mock features remain
+separate. When returning from external camera capture, acquire GPS again.
+
+Verification: focused structural/payload/manifest checks PASS; `git diff --check`
+PASS. An initial structural-check script needed explicit UTF-8 on Windows; rerun PASS.
+The initial compile attempt was UNVERIFIED because Gradle startup stalled; only that task's verified
+wrapper/child processes were stopped. No unit/integration suite, lint, device GPS,
+API submission or UAT was run under the accelerated instruction. Documentation
+validation retains the six known violations; they are not a new GPS regression.
+
+Next gate (P1): focused device acceptance with denied/
+approximate/precise permission, GPS off/timeout/retry, selfie then GPS, expiry and
+background cancellation, followed by check-in/out and server receipt verification in
+an authorized disposable environment. Prior A5 acceptance remains historical; this
+checkpoint does not close A5/A13 or authorize production release.
+
+### Authorized compile follow-up — 2026-09-16
+
+The user requested compilation of the current Android source.
+`./gradlew.bat :app:compileDebugKotlin --console=plain` completed with
+**BUILD SUCCESSFUL in 2m 23s**, exit code 0; 8 actionable tasks (2 executed,
+6 up-to-date). The earlier startup blocker did not recur. No source correction
+was required. Compiler warnings concern deprecated ZXing `IntentIntegrator`, the
+existing `Locale(String)` constructor, and unnecessary safe calls; no compile error.
+No test suite, lint, APK packaging, installation or device UAT was run. GPS source
+now has compile evidence; permission/capture/check-in/out/receipt acceptance remains
+pending on an authorized device/environment.
+
+### Device UAT attempt — 2026-09-17
+
+**Status:** `DEVICE_UAT_PARTIAL / REAL_GPS_FIX_PENDING`.
+The owner authorized UAT. A byte-identical source snapshot was built as a separate
+`.debug.gpsuat` package against a local disposable backend, preserving the existing
+app/session. Build passed in 3m 1s; Redmi API 33 installation succeeded after owner
+confirmation; cold launch took 2,586 ms and the login form was visible.
+The initial MIUI `INJECT_EVENTS` restriction was resolved after owner action.
+Device login/bootstrap, session restart, GPS timeout/retry, GPS-off feedback,
+permission-denied feedback, background cancellation UI and no-fix submission guards
+passed. Approximate-only permission remains inconclusive. Real GPS repeatedly timed
+out, so successful capture, expiry, check-in/out and delivery receipts remain pending.
+The empty report also displays literal `null` (P2 UI issue). The disposable database
+still has zero Attendance events and clean integrity/FK checks. Full evidence is in the
+[device UAT record](../../07-EVIDENCE/regression-reports/20260917-android-gps-device-uat.md).
+
+## 38. GPS acquisition repair after repeated online UAT failure — 2026-09-17
+
+The owner reports repeated native GPS failure while browser capture succeeds.
+Inspection confirms section 37 selected only `LocationManager.GPS_PROVIDER` and
+stopped after 15 seconds. Browser code requests high-accuracy geolocation through
+the browser service rather than restricting capture to the satellite provider.
+
+The native adapter now requests Google Play services Fused Location current fixes
+with high accuracy and zero historical cache age. A concurrent platform fused/GPS/
+network fallback starts after 3 seconds, within one 30-second acquisition deadline.
+Missing/disabled providers are skipped without abandoning other available providers.
+Precise foreground permission, coordinate/accuracy validity, original sensor timestamp,
+60-second capture expiry, background cancellation and server-owned geofence remain.
+Incoming samples older than 15 seconds are rejected. No Site coordinates, synthetic
+coordinates or new backend policy are used.
+
+Scope is Android capture/dependency/presentation, focused tests and documentation.
+The previous authorization to install the online debug build persists; installation
+must preserve the app's data. No automated Attendance submission is part of this repair.
+Verification results are recorded in the device UAT evidence linked above.
+
+**Result:** `GPS_CAPTURE_PASS / ONLINE_ATTENDANCE_MANUAL_UAT_PENDING`. Six focused
+tests passed (0 failed/skipped); online APK built in 2m 43s and update-installed.
+Redmi capture and recapture produced visible accuracy ±20 m. Backgrounding cancelled
+active acquisition and cleared an acquired fix. No automated production Attendance
+submission was performed. Check-in/out and receipts remain owner-manual acceptance.
+
+The owner subsequently confirmed success (`oke berhasil`) and explicitly authorized
+publication of all pending changes in both repositories and promotion from dev to main.
+This accepts the GPS repair; it does not imply deployment or signed release distribution.
