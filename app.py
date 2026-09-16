@@ -28968,8 +28968,8 @@ def _employee_login_account_for_email_change(
 ) -> tuple[int | None, str | None]:
     """Return the single Employee login account that may follow a master-email change.
 
-    Assignment's employee_id is the canonical identity. The legacy email lookup is
-    only a same-tenant fallback for Employee records without an Assignment link.
+    Account provisioning is the canonical login identity. Assignment's employee_id
+    is the compatibility bridge, and email is only the final same-tenant fallback.
     """
     normalized_new_email = str(new_email or "").strip().lower()
     normalized_old_email = str(old_email or "").strip().lower()
@@ -28982,8 +28982,23 @@ def _employee_login_account_for_email_change(
         user_columns = _table_columns(conn, "users")
         tenant_clause = " AND u.tenant_id = ?" if tenant_id is not None and "tenant_id" in user_columns else ""
         tenant_params: tuple[object, ...] = (int(tenant_id),) if tenant_clause else ()
+        candidate = None
+        if _table_exists(conn, "employee_account_provisionings"):
+            provisioned_rows = conn.execute(
+                f"""
+                SELECT DISTINCT u.id, u.email
+                FROM employee_account_provisionings p
+                JOIN users u ON u.id = p.user_id
+                WHERE p.employee_id = ? AND lower(u.role) = 'employee'{tenant_clause}
+                ORDER BY u.id
+                """,
+                (employee_id, *tenant_params),
+            ).fetchall()
+            if len(provisioned_rows) > 1:
+                return None, "Akun login Employee tidak tunggal; perubahan email diblokir untuk mencegah salah akun."
+            candidate = provisioned_rows[0] if provisioned_rows else None
         assigned_rows = []
-        if _table_exists(conn, "assignments"):
+        if candidate is None and _table_exists(conn, "assignments"):
             assigned_rows = conn.execute(
                 f"""
                 SELECT DISTINCT u.id, u.email
@@ -28996,7 +29011,7 @@ def _employee_login_account_for_email_change(
             ).fetchall()
         if len(assigned_rows) > 1:
             return None, "Akun login Employee tidak tunggal; perubahan email diblokir untuk mencegah salah akun."
-        candidate = assigned_rows[0] if assigned_rows else None
+        candidate = candidate or (assigned_rows[0] if assigned_rows else None)
         if candidate is None and normalized_old_email:
             fallback_rows = conn.execute(
                 f"""
@@ -29206,7 +29221,40 @@ def _assign_employee_user_to_site_for_scope(
             "message": "Site/Project Assignment tidak aktif.",
         }
     client_id = int(site.get("client_id") or 0) or None
-    existing_user = _get_user_by_email(email)
+    existing_user = None
+    if employee_id:
+        conn = _db_connect()
+        try:
+            if _table_exists(conn, "employee_account_provisionings"):
+                tenant_clause = " AND u.tenant_id = ?" if tenant_id is not None else ""
+                params: tuple[object, ...] = (int(employee_id), int(tenant_id)) if tenant_clause else (int(employee_id),)
+                provisioned_rows = conn.execute(
+                    f"""
+                    SELECT DISTINCT u.*
+                    FROM employee_account_provisionings p
+                    JOIN users u ON u.id = p.user_id
+                    WHERE p.employee_id = ? AND lower(u.role) = 'employee'{tenant_clause}
+                    ORDER BY u.id
+                    """,
+                    params,
+                ).fetchall()
+                if len(provisioned_rows) > 1:
+                    return {
+                        "ok": False,
+                        "reason": "employee_account_ambiguous",
+                        "message": "Employee memiliki lebih dari satu akun login canonical.",
+                    }
+                existing_user = dict(provisioned_rows[0]) if provisioned_rows else None
+        finally:
+            conn.close()
+    email_user = _get_user_by_email(email)
+    if existing_user and email_user and int(email_user["id"]) != int(existing_user["id"]):
+        return {
+            "ok": False,
+            "reason": "employee_email_account_conflict",
+            "message": "Email Employee sudah dipakai akun login lain.",
+        }
+    existing_user = existing_user or email_user
     temporary_password = (os.environ.get("EMPLOYEE_INITIAL_PASSWORD") or "employee123").strip() or "employee123"
     created_user = False
     if existing_user:
@@ -29218,6 +29266,7 @@ def _assign_employee_user_to_site_for_scope(
             name=name,
             role="employee",
             is_active=1,
+            email=email,
             client_id=client_id,
             update_client_id=True,
             site_id=site_id,

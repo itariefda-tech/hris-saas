@@ -968,3 +968,61 @@ def test_detail_update_rehydrates_internal_ho_workforce_scope(phase13_db):
     html = detail.get_data(as_text=True)
     assert detail.status_code == 200
     assert '<option value="internal_ho" selected' in html
+
+
+def test_assignment_entry_reuses_provisioned_account_after_employee_email_change(phase13_db):
+    from services.account_provisioning import ensure_employee_account_phase_k_schema
+
+    conn = sqlite3.connect(phase13_db)
+    ensure_employee_account_phase_k_schema(conn)
+    conn.execute(
+        """INSERT INTO users (
+               id,email,name,role,password_hash,is_active,tier,tenant_id,created_at
+           ) VALUES (920,'evi.old@test.local','Evi Test','employee',
+                     'preserved-hash',1,'enterprise',1,CURRENT_TIMESTAMP)"""
+    )
+    conn.execute(
+        """INSERT INTO employee_account_provisionings (
+               tenant_id,employee_id,user_id,status,credential_version,
+               credential_issued_at,credential_expires_at,
+               created_by_user_id,updated_by_user_id,created_at,updated_at
+           ) VALUES (1,9131,920,'SETUP_PENDING',1,CURRENT_TIMESTAMP,
+                     datetime('now','+72 hours'),913,913,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"""
+    )
+    conn.execute(
+        "UPDATE employees SET email='evi.new@test.local' WHERE id=9131"
+    )
+    conn.commit()
+    conn.close()
+
+    result = presensi._assign_employee_user_to_site_for_scope(
+        None,
+        employee_id=9131,
+        email="evi.new@test.local",
+        name="Evi Test Updated",
+        site_id=91302,
+        tenant_id=1,
+        portal="phase13_test",
+    )
+
+    assert result["ok"] is True
+    assert result["employee_user_id"] == 920
+    assert result["created_user"] is False
+    conn = sqlite3.connect(phase13_db); conn.row_factory = sqlite3.Row
+    user = conn.execute(
+        "SELECT email,name,password_hash FROM users WHERE id=920"
+    ).fetchone()
+    duplicate = conn.execute(
+        "SELECT id FROM users WHERE email='evi.new@test.local' AND id<>920"
+    ).fetchone()
+    assignment = conn.execute(
+        "SELECT employee_id,employee_user_id FROM assignments WHERE employee_id=9131 AND status='ACTIVE'"
+    ).fetchone()
+    conn.close()
+    assert dict(user) == {
+        "email": "evi.new@test.local",
+        "name": "Evi Test Updated",
+        "password_hash": "preserved-hash",
+    }
+    assert duplicate is None
+    assert assignment["employee_user_id"] == 920
