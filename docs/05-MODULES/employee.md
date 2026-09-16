@@ -191,6 +191,14 @@ canonical lalu menyimpan melalui endpoint Update Employee. Detail bukan projecti
 read-only kedua dan tidak boleh memiliki konfigurasi field paralel. Aktivasi, Movement,
 Rehire, Assignment history, dan lifecycle lain tetap memakai action/domain owner
 masing-masing dan tidak dipindahkan ke submit form edit.
+`Tipe Pegawai` pada Detail dihitung ulang dari Site/Client Assignment yang canonical
+setelah reload; pilihan Internal Head Office tidak boleh kembali ke default Penempatan
+Client. Perubahan nama dari Detail juga memperbarui nama akun login Employee yang
+terhubung, bersamaan dengan perubahan email yang valid.
+Apabila Superadmin mengubah email melalui Update Employee, email akun login ber-role
+`employee` yang terhubung pada tenant dan Assignment canonical ikut diperbarui dalam
+transaksi yang sama; password tidak diubah. Jika akun tidak tunggal atau email baru sudah
+dipakai akun lain, perubahan diblokir agar tidak mengarah ke akun yang salah.
 Khusus Employee Detail, setiap child-tab menampilkan `Data Tersimpan` read-only di bawah
 shared input form. Projection ini membaca seluruh record canonical yang relevan,
 termasuk koleksi Family, Emergency Contact, Education, Experience, Certification,

@@ -28949,6 +28949,69 @@ def _set_employee_active_with_conn(
     )
 
 
+def _employee_login_account_for_email_change(
+    employee_id: int,
+    *,
+    tenant_id: int | None,
+    old_email: str | None,
+    new_email: str,
+) -> tuple[int | None, str | None]:
+    """Return the single Employee login account that may follow a master-email change.
+
+    Assignment's employee_id is the canonical identity. The legacy email lookup is
+    only a same-tenant fallback for Employee records without an Assignment link.
+    """
+    normalized_new_email = str(new_email or "").strip().lower()
+    normalized_old_email = str(old_email or "").strip().lower()
+    if not normalized_new_email:
+        return None, None
+    conn = _db_connect()
+    try:
+        if not _table_exists(conn, "users"):
+            return None, None
+        user_columns = _table_columns(conn, "users")
+        tenant_clause = " AND u.tenant_id = ?" if tenant_id is not None and "tenant_id" in user_columns else ""
+        tenant_params: tuple[object, ...] = (int(tenant_id),) if tenant_clause else ()
+        assigned_rows = []
+        if _table_exists(conn, "assignments"):
+            assigned_rows = conn.execute(
+                f"""
+                SELECT DISTINCT u.id, u.email
+                FROM assignments a
+                JOIN users u ON u.id = a.employee_user_id
+                WHERE a.employee_id = ? AND lower(u.role) = 'employee'{tenant_clause}
+                ORDER BY u.id
+                """,
+                (employee_id, *tenant_params),
+            ).fetchall()
+        if len(assigned_rows) > 1:
+            return None, "Akun login Employee tidak tunggal; perubahan email diblokir untuk mencegah salah akun."
+        candidate = assigned_rows[0] if assigned_rows else None
+        if candidate is None and normalized_old_email:
+            fallback_rows = conn.execute(
+                f"""
+                SELECT id, email FROM users u
+                WHERE lower(u.email) = ? AND lower(u.role) = 'employee'{tenant_clause}
+                ORDER BY u.id
+                """,
+                (normalized_old_email, *tenant_params),
+            ).fetchall()
+            if len(fallback_rows) > 1:
+                return None, "Akun login Employee tidak tunggal; perubahan email diblokir untuk mencegah salah akun."
+            candidate = fallback_rows[0] if fallback_rows else None
+        if candidate is None or str(candidate["email"] or "").strip().lower() == normalized_new_email:
+            return int(candidate["id"]) if candidate else None, None
+        conflict = conn.execute(
+            "SELECT id FROM users WHERE lower(email) = ? AND id != ? LIMIT 1",
+            (normalized_new_email, int(candidate["id"])),
+        ).fetchone()
+        if conflict:
+            return None, "Email baru sudah dipakai akun lain; email Employee dan akun login tidak diubah."
+        return int(candidate["id"]), None
+    finally:
+        conn.close()
+
+
 def _update_employee(
     employee_id: int,
     employee_number: str,
@@ -28990,6 +29053,7 @@ def _update_employee(
     emergency_contact_name: str | None = None,
     emergency_contact_phone: str | None = None,
     emergency_contact_relation: str | None = None,
+    login_account_id: int | None = None,
 ) -> None:
     employee_number = (employee_number or "").strip()
     conn = _db_connect()
@@ -29081,8 +29145,23 @@ def _update_employee(
             """,
             tuple(params),
         )
-    finally:
+        if login_account_id is not None:
+            updated_login = conn.execute(
+                """
+                UPDATE users
+                SET name = ?, email = ?, updated_at = ?
+                WHERE id = ? AND lower(role) = 'employee'
+                """,
+                (name.strip(), email.strip().lower(), _now_ts(), int(login_account_id)),
+            )
+            if updated_login.rowcount != 1:
+                raise ValueError("Akun login Employee tidak lagi cocok untuk diperbarui.")
+    except Exception:
+        conn.rollback()
+        raise
+    else:
         conn.commit()
+    finally:
         conn.close()
 
 
@@ -51893,7 +51972,7 @@ def _employee_update_form_data(
     root_data = dict(root) if root else {}
     apply(root_data, {
         "employee_number": "employee_number",
-        "name": "full_name",
+        "name": "name",
         "email": "email",
         "phone": "no_hp",
         "no_hp": "no_hp",
@@ -51904,7 +51983,6 @@ def _employee_update_form_data(
         "notes": "notes",
         "site_id": "site_id",
         "client_id": "client_id",
-        "workforce_scope": "workforce_scope",
     })
     data["employee_number"] = (
         root_data.get("employee_number") or root_data.get("nik")
@@ -51936,6 +52014,13 @@ def _employee_update_form_data(
         ).fetchone()
         if current_assignment and current_assignment["site_id"]:
             data["assignment_site_id"] = int(current_assignment["site_id"])
+
+    # Scope is represented by the canonical Site/Client relationship, not a
+    # standalone employees field. Recompute it after resolving the active
+    # Assignment so Detail does not silently fall back to its first option.
+    scope_source = dict(root_data or data)
+    scope_source["site_id"] = data.get("assignment_site_id") or data.get("site_id")
+    data["workforce_scope"] = _employee_scope_type(scope_source)
 
     personal = row_from("employee_personal_profiles")
     apply(personal, {
@@ -85419,7 +85504,19 @@ def admin_bp() -> Blueprint:
         if conflict:
             flash(conflict)
             return redirect(url_for("admin.employees_detail", employee_id=employee_id))
-        update_scope = payload.get("workforce_scope") == WORKFORCE_SCOPE_INTERNAL_HO
+        login_account_id, login_account_error = _employee_login_account_for_email_change(
+            employee_id,
+            tenant_id=target_tenant_id,
+            old_email=_row_get(before, "email"),
+            new_email=payload["email"],
+        )
+        if login_account_error:
+            flash(login_account_error)
+            return redirect(url_for("admin.employees_detail", employee_id=employee_id))
+        # Both values are persisted through the canonical Site/Client scope.
+        # Preserve legacy callers that do not render the scope selector, while
+        # persisting either explicitly submitted Detail option.
+        update_scope = "workforce_scope" in request.form
         if current_is_active == 0 and is_active == 1:
             flash("Employee Draft/nonaktif tidak dapat diaktifkan dari Update Employee. Periksa readiness lalu gunakan Aktifkan Employee.")
             return redirect(url_for("admin.employees_detail", employee_id=employee_id, tab="employment"))
@@ -85466,6 +85563,7 @@ def admin_bp() -> Blueprint:
             emergency_contact_name=payload.get("emergency_contact_name"),
             emergency_contact_phone=payload.get("emergency_contact_phone"),
             emergency_contact_relation=payload.get("emergency_contact_relation"),
+            login_account_id=login_account_id,
         )
         nip_reservation = _assign_employee_nip_reservation(employee_id, payload["employee_number"])
         if nip_reservation and str(_row_get(before, "employee_number") or _row_get(before, "nik") or "") != payload["employee_number"]:

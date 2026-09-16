@@ -891,3 +891,80 @@ def test_admin_employee_update_persists_position_to_detail_and_directory(phase13
         assert "Komandan Regu" in listing.get_data(as_text=True)
         assert "P13 Site" in listing.get_data(as_text=True)
         assert "15-01-2026" in listing.get_data(as_text=True)
+
+
+def test_admin_employee_update_changes_linked_employee_login_identity(phase13_db):
+    conn = sqlite3.connect(phase13_db)
+    conn.execute(
+        """INSERT INTO users (
+               id,email,name,role,password_hash,is_active,tier,tenant_id,created_at
+           ) VALUES (919,'employee13@test.local','Phase Thirteen','employee',
+                     'hash',1,'enterprise',1,CURRENT_TIMESTAMP)"""
+    )
+    conn.execute(
+        """INSERT INTO assignments (
+               employee_user_id,employee_id,tenant_id,client_id,site_id,
+               start_date,status,created_at
+           ) VALUES (919,9131,1,91301,91302,date('now'),'ACTIVE',CURRENT_TIMESTAMP)"""
+    )
+    conn.commit()
+    conn.close()
+
+    app = presensi.create_app(); app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        response = client.post(
+            "/dashboard/admin/employees/9131/update",
+            data={
+                "csrf_token": "csrf-p13", "employee_number": "EMP-13",
+                "name": "Phase Thirteen Updated", "email": "employee13.updated@test.local",
+                "phone": "0813131313", "address": "Jl Test", "gender": "male",
+                "marital_status": "single", "employment_status": "active",
+                "employment_type": "permanent", "join_date": "2026-01-15",
+            },
+        )
+    assert response.status_code == 302
+
+    conn = sqlite3.connect(phase13_db); conn.row_factory = sqlite3.Row
+    employee = conn.execute("SELECT name, email FROM employees WHERE id=9131").fetchone()
+    login = conn.execute("SELECT name, email, password_hash FROM users WHERE id=919").fetchone()
+    old_login = conn.execute(
+        "SELECT id FROM users WHERE email='employee13@test.local'"
+    ).fetchone()
+    conn.close()
+    assert employee["name"] == "Phase Thirteen Updated"
+    assert employee["email"] == "employee13.updated@test.local"
+    assert login["name"] == "Phase Thirteen Updated"
+    assert login["email"] == "employee13.updated@test.local"
+    assert login["password_hash"] == "hash"
+    assert old_login is None
+
+
+def test_detail_update_rehydrates_internal_ho_workforce_scope(phase13_db):
+    presensi._set_tenant_ho_attendance_enabled(1, True)
+    ho_status = presensi._internal_ho_scope_status(1, create=True)
+    assert ho_status["ready"] is True
+
+    app = presensi.create_app(); app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        response = client.post(
+            "/dashboard/admin/employees/9131/update",
+            data={
+                "csrf_token": "csrf-p13", "employee_number": "EMP-13",
+                "name": "Phase Thirteen", "email": "employee13@test.local",
+                "phone": "0813131313", "address": "Jl Test", "gender": "male",
+                "marital_status": "single", "workforce_scope": "internal_ho",
+            },
+        )
+        detail = client.get("/dashboard/admin/employees/9131")
+
+    assert response.status_code == 302
+    conn = sqlite3.connect(phase13_db); conn.row_factory = sqlite3.Row
+    employee = conn.execute("SELECT site_id, client_id FROM employees WHERE id=9131").fetchone()
+    conn.close()
+    assert employee["site_id"] == ho_status["site"]["id"]
+    assert employee["client_id"] == ho_status["client"]["id"]
+    html = detail.get_data(as_text=True)
+    assert detail.status_code == 200
+    assert '<option value="internal_ho" selected' in html
