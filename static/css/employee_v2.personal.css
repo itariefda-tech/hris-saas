@@ -377,6 +377,15 @@
   overflow-wrap: anywhere;
 }
 
+/* Payroll & Employment and System Settings use compact KPI values: title size + 1px. */
+.employee-v2-main:is(
+  [data-v2-page="personal_payroll"],
+  [data-v2-page="personal_settings"]
+) .smart-ops-kpi-grid > :is(span, article) > strong {
+  font-size: 12px;
+  line-height: 1.12;
+}
+
 @media (max-width: 360px) {
   .employee-v2-main:is(
     [data-v2-page="personal"],
@@ -408,6 +417,13 @@
     [data-v2-page="personal_settings"]
   ) .smart-ops-kpi-grid > :is(span, article) > strong {
     font-size: 14px;
+  }
+
+  .employee-v2-main:is(
+    [data-v2-page="personal_payroll"],
+    [data-v2-page="personal_settings"]
+  ) .smart-ops-kpi-grid > :is(span, article) > strong {
+    font-size: 11px;
   }
 }
 
