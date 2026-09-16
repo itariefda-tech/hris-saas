@@ -16,7 +16,7 @@ function init(){
   const lsk = "employee_v2_attendance_live_selfie";
   const pak = "employee_v2_attendance_pending_action";
   const MAX_ATTENDANCE_SELFIE_EDGE = 960;
-  const ATTENDANCE_ENTRY_LOADING_MAX_MS = 10_000;
+  const ATTENDANCE_ENTRY_LOADING_MAX_MS = 15_000;
   const grk = "employee_v2_guardtour_parent_route_id";
   const gsp = ["guardtur_map", "guardtur_scanner", "guardtur_report"];
   const A = pageKey === "selfie" || pageKey.startsWith("attendance");

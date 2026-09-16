@@ -2341,10 +2341,13 @@ def test_employee_v2_attendance_entry_loader_and_selfie_handoff_contract():
     assert 'data-v2-confirm-selfie' in template
     assert 'data-v2-live-selfie-preview' in template
     assert 'MAX_ATTENDANCE_SELFIE_EDGE = 960' in js
-    assert 'ATTENDANCE_ENTRY_LOADING_MAX_MS = 10_000' in js
+    assert 'ATTENDANCE_ENTRY_LOADING_MAX_MS = 15_000' in js
     assert 'prepareAttendanceEntry()' in js
     assert 'window.EmployeeV2GroupShell?.navigateToUrl?.(attendanceUrl)' in js
     assert 'dataUrlToBlob(liveSelfie.dataUrl)' in js
+    assert '<strong>please wait</strong>' in template
+    assert 'employee-v2-attendance-loader-orbit' in css
+    assert 'prefers-reduced-motion: reduce' in css
     assert '.selfie-capture-ready__preview' in css
     assert 'grid-template-columns: 38px minmax(0, 1fr) 46px;' in css
 
