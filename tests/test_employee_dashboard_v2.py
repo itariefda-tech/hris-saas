@@ -1441,7 +1441,7 @@ def test_employee_v2_attendance_phase4_subpages_render(employee_v2_db):
         attendance_html = attendance_page.get_data(as_text=True)
         attendance_menu_html = attendance_html.split('aria-label="Menu Attendance"', 1)[1].split("</section>", 1)[0]
         assert attendance_menu_html.index('aria-label="Masuk / Pulang"') < attendance_menu_html.index('aria-label="Selfie Validation"')
-        assert attendance_menu_html.index('aria-label="Selfie Validation"') < attendance_menu_html.index('aria-label="Perizinan"')
+        assert attendance_menu_html.index('aria-label="Selfie Validation"') < attendance_menu_html.index('aria-label="Izin"')
         assert attendance_menu_html.index('aria-label="Report"') < attendance_menu_html.index('aria-label="Data record selfie"')
         assert 'href="/dashboard/pegawai-enterprise/attendance"' in attendance_menu_html
         assert 'href="/dashboard/pegawai-enterprise/attendance/selfie"' in attendance_menu_html
@@ -1795,7 +1795,9 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
         home_html = home.get_data(as_text=True)
         assert 'class="skip-link"' in home_html
         assert "data-v2-network-banner" in home_html
-        assert 'aria-label="Refresh dashboard"' in home_html
+        assert 'aria-label="Buka dashboard legacy"' in home_html
+        assert 'href="/dashboard/pegawai"' in home_html
+        assert "Kembali ke dashboard legacy" not in home_html
         assert "data-v2-panic-sheet" not in home_html
         assert "data-v2-panic-open" not in home_html
         assert 'class="sos-band"' not in home_html
@@ -1884,7 +1886,9 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
             assert 'header-icon--language' in html
             assert 'aria-label="Bahasa"' in html
             assert "data-v2-network-banner" in html
-            assert 'aria-label="Refresh halaman"' in html
+            assert 'aria-label="Buka dashboard legacy"' in html
+            assert 'href="/dashboard/pegawai"' in html
+            assert "Kembali ke dashboard legacy" not in html
             assert 'aria-label="' in html
             assert 'action="/logout"' in html
             assert 'name="csrf_token"' in html

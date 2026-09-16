@@ -39,7 +39,7 @@
           <span class="preview-badge">Preview</span>
           {% endif %}
           <button class="icon-button language-button" type="button" aria-label="Bahasa"><span class="header-icon header-icon--language" aria-hidden="true"></span></button>
-          <button class="icon-button" type="button" aria-label="Refresh dashboard" data-v2-refresh><span class="header-icon header-icon--refresh" aria-hidden="true"></span></button>
+          <a class="icon-button" href="{{ url_for('dashboard_employee') }}" aria-label="Buka dashboard legacy" title="Buka dashboard legacy"><span class="header-icon header-icon--refresh" aria-hidden="true"></span></a>
           <form class="topbar-logout" method="post" action="{{ url_for('logout') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <button class="icon-button logout-button" type="submit" aria-label="Logout"><span class="header-icon header-icon--logout" aria-hidden="true"></span></button>

@@ -8,7 +8,7 @@
   </a>
   <div class="topbar-actions">
     <button class="icon-button language-button" type="button" aria-label="Bahasa"><span class="header-icon header-icon--language" aria-hidden="true"></span></button>
-    <button class="icon-button" type="button" aria-label="Refresh halaman" data-v2-refresh><span class="header-icon header-icon--refresh" aria-hidden="true"></span></button>
+    <a class="icon-button" href="{{ url_for('dashboard_employee') }}" aria-label="Buka dashboard legacy" title="Buka dashboard legacy"><span class="header-icon header-icon--refresh" aria-hidden="true"></span></a>
     <div class="topbar-photo" aria-hidden="true" data-v2-profile-photo>
       {% if dashboard_v2_payload.profile.photo_url %}
       <img src="{{ dashboard_v2_payload.profile.photo_url }}" alt="" loading="eager" decoding="async" fetchpriority="high" />
@@ -22,6 +22,3 @@
     </form>
   </div>
 </header>
-<nav aria-label="Pilihan dashboard">
-  <a href="{{ url_for('dashboard_employee') }}" title="Kembali ke dashboard legacy">← Dashboard legacy</a>
-</nav>

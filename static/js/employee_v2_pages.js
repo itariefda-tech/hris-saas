@@ -392,7 +392,7 @@ function init(){
     toggle.dataset.v2CollapseBound = "1";
     const apply = (expanded) => {
       toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
-      toggle.setAttribute("aria-label", expanded ? "Tutup detail Setup Readiness" : "Buka detail Setup Readiness");
+      toggle.setAttribute("aria-label", expanded ? "Tutup detail Status Kesiapan Absensi" : "Buka detail Status Kesiapan Absensi");
       content.hidden = !expanded;
       panel.classList.toggle("is-collapsed", !expanded);
     };
