@@ -37,6 +37,11 @@ the UI label. `Organisasi` remains reserved for the Organization Structure domai
 
 Active persistence includes tenants, clients, sites, package/subscription/module tables, roles/permissions/scopes, API keys/usage/integrations/webhooks, registration requests, company profiles, audit/security/operational tables, and platform background-job records.
 
+During controlled UAT, the public-login **Daftar Akun Bisnis** panel is deliberately
+opened only after three consecutive clicks within 700 ms. This is a client-side
+access gate for the UAT surface; it does not change the tenant-registration routes,
+API contract, persistence, or Platform Owner approval/provisioning workflow.
+
 Company Profile completion can gate tenant admin workflows. Tests must establish it before interpreting a redirect as a module failure. Package/module enablement never replaces permission and tenant-resource checks.
 
 Status is `PARTIAL`: local runtime foundations are broad, while production billing/provider orchestration, hosted workers/schedulers, PostgreSQL equivalence, and deployment observability require external evidence.

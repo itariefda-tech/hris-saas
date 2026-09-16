@@ -70,9 +70,43 @@ function go(i){
   moveAuthCircles();
 }
 
+const uatRegistrationGate = document.querySelector("[data-uat-registration-gate]");
+let uatRegistrationClickCount = 0;
+let uatRegistrationLastClickAt = 0;
+let uatRegistrationResetTimer = null;
+
+function resetUatRegistrationGate(){
+  uatRegistrationClickCount = 0;
+  uatRegistrationLastClickAt = 0;
+  if (uatRegistrationResetTimer){
+    window.clearTimeout(uatRegistrationResetTimer);
+    uatRegistrationResetTimer = null;
+  }
+}
+
+function unlockUatRegistrationGate(el){
+  const clickWindowMs = Number.parseInt(el.dataset.uatClickWindowMs, 10) || 700;
+  const now = Date.now();
+  if (now - uatRegistrationLastClickAt > clickWindowMs){
+    uatRegistrationClickCount = 0;
+  }
+  uatRegistrationClickCount += 1;
+  uatRegistrationLastClickAt = now;
+
+  if (uatRegistrationClickCount >= 3){
+    resetUatRegistrationGate();
+    return true;
+  }
+
+  if (uatRegistrationResetTimer) window.clearTimeout(uatRegistrationResetTimer);
+  uatRegistrationResetTimer = window.setTimeout(resetUatRegistrationGate, clickWindowMs);
+  return false;
+}
+
 document.querySelectorAll("[data-go]").forEach(el => {
   el.addEventListener("click", (e) => {
     e.preventDefault();
+    if (el === uatRegistrationGate && !unlockUatRegistrationGate(el)) return;
     go(parseInt(el.dataset.go, 10));
   });
 });

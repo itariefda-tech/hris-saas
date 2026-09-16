@@ -47,6 +47,18 @@ def test_primary_business_account_surfaces_use_preferred_label_and_keep_internal
     assert "payload.tenant_count" in platform_source
 
 
+def test_login_business_account_registration_uses_the_uat_triple_click_gate():
+    login_template = (TEMPLATE_ROOT / "index.html").read_text(encoding="utf-8")
+    public_script = (PROJECT_ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
+
+    assert 'data-go="3"' in login_template
+    assert "data-uat-registration-gate" in login_template
+    assert 'data-uat-click-window-ms="700"' in login_template
+    assert 'document.querySelector("[data-uat-registration-gate]")' in public_script
+    assert "uatRegistrationClickCount >= 3" in public_script
+    assert "now - uatRegistrationLastClickAt > clickWindowMs" in public_script
+
+
 def test_browser_copy_uses_business_account_while_internal_api_contract_stays_tenant():
     public_script = (PROJECT_ROOT / "static" / "js" / "app.js").read_text(encoding="utf-8")
     owner_script = (PROJECT_ROOT / "static" / "js" / "owner_console.js").read_text(encoding="utf-8")
