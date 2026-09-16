@@ -5,7 +5,7 @@ status: ACTIVE
 module: android-mobile
 concern: native-android-companion
 owner: mobile-program
-last_verified: 2026-09-01
+last_verified: 2026-09-16
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -71,8 +71,10 @@ to the tested A5 flow; it does not establish every offline, QR, or fleet scenari
 - **A11:** one Employee V2-derived palette, typography, shapes, cards, status colors,
   touch targets, and consistent Employee/Supervisor/Auth presentation are implemented;
   visual/device acceptance remains skipped.
-- **A12:** Play release packaging remains incomplete. The accelerated debug candidate
-  is version `1.0.0-a11` (build 7); release API URL and protected signing remain separate.
+- **A12:** local Play release preparation is implemented for `1.0.0-rc1` (build 8):
+  API 36, protected URL/signing injection, fail-closed readiness task, release AAB/lint,
+  Data Safety inventory, listing copy, and upload checklist. Approved release URL,
+  owner-held signing, legal/Play form approval, and Play upload remain HOLD.
 - **A13:** limited-pilot preparation and successful UAT evidence exist; final build,
   environment, distribution, and observation checklist remains open.
 - **A14:** broad production release is not established by this review.
@@ -1194,3 +1196,34 @@ performance profiling, TalkBack, font-scale, and physical-device visual UAT are 
 under the active deadline instruction. A11 is **IMPLEMENTED / VISUAL AND DEVICE UAT
 SKIP**. The next gate is A12 release packaging/signing/compliance; production rollout is
 not implied.
+
+## 31. Accelerated A12 implementation checkpoint
+
+The Android release candidate is frozen as `1.0.0-rc1` (`versionCode 8`), application
+ID `id.my.feira.app.hris.mobile`, `minSdk 26`, and `targetSdk 36`. Release API URL and
+all four signing values are accepted only from protected Gradle properties or
+environment variables. Partial signing configuration is rejected, signing material is
+ignored by Git, and `verifyReleaseReadiness` fails unless the URL is HTTPS, signing is
+complete, and the keystore exists.
+
+The repository now contains an owner checklist, engineering Data Safety inventory,
+Indonesian store-listing draft, and checksum/signature verification script. The server
+already supplies environment-controlled minimum/recommended SemVer compatibility; no
+new backend owner or release business rule was added.
+
+Focused release verification on 2026-09-16: the negative readiness gate correctly
+rejected missing protected inputs; `clean lintRelease bundleRelease` passed in 2m52s
+(55 tasks) using the non-production placeholder `https://release.invalid`; release
+lint reported no build-blocking error and the generated AAB checksum was recorded
+as `46be2332f45ccd07a67165aae1ea2ad9d4d7e64d078c499c1035803e266e25bd`.
+Signature inspection correctly identified that local bundle as unsigned. The final
+task graph now makes `bundleRelease` depend on `verifyReleaseReadiness`, preventing a
+new bundle when the protected release inputs are absent.
+No unit suite, device UAT, Play pre-launch test, or upload was run under the active
+deadline instruction.
+
+A12 is **LOCAL RELEASE PREPARATION COMPLETE / SIGNED DISTRIBUTION HOLD**. Exit requires
+the approved HTTPS release endpoint, owner-controlled signing/Play App Signing,
+privacy/Data Safety/legal approval, verified listing assets, and the same build gates
+against the actual signed candidate. A13 closed distribution must not start from the
+unsigned placeholder bundle.
