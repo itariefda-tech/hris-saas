@@ -964,6 +964,7 @@ def test_employee_v2_policy_can_enable_security_facilities_without_security_addo
         assert _login_employee(client).status_code == 200
         home = client.get("/dashboard/pegawai-enterprise")
         assert home.status_code == 200
+        assert home.headers["Cache-Control"] == "no-store, private, max-age=0"
         home_html = home.get_data(as_text=True)
         assert 'href="/dashboard/pegawai-enterprise/guardtur"' in home_html
         assert 'href="/dashboard/pegawai-enterprise/emergency"' in home_html

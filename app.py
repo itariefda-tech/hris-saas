@@ -172,6 +172,16 @@ def create_app() -> Flask:
             response.headers.setdefault("Access-Control-Allow-Credentials", "true")
             response.headers.setdefault("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token, X-CSRFToken, X-API-Key, Authorization")
             response.headers.setdefault("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+        # Employee dashboards and attendance readiness are live operational
+        # state.  A roster saved after the first page load must not leave the
+        # employee on a cached ``schedule_unresolved`` response.
+        if request.path.startswith((
+            "/dashboard/pegawai",
+            "/api/attendance/readiness",
+            "/api/employee/dashboard-v2",
+        )):
+            response.headers["Cache-Control"] = "no-store, private, max-age=0"
+            response.headers["Pragma"] = "no-cache"
         return response
 
     @app.context_processor
