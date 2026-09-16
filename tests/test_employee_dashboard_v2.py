@@ -2331,6 +2331,24 @@ def test_employee_v2_attendance_readiness_is_last_and_collapsed_by_default():
     assert "grid-template-columns: repeat(3, minmax(0, 1fr));" in css
 
 
+def test_employee_v2_attendance_entry_loader_and_selfie_handoff_contract():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/dashboard/employee_v2_page.html").read_text(encoding="utf-8")
+    css = (root / "static/css/employee_v2.attendance.css").read_text(encoding="utf-8")
+    js = (root / "static/js/employee_v2_pages.js").read_text(encoding="utf-8")
+
+    assert 'data-v2-attendance-entry-loader' in template
+    assert 'data-v2-confirm-selfie' in template
+    assert 'data-v2-live-selfie-preview' in template
+    assert 'MAX_ATTENDANCE_SELFIE_EDGE = 960' in js
+    assert 'ATTENDANCE_ENTRY_LOADING_MAX_MS = 10_000' in js
+    assert 'prepareAttendanceEntry()' in js
+    assert 'window.EmployeeV2GroupShell?.navigateToUrl?.(attendanceUrl)' in js
+    assert 'dataUrlToBlob(liveSelfie.dataUrl)' in js
+    assert '.selfie-capture-ready__preview' in css
+    assert 'grid-template-columns: 38px minmax(0, 1fr) 46px;' in css
+
+
 def test_employee_v2_partial_endpoint_returns_main_fragment(employee_v2_db):
     _seed_employee_v2_data(employee_v2_db)
     presensi._set_global_addons([

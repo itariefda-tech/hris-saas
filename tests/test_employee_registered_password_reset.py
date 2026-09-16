@@ -52,6 +52,10 @@ def test_registered_reset_api_login_completion_and_one_time_replay(employee_acco
     result = reset.get_json()['data']
     password = result['temporary_password']
     assert len(password) == 8 and password != created['temporary_password']
+    assert password.startswith('GMI-')
+    assert password[4:].isalnum()
+    assert any(char.isalpha() for char in password[4:])
+    assert any(char.isdigit() for char in password[4:])
     replay = admin.post(endpoint, json={}, headers=headers)
     assert replay.status_code == 200
     assert replay.get_json()['data']['temporary_password'] is None

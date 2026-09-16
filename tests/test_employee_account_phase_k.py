@@ -161,6 +161,10 @@ def test_phase_k_bulk_create_one_time_credentials_and_no_domain_side_effect(empl
         credential = result["credentials"][0]
         password = credential["temporary_password"]
         assert len(password) == 8
+        assert password.startswith("GMI-")
+        assert password[4:].isalnum()
+        assert any(char.isalpha() for char in password[4:])
+        assert any(char.isdigit() for char in password[4:])
         user = conn.execute(
             "SELECT * FROM users WHERE id=?",
             (credential["user_id"],),

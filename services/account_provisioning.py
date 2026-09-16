@@ -152,20 +152,17 @@ class AccountProvisioningService:
 
     @staticmethod
     def generate_temporary_credential() -> str:
-        upper = "ABCDEFGHJKLMNPQRSTUVWXYZ"
-        lower = "abcdefghijkmnopqrstuvwxyz"
+        """Return the short UAT credential format used for create and reset/reissue."""
+        letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
         digits = "23456789"
-        symbols = "!@#%+?"
-        alphabet = upper + lower + digits + symbols
+        alphabet = letters + digits
         chars = [
-            secrets.choice(upper),
-            secrets.choice(lower),
+            secrets.choice(letters),
             secrets.choice(digits),
-            secrets.choice(symbols),
         ]
-        chars.extend(secrets.choice(alphabet) for _ in range(TEMPORARY_CREDENTIAL_LENGTH - len(chars)))
+        chars.extend(secrets.choice(alphabet) for _ in range(4 - len(chars)))
         secrets.SystemRandom().shuffle(chars)
-        return "".join(chars)
+        return f"GMI-{''.join(chars)}"
 
     def prepare(self, actor: Any, *, tenant_id: int, employee_id: int) -> dict:
         self._assert_actor(actor, tenant_id)

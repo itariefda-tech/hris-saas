@@ -63,8 +63,9 @@ Key rules:
 - Attendance fact, calculation, Timesheet/Overtime approval and locks, and Payroll remain
   separate owners as fixed by ADR-005.
 - Employee Import's current download contract is template v5.
-- Assisted Employee account provisioning currently generates an 8-character temporary
-  credential with a 72-hour expiry and one-time plaintext response.
+- Assisted Employee account provisioning currently generates a `GMI-` prefixed
+  temporary credential with four randomized alphanumeric suffix characters, a 72-hour
+  expiry, and one-time plaintext response.
 
 ## Current module posture
 

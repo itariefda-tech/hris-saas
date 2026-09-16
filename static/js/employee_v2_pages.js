@@ -15,6 +15,8 @@ function init(){
   const networkBanner = document.querySelector("[data-v2-network-banner]");
   const lsk = "employee_v2_attendance_live_selfie";
   const pak = "employee_v2_attendance_pending_action";
+  const MAX_ATTENDANCE_SELFIE_EDGE = 960;
+  const ATTENDANCE_ENTRY_LOADING_MAX_MS = 10_000;
   const grk = "employee_v2_guardtour_parent_route_id";
   const gsp = ["guardtur_map", "guardtur_scanner", "guardtur_report"];
   const A = pageKey === "selfie" || pageKey.startsWith("attendance");
@@ -235,9 +237,11 @@ function init(){
     const startButton = qs("[data-v2-camera-start]");
     const captureButton = qs("[data-v2-camera-capture]");
     const switchButton = qs("[data-v2-camera-switch]");
+    const confirmButton = qs("[data-v2-confirm-selfie]");
     if (startButton) startButton.disabled = !pendingAction;
     if (captureButton) captureButton.disabled = !pendingAction || !hasCamera;
     if (switchButton) switchButton.disabled = !pendingAction || !hasCamera;
+    if (confirmButton) confirmButton.disabled = !pendingAction || !readLiveSelfie();
     const status = qs("[data-v2-camera-message]");
     if (messageMode === "init") {
       setStatus(
@@ -266,6 +270,12 @@ function init(){
     const ready = qs("[data-v2-live-selfie-ready]");
     if (!ready) return;
     ready.hidden = !payload;
+    const preview = ready.querySelector("[data-v2-live-selfie-preview]");
+    if (preview) {
+      preview.hidden = !payload;
+      if (payload) preview.src = payload.dataUrl;
+      else preview.removeAttribute("src");
+    }
     const meta = ready.querySelector("[data-v2-live-selfie-meta]");
     if (payload && meta) {
       const captured = new Date(payload.capturedAt);
@@ -514,8 +524,28 @@ function init(){
       preferredAction,
       ...actions.filter((item) => item !== preferredAction),
     ].filter((item, index, list) => item && list.indexOf(item) === index);
-    for (const item of ordered) {
-      await loadAttendanceReadiness(item, item === ordered[0]);
+    await Promise.all(ordered.map((item) => loadAttendanceReadiness(item, item === ordered[0])));
+  }
+
+  function setAttendanceEntryLoading(isLoading){
+    const loader = qs("[data-v2-attendance-entry-loader]");
+    if (!loader) return;
+    loader.hidden = !isLoading;
+    loader.setAttribute("aria-busy", isLoading ? "true" : "false");
+  }
+
+  async function prepareAttendanceEntry(){
+    setAttendanceEntryLoading(true);
+    let timeoutId = null;
+    const timeout = new Promise((resolve) => {
+      timeoutId = window.setTimeout(resolve, ATTENDANCE_ENTRY_LOADING_MAX_MS);
+    });
+    try {
+      const readiness = refreshAttendanceReadiness().catch(() => null);
+      await Promise.race([readiness, timeout]);
+    } finally {
+      if (timeoutId) window.clearTimeout(timeoutId);
+      setAttendanceEntryLoading(false);
     }
   }
 
@@ -1194,6 +1224,19 @@ function init(){
     window.location.href = attendanceUrl;
   }
 
+  function confirmAttendanceSelfie(){
+    const status = qs("[data-v2-camera-message]");
+    if (!readLiveSelfie() || !readPendingAttendanceAction()) {
+      setStatus(status, "Ambil selfie terlebih dahulu sebelum kembali ke Attendance.", false);
+      syncSelfieCameraControls();
+      return;
+    }
+    stopCamera();
+    const attendanceUrl = window.__EMPLOYEE_V2_PAGE__?.attendance_check_url || "/dashboard/pegawai-enterprise/attendance";
+    if (window.EmployeeV2GroupShell?.navigateToUrl?.(attendanceUrl)) return;
+    window.location.href = attendanceUrl;
+  }
+
   function stopQrScanner(){
     if (qrStream) {
       qrStream.getTracks().forEach((track) => track.stop());
@@ -1614,24 +1657,25 @@ function init(){
       setStatus(status, "Aktifkan camera terlebih dahulu.", false);
       return;
     }
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    const scale = Math.min(1, MAX_ATTENDANCE_SELFIE_EDGE / Math.max(video.videoWidth, video.videoHeight));
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", .88);
-    if (result) {
-      result.src = dataUrl;
-      result.style.display = "block";
-    }
+    const dataUrl = canvas.toDataURL("image/jpeg", .78);
     const capturedAt = new Date().toISOString();
     try {
       window.sessionStorage?.setItem(lsk, JSON.stringify({ dataUrl, capturedAt }));
     } catch (err) {
-      setStatus(status, "Selfie tampil di layar, tetapi storage browser penuh. Gunakan upload file di halaman Attendance.", false);
+      setStatus(status, "Selfie belum tersimpan di browser. Tutup tab lain lalu capture ulang.", false);
       return;
     }
-    setStatus(status, "Selfie siap dan tersimpan sementara untuk Attendance.", true);
+    if (result) {
+      result.src = dataUrl;
+      result.style.display = "block";
+    }
+    setStatus(status, "Selfie siap. Tekan OK untuk kembali ke Masuk / Pulang.", true);
     syncSelfieCameraControls();
   }
 
@@ -1937,6 +1981,7 @@ function init(){
   if (A) qs("[data-v2-camera-start]")?.addEventListener("click", startCamera);
   if (A) qs("[data-v2-camera-capture]")?.addEventListener("click", captureSelfie);
   if (A) qs("[data-v2-camera-switch]")?.addEventListener("click", switchCamera);
+  if (A) qs("[data-v2-confirm-selfie]")?.addEventListener("click", confirmAttendanceSelfie);
   if (A) qs("[data-v2-cancel-selfie]")?.addEventListener("click", cancelAttendanceSelfie);
   if (A) qs("[data-v2-report-period]")?.addEventListener("change", syncAttendanceReportFilter);
   if (G) qsa("[data-v2-setup-action], [data-v2-setup-method]").forEach((input) => input.addEventListener("change", syncCheckpointSetup));
@@ -1992,7 +2037,7 @@ function init(){
   if (pageKey === "guardtur" && initialPatrolRouteId) storeParentPatrolRoute(initialPatrolRouteId);
   if (G) syncPatrolScanner();
   if (A) renderLiveSelfieReady();
-  if (pageKey === "attendance_check") refreshAttendanceReadiness();
+  if (pageKey === "attendance_check") prepareAttendanceEntry();
   if (O) loadOpsTimeline();
   if (["guardtur_map", "guardtur_scanner", "guardtur_report"].includes(pageKey)) loadPatrolStatus();
   if (pageKey === "personal") loadLeaveHistory();

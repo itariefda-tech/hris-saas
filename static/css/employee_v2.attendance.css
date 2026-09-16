@@ -1576,12 +1576,60 @@
   min-height: 48px;
 }
 
+.employee-v2-body--attendance .attendance-entry-loader {
+  min-height: 68px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 11px;
+  border: 1px solid rgba(14, 34, 72, .12);
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(244, 248, 255, .98), rgba(240, 255, 248, .94));
+  box-shadow: 0 10px 20px rgba(14, 34, 72, .07);
+}
+
+.employee-v2-body--attendance .attendance-entry-loader[hidden] {
+  display: none;
+}
+
+.employee-v2-body--attendance .attendance-entry-loader__spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid rgba(14, 34, 72, .16);
+  border-top-color: #176b5b;
+  border-radius: 50%;
+  animation: employee-v2-attendance-spin .85s linear infinite;
+}
+
+.employee-v2-body--attendance .attendance-entry-loader strong,
+.employee-v2-body--attendance .attendance-entry-loader small {
+  display: block;
+}
+
+.employee-v2-body--attendance .attendance-entry-loader strong {
+  color: #0e2248;
+  font-size: 13px;
+}
+
+.employee-v2-body--attendance .attendance-entry-loader small {
+  margin-top: 3px;
+  color: #617061;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+@keyframes employee-v2-attendance-spin {
+  to { transform: rotate(360deg); }
+}
+
 .employee-v2-body--attendance .selfie-capture-ready {
   min-height: 58px;
   margin-top: 10px;
   padding: 10px 12px;
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-columns: 38px minmax(0, 1fr) 46px;
   gap: 10px;
   align-items: center;
   border: 1px solid rgba(46, 204, 113, .24);
@@ -1608,12 +1656,29 @@
   display: block;
 }
 
+.employee-v2-body--attendance .selfie-capture-ready__copy {
+  min-width: 0;
+}
+
 .employee-v2-body--attendance .selfie-capture-ready small {
   margin-top: 2px;
   color: #617061;
   font-size: 11px;
   font-weight: 800;
   line-height: 1.35;
+}
+
+.employee-v2-body--attendance .selfie-capture-ready__preview {
+  width: 46px;
+  height: 46px;
+  object-fit: cover;
+  border: 1px solid rgba(14, 34, 72, .14);
+  border-radius: 14px;
+  background: #e8edf5;
+}
+
+.employee-v2-body--attendance .selfie-capture-ready__preview[hidden] {
+  display: none;
 }
 
 .employee-v2-body--attendance .selfie-layout .camera-panel {

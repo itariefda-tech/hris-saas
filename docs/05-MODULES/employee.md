@@ -311,7 +311,8 @@ dedicated `employee_account.provision` dan tetap default-off untuk role biasa.
 Admin-assisted Employee account provisioning sekarang tersedia secara lokal melalui
 Platform/Auth owner. Execute membuat exact-tenant User role Employee hanya untuk
 lifecycle login-eligible dan canonical work email yang valid, menggunakan password
-sementara acak 8 karakter dengan expiry 72 jam. Plaintext hanya dikembalikan pada
+sementara acak berformat `GMI-` diikuti empat karakter alfanumerik dengan expiry 72 jam.
+Plaintext hanya dikembalikan pada
 response sukses pertama dengan `no-store`, tidak dipersist, dan ditampilkan lewat
 reveal/copy satu Employee per satu Employee. Reissue yang auditable mencabut credential
 dan session lama; password existing tidak dapat dibaca. Status Directory membedakan
