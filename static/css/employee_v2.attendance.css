@@ -1580,7 +1580,7 @@
   position: fixed;
   z-index: 90;
   left: 50%;
-  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  top: 50%;
   width: min(290px, calc(100vw - 32px));
   min-height: 82px;
   padding: 14px 16px;
@@ -1597,7 +1597,7 @@
     radial-gradient(circle at 0% 100%, rgba(28, 190, 165, .2), transparent 42%),
     linear-gradient(135deg, #102852, #143b67);
   box-shadow: 0 14px 28px rgba(14, 34, 72, .2);
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   animation: employee-v2-attendance-entry-float 1.4s ease-in-out infinite alternate;
 }
 
@@ -1652,7 +1652,7 @@
   position: fixed;
   z-index: 90;
   left: 50%;
-  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  top: 50%;
   width: min(290px, calc(100vw - 32px));
   min-height: 86px;
   padding: 14px 16px;
@@ -1665,7 +1665,7 @@
   background: linear-gradient(135deg, rgba(14, 34, 72, .97), rgba(19, 75, 103, .96));
   box-shadow: 0 18px 42px rgba(5, 17, 41, .34);
   color: #fff;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   animation: employee-v2-attendance-handoff-float 1.4s ease-in-out infinite alternate;
 }
 
@@ -1700,11 +1700,11 @@
 }
 
 @keyframes employee-v2-attendance-handoff-float {
-  to { transform: translate(-50%, -8px); }
+  to { transform: translate(-50%, calc(-50% - 8px)); }
 }
 
 @keyframes employee-v2-attendance-entry-float {
-  to { transform: translate(-50%, -8px); }
+  to { transform: translate(-50%, calc(-50% - 8px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2213,7 +2213,7 @@
   }
 
   .employee-v2-body--attendance .selfie-bank-stats {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .employee-v2-body--attendance .selfie-evidence-card {

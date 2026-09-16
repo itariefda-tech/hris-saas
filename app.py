@@ -53878,7 +53878,12 @@ def _employee_scope_display(
 
 def _employee_dashboard_v2_attendance_payload(user: User) -> dict:
     today = _today_key()
-    rows = _list_attendance_today(user.email, today, limit=20)
+    # Attendance evidence is owned by the employee identity.  Email remains a
+    # compatibility lookup for older records, but must not hide valid check-in
+    # / check-out rows after an employee's contact email changes.
+    employee = _employee_for_user(user, only_active=False)
+    employee_id = int(_row_get(employee, "id") or 0) or None
+    rows = _list_attendance_today(user.email, today, limit=20, employee_id=employee_id)
     assignment = _get_active_assignment(user.id)
     site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
     work_plan_summary = _employee_work_plan_summary(user, today, site=site)
@@ -54179,10 +54184,10 @@ def _employee_dashboard_v2_permission_payload(user: User) -> dict:
     rows = _list_leave_requests_by_email(user.email)
     leave_policy = _resolve_leave_policy_for_user(user)
     type_labels = {
-        "annual": "Annual Leave / Cuti Tahunan",
-        "sick": "Sick Leave / Sakit",
-        "permission": "Permission / Izin",
-        "special": "Special Leave / Izin Khusus",
+        "annual": "Cuti Tahunan",
+        "sick": "Izin Sakit",
+        "permission": "Izin",
+        "special": "Izin Khusus",
         "unpaid": "Unpaid Leave",
         "izin": "Izin",
         "sakit": "Sakit",
@@ -54277,7 +54282,13 @@ def _employee_dashboard_v2_permission_payload(user: User) -> dict:
             "shift": shift_label,
             "employee_id": _row_get(employee, "employee_code") or _row_get(employee, "code") or str(user.id),
         },
-        "type_options": _leave_type_option_payload(leave_policy),
+        "type_options": [
+            {
+                **option,
+                "label": type_labels.get(option["value"], option["label"]),
+            }
+            for option in _leave_type_option_payload(leave_policy)
+        ],
         "regularization": {
             "items": _list_attendance_regularization_requests_for_user(user, limit=8),
             "type_options": [
@@ -74306,20 +74317,42 @@ def _create_attendance_record(
     }
 
 
-def _list_attendance_today(employee_email: str, today: str, limit: int = 10) -> list[dict]:
+def _list_attendance_today(
+    employee_email: str,
+    today: str,
+    limit: int = 10,
+    *,
+    employee_id: int | None = None,
+) -> list[dict]:
     conn = _db_connect()
     try:
         if not _table_exists(conn, "attendance"):
             return []
+        columns = _table_columns(conn, "attendance")
+        email_key = str(employee_email or "").strip().lower()
+        clauses = ["date = ?"]
+        params: list[object] = [today]
+        if employee_id and "employee_id" in columns:
+            if email_key:
+                clauses.append("(employee_id = ? OR lower(employee_email) = ?)")
+                params.extend([int(employee_id), email_key])
+            else:
+                clauses.append("employee_id = ?")
+                params.append(int(employee_id))
+        elif email_key:
+            clauses.append("lower(employee_email) = ?")
+            params.append(email_key)
+        else:
+            return []
         cur = conn.execute(
-            """
+            f"""
             SELECT id, employee_email, date, time, action, method, created_at
             FROM attendance
-            WHERE employee_email = ? AND date = ?
+            WHERE {' AND '.join(clauses)}
             ORDER BY created_at DESC, id DESC
             LIMIT ?
             """,
-            (employee_email, today, limit),
+            (*params, limit),
         )
         rows = cur.fetchall()
         return [dict(row) for row in rows]

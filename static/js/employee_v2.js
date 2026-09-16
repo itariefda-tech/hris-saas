@@ -301,7 +301,7 @@
         return;
       }
       toggle.hidden = false;
-      panel.style.setProperty("--facility-expanded-height", `${panel.scrollHeight}px`);
+      panel.style.setProperty("--facility-expanded-height", `${Math.max(1, Math.ceil(panel.scrollHeight))}px`);
     });
   }
 
@@ -310,21 +310,20 @@
       if (section.dataset.v2FacilityRollBound === "1") return;
       section.dataset.v2FacilityRollBound = "1";
       const toggle = section.querySelector("[data-v2-facility-toggle]");
-      let isFacilitiesOpen = section.classList.contains("is-expanded") || section.classList.contains("open");
 
-      const applyFacilityState = () => {
-        section.classList.toggle("is-expanded", isFacilitiesOpen);
-        section.classList.toggle("open", isFacilitiesOpen);
-        section.classList.toggle("is-collapsed", !isFacilitiesOpen);
-        toggle?.setAttribute("aria-expanded", isFacilitiesOpen ? "true" : "false");
-        toggle?.setAttribute("aria-label", isFacilitiesOpen ? "Tutup fasilitas utama" : "Buka fasilitas utama");
+      const applyFacilityState = (isOpen) => {
+        section.classList.toggle("is-expanded", isOpen);
+        section.classList.toggle("open", isOpen);
+        section.classList.toggle("is-collapsed", !isOpen);
+        toggle?.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        toggle?.setAttribute("aria-label", isOpen ? "Tutup fasilitas utama" : "Buka fasilitas utama");
+        window.requestAnimationFrame(syncFacilityRoll);
       };
 
-      applyFacilityState();
-      toggle?.addEventListener("click", () => {
-        isFacilitiesOpen = !isFacilitiesOpen;
-        applyFacilityState();
-        syncFacilityRoll();
+      applyFacilityState(section.classList.contains("is-expanded") || section.classList.contains("open"));
+      toggle?.addEventListener("click", (event) => {
+        event.preventDefault();
+        applyFacilityState(!section.classList.contains("is-expanded"));
       });
     });
     syncFacilityRoll();

@@ -18,7 +18,7 @@
   <!-- legacy regression marker: phase10-bottom-nav-mobile-20260510 -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.base.css', v='phase49-one-pool-20260604') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.css', v='testing-governance-20260810') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='uat-selfie-20260916') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.attendance.css', v='readiness-loader-20260916') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.patrol.css', v='phase80-workplan-payroll-20260703') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.personal.css', v='phase80-workplan-payroll-20260703') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_v2.groups.css', v='phase80-workplan-payroll-20260703') }}" />
@@ -359,7 +359,6 @@
       {% if v2_page.key == "attendance_permission" %}
       {% set permission = attendance_permission_payload %}
       {% set regularization = permission.regularization|default({}) %}
-      <p><a class="small-action" href="{{ url_for('attendance_bulk.employee_page') }}">Pengajuan beberapa hari · izin sakit / presensi susulan</a></p>
       <section class="permission-hero" aria-label="Attendance permission command">
         <div>
           <span class="section-kicker">Permission Desk</span>
@@ -598,7 +597,7 @@
         <article><span>Internet</span><strong data-v2-readiness-net>Online</strong></article>
         <article><span>Waktu</span><strong data-v2-readiness-time>Sync</strong></article>
       </section>
-      <section class="attendance-entry-loader" data-v2-attendance-entry-loader aria-live="polite" aria-busy="true">
+      <section class="attendance-entry-loader" data-v2-attendance-entry-loader aria-live="polite" aria-busy="false" hidden>
         <span class="attendance-entry-loader__spinner" aria-hidden="true"></span>
         <strong>please wait</strong>
       </section>
@@ -1749,7 +1748,7 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
   {% endif %}
   <script defer src="{{ url_for('static', filename='js/employee_v2_page_modules.js', v='phase37-hrd-archive-center-20260521') }}"></script>
-  <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='uat-selfie-20260916') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/employee_v2_pages.js', v='readiness-loader-20260916') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase51-prefetch-no-swap-20260604') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_cache_debug.js', v='phase49-one-pool-20260604') }}"></script>
   <script defer src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>

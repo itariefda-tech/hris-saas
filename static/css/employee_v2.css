@@ -2503,8 +2503,9 @@ body.employee-v2-body {
 }
 
 .employee-v2-home .facility-section {
+  position: relative;
   margin: 16px 0;
-  padding: 14px;
+  padding: 14px 14px 62px;
   border: 1px solid var(--v2-line);
   border-radius: 14px;
   background: var(--v2-surface);
@@ -2573,6 +2574,7 @@ body.employee-v2-body {
   box-shadow: 0 14px 28px rgba(120, 83, 30, .14), inset 0 1px 0 rgba(255, 255, 255, .88);
   backdrop-filter: blur(12px);
   cursor: pointer;
+  touch-action: manipulation;
   transform: translateX(-50%);
   transition:
     transform .28s cubic-bezier(.2, .8, .2, 1),

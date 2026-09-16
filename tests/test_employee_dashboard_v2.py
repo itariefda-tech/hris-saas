@@ -2342,8 +2342,9 @@ def test_employee_v2_attendance_entry_loader_and_selfie_handoff_contract():
     assert 'data-v2-live-selfie-preview' in template
     assert 'MAX_ATTENDANCE_SELFIE_EDGE = 960' in js
     assert 'ATTENDANCE_ENTRY_LOADING_MAX_MS = 15_000' in js
-    assert 'const readiness = refreshAttendanceReadiness().catch(() => null);' in js
-    assert 'await Promise.all([readiness, animationMinimum]);' in js
+    assert 'const readinessStatus = new Promise' in js
+    assert 'refreshAttendanceReadiness("checkin", { onPrimarySettled: statusRendered })' in js
+    assert 'await Promise.race([readinessStatus, fallback]);' in js
     assert 'ATTENDANCE_SELFIE_HANDOFF_MIN_MS = 5_000' in js
     assert 'prepareAttendanceEntry()' in js
     assert 'window.EmployeeV2GroupShell?.navigateToUrl?.(attendanceUrl)' in js
@@ -2352,6 +2353,7 @@ def test_employee_v2_attendance_entry_loader_and_selfie_handoff_contract():
     assert 'employee-v2-attendance-loader-orbit' in css
     assert 'employee-v2-attendance-entry-float' in css
     assert 'position: fixed;' in css
+    assert 'top: 50%;' in css
     assert 'prefers-reduced-motion: reduce' in css
     assert 'attendance-transition-loader' in template
     assert 'employee-v2-attendance-handoff-float' in css
@@ -2360,6 +2362,8 @@ def test_employee_v2_attendance_entry_loader_and_selfie_handoff_contract():
     assert 'scrollIntoView({ behavior: "smooth", block: "center" })' in js
     assert '.selfie-layout .selfie-preview-card' in css
     assert 'min-height: 252px;' in css
+    assert '.selfie-bank-stats {' in css
+    assert css.count('grid-template-columns: repeat(3, minmax(0, 1fr));') >= 2
     assert '.selfie-capture-ready__preview' in css
     assert 'grid-template-columns: 38px minmax(0, 1fr) 46px;' in css
 
@@ -2454,6 +2458,47 @@ def test_employee_v2_selfie_log_reads_canonical_employee_evidence(employee_v2_db
     assert payload["total"] == 1
     assert payload["items"][0]["action_label"] == "Check In"
     assert payload["items"][0]["image_url"]
+
+
+def test_employee_v2_home_shows_attendance_times_from_canonical_employee_identity(employee_v2_db):
+    _seed_employee_v2_data(employee_v2_db)
+    _enable_employee_dashboard_v2_for_client()
+    conn = sqlite3.connect(employee_v2_db)
+    try:
+        conn.execute("UPDATE assignments SET employee_id = 10 WHERE employee_user_id = 10")
+        conn.executemany(
+            """
+            INSERT INTO attendance (
+                employee_id, employee_email, date, time, action, method, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (10, "former-guard@acme.test", date.today().isoformat(), "08:03", "checkin", "gps_selfie", "2026-09-16 08:03:00"),
+                (10, "former-guard@acme.test", date.today().isoformat(), "17:12", "checkout", "gps_selfie", "2026-09-16 17:12:00"),
+            ],
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        assert _login_employee(client).status_code == 200
+        page = client.get("/dashboard/pegawai-enterprise")
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+        assert "Jam Masuk" in html
+        assert "Jam Pulang" in html
+        assert "08:03" in html
+        assert "17:12" in html
+
+        data = client.get("/api/employee/dashboard-v2").get_json()["data"]
+        values = {item["key"]: item["value"] for item in data["kpi_small"]}
+        assert data["attendance"]["checkin_time"] == "08:03"
+        assert data["attendance"]["checkout_time"] == "17:12"
+        assert values["checkin_time"] == "08:03"
+        assert values["checkout_time"] == "17:12"
 
 
 def test_employee_v2_partial_endpoint_returns_main_fragment(employee_v2_db):

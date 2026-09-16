@@ -482,6 +482,7 @@ function init(){
     const ready = Boolean(readiness.ready);
     panel.hidden = false;
     panel.setAttribute("aria-hidden", "false");
+    panel.dataset.v2ReadinessRendered = "1";
     panel.classList.toggle("is-ready", ready);
     panel.classList.toggle("is-blocked", !ready);
     title.textContent = ready
@@ -629,7 +630,7 @@ function init(){
     return null;
   }
 
-  async function refreshAttendanceReadiness(preferredAction = "checkin"){
+  function refreshAttendanceReadiness(preferredAction = "checkin", options = {}){
     const actions = qsa("[data-v2-attendance-action]")
       .map((button) => button.dataset.v2AttendanceAction || "")
       .filter(Boolean);
@@ -637,7 +638,14 @@ function init(){
       preferredAction,
       ...actions.filter((item) => item !== preferredAction),
     ].filter((item, index, list) => item && list.indexOf(item) === index);
-    await Promise.all(ordered.map((item) => loadAttendanceReadiness(item, item === ordered[0])));
+    const primaryReadiness = loadAttendanceReadiness(ordered[0] || "checkin", true);
+    if (typeof options.onPrimarySettled === "function") {
+      primaryReadiness.then(options.onPrimarySettled, options.onPrimarySettled);
+    }
+    return Promise.all([
+      primaryReadiness,
+      ...ordered.slice(1).map((item) => loadAttendanceReadiness(item, false)),
+    ]);
   }
 
   function setAttendanceEntryLoading(isLoading){
@@ -655,16 +663,31 @@ function init(){
   }
 
   async function prepareAttendanceEntry(){
-    setAttendanceEntryLoading(true);
+    const readinessPanel = qs("[data-v2-attendance-readiness-panel]");
+    const statusAlreadyRendered = Boolean(
+      readinessPanel
+      && !readinessPanel.hidden
+      && readinessPanel.dataset.v2ReadinessRendered === "1"
+    );
     let timeoutId = null;
-    // Readiness starts immediately. The 15-second animation is only a visual
-    // minimum, never a gate before GPS/readiness work begins.
-    const readiness = refreshAttendanceReadiness().catch(() => null);
-    const animationMinimum = new Promise((resolve) => {
+    let statusRendered = null;
+    const readinessStatus = new Promise((resolve) => { statusRendered = resolve; });
+    // Each entry refreshes readiness. The loader is only a first-render aid:
+    // once a visible status already exists, refresh silently instead of
+    // replaying the floating animation on later visits to this panel.
+    const readiness = refreshAttendanceReadiness("checkin", { onPrimarySettled: statusRendered });
+    if (statusAlreadyRendered) {
+      setAttendanceEntryLoading(false);
+      void readiness.catch(() => null);
+      return;
+    }
+    setAttendanceEntryLoading(true);
+    const fallback = new Promise((resolve) => {
       timeoutId = window.setTimeout(resolve, ATTENDANCE_ENTRY_LOADING_MAX_MS);
     });
     try {
-      await Promise.all([readiness, animationMinimum]);
+      void readiness.catch(() => statusRendered?.());
+      await Promise.race([readinessStatus, fallback]);
     } finally {
       if (timeoutId) window.clearTimeout(timeoutId);
       setAttendanceEntryLoading(false);
