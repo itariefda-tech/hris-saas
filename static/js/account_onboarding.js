@@ -13,6 +13,7 @@
   const photoInput = root.querySelector("[data-photo-input]");
   const photoStatus = root.querySelector("[data-photo-status]");
   const passwordStatus = root.querySelector("[data-password-status]");
+  const passwordStep = root.querySelector("[data-password-step]");
   const passwordForm = root.querySelector("[data-password-form]");
   const passwordSubmit = root.querySelector("[data-password-submit]");
   const alertBox = root.querySelector("[data-onboarding-alert]");
@@ -39,13 +40,26 @@
     button.disabled = busy;
   }
 
+  function setCameraToggleState({ busy = false, live = false } = {}) {
+    if (!startButton) return;
+    const label = busy ? "Meminta izin kamera" : live ? "Matikan kamera" : "Aktifkan kamera";
+    startButton.textContent = busy ? "…" : live ? "×" : "📷";
+    startButton.setAttribute("aria-label", label);
+    startButton.setAttribute("title", label);
+    startButton.disabled = busy;
+  }
+
+  function moveToPasswordStep() {
+    passwordStep?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function stopCamera() {
     if (stream) stream.getTracks().forEach((track) => track.stop());
     stream = null;
     if (video) video.srcObject = null;
     frame?.classList.remove("is-live");
     if (captureButton) captureButton.disabled = true;
-    if (startButton) startButton.textContent = "Aktifkan kamera";
+    setCameraToggleState();
   }
 
   async function parseResponse(response) {
@@ -90,6 +104,7 @@
       if (passwordSubmit) passwordSubmit.disabled = false;
       showAlert(payload.message || "Foto referensi tersimpan.", true);
       stopCamera();
+      moveToPasswordStep();
     } catch (error) {
       showAlert(error instanceof Error ? error.message : "Foto tidak dapat disimpan.");
     } finally {
@@ -113,7 +128,7 @@
       showAlert("Kamera tidak tersedia di browser ini. Gunakan tombol Unggah foto.");
       return;
     }
-    setBusy(startButton, true, "Meminta izin…");
+    setCameraToggleState({ busy: true });
     showAlert("");
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -123,14 +138,11 @@
       video.srcObject = stream;
       await video.play();
       frame?.classList.add("is-live");
-      startButton.textContent = "Matikan kamera";
-      delete startButton.dataset.originalLabel;
-      startButton.disabled = false;
+      setCameraToggleState({ live: true });
       if (captureButton) captureButton.disabled = false;
     } catch (_error) {
       stopCamera();
       showAlert("Izin kamera tidak tersedia. Anda tetap dapat mengunggah foto.");
-      setBusy(startButton, false, "");
     }
   });
 

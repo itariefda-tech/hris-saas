@@ -419,7 +419,7 @@ def test_phase_l_browser_desktop_mobile_upload_reload_and_completion(
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.goto(f"{base_url}/account/setup", wait_until="networkidle")
         assert page.get_by_role("heading", name="Aktivasi akun Employee").is_visible()
-        assert page.get_by_role("button", name="Ambil selfie").is_visible()
+        assert page.get_by_role("button", name="Foto Selfie").is_visible()
         assert page.get_by_text("Unggah foto", exact=True).is_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         page.locator("[data-photo-input]").set_input_files({

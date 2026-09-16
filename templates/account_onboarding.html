@@ -15,9 +15,10 @@
     .onboarding-user{margin-top:7px;font-size:14px;color:var(--muted)}
     .onboarding-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
     .onboarding-step{border:1px solid var(--stroke);border-radius:20px;background:var(--card2);padding:20px;min-width:0}
-    .onboarding-step-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:16px}.onboarding-number{display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:50%;background:var(--btnBg);color:var(--btnText);font-weight:800}
+    .onboarding-step-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:16px}.onboarding-step-copy{flex:1;min-width:0}.onboarding-number{display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:50%;background:var(--btnBg);color:var(--btnText);font-weight:800}
     .onboarding-step h2{font-size:20px;margin:3px 0 5px}.onboarding-status{display:inline-flex;margin-top:8px;padding:5px 10px;border-radius:999px;border:1px solid var(--stroke);font-size:12px;font-weight:700;color:var(--muted)}
     .onboarding-status.is-complete{color:#15803d;background:rgba(34,197,94,.13);border-color:rgba(34,197,94,.35)}
+    .onboarding-step-meta{display:flex;align-items:center;justify-content:space-between;gap:10px}.onboarding-step-meta .onboarding-status{margin-top:8px}.onboarding-camera-toggle{display:grid;place-items:center;flex:0 0 38px;width:38px;min-height:38px;margin-top:8px!important;padding:0!important;font-size:18px;line-height:1}
     .onboarding-camera{position:relative;display:grid;place-items:center;aspect-ratio:4/3;margin-bottom:12px;border-radius:16px;overflow:hidden;background:rgba(15,23,42,.88);border:1px solid var(--stroke)}
     .onboarding-camera video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.onboarding-camera-placeholder{position:absolute;color:#cbd5e1;text-align:center;padding:24px;line-height:1.5}
     .onboarding-camera.is-live .onboarding-camera-placeholder{display:none}.onboarding-camera canvas{display:none}
@@ -58,10 +59,13 @@
         <section class="onboarding-step" aria-labelledby="photoStepTitle">
           <div class="onboarding-step-head">
             <span class="onboarding-number" aria-hidden="true">1</span>
-            <div>
+            <div class="onboarding-step-copy">
               <h2 id="photoStepTitle">Foto referensi</h2>
               <p class="onboarding-muted">Ambil selfie langsung atau unggah gambar wajah yang jelas.</p>
-              <span class="onboarding-status{% if onboarding.photo_complete %} is-complete{% endif %}" data-photo-status>{{ "Sudah tersimpan" if onboarding.photo_complete else "Belum selesai" }}</span>
+              <div class="onboarding-step-meta">
+                <span class="onboarding-status{% if onboarding.photo_complete %} is-complete{% endif %}" data-photo-status>{{ "Sudah tersimpan" if onboarding.photo_complete else "Belum selesai" }}</span>
+                <button class="btn secondary onboarding-camera-toggle" type="button" data-camera-start aria-label="Aktifkan kamera" title="Aktifkan kamera">📷</button>
+              </div>
             </div>
           </div>
           <div class="onboarding-camera" data-camera-frame>
@@ -70,8 +74,7 @@
             <div class="onboarding-camera-placeholder" data-camera-placeholder>Kamera belum aktif.<br />Izinkan akses kamera atau pilih unggah foto.</div>
           </div>
           <div class="onboarding-actions">
-            <button class="btn secondary" type="button" data-camera-start>Aktifkan kamera</button>
-            <button class="btn" type="button" data-camera-capture disabled>Ambil selfie</button>
+            <button class="btn" type="button" data-camera-capture disabled>Foto Selfie</button>
             <label class="btn secondary onboarding-upload">Unggah foto
               <input type="file" accept="image/jpeg,image/png,image/webp" capture="user" data-photo-input aria-label="Unggah foto referensi" />
             </label>
@@ -79,7 +82,7 @@
           <div class="onboarding-note">Foto ini adalah <strong>foto referensi profil</strong>. Penyimpanan ini bukan verifikasi biometrik dan bukan bukti presensi.</div>
         </section>
 
-        <section class="onboarding-step" aria-labelledby="passwordStepTitle">
+        <section class="onboarding-step" aria-labelledby="passwordStepTitle" data-password-step tabindex="-1">
           <div class="onboarding-step-head">
             <span class="onboarding-number" aria-hidden="true">2</span>
             <div>
