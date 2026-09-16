@@ -75,8 +75,9 @@ to the tested A5 flow; it does not establish every offline, QR, or fleet scenari
   API 36, protected URL/signing injection, fail-closed readiness task, release AAB/lint,
   Data Safety inventory, listing copy, and upload checklist. Approved release URL,
   owner-held signing, legal/Play form approval, and Play upload remain HOLD.
-- **A13:** limited-pilot preparation and successful UAT evidence exist; final build,
-  environment, distribution, and observation checklist remains open.
+- **A13:** controlled-pilot matrix, issue log, rollback runbook, and device smoke tooling
+  are prepared. Prior A5 UAT and Redmi install/launch evidence remain valid only for
+  their tested scope; signed distribution and broader workflow acceptance remain HOLD.
 - **A14:** broad production release is not established by this review.
 
 **Acceleration recommendation, not an executed scope/release approval:** prioritize
@@ -1227,3 +1228,22 @@ the approved HTTPS release endpoint, owner-controlled signing/Play App Signing,
 privacy/Data Safety/legal approval, verified listing assets, and the same build gates
 against the actual signed candidate. A13 closed distribution must not start from the
 unsigned placeholder bundle.
+
+## 32. Accelerated A13 preparation checkpoint
+
+A13 now has a bounded acceptance matrix for Employee, Supervisor, lifecycle,
+reconciliation, version compatibility, monitoring, and rollback; a severity-preserving
+gate log; a containment runbook that prohibits deletion of canonical domain facts; and
+a non-mutating device metadata/cold-launch script. The existing release checklist now
+preserves the successful A5 device UAT while explicitly separating it from later A4,
+A6–A9, A12, and rollout evidence.
+
+The Redmi `2201116SG` previously accepted the updated `1.0.0-rc1-debug` package and
+cold-launched it on Android 13/API 33. During A13 execution the device disconnected from
+ADB before the new smoke script and workflow matrix could run. No pilot data, production
+configuration, Play track, or domain fact was mutated.
+
+A13 is **PREPARED / CLOSED DISTRIBUTION NO-GO**. Its prerequisite signed A12 build is
+still missing, and the named pilot scope/owners, API 26/current API/low-memory device
+matrix, real workflow reconciliation, monitoring, rollback drill, and sign-offs remain
+open. A14 is not authorized by this checkpoint.

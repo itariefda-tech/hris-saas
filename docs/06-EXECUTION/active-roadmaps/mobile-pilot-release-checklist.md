@@ -6,7 +6,7 @@ module: mobile
 title_slug: mobile-pilot-release-checklist
 concern: release-governance
 owner: release-manager
-last_verified: 2026-09-15
+last_verified: 2026-09-16
 verified_against_commit: dev
 ---
 
@@ -14,17 +14,22 @@ verified_against_commit: dev
 
 ## Purpose
 
-This execution checklist converts the successful local mobile UAT into a controlled pilot decision. It is intentionally narrower than full production rollout and is designed to protect the release boundary while preserving momentum.
+This execution checklist converts the successful A5 local UAT into an A13 controlled
+pilot gate. It remains narrower than production rollout and now covers the A4–A12
+surface without treating earlier Attendance evidence as acceptance of later features.
 
 ## Decision outcome
 
-Current status after validation:
+Current status after A13 preparation:
 
 - UAT login success on a real Android device was achieved using the validated local staging path.
 - Smoke flow and the relevant mobile API regression suite passed in local verification.
-- The safe decision is `GO FOR LIMITED PILOT` and `HOLD FULL PRODUCTION ROLLOUT`.
+- The A12 source/configuration candidate is `1.0.0-rc1` (`versionCode 8`).
+- The safe decision is `NO-GO FOR CLOSED DISTRIBUTION` until signed release, named
+  pilot owners/scope, device matrix, reconciliation, monitoring, and rollback gates pass.
 
-This is not a production-wide release approval. It is a controlled pilot gate.
+The earlier UAT remains valid evidence for its tested A5 flow. It is not acceptance of
+offline recovery, QR variants, ESS, Supervisor, payslip, release signing, or rollout.
 
 ## Evidence used for this decision
 
@@ -34,6 +39,10 @@ Relevant proof captured during this cycle:
 - Focused mobile API file: `tests/test_mobile_api_a1.py`
 - Device validation: Redmi / Android 13 test flow reached login and bootstrap successfully after URL and backend compatibility fixes
 - Remaining boundary: pilot scope must remain limited to approved user set and approved environment
+- Redmi `2201116SG` Android 13/API 33 installed and cold-launched the A12 debug candidate
+  `1.0.0-rc1-debug` (`versionCode 8`) on 2026-09-16.
+- Signed AAB, approved release endpoint, API 26/API 36/low-memory device coverage, and
+  A4–A9 workflow reconciliation remain pending.
 
 ## Release gate
 
@@ -47,6 +56,8 @@ Relevant proof captured during this cycle:
 - [ ] Device matrix is limited to approved devices only.
 - [ ] Rollback plan exists and is tested.
 - [ ] Monitoring and alerting are enabled for login/auth/session failures.
+- [ ] Data Safety/privacy, support, incident, backend/database, and release owners sign off.
+- [ ] A4–A9 workflow evidence proves no lost/duplicate Attendance or approval action.
 
 ### Required for each pilot device
 
@@ -72,6 +83,7 @@ Pilot does not include:
 - broad tenant migration
 - broad employee cohorts
 - unapproved release to all mobile users
+- real Payroll mutation or use of unapproved employee/customer data
 
 ## Smoke tests to keep as minimum release acceptance
 
@@ -87,16 +99,23 @@ The pilot must pass the following smoke checks before broadening use:
 8. Disabled or invalid employee identity is rejected with the expected error contract.
 9. App is stable across cold launch and relaunch on the approved device.
 10. No secret tokens or credentials appear in logs, local caches, or error outputs.
+11. Offline response-loss retry reconciles one event ID to one server Attendance fact.
+12. QR signature, expiry, Site, and action failures are rejected by the server.
+13. Leave/correction drafts, histories, schedule, and notifications remain account-scoped.
+14. Supervisor inbox/decision is exact-assignment and revision safe.
+15. Published payslip is read-only and visible only to its Employee.
 
 ## Go / No-Go policy
 
-### Go for pilot when all are true
+### Go for closed pilot when all are true
 
 - smoke tests pass on approved device(s)
 - backend auth/mobile contract remains stable
 - no critical auth or session errors are observed during pilot window
 - monitoring and rollback are ready
 - no unapproved config drift exists
+- signed A12 candidate, privacy/release owners, and device matrix are complete
+- no critical/high A13 issue remains open
 
 ### No-Go when any of these happen
 
@@ -133,7 +152,9 @@ Rollback actions must be defined before pilot starts:
 
 Current release recommendation:
 
-- Limited pilot: `APPROVED`
+- Local A13 preparation: `COMPLETE`
+- Closed distribution: `HOLD / NO-GO`
 - Full production rollout: `HOLD`
 
-The project has passed the required UAT and regression gate for a narrow pilot. The team should proceed with controlled pilot usage and keep production-wide launch gated until the pilot observation period closes without critical findings.
+Proceed next with the owner-signed build and bounded manual matrix. Do not distribute
+the unsigned placeholder AAB or treat the installed debug APK as a closed-track release.
