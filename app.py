@@ -81745,7 +81745,11 @@ def admin_bp() -> Blueprint:
             if site_id:
                 _require_client_admin_site(user, site_id)
             client_scope = client_scope or _client_admin_client_id(user)
-        sites = _list_sites_by_client(client_scope) if client_scope else _list_sites()
+        # Roster's Project selector is an operational Site selector.  It must
+        # use the authenticated user's tenant/resource scope rather than the
+        # global Site list, otherwise same-named Sites from another tenant can
+        # be exposed in the Daily Roster UI.
+        sites = _list_sites_for_user_scope(user, client_scope=client_scope)
         allowed_site_ids = {int(site.get("id") or 0) for site in sites}
         if site_id and allowed_site_ids and site_id not in allowed_site_ids:
             site_id = None

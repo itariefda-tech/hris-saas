@@ -47,6 +47,20 @@ def test_daily_list_keeps_project_and_does_not_inherit_hidden_employee_filter(r1
         assert f'data-roster-select-row value="{bob}"' in reloaded
 
 
+def test_daily_project_selector_is_limited_to_authenticated_tenant(r1b_db):
+    from tests.test_shift_rotation_routes_rcr3a import _login
+
+    _enable_http_actor()
+    with _flask_app().test_client() as client:
+        _login(client, user_id=91400, tenant_id=91000)
+        html = client.get('/dashboard/admin/rosters?roster_tab=daily&month=2026-09').get_data(as_text=True)
+
+    assert '<option value="91200"' in html
+    assert 'R1B Site A' in html
+    assert '<option value="92200"' not in html
+    assert 'R1B Site B' not in html
+
+
 @pytest.mark.skipif(sync_playwright is None, reason='Playwright unavailable')
 def test_daily_global_table_parity_and_bulk_actions(r1b_db):
     ids = _sources()
