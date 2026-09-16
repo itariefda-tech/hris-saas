@@ -1238,10 +1238,11 @@ a non-mutating device metadata/cold-launch script. The existing release checklis
 preserves the successful A5 device UAT while explicitly separating it from later A4,
 A6–A9, A12, and rollout evidence.
 
-The Redmi `2201116SG` previously accepted the updated `1.0.0-rc1-debug` package and
-cold-launched it on Android 13/API 33. During A13 execution the device disconnected from
-ADB before the new smoke script and workflow matrix could run. No pilot data, production
-configuration, Play track, or domain fact was mutated.
+The Redmi `2201116SG` accepted the updated `1.0.0-rc1-debug` package with `adb install
+-r`. The corrected A13 smoke script confirmed Android 13/API 33, version code 8,
+focused `MainActivity`, visible UI root, and a 1,807 ms cold launch. APK SHA-256 was
+`16a673c1487061b3184db2b150457a03c50313684c7a38b19d497c1768373060`. No pilot data,
+production configuration, Play track, or domain fact was mutated.
 
 A13 is **PREPARED / CLOSED DISTRIBUTION NO-GO**. Its prerequisite signed A12 build is
 still missing, and the named pilot scope/owners, API 26/current API/low-memory device
