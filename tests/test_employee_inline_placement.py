@@ -112,7 +112,7 @@ def test_employee_list_declares_compact_and_single_row_view_contracts():
     assert 'data-inline-placement-controls="straight"' in template
     assert 'data-employee-table-scroll data-view-mode="compact" tabindex="0" role="region"' in template
     assert '.employee-table-wrap[data-view-mode="straight"] { scrollbar-gutter: stable; }' in template
-    assert '.employee-list-table[data-view-mode="straight"] { width: max-content; min-width: 1460px; table-layout: auto; }' in template
+    assert '.employee-list-table[data-view-mode="straight"] { width: 1460px; min-width: 1460px; table-layout: auto; }' in template
     assert '.employee-list-table[data-view-mode="straight"] thead th:last-child,' in template
     assert 'position: sticky; right: 0; z-index: 3; background: var(--panel);' in template
     assert '.employee-list-table[data-view-mode="straight"] thead th:last-child { z-index: 4; }' in template
