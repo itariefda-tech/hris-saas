@@ -239,7 +239,9 @@ kolom tersendiri dan menjaga nilai tetap satu baris dengan horizontal scroll bil
 ruang tidak cukup. Toggle berada bersama action toolbar dan pilihan terakhir disimpan
 di browser. Filter, pagination, column visibility, bulk selection, menu aksi, serta
 editor Department/Jabatan untuk Employee Draft memakai data dan endpoint yang sama
-pada kedua mode.
+pada kedua mode. Pada mode `Satu Baris`, tombol aksi berukuran 33 × 33 px dan
+sejajar vertikal dengan nilai kolom lain; indikator status tersembunyi tidak mengambil
+ruang pada baris. Kolom `Aksi` dipin di sisi kanan saat tabel digeser horizontal.
 
 List Employee juga menyediakan filter `Sertifikat` berdasarkan
 `employee_certifications.certificate_type_id`. Pilihan berasal dari Master Sertifikat

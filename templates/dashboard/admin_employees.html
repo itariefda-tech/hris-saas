@@ -29,7 +29,8 @@
   .employee-bulk-menu button:hover, .employee-bulk-menu button:focus-visible { background: rgba(56,189,248,.12); outline: none; }
   .employee-bulk-menu button[data-employee-bulk-action="archive"] { color: #ef4444; }
   .employee-bulk-checkbox { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 34px; min-height: 34px; }
-  .employee-bulk-checkbox input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .employee-bulk-checkbox input,
+  .employee-bulk-selection-label input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); cursor: pointer; }
   .employee-bulk-selection-label { display: inline-flex; align-items: center; justify-content: flex-end; gap: 7px; }
   .employee-bulk-preview-card { width: min(100%, 980px); }
   .employee-bulk-phase-note { margin: 0; padding: 11px 13px; border: 1px solid rgba(56,189,248,.28); border-radius: 8px; background: rgba(56,189,248,.10); color: var(--text); font-size: 13px; }
@@ -134,15 +135,23 @@
   .employee-incomplete-item__copy { display:grid; gap:3px; min-width:0; }
   .employee-incomplete-item__copy strong { overflow-wrap:anywhere; }
   .employee-incomplete-item__fields { color:var(--muted); font-size:12px; line-height:1.4; }
-  .employee-table-wrap { margin-top: 10px; overflow-x: auto; }
+  .employee-table-wrap { max-width: 100%; margin-top: 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+  .employee-table-wrap[data-view-mode="straight"] { scrollbar-gutter: stable; }
   .employee-table-wrap table { min-width: 1080px; table-layout: fixed; }
   .employee-list-table .employee-view-straight { display: none; }
-  .employee-list-table[data-view-mode="straight"] { min-width: 1460px; table-layout: auto; }
+  .employee-list-table[data-view-mode="straight"] { width: max-content; min-width: 1460px; table-layout: auto; }
   .employee-list-table[data-view-mode="straight"] .employee-view-compact { display: none; }
   .employee-list-table[data-view-mode="straight"] .employee-view-straight { display: table-cell; }
   .employee-list-table[data-view-mode="straight"] .employee-view-straight[hidden] { display: none; }
   .employee-list-table[data-view-mode="straight"] .employee-view-straight { width: auto; white-space: nowrap; }
-  .employee-list-table[data-view-mode="straight"] tbody td { white-space: nowrap; }
+  .employee-list-table[data-view-mode="straight"] tbody td { white-space: nowrap; vertical-align: middle; }
+  .employee-list-table[data-view-mode="straight"] tbody td:last-child { text-align: right; }
+  .employee-list-table[data-view-mode="straight"] thead th:last-child,
+  .employee-list-table[data-view-mode="straight"] tbody td:last-child { position: sticky; right: 0; z-index: 3; background: var(--panel); box-shadow: -8px 0 12px rgba(15,23,42,.10); }
+  .employee-list-table[data-view-mode="straight"] thead th:last-child { z-index: 4; }
+  .employee-list-table[data-view-mode="straight"] .employee-inline-placement-status[hidden] { display: none; }
+  .employee-list-table[data-view-mode="straight"] .employee-actions { display: inline-flex; vertical-align: middle; }
+  .employee-list-table[data-view-mode="straight"] .employee-action-trigger { width: 33px; min-width: 33px; height: 33px; min-height: 33px; }
   .employee-list-table[data-view-mode="straight"] .employee-assignment-value { overflow-wrap: normal; }
   .employee-list-table[data-view-mode="straight"] .employee-account-state { max-width: none; white-space: nowrap; }
   .employee-list-table .employee-view-compact[data-column-key="nip"] { width: calc(12% - 2ch); white-space: nowrap; }
@@ -157,7 +166,7 @@
   .employee-list-table[data-view-mode="straight"] [data-field-key="work-email"] { min-width: 220px; }
   .employee-list-table[data-view-mode="straight"] [data-field-key="department"] { min-width: 170px; }
   .employee-list-table[data-view-mode="straight"] [data-field-key="position"] { min-width: 170px; }
-  .employee-table-wrap th:last-child, .employee-table-wrap td:last-child { width: 6%; min-width: 68px; white-space: nowrap; }
+  .employee-table-wrap th:last-child, .employee-table-wrap td:last-child { width: 6%; min-width: 82px; white-space: nowrap; }
   .employee-structure-value { display: grid; gap: 3px; }
   .employee-assignment-value { color: var(--text); overflow-wrap: anywhere; }
   .employee-table-wrap .employee-status-badge { white-space: nowrap; }
@@ -507,7 +516,7 @@
         </button>
       </section>
 
-      <div class="employee-table-wrap" id="employee-list-table">
+      <div class="employee-table-wrap" id="employee-list-table" data-employee-table-scroll data-view-mode="compact" tabindex="0" role="region" aria-label="Daftar Employee">
         <table class="table employee-list-table" data-column-selector-table data-view-mode="compact">
           <thead>
             <tr>
@@ -1189,6 +1198,7 @@
 
     const employeeViewToggle = document.querySelector('[data-employee-view-toggle]');
     const employeeViewTable = document.querySelector('[data-column-selector-table]');
+    const employeeTableScroll = document.querySelector('[data-employee-table-scroll]');
     const employeeListRoot = document.querySelector('[data-employee-bulk-root]');
     if (employeeViewToggle && employeeViewTable && employeeListRoot) {
       const storageKey = 'hris.employeeList.ViewMode.v1';
@@ -1205,6 +1215,8 @@
       const applyViewMode = (mode, persist = true) => {
         const nextMode = supportedModes.has(mode) ? mode : 'compact';
         employeeViewTable.dataset.viewMode = nextMode;
+        employeeTableScroll.dataset.viewMode = nextMode;
+        employeeTableScroll.scrollLeft = 0;
         employeeListRoot.dataset.employeeListView = nextMode;
         viewButtons.forEach((button) => {
           button.setAttribute('aria-pressed', button.dataset.employeeViewMode === nextMode ? 'true' : 'false');
