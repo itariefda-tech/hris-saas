@@ -183,8 +183,15 @@ def register_employee_routes(bp, h):
             return denied
         user, _, _ = actor
         try:
-            start = date.fromisoformat(request.args.get("from") or h._attendance_business_date_for_user(user))
-            end = date.fromisoformat(request.args.get("to") or start.isoformat())
+            today_date = date.fromisoformat(h._attendance_business_date_for_user(user))
+            start_param = request.args.get("from")
+            end_param = request.args.get("to")
+            if not start_param and not end_param:
+                start = today_date - timedelta(days=3)
+                end = today_date + timedelta(days=6)
+            else:
+                start = date.fromisoformat(start_param or today_date.isoformat())
+                end = date.fromisoformat(end_param or start.isoformat())
             if not 0 <= (end - start).days <= 30:
                 raise ValueError()
         except (ValueError, TypeError):
@@ -193,6 +200,14 @@ def register_employee_routes(bp, h):
         for offset in range((end - start).days + 1):
             day = (start + timedelta(days=offset)).isoformat()
             plan = h._resolve_employee_work_plan(user.id, day)
-            items.append({"date": day, "shift_name": plan.get("shift_name"), "ready": bool(plan.get("ready")),
-                          "off_day": bool(plan.get("is_off_day")), "work_mode": plan.get("work_mode")})
+            items.append({
+                "date": day,
+                "shift_name": plan.get("shift_name"),
+                "start_time": plan.get("start_time") or plan.get("shift_start_time"),
+                "end_time": plan.get("end_time") or plan.get("shift_end_time"),
+                "site_name": plan.get("site_name"),
+                "ready": bool(plan.get("ready")),
+                "off_day": bool(plan.get("is_off_day")),
+                "work_mode": plan.get("work_mode"),
+            })
         return h._mobile_success({"items": items})
