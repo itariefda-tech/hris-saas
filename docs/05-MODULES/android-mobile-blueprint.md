@@ -1456,15 +1456,46 @@ manual visual acceptance remains pending. Build/launch evidence is in roadmap Se
 ### Native Attendance presentation
 
 The Employee Attendance screen follows the supplied company dashboard reference:
-company/Site header, navy-to-teal duty banner, quick actions, schedule/readiness/radius
+company header, navy-to-teal duty banner, quick actions, schedule/readiness/radius
 tiles, capture panel, and today's server-returned Attendance report. Styling is scoped
 to this surface. EmployeeWorkspace supplies its capability-filtered destinations to
 the new header/menu; Leave, Notifications, Schedule, Corrections, Payslips and Outbox
 retain their existing owners and request contracts. The previous top tab row appears
 on secondary services, with Presensi available to return to the dashboard.
 
+The Attendance banner heading uses the signed-in bootstrap `displayName` at 26 sp
+instead of the previous 29 sp `Masuk / Pulang` title. Its motivational text is a
+single-line marquee that repeats when the text overflows. The borderless grid places
+Project and account name at upper left, and the account photo at upper right spanning
+those two text rows. The marquee and device clock share the next row. The menu and
+notification buttons occupy the last two bottom-left cells, in that order, while the
+server-returned duty badge occupies the bottom-right cell below the clock. The `Waktu perangkat` caption and
+`DISCIPLINE CREATES A BRIGHTER TOMORROW` slogan are omitted. This clock remains
+device time and does not establish server-verified Attendance time.
+
+The banner label reads `ATTENDANCE: {Project}` from today's canonical `site.name`,
+without the Client name. The separate Site/date header and language mock button are
+removed. Logout replaces the People/Empower/Progress slogan beside the company name.
+Notifications and the Employee services menu use contrasting icons and 48 dp touch targets. The Project
+label can wrap within its remaining width. Existing company branding remains static: the current
+Mobile bootstrap does not provide a tenant display name, and the UI must not use a
+Client name as a substitute for tenant identity.
+
+`GET /api/v1/mobile/me/profile-photo` is an authenticated, read-only projection of
+the same profile source as Employee V2 (`user.selfie_path`, then Employee
+`photo_path`). It uses the existing Mobile bearer/device-session/tenant identity
+guard and accepts no target account or file selector. Upload paths must resolve
+inside the configured or legacy upload root. Images are bounded to 10 MiB / 20 MP,
+re-encoded without original metadata as JPEG up to 256x256 / 128 KiB, and returned
+as base64 in the existing private/no-store envelope. No photo is `available=false`;
+unreadable/unsupported files return `PROFILE_PHOTO_UNAVAILABLE`. No storage or schema
+owner changes. Android uses the shared account/refresh gate, rejects redirects and
+oversized/invalid responses, and retains the photo only in composition memory with
+loading, empty, error and tap-to-retry states. Installing the Android build alone
+does not activate this endpoint on the hosted backend.
+
 Camera, policy-allowed QR capture, refresh, outbox/status navigation, and the existing
-submission callback remain connected. Full history, language selection,
+submission callback remain connected. Full history
 and connectivity measurement are labelled mocks until implemented. GPS acquisition
 uses the foreground adapter in Section 35. The dashboard
 does not invent a roster, successful GPS capture, verified time sync, or accepted
@@ -1476,4 +1507,5 @@ Attendance proof. GPS submission requires fresh device coordinates and precise
 permission; QR submission retains backend validation and fails visibly if the server requires
 additional location evidence. Camera capture alone is not labelled facial validation.
 Server readiness/policy, duty state, required selfie and loading guard the action
-buttons. No backend route, schema, permission model or payroll behavior changed.
+buttons. The profile-photo GET is the only added backend route for this header;
+schema, permission model and payroll behavior are unchanged.

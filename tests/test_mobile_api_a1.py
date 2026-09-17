@@ -153,6 +153,58 @@ def _auth_headers(tokens, **kwargs):
     return _headers(access=tokens["access_token"], session_id=tokens["device_session_id"], **kwargs)
 
 
+def test_profile_photo_is_account_scoped_private_and_session_protected(mobile_api_a1, tmp_path, monkeypatch):
+    from PIL import Image
+
+    root = tmp_path / "uploads"
+    (root / "profiles").mkdir(parents=True)
+    monkeypatch.setenv("PRESENSI_UPLOAD_ROOT", str(root))
+    for name, color in (("a", "red"), ("b", "blue")):
+        Image.new("RGB", (64, 64), color).save(root / "profiles" / f"{name}.jpg")
+    with sqlite3.connect(mobile_api_a1["path"]) as conn:
+        conn.execute("UPDATE users SET selfie_path='uploads/profiles/a.jpg' WHERE id=9201")
+        conn.execute("UPDATE users SET selfie_path='uploads/profiles/b.jpg' WHERE id=9202")
+    client = mobile_api_a1["app"].test_client()
+    tokens_a = _login(client, mobile_api_a1["users"][0]).get_json()["data"]
+    tokens_b = _login(client, mobile_api_a1["users"][1]).get_json()["data"]
+    endpoint = "/api/v1/mobile/me/profile-photo"
+    assert client.get(endpoint, headers=_headers()).status_code == 401
+    assert client.get(endpoint, headers=_headers(access=tokens_a["access_token"])).status_code == 401
+    a = client.get(endpoint, headers=_auth_headers(tokens_a))
+    b = client.get(endpoint, headers=_auth_headers(tokens_b))
+    assert a.status_code == b.status_code == 200
+    assert a.get_json()["data"]["available"] is True
+    assert a.get_json()["data"] != b.get_json()["data"]
+    assert "no-store" in a.headers["Cache-Control"]
+    assert "private" in a.headers["Cache-Control"]
+    # A caller cannot select another tenant, user, or upload path.
+    selected = client.get(endpoint + "?user_id=9202&tenant_id=9102&path=uploads/profiles/b.jpg",
+                          headers=_auth_headers(tokens_a))
+    assert selected.get_json()["data"] == a.get_json()["data"]
+    mixed = _auth_headers(tokens_a)
+    mixed["X-Mobile-Device-Session-ID"] = tokens_b["device_session_id"]
+    assert client.get(endpoint, headers=mixed).status_code == 401
+    client.delete(f"/api/v1/mobile/auth/sessions/{tokens_a['device_session_id']}", headers=_auth_headers(tokens_a))
+    assert client.get(endpoint, headers=_auth_headers(tokens_a)).status_code == 401
+
+
+def test_profile_photo_empty_and_corrupt_states(mobile_api_a1, tmp_path, monkeypatch):
+    monkeypatch.setenv("PRESENSI_UPLOAD_ROOT", str(tmp_path))
+    client = mobile_api_a1["app"].test_client()
+    tokens = _login(client, mobile_api_a1["users"][0]).get_json()["data"]
+    endpoint = "/api/v1/mobile/me/profile-photo"
+    result = client.get(endpoint, headers=_auth_headers(tokens))
+    assert result.status_code == 200
+    assert result.get_json()["data"]["available"] is False
+    (tmp_path / "bad.jpg").write_text("invalid")
+    with sqlite3.connect(mobile_api_a1["path"]) as conn:
+        conn.execute("UPDATE users SET selfie_path='uploads/bad.jpg' WHERE id=9201")
+    unavailable = client.get(endpoint, headers=_auth_headers(tokens))
+    assert unavailable.status_code == 404
+    assert unavailable.get_json()["code"] == "PROFILE_PHOTO_UNAVAILABLE"
+    assert "bad.jpg" not in unavailable.get_data(as_text=True)
+
+
 def test_a1_migration_is_additive_repeatable_and_stores_no_plaintext_tokens(mobile_api_a1):
     conn = sqlite3.connect(mobile_api_a1["path"])
     try:
@@ -197,16 +249,21 @@ def test_a1_openapi_contract_is_parseable_and_matches_foundation_routes(mobile_a
     declared = set(contract["paths"])
     expected = {
         "/auth/login", "/auth/refresh", "/auth/logout", "/auth/sessions",
-        "/auth/sessions/{session_id}", "/bootstrap", "/me",
+        "/auth/sessions/{session_id}", "/bootstrap", "/me", "/me/profile-photo",
         "/operations/{client_event_id}",
         "/attendance/today", "/attendance/checkin", "/attendance/checkout",
         "/leave/requests", "/regularizations", "/notifications", "/notifications/{notification_id}/ack", "/schedule",
+        "/payroll/payslips", "/payroll/payslips/{reference}",
+        "/supervisor/approvals", "/supervisor/approvals/summary", "/supervisor/approvals/history",
+        "/supervisor/approvals/{task_key}", "/supervisor/approvals/{task_key}/decision",
     }
     assert declared == expected
     runtime = {
         str(rule).removeprefix("/api/v1/mobile").replace("<session_key>", "{session_id}").replace(
             "<client_event_id>", "{client_event_id}"
-        ).replace("<int:notification_id>", "{notification_id}")
+        ).replace("<int:notification_id>", "{notification_id}").replace(
+            "<reference>", "{reference}"
+        ).replace("<task_key>", "{task_key}")
         for rule in mobile_api_a1["app"].url_map.iter_rules()
         if str(rule).startswith("/api/v1/mobile")
     }
@@ -244,7 +301,7 @@ def test_login_me_bootstrap_envelope_compatibility_and_no_token_plaintext(mobile
     assert body["ok"] is True
     assert body["meta"]["api_version"] == "1"
     assert body["data"]["compatibility"]["status"] == "SUPPORTED"
-    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Cache-Control"] == "no-store, private, max-age=0"
     tokens = body["data"]
 
     me = client.get("/api/v1/mobile/me", headers=_auth_headers(tokens, correlation="not-a-uuid"))

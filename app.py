@@ -78568,6 +78568,22 @@ def mobile_api_bp() -> Blueprint:
         data.update({"email": user.email, "active": True})
         return _mobile_success(data)
 
+    @bp.get("/me/profile-photo")
+    def mobile_profile_photo():
+        from services.mobile_profile import profile_photo_thumbnail
+
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, employee, _tenant_id = identity
+        # Match the Employee profile source; never accept another account or path.
+        stored_path = user.selfie_path or _row_get(employee, "photo_path")
+        try:
+            photo = profile_photo_thumbnail(stored_path, [_upload_storage_root(), _static_upload_root()])
+        except ValueError:
+            return _mobile_error("PROFILE_PHOTO_UNAVAILABLE", "Foto profil belum dapat dimuat.", 404)
+        return _mobile_success(photo)
+
     @bp.get("/bootstrap")
     def mobile_bootstrap():
         identity, _context, denied = _mobile_bearer_identity()

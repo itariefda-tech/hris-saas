@@ -433,6 +433,17 @@
         "responses": {"200": {"$ref": "#/components/responses/Success"}, "401": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}}
       }
     },
+    "/me/profile-photo": {
+      "get": {
+        "operationId": "mobileProfilePhoto",
+        "description": "Read only the authenticated account's profile photo, selected from the existing User selfie_path then Employee photo_path. No account/path selector. Returns a metadata-free JPEG thumbnail up to 256x256 and 128 KiB, base64 encoded. Never cached; no-photo returns available=false.",
+        "parameters": [{"$ref": "#/components/parameters/MobileApiVersion"}, {"$ref": "#/components/parameters/MobilePlatform"}, {"$ref": "#/components/parameters/AppVersion"}, {"$ref": "#/components/parameters/AppBuild"}, {"$ref": "#/components/parameters/DeviceSession"}],
+        "responses": {
+          "200": {"description": "Private profile thumbnail or no photo", "content": {"application/json": {"schema": {"allOf": [{"$ref": "#/components/schemas/SuccessEnvelope"}, {"type": "object", "properties": {"data": {"type": "object", "required": ["available", "mime_type", "image_base64"], "properties": {"available": {"type": "boolean"}, "mime_type": {"type": ["string", "null"], "enum": ["image/jpeg", null]}, "image_base64": {"type": ["string", "null"], "maxLength": 174764, "contentEncoding": "base64"}}}}}]}}}},
+          "401": {"$ref": "#/components/responses/Error"}, "403": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
     "/bootstrap": {
       "get": {
         "operationId": "mobileBootstrap",
