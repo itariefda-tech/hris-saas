@@ -11770,6 +11770,7 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.project_reports",
     "admin.project_reports_attendance_export",
     "admin.project_setup",
+    "admin.project_presence",
     "admin.rosters",
     "admin.daily_roster_shift_setup_preview",
     "admin.daily_roster_shift_setup_save",
@@ -13716,6 +13717,8 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.employees_rehire_apply": "employee_movement.apply",
         "admin.employees_rehire_history": "manage_employees_view",
         "admin.assignments": "manage_assignments",
+        "admin.project_assignments": "manage_assignments",
+        "admin.project_shift_setup": "manage_policies",
         "admin.assignments_create": "manage_project",
         "admin.assignments_update": "manage_project",
         "admin.assignments_end": "manage_project",
@@ -16475,6 +16478,7 @@ def _dashboard_menu_visibility_for_user(user: "User | None") -> dict[str, object
 
 
 def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
+    endpoint = {"admin.project_assignments": "admin.assignments", "admin.project_shift_setup": "admin.policies"}.get(endpoint, endpoint)
     if not endpoint:
         return None
     endpoint = _ORGANIZATION_ADMIN_ENDPOINT_ALIASES.get(endpoint, endpoint)
@@ -31745,6 +31749,24 @@ def _project_workspace_sites_for_user(user: User | None, *, include_inactive: bo
     if not include_inactive:
         sites = [site for site in sites if int(site.get("is_active") or 0) == 1]
     return sites
+
+
+def _project_header_presence(context):
+    if context is None or not context.permissions.get("view_attendance"):
+        return None
+    from project_workspace.queries import live_presence_projection
+
+    now = _attendance_local_now(context.site.get("timezone") or "Asia/Jakarta")
+    conn = _db_connect()
+    try:
+        result = live_presence_projection(
+            conn, tenant_id=context.tenant_id, site_id=context.site_id,
+            work_date=now.date().isoformat(),
+        )
+    finally:
+        conn.close()
+    result["updated_at"] = now.strftime("%d-%m-%Y %H:%M:%S")
+    return result
 
 
 def _project_workspace_projection(context) -> tuple[list[dict], list[dict], dict]:
@@ -80397,23 +80419,13 @@ def admin_bp() -> Blueprint:
                     )
             finally:
                 conn.close()
-        assignment_url = url_for(
-            "admin.assignments",
-            tab="assignment",
-            scope="site",
-            client_id=context.client_id,
-            site_id=context.site_id,
-        )
         canonical_urls = {
             "employees": url_for("admin.employees", site_id=context.site_id),
-            "assignments": assignment_url,
+            "assignments": url_for("admin.project_assignments", site_id=context.site_id),
             "pkwt": url_for("admin.assignments", tab="pkwt"),
             "positions": f"{url_for('organization.structure')}#org-positions",
             "sites": url_for("organization.locations"),
-            "work_rules": url_for(
-                "admin.policies", tab="shift", shift_tab="shift-setup",
-                client_id=context.client_id, site_id=context.site_id,
-            ),
+            "work_rules": url_for("admin.project_shift_setup", site_id=context.site_id),
             "attendance_policy": url_for(
                 "admin.policies", tab="policies", policy_child_tab="list",
                 client_id=context.client_id, site_id=context.site_id,
@@ -80486,6 +80498,7 @@ def admin_bp() -> Blueprint:
             "dashboard/projects/workspace.html",
             user=user,
             project_context=context,
+            project_presence=_project_header_presence(context),
             project_view=view_name,
             project_workforce=workforce,
             project_positions=positions,
@@ -80514,6 +80527,8 @@ def admin_bp() -> Blueprint:
     def project_workforce_view(site_id: int, view_name: str):
         if view_name not in {"employees", "assignments", "pkwt", "positions"}:
             abort(404)
+        if view_name == "assignments":
+            return redirect(url_for("admin.project_assignments", site_id=site_id))
         return _render_project_workspace(site_id, f"workforce-{view_name}")
 
     @bp.route("/projects/<int:site_id>/scheduling", methods=["GET"])
@@ -80597,12 +80612,53 @@ def admin_bp() -> Blueprint:
     def project_setup(site_id: int):
         return _render_project_workspace(site_id, "setup")
 
+    @bp.route("/projects/<int:site_id>/presence", methods=["GET"])
+    def project_presence(site_id: int):
+        context = _resolve_project_workspace_context(_current_user(), site_id)
+        if not context.permissions.get("view_attendance"):
+            abort(403)
+        response = jsonify(_project_header_presence(context))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def _project_action_context(*, resource=None, shift=False):
+        raw = request.args.get("project_site_id")
+        if raw is None:
+            return None
+        try:
+            site_id = int(raw)
+        except (TypeError, ValueError):
+            abort(400)
+        context = _resolve_project_workspace_context(_current_user(), site_id)
+        if resource is not None and (
+            int(resource.get("tenant_id") or 0) != context.tenant_id
+            or int(resource.get("site_id") or 0) != context.site_id
+            or (shift and resource.get("scope_type") != "SITE")
+        ):
+            abort(404)
+        if request.method == "POST" and "site_id" in request.form:
+            if request.form.get("site_id") != str(context.site_id):
+                abort(400)
+        if shift and request.method == "POST" and "scope_type" in request.form:
+            if request.form.get("scope_type") != "SITE" or request.form.get("employee_id"):
+                abort(400)
+        return context
+
+    def _project_action_return(endpoint, **values):
+        context = _project_action_context()
+        if context:
+            values = {"site_id": context.site_id}
+            endpoint = "admin.project_assignments" if endpoint == "admin.assignments" else "admin.project_shift_setup"
+        return url_for(endpoint, **values)
+
+    @bp.route("/projects/<int:site_id>/assignments", methods=["GET"], endpoint="project_assignments")
     @bp.route("/assignments", methods=["GET"])
-    def assignments():
+    def assignments(site_id=None):
         user = _current_user()
         _require_hr_or_client_admin(user)
         if (request.args.get("tab") or "").strip().lower() == "pkwt" and not _effective_permissions_for(user).get("pkwt_view"):
             abort(403)
+        project_context = _resolve_project_workspace_context(user, site_id) if site_id is not None else None
         client_scope = _client_admin_client_id(user)
         tenant_id = _resolve_tenant_id_for_user(user)
         sites = _list_sites_for_user_scope(user, client_scope=client_scope)
@@ -80631,6 +80687,13 @@ def admin_bp() -> Blueprint:
             selected_site = allowed_sites[requested_site_id]
             if int(selected_site.get("client_id") or 0) == int(selected_client_id):
                 selected_site_id = requested_site_id
+
+        if project_context:
+            list_scope = "site"
+            selected_site_id = project_context.site_id
+            selected_client_id = project_context.client_id
+            sites = [site for site in sites if int(site["id"]) == selected_site_id]
+            clients = [client for client in clients if int(client["id"]) == selected_client_id]
 
         date_mode = (request.args.get("date_mode") or "date").strip().lower()
         if date_mode not in {"date", "month", "year"}:
@@ -80687,11 +80750,15 @@ def admin_bp() -> Blueprint:
         }
         employee_readiness = _assignment_employee_candidates(user, tenant_id=tenant_id)
         assignment_positions = _assignment_structure_positions(user, tenant_id=tenant_id)
-        pkwt_employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
-        pkwt_assignments = _list_assignments(tenant_id=tenant_id)
+        pkwt_employees = [] if project_context else (_list_employees(tenant_id=tenant_id) if tenant_id else _list_employees())
+        pkwt_assignments = [] if project_context else _list_assignments(tenant_id=tenant_id)
         return render_template(
             "dashboard/admin_assignments.html",
             user=user,
+            project_context=project_context,
+            project_presence=_project_header_presence(project_context),
+            project_payroll_available=bool(project_context and "payroll" in project_context.allowed_modules and _is_pro(user) and _payroll_enabled(user)),
+            project_view="workforce-assignments",
             employees=[
                 employee
                 for employee in employee_readiness
@@ -80708,8 +80775,8 @@ def admin_bp() -> Blueprint:
             sites=sites,
             assignments=assignments,
             assignment_page=assignment_page,
-            assignment_previous_url=url_for("admin.assignments", **page_args, page=assignment_page - 1) if assignment_page > 1 else None,
-            assignment_next_url=url_for("admin.assignments", **page_args, page=assignment_page + 1) if assignment_has_next else None,
+            assignment_previous_url=url_for("admin.project_assignments" if project_context else "admin.assignments", **page_args, page=assignment_page - 1) if assignment_page > 1 else None,
+            assignment_next_url=url_for("admin.project_assignments" if project_context else "admin.assignments", **page_args, page=assignment_page + 1) if assignment_has_next else None,
             pkwt_employees=pkwt_employees,
             pkwt_assignments=pkwt_assignments,
             assignment_filters={
@@ -82758,14 +82825,18 @@ def admin_bp() -> Blueprint:
             flash(str(err))
         return redirect(url_for("admin.rosters", roster_tab=return_tab, month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))
 
+    @bp.route("/projects/<int:site_id>/scheduling/shift-setup", methods=["GET"], endpoint="project_shift_setup")
     @bp.route("/policies", methods=["GET"])
-    def policies():
+    def policies(site_id=None):
         user = _current_user()
+        project_context = _resolve_project_workspace_context(user, site_id) if site_id is not None else None
+        if project_context:
+            _require_hr_superadmin(user)
         client_scope = _client_admin_client_id(user)
         client_row = _get_client_by_id(client_scope) if client_scope else None
         policy_context = _admin_policy_context_for_user(user)
         tenant_id = _resolve_tenant_id_for_user(user)
-        prefill_site_id = request.args.get("site_id", type=int)
+        prefill_site_id = site_id if project_context else request.args.get("site_id", type=int)
         prefill_site = next(
             (
                 site for site in policy_context.get("sites", [])
@@ -82779,15 +82850,29 @@ def admin_bp() -> Blueprint:
             tenant_id=tenant_id,
             client_id=client_scope,
         )
+        shift_master = (
+            _list_shifts(tenant_id, include_global=not bool(project_context))
+            if tenant_id and user and user.role == "hr_superadmin" else []
+        )
+        if project_context:
+            shift_master = [
+                row for row in shift_master
+                if row.get("scope_type") == "SITE"
+                and int(row.get("site_id") or 0) == project_context.site_id
+            ]
         return render_template(
             "dashboard/admin_policies.html",
             user=user,
+            project_context=project_context,
+            project_presence=_project_header_presence(project_context),
+            project_payroll_available=bool(project_context and "payroll" in project_context.allowed_modules and _is_pro(user) and _payroll_enabled(user)),
+            project_view="scheduling",
             clients=policy_context["clients"] if not client_scope else [dict(client_row)] if client_row else [],
             sites=policy_context["sites"] if not client_scope else _list_sites_by_client(client_scope),
             policies=policy_context["policies"] if not client_scope else _annotate_policy_statuses(_list_policies_by_client(client_scope)),
             policy_context=policy_context,
             policy_employees=policy_employees,
-            shift_master=_list_shifts(tenant_id, include_global=True) if tenant_id and user and user.role == "hr_superadmin" else [],
+            shift_master=shift_master,
             shift_scope_clients=_list_clients_for_tenant(tenant_id) if tenant_id else [],
             shift_scope_sites=_list_sites_for_tenant(tenant_id) if tenant_id else [],
             shift_scope_employees=(
@@ -83035,6 +83120,7 @@ def admin_bp() -> Blueprint:
 
         user = _current_user()
         _require_hr_or_client_admin(user)
+        _project_action_context(shift=False)
         employee_id_values = [
             value.strip()
             for value in request.form.getlist("employee_ids")
@@ -83057,14 +83143,14 @@ def admin_bp() -> Blueprint:
 
         if not employee_id_values or not site_id_raw:
             flash("Pilih minimal satu pegawai dan site.")
-            return redirect(url_for("admin.assignments", tab="create"))
+            return redirect(_project_action_return("admin.assignments", tab="create"))
         try:
             employee_ids = list(dict.fromkeys(int(value) for value in employee_id_values))
             site_id = int(site_id_raw)
             position_id = int(position_id_raw) if position_id_raw else None
         except ValueError:
             flash("Pegawai, site, atau jabatan tidak valid.")
-            return redirect(url_for("admin.assignments", tab="create"))
+            return redirect(_project_action_return("admin.assignments", tab="create"))
         if (
             any(not _tenant_scope_allows_employee(user, employee_id) for employee_id in employee_ids)
             or not _tenant_scope_allows_site(user, site_id)
@@ -83078,11 +83164,11 @@ def admin_bp() -> Blueprint:
         normalized_start = _normalize_date_input(start_date) if start_date else None
         if start_date and not normalized_start:
             flash("Tanggal mulai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
-            return redirect(url_for("admin.assignments", tab="create"))
+            return redirect(_project_action_return("admin.assignments", tab="create"))
         normalized_end = _normalize_date_input(end_date) if end_date else None
         if end_date and not normalized_end:
             flash("Tanggal selesai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
-            return redirect(url_for("admin.assignments", tab="create"))
+            return redirect(_project_action_return("admin.assignments", tab="create"))
         assignment_defaults, defaults_error = _assignment_shift_workmode_payload(
             request.form,
             site_id=site_id,
@@ -83090,7 +83176,7 @@ def admin_bp() -> Blueprint:
         )
         if defaults_error:
             flash(defaults_error)
-            return redirect(url_for("admin.assignments", tab="create"))
+            return redirect(_project_action_return("admin.assignments", tab="create"))
         assignment_defaults = assignment_defaults or {}
 
         try:
@@ -83112,11 +83198,11 @@ def admin_bp() -> Blueprint:
             )
         except EmployeeServiceError as exc:
             flash(f"Batch dibatalkan. {exc.message}")
-            return redirect(url_for("admin.assignments", tab="create"))
+            return redirect(_project_action_return("admin.assignments", tab="create"))
         if shift_deprecation_warning:
             flash(shift_deprecation_warning)
         flash(f"{len(assignment_ids)} Assignment berhasil ditambahkan.")
-        return redirect(url_for("admin.assignments", tab="list"))
+        return redirect(_project_action_return("admin.assignments", tab="list"))
 
     @bp.route("/assignments/<int:assignment_id>/update", methods=["POST"])
     def assignments_update(assignment_id: int):
@@ -83124,6 +83210,11 @@ def admin_bp() -> Blueprint:
 
         user = _current_user()
         _require_hr_or_client_admin(user)
+        if "project_site_id" in request.args:
+            project_resource = _get_assignment_by_id(assignment_id)
+            if not project_resource:
+                abort(404)
+            _project_action_context(resource=project_resource, shift=False)
         employee_id_raw = (request.form.get("employee_id") or "").strip()
         site_id_raw = (request.form.get("site_id") or "").strip()
         position_id_raw = (request.form.get("position_id") or "").strip()
@@ -83136,14 +83227,14 @@ def admin_bp() -> Blueprint:
 
         if not employee_id_raw or not site_id_raw:
             flash("Pegawai dan site wajib dipilih.")
-            return redirect(url_for("admin.assignments"))
+            return redirect(_project_action_return("admin.assignments"))
         try:
             employee_id = int(employee_id_raw)
             site_id = int(site_id_raw)
             position_id = int(position_id_raw) if position_id_raw else None
         except ValueError:
             flash("Pegawai, site, atau jabatan tidak valid.")
-            return redirect(url_for("admin.assignments"))
+            return redirect(_project_action_return("admin.assignments"))
         if user and user.role == "client_admin":
             _require_client_admin_site(user, site_id)
         if status not in {"ACTIVE", "ENDED"}:
@@ -83152,11 +83243,11 @@ def admin_bp() -> Blueprint:
         normalized_start = _normalize_date_input(start_date) if start_date else None
         if start_date and not normalized_start:
             flash("Tanggal mulai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
-            return redirect(url_for("admin.assignments"))
+            return redirect(_project_action_return("admin.assignments"))
         normalized_end = _normalize_date_input(end_date) if end_date else None
         if end_date and not normalized_end:
             flash("Tanggal selesai wajib format DD-MM-YYYY (contoh 01-02-2026) atau 1 Feb 2026.")
-            return redirect(url_for("admin.assignments"))
+            return redirect(_project_action_return("admin.assignments"))
         assignment_defaults, defaults_error = _assignment_shift_workmode_payload(
             request.form,
             site_id=site_id,
@@ -83164,13 +83255,13 @@ def admin_bp() -> Blueprint:
         )
         if defaults_error:
             flash(defaults_error)
-            return redirect(url_for("admin.assignments"))
+            return redirect(_project_action_return("admin.assignments"))
         assignment_defaults = assignment_defaults or {}
 
         current = _get_assignment_by_id(assignment_id)
         if not current:
             flash("Assignment tidak ditemukan.")
-            return redirect(url_for("admin.assignments"))
+            return redirect(_project_action_return("admin.assignments"))
         if not _tenant_scope_allows_assignment(user, current):
             abort(404)
         if not normalized_start:
@@ -83189,13 +83280,13 @@ def admin_bp() -> Blueprint:
                     conn.close()
             if not normalized_start:
                 flash("Tanggal gabung Employee belum tersedia untuk fallback tanggal mulai Assignment.")
-                return redirect(url_for("admin.assignments"))
+                return redirect(_project_action_return("admin.assignments"))
         if position_id is not None:
             try:
                 position = _resolve_assignment_structure_position(user, position_id)
             except EmployeeServiceError as exc:
                 flash(exc.message)
-                return redirect(url_for("admin.assignments"))
+                return redirect(_project_action_return("admin.assignments"))
             job_title = str(position["name"])
         elif int(current.get("employee_id") or 0) == employee_id:
             position_id = current.get("position_id")
@@ -83223,7 +83314,7 @@ def admin_bp() -> Blueprint:
                 _assert_assignment_employee_eligible(user, employee_id)
             except EmployeeServiceError as exc:
                 flash(exc.message)
-                return redirect(url_for("admin.assignments"))
+                return redirect(_project_action_return("admin.assignments"))
 
         if status == "ACTIVE":
             current_status = (current.get("status") or "").upper()
@@ -83248,11 +83339,11 @@ def admin_bp() -> Blueprint:
                     )
                 except EmployeeServiceError as exc:
                     flash(exc.message)
-                    return redirect(url_for("admin.assignments"))
+                    return redirect(_project_action_return("admin.assignments"))
                 if shift_deprecation_warning:
                     flash(shift_deprecation_warning)
                 flash("Assignment baru dibuat (history tersimpan).")
-                return redirect(url_for("admin.assignments"))
+                return redirect(_project_action_return("admin.assignments"))
 
         try:
             _update_assignment(
@@ -83271,7 +83362,7 @@ def admin_bp() -> Blueprint:
             )
         except EmployeeServiceError as exc:
             flash(exc.message)
-            return redirect(url_for("admin.assignments"))
+            return redirect(_project_action_return("admin.assignments"))
         preserved_legacy_shift_id = current.get("shift_id")
         _log_audit_event(
             entity_type="assignment",
@@ -83297,12 +83388,17 @@ def admin_bp() -> Blueprint:
         if shift_deprecation_warning:
             flash(shift_deprecation_warning)
         flash("Assignment berhasil diperbarui.")
-        return redirect(url_for("admin.assignments"))
+        return redirect(_project_action_return("admin.assignments"))
 
     @bp.route("/assignments/<int:assignment_id>/end", methods=["POST"])
     def assignments_end(assignment_id: int):
         user = _current_user()
         _require_hr_or_client_admin(user)
+        if "project_site_id" in request.args:
+            project_resource = _get_assignment_by_id(assignment_id)
+            if not project_resource:
+                abort(404)
+            _project_action_context(resource=project_resource, shift=False)
         current = _get_assignment_by_id(assignment_id)
         if not current or not _tenant_scope_allows_assignment(user, current):
             abort(404)
@@ -83321,16 +83417,21 @@ def admin_bp() -> Blueprint:
             },
         )
         flash("Assignment ditutup.")
-        return redirect(url_for("admin.assignments"))
+        return redirect(_project_action_return("admin.assignments"))
 
     @bp.route("/assignments/<int:assignment_id>/delete", methods=["POST"])
     def assignments_delete(assignment_id: int):
         user = _current_user()
         _require_hr_or_client_admin(user)
+        if "project_site_id" in request.args:
+            project_resource = _get_assignment_by_id(assignment_id)
+            if not project_resource:
+                abort(404)
+            _project_action_context(resource=project_resource, shift=False)
         current = _get_assignment_by_id(assignment_id)
         if not current:
             flash("Assignment tidak ditemukan.")
-            return redirect(url_for("admin.assignments"))
+            return redirect(_project_action_return("admin.assignments"))
         if not _tenant_scope_allows_assignment(user, current):
             abort(404)
         if user and user.role == "client_admin":
@@ -83345,7 +83446,7 @@ def admin_bp() -> Blueprint:
             details={"before": current},
         )
         flash("Assignment diarsipkan.")
-        return redirect(url_for("admin.assignments"))
+        return redirect(_project_action_return("admin.assignments"))
 
     @bp.route("/policies/create", methods=["POST"])
     def policies_create():
@@ -89681,17 +89782,18 @@ def admin_bp() -> Blueprint:
     def settings_shift_master_create():
         user = _current_user()
         _require_hr_superadmin(user)
+        _project_action_context(shift=True)
         tenant_id = _resolve_tenant_id_for_user(user)
         if not tenant_id:
             abort(403)
         payload, error = _shift_payload_from_form(request.form, tenant_id)
         if error:
             flash(error)
-            return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
+            return redirect(_project_action_return("admin.policies", tab="shift", shift_tab="shift-setup"))
         payload = payload or {}
         if not payload.get("scope_type"):
             flash("Scope pemilik Shift wajib dipilih.")
-            return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
+            return redirect(_project_action_return("admin.policies", tab="shift", shift_tab="shift-setup"))
         try:
             shift_id = _create_shift(
                 payload["name"],
@@ -89721,23 +89823,28 @@ def admin_bp() -> Blueprint:
             flash("Master shift berhasil dibuat.")
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
+        return redirect(_project_action_return("admin.policies", tab="shift", shift_tab="shift-setup"))
 
     @bp.route("/settings/shift-workmode/shifts/<int:shift_id>/update", methods=["POST"])
     def settings_shift_master_update(shift_id: int):
         user = _current_user()
         _require_hr_superadmin(user)
+        if "project_site_id" in request.args:
+            project_resource = next((row for row in _list_shifts(_resolve_tenant_id_for_user(user), include_global=False) if int(row["id"]) == shift_id), None)
+            if not project_resource:
+                abort(404)
+            _project_action_context(resource=project_resource, shift=True)
         tenant_id = _resolve_tenant_id_for_user(user)
         if not tenant_id:
             abort(403)
         payload, error = _shift_payload_from_form(request.form, tenant_id)
         if error:
             flash(error)
-            return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
+            return redirect(_project_action_return("admin.policies", tab="shift", shift_tab="shift-setup"))
         payload = payload or {}
         if not payload.get("scope_type"):
             flash("Scope pemilik Shift wajib dipilih.")
-            return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
+            return redirect(_project_action_return("admin.policies", tab="shift", shift_tab="shift-setup"))
         before = next((row for row in _list_shifts(tenant_id, include_global=True) if int(row.get("id") or 0) == int(shift_id)), None)
         try:
             _update_shift(
@@ -89769,12 +89876,17 @@ def admin_bp() -> Blueprint:
             flash("Master shift berhasil diperbarui.")
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
+        return redirect(_project_action_return("admin.policies", tab="shift", shift_tab="shift-setup"))
 
     @bp.route("/settings/shift-workmode/shifts/<int:shift_id>/delete", methods=["POST"])
     def settings_shift_master_delete(shift_id: int):
         user = _current_user()
         _require_hr_superadmin(user)
+        if "project_site_id" in request.args:
+            project_resource = next((row for row in _list_shifts(_resolve_tenant_id_for_user(user), include_global=False) if int(row["id"]) == shift_id), None)
+            if not project_resource:
+                abort(404)
+            _project_action_context(resource=project_resource, shift=True)
         tenant_id = _resolve_tenant_id_for_user(user)
         if not tenant_id:
             abort(403)
@@ -89788,7 +89900,7 @@ def admin_bp() -> Blueprint:
         )
         if not before:
             flash("Shift tidak ditemukan atau tidak berada dalam tenant Anda.")
-            return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
+            return redirect(_project_action_return("admin.policies", tab="shift", shift_tab="shift-setup"))
         try:
             _delete_shift(shift_id, tenant_id=tenant_id)
             _log_audit_event(
@@ -89804,7 +89916,7 @@ def admin_bp() -> Blueprint:
             flash("Shift tidak dapat dihapus karena masih digunakan. Nonaktifkan shift untuk mempertahankan riwayat data.")
         except ValueError as err:
             flash(str(err))
-        return redirect(url_for("admin.policies", tab="shift", shift_tab="shift-setup"))
+        return redirect(_project_action_return("admin.policies", tab="shift", shift_tab="shift-setup"))
 
     @bp.route("/settings/shift-workmode/work-modes/create", methods=["POST"])
     def settings_work_mode_policy_create():

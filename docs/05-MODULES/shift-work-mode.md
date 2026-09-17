@@ -444,3 +444,13 @@ gembok: terbuka untuk roster belum Final, tertutup untuk publication aktif, dan 
 peringatan untuk locked roster yang belum memiliki publication aktif atau mengalami
 drift. Klik status membuka modal Lock Roster atau detail publication; tidak tersedia
 aksi unlock langsung.
+
+### Project Setup Shift entrypoint
+
+`/dashboard/admin/projects/<site_id>/scheduling/shift-setup` renders the existing
+Shift form/actions for SITE-owned masters of the selected canonical Site. Project
+and scope are fixed; server guards reject another Site, another tenant, or a
+Client/Employee scope mutation through this entrypoint. Create/edit/delete return
+to the same Project and use the existing canonical writers, audit and validation.
+Global Work Rules retains all supported scopes. This entrypoint does not alter
+roster authority or Employee/Site/Client precedence. Manual visual UAT is pending.

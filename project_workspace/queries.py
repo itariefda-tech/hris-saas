@@ -6,6 +6,52 @@ from datetime import date
 import sqlite3
 
 
+def live_presence_projection(
+    conn: sqlite3.Connection, *, tenant_id: int, site_id: int, work_date: str
+) -> dict:
+    """Unique Employees currently checked in and scheduled Employees yet to arrive.
+
+    This is an operational read model, not an absence/payroll decision. Completed
+    attendance, off days and approved leave are not counted as missing check-ins.
+    """
+    row = conn.execute(
+        """
+        WITH evidence AS (
+            SELECT employee_id,
+                   MAX(CASE WHEN lower(event_type) = 'checkin' THEN 1 ELSE 0 END) AS checked_in,
+                   MAX(CASE WHEN lower(event_type) = 'checkout' THEN 1 ELSE 0 END) AS checked_out
+            FROM attendance_events
+            WHERE tenant_id = :tenant AND site_id = :site AND work_date = :day
+              AND employee_id IS NOT NULL
+              AND lower(COALESCE(event_status, 'raw')) NOT IN ('rejected', 'superseded', 'void')
+            GROUP BY employee_id
+        ), expected AS (
+            SELECT DISTINCT r.employee_id
+            FROM employee_rosters r
+            JOIN shifts sh ON sh.id = r.shift_id
+              AND (sh.tenant_id = r.tenant_id OR sh.tenant_id IS NULL)
+            WHERE r.tenant_id = :tenant AND r.site_id = :site AND r.roster_date = :day
+              AND r.employee_id IS NOT NULL AND COALESCE(sh.is_off_day, 0) = 0
+              AND lower(COALESCE(r.status, 'scheduled')) <> 'cancelled'
+              AND NOT EXISTS (
+                  SELECT 1 FROM leave_requests l
+                  JOIN assignments a ON a.id = l.assignment_id
+                  WHERE a.tenant_id = r.tenant_id AND a.site_id = r.site_id
+                    AND a.employee_id = r.employee_id
+                    AND lower(l.status) = 'approved'
+                    AND l.date_from <= :day AND l.date_to >= :day
+              )
+        )
+        SELECT (SELECT COUNT(*) FROM evidence WHERE checked_in = 1 AND checked_out = 0) AS present,
+               (SELECT COUNT(*) FROM expected x WHERE NOT EXISTS (
+                   SELECT 1 FROM evidence e WHERE e.employee_id = x.employee_id AND e.checked_in = 1
+               )) AS not_arrived
+        """,
+        {"tenant": tenant_id, "site": site_id, "day": work_date},
+    ).fetchone()
+    return {"work_date": work_date, "present": int(row[0]), "not_arrived": int(row[1])}
+
+
 def workforce_projection(
     conn: sqlite3.Connection,
     *,

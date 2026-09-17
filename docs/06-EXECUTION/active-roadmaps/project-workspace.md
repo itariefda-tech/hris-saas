@@ -5,7 +5,7 @@ status: ACTIVE
 module: cross-domain
 concern: project-workspace
 owner: architecture-ui
-last_verified: 2026-09-07
+last_verified: 2026-09-17
 verified_against_commit: worktree
 supersedes: []
 execution_mode: BATCHED_CONTINUOUS_DELIVERY
@@ -36,8 +36,10 @@ Target utamanya:
 > Pengguna memilih Project sekali, lalu membuka aktivitas operasional di dalam konteks
 > tersebut tanpa membentuk data, service, writer, atau business rule baru.
 
-Status implementasi saat checkpoint ini: **BATCH 4 TECHNICAL_COMPLETE_LOCAL — 9/9 fase;
-MANUAL UAT DAN RELEASE GATE BELUM SELESAI**.
+Status saat checkpoint 2026-09-17: **foundation Batch 1–4 tersedia; entrypoint operasional
+Setup Shift dan Assignment diimplementasikan lokal; manual UAT belum selesai**.
+Status 9/9 fase sebelumnya hanya mencakup foundation/read projection/deep-link, bukan
+seluruh workflow mutation Project. Lihat bagian 19 untuk continuation state terbaru.
 
 Execution gate: implementasi hanya boleh dimulai setelah pengguna mengirim perintah
 persis `START PROJECT WORKSPACE`. Persetujuan untuk mengedit roadmap ini bukan
@@ -760,18 +762,44 @@ yang tersisa menjadi multi-entrypoint nyata melalui reusable canonical form/acti
 - permission, tenant isolation, effective date, approval, lock, transaction, audit,
   idempotency, dan reload parity harus sama pada seluruh entrypoint.
 
-Rancangan ini belum diimplementasikan pada roadmap sekarang dan membutuhkan contract
-freeze serta audit reusable component sebelum coding.
+Checkpoint lokal 2026-09-17: entrypoint operasional pertama tersedia untuk Setup Shift
+(SITE-owned create/edit/delete) dan Assignment (bulk create/edit/end/archive). Keduanya
+merender form canonical di URL Project, mengunci `sites.id`, memvalidasi scope pada
+server, dan kembali ke Project setelah action. Global entrypoint tetap tersedia.
+PKWT, Position, Roster, Correction, Work Time, dan Payroll belum termasuk implementasi
+multi-entrypoint ini. Browser/manual UAT masih diperlukan.
 
 ## 18. Langkah berikutnya
 
-Priority: **P1 — jalankan UAT manual Batch 1–4, lalu susun roadmap Project-owned
-Workforce multi-entrypoint**.
+Priority: **P1 — UAT manual Setup Shift dan Assignment pada Project terpilih**.
 
-Alasan: final technical batch telah selesai, tetapi scoped deep-link yang tersisa belum
-memenuhi target multi-entrypoint mutation penuh. UAT manual menjaga regression safety;
-roadmap lanjutan kemudian dapat memecah reusable form/action secara bertahap tanpa
-membuat duplicate owner.
+Alasan: kedua entrypoint kini memakai form/action canonical dengan Project terkunci,
+namun visual desktop/mobile dan interaksi modal masih memerlukan acceptance pengguna.
+Entry point operasional modul lain tetap backlog; jangan menyatakan semua Workspace selesai.
 
 Status sekarang: **BATCH 4 TECHNICAL_COMPLETE_LOCAL — PENDING MANUAL UAT — RELEASE
 BLOCKED — NOT COMMITTED/PUSHED**.
+
+
+## 19. Checkpoint operasional lokal 2026-09-17
+
+- Authorization: pengguna meminta clone database live VPS ke lokal, kemudian melanjutkan
+  rekomendasi Setup Shift dan Assignment khusus Project.
+- URL: `/dashboard/admin/projects/<site_id>/scheduling/shift-setup` dan
+  `/dashboard/admin/projects/<site_id>/assignments`.
+- Form dan handler mutation memakai implementation canonical yang sama dengan modul
+  global. `project_site_id` pada action adalah konteks tervalidasi, bukan authorization.
+  Resource update/end/archive/delete harus berada pada exact tenant dan Site tersebut;
+  request pemindahan scope ke Site lain ditolak.
+- Daftar Shift di entrypoint ini hanya master SITE milik Project; shared Client/Employee
+  Shift tetap dikelola lewat entrypoint global. Ini tidak mengubah precedence jadwal.
+- Assignment list/filter/pagination dibatasi Site dari URL, sedangkan kandidat Create
+  tetap Employee eligible pada tenant sesuai aturan Assignment canonical.
+- Clone lokal diambil dari SQLite runtime container `/data/presensi.db` dengan SQLite
+  backup API, bukan database checkout `/app`. Backup lokal sebelumnya dipertahankan.
+  Database serta backup berada pada ignored paths; bukan fixture automated test.
+- Tidak ada perubahan data live VPS, deployment, atau perluasan business policy.
+- Status: implementasi lokal; lihat [verification evidence](../../07-EVIDENCE/project-workspace-operational-entrypoints-20260917.md) untuk hasil pemeriksaan.
+- Header operasional memakai koordinat Site, PIC, zona waktu, serta `Hadir live` dan
+  `Belum hadir` dengan refresh 60 detik. Ringkasan memakai canonical Attendance events
+  dan roster dalam exact tenant/Site; detail definisi ada pada dokumen Attendance.

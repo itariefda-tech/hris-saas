@@ -1,11 +1,32 @@
-<header class="project-context-header">
-  <div>
-    <div class="project-context-header__eyebrow">PROJECT WORKSPACE</div>
-    <h2>{{ project_context.site_name }}</h2>
-    <p>{{ project_context.client_name or 'Client belum ditentukan' }} · Site {{ project_context.site_name }}</p>
-  </div>
+<header class="project-context-header" aria-label="Informasi operasional Project"{% if project_presence %} data-project-presence-url="{{ url_for('admin.project_presence', site_id=project_context.site_id) }}"{% endif %}>
+  <dl class="project-operational-meta">
+    <div class="project-operational-meta__item">
+      <dt>PIC Project</dt>
+      <dd>{{ project_context.site.pic_name or 'Belum ditentukan' }}</dd>
+    </div>
+    <div class="project-operational-meta__item project-operational-meta__item--location">
+      <dt>Titik koordinat</dt>
+      <dd>{% if project_context.site.latitude is defined and project_context.site.longitude is defined and project_context.site.latitude is not none and project_context.site.longitude is not none and project_context.site.latitude != '' and project_context.site.longitude != '' %}{{ project_context.site.latitude }}, {{ project_context.site.longitude }}{% else %}Belum diatur{% endif %}</dd>
+    </div>
+    {% if project_presence %}
+    <div class="project-operational-meta__item project-operational-meta__item--presence" title="Sudah check-in dan belum check-out pada hari kerja Project.">
+      <dt>Hadir live</dt>
+      <dd><strong data-project-present>{{ project_presence.present }}</strong> <small>Employee</small></dd>
+    </div>
+    <div class="project-operational-meta__item project-operational-meta__item--presence" title="Dijadwalkan bekerja hari ini dan belum check-in. Off-day dan cuti disetujui tidak dihitung; bukan keputusan alpa.">
+      <dt>Belum hadir</dt>
+      <dd><strong data-project-not-arrived>{{ project_presence.not_arrived }}</strong> <small>Employee</small></dd>
+    </div>
+    {% endif %}
+    <div class="project-operational-meta__item">
+      <dt>Zona waktu</dt>
+      <dd>{{ project_context.site.timezone or 'Belum diatur' }}</dd>
+    </div>
+  </dl>
   <div class="project-context-header__actions">
     <span class="project-status-chip">{{ 'Active' if project_context.site.is_active else 'Inactive' }}</span>
     <a class="btn secondary" href="{{ url_for('admin.projects') }}">Switch Project</a>
   </div>
+  {% if project_presence %}<small class="project-presence-updated" data-project-presence-updated aria-live="polite">Diperbarui {{ project_presence.updated_at }} · otomatis setiap 60 detik</small>{% endif %}
 </header>
+{% if project_presence %}<script src="{{ url_for('static', filename='js/project_presence.js') }}?v={{ boot_id|default('') }}" defer></script>{% endif %}

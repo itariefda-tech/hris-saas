@@ -13,7 +13,7 @@ def test_hr_parent_binder_groups_pkwt_under_assignment():
     assert "url_for('admin.pkwt')" not in sidebar
     assert 'aria-label="Assignment Workspace Tabs"' in assignment
     assert assignment.count('class="tab-btn hr-binder-tab') == 2
-    assert 'href="{{ url_for(\'admin.assignments\', tab=\'assignment\') }}"' in assignment
+    assert 'href="{{ url_for(\'admin.project_assignments\', site_id=project_context.site_id) if project_context else url_for(\'admin.assignments\', tab=\'assignment\') }}"' in assignment
     assert 'href="{{ url_for(\'admin.assignments\', tab=\'pkwt\') }}"' in assignment
     assert 'include "dashboard/_pkwt_assignment_workspace.html"' in assignment
 
@@ -32,7 +32,7 @@ def test_assignment_form_uses_the_pkwt_grid_and_label_standard():
     assignment = (ROOT / "templates/dashboard/admin_assignments.html").read_text(encoding="utf-8")
 
     assert 'class="form-grid assignment-form-grid" id="assignment-create-form"' in assignment
-    assert 'class="form-grid assignment-form-grid" method="post" action="{{ url_for(\'admin.assignments_update\', assignment_id=a.id) }}"' in assignment
+    assert 'class="form-grid assignment-form-grid" method="post" action="{{ url_for(\'admin.assignments_update\', assignment_id=a.id, project_site_id=project_context.site_id if project_context else none) }}"' in assignment
     assert ".assignment-form-grid { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:9px; }" in assignment
     assert ".assignment-form-grid .form-row { display:grid; grid-template-columns:1fr; gap:5px; align-items:normal; }" in assignment
     assert ".assignment-form-grid .form-row .label { font-size:12px; color:var(--muted); font-weight:700; }" in assignment

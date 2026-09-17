@@ -1,6 +1,6 @@
 {% extends "dashboard/base.html" %}
-{% set active = "assignments" %}
-{% set heading = "HR Management" %}
+{% set active = "projects" if project_context else "assignments" %}
+{% set heading = project_context.site_name if project_context else "HR Management" %}
 {% set subtitle = "Employee deployment ke client/site dengan readiness yang terukur" %}
 
 {% block head_extra %}
@@ -71,17 +71,18 @@
 {% endblock %}
 
 {% block body %}
+{% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
 {% set requested_assignment_tab = request.args.get('tab') or 'assignment' %}
-{% set assignment_tab = 'pkwt' if requested_assignment_tab == 'pkwt' else 'assignment' %}
+{% set assignment_tab = 'pkwt' if requested_assignment_tab == 'pkwt' and not project_context else 'assignment' %}
 <div class="hr-settings-shell">
 <div class="card hr-binder">
   {% set assignment_parent_index = namespace(value=1) %}
   <nav class="tabs hr-binder-tabs" aria-label="Assignment Workspace Tabs">
-    <a class="tab-btn hr-binder-tab {% if assignment_tab == 'assignment' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='assignment') }}" {% if assignment_tab == 'assignment' %}aria-current="page"{% endif %}>
+    <a class="tab-btn hr-binder-tab {% if assignment_tab == 'assignment' %}active{% endif %}" href="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments', tab='assignment') }}" {% if assignment_tab == 'assignment' %}aria-current="page"{% endif %}>
       <span class="hr-binder-tab__index">{{ "%02d"|format(assignment_parent_index.value) }}</span><span class="hr-binder-tab__label">Assignment</span>
     </a>
     {% set assignment_parent_index.value = assignment_parent_index.value + 1 %}
-    {% if permissions.get('pkwt_view', false) %}
+    {% if permissions.get('pkwt_view', false) and not project_context %}
     <a class="tab-btn hr-binder-tab {% if assignment_tab == 'pkwt' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='pkwt') }}" {% if assignment_tab == 'pkwt' %}aria-current="page"{% endif %}>
       <span class="hr-binder-tab__index">{{ "%02d"|format(assignment_parent_index.value) }}</span><span class="hr-binder-tab__label">PKWT</span>
     </a>
@@ -91,7 +92,7 @@
 {% if assignment_tab == "assignment" %}
 <div class="assignment-workspace">
 <div class="card" id="add-assignment">
-    <form class="form-grid assignment-form-grid" id="assignment-create-form" method="post" action="{{ url_for('admin.assignments_create') }}" data-structure-position-endpoint="{{ url_for('admin.organization_structure_positions') }}">
+    <form class="form-grid assignment-form-grid" id="assignment-create-form" method="post" action="{{ url_for('admin.assignments_create', project_site_id=project_context.site_id if project_context else none) }}" data-structure-position-endpoint="{{ url_for('admin.organization_structure_positions') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <fieldset class="form-row assignment-employee-bulk" data-assignment-employee-bulk tabindex="-1">
       <legend class="label">Pegawai :</legend>
@@ -116,12 +117,12 @@
     </fieldset>
     <div class="form-row">
       <label class="label" for="assignment-site">Site :</label>
-      <select class="input" id="assignment-site" name="site_id" required data-assignment-site-select>
+      {% if project_context %}<input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><span class="input" id="assignment-site" data-project-fixed-site>{{ project_context.site_name }}</span>{% else %}<select class="input" id="assignment-site" name="site_id" required data-assignment-site-select>
         <option value="" {% if not assignment_filters.site_id %}selected{% endif %}>Pilih site</option>
         {% for s in sites %}
         <option value="{{ s.id }}" {% if assignment_filters.site_id == s.id %}selected{% endif %}>{{ s.client_name or '-' }} - {{ s.name }}</option>
         {% endfor %}
-      </select>
+      </select>{% endif %}
     </div>
     <div class="form-row">
       <label class="label" for="assignment-job-title">Jabatan :</label>
@@ -211,8 +212,9 @@
     </section>
 </div>
 <div class="card" id="assignment-list">
-  <form class="assignment-list-filter" method="get" action="{{ url_for('admin.assignments') }}" data-assignment-list-filter>
+  <form class="assignment-list-filter" method="get" action="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments') }}" data-assignment-list-filter>
     <input type="hidden" name="tab" value="list" />
+    {% if not project_context %}
     <div class="assignment-filter-row">
       <fieldset class="assignment-filter-toggle">
         <legend class="label">Scope</legend>
@@ -238,6 +240,7 @@
         </select>
       </div>
     </div>
+    {% endif %}
     <div class="assignment-filter-row">
       <fieldset class="assignment-filter-toggle">
         <legend class="label">Periode</legend>
@@ -261,7 +264,7 @@
       </div>
       <div class="btn-row assignment-filter-actions">
         <button class="btn primary" type="submit">Apply</button>
-        <a class="btn secondary" href="{{ url_for('admin.assignments', tab='list') }}">Reset</a>
+        <a class="btn secondary" href="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments', tab='list') }}">Reset</a>
       </div>
     </div>
   </form>
@@ -323,11 +326,11 @@
             </summary>
             <div class="dropdown-menu">
               <button class="btn secondary" type="button" data-modal-open="assignment-edit-{{ a.id }}">Edit</button>
-              <form method="post" action="{{ url_for('admin.assignments_end', assignment_id=a.id) }}" onsubmit="return confirm('Akhiri assignment ini?');">
+              <form method="post" action="{{ url_for('admin.assignments_end', assignment_id=a.id, project_site_id=project_context.site_id if project_context else none) }}" onsubmit="return confirm('Akhiri assignment ini?');">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <button class="btn secondary" type="submit">End</button>
               </form>
-              <form method="post" action="{{ url_for('admin.assignments_delete', assignment_id=a.id) }}" onsubmit="return confirm('Arsipkan assignment ini?');">
+              <form method="post" action="{{ url_for('admin.assignments_delete', assignment_id=a.id, project_site_id=project_context.site_id if project_context else none) }}" onsubmit="return confirm('Arsipkan assignment ini?');">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <button class="btn secondary" type="submit">Archive</button>
               </form>
@@ -358,7 +361,7 @@
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="assignment-edit-title-{{ a.id }}">
     <div class="modal-title" id="assignment-edit-title-{{ a.id }}">Edit Assignment</div>
     <div class="stack">
-      <form class="form-grid assignment-form-grid" method="post" action="{{ url_for('admin.assignments_update', assignment_id=a.id) }}">
+      <form class="form-grid assignment-form-grid" method="post" action="{{ url_for('admin.assignments_update', assignment_id=a.id, project_site_id=project_context.site_id if project_context else none) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="form-row">
           <label class="label" for="assignment-employee-{{ a.id }}">Pegawai</label>
@@ -381,11 +384,11 @@
         </div>
         <div class="form-row">
           <label class="label" for="assignment-site-{{ a.id }}">Site</label>
-          <select class="input" id="assignment-site-{{ a.id }}" name="site_id" required data-assignment-site-select>
+          {% if project_context %}<input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><span class="input" id="assignment-site-{{ a.id }}" data-project-fixed-site>{{ project_context.site_name }}</span>{% else %}<select class="input" id="assignment-site-{{ a.id }}" name="site_id" required data-assignment-site-select>
             {% for s in sites %}
             <option value="{{ s.id }}" {% if a.site_id == s.id %}selected{% endif %}>{{ s.client_name or '-' }} - {{ s.name }}</option>
             {% endfor %}
-          </select>
+          </select>{% endif %}
         </div>
         <div class="form-row">
           <label class="label" for="assignment-job-title-{{ a.id }}">Jabatan</label>

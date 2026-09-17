@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% set active = "policies" %}
+{% set active = "projects" if project_context else "policies" %}
 {% set heading = "Work Rules" %}
 {% set policy_context = policy_context or {} %}
 {% set policy_scope_options = policy_context.scope_options or [
@@ -16,7 +16,7 @@
 {% set policy_site_label = policy_context.site_label or "Site" %}
 {% set has_active_policy = policy_context.has_active_policy %}
 {% set active_policy_count = policy_context.active_policy_count or 0 %}
-{% set heading = "HR Management" %}
+{% set heading = project_context.site_name if project_context else "HR Management" %}
 {% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
 
 {% block head_extra %}
@@ -26,9 +26,10 @@
 {% endblock %}
 
 {% block body %}
-{% set policy_tab = request.args.get('tab') or 'policies' %}
+{% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
+{% set policy_tab = 'shift' if project_context else request.args.get('tab') or 'policies' %}
 {% set policy_child_tab = request.args.get('policy_child_tab') or 'list' %}
-{% set shift_child_tab = request.args.get('shift_tab') or 'shift-setup' %}
+{% set shift_child_tab = 'shift-setup' if project_context else request.args.get('shift_tab') or 'shift-setup' %}
 <style>
   .work-rules-tabs-header { display:flex; align-items:center; gap:16px; padding-right:16px; }
   .work-rules-tabs-header .work-rules-parent-tabs { flex:1; min-width:0; }
@@ -160,6 +161,7 @@
 {% if shift_child_tab == 'work-mode' %}{% set shift_child_tab = 'shift-setup' %}{% endif %}
 <div class="hr-settings-shell">
 <div class="card hr-binder">
+  {% if not project_context %}
   {% set work_rules_tab = namespace(index=1) %}
   <div class="work-rules-tabs-header">
   <nav class="tabs hr-binder-tabs work-rules-parent-tabs" aria-label="Work Rules Workspace Tabs" data-legacy-route-label="Schedule Rules">
@@ -179,29 +181,30 @@
   <button type="button" class="btn secondary work-mode-info-button" aria-label="Informasi Work Mode" title="Informasi Work Mode" aria-haspopup="dialog" data-work-mode-info-open>!</button>
   {% endif %}
   </div>
+  {% else %}<h3>Setup Shift</h3><p class="muted">Shift khusus {{ project_context.site_name }}.</p>{% endif %}
   <div class="hr-binder-panel">
 
 {% if user.role == "hr_superadmin" and policy_tab == "shift" %}
 <div class="work-rules-shell">
   {% if shift_child_tab == "shift-setup" %}
     <section class="card work-rules-section" id="shift-setup" data-shift-master-ui>
-      <form class="work-rules-form shift-master-form" method="post" action="{{ url_for('admin.settings_shift_master_create') }}">
+      <form class="work-rules-form shift-master-form" method="post" action="{{ url_for('admin.settings_shift_master_create', project_site_id=project_context.site_id if project_context else none) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="shift-scope-layout">
           <div class="shift-scope-toggle-row">
-          <div class="form-row policy-scope-field">
+          {% if project_context %}<input type="hidden" name="scope_type" value="SITE" /><input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><div class="form-row"><span class="label">Project</span><strong>{{ project_context.site_name }}</strong></div>{% else %}<div class="form-row policy-scope-field">
             <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="shift_scope_ui_create" value="CLIENT" data-shift-scope-radio> Client</label><label><input type="radio" name="shift_scope_ui_create" value="SITE" checked data-shift-scope-radio> Site</label><label><input type="radio" name="shift_scope_ui_create" value="EMPLOYEE" data-shift-scope-radio> Employee</label></fieldset>
             <select class="input policy-scope-source" id="shift-create-scope" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="CLIENT">Client</option><option value="SITE" selected>Site</option><option value="EMPLOYEE">Employee</option></select>
-          </div></div>
+          </div>{% endif %}</div>
           <div class="shift-scope-name-row">
             <div class="form-row policy-scope-name-field"><label class="label" for="shift-create-name">Nama Shift</label><input class="input" id="shift-create-name" name="name" type="text" placeholder="Shift Pagi" data-shift-code-source required /></div>
           </div>
         </div>
-        <div class="shift-scope-owner-row">
+        {% if not project_context %}<div class="shift-scope-owner-row">
           <div class="form-row policy-scope-name-field"><label class="label">Client</label><select class="input" name="client_id" data-shift-owner-client><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}" {% if project_prefill_client_id == client.id %}selected{% endif %}>{{ client.name }}</option>{% endfor %}</select></div>
           <div class="form-row policy-scope-name-field"><label class="label">Site</label><select class="input" name="site_id" data-shift-owner-site disabled><option value="">Pilih Client terlebih dahulu</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
           <div class="form-row policy-scope-name-field"><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee disabled><option value="">Pilih Site terlebih dahulu</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
-        </div>
+        </div>{% endif %}
         <div class="form-row"><label class="label" for="shift-create-code">Kode (otomatis)</label><input class="input" id="shift-create-code" type="text" placeholder="Otomatis dari nama shift" data-shift-code-target disabled /></div>
         <div class="form-row"><label class="label" for="shift-create-start">Start</label><input class="input" id="shift-create-start" name="start_time" type="time" /></div>
         <div class="form-row"><label class="label" for="shift-create-end">End</label><input class="input" id="shift-create-end" name="end_time" type="time" /></div>
@@ -262,7 +265,7 @@
                   <button class="btn secondary shift-action-btn" type="button" data-modal-open="shift-edit-{{ sh.id }}" aria-label="Edit shift {{ sh.name }}" title="Edit shift">
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="m4 16.5-.7 4.2 4.2-.7L18.4 9.1a2.6 2.6 0 0 0-3.6-3.6L4 16.5Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="m13.4 6.9 3.7 3.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
                   </button>
-                  <form method="post" action="{{ url_for('admin.settings_shift_master_delete', shift_id=sh.id) }}" onsubmit="return confirm('Hapus shift ini? Shift yang masih digunakan tidak dapat dihapus.');">
+                  <form method="post" action="{{ url_for('admin.settings_shift_master_delete', shift_id=sh.id, project_site_id=project_context.site_id if project_context else none) }}" onsubmit="return confirm('Hapus shift ini? Shift yang masih digunakan tidak dapat dihapus.');">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                     <button class="btn danger shift-action-btn" type="submit" aria-label="Hapus shift {{ sh.name }}" title="Hapus shift">
                       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 7h14M10 11v5M14 11v5M9 7V4h6v3m-8 0 1 13h8l1-13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -287,22 +290,22 @@
         <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shift-edit-title-{{ sh.id }}">
           <div class="modal-title" id="shift-edit-title-{{ sh.id }}">Edit Shift</div>
           <div class="stack">
-            <form class="work-rules-form shift-master-form" method="post" action="{{ url_for('admin.settings_shift_master_update', shift_id=sh.id) }}">
+            <form class="work-rules-form shift-master-form" method="post" action="{{ url_for('admin.settings_shift_master_update', shift_id=sh.id, project_site_id=project_context.site_id if project_context else none) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <div class="shift-scope-layout">
-                <div class="shift-scope-toggle-row"><div class="form-row policy-scope-field">
+                <div class="shift-scope-toggle-row">{% if project_context %}<input type="hidden" name="scope_type" value="SITE" /><input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><div class="form-row"><span class="label">Project</span><strong>{{ project_context.site_name }}</strong></div>{% else %}<div class="form-row policy-scope-field">
                   <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="CLIENT" {% if sh.scope_type == 'CLIENT' %}checked{% endif %} data-shift-scope-radio> Client</label><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="SITE" {% if sh.scope_type == 'SITE' %}checked{% endif %} data-shift-scope-radio> Site</label><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}checked{% endif %} data-shift-scope-radio> Employee</label></fieldset>
                   <select class="input policy-scope-source" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="CLIENT" {% if sh.scope_type == 'CLIENT' %}selected{% endif %}>Client</option><option value="SITE" {% if sh.scope_type == 'SITE' %}selected{% endif %}>Site</option><option value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}selected{% endif %}>Employee</option></select>
-                </div></div>
+                </div>{% endif %}</div>
                 <div class="shift-scope-name-row">
                   <div class="form-row policy-scope-name-field"><label class="label" for="shift-name-{{ sh.id }}">Nama Shift</label><input class="input" id="shift-name-{{ sh.id }}" name="name" value="{{ sh.name }}" data-shift-code-source required /></div>
                 </div>
               </div>
-              <div class="shift-scope-owner-row">
+              {% if not project_context %}<div class="shift-scope-owner-row">
                 <div class="form-row policy-scope-name-field"><label class="label">Client</label><select class="input" name="client_id" data-shift-owner-client><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}" {% if sh.scope_client_id == client.id %}selected{% endif %}>{{ client.name }}</option>{% endfor %}</select></div>
                 <div class="form-row policy-scope-name-field"><label class="label">Site</label><select class="input" name="site_id" data-shift-owner-site><option value="">Pilih Client terlebih dahulu</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if sh.scope_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
                 <div class="form-row policy-scope-name-field"><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee data-current-employee="{{ sh.employee_id or '' }}"><option value="">Pilih Site terlebih dahulu</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}" {% if sh.employee_id == employee.id %}selected{% endif %}>{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
-              </div>
+              </div>{% endif %}
               <div class="form-row"><label class="label" for="shift-code-{{ sh.id }}">Kode (otomatis)</label><input class="input" id="shift-code-{{ sh.id }}" type="text" value="{{ sh.code or '' }}" data-shift-code-target disabled /></div>
               <div class="form-row"><label class="label" for="shift-start-{{ sh.id }}">Start</label><input class="input" id="shift-start-{{ sh.id }}" type="time" name="start_time" value="{{ sh.start_time or '' }}" /></div>
               <div class="form-row"><label class="label" for="shift-end-{{ sh.id }}">End</label><input class="input" id="shift-end-{{ sh.id }}" type="time" name="end_time" value="{{ sh.end_time or '' }}" /></div>

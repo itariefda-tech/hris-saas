@@ -193,3 +193,14 @@ Assignment resolver: an `ACTIVE` row is not current before `start_date` or after
 fallback. A real Admin Assignment Edit now has two-session Chromium proof that its
 persisted job title reaches Employee V2 after a cache-disabled hard reload. See the
 [local closure and operator UAT](../07-EVIDENCE/regression-reports/20260830-admin-employee-v2-cross-dashboard-local-uat.md).
+
+### Project-scoped entrypoint
+
+`/dashboard/admin/projects/<site_id>/assignments` reuses the canonical Assignment
+form and create/update/end/archive handlers. The Site is fixed by validated URL
+context; list filters and pagination cannot broaden it. Project actions carry a
+validated `project_site_id`, reject resource/target Site mismatches, and return to
+that Project on success or validation errors. Employee candidate eligibility,
+bulk atomicity, Position synchronization, and dated ownership remain unchanged.
+The global Assignment entrypoint remains available. This local entrypoint does
+not make Project Workspace a canonical domain owner.

@@ -950,3 +950,25 @@ def test_assignment_default_all_and_ten_item_pagination(assignment_phase_d_db):
         assert 'before</a>' in second
         assert 'ENDED' in first
         assert 'ACTIVE' in first
+
+
+def test_project_assignment_create_edit_reload_use_canonical_records(assignment_phase_d_db):
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    page = "/dashboard/admin/projects/811/assignments"
+    payload = {"csrf_token":"csrf-phase-d", "employee_ids":["81101","81102"], "site_id":"811", "position_id":"8112", "start_date":"2026-08-24", "status":"ACTIVE"}
+    with app.test_client() as client:
+        _login(client)
+        created = client.post("/dashboard/admin/assignments/create?project_site_id=811", data=payload)
+        assert created.status_code == 302 and created.location.endswith(page)
+        with sqlite3.connect(assignment_phase_d_db) as conn:
+            rows = conn.execute("SELECT id,employee_id,site_id FROM assignments WHERE employee_id IN (81101,81102) AND status='ACTIVE'").fetchall()
+        assert len(rows) == 2 and all(row[2] == 811 for row in rows)
+        html = client.get(page).get_data(as_text=True)
+        assert all(f'data-assignment-row="{row[0]}"' in html for row in rows)
+        updated = client.post(f"/dashboard/admin/assignments/{rows[0][0]}/update?project_site_id=811", data={"csrf_token":"csrf-phase-d", "employee_id":str(rows[0][1]), "site_id":"811", "position_id":"8113", "start_date":"2026-08-24", "status":"ACTIVE"})
+        assert updated.location.endswith(page)
+        with sqlite3.connect(assignment_phase_d_db) as conn:
+            assert conn.execute("SELECT position_id FROM assignments WHERE id=?",(rows[0][0],)).fetchone()[0] == 8113
+            assert conn.execute("SELECT position_id FROM employee_employments WHERE employee_id=?",(rows[0][1],)).fetchone()[0] == 8113
+        assert client.get(page).status_code == 200

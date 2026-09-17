@@ -122,6 +122,17 @@ Saat Project dipilih tanpa rentang tanggal eksplisit, Attendance Report default 
 date Site yang tampil. Pilihan `Laporan rentang` atau URL yang sudah membawa rentang
 tanggal mempertahankan laporan historis tanpa filter live.
 
+Header Project Workspace menampilkan koordinat Site dan ringkasan kehadiran read-only
+bagi pengguna dengan permission `view_attendance`. `Hadir live` menghitung Employee
+unik yang mempunyai check-in tanpa checkout pada business date timezone Site, dari
+`attendance_events` selain event rejected/superseded/void. `Belum hadir` menghitung
+Employee unik dalam roster kerja hari tersebut yang belum mempunyai check-in;
+roster cancelled, off-day, dan cuti approved tidak termasuk. Employee yang sudah
+checkout tidak masuk kedua angka. `Belum hadir` adalah indikator operasional,
+bukan penetapan alpa atau input perhitungan Payroll. Angka diperbarui setiap 60 detik
+saat halaman terlihat, menampilkan waktu pembaruan, dan menjadi `—` bila refresh gagal.
+Query dan endpoint memvalidasi exact tenant/Site serta memakai `Cache-Control: no-store`.
+
 Software status is `FUNCTIONAL — MANUAL DEVICE UAT PENDING`: Roster readiness, immutable events, calculations, Leave effects, and downstream Timesheet/Payroll integration are certified. Physical GPS/camera/QR behavior, deployment scheduler registration, and target-environment operations require separate evidence.
 
 Assignment Phase E membuat resolver context Employee-first. Login User hanya dapat

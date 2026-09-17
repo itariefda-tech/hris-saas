@@ -333,7 +333,7 @@ def test_project_directory_workspace_and_workforce_are_scoped_read_models(projec
     assert b">1<" in overview.data
     assert workforce.status_code == 200
     assert b"Project Employee" in workforce.data
-    assert b"/dashboard/admin/assignments?tab=assignment&amp;scope=site&amp;client_id=901&amp;site_id=901" in workforce.data
+    assert b"/dashboard/admin/projects/901/assignments" in workforce.data
     with sqlite3.connect(project_workspace_db) as conn:
         after = {
             table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
@@ -592,3 +592,111 @@ def test_project_route_map_is_unique_and_workspace_has_no_business_post_route(pr
         "/dashboard/admin/projects/<int:site_id>/reports/attendance.csv",
         "/dashboard/admin/projects/<int:site_id>/setup",
     }.issubset({rule for rule, _methods in identities})
+
+
+def test_project_presence_api_uses_site_date_scope_and_permission(project_workspace_db, monkeypatch):
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+
+    instant = datetime(2026, 9, 6, 18, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(presensi, "_attendance_local_now", lambda zone: instant.astimezone(ZoneInfo(zone)))
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        response = client.get("/dashboard/admin/projects/901/presence")
+        assert response.status_code == 200
+        assert response.headers["Cache-Control"] == "no-store"
+        assert response.json["work_date"] == "2026-09-07"
+        assert response.json["present"] == 1 and response.json["not_arrived"] == 0
+        assert client.get("/dashboard/admin/projects/902/presence").status_code == 404
+        for page in ("/dashboard/admin/projects/901", "/dashboard/admin/projects/901/assignments", "/dashboard/admin/projects/901/scheduling/shift-setup"):
+            html = client.get(page)
+            assert html.status_code == 200 and b"data-project-present" in html.data
+        permissions = presensi._effective_permissions_for
+        monkeypatch.setattr(presensi, "_effective_permissions_for", lambda user: {**permissions(user), "view_attendance": False})
+        assert client.get("/dashboard/admin/projects/901/presence").status_code == 403
+        assert b"data-project-present" not in client.get("/dashboard/admin/projects/901").data
+
+
+def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(project_workspace_db):
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        assignment = client.get("/dashboard/admin/projects/901/assignments?scope=all&site_id=902")
+        shift = client.get("/dashboard/admin/projects/901/scheduling/shift-setup?tab=policies")
+        assert assignment.status_code == shift.status_code == 200
+        assert b'project_site_id=901' in assignment.data
+        assert b'data-assignment-filter-site' not in assignment.data.split(b'<script>')[0]
+        assert b'name="site_id" value="901"' in assignment.data
+        assert b'Project Morning' in shift.data
+        assert b'project_site_id=901' in shift.data
+        assert b'data-shift-owner-site' not in shift.data.split(b'<script>')[0]
+        assert client.get("/dashboard/admin/projects/902/assignments").status_code == 404
+        assert client.get("/dashboard/admin/projects/902/scheduling/shift-setup").status_code == 404
+        assert client.get("/dashboard/admin/assignments").status_code == 200
+        global_shift = client.get("/dashboard/admin/policies?tab=shift&shift_tab=shift-setup")
+        assert global_shift.status_code == 200
+        assert b'data-shift-owner-site' in global_shift.data
+
+
+def test_project_shift_actions_persist_reload_and_reject_scope_escape(project_workspace_db):
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    with sqlite3.connect(project_workspace_db) as conn:
+        conn.execute("INSERT INTO sites(id, client_id, name, tenant_id, is_active, created_at) VALUES (904,901,'Sibling Project',901,1,CURRENT_TIMESTAMP)")
+    page = "/dashboard/admin/projects/901/scheduling/shift-setup"
+    base = "/dashboard/admin/settings/shift-workmode/shifts"
+    payload = {"csrf_token":"project-actions", "name":"Project Night", "scope_type":"SITE", "site_id":"901", "start_time":"20:00", "end_time":"04:00", "is_active":"1"}
+    with app.test_client() as client:
+        _login(client)
+        with client.session_transaction() as session:
+            session["csrf_token"] = "project-actions"
+        response = client.post(base + "/create?project_site_id=901", data=payload)
+        assert response.status_code == 402  # canonical subscription gate is retained
+        presensi._activate_tenant_subscription(901, presensi.SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE, source="test")
+        response = client.post(base + "/create?project_site_id=901", data=payload)
+        assert response.status_code == 302 and response.location.endswith(page)
+        with sqlite3.connect(project_workspace_db) as conn:
+            row = conn.execute("SELECT id,site_id,scope_type FROM shifts WHERE name='Project Night'").fetchone()
+        assert row and row[1:] == (901, "SITE")
+        assert b'Project Night' in client.get(page).data
+        for overrides in ({"site_id":"904"}, {"scope_type":"CLIENT", "client_id":"901"}):
+            assert client.post(base + "/create?project_site_id=901", data={**payload, **overrides}).status_code == 400
+        assert client.post(base + f"/{row[0]}/update?project_site_id=904", data={**payload,"site_id":"904"}).status_code == 404
+        updated = client.post(base + f"/{row[0]}/update?project_site_id=901", data={**payload,"name":"Project Evening"})
+        assert updated.location.endswith(page)
+        assert b'Project Evening' in client.get(page).data
+        invalid = client.post(base + "/create?project_site_id=901", data={**payload,"name":""})
+        assert invalid.location.endswith(page)
+        deleted = client.post(base + f"/{row[0]}/delete?project_site_id=901", data={"csrf_token":"project-actions"})
+        assert deleted.location.endswith(page)
+        with sqlite3.connect(project_workspace_db) as conn:
+            assert conn.execute("SELECT id FROM shifts WHERE id=?",(row[0],)).fetchone() is None
+            assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_project_assignment_actions_reject_sibling_scope_and_keep_return(project_workspace_db):
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    with sqlite3.connect(project_workspace_db) as conn:
+        conn.execute("INSERT INTO sites(id, client_id, name, tenant_id, is_active, created_at) VALUES (904,901,'Sibling Project',901,1,CURRENT_TIMESTAMP)")
+    base = "/dashboard/admin/assignments"
+    with app.test_client() as client:
+        _login(client)
+        with client.session_transaction() as session:
+            session["csrf_token"] = "project-actions"
+        csrf = {"csrf_token":"project-actions"}
+        assert client.post(base + "/901/end?project_site_id=904",data=csrf).status_code == 404
+        assert client.post(base + "/901/delete?project_site_id=904",data=csrf).status_code == 404
+        assert client.post(base + "/901/update?project_site_id=901",data={**csrf,"employee_id":"901","site_id":"904"}).status_code == 400
+        assert client.post(base + "/create?project_site_id=901",data={**csrf,"employee_id":"901","site_id":"904"}).status_code == 400
+        missing = client.post(base + "/create?project_site_id=901",data={**csrf,"site_id":"901"})
+        assert missing.location.endswith("/projects/901/assignments")
+        ended = client.post(base + "/901/end?project_site_id=901",data=csrf)
+        assert ended.location.endswith("/projects/901/assignments")
+        assert client.get(ended.location).status_code == 200
+        with sqlite3.connect(project_workspace_db) as conn:
+            assert conn.execute("SELECT status FROM assignments WHERE id=901").fetchone()[0] == "ENDED"
+            assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
