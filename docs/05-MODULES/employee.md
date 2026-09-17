@@ -241,8 +241,8 @@ di browser. Filter, pagination, column visibility, bulk selection, menu aksi, se
 editor Department/Jabatan untuk Employee Draft memakai data dan endpoint yang sama
 pada kedua mode. Pada mode `Satu Baris`, tombol aksi berukuran 33 × 33 px dan
 sejajar vertikal dengan nilai kolom lain; indikator status tersembunyi tidak mengambil
-ruang pada baris. Lebar tabel memakai baseline desktop 1460 px, sehingga monitor lebar
-tidak meregangkan kolom; layar yang lebih sempit memakai scroll horizontal. Kolom `Aksi`
+ruang pada baris. Lebar tabel mengikuti panel desktop seperti mode `Ringkas`, dengan
+proporsi kolom tetap; layar yang lebih sempit memakai scroll horizontal. Kolom `Aksi`
 dipin di sisi kanan saat tabel digeser horizontal.
 
 List Employee juga menyediakan filter `Sertifikat` berdasarkan

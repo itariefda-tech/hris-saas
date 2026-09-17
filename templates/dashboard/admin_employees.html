@@ -139,11 +139,11 @@
   .employee-table-wrap[data-view-mode="straight"] { scrollbar-gutter: stable; }
   .employee-table-wrap table { min-width: 1080px; table-layout: fixed; }
   .employee-list-table .employee-view-straight { display: none; }
-  .employee-list-table[data-view-mode="straight"] { width: 1460px; min-width: 1460px; table-layout: auto; }
+  .employee-list-table[data-view-mode="straight"] { width: 100%; min-width: 1080px; table-layout: fixed; }
   .employee-list-table[data-view-mode="straight"] .employee-view-compact { display: none; }
   .employee-list-table[data-view-mode="straight"] .employee-view-straight { display: table-cell; }
   .employee-list-table[data-view-mode="straight"] .employee-view-straight[hidden] { display: none; }
-  .employee-list-table[data-view-mode="straight"] .employee-view-straight { width: auto; white-space: nowrap; }
+  .employee-list-table[data-view-mode="straight"] .employee-view-straight { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .employee-list-table[data-view-mode="straight"] tbody td { white-space: nowrap; vertical-align: middle; }
   .employee-list-table[data-view-mode="straight"] tbody td:last-child { text-align: right; }
   .employee-list-table[data-view-mode="straight"] thead th:last-child,
@@ -152,21 +152,26 @@
   .employee-list-table[data-view-mode="straight"] .employee-inline-placement-status[hidden] { display: none; }
   .employee-list-table[data-view-mode="straight"] .employee-actions { display: inline-flex; vertical-align: middle; }
   .employee-list-table[data-view-mode="straight"] .employee-action-trigger { width: 33px; min-width: 33px; height: 33px; min-height: 33px; }
-  .employee-list-table[data-view-mode="straight"] .employee-assignment-value { overflow-wrap: normal; }
-  .employee-list-table[data-view-mode="straight"] .employee-account-state { max-width: none; white-space: nowrap; }
+  .employee-list-table[data-view-mode="straight"] .employee-assignment-value,
+  .employee-list-table[data-view-mode="straight"] .employee-account-state { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; white-space: nowrap; }
   .employee-list-table .employee-view-compact[data-column-key="nip"] { width: calc(12% - 2ch); white-space: nowrap; }
   .employee-list-table .employee-view-compact[data-column-key="name"] { width: 24%; }
   .employee-list-table .employee-view-compact[data-column-key="department-position"] { width: calc(21% - 2ch); }
   .employee-list-table [data-column-key="assignment"] { width: calc(10% + 6ch); }
   .employee-list-table [data-column-key="status"] { width: calc(8% - 2ch); }
   .employee-list-table [data-column-key="account-state"] { width: 15%; }
-  .employee-list-table[data-view-mode="straight"] [data-field-key="employee-number"] { min-width: 130px; }
-  .employee-list-table[data-view-mode="straight"] [data-field-key="join-date"] { min-width: 112px; }
-  .employee-list-table[data-view-mode="straight"] [data-field-key="employee-name"] { min-width: 190px; }
-  .employee-list-table[data-view-mode="straight"] [data-field-key="work-email"] { min-width: 220px; }
-  .employee-list-table[data-view-mode="straight"] [data-field-key="department"] { min-width: 170px; }
-  .employee-list-table[data-view-mode="straight"] [data-field-key="position"] { min-width: 170px; }
-  .employee-table-wrap th:last-child, .employee-table-wrap td:last-child { width: 6%; min-width: 82px; white-space: nowrap; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="employee-number"] { width: 9%; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="join-date"] { width: 8%; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="employee-name"] { width: 12%; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="work-email"] { width: 16%; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="department"] { width: 10%; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="position"] { width: 10%; }
+  .employee-list-table[data-view-mode="straight"] [data-column-key="assignment"] { width: 11%; }
+  .employee-list-table[data-view-mode="straight"] [data-column-key="account-state"] { width: 10%; }
+  .employee-list-table[data-view-mode="straight"] [data-column-key="status"] { width: 7%; }
+  .employee-table-wrap th:last-child, .employee-table-wrap td:last-child { width: 6%; min-width: 68px; white-space: nowrap; }
+  .employee-list-table[data-view-mode="straight"] th:last-child,
+  .employee-list-table[data-view-mode="straight"] td:last-child { width: 7%; min-width: 82px; white-space: nowrap; }
   .employee-structure-value { display: grid; gap: 3px; }
   .employee-assignment-value { color: var(--text); overflow-wrap: anywhere; }
   .employee-table-wrap .employee-status-badge { white-space: nowrap; }
