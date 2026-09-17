@@ -232,6 +232,15 @@ ikon tiga titik
 vertikal dengan accessible name yang menyebut Employee terkait; ikon gear tidak
 digunakan karena menu tersebut berisi aksi record, bukan pengaturan.
 
+List Employee memiliki dua mode tampilan lokal yang tidak mengubah kontrak data:
+`Ringkas` mempertahankan pasangan NIP/tanggal gabung, nama/email, dan
+Department/Jabatan dalam sel dua baris; `Satu Baris` memecah setiap field menjadi
+kolom tersendiri dan menjaga nilai tetap satu baris dengan horizontal scroll bila
+ruang tidak cukup. Toggle berada bersama action toolbar dan pilihan terakhir disimpan
+di browser. Filter, pagination, column visibility, bulk selection, menu aksi, serta
+editor Department/Jabatan untuk Employee Draft memakai data dan endpoint yang sama
+pada kedua mode.
+
 List Employee juga menyediakan filter `Sertifikat` berdasarkan
 `employee_certifications.certificate_type_id`. Pilihan berasal dari Master Sertifikat
 aktif milik tenant yang sama dan filter dipertahankan pada pencarian, pagination, serta

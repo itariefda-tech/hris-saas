@@ -344,7 +344,7 @@ def test_phase_h_browser_desktop_selection_and_phase_k_preview_boundary(employee
         assert summary.locator('[data-preview-count="selected"]').inner_text() == "2"
         assert summary.locator('[data-preview-count="eligible"]').inner_text() == "1"
         assert summary.locator('[data-preview-count="unchanged"]').inner_text() == "1"
-        assert page.get_by_text("sebelum dapat membuka dashboard", exact=False).is_visible()
+        assert page.locator("[data-employee-bulk-phase-note]").is_visible()
         assert page.locator("[data-employee-account-execute]").is_enabled()
         assert not page_errors
         context.close()

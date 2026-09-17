@@ -117,6 +117,10 @@
   .employee-column-selector-panel[hidden] { display: none; }
   .employee-column-option { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 13px; }
   .employee-column-option input { margin: 0; }
+  .employee-view-toggle { display: inline-flex; align-items: center; min-height: 34px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: rgba(148,163,184,.08); }
+  .employee-view-toggle button { min-height: 26px; padding: 4px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
+  .employee-view-toggle button:hover, .employee-view-toggle button:focus-visible { color: var(--text); outline: 2px solid rgba(56,189,248,.34); outline-offset: -2px; }
+  .employee-view-toggle button[aria-pressed="true"] { background: var(--accent); color: #fff; box-shadow: 0 2px 8px rgba(2,132,199,.24); }
   .employee-month-overview { display: grid; grid-template-columns: minmax(170px, 1.25fr) repeat(5, minmax(118px, 1fr)) minmax(130px, auto); align-items: stretch; margin-top: 12px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
   .employee-month-kpi { display: grid; align-content: center; gap: 7px; min-height: 74px; padding: 12px 14px; border-right: 1px solid var(--border); }
   .employee-month-kpi span { color: var(--muted); font-size: 12px; font-weight: 700; line-height: 1.2; }
@@ -132,13 +136,27 @@
   .employee-incomplete-item__fields { color:var(--muted); font-size:12px; line-height:1.4; }
   .employee-table-wrap { margin-top: 10px; overflow-x: auto; }
   .employee-table-wrap table { min-width: 1080px; table-layout: fixed; }
-  .employee-table-wrap [data-column-key="nip"] { width: calc(12% - 2ch); white-space: nowrap; }
-  .employee-table-wrap [data-column-key="name"] { width: 24%; }
-  .employee-table-wrap [data-column-key="department-position"] { width: calc(21% - 2ch); }
-  .employee-table-wrap [data-column-key="assignment"] { width: calc(10% + 6ch); }
-  .employee-table-wrap [data-column-key="status"] { width: calc(8% - 2ch); }
-  .employee-table-wrap [data-column-key="account-state"] { width: 15%; }
-  .employee-table-wrap [data-column-key="join-date"] { width: 10%; white-space: nowrap; }
+  .employee-list-table .employee-view-straight { display: none; }
+  .employee-list-table[data-view-mode="straight"] { min-width: 1460px; table-layout: auto; }
+  .employee-list-table[data-view-mode="straight"] .employee-view-compact { display: none; }
+  .employee-list-table[data-view-mode="straight"] .employee-view-straight { display: table-cell; }
+  .employee-list-table[data-view-mode="straight"] .employee-view-straight[hidden] { display: none; }
+  .employee-list-table[data-view-mode="straight"] .employee-view-straight { width: auto; white-space: nowrap; }
+  .employee-list-table[data-view-mode="straight"] tbody td { white-space: nowrap; }
+  .employee-list-table[data-view-mode="straight"] .employee-assignment-value { overflow-wrap: normal; }
+  .employee-list-table[data-view-mode="straight"] .employee-account-state { max-width: none; white-space: nowrap; }
+  .employee-list-table .employee-view-compact[data-column-key="nip"] { width: calc(12% - 2ch); white-space: nowrap; }
+  .employee-list-table .employee-view-compact[data-column-key="name"] { width: 24%; }
+  .employee-list-table .employee-view-compact[data-column-key="department-position"] { width: calc(21% - 2ch); }
+  .employee-list-table [data-column-key="assignment"] { width: calc(10% + 6ch); }
+  .employee-list-table [data-column-key="status"] { width: calc(8% - 2ch); }
+  .employee-list-table [data-column-key="account-state"] { width: 15%; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="employee-number"] { min-width: 130px; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="join-date"] { min-width: 112px; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="employee-name"] { min-width: 190px; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="work-email"] { min-width: 220px; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="department"] { min-width: 170px; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="position"] { min-width: 170px; }
   .employee-table-wrap th:last-child, .employee-table-wrap td:last-child { width: 6%; min-width: 68px; white-space: nowrap; }
   .employee-structure-value { display: grid; gap: 3px; }
   .employee-assignment-value { color: var(--text); overflow-wrap: anywhere; }
@@ -215,6 +233,7 @@
   html[data-theme="light"] .employee-filter-category.has-value { color: var(--accent); }
   html[data-theme="light"] .employee-filter-section .form-row { border-color: rgba(37,99,235,.12); background: rgba(255,255,255,.58); color: var(--ink); }
   html[data-theme="light"] .employee-column-selector-panel { background: var(--card-light); box-shadow: 0 16px 36px rgba(15,23,42,.14); }
+  html[data-theme="light"] .employee-view-toggle { background: rgba(255,255,255,.58); }
   html[data-theme="light"] .employee-month-overview { background: var(--card-light); box-shadow: 0 12px 28px rgba(15,23,42,.08); }
   html[data-theme="light"] .employee-month-kpi strong { color: var(--ink); }
   html[data-theme="light"] .employee-month-kpi--warning { background: rgba(245,158,11,.10); }
@@ -226,6 +245,8 @@
   @media (max-width: 760px) { .employee-toolbar-controls, .employee-filter-shell, .employee-search-form { width: 100%; } .employee-filter-shell .employee-filter-trigger { width: 100%; } .employee-search-input { flex: 1 1 auto; min-width: 0; } .employee-filter-panel { left: 0; right: auto; grid-template-columns: 1fr; } .employee-filter-categories { border-right: 0; border-bottom: 1px solid var(--border); } .employee-filter-actions { justify-content: stretch; } .employee-filter-actions .btn { flex: 1 1 0; } .employee-active-filter-summary { align-items: flex-start; flex-wrap: wrap; } .employee-active-filter-chips { order: 3; flex-basis: 100%; } }
   @media (max-width: 960px) { .employee-month-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } .employee-month-kpi:nth-child(2n) { border-right: 0; } }
   @media (max-width: 640px) {
+    .employee-view-toggle { flex: 1 1 auto; justify-content: stretch; }
+    .employee-view-toggle button { flex: 1 1 0; }
     .employee-column-selector-panel { left: 0; right: auto; }
     .employee-month-overview { grid-template-columns: 1fr; }
     .employee-month-kpi { border-right: 0; border-bottom: 1px solid var(--border); }
@@ -389,6 +410,10 @@
               </div>
             </form>
           </div>
+          <div class="employee-view-toggle" data-employee-view-toggle role="group" aria-label="Mode tampilan daftar Employee">
+            <button type="button" data-employee-view-mode="compact" aria-pressed="true" title="Gabungkan pasangan informasi dalam dua baris">Ringkas</button>
+            <button type="button" data-employee-view-mode="straight" aria-pressed="false" title="Tampilkan satu field pada setiap kolom">Satu Baris</button>
+          </div>
           <div class="employee-column-selector" data-component="ColumnSelector" data-column-selector>
             <button class="btn secondary employee-column-trigger" type="button" data-column-selector-toggle aria-expanded="false" aria-controls="employee-column-selector-panel" aria-label="Manage Columns" title="Manage Columns">
               <span aria-hidden="true">▦</span>
@@ -483,12 +508,18 @@
       </section>
 
       <div class="employee-table-wrap" id="employee-list-table">
-        <table class="table employee-list-table" data-column-selector-table>
+        <table class="table employee-list-table" data-column-selector-table data-view-mode="compact">
           <thead>
             <tr>
-              <th data-column-key="nip">NIP / Tgl gabung</th>
-              <th data-column-key="name">Nama employee / email</th>
-              <th data-column-key="department-position">Department / Jabatan</th>
+              <th class="employee-view-compact" data-column-key="nip">NIP / Tgl gabung</th>
+              <th class="employee-view-straight" data-column-key="nip" data-field-key="employee-number">NIP</th>
+              <th class="employee-view-straight" data-column-key="nip" data-field-key="join-date">Tgl gabung</th>
+              <th class="employee-view-compact" data-column-key="name">Nama employee / email</th>
+              <th class="employee-view-straight" data-column-key="name" data-field-key="employee-name">Nama employee</th>
+              <th class="employee-view-straight" data-column-key="name" data-field-key="work-email">Email</th>
+              <th class="employee-view-compact" data-column-key="department-position">Department / Jabatan</th>
+              <th class="employee-view-straight" data-column-key="department-position" data-field-key="department">Department</th>
+              <th class="employee-view-straight" data-column-key="department-position" data-field-key="position">Jabatan</th>
               <th data-column-key="assignment">Assignment</th>
               <th data-column-key="account-state">Status akun</th>
               <th data-column-key="status">Status</th>
@@ -515,22 +546,44 @@
             {% set employee_department_id = employee.directory_department_id or employee.department_id %}
             {% set employee_position_id = employee.directory_position_id or employee.position_id %}
             <tr data-employee-bulk-row data-employee-id="{{ employee.id }}" data-employee-number="{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }}" data-employee-name="{{ employee_name }}" data-inline-placement-row data-inline-placement-endpoint="{{ url_for('admin.employees_inline_placement_update', employee_id=employee.id) }}" data-activation-readiness-endpoint="{{ url_for('admin.employees_activation_readiness', employee_id=employee.id) }}" data-activation-endpoint="{{ url_for('admin.employees_activate', employee_id=employee.id) }}">
-              <td data-column-key="nip">
+              <td class="employee-view-compact" data-column-key="nip">
                 <div>{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</div>
                 <div class="muted">{{ (employee.directory_join_date or employee.join_date or employee.hire_date)|ddmmyyyy or "-" }}</div>
               </td>
-              <td data-column-key="name">
+              <td class="employee-view-straight" data-column-key="nip" data-field-key="employee-number">{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</td>
+              <td class="employee-view-straight" data-column-key="nip" data-field-key="join-date">{{ (employee.directory_join_date or employee.join_date or employee.hire_date)|ddmmyyyy or "-" }}</td>
+              <td class="employee-view-compact" data-column-key="name">
                 <div>{{ employee_name }}</div>
                 <div class="muted">{{ employee.directory_work_email or employee.work_email or employee.email or employee.directory_phone or "-" }}</div>
               </td>
-              <td data-column-key="department-position">
-                <div class="employee-structure-value">
+              <td class="employee-view-straight" data-column-key="name" data-field-key="employee-name">{{ employee_name }}</td>
+              <td class="employee-view-straight" data-column-key="name" data-field-key="work-email">{{ employee.directory_work_email or employee.work_email or employee.email or employee.directory_phone or "-" }}</td>
+              <td class="employee-view-compact" data-column-key="department-position">
+                <div class="employee-structure-value" data-inline-placement-controls="compact">
                   <span class="employee-inline-placement-display" data-inline-placement-display="department">{{ employee.directory_department_name or employee.department_name or employee.department or employee_department_id or "-" }}</span>
                   <select class="input employee-inline-placement-select" data-inline-placement-department aria-label="Department {{ employee_name }}" hidden>
                     <option value="">Pilih Department</option>
                     {% for department in departments %}<option value="{{ department.id }}" {% if employee_department_id and employee_department_id|int == department.id|int %}selected{% endif %}>{{ department.name }}</option>{% endfor %}
                   </select>
                   <span class="muted employee-inline-placement-display" data-inline-placement-display="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee_position_id or "-" }}</span>
+                  <select class="input employee-inline-placement-select" data-inline-placement-position aria-label="Jabatan {{ employee_name }}" hidden>
+                    <option value="">Pilih Jabatan</option>
+                    {% for position in positions %}<option value="{{ position.id }}" data-department-id="{{ position.department_id or '' }}" {% if employee_position_id and employee_position_id|int == position.id|int %}selected{% endif %}>{{ position.name }}</option>{% endfor %}
+                  </select>
+                </div>
+              </td>
+              <td class="employee-view-straight" data-column-key="department-position" data-field-key="department">
+                <div data-inline-placement-controls="straight">
+                  <span class="employee-inline-placement-display" data-inline-placement-display="department">{{ employee.directory_department_name or employee.department_name or employee.department or employee_department_id or "-" }}</span>
+                  <select class="input employee-inline-placement-select" data-inline-placement-department aria-label="Department {{ employee_name }}" hidden>
+                    <option value="">Pilih Department</option>
+                    {% for department in departments %}<option value="{{ department.id }}" {% if employee_department_id and employee_department_id|int == department.id|int %}selected{% endif %}>{{ department.name }}</option>{% endfor %}
+                  </select>
+                </div>
+              </td>
+              <td class="employee-view-straight" data-column-key="department-position" data-field-key="position">
+                <div data-inline-placement-controls="straight">
+                  <span class="employee-inline-placement-display" data-inline-placement-display="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee_position_id or "-" }}</span>
                   <select class="input employee-inline-placement-select" data-inline-placement-position aria-label="Jabatan {{ employee_name }}" hidden>
                     <option value="">Pilih Jabatan</option>
                     {% for position in positions %}<option value="{{ position.id }}" data-department-id="{{ position.department_id or '' }}" {% if employee_position_id and employee_position_id|int == position.id|int %}selected{% endif %}>{{ position.name }}</option>{% endfor %}
@@ -588,7 +641,7 @@
             </tr>
             {% else %}
             <tr>
-              <td colspan="8" class="muted">Belum ada data employee sesuai filter.</td>
+              <td colspan="13" class="muted">Belum ada data employee sesuai filter.</td>
             </tr>
             {% endfor %}
           </tbody>
@@ -1132,6 +1185,43 @@
         closeFilter();
         toggle.focus();
       });
+    }
+
+    const employeeViewToggle = document.querySelector('[data-employee-view-toggle]');
+    const employeeViewTable = document.querySelector('[data-column-selector-table]');
+    const employeeListRoot = document.querySelector('[data-employee-bulk-root]');
+    if (employeeViewToggle && employeeViewTable && employeeListRoot) {
+      const storageKey = 'hris.employeeList.ViewMode.v1';
+      const viewButtons = Array.from(employeeViewToggle.querySelectorAll('[data-employee-view-mode]'));
+      const supportedModes = new Set(viewButtons.map((button) => button.dataset.employeeViewMode));
+      const readViewMode = () => {
+        try {
+          const storedMode = localStorage.getItem(storageKey);
+          return supportedModes.has(storedMode) ? storedMode : 'compact';
+        } catch (error) {
+          return 'compact';
+        }
+      };
+      const applyViewMode = (mode, persist = true) => {
+        const nextMode = supportedModes.has(mode) ? mode : 'compact';
+        employeeViewTable.dataset.viewMode = nextMode;
+        employeeListRoot.dataset.employeeListView = nextMode;
+        viewButtons.forEach((button) => {
+          button.setAttribute('aria-pressed', button.dataset.employeeViewMode === nextMode ? 'true' : 'false');
+        });
+        if (persist) {
+          try {
+            localStorage.setItem(storageKey, nextMode);
+          } catch (error) {
+            // The selected mode still applies for the current page when storage is unavailable.
+          }
+        }
+        document.dispatchEvent(new CustomEvent('employee-list-view-change', { detail: { mode: nextMode } }));
+      };
+      viewButtons.forEach((button) => {
+        button.addEventListener('click', () => applyViewMode(button.dataset.employeeViewMode));
+      });
+      applyViewMode(readViewMode(), false);
     }
 
     const columnSelector = document.querySelector('[data-component="ColumnSelector"]');

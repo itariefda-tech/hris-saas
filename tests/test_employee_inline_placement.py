@@ -51,7 +51,7 @@ def test_inline_placement_ui_is_draft_only_and_auto_saves_without_apply_button()
     script = (root / "static/js/employee_inline_placement.js").read_text(encoding="utf-8")
 
     action_menu = template.split('data-employee-action-menu role="menu"', 1)[1]
-    assert action_menu.index(">Edit</a>") < action_menu.index(">Editabel posisi</button>")
+    assert action_menu.index(">Detail</a>") < action_menu.index(">Editabel posisi</button>")
     assert action_menu.index(">Editabel posisi</button>") < action_menu.index(">Aktifkan Kesiapan</button>")
     assert 'employee_status|lower == "draft"' in template
     assert "data-inline-placement-department" in template
@@ -73,10 +73,10 @@ def test_employee_list_groups_department_above_position_and_separates_assignment
 
     assert '("department-position", "Department / Jabatan")' in template
     assert '("assignment", "Assignment")' in template
-    assert '<th data-column-key="department-position">Department / Jabatan</th>' in template
+    assert '<th class="employee-view-compact" data-column-key="department-position">Department / Jabatan</th>' in template
     assert '<th data-column-key="assignment">Assignment</th>' in template
 
-    structure_cell = template.split('<td data-column-key="department-position">', 1)[1].split("</td>", 1)[0]
+    structure_cell = template.split('<td class="employee-view-compact" data-column-key="department-position">', 1)[1].split("</td>", 1)[0]
     assert structure_cell.index('data-inline-placement-display="department"') < structure_cell.index(
         'data-inline-placement-display="position"'
     )
@@ -86,6 +86,32 @@ def test_employee_list_groups_department_above_position_and_separates_assignment
     assert "employee-assignment-value" in assignment_cell
     assert ".employee-list-table tbody td .employee-assignment-value," in template
     assert "font-family: inherit; font-size: 13px; line-height: 1.4;" in template
+
+
+def test_employee_list_declares_compact_and_single_row_view_contracts():
+    root = Path(presensi.__file__).resolve().parent
+    template = (root / "templates/dashboard/admin_employees.html").read_text(encoding="utf-8")
+    script = (root / "static/js/employee_inline_placement.js").read_text(encoding="utf-8")
+
+    assert 'data-employee-view-mode="compact"' in template
+    assert '>Ringkas</button>' in template
+    assert 'data-employee-view-mode="straight"' in template
+    assert '>Satu Baris</button>' in template
+    assert "hris.employeeList.ViewMode.v1" in template
+    assert 'data-view-mode="compact"' in template
+    for field_key in (
+        "employee-number",
+        "join-date",
+        "employee-name",
+        "work-email",
+        "department",
+        "position",
+    ):
+        assert f'data-field-key="{field_key}"' in template
+    assert 'data-inline-placement-controls="compact"' in template
+    assert 'data-inline-placement-controls="straight"' in template
+    assert 'root.dataset.employeeListView === "straight"' in script
+    assert 'document.addEventListener("employee-list-view-change"' in script
 
 
 def test_inline_placement_updates_canonical_draft_employment_and_history(
@@ -219,8 +245,8 @@ def test_inline_placement_browser_auto_saves_department_then_position(
         row = page.locator("[data-inline-placement-row]").filter(has_text="Bulk Draft")
         row.locator("[data-employee-action-toggle]").click()
         row.get_by_role("menuitem", name="Editabel posisi").click()
-        department = row.locator("[data-inline-placement-department]")
-        position = row.locator("[data-inline-placement-position]")
+        department = row.locator('[data-inline-placement-controls="compact"] [data-inline-placement-department]')
+        position = row.locator('[data-inline-placement-controls="compact"] [data-inline-placement-position]')
         assert department.is_visible()
         assert position.is_visible()
         department.select_option("9011")
@@ -231,9 +257,64 @@ def test_inline_placement_browser_auto_saves_department_then_position(
         assert row.get_by_role("menuitem", name="Aktifkan Kesiapan").is_visible()
         page.reload(wait_until="networkidle")
         refreshed = page.locator("[data-inline-placement-row]").filter(has_text="Bulk Draft")
-        assert refreshed.locator('[data-inline-placement-display="department"]').inner_text() == "Operations"
-        assert refreshed.locator('[data-inline-placement-display="position"]').inner_text() == "Operator"
+        assert refreshed.locator('[data-inline-placement-controls="compact"] [data-inline-placement-display="department"]').inner_text() == "Operations"
+        assert refreshed.locator('[data-inline-placement-controls="compact"] [data-inline-placement-display="position"]').inner_text() == "Operator"
         refreshed.locator("[data-employee-action-toggle]").click()
         assert refreshed.get_by_role("menuitem", name="Aktifkan Kesiapan").is_visible()
+        context.close()
+        browser.close()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_employee_list_view_toggle_persists_and_keeps_straight_editor_available(
+    employee_bulk_phase_h_browser,
+):
+    base_url = employee_bulk_phase_h_browser["base_url"]
+    db = employee_bulk_phase_h_browser["db"]
+    _seed_organization_masters(db["path"], db["tenant_a"], db["tenant_b"])
+
+    with sync_playwright() as playwright:
+        browser = _launch_chromium(playwright)
+        context = browser.new_context(viewport={"width": 1366, "height": 900})
+        browser_login(context, base_url, "bulk-h-admin@test.local")
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.goto(f"{base_url}/dashboard/admin/employees", wait_until="networkidle")
+
+        table = page.locator("[data-column-selector-table]")
+        compact_header = table.locator('th.employee-view-compact[data-column-key="nip"]')
+        straight_number_header = table.locator('th[data-field-key="employee-number"]')
+        assert table.get_attribute("data-view-mode") == "compact"
+        assert compact_header.is_visible()
+        assert straight_number_header.is_hidden()
+
+        page.get_by_role("button", name="Satu Baris", exact=True).click()
+        assert table.get_attribute("data-view-mode") == "straight"
+        assert compact_header.is_hidden()
+        assert straight_number_header.is_visible()
+        assert table.locator('th[data-field-key="join-date"]').is_visible()
+        assert table.locator('th[data-field-key="work-email"]').is_visible()
+        first_email_cell = table.locator('tbody td[data-field-key="work-email"]').first
+        assert first_email_cell.evaluate("element => getComputedStyle(element).whiteSpace") == "nowrap"
+        assert page.evaluate("localStorage.getItem('hris.employeeList.ViewMode.v1')") == "straight"
+
+        draft_row = page.locator("[data-inline-placement-row]").filter(has_text="Bulk Draft")
+        draft_row.locator("[data-employee-action-toggle]").click()
+        draft_row.get_by_role("menuitem", name="Editabel posisi").click()
+        assert draft_row.locator('[data-inline-placement-controls="straight"] [data-inline-placement-department]').is_visible()
+        assert draft_row.locator('[data-inline-placement-controls="straight"] [data-inline-placement-position]').is_visible()
+        assert draft_row.locator('[data-inline-placement-controls="compact"] [data-inline-placement-department]').is_hidden()
+
+        page.reload(wait_until="networkidle")
+        table = page.locator("[data-column-selector-table]")
+        assert table.get_attribute("data-view-mode") == "straight"
+        assert page.get_by_role("button", name="Satu Baris", exact=True).get_attribute("aria-pressed") == "true"
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert page.locator("[data-employee-view-toggle]").is_visible()
+        assert page.locator("#employee-list-table").evaluate(
+            "element => element.scrollWidth > element.clientWidth && getComputedStyle(element).overflowX === 'auto'"
+        )
+        assert not page_errors
         context.close()
         browser.close()

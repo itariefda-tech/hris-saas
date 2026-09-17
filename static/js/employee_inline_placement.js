@@ -8,11 +8,18 @@
   const csrfToken = root.dataset.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || "";
   let activeRow = null;
 
+  const placementControls = (row, mode) => {
+    const scope = `[data-inline-placement-controls="${mode}"]`;
+    return {
+      department: row?.querySelector(`${scope} [data-inline-placement-department]`),
+      position: row?.querySelector(`${scope} [data-inline-placement-position]`),
+      departmentDisplay: row?.querySelector(`${scope} [data-inline-placement-display="department"]`),
+      positionDisplay: row?.querySelector(`${scope} [data-inline-placement-display="position"]`),
+    };
+  };
+
   const controls = (row) => ({
-    department: row?.querySelector("[data-inline-placement-department]"),
-    position: row?.querySelector("[data-inline-placement-position]"),
-    departmentDisplay: row?.querySelector('[data-inline-placement-display="department"]'),
-    positionDisplay: row?.querySelector('[data-inline-placement-display="position"]'),
+    ...placementControls(row, root.dataset.employeeListView === "straight" ? "straight" : "compact"),
     status: row?.querySelector("[data-inline-placement-status]"),
     activation: row?.querySelector("[data-inline-activation-trigger]"),
     placementOpen: row?.querySelector("[data-inline-placement-open]"),
@@ -118,12 +125,24 @@
         throw new Error(payload.message || "Perubahan Department dan Position gagal disimpan.");
       }
       const data = payload.data || {};
-      department.value = data.department_id ? String(data.department_id) : "";
-      position.value = data.position_id ? String(data.position_id) : "";
+      const departmentValue = data.department_id ? String(data.department_id) : "";
+      const positionValue = data.position_id ? String(data.position_id) : "";
+      department.value = departmentValue;
+      position.value = positionValue;
       row.dataset.savedDepartmentId = department.value;
       row.dataset.savedPositionId = position.value;
-      departmentDisplay.textContent = department.value ? (data.department_name || selectedLabel(department)) : "-";
-      positionDisplay.textContent = position.value ? (data.position_name || selectedLabel(position)) : "-";
+      ["compact", "straight"].forEach((mode) => {
+        const group = placementControls(row, mode);
+        if (group.department) group.department.value = departmentValue;
+        if (group.position) group.position.value = positionValue;
+        if (group.departmentDisplay) {
+          group.departmentDisplay.textContent = departmentValue ? (data.department_name || selectedLabel(department)) : "-";
+        }
+        if (group.positionDisplay) {
+          group.positionDisplay.textContent = positionValue ? (data.position_name || selectedLabel(position)) : "-";
+        }
+        filterPositions(group.department, group.position);
+      });
       syncActivationTrigger(row);
       setStatus(
         row,
@@ -239,5 +258,8 @@
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && activeRow) closeEditor(activeRow);
+  });
+  document.addEventListener("employee-list-view-change", () => {
+    if (activeRow) closeEditor(activeRow);
   });
 })();
