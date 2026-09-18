@@ -12,6 +12,7 @@
   <div class="project-breadcrumb"><a href="{{ url_for('admin.projects') }}">Projects</a><span>/</span><span>{{ project_context.site_name }}</span>{% if project_view != 'overview' %}<span>/</span><span>{% if project_view == 'setup' %}Project Setup{% elif project_view == 'scheduling' %}Scheduling{% elif project_view == 'attendance' %}Attendance{% elif project_view == 'work-time' %}Work Time{% elif project_view == 'payroll' %}Payroll{% elif project_view == 'reports' %}Reports{% else %}Workforce{% endif %}</span>{% endif %}</div>
   {% include "dashboard/projects/_header.html" %}
   {% include "dashboard/projects/_nav.html" %}
+  {% include "dashboard/projects/_subnav.html" %}
 
   {% if project_view == 'overview' %}
   <div class="project-kpis">
@@ -31,9 +32,6 @@
   </article>
 
   {% elif project_view.startswith('workforce') %}
-  <div class="project-workforce-tabs" role="navigation" aria-label="Workforce sections">
-    {% for key, label in [('employees','Employees'),('assignments','Assignment'),('pkwt','PKWT'),('positions','Position')] %}<a class="btn {% if project_view == 'workforce-' ~ key %}primary{% else %}secondary{% endif %}" href="{{ url_for('admin.project_workforce_view', site_id=project_context.site_id, view_name=key) }}">{{ label }}</a>{% endfor %}
-  </div>
   <article class="card">
     <div class="project-context-header__actions" style="justify-content:space-between"><div><h3 style="margin:0">Project Workforce</h3><p class="muted">Assignment efektif pada {{ project_context.site_name }}.</p></div><div class="project-actions"><a class="btn primary" href="{{ project_urls.assignments }}">Assign Employee</a><a class="btn secondary" href="{{ project_urls.pkwt }}">Kelola PKWT</a><a class="btn secondary" href="{{ project_urls.positions }}">Organization Position</a></div></div>
     {% if project_workforce %}
@@ -53,7 +51,7 @@
     <article class="card project-kpi"><span>Roster Final</span><strong>{{ project_scheduling.locked_count }}</strong><span>{{ project_scheduling.roster_status }}</span></article>
     <article class="card project-kpi"><span>Publication</span><strong>{{ project_scheduling.publication_status }}</strong>{% if project_scheduling.publication %}<span>{{ project_scheduling.publication.publication_key }}</span>{% endif %}</article>
   </div>
-  <article class="card"><h3>Scheduling Actions</h3><div class="project-actions"><a class="btn primary" href="{{ project_urls.roster_daily }}">Roster Harian</a><a class="btn secondary" href="{{ project_urls.roster_group }}">Roster Group</a><a class="btn secondary" href="{{ project_urls.roster_list }}">Publication / Lock</a>{% if project_context.role == 'hr_superadmin' %}<a class="btn secondary" href="{{ project_urls.work_rules }}">Setup Shift</a><a class="btn secondary" href="{{ project_urls.holiday }}">Holiday</a>{% endif %}<a class="btn secondary" href="{{ project_urls.attendance_policy }}">Work Rules</a><a class="btn secondary" href="{{ project_urls.leave_policy }}">Leave Policy</a><a class="btn secondary" href="{{ project_urls.break_time }}">Break</a></div></article>
+  <article class="card"><h3>Roster Actions</h3><div class="project-actions" aria-label="Roster Actions"><a class="btn primary" href="{{ project_urls.roster_daily }}">Roster Harian</a><a class="btn secondary" href="{{ project_urls.roster_group }}">Roster Group</a><a class="btn secondary" href="{{ project_urls.roster_list }}">Publication / Lock</a></div><p class="muted" style="margin:0">Pilih <strong>Setup Shift</strong> pada parent tab di atas untuk membuka pengaturan shift dan work rules.</p></article>
   <article class="card"><h3>Roster Projection</h3>{% if project_scheduling.rows %}<div class="project-table-wrap"><table class="table project-table"><thead><tr><th>Tanggal</th><th>Employee</th><th>Shift</th><th>Status</th><th>Source</th></tr></thead><tbody>{% for item in project_scheduling.rows %}<tr><td>{{ item.roster_date|ddmmyyyy }}</td><td>{{ item.employee_name }}</td><td>{{ 'Off Day' if item.is_off_day else item.shift_name }}</td><td>{{ 'Final' if item.locked_at else item.status|title }}</td><td>{{ item.source or '-' }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="project-empty" role="status"><h3>Roster belum dikonfigurasi</h3><p class="muted">Buat roster melalui Work Schedule canonical untuk Project dan bulan ini.</p><a class="btn primary" href="{{ project_urls.roster_daily }}">Buka Roster Harian</a></div>{% endif %}</article>
 
   {% elif project_view == 'attendance' %}

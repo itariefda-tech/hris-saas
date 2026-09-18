@@ -2,8 +2,5 @@
 <div class="project-workspace" style="margin-bottom:16px">
   {% include "dashboard/projects/_header.html" %}
   {% include "dashboard/projects/_nav.html" %}
-  <nav class="project-actions" aria-label="Project operations">
-    <a class="btn secondary" href="{{ url_for('admin.project_assignments', site_id=project_context.site_id) }}">Assignment</a>
-    {% if project_context.role == 'hr_superadmin' %}<a class="btn secondary" href="{{ url_for('admin.project_shift_setup', site_id=project_context.site_id) }}">Setup Shift</a>{% endif %}
-  </nav>
+  {% include "dashboard/projects/_subnav.html" %}
 </div>

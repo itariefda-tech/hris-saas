@@ -1,0 +1,20 @@
+{% macro project_parent_tab(index, label, href, active) -%}
+  <a class="tab-btn hr-binder-tab project-parent-tab{% if active %} active{% endif %}" href="{{ href }}"{% if active %} aria-current="page"{% endif %}>
+    <span class="hr-binder-tab__index">{{ "%02d"|format(index) }}</span>
+    <span class="hr-binder-tab__label">{{ label }}</span>
+  </a>
+{%- endmacro %}
+
+{% if project_view.startswith('workforce') %}
+<nav class="tabs hr-binder-tabs project-parent-tabs" aria-label="Project Workforce Navigation">
+  {{ project_parent_tab(1, 'Employees', url_for('admin.project_workforce_view', site_id=project_context.site_id, view_name='employees'), project_view in ['workforce', 'workforce-employees']) }}
+  {{ project_parent_tab(2, 'Assignment', url_for('admin.project_assignments', site_id=project_context.site_id), project_view == 'workforce-assignments') }}
+  {{ project_parent_tab(3, 'PKWT', url_for('admin.project_pkwt', site_id=project_context.site_id), project_view == 'workforce-pkwt') }}
+  {{ project_parent_tab(4, 'Position', url_for('admin.project_workforce_view', site_id=project_context.site_id, view_name='positions'), project_view == 'workforce-positions') }}
+</nav>
+{% elif project_view == 'scheduling' or request.endpoint == 'admin.project_shift_setup' %}
+<nav class="tabs hr-binder-tabs project-parent-tabs" aria-label="Project Scheduling Navigation">
+  {{ project_parent_tab(1, 'Roster', url_for('admin.project_scheduling', site_id=project_context.site_id), request.endpoint == 'admin.project_scheduling') }}
+  {{ project_parent_tab(2, 'Setup Shift', url_for('admin.project_shift_setup', site_id=project_context.site_id), request.endpoint == 'admin.project_shift_setup') }}
+</nav>
+{% endif %}

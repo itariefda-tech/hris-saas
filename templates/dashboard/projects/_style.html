@@ -109,9 +109,67 @@
     outline:2px solid var(--accent);
     outline-offset:2px;
   }
+  .project-parent-tabs {
+    align-items:center;
+    gap:6px;
+    padding:6px;
+    border:1px solid var(--border);
+    border-radius:14px;
+    background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 5%, var(--panel)), var(--panel));
+    box-shadow:0 4px 14px rgba(2,6,23,.06), inset 0 1px 0 rgba(255,255,255,.12);
+  }
+  .project-parent-tabs::after { display:none; }
+  .project-parent-tabs .project-parent-tab {
+    min-width:0;
+    min-height:38px;
+    flex:0 0 auto;
+    align-items:center;
+    gap:8px;
+    padding:7px 12px;
+    border:1px solid transparent;
+    border-radius:10px;
+    background:transparent;
+    box-shadow:none;
+    color:color-mix(in srgb, var(--text) 72%, var(--muted));
+    transform:none;
+  }
+  .project-parent-tabs .project-parent-tab:hover,
+  .project-parent-tabs .project-parent-tab:focus-visible {
+    color:var(--text);
+    border-color:color-mix(in srgb, var(--accent) 24%, var(--border));
+    background:color-mix(in srgb, var(--accent) 9%, var(--panel));
+    box-shadow:none;
+    transform:none;
+  }
+  .project-parent-tabs .project-parent-tab.active,
+  .project-parent-tabs .project-parent-tab[aria-current="page"] {
+    color:var(--text);
+    border-color:color-mix(in srgb, var(--accent) 28%, var(--border));
+    background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 20%, var(--panel)), color-mix(in srgb, #22c55e 8%, var(--panel)));
+    box-shadow:0 3px 9px color-mix(in srgb, var(--accent) 13%, transparent), inset 0 1px 0 rgba(255,255,255,.18);
+    transform:none;
+  }
+  .project-parent-tabs .project-parent-tab .hr-binder-tab__index {
+    width:23px;
+    height:23px;
+    flex-basis:23px;
+    border-radius:7px;
+    font-size:10px;
+  }
+  .project-parent-tabs .project-parent-tab .hr-binder-tab__label { font-size:13px; }
+  html[data-theme="light"] .project-parent-tabs {
+    background:linear-gradient(135deg, rgba(226,232,240,.82), rgba(248,250,252,.92));
+  }
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab.active,
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab[aria-current="page"] {
+    color:var(--ink);
+    background:linear-gradient(135deg, rgba(37,99,235,.14), rgba(22,163,74,.10));
+  }
   @media(max-width:700px) {
     .project-workspace-nav { border-radius:15px; padding:6px; }
     .project-workspace-nav .project-nav-tab { flex:0 0 auto; padding-inline:13px; }
+    .project-parent-tabs { border-radius:12px; }
+    .project-parent-tabs .project-parent-tab { padding-inline:10px; }
   }
   @media(prefers-reduced-motion:reduce) {
     .project-workspace-nav .project-nav-tab { transition:none; }

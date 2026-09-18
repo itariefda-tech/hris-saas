@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "projects" if project_context else "assignments" %}
 {% set heading = project_context.site_name if project_context else "HR Management" %}
-{% set subtitle = "Employee deployment ke client/site dengan readiness yang terukur" %}
+{% set subtitle = "PKWT untuk Assignment pada Project terpilih" if assignment_tab_override == "pkwt" and project_context else "Employee deployment ke client/site dengan readiness yang terukur" %}
 
 {% block head_extra %}
 <style>
@@ -72,22 +72,24 @@
 
 {% block body %}
 {% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
-{% set requested_assignment_tab = request.args.get('tab') or 'assignment' %}
-{% set assignment_tab = 'pkwt' if requested_assignment_tab == 'pkwt' and not project_context else 'assignment' %}
+{% set requested_assignment_tab = assignment_tab_override or request.args.get('tab') or 'assignment' %}
+{% set assignment_tab = 'pkwt' if requested_assignment_tab == 'pkwt' else 'assignment' %}
 <div class="hr-settings-shell">
 <div class="card hr-binder">
+{% if not project_context %}
   {% set assignment_parent_index = namespace(value=1) %}
   <nav class="tabs hr-binder-tabs" aria-label="Assignment Workspace Tabs">
     <a class="tab-btn hr-binder-tab {% if assignment_tab == 'assignment' %}active{% endif %}" href="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments', tab='assignment') }}" {% if assignment_tab == 'assignment' %}aria-current="page"{% endif %}>
       <span class="hr-binder-tab__index">{{ "%02d"|format(assignment_parent_index.value) }}</span><span class="hr-binder-tab__label">Assignment</span>
     </a>
     {% set assignment_parent_index.value = assignment_parent_index.value + 1 %}
-    {% if permissions.get('pkwt_view', false) and not project_context %}
-    <a class="tab-btn hr-binder-tab {% if assignment_tab == 'pkwt' %}active{% endif %}" href="{{ url_for('admin.assignments', tab='pkwt') }}" {% if assignment_tab == 'pkwt' %}aria-current="page"{% endif %}>
+    {% if permissions.get('pkwt_view', false) %}
+    <a class="tab-btn hr-binder-tab {% if assignment_tab == 'pkwt' %}active{% endif %}" href="{{ url_for('admin.project_pkwt', site_id=project_context.site_id) if project_context else url_for('admin.assignments', tab='pkwt') }}" {% if assignment_tab == 'pkwt' %}aria-current="page"{% endif %}>
       <span class="hr-binder-tab__index">{{ "%02d"|format(assignment_parent_index.value) }}</span><span class="hr-binder-tab__label">PKWT</span>
     </a>
     {% endif %}
   </nav>
+{% endif %}
   <div class="hr-binder-panel">
 {% if assignment_tab == "assignment" %}
 <div class="assignment-workspace">

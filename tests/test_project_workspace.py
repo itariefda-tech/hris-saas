@@ -403,6 +403,86 @@ def test_project_pkwt_projection_requires_exact_assignment_containment(project_w
     assert b"31-12-2026" in contained.data
 
 
+def test_project_pkwt_entrypoint_scopes_options_api_and_writes(project_workspace_db):
+    from services import pkwt
+
+    with sqlite3.connect(project_workspace_db) as conn:
+        pkwt.ensure_schema(conn)
+        conn.execute(
+            "INSERT INTO sites(id, client_id, name, tenant_id, is_active, created_at) "
+            "VALUES (904,901,'Sibling Project',901,1,CURRENT_TIMESTAMP)"
+        )
+        conn.execute(
+            """INSERT INTO employees(
+                   id, nik, employee_number, name, full_name, email, no_hp,
+                   address, gender, status_nikah, is_active, tenant_id, created_at
+               ) VALUES (
+                   904, 'PW-904', 'PW-904', 'Sibling Employee', 'Sibling Employee',
+                   'sibling.employee@example.test', '0800000904', 'Synthetic Address',
+                   'male', 'single', 1, 901, CURRENT_TIMESTAMP
+               )"""
+        )
+        conn.execute(
+            """INSERT INTO users(
+                   id, email, name, role, password_hash, is_active, tier,
+                   tenant_id, created_at
+               ) VALUES (
+                   904, 'sibling.employee@example.test', 'Sibling Employee',
+                   'employee', 'hash', 1, 'pro', 901, CURRENT_TIMESTAMP
+               )"""
+        )
+        conn.execute(
+            """INSERT INTO assignments(
+                   id, employee_user_id, employee_id, client_id, site_id,
+                   job_title, start_date, status, tenant_id, created_at
+               ) VALUES (
+                   904, 904, 904, 901, 904, 'Sibling Operator', '2026-01-01',
+                   'ACTIVE', 901, CURRENT_TIMESTAMP
+               )"""
+        )
+        sibling_contract_id = conn.execute(
+            """INSERT INTO employee_contracts(
+                   employee_id, assignment_id, contract_number, contract_type,
+                   contract_status, start_date, end_date, is_active, tenant_id,
+                   created_at
+               ) VALUES (
+                   904, 904, 'PW-PKWT-904', 'PKWT', 'ACTIVE', '2026-01-01',
+                   '2027-12-31', 1, 901, CURRENT_TIMESTAMP
+               )"""
+        ).lastrowid
+        conn.execute(
+            "UPDATE employee_contracts SET assignment_id=901, tenant_id=901 WHERE employee_id=901"
+        )
+        conn.commit()
+
+    app = presensi.create_app()
+    app.config.update(TESTING=True)
+    with app.test_client() as client:
+        _login(client)
+        page = client.get("/dashboard/admin/projects/901/pkwt")
+        assert page.status_code == 200
+        assert b'data-project-site-id="901"' in page.data
+        assert b'PW-901' in page.data
+        assert b'PW-904' not in page.data
+
+        scoped = client.get("/api/employment-contracts?project_site_id=901")
+        assert scoped.status_code == 200
+        scoped_items = scoped.get_json()["data"]
+        assert scoped_items
+        assert {item["assignment"]["site_id"] for item in scoped_items} == {901}
+
+        global_response = client.get("/api/employment-contracts")
+        assert global_response.status_code == 200
+        assert sibling_contract_id in {item["id"] for item in global_response.get_json()["data"]}
+
+        assert client.get(
+            f"/api/employment-contracts/{sibling_contract_id}?project_site_id=901"
+        ).status_code == 404
+
+    with sqlite3.connect(project_workspace_db) as conn:
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
 def test_project_scheduling_reads_canonical_roster_and_links_existing_writers(project_workspace_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
@@ -627,10 +707,17 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
         assignment = client.get("/dashboard/admin/projects/901/assignments?scope=all&site_id=902")
         shift = client.get("/dashboard/admin/projects/901/scheduling/shift-setup?tab=policies")
         assert assignment.status_code == shift.status_code == 200
+        assert b'aria-label="Project Navigation"' in assignment.data
+        assert b'Project Workforce Navigation' in assignment.data
+        assert b'project-parent-tabs' in assignment.data
+        assert b'Employees' in assignment.data and b'PKWT' in assignment.data
         assert b'project_site_id=901' in assignment.data
         assert b'data-assignment-filter-site' not in assignment.data.split(b'<script>')[0]
         assert b'name="site_id" value="901"' in assignment.data
         assert b'Project Morning' in shift.data
+        assert b'aria-label="Project Navigation"' in shift.data
+        assert b'Project Scheduling Navigation' in shift.data
+        assert b'project-parent-tabs' in shift.data
         assert b'project_site_id=901' in shift.data
         assert b'data-shift-owner-site' not in shift.data.split(b'<script>')[0]
         assert client.get("/dashboard/admin/projects/902/assignments").status_code == 404

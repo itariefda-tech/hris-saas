@@ -762,19 +762,21 @@ yang tersisa menjadi multi-entrypoint nyata melalui reusable canonical form/acti
 - permission, tenant isolation, effective date, approval, lock, transaction, audit,
   idempotency, dan reload parity harus sama pada seluruh entrypoint.
 
-Checkpoint lokal 2026-09-17: entrypoint operasional pertama tersedia untuk Setup Shift
-(SITE-owned create/edit/delete) dan Assignment (bulk create/edit/end/archive). Keduanya
-merender form canonical di URL Project, mengunci `sites.id`, memvalidasi scope pada
-server, dan kembali ke Project setelah action. Global entrypoint tetap tersedia.
-PKWT, Position, Roster, Correction, Work Time, dan Payroll belum termasuk implementasi
-multi-entrypoint ini. Browser/manual UAT masih diperlukan.
+Checkpoint lokal 2026-09-18: entrypoint operasional tersedia untuk Setup Shift
+(SITE-owned create/edit/delete), Assignment (bulk create/edit/end/archive), dan PKWT
+(create/list/detail/action melalui owner canonical). Ketiganya merender flow canonical
+di URL Project, mengunci `sites.id`, memvalidasi scope pada server, dan mempertahankan
+global entrypoint. Workforce dan Scheduling kini memakai reusable Project Navigation
+serta parent tabs kontekstual; Position masih berupa projection/read entrypoint.
+Roster, Correction, Work Time, dan Payroll belum menjadi multi-entrypoint mutation dari
+Project. Browser/manual UAT masih diperlukan.
 
 ## 18. Langkah berikutnya
 
-Priority: **P1 — UAT manual Setup Shift dan Assignment pada Project terpilih**.
+Priority: **P1 — UAT manual Navigation, Assignment, PKWT, dan Setup Shift pada Project terpilih**.
 
-Alasan: kedua entrypoint kini memakai form/action canonical dengan Project terkunci,
-namun visual desktop/mobile dan interaksi modal masih memerlukan acceptance pengguna.
+Alasan: entrypoint memakai form/action canonical dengan Project terkunci, sementara
+hierarki Project Navigation dan parent tabs baru perlu diterima pada desktop/mobile.
 Entry point operasional modul lain tetap backlog; jangan menyatakan semua Workspace selesai.
 
 Status sekarang: **BATCH 4 TECHNICAL_COMPLETE_LOCAL — PENDING MANUAL UAT — RELEASE
@@ -785,8 +787,9 @@ BLOCKED — NOT COMMITTED/PUSHED**.
 
 - Authorization: pengguna meminta clone database live VPS ke lokal, kemudian melanjutkan
   rekomendasi Setup Shift dan Assignment khusus Project.
-- URL: `/dashboard/admin/projects/<site_id>/scheduling/shift-setup` dan
-  `/dashboard/admin/projects/<site_id>/assignments`.
+- URL: `/dashboard/admin/projects/<site_id>/scheduling/shift-setup`,
+  `/dashboard/admin/projects/<site_id>/assignments`, dan
+  `/dashboard/admin/projects/<site_id>/pkwt`.
 - Form dan handler mutation memakai implementation canonical yang sama dengan modul
   global. `project_site_id` pada action adalah konteks tervalidasi, bukan authorization.
   Resource update/end/archive/delete harus berada pada exact tenant dan Site tersebut;
@@ -795,6 +798,9 @@ BLOCKED — NOT COMMITTED/PUSHED**.
   Shift tetap dikelola lewat entrypoint global. Ini tidak mengubah precedence jadwal.
 - Assignment list/filter/pagination dibatasi Site dari URL, sedangkan kandidat Create
   tetap Employee eligible pada tenant sesuai aturan Assignment canonical.
+- `Project Navigation` adalah nav utama lintas halaman Project. Workforce memiliki
+  parent tabs Employees, Assignment, PKWT, dan Position; Scheduling memiliki parent tabs
+  Roster dan Setup Shift. Semua memakai style parent tab reusable yang sama.
 - Clone lokal diambil dari SQLite runtime container `/data/presensi.db` dengan SQLite
   backup API, bukan database checkout `/app`. Backup lokal sebelumnya dipertahankan.
   Database serta backup berada pada ignored paths; bukan fixture automated test.

@@ -6214,6 +6214,49 @@ def create_app() -> Flask:
             return jsonify(ok=False, code=exc.code, message=exc.code, missing=exc.missing), status
         return jsonify(ok=False, code="PKWT_INTERNAL_ERROR", message=str(exc)), 500
 
+    def _pkwt_project_context():
+        """Resolve the optional Project scope carried by the PKWT API UI."""
+        raw_site_id = request.args.get("project_site_id")
+        if raw_site_id in (None, ""):
+            return None
+        try:
+            site_id = int(raw_site_id)
+        except (TypeError, ValueError):
+            abort(400)
+        context = _resolve_project_workspace_context(_current_user(), site_id)
+        if not context.permissions.get("pkwt_view"):
+            abort(403)
+        return context
+
+    def _pkwt_assert_project_contract_scope(conn, contract_id, context):
+        if context is None:
+            return
+        row = conn.execute(
+            """SELECT ec.id, ec.tenant_id, a.site_id, a.tenant_id
+               FROM employee_contracts ec
+               JOIN assignments a ON a.id=ec.assignment_id
+               WHERE ec.id=? AND upper(ec.contract_type)='PKWT' AND ec.deleted_at IS NULL""",
+            (contract_id,),
+        ).fetchone()
+        if (
+            not row
+            or (row[1] is not None and int(row[1] or 0) != int(context.tenant_id))
+            or int(row[2] or 0) != int(context.site_id)
+            or int(row[3] or 0) != int(context.tenant_id)
+        ):
+            abort(404)
+
+    def _pkwt_assert_project_assignment_scope(conn, assignment_id, context):
+        if context is None:
+            return
+        row = conn.execute(
+            """SELECT id FROM assignments
+               WHERE id=? AND site_id=? AND tenant_id=?""",
+            (assignment_id, context.site_id, context.tenant_id),
+        ).fetchone()
+        if not row:
+            abort(404)
+
     @app.route("/api/employment-contracts", methods=["GET", "POST"])
     def employment_contracts_collection():
         from services import pkwt
@@ -6223,11 +6266,28 @@ def create_app() -> Flask:
         conn = _db_connect()
         try:
             _ensure_employee_core7_phase5_schema(conn); pkwt.ensure_schema(conn)
+            project_context = _pkwt_project_context()
             if request.method == "GET":
-                data = pkwt.list_contracts(conn, status=request.args.get("status"), search=request.args.get("search"))
+                data = pkwt.list_contracts(
+                    conn,
+                    status=request.args.get("status"),
+                    search=request.args.get("search"),
+                    tenant_id=project_context.tenant_id if project_context else None,
+                    site_id=project_context.site_id if project_context else None,
+                )
                 conn.commit(); return jsonify(ok=True, data=data), 200
-            data = pkwt.create_contract(conn, _get_json(), user, source="API")
+            payload = _get_json()
+            if project_context:
+                try:
+                    assignment_id = int(payload.get("assignment_id"))
+                except (TypeError, ValueError):
+                    from services.pkwt import PKWTError
+                    raise PKWTError("ASSIGNMENT_NOT_FOUND")
+                _pkwt_assert_project_assignment_scope(conn, assignment_id, project_context)
+            data = pkwt.create_contract(conn, payload, user, source="API")
             conn.commit(); return jsonify(ok=True, data=data), 201
+        except HTTPException:
+            conn.rollback(); raise
         except Exception as exc:
             conn.rollback(); return _pkwt_error_response(exc)
         finally: conn.close()
@@ -6277,8 +6337,12 @@ def create_app() -> Flask:
         conn=_db_connect()
         try:
             _ensure_employee_core7_phase5_schema(conn)
+            project_context = _pkwt_project_context()
+            _pkwt_assert_project_contract_scope(conn, contract_id, project_context)
             data=pkwt.get_contract(conn,contract_id) if request.method=="GET" else pkwt.update_draft(conn,contract_id,_get_json(),user)
             conn.commit(); return jsonify(ok=True,data=data),200
+        except HTTPException:
+            conn.rollback(); raise
         except Exception as exc: conn.rollback(); return _pkwt_error_response(exc)
         finally: conn.close()
 
@@ -6292,10 +6356,14 @@ def create_app() -> Flask:
         body=_get_json(); conn=_db_connect()
         try:
             _ensure_employee_core7_phase5_schema(conn)
+            project_context = _pkwt_project_context()
+            _pkwt_assert_project_contract_scope(conn, contract_id, project_context)
             if action=="activate": data=pkwt.activate(conn,contract_id,user)
             elif action in {"renew","stop"}: data=pkwt.decide(conn,contract_id,action,user,body.get("note") or "")
             else: data=pkwt.terminate(conn,contract_id,user,body.get("reason") or "")
             conn.commit(); return jsonify(ok=True,data=data),200
+        except HTTPException:
+            conn.rollback(); raise
         except Exception as exc: conn.rollback(); return _pkwt_error_response(exc)
         finally: conn.close()
 
@@ -6306,13 +6374,18 @@ def create_app() -> Flask:
         if denied: return denied
         conn=_db_connect()
         try:
-            _ensure_employee_core7_phase5_schema(conn); context=pkwt.document_context(conn,contract_id)
+            _ensure_employee_core7_phase5_schema(conn)
+            project_context = _pkwt_project_context()
+            _pkwt_assert_project_contract_scope(conn, contract_id, project_context)
+            context=pkwt.document_context(conn,contract_id)
             html=render_template("documents/pkwt_contract.html", **context)
             folder=os.path.join(_generated_storage_root(),"pkwt"); os.makedirs(folder,exist_ok=True)
             relative=f"generated_documents/pkwt/pkwt-{contract_id}.html"; absolute=os.path.join(folder,f"pkwt-{contract_id}.html")
             with open(absolute,"w",encoding="utf-8") as handle: handle.write(html)
             data=pkwt.mark_document_generated(conn,contract_id,user,relative,context); conn.commit()
             return jsonify(ok=True,data=data,document_url=url_for("employment_contract_document",contract_id=contract_id)),201
+        except HTTPException:
+            conn.rollback(); raise
         except Exception as exc: conn.rollback(); return _pkwt_error_response(exc)
         finally: conn.close()
 
@@ -6323,8 +6396,12 @@ def create_app() -> Flask:
         if denied: return denied
         conn=_db_connect()
         try:
+            project_context = _pkwt_project_context()
+            _pkwt_assert_project_contract_scope(conn, contract_id, project_context)
             context=pkwt.document_context(conn,contract_id)
             return render_template("documents/pkwt_contract.html", **context)
+        except HTTPException:
+            raise
         except Exception as exc: return _pkwt_error_response(exc)
         finally: conn.close()
 
@@ -11763,6 +11840,7 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.project_overview",
     "admin.project_workforce",
     "admin.project_workforce_view",
+    "admin.project_pkwt",
     "admin.project_scheduling",
     "admin.project_attendance",
     "admin.project_work_time",
@@ -13718,6 +13796,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.employees_rehire_history": "manage_employees_view",
         "admin.assignments": "manage_assignments",
         "admin.project_assignments": "manage_assignments",
+        "admin.project_pkwt": "pkwt_view",
         "admin.project_shift_setup": "manage_policies",
         "admin.assignments_create": "manage_project",
         "admin.assignments_update": "manage_project",
@@ -80422,7 +80501,7 @@ def admin_bp() -> Blueprint:
         canonical_urls = {
             "employees": url_for("admin.employees", site_id=context.site_id),
             "assignments": url_for("admin.project_assignments", site_id=context.site_id),
-            "pkwt": url_for("admin.assignments", tab="pkwt"),
+            "pkwt": url_for("admin.project_pkwt", site_id=context.site_id),
             "positions": f"{url_for('organization.structure')}#org-positions",
             "sites": url_for("organization.locations"),
             "work_rules": url_for("admin.project_shift_setup", site_id=context.site_id),
@@ -80529,6 +80608,8 @@ def admin_bp() -> Blueprint:
             abort(404)
         if view_name == "assignments":
             return redirect(url_for("admin.project_assignments", site_id=site_id))
+        if view_name == "pkwt":
+            return project_pkwt(site_id)
         return _render_project_workspace(site_id, f"workforce-{view_name}")
 
     @bp.route("/projects/<int:site_id>/scheduling", methods=["GET"])
@@ -80651,12 +80732,17 @@ def admin_bp() -> Blueprint:
             endpoint = "admin.project_assignments" if endpoint == "admin.assignments" else "admin.project_shift_setup"
         return url_for(endpoint, **values)
 
+    @bp.route("/projects/<int:site_id>/pkwt", methods=["GET"], endpoint="project_pkwt")
+    def project_pkwt(site_id=None):
+        return assignments(site_id, force_tab="pkwt")
+
     @bp.route("/projects/<int:site_id>/assignments", methods=["GET"], endpoint="project_assignments")
     @bp.route("/assignments", methods=["GET"])
-    def assignments(site_id=None):
+    def assignments(site_id=None, force_tab=None):
         user = _current_user()
         _require_hr_or_client_admin(user)
-        if (request.args.get("tab") or "").strip().lower() == "pkwt" and not _effective_permissions_for(user).get("pkwt_view"):
+        requested_tab = force_tab or request.args.get("tab")
+        if (requested_tab or "").strip().lower() == "pkwt" and not _effective_permissions_for(user).get("pkwt_view"):
             abort(403)
         project_context = _resolve_project_workspace_context(user, site_id) if site_id is not None else None
         client_scope = _client_admin_client_id(user)
@@ -80750,15 +80836,47 @@ def admin_bp() -> Blueprint:
         }
         employee_readiness = _assignment_employee_candidates(user, tenant_id=tenant_id)
         assignment_positions = _assignment_structure_positions(user, tenant_id=tenant_id)
-        pkwt_employees = [] if project_context else (_list_employees(tenant_id=tenant_id) if tenant_id else _list_employees())
-        pkwt_assignments = [] if project_context else _list_assignments(tenant_id=tenant_id)
+        if project_context:
+            pkwt_assignments = _list_assignments(site_id=project_context.site_id, tenant_id=tenant_id)
+            pkwt_employees = []
+            seen_employee_ids = set()
+            for assignment in pkwt_assignments:
+                employee_id = int(assignment.get("employee_id") or 0)
+                if not employee_id or employee_id in seen_employee_ids:
+                    continue
+                seen_employee_ids.add(employee_id)
+                pkwt_employees.append({
+                    "id": employee_id,
+                    "nik": assignment.get("employee_number"),
+                    "name": assignment.get("employee_name"),
+                    "email": assignment.get("employee_email") or "",
+                })
+        else:
+            pkwt_employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
+            pkwt_assignments = _list_assignments(tenant_id=tenant_id)
+        pkwt_project_snapshot = []
+        if project_context:
+            from services import pkwt
+            snapshot_conn = _db_connect()
+            try:
+                _ensure_employee_core7_phase5_schema(snapshot_conn)
+                pkwt.ensure_schema(snapshot_conn)
+                pkwt_project_snapshot = pkwt.list_contracts(
+                    snapshot_conn,
+                    tenant_id=project_context.tenant_id,
+                    site_id=project_context.site_id,
+                )
+                snapshot_conn.commit()
+            finally:
+                snapshot_conn.close()
         return render_template(
             "dashboard/admin_assignments.html",
             user=user,
             project_context=project_context,
             project_presence=_project_header_presence(project_context),
             project_payroll_available=bool(project_context and "payroll" in project_context.allowed_modules and _is_pro(user) and _payroll_enabled(user)),
-            project_view="workforce-assignments",
+            project_view="workforce-pkwt" if force_tab == "pkwt" else "workforce-assignments",
+            assignment_tab_override=force_tab,
             employees=[
                 employee
                 for employee in employee_readiness
@@ -80779,6 +80897,7 @@ def admin_bp() -> Blueprint:
             assignment_next_url=url_for("admin.project_assignments" if project_context else "admin.assignments", **page_args, page=assignment_page + 1) if assignment_has_next else None,
             pkwt_employees=pkwt_employees,
             pkwt_assignments=pkwt_assignments,
+            pkwt_project_snapshot=pkwt_project_snapshot,
             assignment_filters={
                 "scope": list_scope,
                 "client_id": selected_client_id,

@@ -367,13 +367,27 @@ def update_draft(conn, contract_id: int, payload: dict, actor) -> dict:
     return updated
 
 
-def list_contracts(conn, *, employee_id=None, status=None, search=None, expiring=False) -> list[dict]:
+def list_contracts(
+    conn,
+    *,
+    employee_id=None,
+    status=None,
+    search=None,
+    expiring=False,
+    tenant_id=None,
+    site_id=None,
+) -> list[dict]:
     ensure_schema(conn)
     refresh_expiry(conn)
     where = ["upper(ec.contract_type)='PKWT'", "ec.deleted_at IS NULL"]
     params = []
     if employee_id:
         where.append("ec.employee_id=?"); params.append(int(employee_id))
+    if tenant_id is not None:
+        where.append("a.tenant_id=?"); params.append(int(tenant_id))
+        where.append("(ec.tenant_id IS NULL OR ec.tenant_id=?)"); params.append(int(tenant_id))
+    if site_id is not None:
+        where.append("a.site_id=?"); params.append(int(site_id))
     if status:
         where.append("upper(ec.contract_status)=?"); params.append(str(status).upper())
     if expiring:

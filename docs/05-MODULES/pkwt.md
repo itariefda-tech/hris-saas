@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: pkwt
 owner: hr-contracts
-last_verified: 2026-09-03
+last_verified: 2026-09-18
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/superseded-audits/hr/pkwt/PKWT_CURRENT_STATE_AUDIT.md
@@ -22,6 +22,14 @@ PKWT owns fixed-term employment contract data, validation, audit trail, document
 The PKWT create form and list are presented together in the `PKWT` parent binder inside
 the HR Management sidebar child `Assignment`. This navigation placement does not merge
 PKWT with Assignment at the domain or persistence layer.
+
+Project Workspace also exposes the same PKWT owner through the contextual route
+`/dashboard/admin/projects/<site_id>/pkwt` (with the existing workforce shortcut kept as
+an alias). Its employee and Assignment selectors, list API, detail API, transitions, and
+document endpoints carry the selected `project_site_id`; the server resolves that value
+against the authorized tenant and canonical `assignments.site_id` before reading or
+writing. The Project Workspace remains an orchestration/context layer and does not create
+a second PKWT writer.
 
 Status is `PARTIAL`: service/migration/test foundations exist; import, notification, document, and UI claims must be verified against runtime consumers before expansion.
 
