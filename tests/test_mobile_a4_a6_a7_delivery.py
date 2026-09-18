@@ -67,9 +67,14 @@ def test_employee_requests_receipts_and_private_feed(mobile_attendance_fixture):
     f = mobile_attendance_fixture
     client = f["app"].test_client()
     headers = _login_mobile(client, f["email"], f["password"])
-    for endpoint in ("/leave/requests", "/regularizations", "/notifications", "/schedule"):
+    for endpoint in ("/leave/requests", "/regularizations", "/notifications", "/schedule", "/attendance/summary", "/attendance/daily"):
         assert client.get("/api/v1/mobile" + endpoint, headers=headers).status_code == 200
         assert client.get("/api/v1/mobile" + endpoint).status_code >= 400
+    daily_res = client.get(f"/api/v1/mobile/attendance/daily?date={f['today']}", headers=headers)
+    assert daily_res.status_code == 200
+    daily_data = daily_res.get_json()["data"]
+    assert daily_data["date"] == f["today"]
+    assert "status" in daily_data
     leave = {"client_event_id": str(uuid.uuid4()), "permission_type": "izin", "date_from": f["today"], "date_to": f["today"], "reason": "Synthetic request"}
     response = client.post("/api/v1/mobile/leave/requests", json=leave, headers=headers)
     assert response.status_code == 201, response.get_json()

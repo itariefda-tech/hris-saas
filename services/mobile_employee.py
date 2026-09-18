@@ -222,3 +222,75 @@ def register_employee_routes(bp, h):
         data = h._attendance_pay_cycle_summary_for_user(user, month_param)
         return h._mobile_success(data)
 
+    @bp.get("/attendance/daily")
+    def mobile_attendance_daily():
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, employee, _ = actor
+        date_param = (request.args.get("date") or "").strip()
+        current_date_str = h._attendance_business_date_for_user(user)
+        if not date_param:
+            date_param = current_date_str
+        try:
+            target_date = date.fromisoformat(date_param)
+            current_date = date.fromisoformat(current_date_str)
+        except (ValueError, TypeError):
+            return h._mobile_error("VALIDATION_FAILED", "Format tanggal harus YYYY-MM-DD.", 422)
+
+        emp_id = int(h._row_get(employee, "id") or 0) or None
+        rows = h._list_attendance_today(user.email, date_param, limit=20, employee_id=emp_id)
+        checkin = next((r for r in rows if h._normalize_attendance_action(r.get("action")) == "checkin"), None)
+        checkout = next((r for r in rows if h._normalize_attendance_action(r.get("action")) == "checkout"), None)
+
+        plan = h._resolve_employee_work_plan(user.id, date_param)
+
+        leave_record = None
+        conn = h._db_connect()
+        try:
+            leave_row = conn.execute(
+                "SELECT permission_type, reason, status FROM leave_requests "
+                "WHERE user_id=? AND ? BETWEEN date_from AND date_to AND status='APPROVED' LIMIT 1",
+                (user.id, date_param)
+            ).fetchone()
+            if leave_row:
+                leave_record = {
+                    "type": leave_row["permission_type"],
+                    "reason": leave_row["reason"],
+                    "status": leave_row["status"]
+                }
+        except Exception:
+            pass
+        finally:
+            conn.close()
+
+        if checkin and checkout:
+            status = "COMPLETED"
+        elif checkin:
+            status = "ON_DUTY" if target_date == current_date else "INCOMPLETE"
+        elif leave_record:
+            status = "LEAVE"
+        elif plan.get("is_off_day"):
+            status = "OFF_DAY"
+        elif target_date > current_date:
+            status = "UPCOMING"
+        elif target_date == current_date:
+            status = "NOT_YET"
+        else:
+            status = "ABSENT"
+
+        return h._mobile_success({
+            "date": date_param,
+            "status": status,
+            "checkin_time": (checkin or {}).get("time"),
+            "checkout_time": (checkout or {}).get("time"),
+            "shift_name": plan.get("shift_name"),
+            "shift_start": plan.get("start_time") or plan.get("shift_start_time"),
+            "shift_end": plan.get("end_time") or plan.get("shift_end_time"),
+            "site_name": plan.get("site_name"),
+            "is_off_day": bool(plan.get("is_off_day")),
+            "leave": leave_record,
+            "method": (checkin or {}).get("method") or "GPS"
+        })
+
+
