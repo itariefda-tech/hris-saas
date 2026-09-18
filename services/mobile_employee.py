@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, timedelta
 
 from flask import make_response, request
@@ -136,6 +137,12 @@ def register_employee_routes(bp, h):
     bp.add_url_rule("/regularizations", "mobile_regularization_history", lambda: history("regularization"), methods=["GET"])
     bp.add_url_rule("/regularizations", "mobile_regularization_submit", lambda: submit("regularization"), methods=["POST"])
 
+    def clean_text(raw_text, default_val=""):
+        if not raw_text:
+            return default_val
+        cleaned = re.sub(r"<[^>]*>", "", str(raw_text)).strip()
+        return cleaned or default_val
+
     @bp.get("/notifications")
     def mobile_notifications():
         actor, denied = identity()
@@ -148,12 +155,24 @@ def register_employee_routes(bp, h):
             return h._mobile_error("VALIDATION_FAILED", str(exc), 422)
         conn = h._db_connect()
         try:
-            rows = conn.execute("SELECT n.id,n.is_read,n.created_at FROM notifications n JOIN users u ON u.id=n.user_id "
+            h._ensure_notifications_table(conn)
+            rows = conn.execute("SELECT n.id, n.title, n.message, COALESCE(n.notification_type, 'info') AS notification_type, "
+                "n.is_read, n.created_at FROM notifications n JOIN users u ON u.id=n.user_id "
                 "WHERE n.user_id=? AND u.tenant_id=? AND (?=0 OR n.id<?) ORDER BY n.id DESC LIMIT 31",
                 (user.id, tenant, cursor, cursor)).fetchall()
-            # Do not forward legacy HTML, employee details, links, or arbitrary notification payloads.
-            items = [{"id": r["id"], "title": "Pembaruan HRIS", "message": "Ada pembaruan untuk akun Anda. Periksa status pengajuan.",
-                      "is_read": bool(r["is_read"]), "created_at": r["created_at"]} for r in rows[:30]]
+            items = []
+            for r in rows[:30]:
+                title = clean_text(r["title"], "Pemberitahuan HRIS")
+                msg = clean_text(r["message"], "Ada pembaruan untuk akun Anda. Periksa status pengajuan.")
+                ntype = clean_text(r["notification_type"], "info").lower()
+                items.append({
+                    "id": r["id"],
+                    "title": title,
+                    "message": msg,
+                    "type": ntype,
+                    "is_read": bool(r["is_read"]),
+                    "created_at": r["created_at"],
+                })
             return h._mobile_success({"items": items, "next_cursor": str(rows[29]["id"]) if len(rows) > 30 else None})
         finally:
             conn.close()
@@ -175,6 +194,60 @@ def register_employee_routes(bp, h):
             return h._mobile_success({"id": notification_id, "is_read": True})
         finally:
             conn.close()
+
+    @bp.post("/notifications/ack-all")
+    def mobile_notifications_ack_all():
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, _, tenant = actor
+        conn = h._db_connect()
+        try:
+            conn.execute("UPDATE notifications SET is_read=1,read_at=COALESCE(read_at,?) "
+                "WHERE user_id=? AND is_read=0 AND EXISTS(SELECT 1 FROM users WHERE id=? AND tenant_id=?)",
+                (h._now_ts(), user.id, user.id, tenant))
+            conn.commit()
+            return h._mobile_success({"updated": True})
+        finally:
+            conn.close()
+
+    @bp.get("/announcements")
+    def mobile_announcements():
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, _, _ = actor
+        try:
+            raw_announcements = h._list_announcements_for_user(user)
+            items = []
+            for a in raw_announcements:
+                title = clean_text(a.get("title"), "Pengumuman")
+                msg = clean_text(a.get("message"), "")
+                items.append({
+                    "id": a["id"],
+                    "title": title,
+                    "message": msg,
+                    "target_type": str(a.get("target_type") or "global").lower(),
+                    "is_mandatory": bool(a.get("is_mandatory")),
+                    "is_read": bool(a.get("read_at")),
+                    "created_at": a.get("created_at") or "",
+                    "read_at": a.get("read_at"),
+                })
+            return h._mobile_success({"items": items})
+        except Exception as exc:
+            return h._mobile_error("SERVER_ERROR", str(exc), 500)
+
+    @bp.post("/announcements/<int:announcement_id>/ack")
+    def mobile_announcement_ack(announcement_id):
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, _, _ = actor
+        try:
+            h._mark_announcement_read(user, announcement_id)
+            return h._mobile_success({"id": announcement_id, "is_read": True})
+        except Exception as exc:
+            return h._mobile_error("SERVER_ERROR", str(exc), 500)
 
     @bp.get("/schedule")
     def mobile_schedule():

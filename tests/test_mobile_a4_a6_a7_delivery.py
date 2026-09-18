@@ -102,6 +102,33 @@ def test_employee_requests_receipts_and_private_feed(mobile_attendance_fixture):
     assert any(row["id"] == own for row in items)
     assert all(row["id"] != foreign for row in items)
     assert "<script>" not in json.dumps(items)
+    own_item = next(row for row in items if row["id"] == own)
+    assert own_item["title"] == "Private title"
+    assert own_item["message"] == "private"
     for _ in range(2):
         assert client.post(f"/api/v1/mobile/notifications/{own}/ack", json={}, headers=headers).status_code == 200
     assert client.post(f"/api/v1/mobile/notifications/{foreign}/ack", json={}, headers=headers).status_code == 404
+    assert client.post("/api/v1/mobile/notifications/ack-all", json={}, headers=headers).status_code == 200
+
+    # Announcements check
+    conn = h._db_connect()
+    try:
+        conn.execute("INSERT INTO announcements(title, message, target_type, target_id, created_by, created_at) "
+                     "VALUES ('Pengumuman Penting', '<b>Jaga kebersihan</b>', 'global', '', 'admin@example.com', '2026-09-18')")
+        ann_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        conn.commit()
+    finally:
+        conn.close()
+
+    ann_res = client.get("/api/v1/mobile/announcements", headers=headers)
+    assert ann_res.status_code == 200
+    ann_items = ann_res.get_json()["data"]["items"]
+    assert any(a["id"] == ann_id for a in ann_items)
+    target_ann = next(a for a in ann_items if a["id"] == ann_id)
+    assert target_ann["title"] == "Pengumuman Penting"
+    assert target_ann["message"] == "Jaga kebersihan"
+    assert not target_ann["is_read"]
+    assert client.post(f"/api/v1/mobile/announcements/{ann_id}/ack", json={}, headers=headers).status_code == 200
+    ann_res_after = client.get("/api/v1/mobile/announcements", headers=headers)
+    target_ann_after = next(a for a in ann_res_after.get_json()["data"]["items"] if a["id"] == ann_id)
+    assert target_ann_after["is_read"]
