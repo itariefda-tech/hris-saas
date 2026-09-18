@@ -2,6 +2,7 @@
 <section class="card">
   <form class="form-grid" data-break-form>
     <input type="hidden" name="id" />
+    <input type="hidden" name="client_id" id="breakClient" value="{{ project_prefill_client_id or '' }}" />
     <div class="policy-scope-header">
       <div class="field-group policy-scope-field break-scope-field">
         <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend>{% for option in break_schedule_scopes %}<label><input type="radio" name="break_scope_ui" value="{{ option.value }}" {% if (project_prefill_site_id and option.value == 'SITE') or (not project_prefill_site_id and loop.first) %}checked{% endif %} data-break-scope-radio> {{ option.label }}</label>{% endfor %}</fieldset>
@@ -16,30 +17,21 @@
         <input class="input" id="breakName" name="name" required autocomplete="off" />
       </div>
     </div>
-    <div class="field-group">
-      <label class="label" for="breakClient">{{ policy_client_label }}</label>
-      <select class="input" id="breakClient" name="client_id">
-        <option value="">Pilih {{ policy_client_label|lower }}</option>
-        {% for client in clients %}
-        <option value="{{ client.id }}" {% if project_prefill_client_id == client.id %}selected{% endif %}>{{ client.name }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="field-group">
+    <div class="field-group policy-scope-site-row" style="display:none;">
       <label class="label" for="breakSite">{{ policy_site_label }}</label>
       <select class="input" id="breakSite" name="site_id">
-        <option value="">Pilih site</option>
+        <option value="">Pilih {{ policy_site_label|lower }}</option>
         {% for site in sites %}
-        <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}{% if site.client_name %} - {{ site.client_name }}{% endif %}</option>
+        <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>
         {% endfor %}
       </select>
     </div>
-    <div class="field-group">
+    <div class="field-group" data-break-employee-group {% if not project_prefill_site_id or break_schedule_scopes[0].value != 'EMPLOYEE' %}style="display:none;"{% endif %}>
       <label class="label" for="breakEmployee">Employee</label>
-      <select class="input" id="breakEmployee" name="employee_id">
+      <select class="input" id="breakEmployee" name="employee_id" disabled>
         <option value="">Pilih employee</option>
         {% for employee in policy_employees or [] %}
-        <option value="{{ employee.employee_id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.nik or '-' }} - {{ employee.name or employee.email }}</option>
+        <option value="{{ employee.employee_id }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.nik or '-' }} - {{ employee.name or employee.email }}</option>
         {% endfor %}
       </select>
     </div>
@@ -182,7 +174,7 @@
   }
   function scopeLabel(item) {
     if (item.scope_type === 'EMPLOYEE') return `Employee: ${item.employee_name || item.employee_id}`;
-    if (item.scope_type === 'SITE') return `Site: ${item.site_name || item.site_id}`;
+    if (item.scope_type === 'SITE') return `Project: ${item.site_name || item.site_id}`;
     if (item.scope_type === 'CLIENT') return `Client: ${item.client_name || item.client_id}`;
     return 'Scope tidak dikenal';
   }
@@ -204,7 +196,12 @@
     `).join('') : '<tr><td colspan="6" class="muted">Belum ada Break Management pada scope ini.</td></tr>';
   }
   async function load() {
-    const query = filter.value ? `?status=${encodeURIComponent(filter.value)}` : '';
+    const urlParams = new URLSearchParams(window.location.search);
+    const siteFilter = urlParams.get('site_id');
+    const params = new URLSearchParams();
+    if (filter.value) params.set('status', filter.value);
+    if (siteFilter) params.set('site_id', siteFilter);
+    const query = params.toString() ? `?${params.toString()}` : '';
     setStatus('Memuat Break Management...');
     try {
       schedules = await api(`/api/break-schedules${query}`);
@@ -218,16 +215,14 @@
   function syncScope() {
     const scope = scopeSelect.value;
     root.querySelectorAll('[data-break-scope-radio]').forEach((radio) => { radio.checked = radio.value === scope; });
-    const clientId = clientSelect.value;
-    Array.from(siteSelect.options).forEach((option) => {
-      if (!option.value) return;
-      const matches = Boolean(clientId) && option.dataset.clientId === clientId;
-      option.hidden = !matches;
-      option.disabled = !matches;
-      option.style.display = matches ? '' : 'none';
-    });
-    if (siteSelect.options[siteSelect.selectedIndex]?.hidden || siteSelect.options[siteSelect.selectedIndex]?.disabled) siteSelect.value = '';
+    const projectFilter = document.querySelector('[data-project-filter]');
+    if (projectFilter?.value && !siteSelect.value) {
+      siteSelect.value = projectFilter.value;
+    }
     const siteId = siteSelect.value;
+    if (clientSelect && siteSelect.selectedOptions[0]) {
+      clientSelect.value = siteSelect.selectedOptions[0].dataset.clientId || '';
+    }
     Array.from(employeeSelect.options).forEach((option) => {
       if (!option.value) return;
       const matches = Boolean(siteId) && option.dataset.siteId === siteId;
@@ -237,9 +232,12 @@
     });
     if (employeeSelect.options[employeeSelect.selectedIndex]?.hidden || employeeSelect.options[employeeSelect.selectedIndex]?.disabled) employeeSelect.value = '';
     clientSelect.disabled = false;
-    siteSelect.disabled = scope === 'CLIENT' || !clientId;
-    employeeSelect.disabled = scope !== 'EMPLOYEE' || !clientId || !siteId;
-    if (siteSelect.disabled) siteSelect.value = '';
+    siteSelect.disabled = false;
+    employeeSelect.disabled = scope !== 'EMPLOYEE' || !siteId;
+    const employeeGroup = employeeSelect.closest('.field-group');
+    if (employeeGroup) {
+      employeeGroup.style.display = (scope === 'EMPLOYEE') ? '' : 'none';
+    }
     if (employeeSelect.disabled) employeeSelect.value = '';
   }
   function resetForm() {
@@ -249,12 +247,21 @@
     form.elements.break_type.value = 'fixed';
     form.elements.break_paid.value = '0';
     form.elements.break_minutes.value = '60';
+    const projectFilter = document.querySelector('[data-project-filter]');
+    if (projectFilter?.value && siteSelect) {
+      siteSelect.value = projectFilter.value;
+    }
     root.querySelector('[data-break-submit]').textContent = 'Simpan';
     syncScope();
   }
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const data = jsonForm();
+    if ((scopeSelect.value === 'SITE' || scopeSelect.value === 'EMPLOYEE') && !data.site_id) {
+      setStatus('Pilih Project pada filter di atas terlebih dahulu.');
+      document.querySelector('[data-project-filter]')?.focus();
+      return;
+    }
     const id = Number(form.elements.id.value || 0);
     try {
       await api(id ? `/api/break-schedules/${id}` : '/api/break-schedules', {

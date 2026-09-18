@@ -108,9 +108,7 @@ def test_holiday_calendar_page_and_api_crud(tmp_path, monkeypatch):
     assert 'class="policy-scope-header holiday-scope-header"' in page_html
     assert 'data-holiday-scope-radio' in page_html
     assert 'id="holidayScope" name="scope_type"' in page_html
-    assert "clientSelect.disabled = scope === 'TENANT';" in page_html
-    assert "siteSelect.disabled = scope !== 'SITE' || !clientId;" in page_html
-    assert "option.style.display = matches ? '' : 'none';" in page_html
+    assert "siteSelect.disabled = scope !== 'SITE';" in page_html
     assert 'data-holiday-root class="holiday-calendar-workspace"' in page_html
     assert 'class="card-header-actions holiday-list-header"' in page_html
     assert 'class="input holiday-status-filter"' in page_html

@@ -81,8 +81,7 @@ def test_employee_policy_scope_has_dependent_client_site_employee_fields():
     assert 'id="policy-employee" name="employee_id" disabled' in source
     assert 'data-client-id="{{ s.client_id or \'\' }}"' in source
     assert 'data-site-id="{{ employee.site_id or \'\' }}"' in source
-    assert 'filterOptions(siteSelect, "clientId", clientId)' in source
-    assert 'siteSelect.disabled = scope === "CLIENT" || !clientId' in source
+    assert 'siteSelect.disabled = false;' in source
     assert 'filterOptions(employeeSelect, "siteId", siteId)' in source
     assert 'employeeSelect.disabled = scope !== "EMPLOYEE" || !siteId' in source
     assert 'option.disabled = !matches;' in source
@@ -97,7 +96,7 @@ def test_leave_policy_scope_reuses_policy_dependency_behavior():
     assert 'const isLeavePolicy = scopeSelect.id.startsWith("leave-policy-scope");' in source
     assert 'const fieldPrefix = isLeavePolicy ? "leave-policy" : "policy";' in source
     assert 'if (clientSelect) clientSelect.disabled = false;' in source
-    assert 'if (siteSelect) siteSelect.disabled = scope === "CLIENT" || !clientId;' in source
+    assert 'siteSelect.disabled = false;' in source
     assert 'if (employeeSelect) employeeSelect.disabled = scope !== "EMPLOYEE" || !siteId;' in source
 
 
@@ -106,8 +105,8 @@ def test_break_time_scope_uses_policy_dependency_behavior():
     source = (root / "templates/dashboard/_break_management_panel.html").read_text(encoding="utf-8")
 
     assert "clientSelect.disabled = false;" in source
-    assert "siteSelect.disabled = scope === 'CLIENT' || !clientId;" in source
-    assert "employeeSelect.disabled = scope !== 'EMPLOYEE' || !clientId || !siteId;" in source
+    assert "siteSelect.disabled = false;" in source
+    assert "employeeSelect.disabled = scope !== 'EMPLOYEE' || !siteId;" in source
     assert "option.disabled = !matches;" in source
     assert "option.style.display = matches ? '' : 'none';" in source
 

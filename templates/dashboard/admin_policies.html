@@ -165,17 +165,17 @@
   {% set work_rules_tab = namespace(index=1) %}
   <div class="work-rules-tabs-header">
   <nav class="tabs hr-binder-tabs work-rules-parent-tabs" aria-label="Work Rules Workspace Tabs" data-legacy-route-label="Schedule Rules">
-    <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list') }}" {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Policies</span></a>
+    <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list', site_id=project_prefill_site_id or '') }}" {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Policies</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     {% if user.role == "hr_superadmin" %}
-    <a class="tab-btn hr-binder-tab {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='shift-setup') }}" {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Shift</span></a>
+    <a class="tab-btn hr-binder-tab {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='shift-setup', site_id=project_prefill_site_id or '') }}" {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Shift</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
-    <a class="tab-btn hr-binder-tab {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='holiday-calendar') }}" {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Holiday Calendar</span></a>
+    <a class="tab-btn hr-binder-tab {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='holiday-calendar', site_id=project_prefill_site_id or '') }}" {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Holiday Calendar</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     {% endif %}
-    <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='leave-policy') }}" {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Leave Policy</span></a>
+    <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='leave-policy', site_id=project_prefill_site_id or '') }}" {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Leave Policy</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
-    <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='break-management') }}" {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Break Time</span></a>
+    <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='break-management', site_id=project_prefill_site_id or '') }}" {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Break Time</span></a>
   </nav>
   {% if user.role == "hr_superadmin" %}
   <button type="button" class="btn secondary work-mode-info-button" aria-label="Informasi Work Mode" title="Informasi Work Mode" aria-haspopup="dialog" data-work-mode-info-open>!</button>
@@ -183,6 +183,27 @@
   </div>
   {% else %}<h3>Setup Shift</h3><p class="muted">Shift khusus {{ project_context.site_name }}.</p>{% endif %}
   <div class="hr-binder-panel">
+  {% if not project_context %}
+  <section class="card work-rules-project-filter-panel" aria-label="Filter Project Work Rules">
+    <form class="work-rules-project-filter-grid" method="get" action="{{ url_for('admin.policies') }}" data-work-rules-project-filter-form>
+      <input type="hidden" name="tab" value="{{ policy_tab }}" />
+      {% if policy_tab == 'shift' %}
+      <input type="hidden" name="shift_tab" value="{{ shift_child_tab }}" />
+      {% else %}
+      <input type="hidden" name="policy_child_tab" value="{{ policy_child_tab }}" />
+      {% endif %}
+      <div class="form-row">
+        <label class="label" for="work-rules-project-filter">Project</label>
+        <select class="input" id="work-rules-project-filter" name="site_id" data-project-filter aria-label="Pilih Project" onchange="this.form.submit()">
+          <option value="">Pilih Project (Semua)</option>
+          {% for site in sites %}
+          <option value="{{ site.id }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </form>
+  </section>
+  {% endif %}
 
 {% if user.role == "hr_superadmin" and policy_tab == "shift" %}
 <div class="work-rules-shell">
@@ -193,17 +214,17 @@
         <div class="shift-scope-layout">
           <div class="shift-scope-toggle-row">
           {% if project_context %}<input type="hidden" name="scope_type" value="SITE" /><input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><div class="form-row"><span class="label">Project</span><strong>{{ project_context.site_name }}</strong></div>{% else %}<div class="form-row policy-scope-field">
-            <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="shift_scope_ui_create" value="CLIENT" data-shift-scope-radio> Client</label><label><input type="radio" name="shift_scope_ui_create" value="SITE" checked data-shift-scope-radio> Site</label><label><input type="radio" name="shift_scope_ui_create" value="EMPLOYEE" data-shift-scope-radio> Employee</label></fieldset>
-            <select class="input policy-scope-source" id="shift-create-scope" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="CLIENT">Client</option><option value="SITE" selected>Site</option><option value="EMPLOYEE">Employee</option></select>
+            <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="shift_scope_ui_create" value="SITE" checked data-shift-scope-radio> Project</label><label><input type="radio" name="shift_scope_ui_create" value="EMPLOYEE" data-shift-scope-radio> Employee</label></fieldset>
+            <select class="input policy-scope-source" id="shift-create-scope" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="SITE" selected>Site</option><option value="EMPLOYEE">Employee</option></select>
           </div>{% endif %}</div>
           <div class="shift-scope-name-row">
             <div class="form-row policy-scope-name-field"><label class="label" for="shift-create-name">Nama Shift</label><input class="input" id="shift-create-name" name="name" type="text" placeholder="Shift Pagi" data-shift-code-source required /></div>
           </div>
         </div>
         {% if not project_context %}<div class="shift-scope-owner-row">
-          <div class="form-row policy-scope-name-field"><label class="label">Client</label><select class="input" name="client_id" data-shift-owner-client><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}" {% if project_prefill_client_id == client.id %}selected{% endif %}>{{ client.name }}</option>{% endfor %}</select></div>
-          <div class="form-row policy-scope-name-field"><label class="label">Site</label><select class="input" name="site_id" data-shift-owner-site disabled><option value="">Pilih Client terlebih dahulu</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
-          <div class="form-row policy-scope-name-field"><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee disabled><option value="">Pilih Site terlebih dahulu</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
+          <input type="hidden" name="client_id" value="{{ project_prefill_client_id or '' }}" data-shift-owner-client />
+          <div class="form-row policy-scope-name-field policy-scope-site-row" style="display:none;"><label class="label">Project</label><select class="input" name="site_id" data-shift-owner-site><option value="">Pilih Project</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
+          <div class="form-row policy-scope-name-field" data-shift-owner-employee-row style="display:none;"><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee disabled><option value="">Pilih Employee</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
         </div>{% endif %}
         <div class="form-row"><label class="label" for="shift-create-code">Kode (otomatis)</label><input class="input" id="shift-create-code" type="text" placeholder="Otomatis dari nama shift" data-shift-code-target disabled /></div>
         <div class="form-row"><label class="label" for="shift-create-start">Start</label><input class="input" id="shift-create-start" name="start_time" type="time" /></div>
@@ -294,17 +315,17 @@
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <div class="shift-scope-layout">
                 <div class="shift-scope-toggle-row">{% if project_context %}<input type="hidden" name="scope_type" value="SITE" /><input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><div class="form-row"><span class="label">Project</span><strong>{{ project_context.site_name }}</strong></div>{% else %}<div class="form-row policy-scope-field">
-                  <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="CLIENT" {% if sh.scope_type == 'CLIENT' %}checked{% endif %} data-shift-scope-radio> Client</label><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="SITE" {% if sh.scope_type == 'SITE' %}checked{% endif %} data-shift-scope-radio> Site</label><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}checked{% endif %} data-shift-scope-radio> Employee</label></fieldset>
-                  <select class="input policy-scope-source" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="CLIENT" {% if sh.scope_type == 'CLIENT' %}selected{% endif %}>Client</option><option value="SITE" {% if sh.scope_type == 'SITE' %}selected{% endif %}>Site</option><option value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}selected{% endif %}>Employee</option></select>
+                  <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="SITE" {% if sh.scope_type != 'EMPLOYEE' %}checked{% endif %} data-shift-scope-radio> Project</label><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}checked{% endif %} data-shift-scope-radio> Employee</label></fieldset>
+                  <select class="input policy-scope-source" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="SITE" {% if sh.scope_type != 'EMPLOYEE' %}selected{% endif %}>Site</option><option value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}selected{% endif %}>Employee</option></select>
                 </div>{% endif %}</div>
                 <div class="shift-scope-name-row">
                   <div class="form-row policy-scope-name-field"><label class="label" for="shift-name-{{ sh.id }}">Nama Shift</label><input class="input" id="shift-name-{{ sh.id }}" name="name" value="{{ sh.name }}" data-shift-code-source required /></div>
                 </div>
               </div>
               {% if not project_context %}<div class="shift-scope-owner-row">
-                <div class="form-row policy-scope-name-field"><label class="label">Client</label><select class="input" name="client_id" data-shift-owner-client><option value="">Pilih Client</option>{% for client in shift_scope_clients %}<option value="{{ client.id }}" {% if sh.scope_client_id == client.id %}selected{% endif %}>{{ client.name }}</option>{% endfor %}</select></div>
-                <div class="form-row policy-scope-name-field"><label class="label">Site</label><select class="input" name="site_id" data-shift-owner-site><option value="">Pilih Client terlebih dahulu</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if sh.scope_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
-                <div class="form-row policy-scope-name-field"><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee data-current-employee="{{ sh.employee_id or '' }}"><option value="">Pilih Site terlebih dahulu</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}" {% if sh.employee_id == employee.id %}selected{% endif %}>{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
+                <input type="hidden" name="client_id" value="{{ sh.scope_client_id or '' }}" data-shift-owner-client />
+                <div class="form-row policy-scope-name-field"><label class="label">Project</label><select class="input" name="site_id" data-shift-owner-site><option value="">Pilih Project</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if sh.scope_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
+                <div class="form-row policy-scope-name-field" data-shift-owner-employee-row {% if sh.scope_type != 'EMPLOYEE' %}style="display:none;"{% endif %}><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee data-current-employee="{{ sh.employee_id or '' }}" {% if sh.scope_type != 'EMPLOYEE' %}disabled{% endif %}><option value="">Pilih Employee</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}" {% if sh.employee_id == employee.id %}selected{% endif %}>{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
               </div>{% endif %}
               <div class="form-row"><label class="label" for="shift-code-{{ sh.id }}">Kode (otomatis)</label><input class="input" id="shift-code-{{ sh.id }}" type="text" value="{{ sh.code or '' }}" data-shift-code-target disabled /></div>
               <div class="form-row"><label class="label" for="shift-start-{{ sh.id }}">Start</label><input class="input" id="shift-start-{{ sh.id }}" type="time" name="start_time" value="{{ sh.start_time or '' }}" /></div>
@@ -347,29 +368,17 @@
         {% endfor %}
       </select>
     </div>
-    {% if show_policy_client %}
-    <div class="form-row">
-      <label class="label" for="policy-client">{{ policy_client_label }}</label>
-      <select class="input" id="policy-client" name="client_id">
-        <option value="" {% if not project_prefill_client_id %}selected{% endif %}>Pilih {{ policy_client_label|lower }}</option>
-        {% for c in clients %}
-        <option value="{{ c.id }}" {% if project_prefill_client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    {% endif %}
-    {% if show_policy_site %}
-    <div class="form-row">
+    <input type="hidden" name="client_id" id="policy-client" value="{{ project_prefill_client_id or '' }}" />
+    <div class="form-row policy-scope-site-row" style="display:none;">
       <label class="label" for="policy-site">{{ policy_site_label }}</label>
       <select class="input" id="policy-site" name="site_id">
         <option value="" {% if not project_prefill_site_id %}selected{% endif %}>Pilih {{ policy_site_label|lower }}</option>
         {% for s in sites %}
-        <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}" {% if project_prefill_site_id == s.id %}selected{% endif %}>{% if show_policy_client_column %}{{ s.client_name or '-' }} - {% endif %}{{ s.name }}</option>
+        <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}" {% if project_prefill_site_id == s.id %}selected{% endif %}>{{ s.name }}</option>
         {% endfor %}
       </select>
     </div>
-    {% endif %}
-    <div class="form-row">
+    <div class="form-row" id="policy-employee-row" {% if default_policy_scope != 'EMPLOYEE' %}style="display:none;"{% endif %}>
       <label class="label" for="policy-employee">Employee</label>
       <select class="input" id="policy-employee" name="employee_id" disabled>
         <option value="" selected>Pilih employee</option>
@@ -551,28 +560,16 @@
             {% endfor %}
           </select>
         </div>
-        {% if show_policy_client %}
-        <div class="form-row">
-          <label class="label" for="policy-client-{{ p.id }}">{{ policy_client_label }}</label>
-          <select class="input" id="policy-client-{{ p.id }}" name="client_id">
-            <option value="" {% if not p.client_id %}selected{% endif %}>Pilih {{ policy_client_label|lower }}</option>
-            {% for c in clients %}
-            <option value="{{ c.id }}" {% if p.client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        {% endif %}
-        {% if show_policy_site %}
+        <input type="hidden" name="client_id" id="policy-client-{{ p.id }}" value="{{ p.client_id or '' }}" />
         <div class="form-row">
           <label class="label" for="policy-site-{{ p.id }}">{{ policy_site_label }}</label>
           <select class="input" id="policy-site-{{ p.id }}" name="site_id">
             <option value="" {% if not p.site_id %}selected{% endif %}>Pilih {{ policy_site_label|lower }}</option>
             {% for s in sites %}
-            <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}" {% if p.site_id == s.id %}selected{% endif %}>{% if show_policy_client_column %}{{ s.client_name or '-' }} - {% endif %}{{ s.name }}</option>
+            <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}" {% if p.site_id == s.id %}selected{% endif %}>{{ s.name }}</option>
             {% endfor %}
           </select>
         </div>
-        {% endif %}
         <div class="form-row">
           <label class="label" for="policy-employee-{{ p.id }}">Employee</label>
           <select class="input" id="policy-employee-{{ p.id }}" name="employee_id">
@@ -660,29 +657,17 @@
         <input class="input" id="leave-policy-name" name="name" value="Outsource Security Leave Policy" required />
       </div>
     </div>
-    {% if show_policy_client %}
-    <div class="form-row">
-      <label class="label" for="leave-policy-client">{{ policy_client_label }}</label>
-      <select class="input" id="leave-policy-client" name="client_id">
-        <option value="" {% if not project_prefill_client_id %}selected{% endif %}>Pilih {{ policy_client_label|lower }}</option>
-        {% for c in clients %}
-        <option value="{{ c.id }}" {% if project_prefill_client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    {% endif %}
-    {% if show_policy_site %}
-    <div class="form-row">
+    <input type="hidden" name="client_id" id="leave-policy-client" value="{{ project_prefill_client_id or '' }}" />
+    <div class="form-row policy-scope-site-row" style="display:none;">
       <label class="label" for="leave-policy-site">{{ policy_site_label }}</label>
       <select class="input" id="leave-policy-site" name="site_id">
         <option value="" {% if not project_prefill_site_id %}selected{% endif %}>Pilih {{ policy_site_label|lower }}</option>
         {% for s in sites %}
-        <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}" {% if project_prefill_site_id == s.id %}selected{% endif %}>{% if show_policy_client_column %}{{ s.client_name or '-' }} - {% endif %}{{ s.name }}</option>
+        <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}" {% if project_prefill_site_id == s.id %}selected{% endif %}>{{ s.name }}</option>
         {% endfor %}
       </select>
     </div>
-    {% endif %}
-    <div class="form-row">
+    <div class="form-row" id="leave-policy-employee-row" {% if default_policy_scope != 'EMPLOYEE' %}style="display:none;"{% endif %}>
       <label class="label" for="leave-policy-employee">Employee</label>
       <select class="input" id="leave-policy-employee" name="employee_id">
         <option value="" selected>Pilih employee</option>
@@ -784,28 +769,16 @@
             {% endfor %}
           </select>
         </div>
-        {% if show_policy_client %}
-        <div class="form-row">
-          <label class="label" for="leave-policy-client-{{ policy.id }}">{{ policy_client_label }}</label>
-          <select class="input" id="leave-policy-client-{{ policy.id }}" name="client_id">
-            <option value="" {% if not policy.client_id %}selected{% endif %}>Pilih {{ policy_client_label|lower }}</option>
-            {% for c in clients %}
-            <option value="{{ c.id }}" {% if policy.client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        {% endif %}
-        {% if show_policy_site %}
+        <input type="hidden" name="client_id" id="leave-policy-client-{{ policy.id }}" value="{{ policy.client_id or '' }}" />
         <div class="form-row">
           <label class="label" for="leave-policy-site-{{ policy.id }}">{{ policy_site_label }}</label>
           <select class="input" id="leave-policy-site-{{ policy.id }}" name="site_id">
             <option value="" {% if not policy.site_id %}selected{% endif %}>Pilih {{ policy_site_label|lower }}</option>
             {% for s in sites %}
-            <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}" {% if policy.site_id == s.id %}selected{% endif %}>{% if show_policy_client_column %}{{ s.client_name or '-' }} - {% endif %}{{ s.name }}</option>
+            <option value="{{ s.id }}" data-client-id="{{ s.client_id or '' }}" {% if policy.site_id == s.id %}selected{% endif %}>{{ s.name }}</option>
             {% endfor %}
           </select>
         </div>
-        {% endif %}
         <div class="form-row">
           <label class="label" for="leave-policy-employee-{{ policy.id }}">Employee</label>
           <select class="input" id="leave-policy-employee-{{ policy.id }}" name="employee_id">
@@ -905,15 +878,25 @@
       const syncScope = () => {
         const scope = scopeSelect.value;
         radios.forEach((radio) => { radio.checked = radio.value === scopeSelect.value; });
-        const clientOpen = true;
-        const siteOpen = scope !== "CLIENT" && Boolean(clientSelect?.value);
+        const topFilter = document.querySelector("[data-project-filter]");
+        if (topFilter?.value && siteSelect && !siteSelect.value) {
+          siteSelect.value = topFilter.value;
+        }
+        const siteOpen = true;
         const employeeOpen = scope === "EMPLOYEE" && Boolean(siteSelect?.value);
-        if (clientSelect) { clientSelect.disabled = !clientOpen; clientSelect.required = scope === "CLIENT"; }
-        filterShiftOptions(siteSelect, "clientId", clientSelect?.value || "");
-        if (siteSelect) { siteSelect.disabled = !siteOpen; siteSelect.required = scope === "SITE"; }
+        if (siteSelect) {
+          siteSelect.disabled = false;
+          if (clientSelect && siteSelect.selectedOptions[0]) {
+            clientSelect.value = siteSelect.selectedOptions[0].dataset.clientId || "";
+          }
+        }
         filterShiftOptions(employeeSelect, "siteId", siteSelect?.value || "");
-        if (employeeSelect) { employeeSelect.disabled = !employeeOpen; employeeSelect.required = scope === "EMPLOYEE"; }
-        if (scope === "CLIENT") { if (siteSelect) siteSelect.value = ""; if (employeeSelect) employeeSelect.value = ""; }
+        if (employeeSelect) {
+          employeeSelect.disabled = !employeeOpen;
+          employeeSelect.required = scope === "EMPLOYEE";
+          const employeeRow = employeeSelect.closest("[data-shift-owner-employee-row]");
+          if (employeeRow) employeeRow.style.display = employeeOpen ? "" : "none";
+        }
         if (scope === "SITE" && employeeSelect) employeeSelect.value = "";
       };
       radios.forEach((radio) => radio.addEventListener("change", () => {
@@ -922,8 +905,15 @@
         syncScope();
       }));
       scopeSelect.addEventListener("change", syncScope);
-      clientSelect?.addEventListener("change", () => { if (siteSelect) siteSelect.value = ""; if (employeeSelect) employeeSelect.value = ""; syncScope(); });
       siteSelect?.addEventListener("change", () => { if (employeeSelect) employeeSelect.value = ""; syncScope(); });
+      form?.addEventListener("submit", (e) => {
+        const scope = scopeSelect.value;
+        if ((scope === "SITE" || scope === "EMPLOYEE") && !siteSelect?.value) {
+          e.preventDefault();
+          alert("Pilih Project pada filter di atas terlebih dahulu.");
+          document.querySelector("[data-project-filter]")?.focus();
+        }
+      });
       syncScope();
     });
 
@@ -949,17 +939,29 @@
       const siteSelect = document.getElementById(`${fieldPrefix}-site${suffix}`);
       const employeeSelect = document.getElementById(`${fieldPrefix}-employee${suffix}`);
       const scope = scopeSelect.value;
-      const clientId = clientSelect?.value || "";
-      filterOptions(siteSelect, "clientId", clientId);
+      if (siteSelect && !suffix) {
+        const topFilter = document.querySelector("[data-project-filter]");
+        if (topFilter?.value && !siteSelect.value) {
+          siteSelect.value = topFilter.value;
+        }
+      }
+      if (siteSelect) {
+        siteSelect.disabled = false;
+        if (clientSelect && siteSelect.selectedOptions[0]) {
+          clientSelect.value = siteSelect.selectedOptions[0].dataset.clientId || "";
+        }
+      }
       const siteId = siteSelect?.value || "";
       filterOptions(employeeSelect, "siteId", siteId);
       if (clientSelect) clientSelect.disabled = false;
-      if (siteSelect) siteSelect.disabled = scope === "CLIENT" || !clientId;
       if (employeeSelect) employeeSelect.disabled = scope !== "EMPLOYEE" || !siteId;
-      if (scope === "CLIENT") {
-        if (siteSelect) siteSelect.value = "";
-        if (employeeSelect) employeeSelect.value = "";
-      } else if (scope === "SITE" && employeeSelect) {
+      if (employeeSelect) {
+        const employeeRow = employeeSelect.closest(".form-row");
+        if (employeeRow && !suffix) {
+          employeeRow.style.display = (scope === "EMPLOYEE") ? "" : "none";
+        }
+      }
+      if (scope === "SITE" && employeeSelect) {
         employeeSelect.value = "";
       }
     }
@@ -973,6 +975,18 @@
       const suffix = select.id.replace(scopePrefix, "");
       document.getElementById(`${fieldPrefix}-client${suffix}`)?.addEventListener("change", () => updateScope(select));
       document.getElementById(`${fieldPrefix}-site${suffix}`)?.addEventListener("change", () => updateScope(select));
+    });
+
+    document.querySelectorAll("#attendance-policy form, #leave-policy-create").forEach((form) => {
+      form.addEventListener("submit", (e) => {
+        const scope = form.querySelector('[name="scope_type"]')?.value;
+        const site = form.querySelector('[name="site_id"]')?.value;
+        if ((scope === "SITE" || scope === "EMPLOYEE") && !site) {
+          e.preventDefault();
+          alert("Pilih Project pada filter di atas terlebih dahulu.");
+          document.querySelector("[data-project-filter]")?.focus();
+        }
+      });
     });
 
   })();

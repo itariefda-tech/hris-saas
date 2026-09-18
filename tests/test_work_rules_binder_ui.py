@@ -15,13 +15,15 @@ def test_work_rules_is_an_hr_management_sidebar_child():
 def test_work_rules_parent_tabs_keep_policies_and_schedule_setup_together():
     template = (ROOT / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
-    for label in ("Policies", "Shift", "Work Mode", "Holiday Calendar", "Leave Policy", "Break Time"):
+    for label in ("Policies", "Shift", "Holiday Calendar", "Leave Policy", "Break Time"):
         assert f">{label}</span>" in template
     assert 'aria-label="Work Rules Workspace Tabs"' in template
-    assert template.count('class="tab-btn hr-binder-tab') == 6
+    assert template.count('class="tab-btn hr-binder-tab') == 5
     assert ">Break Management</span>" not in template
     assert ">Shift Setup</span>" not in template
     assert ">Work Mode Setup</span>" not in template
+    assert 'class="card work-rules-project-filter-panel"' in template
+    assert 'data-project-filter' in template
 
 
 def test_policy_form_and_list_render_in_the_same_workspace_with_list_after_form():
@@ -37,3 +39,32 @@ def test_work_rules_parent_tabs_use_scrollable_binder_style():
 
     assert ".tabs.hr-binder-tabs" in stylesheet
     assert "overflow-x:auto;" in stylesheet
+
+
+def test_in_form_project_fields_are_hidden_across_all_five_binder_tabs():
+    admin_policies = (ROOT / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
+    holiday_panel = (ROOT / "templates/dashboard/_holiday_calendar_panel.html").read_text(encoding="utf-8")
+    break_panel = (ROOT / "templates/dashboard/_break_management_panel.html").read_text(encoding="utf-8")
+    scope_css = (ROOT / "static/css/policy_scope.css").read_text(encoding="utf-8")
+
+    # Shift create form has hidden project field
+    assert 'policy-scope-site-row" style="display:none;"><label class="label">Project</label><select class="input" name="site_id" data-shift-owner-site' in admin_policies
+
+    # Attendance policy create form has hidden project field
+    assert 'class="form-row policy-scope-site-row" style="display:none;"' in admin_policies
+    assert 'id="policy-site" name="site_id"' in admin_policies
+
+    # Leave policy create form has hidden project field
+    assert 'id="leave-policy-site" name="site_id"' in admin_policies
+
+    # Holiday calendar panel has hidden project field
+    assert 'class="field-group policy-scope-site-row" style="display:none;"' in holiday_panel
+    assert 'id="holidaySite" name="site_id"' in holiday_panel
+
+    # Break management panel has hidden project field
+    assert 'class="field-group policy-scope-site-row" style="display:none;"' in break_panel
+    assert 'id="breakSite" name="site_id"' in break_panel
+
+    # CSS enforces hidden display
+    assert ".policy-scope-site-row" in scope_css
+    assert "display: none !important;" in scope_css

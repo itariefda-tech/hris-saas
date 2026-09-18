@@ -93,11 +93,10 @@ def test_shift_scope_route_renders_owner_and_allows_same_name_per_scope(tmp_path
         assert 'class="shift-scope-name-row"' in html
         assert 'class="shift-scope-owner-row"' in html
         assert 'data-shift-owner-client' in html
-        assert 'data-shift-owner-site disabled' in html
+        assert 'data-shift-owner-site' in html
         assert 'data-shift-owner-employee disabled' in html
         assert 'data-client-id=' in html
-        assert 'const clientOpen = true;' in html
-        assert 'const siteOpen = scope !== "CLIENT" && Boolean(clientSelect?.value);' in html
+        assert 'const siteOpen = true;' in html
         assert 'const employeeOpen = scope === "EMPLOYEE" && Boolean(siteSelect?.value);' in html
         assert 'option.disabled = !matches;' in html
         assert 'option.style.display = matches ? "" : "none";' in html
@@ -113,7 +112,7 @@ def test_shift_scope_route_renders_owner_and_allows_same_name_per_scope(tmp_path
         assert ".shift-master-form { grid-template-columns:1fr; }" in html
         assert 'name="shift_scope_ui_create" value="SITE" checked data-shift-scope-radio' in html
         assert '<option value="SITE" selected>Site</option>' in html
-        assert '> Client</label>' in html and '> Site</label>' in html and '> Employee</label>' in html
+        assert '> Project</label>' in html and '> Employee</label>' in html
         shift_section = html.split('id="shift-setup"', 1)[1].split("{% elif", 1)[0] if "{% elif" in html else html.split('id="shift-setup"', 1)[1]
         assert "Site / Branch / Project" not in shift_section
         assert html.count("Shift Malam") >= 2

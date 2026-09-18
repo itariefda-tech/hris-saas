@@ -2,31 +2,23 @@
 <section class="card">
   <form class="form-grid holiday-calendar-form" data-holiday-form>
     <input type="hidden" name="id" />
+    <input type="hidden" name="client_id" id="holidayClient" value="{{ project_prefill_client_id or '' }}" />
     <div class="policy-scope-header holiday-scope-header">
       <div class="field-group policy-scope-field">
-        <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="holiday_scope_ui" value="TENANT" {% if not project_prefill_site_id %}checked{% endif %} data-holiday-scope-radio> Semua</label><label><input type="radio" name="holiday_scope_ui" value="CLIENT" data-holiday-scope-radio> Client</label><label><input type="radio" name="holiday_scope_ui" value="SITE" {% if project_prefill_site_id %}checked{% endif %} data-holiday-scope-radio> Site</label></fieldset>
-        <select class="input policy-scope-source" id="holidayScope" name="scope_type" required aria-hidden="true" tabindex="-1"><option value="TENANT" {% if not project_prefill_site_id %}selected{% endif %}>Semua</option><option value="CLIENT">Client</option><option value="SITE" {% if project_prefill_site_id %}selected{% endif %}>Site</option></select>
+        <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="holiday_scope_ui" value="TENANT" {% if not project_prefill_site_id %}checked{% endif %} data-holiday-scope-radio> Semua</label><label><input type="radio" name="holiday_scope_ui" value="SITE" {% if project_prefill_site_id %}checked{% endif %} data-holiday-scope-radio> Project</label></fieldset>
+        <select class="input policy-scope-source" id="holidayScope" name="scope_type" required aria-hidden="true" tabindex="-1"><option value="TENANT" {% if not project_prefill_site_id %}selected{% endif %}>Semua</option><option value="SITE" {% if project_prefill_site_id %}selected{% endif %}>Project</option></select>
       </div>
       <div class="field-group policy-scope-name-field">
         <label class="label" for="holidayName">Nama Holiday</label>
         <input class="input" id="holidayName" name="name" required autocomplete="off" />
       </div>
     </div>
-    <div class="field-group">
-      <label class="label" for="holidayClient">Client</label>
-      <select class="input" id="holidayClient" name="client_id">
-        <option value="">Pilih Client</option>
-        {% for client in clients %}
-        <option value="{{ client.id }}" {% if project_prefill_client_id == client.id %}selected{% endif %}>{{ client.name }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="field-group">
-      <label class="label" for="holidaySite">Site</label>
-      <select class="input" id="holidaySite" name="site_id" disabled>
-        <option value="">Pilih Client terlebih dahulu</option>
+    <div class="field-group policy-scope-site-row" style="display:none;">
+      <label class="label" for="holidaySite">Project</label>
+      <select class="input" id="holidaySite" name="site_id" {% if not project_prefill_site_id %}disabled{% endif %}>
+        <option value="">Pilih Project</option>
         {% for site in sites %}
-        <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}{% if site.client_name %} - {{ site.client_name }}{% endif %}</option>
+        <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>
         {% endfor %}
       </select>
     </div>
@@ -148,9 +140,9 @@
     return payload.data ?? payload;
   }
   function scopeLabel(item) {
-    if (item.site_id) return `Site: ${item.site_name || item.site_id}`;
+    if (item.site_id) return `Project: ${item.site_name || item.site_id}`;
     if (item.client_id) return `Client: ${item.client_name || item.client_id}`;
-    if (item.tenant_id) return 'Akun Bisnis';
+    if (item.tenant_id) return 'Semua';
     return 'Global';
   }
   function render() {
@@ -171,7 +163,12 @@
     `).join('') : '<tr><td colspan="6" class="muted">Belum ada Holiday Calendar pada scope ini.</td></tr>';
   }
   async function load() {
-    const query = filter.value ? `?status=${encodeURIComponent(filter.value)}` : '';
+    const urlParams = new URLSearchParams(window.location.search);
+    const siteFilter = urlParams.get('site_id');
+    const params = new URLSearchParams();
+    if (filter.value) params.set('status', filter.value);
+    if (siteFilter) params.set('site_id', siteFilter);
+    const query = params.toString() ? `?${params.toString()}` : '';
     setStatus('Memuat Holiday Calendar...');
     try {
       holidays = await api(`/api/holidays${query}`);
@@ -189,30 +186,34 @@
     form.elements.recurrence_type.value = 'none';
     form.elements.pay_status.value = 'paid';
     form.elements.holiday_type.value = 'public';
+    const projectFilter = document.querySelector('[data-project-filter]');
+    if (projectFilter?.value && siteSelect) {
+      siteSelect.value = projectFilter.value;
+    }
     root.querySelector('[data-holiday-submit]').textContent = 'Simpan';
     syncScope();
   }
   function syncScope() {
     const scope = scopeSelect.value;
     root.querySelectorAll('[data-holiday-scope-radio]').forEach((radio) => { radio.checked = radio.value === scope; });
-    const clientId = clientSelect.value;
-    Array.from(siteSelect.options).forEach((option) => {
-      if (!option.value) return;
-      const matches = Boolean(clientId) && option.dataset.clientId === clientId;
-      option.hidden = !matches;
-      option.disabled = !matches;
-      option.style.display = matches ? '' : 'none';
-    });
-    const selected = siteSelect.selectedOptions[0];
-    if (selected && (selected.hidden || selected.disabled)) siteSelect.value = '';
-    clientSelect.disabled = scope === 'TENANT';
-    siteSelect.disabled = scope !== 'SITE' || !clientId;
-    if (clientSelect.disabled) clientSelect.value = '';
+    siteSelect.disabled = scope !== 'SITE';
+    const projectFilter = document.querySelector('[data-project-filter]');
+    if (scope === 'SITE' && projectFilter?.value && !siteSelect.value) {
+      siteSelect.value = projectFilter.value;
+    }
     if (siteSelect.disabled) siteSelect.value = '';
+    if (clientSelect && siteSelect.selectedOptions[0]) {
+      clientSelect.value = siteSelect.selectedOptions[0].dataset.clientId || '';
+    }
   }
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const data = jsonForm();
+    if (scopeSelect.value === 'SITE' && !data.site_id) {
+      setStatus('Pilih Project pada filter di atas terlebih dahulu.');
+      document.querySelector('[data-project-filter]')?.focus();
+      return;
+    }
     const id = Number(form.elements.id.value || 0);
     try {
       await api(id ? `/api/holidays/${id}` : '/api/holidays', {
@@ -235,7 +236,7 @@
         if (form.elements[key]) form.elements[key].value = value ?? '';
       });
       root.querySelector('[data-holiday-submit]').textContent = 'Update';
-      scopeSelect.value = item.site_id ? 'SITE' : item.client_id ? 'CLIENT' : 'TENANT';
+      scopeSelect.value = item.site_id ? 'SITE' : 'TENANT';
       syncScope();
       form.scrollIntoView({block: 'start'});
       return;
@@ -257,7 +258,7 @@
     syncScope();
   }));
   scopeSelect.addEventListener('change', syncScope);
-  clientSelect.addEventListener('change', () => { siteSelect.value = ''; syncScope(); });
+  siteSelect.addEventListener('change', syncScope);
   filter.addEventListener('change', load);
   root.querySelector('[data-holiday-reset]').addEventListener('click', resetForm);
   resetForm();

@@ -6445,7 +6445,10 @@ def create_app() -> Flask:
             limit = int(request.args.get("limit") or 200)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="Limit holiday tidak valid."), 400
+        site_id_arg = request.args.get("site_id", type=int)
         rows = _list_holidays(user, status=status, limit=limit)
+        if site_id_arg:
+            rows = [h for h in rows if not h.get("site_id") or int(h.get("site_id") or 0) == site_id_arg]
         return jsonify(ok=True, data=rows, total=len(rows)), 200
 
     @app.route("/api/holidays", methods=["POST"])
@@ -6521,7 +6524,10 @@ def create_app() -> Flask:
             limit = int(request.args.get("limit") or 200)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="Limit break schedule tidak valid."), 400
+        site_id_arg = request.args.get("site_id", type=int)
         rows = _list_break_schedules(user, status=status, limit=limit)
+        if site_id_arg:
+            rows = [b for b in rows if not b.get("site_id") or int(b.get("site_id") or 0) == site_id_arg]
         return jsonify(ok=True, data=rows, total=len(rows)), 200
 
     @app.route("/api/break-schedules", methods=["POST"])
@@ -33043,8 +33049,7 @@ def _admin_policy_scope_options(organization_type: object) -> list[dict]:
             {"value": "EMPLOYEE", "label": "Employee"},
         ]
     return [
-        {"value": "CLIENT", "label": "Client"},
-        {"value": "SITE", "label": "Site"},
+        {"value": "SITE", "label": "Project"},
         {"value": "EMPLOYEE", "label": "Employee"},
     ]
 
@@ -33063,13 +33068,13 @@ def _admin_policy_context_for_user(user: User | None) -> dict:
         "tenant_id": tenant_id,
         "organization_type": org_type,
         "scope_options": options,
-        "default_scope": "CLIENT" if "CLIENT" in option_values else "SITE",
-        "show_client_selector": org_type == TENANT_ORG_OUTSOURCING,
-        "show_site_selector": "SITE" in option_values or "EMPLOYEE" in option_values,
-        "show_client_column": org_type == TENANT_ORG_OUTSOURCING,
-        "show_site_column": org_type in {TENANT_ORG_MULTI_BRANCH, TENANT_ORG_OUTSOURCING},
+        "default_scope": "SITE",
+        "show_client_selector": False,
+        "show_site_selector": True,
+        "show_client_column": False,
+        "show_site_column": True,
         "client_label": "Client",
-        "site_label": "Cabang / Site" if org_type == TENANT_ORG_MULTI_BRANCH else "Site",
+        "site_label": "Project" if org_type == TENANT_ORG_OUTSOURCING else ("Cabang / Site" if org_type == TENANT_ORG_MULTI_BRANCH else "Site"),
         "clients": _list_clients_for_tenant(tenant_id),
         "sites": _list_sites_for_tenant(tenant_id),
         "policies": policies,
@@ -33143,7 +33148,7 @@ def _normalize_admin_policy_scope_for_user(
     tenant_id = _resolve_tenant_id_for_user(user) if user and user.role not in OWNER_ROLES else None
     tenant = _get_tenant_by_id(tenant_id) if tenant_id else None
     org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
-    allowed = {option["value"] for option in _admin_policy_scope_options(org_type)}
+    allowed = {option["value"] for option in _admin_policy_scope_options(org_type)} | {"CLIENT"}
     scope = scope_type if scope_type in allowed else ("CLIENT" if "CLIENT" in allowed else "SITE")
     if org_type == TENANT_ORG_SINGLE_BRANCH:
         site = None
@@ -33165,6 +33170,8 @@ def _normalize_admin_policy_scope_for_user(
         return scope, client_id, None
     if scope == "SITE":
         return scope, None, site_id
+    if scope == "EMPLOYEE" and not client_id and site_id:
+        client_id = int(_row_get(_get_site_by_id(site_id), "client_id") or 0) or None
     return scope, client_id, site_id
 
 
@@ -83612,16 +83619,18 @@ def admin_bp() -> Blueprint:
             client_id,
             site_id,
         )
+        if not client_id and site_id:
+            client_id = int(_row_get(_get_site_by_id(site_id), "client_id") or 0) or None
         if scope_type == "CLIENT" and not client_id:
             flash("Client wajib dipilih untuk scope CLIENT.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
         if scope_type == "SITE" and not site_id:
-            flash("Site wajib dipilih untuk scope SITE.")
+            flash("Project wajib dipilih untuk scope Project.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
-        if scope_type == "EMPLOYEE" and (not client_id or not site_id or not employee_id):
-            flash("Client, site, dan employee wajib dipilih untuk scope EMPLOYEE.")
+        if scope_type == "EMPLOYEE" and (not site_id or not employee_id):
+            flash("Project dan employee wajib dipilih untuk scope EMPLOYEE.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
-        if scope_type == "EMPLOYEE" and not _site_matches_policy_client(site_id, client_id):
+        if scope_type == "EMPLOYEE" and client_id and not _site_matches_policy_client(site_id, client_id):
             flash("Site tidak terkait dengan client yang dipilih.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
         if scope_type == "EMPLOYEE" and not _employee_matches_policy_site(employee_id, site_id):
@@ -83735,16 +83744,18 @@ def admin_bp() -> Blueprint:
             scope_type = "SITE"
             client_id = None
             site_id = int(before.get("site_id") or 0) or site_id
+        if not client_id and site_id:
+            client_id = int(_row_get(_get_site_by_id(site_id), "client_id") or 0) or None
         if scope_type == "CLIENT" and not client_id:
             flash("Client wajib dipilih untuk scope CLIENT.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
         if scope_type == "SITE" and not site_id:
-            flash("Site wajib dipilih untuk scope SITE.")
+            flash("Project wajib dipilih untuk scope Project.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
-        if scope_type == "EMPLOYEE" and (not client_id or not site_id or not employee_id):
-            flash("Client, site, dan employee wajib dipilih untuk scope EMPLOYEE.")
+        if scope_type == "EMPLOYEE" and (not site_id or not employee_id):
+            flash("Project dan employee wajib dipilih untuk scope EMPLOYEE.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
-        if scope_type == "EMPLOYEE" and not _site_matches_policy_client(site_id, client_id):
+        if scope_type == "EMPLOYEE" and client_id and not _site_matches_policy_client(site_id, client_id):
             flash("Site tidak terkait dengan client yang dipilih.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
         if scope_type == "EMPLOYEE" and not _employee_matches_policy_site(employee_id, site_id):
@@ -92086,5 +92097,4 @@ if __name__ == "__main__":
     host = (os.environ.get("FLASK_DEV_HOST") or "0.0.0.0").strip()
     port = int((os.environ.get("FLASK_DEV_PORT") or "5000").strip())
     print(f"Flask dev server listening on {host}:{port}")
-    print("LAN access example: http://192.168.1.111:5000/")
     app.run(host=host, port=port, debug=True)
