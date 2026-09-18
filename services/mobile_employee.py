@@ -211,3 +211,14 @@ def register_employee_routes(bp, h):
                 "work_mode": plan.get("work_mode"),
             })
         return h._mobile_success({"items": items})
+
+    @bp.get("/attendance/summary")
+    def mobile_attendance_summary():
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, _, _ = actor
+        month_param = (request.args.get("month") or "").strip() or None
+        data = h._attendance_pay_cycle_summary_for_user(user, month_param)
+        return h._mobile_success(data)
+
