@@ -85,6 +85,7 @@ def test_daily_global_table_parity_and_bulk_actions(r1b_db):
             assert page.locator('.roster-list-table tbody').text_content() == global_rows
             assert page.locator('[data-roster-edit]').count() == 3
             page.get_by_role('button', name='Import', exact=True).click()
+            page.locator('#rosterImportModal').wait_for(state='visible')
             assert page.locator('#rosterImportModal').is_visible()
             page.keyboard.press('Escape')
             page.set_viewport_size({'width': 390, 'height': 844})

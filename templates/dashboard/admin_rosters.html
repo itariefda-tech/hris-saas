@@ -5,8 +5,8 @@
 
 {% block body %}
 {% macro roster_table(rosters, table_label) %}
-    <div class="table-wrap roster-list-table">
-      <table class="table table-wide" aria-label="{{ table_label }}">
+    <div class="table-wrap roster-list-table" data-roster-paginated-table>
+      <table class="table table-wide" aria-label="{{ table_label }}" data-page-size="15">
         <colgroup>
           <col />
           <col />
@@ -94,7 +94,7 @@
                   <input type="hidden" name="month" value="{{ month_key }}" />
                   <input type="hidden" name="expected_updated_at" value="{{ row.updated_at or '' }}" />
                   <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
-                  <input type="hidden" name="return_roster_tab" value="{{ 'daily' if roster_tab == 'daily' else 'list' }}" />
+                  <input type="hidden" name="return_roster_tab" value="{{ 'daily' if roster_tab != 'list' else 'list' }}" />
                   <button class="btn danger roster-action-btn" type="submit" aria-label="Hapus roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Hapus roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 7h14M10 11v5M14 11v5M9 7V4h6v3m-8 0 1 13h8l1-13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 </form>
                 {% endif %}
@@ -112,6 +112,14 @@
           {% endfor %}
         </tbody>
       </table>
+    </div>
+    <div class="roster-pagination" data-roster-pagination aria-label="Paginasi {{ table_label }}" hidden>
+      <div class="roster-pagination-info" data-roster-pagination-info></div>
+      <nav class="roster-pagination-nav" aria-label="Navigasi halaman">
+        <button type="button" class="btn secondary roster-page-btn" data-roster-page="prev" aria-label="Halaman sebelumnya" disabled>‹ Prev</button>
+        <div class="roster-page-numbers" data-roster-page-numbers></div>
+        <button type="button" class="btn secondary roster-page-btn" data-roster-page="next" aria-label="Halaman berikutnya" disabled>Next ›</button>
+      </nav>
     </div>
 {% endmacro %}
 {% set open_roster_import = daily_view == "import" %}
@@ -301,7 +309,28 @@
     .roster-selection-buttons { margin-left:0; }
     .roster-list-table table { min-width:820px; }
     .roster-list-table col:nth-child(5) { width:126px; }
+    .roster-pagination { flex-direction:column; align-items:stretch; gap:10px; }
+    .roster-pagination-info { text-align:center; }
+    .roster-pagination-nav { justify-content:center; }
   }
+  .roster-pagination { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding-top:14px; border-top:1px solid var(--border); }
+  .roster-pagination[hidden] { display:none !important; }
+  .roster-pagination-info { font-size:13px; color:var(--muted); font-weight:500; }
+  .roster-pagination-nav { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .roster-page-numbers { display:flex; align-items:center; gap:4px; }
+  .roster-page-btn.btn { display:inline-flex; align-items:center; justify-content:center; min-width:34px; height:34px; padding:0 10px; font-size:13px; border-radius:8px; font-weight:600; }
+  .roster-page-btn.active,
+  html[data-theme] .roster-page-btn.active,
+  .roster-pagination .roster-page-btn.active {
+    background: var(--accent, #2563eb) !important;
+    color: #ffffff !important;
+    border-color: var(--accent, #2563eb) !important;
+    font-weight: 800 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 0 0 2px rgba(37, 99, 235, 0.35) !important;
+    pointer-events: none;
+  }
+  .roster-page-btn:disabled { opacity:.45; cursor:not-allowed; pointer-events:none; }
+  .roster-pagination-ellipsis { display:inline-flex; align-items:center; justify-content:center; min-width:24px; color:var(--muted); font-size:14px; user-select:none; }
 </style>
 
 <div class="hr-settings-shell{% if roster_tab == 'rotation' %} roster-group-workspace{% endif %}">
@@ -899,6 +928,134 @@
         content.hidden = !willOpen;
         toggle.setAttribute('aria-expanded', String(willOpen));
       });
+    });
+  })();
+  (function initRosterPagination() {
+    const paginatedTables = document.querySelectorAll('[data-roster-paginated-table], .roster-scoped-table');
+    paginatedTables.forEach(tableWrap => {
+      const table = tableWrap.matches('table') ? tableWrap : tableWrap.querySelector('table');
+      if (!table) return;
+      const pager = tableWrap.nextElementSibling?.matches('[data-roster-pagination]')
+        ? tableWrap.nextElementSibling
+        : tableWrap.parentElement?.querySelector('[data-roster-pagination]');
+      if (!pager) return;
+
+      const pageSize = parseInt(table.dataset.pageSize || '15', 10);
+      const tbody = table.querySelector('tbody');
+      if (!tbody) return;
+
+      const dataRows = Array.from(tbody.querySelectorAll('tr')).filter(tr => tr.querySelector('[data-roster-select-row]'));
+      if (dataRows.length <= pageSize) {
+        pager.hidden = true;
+        dataRows.forEach(row => { row.style.display = ''; });
+        return;
+      }
+
+      pager.hidden = false;
+      let currentPage = 1;
+      const totalPages = Math.ceil(dataRows.length / pageSize);
+
+      const infoEl = pager.querySelector('[data-roster-pagination-info]');
+      const numbersEl = pager.querySelector('[data-roster-page-numbers]');
+      const prevBtn = pager.querySelector('[data-roster-page="prev"]');
+      const nextBtn = pager.querySelector('[data-roster-page="next"]');
+
+      const renderPage = (targetPage) => {
+        if (targetPage < 1) targetPage = 1;
+        if (targetPage > totalPages) targetPage = totalPages;
+        currentPage = targetPage;
+
+        const start = (currentPage - 1) * pageSize;
+        const end = Math.min(start + pageSize, dataRows.length);
+
+        dataRows.forEach((row, idx) => {
+          row.style.display = idx >= start && idx < end ? '' : 'none';
+        });
+
+        if (infoEl) {
+          infoEl.textContent = `Menampilkan ${start + 1}–${end} dari ${dataRows.length} roster`;
+        }
+
+        if (prevBtn) {
+          prevBtn.disabled = currentPage <= 1;
+        }
+        if (nextBtn) {
+          nextBtn.disabled = currentPage >= totalPages;
+        }
+
+        if (numbersEl) {
+          numbersEl.replaceChildren();
+          const createPageBtn = (pageNum) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `btn roster-page-btn ${pageNum === currentPage ? 'primary active' : 'secondary'}`;
+            btn.textContent = String(pageNum);
+            btn.setAttribute('aria-label', `Halaman ${pageNum}`);
+            if (pageNum === currentPage) {
+              btn.setAttribute('aria-current', 'page');
+            } else {
+              btn.addEventListener('click', () => {
+                renderPage(pageNum);
+                tableWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              });
+            }
+            return btn;
+          };
+
+          const createEllipsis = () => {
+            const span = document.createElement('span');
+            span.className = 'roster-pagination-ellipsis';
+            span.textContent = '…';
+            span.setAttribute('aria-hidden', 'true');
+            return span;
+          };
+
+          if (totalPages <= 7) {
+            for (let i = 1; i <= totalPages; i++) {
+              numbersEl.appendChild(createPageBtn(i));
+            }
+          } else {
+            numbersEl.appendChild(createPageBtn(1));
+
+            if (currentPage > 3) {
+              numbersEl.appendChild(createEllipsis());
+            }
+
+            const rangeStart = Math.max(2, currentPage - 1);
+            const rangeEnd = Math.min(totalPages - 1, currentPage + 1);
+
+            for (let i = rangeStart; i <= rangeEnd; i++) {
+              numbersEl.appendChild(createPageBtn(i));
+            }
+
+            if (currentPage < totalPages - 2) {
+              numbersEl.appendChild(createEllipsis());
+            }
+
+            numbersEl.appendChild(createPageBtn(totalPages));
+          }
+        }
+      };
+
+      if (prevBtn) {
+        prevBtn.addEventListener('click', () => {
+          if (currentPage > 1) {
+            renderPage(currentPage - 1);
+            tableWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        });
+      }
+
+      if (nextBtn) {
+        nextBtn.addEventListener('click', () => {
+          if (currentPage < totalPages) {
+            renderPage(currentPage + 1);
+            tableWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        });
+      }
+
+      renderPage(1);
     });
   })();
   (function () {
