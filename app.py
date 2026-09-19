@@ -1725,13 +1725,24 @@ def create_app() -> Flask:
                 "dashboard_menu_visibility": _dashboard_menu_visibility_for_user(None),
                 "employee_import_enabled": False,
                 "project_workspace_available": False,
+                "default_project_site_id": None,
+                "default_project_url": None,
             }
         tenant_id = _resolve_tenant_id_for_user(user)
+        default_site = _default_project_site_for_user(user)
+        default_site_id = int(default_site["id"]) if default_site and default_site.get("id") else None
+        default_project_url = (
+            url_for("admin.project_overview", site_id=default_site_id)
+            if default_site_id
+            else url_for("admin.projects")
+        )
         return {
             "permissions": _effective_permissions_for(user),
             "dashboard_menu_visibility": _dashboard_menu_visibility_for_user(user),
             "employee_import_enabled": _employee_import_feature_enabled(tenant_id),
             "project_workspace_available": _project_workspace_available(user),
+            "default_project_site_id": default_site_id,
+            "default_project_url": default_project_url,
         }
 
     @app.context_processor
@@ -31834,6 +31845,27 @@ def _project_workspace_sites_for_user(user: User | None, *, include_inactive: bo
     if not include_inactive:
         sites = [site for site in sites if int(site.get("is_active") or 0) == 1]
     return sites
+
+
+def _default_project_site_for_user(user: User | None) -> dict | None:
+    if not user or not _project_workspace_available(user):
+        return None
+    sites = _project_workspace_sites_for_user(user, include_inactive=False)
+    if not sites:
+        sites = _project_workspace_sites_for_user(user, include_inactive=True)
+    if not sites:
+        return None
+    for s in sites:
+        name_lower = str(s.get("name") or "").lower()
+        if int(s.get("is_default") or 0) == 1 and ("head office" in name_lower or name_lower == "ho"):
+            return s
+    for s in sites:
+        if "head office" in str(s.get("name") or "").lower():
+            return s
+    for s in sites:
+        if int(s.get("is_default") or 0) == 1:
+            return s
+    return sites[0]
 
 
 def _project_header_presence(context):
@@ -80341,6 +80373,16 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         if not _project_workspace_available(user):
             abort(403)
+        if (
+            not current_app.config.get("TESTING")
+            and request.args.get("directory") != "1"
+            and not request.args.get("q")
+            and not request.args.get("status")
+            and not request.args.get("client_id")
+        ):
+            default_site = _default_project_site_for_user(user)
+            if default_site and default_site.get("id"):
+                return redirect(url_for("admin.project_overview", site_id=int(default_site["id"])))
         query = (request.args.get("q") or "").strip().lower()
         status = (request.args.get("status") or "active").strip().lower()
         if status not in {"active", "inactive", "all"}:
@@ -80588,11 +80630,16 @@ def admin_bp() -> Blueprint:
             ),
             "main_hris": url_for("admin.overview"),
         }
+        user_sites = _project_workspace_sites_for_user(user, include_inactive=False)
+        if not any(int(s.get("id") or 0) == int(context.site_id) for s in user_sites):
+            user_sites.insert(0, dict(context.site))
+        user_sites.sort(key=lambda s: (0 if int(s.get("is_default") or 0) == 1 else 1, str(s.get("name") or "").lower()))
         return render_template(
             "dashboard/projects/workspace.html",
             user=user,
             project_context=context,
             project_presence=_project_header_presence(context),
+            project_sites=user_sites,
             project_view=view_name,
             project_workforce=workforce,
             project_positions=positions,

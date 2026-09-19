@@ -16,8 +16,8 @@
 {% set policy_site_label = policy_context.site_label or "Site" %}
 {% set has_active_policy = policy_context.has_active_policy %}
 {% set active_policy_count = policy_context.active_policy_count or 0 %}
-{% set heading = project_context.site_name if project_context else "HR Management" %}
-{% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
+{% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else "HR Management" %}
+{% set subtitle = "" if project_context else "Attendance policies, assignment, shift, dan work schedule" %}
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
@@ -27,9 +27,9 @@
 
 {% block body %}
 {% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
-{% set policy_tab = 'shift' if project_context else request.args.get('tab') or 'policies' %}
+{% set policy_tab = 'shift' if project_context else (request.args.get('tab') or 'policies') %}
 {% set policy_child_tab = request.args.get('policy_child_tab') or 'list' %}
-{% set shift_child_tab = 'shift-setup' if project_context else request.args.get('shift_tab') or 'shift-setup' %}
+{% set shift_child_tab = request.args.get('shift_tab') or 'shift-setup' %}
 <style>
   .work-rules-tabs-header { display:flex; align-items:center; gap:16px; padding-right:16px; }
   .work-rules-tabs-header .work-rules-parent-tabs { flex:1; min-width:0; }
@@ -161,29 +161,28 @@
 {% if shift_child_tab == 'work-mode' %}{% set shift_child_tab = 'shift-setup' %}{% endif %}
 <div class="hr-settings-shell">
 <div class="card hr-binder">
-  {% if not project_context %}
   {% set work_rules_tab = namespace(index=1) %}
+  {% macro purl(t, pt, st) %}{{ url_for('admin.project_shift_setup', site_id=project_context.site_id, tab=t, policy_child_tab=pt, shift_tab=st) if project_context else url_for('admin.policies', site_id=project_prefill_site_id or '', tab=t, policy_child_tab=pt, shift_tab=st) }}{% endmacro %}
   <div class="work-rules-tabs-header">
-  <nav class="tabs hr-binder-tabs work-rules-parent-tabs" aria-label="Work Rules Workspace Tabs" data-legacy-route-label="Schedule Rules">
-    <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list', site_id=project_prefill_site_id or '') }}" {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Policies</span></a>
+  <nav class="tabs {% if project_context %}hr-management-child-tabs{% else %}hr-binder-tabs work-rules-parent-tabs{% endif %}" aria-label="Work Rules Workspace Tabs" data-legacy-route-label="Schedule Rules">
+    <a class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %} {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}active{% endif %}" href="{{ purl('policies', 'list', '') }}" {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}aria-current="page"{% endif %}>{% if not project_context %}<span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>{% endif %}<span>Policies</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     {% if user.role == "hr_superadmin" %}
-    <a class="tab-btn hr-binder-tab {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='shift-setup', site_id=project_prefill_site_id or '') }}" {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Shift</span></a>
+    <a class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %} {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ purl('shift', '', 'shift-setup') }}" {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}>{% if not project_context %}<span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>{% endif %}<span>Shift</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     {% endif %}
-    <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='leave-policy', site_id=project_prefill_site_id or '') }}" {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Leave Policy</span></a>
+    <a class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %} {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}active{% endif %}" href="{{ purl('policies', 'leave-policy', '') }}" {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}aria-current="page"{% endif %}>{% if not project_context %}<span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>{% endif %}<span>Leave Policy</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
-    <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='break-management', site_id=project_prefill_site_id or '') }}" {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Break Time</span></a>
+    <a class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %} {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}active{% endif %}" href="{{ purl('policies', 'break-management', '') }}" {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}aria-current="page"{% endif %}>{% if not project_context %}<span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>{% endif %}<span>Break Time</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     {% if user.role == "hr_superadmin" %}
-    <a class="tab-btn hr-binder-tab {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='holiday-calendar', site_id=project_prefill_site_id or '') }}" {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Holiday</span></a>
+    <a class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %} {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}active{% endif %}" href="{{ purl('shift', '', 'holiday-calendar') }}" {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}aria-current="page"{% endif %}>{% if not project_context %}<span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>{% endif %}<span>Holiday</span></a>
     {% endif %}
   </nav>
   {% if user.role == "hr_superadmin" %}
   <button type="button" class="btn secondary work-mode-info-button" aria-label="Informasi Work Mode" title="Informasi Work Mode" aria-haspopup="dialog" data-work-mode-info-open>!</button>
   {% endif %}
   </div>
-  {% else %}<h3>Setup Shift</h3><p class="muted">Shift khusus {{ project_context.site_name }}.</p>{% endif %}
   <div class="hr-binder-panel">
   {% if not project_context %}
   <section class="card work-rules-project-filter-panel" aria-label="Filter Project Work Rules">

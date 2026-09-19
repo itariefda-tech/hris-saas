@@ -1704,9 +1704,9 @@ html[data-theme="light"] .policy-status-badge.is-expiring{
   z-index:3;
   color:var(--text);
   border-color:rgba(56,189,248,.30);
-  border-bottom-color:var(--panel);
+  border-bottom-color:transparent;
   background:
-    linear-gradient(180deg, rgba(56,189,248,.18), rgba(34,197,94,.08)),
+    linear-gradient(180deg, rgba(56,189,248,.18), rgba(255,255,255,.025)),
     var(--panel);
   box-shadow:0 -8px 22px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.08);
   transform:translateY(1px);
@@ -1768,9 +1768,9 @@ html[data-theme="light"] .tab-btn.hr-binder-tab.active,
 html[data-theme="light"] .tab-btn.hr-binder-tab[aria-current="page"]{
   color:var(--ink);
   border-color:rgba(37,99,235,.24);
-  border-bottom-color:rgba(240,223,199,.92);
+  border-bottom-color:transparent;
   background:
-    linear-gradient(180deg, rgba(37,99,235,.10), rgba(22,163,74,.07)),
+    linear-gradient(180deg, rgba(37,99,235,.10), rgba(255,255,255,.28)),
     var(--card-light);
   box-shadow:0 -8px 20px rgba(15,23,42,.08), inset 0 1px 0 rgba(255,255,255,.44);
 }

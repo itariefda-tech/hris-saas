@@ -11,10 +11,14 @@
   }
 
   let collapsed = false;
-  try {
-    collapsed = localStorage.getItem(STORAGE_KEY) === "1";
-  } catch (err) {
-    // The sidebar remains usable when storage is unavailable.
+  if (shell.dataset.autoCollapse === "true") {
+    collapsed = true;
+  } else {
+    try {
+      collapsed = localStorage.getItem(STORAGE_KEY) === "1";
+    } catch (err) {
+      // The sidebar remains usable when storage is unavailable.
+    }
   }
   setCollapsed(collapsed);
 

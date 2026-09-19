@@ -35,14 +35,14 @@
 <body data-dashboard-home="{{ url_for('admin.overview') }}">
   {% set permissions = permissions if permissions is defined else {} %}
   {% set menu_visibility = dashboard_menu_visibility if dashboard_menu_visibility is defined else {} %}
-  <div class="shell">
+  <div class="shell{% if active == 'projects' or project_context %} sidebar-collapsed{% endif %}"{% if active == 'projects' or project_context %} data-auto-collapse="true"{% endif %}>
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark">
           <div class="dot" aria-hidden="true"></div>
           <div class="brand-title">{{ hris_brand_title or "HRIS PRO" }}</div>
         </div>
-        <button class="btn secondary collapse-btn" type="button" id="btnToggleSidebar" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="dashboardNavigation" aria-expanded="true">
+        <button class="btn secondary collapse-btn" type="button" id="btnToggleSidebar" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="dashboardNavigation" aria-expanded="{% if active == 'projects' or project_context %}false{% else %}true{% endif %}">
           <span class="sr-only">Toggle sidebar</span>
           <svg class="collapse-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M14 6 8 12l6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -77,7 +77,7 @@
         {% endif %}
         {% if project_workspace_available and menu_visibility.get("projects", true) %}
         <div class="nav-section-label"><span class="nav-label">PROJECT OPERATIONS</span></div>
-        <a href="{{ url_for('admin.projects') }}" class="{% if active == 'projects' %}active{% endif %}" title="Projects">
+        <a href="{{ default_project_url or url_for('admin.projects') }}" class="{% if active == 'projects' %}active{% endif %}" title="Projects">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16v12H4V7Zm3-3h10v3H7V4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 11h8M8 15h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           </span>

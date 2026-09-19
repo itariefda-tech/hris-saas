@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "projects" if project_context else "assignments" %}
-{% set heading = project_context.site_name if project_context else "HR Management" %}
-{% set subtitle = "PKWT untuk Assignment pada Project terpilih" if assignment_tab_override == "pkwt" and project_context else "Employee deployment ke client/site dengan readiness yang terukur" %}
+{% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else "HR Management" %}
+{% set subtitle = "" if project_context else ("PKWT untuk Assignment pada Project terpilih" if assignment_tab_override == "pkwt" else "Employee deployment ke client/site dengan readiness yang terukur") %}
 
 {% block head_extra %}
 <style>

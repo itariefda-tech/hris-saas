@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "projects" %}
-{% set heading = project_context.site_name %}
-{% set subtitle = "Project Workspace · " ~ (project_context.client_name or "Client belum ditentukan") %}
+{% set heading = "Workspace project : " ~ (project_context.client_name or "Internal") %}
+{% set subtitle = "" %}
 
 {% block head_extra %}
 {% include "dashboard/projects/_style.html" %}
@@ -9,31 +9,76 @@
 
 {% block body %}
 <section class="project-workspace">
-  <div class="project-breadcrumb"><a href="{{ url_for('admin.projects') }}">Projects</a><span>/</span><span>{{ project_context.site_name }}</span>{% if project_view != 'overview' %}<span>/</span><span>{% if project_view == 'setup' %}Project Setup{% elif project_view == 'scheduling' %}Scheduling{% elif project_view == 'attendance' %}Attendance{% elif project_view == 'work-time' %}Work Time{% elif project_view == 'payroll' %}Payroll{% elif project_view == 'reports' %}Reports{% else %}Workforce{% endif %}</span>{% endif %}</div>
-  {% include "dashboard/projects/_header.html" %}
-  {% include "dashboard/projects/_nav.html" %}
-  {% include "dashboard/projects/_subnav.html" %}
+  <div class="project-breadcrumb"><a href="{{ default_project_url or url_for('admin.projects') }}">Projects</a><span>/</span><span>{{ project_context.site_name }}</span>{% if project_view != 'overview' %}<span>/</span><span>{% if project_view == 'setup' %}Project Setup{% elif project_view == 'scheduling' %}Scheduling{% elif project_view == 'attendance' %}Attendance{% elif project_view == 'work-time' %}Work Time{% elif project_view == 'payroll' %}Payroll{% elif project_view == 'reports' %}Reports{% else %}Workforce{% endif %}</span>{% endif %}</div>
+  {% include "dashboard/projects/_operational_header.html" %}
+
 
   {% if project_view == 'overview' %}
-  <div class="project-kpis">
-    <article class="card project-kpi"><span>Active Manpower</span><strong>{{ project_overview.active_manpower }}</strong><a href="{{ url_for('admin.project_workforce', site_id=project_context.site_id) }}">Open Workforce</a></article>
-    <article class="card project-kpi"><span>Active / Expiring PKWT</span><strong>{{ project_overview.active_pkwt }}</strong><a href="{{ url_for('admin.project_workforce_view', site_id=project_context.site_id, view_name='pkwt') }}">Review PKWT</a></article>
-    <article class="card project-kpi"><span>Canonical Location</span><strong>Site {{ project_context.site_id }}</strong><span>URL-scoped Project identity</span></article>
+  <!-- 8 KPI Cards -->
+  <div class="project-dashboard-kpis">
+    <article class="project-kpi-card"><span>Active Manpower</span><strong>{{ project_overview.active_manpower|default(0) }}</strong><small>Karyawan ditugaskan</small><svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></article>
+    <article class="project-kpi-card"><span>Hadir Hari Ini</span><strong>0</strong><small>Live dari mesin absen</small><svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg><div class="mock-badge">Mock</div></article>
+    <article class="project-kpi-card"><span>Terlambat</span><strong>0</strong><small>Keterlambatan hari ini</small><svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><div class="mock-badge">Mock</div></article>
+    <article class="project-kpi-card"><span>Mangkir / Alpa</span><strong>0</strong><small>Tanpa keterangan</small><svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg><div class="mock-badge">Mock</div></article>
+    <article class="project-kpi-card"><span>Cuti / Izin</span><strong>0</strong><small>Sedang tidak bekerja</small><svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg><div class="mock-badge">Mock</div></article>
+    <article class="project-kpi-card"><span>PKWT Expiring</span><strong>{{ project_overview.active_pkwt|default(0) }}</strong><small>Dalam 30 hari ke depan</small><svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg></article>
+    <article class="project-kpi-card"><span>Total Lembur</span><strong>0h</strong><small>Akumulasi bulan ini</small><svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg><div class="mock-badge">Mock</div></article>
+    <article class="project-kpi-card"><span>Turnover Rate</span><strong>0%</strong><small>Bulan berjalan</small><svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"></path><path d="M4 20L21 3"></path><path d="M21 16v5h-5"></path><path d="M15 15l6 6"></path><path d="M4 4l5 5"></path></svg><div class="mock-badge">Mock</div></article>
   </div>
-  <article class="card project-readiness">
-    <h3>Project Readiness</h3>
-    {% for label, key, target in [('Project Profile','project_profile','setup'),('Workforce Assignment','workforce','workforce'),('Scheduling','scheduling','scheduling'),('Attendance','attendance','attendance'),('Work Time','work_time','work-time'),('Payroll','payroll','payroll')] %}
-    <div class="project-readiness-row"><span>{{ label }}</span>{% if target == 'setup' %}<a class="project-readiness-status" href="{{ url_for('admin.project_setup', site_id=project_context.site_id) }}">{{ project_overview[key] }}</a>{% elif target == 'workforce' %}<a class="project-readiness-status" href="{{ url_for('admin.project_workforce', site_id=project_context.site_id) }}">{{ project_overview[key] }}</a>{% elif target == 'scheduling' %}<a class="project-readiness-status" href="{{ url_for('admin.project_scheduling', site_id=project_context.site_id) }}">{{ project_overview[key] }}</a>{% elif target == 'attendance' %}<a class="project-readiness-status" href="{{ url_for('admin.project_attendance', site_id=project_context.site_id) }}">{{ project_overview[key] }}</a>{% elif target == 'work-time' and 'work_time' in project_context.allowed_modules %}<a class="project-readiness-status" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id) }}">{{ project_overview[key] }}</a>{% elif target == 'payroll' and project_payroll_available %}<a class="project-readiness-status" href="{{ url_for('admin.project_payroll', site_id=project_context.site_id) }}">{{ project_overview[key] }}</a>{% else %}<span class="project-readiness-status">{{ project_overview[key] }}</span>{% endif %}</div>
-    {% endfor %}
-  </article>
-  <article class="card">
-    <h3>Quick Actions</h3>
-    <div class="project-actions"><a class="btn primary" href="{{ project_urls.assignments }}">Assign Employee</a><a class="btn secondary" href="{{ project_urls.employees }}">Employee List</a><a class="btn secondary" href="{{ url_for('admin.project_workforce_view', site_id=project_context.site_id, view_name='pkwt') }}">Open PKWT</a></div>
-  </article>
+
+  <!-- 2 Graphics Panels -->
+  <div class="project-dashboard-charts">
+    <article class="card project-chart-card" style="position:relative;">
+      <div class="mock-badge">Mock</div>
+      <div class="project-chart-header">
+        <h3 style="margin:0 0 12px">Tren Kehadiran (7 Hari Terakhir)</h3>
+      </div>
+      <div class="project-chart-body" style="height:250px; display:flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--panel) 90%, var(--border)); border-radius:10px; color:var(--muted)">
+        [Placeholder Grafik Tren Kehadiran]
+      </div>
+    </article>
+    <article class="card project-chart-card" style="position:relative;">
+      <div class="mock-badge">Mock</div>
+      <div class="project-chart-header">
+        <h3 style="margin:0 0 12px">Komposisi Posisi Pekerjaan</h3>
+      </div>
+      <div class="project-chart-body" style="height:250px; display:flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--panel) 90%, var(--border)); border-radius:10px; color:var(--muted)">
+        [Placeholder Pie Chart Komposisi]
+      </div>
+    </article>
+  </div>
+
+  <!-- 2 Live Report Panels -->
+  <div class="project-dashboard-reports">
+    <article class="card project-report-card" style="position:relative;">
+      <div class="mock-badge">Mock</div>
+      <div class="project-report-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="margin:0">Live Activity Feed</h3>
+        <a href="#" style="font-size:12px; font-weight:600">View All</a>
+      </div>
+      <div class="project-report-body" style="display:grid; gap:10px;">
+        <div style="padding:12px; border:1px solid var(--border); border-radius:8px; font-size:13px;"><span style="color:var(--accent); font-weight:600">10:45</span> - Budi Santoso melakukan check-in di Main Gate.</div>
+        <div style="padding:12px; border:1px solid var(--border); border-radius:8px; font-size:13px;"><span style="color:var(--accent); font-weight:600">10:30</span> - Sistem generate auto-alpa untuk 2 karyawan.</div>
+        <div style="padding:12px; border:1px solid var(--border); border-radius:8px; font-size:13px;"><span style="color:var(--accent); font-weight:600">09:15</span> - Approval cuti tahunan atas nama Siti Aminah.</div>
+      </div>
+    </article>
+    <article class="card project-report-card" style="position:relative;">
+      <div class="mock-badge">Mock</div>
+      <div class="project-report-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="margin:0">Exception & Alerts</h3>
+        <a href="#" style="font-size:12px; font-weight:600">View All</a>
+      </div>
+      <div class="project-report-body" style="display:grid; gap:10px;">
+        <div style="padding:12px; border:1px solid var(--border); border-left:3px solid #ef4444; border-radius:8px; font-size:13px;"><strong>Overtime Alert</strong> - 3 karyawan melebihi batas lembur mingguan.</div>
+        <div style="padding:12px; border:1px solid var(--border); border-left:3px solid #f59e0b; border-radius:8px; font-size:13px;"><strong>PKWT Warning</strong> - 5 kontrak akan berakhir dalam 14 hari.</div>
+        <div style="padding:12px; border:1px solid var(--border); border-left:3px solid #f59e0b; border-radius:8px; font-size:13px;"><strong>Schedule Missing</strong> - 2 karyawan belum memiliki roster minggu depan.</div>
+      </div>
+    </article>
+  </div>
 
   {% elif project_view.startswith('workforce') %}
   <article class="card">
-    <div class="project-context-header__actions" style="justify-content:space-between"><div><h3 style="margin:0">Project Workforce</h3><p class="muted">Assignment efektif pada {{ project_context.site_name }}.</p></div><div class="project-actions"><a class="btn primary" href="{{ project_urls.assignments }}">Assign Employee</a><a class="btn secondary" href="{{ project_urls.pkwt }}">Kelola PKWT</a><a class="btn secondary" href="{{ project_urls.positions }}">Organization Position</a></div></div>
+    <div class="project-context-header__actions" style="justify-content:space-between"><div><h3 style="margin:0">Project Workforce</h3><p class="muted">Assignment efektif pada {{ project_context.site_name }}.</p></div></div>
     {% if project_workforce %}
     <div class="project-table-wrap"><table class="table project-table"><thead><tr><th>Employee</th><th>Position</th><th>Assignment</th><th>PKWT</th></tr></thead><tbody>{% for item in project_workforce %}<tr><td><strong>{{ item.employee_name }}</strong><br><span class="muted">{{ item.employee_number }}</span></td><td>{{ item.position_name }}</td><td>{{ item.assignment_status }}<br><span class="muted">{{ item.start_date|ddmmyyyy }}{% if item.end_date %} – {{ item.end_date|ddmmyyyy }}{% endif %}</span></td><td>{{ item.contract_status or 'Belum ada' }}{% if item.contract_end_date %}<br><span class="muted">s.d. {{ item.contract_end_date|ddmmyyyy }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
     {% else %}<div class="project-empty" role="status"><h3>Belum ada Employee aktif di Project ini</h3><p class="muted">Buat Assignment melalui writer canonical untuk menambahkan workforce.</p><a class="btn primary" href="{{ project_urls.assignments }}">Assign Employee</a></div>{% endif %}

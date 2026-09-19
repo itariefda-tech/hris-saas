@@ -15,6 +15,6 @@
 {% elif project_view == 'scheduling' or request.endpoint == 'admin.project_shift_setup' %}
 <nav class="tabs hr-binder-tabs project-parent-tabs" aria-label="Project Scheduling Navigation">
   {{ project_parent_tab(1, 'Roster', url_for('admin.project_scheduling', site_id=project_context.site_id), request.endpoint == 'admin.project_scheduling') }}
-  {{ project_parent_tab(2, 'Setup Shift', url_for('admin.project_shift_setup', site_id=project_context.site_id), request.endpoint == 'admin.project_shift_setup') }}
+  {{ project_parent_tab(2, 'Work Rules', url_for('admin.project_shift_setup', site_id=project_context.site_id), request.endpoint == 'admin.project_shift_setup') }}
 </nav>
 {% endif %}

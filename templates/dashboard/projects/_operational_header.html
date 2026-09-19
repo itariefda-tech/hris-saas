@@ -1,6 +1,132 @@
 {% include "dashboard/projects/_style.html" %}
-<div class="project-workspace" style="margin-bottom:16px">
-  {% include "dashboard/projects/_header.html" %}
-  {% include "dashboard/projects/_nav.html" %}
+<div class="proj-topbar-wrap">
+  <header class="proj-topbar" aria-label="Project Dashboard Bar"{% if project_presence %} data-project-presence-url="{{ url_for('admin.project_presence', site_id=project_context.site_id) }}"{% endif %}>
+
+    {# ── TOP ROW: Inline KPI Stats & Project Selector ── #}
+    <div class="proj-topbar__stats">
+
+      {# ── EXCLUSIVE PROJECT SELECTOR (GOVERNS WORKSPACE) ── #}
+      {% set all_project_options = project_sites or sites or [project_context.site] %}
+      <div class="proj-stat proj-stat--selector" title="Ganti Project Terpilih">
+        <div class="proj-selector-card">
+          <div class="proj-selector-badge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+              <polyline points="9 22 9 12 15 12 15 22"/>
+            </svg>
+          </div>
+          <div class="proj-selector-info">
+            <div class="proj-selector-eyebrow">
+              <span class="proj-selector-live-dot" aria-hidden="true"></span>
+              <span class="proj-selector-tag">PROJECT WORKSPACE</span>
+              <span class="proj-stat__badge {% if project_context.site.is_active %}proj-stat__badge--green{% else %}proj-stat__badge--red{% endif %}">
+                {{ 'Active' if project_context.site.is_active else 'Inactive' }}
+              </span>
+            </div>
+            <div class="proj-selector-wrap">
+              <select class="proj-selector-dropdown" id="projectWorkspaceSelector" onchange="projSwitchProject(this)" aria-label="Pilih Project Workspace">
+                {% for s in all_project_options %}
+                  <option value="{{ url_for('admin.project_overview', site_id=s.id) }}" {% if s.id == project_context.site_id %}selected{% endif %}>
+                    {{ s.name }}{% if s.client_name and s.client_name != s.name %} ({{ s.client_name }}){% endif %}
+                  </option>
+                {% endfor %}
+              </select>
+              <span class="proj-selector-chevron" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {# ── SPACER: Pushes KPI group to the RIGHT ── #}
+      <div class="proj-stat-spacer"></div>
+
+      {# ── RIGHT-ALIGNED KPI GROUP ── #}
+      <div class="proj-topbar__kpis">
+
+        {# PIC Project #}
+        <div class="proj-stat">
+          <div class="proj-stat__icon proj-stat__icon--teal">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M5.5 20a6.5 6.5 0 0 1 13 0"/></svg>
+          </div>
+          <div class="proj-stat__body">
+            <div class="proj-stat__value">{{ project_context.site.pic_name or '—' }}</div>
+            <div class="proj-stat__label">PIC Project</div>
+          </div>
+        </div>
+
+        {% if project_presence %}
+        <div class="proj-stat-divider"></div>
+
+        {# Hadir Live #}
+        <div class="proj-stat">
+          <div class="proj-stat__icon proj-stat__icon--green">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          </div>
+          <div class="proj-stat__body">
+            <div class="proj-stat__value" data-project-present>{{ project_presence.present }}</div>
+            <div class="proj-stat__label">Hadir Live</div>
+          </div>
+        </div>
+
+        <div class="proj-stat-divider"></div>
+
+        {# Belum Hadir #}
+        <div class="proj-stat">
+          <div class="proj-stat__icon proj-stat__icon--orange">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+          </div>
+          <div class="proj-stat__body">
+            <div class="proj-stat__value" data-project-not-arrived>{{ project_presence.not_arrived }}</div>
+            <div class="proj-stat__label">Belum Hadir</div>
+          </div>
+        </div>
+        {% endif %}
+
+      </div>{# end proj-topbar__kpis #}
+
+    </div>
+
+    {# ── DIVIDER ── #}
+    <div class="proj-topbar__divider"></div>
+
+    {# ── BOTTOM ROW: Nav Tabs ── #}
+    {% include "dashboard/projects/_nav.html" %}
+
+  </header>
   {% include "dashboard/projects/_subnav.html" %}
 </div>
+
+{# ── FULLSCREEN WAITING / LOADING ANIMATION (EMPLOYEE V2 STYLE) ── #}
+<div id="projWorkspaceLoader" class="proj-workspace-loader" aria-live="polite" aria-busy="true" hidden>
+  <div class="proj-loader-backdrop"></div>
+  <div class="proj-loader-card">
+    <div class="proj-loader-spinner-box">
+      <span class="proj-loader-spinner" aria-hidden="true"></span>
+    </div>
+    <div class="proj-loader-text">
+      <strong class="proj-loader-label">please wait</strong>
+      <small class="proj-loader-subtext" id="projLoaderTargetName">Menyiapkan workspace project...</small>
+    </div>
+  </div>
+</div>
+
+<script>
+function projSwitchProject(selectElem) {
+  if (!selectElem || !selectElem.value) return;
+  var loader = document.getElementById('projWorkspaceLoader');
+  var targetLabel = document.getElementById('projLoaderTargetName');
+  if (loader) {
+    if (targetLabel && selectElem.options && selectElem.selectedIndex >= 0) {
+      var optText = selectElem.options[selectElem.selectedIndex].text;
+      targetLabel.textContent = 'Membuka ' + (optText ? optText.trim() : 'workspace...');
+    }
+    loader.removeAttribute('hidden');
+    loader.classList.add('is-active');
+  }
+  window.location.href = selectElem.value;
+}
+</script>
+{% if project_presence %}<script src="{{ url_for('static', filename='js/project_presence.js') }}?v={{ boot_id|default('') }}" defer></script>{% endif %}
+
