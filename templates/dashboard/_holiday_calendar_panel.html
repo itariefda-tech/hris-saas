@@ -163,13 +163,17 @@
     `).join('') : '<tr><td colspan="6" class="muted">Belum ada Holiday Calendar pada scope ini.</td></tr>';
   }
   async function load() {
+    const projectFilter = document.querySelector('[data-project-filter]');
     const urlParams = new URLSearchParams(window.location.search);
-    const siteFilter = urlParams.get('site_id');
+    let siteFilter = null;
+    if (scopeSelect.value === 'SITE') {
+      siteFilter = (projectFilter && projectFilter.value) || siteSelect.value || urlParams.get('site_id') || null;
+    }
     const params = new URLSearchParams();
     if (filter.value) params.set('status', filter.value);
     if (siteFilter) params.set('site_id', siteFilter);
     const query = params.toString() ? `?${params.toString()}` : '';
-    setStatus('Memuat Holiday Calendar...');
+    setStatus('Memuat Holiday...');
     try {
       holidays = await api(`/api/holidays${query}`);
       render();
@@ -178,6 +182,40 @@
       body.innerHTML = '<tr><td colspan="6" class="muted">Gagal memuat holiday.</td></tr>';
       setStatus(error.message);
     }
+  }
+  function handleScopeChange(newScope) {
+    scopeSelect.value = newScope;
+    root.querySelectorAll('[data-holiday-scope-radio]').forEach((radio) => { radio.checked = radio.value === newScope; });
+    const projectFilter = document.querySelector('[data-project-filter]');
+    if (newScope === 'TENANT') {
+      if (projectFilter) {
+        projectFilter.value = '';
+      }
+      if (siteSelect) {
+        siteSelect.value = '';
+      }
+      if (clientSelect) {
+        clientSelect.value = '';
+      }
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('site_id')) {
+          url.searchParams.delete('site_id');
+          window.history.replaceState({}, '', url.toString());
+        }
+        document.querySelectorAll('.hr-binder-tab').forEach((tab) => {
+          const tabUrl = new URL(tab.href, window.location.origin);
+          tabUrl.searchParams.delete('site_id');
+          tab.href = tabUrl.pathname + tabUrl.search;
+        });
+      } catch (_) {}
+    } else if (newScope === 'SITE') {
+      if (projectFilter?.value && siteSelect) {
+        siteSelect.value = projectFilter.value;
+      }
+    }
+    syncScope();
+    load();
   }
   function resetForm() {
     form.reset();
@@ -189,6 +227,10 @@
     const projectFilter = document.querySelector('[data-project-filter]');
     if (projectFilter?.value && siteSelect) {
       siteSelect.value = projectFilter.value;
+      scopeSelect.value = 'SITE';
+    } else {
+      scopeSelect.value = 'TENANT';
+      if (siteSelect) siteSelect.value = '';
     }
     root.querySelector('[data-holiday-submit]').textContent = 'Simpan';
     syncScope();
@@ -236,7 +278,16 @@
         if (form.elements[key]) form.elements[key].value = value ?? '';
       });
       root.querySelector('[data-holiday-submit]').textContent = 'Update';
-      scopeSelect.value = item.site_id ? 'SITE' : 'TENANT';
+      const isSite = Boolean(item.site_id);
+      scopeSelect.value = isSite ? 'SITE' : 'TENANT';
+      const projectFilter = document.querySelector('[data-project-filter]');
+      if (isSite) {
+        if (siteSelect) siteSelect.value = String(item.site_id);
+        if (projectFilter) projectFilter.value = String(item.site_id);
+      } else {
+        if (siteSelect) siteSelect.value = '';
+        if (projectFilter) projectFilter.value = '';
+      }
       syncScope();
       form.scrollIntoView({block: 'start'});
       return;
@@ -254,10 +305,11 @@
   });
   root.querySelectorAll('[data-holiday-scope-radio]').forEach((radio) => radio.addEventListener('change', () => {
     if (!radio.checked) return;
-    scopeSelect.value = radio.value;
-    syncScope();
+    handleScopeChange(radio.value);
   }));
-  scopeSelect.addEventListener('change', syncScope);
+  scopeSelect.addEventListener('change', () => {
+    handleScopeChange(scopeSelect.value);
+  });
   siteSelect.addEventListener('change', syncScope);
   filter.addEventListener('change', load);
   root.querySelector('[data-holiday-reset]').addEventListener('click', resetForm);

@@ -90,15 +90,17 @@ termasuk Shift off-day dan overnight. Fixture Duty Coverage dan R1B memakai `SIT
 dengan `sites.id` tenant terkait; Shift global R1B tetap tanpa tenant/owner.
 
 HR Management exposes `Work Rules` and `Work Schedule` as permission-aware sidebar
-children. Attendance Policies, Shift, Holiday Calendar, Leave Policy, and
-Break Time are parent binder tabs inside Work Rules. Tepat di bawah kelima binder tab
+children. Attendance Policies (01), Shift (02), Leave Policy (03), Break Time (04),
+dan Holiday (05) are parent binder tabs inside Work Rules. Tepat di bawah kelima binder tab
 Work Rules, terdapat dedicated Project Filter panel (`.work-rules-project-filter-panel`)
 yang memfilter data tampilan berdasarkan Project (`site_id`) tanpa month picker.
 Pada antarmuka kelima tab Work Rules, scope Client telah dihilangkan sepenuhnya dari UI
 dan input form: hanya scope Project (`SITE`) dan Employee (`EMPLOYEE`, difilter sesuai
 Project) yang diekspos kepada pengguna. Backend secara otomatis menurunkan dan
 menyinkronkan `client_id` dari relasi canonical `sites.client_id` demi integritas data
-dan kompatibilitas backward contract.
+dan kompatibilitas backward contract. Khusus pada tab Holiday, ketika scope toggle
+dipilih "Semua" (`TENANT`), filter project utama di atas secara otomatis direset menjadi
+"Pilih Project (Semua)" dan daftar memuat seluruh holiday tanpa batasan site_id.
 Roster Harian, Roster Group,
 Daftar Roster, and feature-gated Penggantian are parent binder tabs inside
 Work Schedule. Roster Harian hanya memiliki authoring per-Employee/Bulk beserta

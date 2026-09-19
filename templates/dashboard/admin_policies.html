@@ -170,12 +170,14 @@
     {% if user.role == "hr_superadmin" %}
     <a class="tab-btn hr-binder-tab {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='shift-setup', site_id=project_prefill_site_id or '') }}" {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Shift</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
-    <a class="tab-btn hr-binder-tab {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='holiday-calendar', site_id=project_prefill_site_id or '') }}" {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Holiday Calendar</span></a>
-    {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     {% endif %}
     <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='leave-policy', site_id=project_prefill_site_id or '') }}" {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Leave Policy</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     <a class="tab-btn hr-binder-tab {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='break-management', site_id=project_prefill_site_id or '') }}" {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Break Time</span></a>
+    {% set work_rules_tab.index = work_rules_tab.index + 1 %}
+    {% if user.role == "hr_superadmin" %}
+    <a class="tab-btn hr-binder-tab {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='holiday-calendar', site_id=project_prefill_site_id or '') }}" {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span><span class="hr-binder-tab__label">Holiday</span></a>
+    {% endif %}
   </nav>
   {% if user.role == "hr_superadmin" %}
   <button type="button" class="btn secondary work-mode-info-button" aria-label="Informasi Work Mode" title="Informasi Work Mode" aria-haspopup="dialog" data-work-mode-info-open>!</button>
