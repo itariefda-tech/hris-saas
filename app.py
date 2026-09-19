@@ -78720,6 +78720,14 @@ def mobile_api_bp() -> Blueprint:
             return _mobile_error("OPERATION_NOT_FOUND", "Operasi tidak ditemukan.", 404)
         return _mobile_success(receipt)
 
+    @bp.get("/dashboard-v2/personal")
+    def mobile_dashboard_v2_personal():
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, _employee, _tenant_id = identity
+        return _mobile_success(_employee_dashboard_v2_personal_payload(user))
+
     @bp.get("/attendance/today")
     def mobile_attendance_today():
         identity, _context, denied = _mobile_bearer_identity()
