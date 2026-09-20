@@ -1,0 +1,192 @@
+{% macro roster_matrix_table(matrix, table_label, empty_message=none) %}
+  {% if not matrix or not matrix.rows %}
+    <div class="card roster-matrix-empty" style="padding: 32px 24px; text-align: center;">
+      <p class="muted" style="margin: 0;">{{ empty_message or "Belum ada data roster untuk ditampilkan dalam format matriks." }}</p>
+    </div>
+  {% else %}
+    <div class="roster-matrix-shell" data-roster-matrix-shell>
+      <!-- Matrix Header Info Bar -->
+      <div class="roster-matrix-bar">
+        <div class="roster-matrix-bar__info">
+          {% if matrix.project_name %}
+            <span class="matrix-pill"><strong>Project:</strong> {{ matrix.project_name }}</span>
+          {% endif %}
+          <span class="matrix-pill"><strong>Periode:</strong> {{ matrix.period_label }}</span>
+          <span class="matrix-pill"><strong>Total Personil:</strong> {{ matrix.row_count }} orang</span>
+        </div>
+        <div class="roster-matrix-bar__stats">
+          <span class="matrix-hk-stat">Total Hari Kerja: <strong>{{ matrix.grand_total_hk }} HK</strong></span>
+        </div>
+      </div>
+
+      <!-- Horizontal Scrolling Table Container -->
+      <div class="roster-matrix-container" tabindex="0" role="region" aria-label="{{ table_label }}">
+        <table class="roster-matrix-table" aria-label="{{ table_label }}">
+          <thead>
+            <tr>
+              <th class="sticky-col col-no" rowspan="2" scope="col">NO</th>
+              <th class="sticky-col col-emp-compact" rowspan="2" scope="col">EMPLOYEE / JABATAN</th>
+              <th class="col-date-heading" colspan="{{ matrix.days|length }}" scope="colgroup">
+                <div class="matrix-head-legend-strip">
+                  <span>P / S / M / OFF</span>
+                </div>
+              </th>
+              <th class="sticky-col-right col-hk" rowspan="2" scope="col" title="Total Hari Kerja">H.K</th>
+              <th class="sticky-col-right col-off" rowspan="2" scope="col" title="Total Libur">OFF</th>
+            </tr>
+            <tr class="matrix-date-subhead">
+              {% for d in matrix.days %}
+                <th class="col-date-th {% if d.is_weekend %}is-weekend{% endif %}" scope="col" title="{{ d.date }} ({{ d.day_name }})">
+                  <div class="matrix-th-date">
+                    <span class="matrix-th-day">{{ d.day_name }}</span>
+                    <span class="matrix-th-num">{{ d.day }}</span>
+                  </div>
+                </th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in matrix.rows %}
+              <tr class="matrix-row">
+                <td class="sticky-col col-no">{{ row.no }}</td>
+                <td class="sticky-col col-emp-compact">
+                  <div class="matrix-emp-compact" title="{{ row.employee_name }} · {{ row.job_title }}">
+                    <strong class="matrix-emp-name">{{ row.employee_name }}</strong>
+                    <span class="matrix-emp-job">{{ row.job_title }}</span>
+                  </div>
+                </td>
+                {% for d in matrix.days %}
+                  {% set cell = row.cells.get(d.date) %}
+                  <td class="col-matrix-cell {% if d.is_weekend %}is-weekend-cell{% endif %} {% if cell and cell.is_off %}is-off-cell{% endif %}">
+                    {% if cell %}
+                      {% if not cell.locked_at and cell.status != 'cancelled' %}
+                        <button
+                          type="button"
+                          class="matrix-shift-badge {{ cell.badge_class }}"
+                          data-matrix-cell-edit
+                          data-roster-edit-url="{{ url_for('admin.rosters_edit', roster_id=cell.roster_id) }}"
+                          data-roster-id="{{ cell.roster_id }}"
+                          data-roster-assignment-id="{{ cell.assignment_id or row.assignment_id or '' }}"
+                          data-roster-date="{{ cell.date }}"
+                          data-roster-shift-id="{{ cell.shift_id or '' }}"
+                          data-roster-work-mode-policy-id="{{ cell.work_mode_policy_id or '' }}"
+                          data-roster-status="{{ cell.status }}"
+                          data-roster-notes="{{ (cell.notes or '')|e }}"
+                          data-roster-updated-at="{{ cell.updated_at or '' }}"
+                          title="{{ cell.tooltip }}"
+                          aria-label="{{ row.employee_name }} {{ d.date }}: {{ cell.shift_name }}"
+                        >{{ cell.shift_code }}</button>
+                      {% else %}
+                        <span
+                          class="matrix-shift-badge {{ cell.badge_class }} {% if cell.locked_at %}is-locked{% endif %}"
+                          title="{{ cell.tooltip }}{% if cell.locked_at %} · Locked{% endif %}"
+                          aria-label="{{ row.employee_name }} {{ d.date }}: {{ cell.shift_name }}"
+                        >{{ cell.shift_code }}</span>
+                      {% endif %}
+                    {% else %}
+                      <span class="matrix-cell-empty" title="{{ row.employee_name }} {{ d.date }}">-</span>
+                    {% endif %}
+                  </td>
+                {% endfor %}
+                <td class="sticky-col-right col-hk-val"><strong>{{ row.total_hk }}</strong></td>
+                <td class="sticky-col-right col-off-val"><strong>{{ row.total_off }}</strong></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <!-- Daily Attendance Summary Row -->
+            <tr class="matrix-summary-row">
+              <td class="sticky-col col-no col-summary-label" colspan="2">
+                <span class="matrix-summary-title">TOTAL PERSONIL BERTUGAS :</span>
+              </td>
+              {% for d in matrix.days %}
+                {% set dt = matrix.daily_totals.get(d.date) %}
+                <td class="col-matrix-cell col-total-cell {% if d.is_weekend %}is-weekend-cell{% endif %}">
+                  <strong class="matrix-daily-total" title="Hadir: {{ dt.working_count if dt else 0 }}, Libur: {{ dt.off_count if dt else 0 }}">
+                    {{ dt.working_count if dt else 0 }}
+                  </strong>
+                </td>
+              {% endfor %}
+              <td class="sticky-col-right col-hk-val">
+                <strong class="matrix-grand-hk" title="Total Seluruh Hari Kerja">{{ matrix.grand_total_hk }}</strong>
+              </td>
+              <td class="sticky-col-right col-off-val">
+                <strong class="matrix-grand-off" title="Total Seluruh Libur">{{ matrix.grand_total_off }}</strong>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <!-- Matrix Footer: Grand Total, Legend, and Approvals -->
+      <div class="roster-matrix-footer">
+        <div class="matrix-footer-summary-strip">
+          <div class="matrix-total-banner">
+            <span>TOTAL HARI KERJA :</span>
+            <strong>{{ matrix.grand_total_hk }}</strong>
+          </div>
+        </div>
+
+        <div class="matrix-footer-content-grid">
+          <!-- Shift Legend Table -->
+          <div class="matrix-legend-card">
+            <div class="matrix-card-title">KODE &amp; JAM SHIFT</div>
+            <div class="matrix-legend-table-wrap">
+              <table class="matrix-legend-table" aria-label="Keterangan kode shift">
+                <thead>
+                  <tr>
+                    <th>KODE</th>
+                    <th>SHIFT</th>
+                    <th>WAKTU</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for item in matrix.legend %}
+                    <tr>
+                      <td>
+                        <span class="matrix-shift-badge {{ item.badge_class }}">{{ item.code }}</span>
+                      </td>
+                      <td><strong>{{ item.name }}</strong></td>
+                      <td><span class="muted">{{ item.time }}</span></td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Operational Signatures / Approvals Block -->
+          <div class="matrix-signatures-card">
+            <div class="matrix-card-title">PENGESAHAN OPERASIONAL</div>
+            <div class="matrix-signatures-grid">
+              <div class="matrix-sig-block">
+                <div class="matrix-sig-role-label">Diperiksa &amp; Disetujui Oleh,</div>
+                <div class="matrix-sig-space"></div>
+                <div class="matrix-sig-name-underline">( &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; )</div>
+                <div class="matrix-sig-dept">{{ matrix.signatures.reviewed_hrd }}</div>
+              </div>
+              <div class="matrix-sig-block">
+                <div class="matrix-sig-role-label">Diperiksa &amp; Disetujui Oleh,</div>
+                <div class="matrix-sig-space"></div>
+                <div class="matrix-sig-name-underline">( &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; )</div>
+                <div class="matrix-sig-dept">{{ matrix.signatures.reviewed_ops }}</div>
+              </div>
+              <div class="matrix-sig-block">
+                <div class="matrix-sig-role-label">Diketahui Oleh,</div>
+                <div class="matrix-sig-space"></div>
+                <div class="matrix-sig-name-underline">( &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; )</div>
+                <div class="matrix-sig-dept">{{ matrix.signatures.acknowledged }}</div>
+              </div>
+              <div class="matrix-sig-block">
+                <div class="matrix-sig-role-label">Diserahkan Oleh,</div>
+                <div class="matrix-sig-space"></div>
+                <div class="matrix-sig-name-underline">( &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; )</div>
+                <div class="matrix-sig-dept">{{ matrix.signatures.submitted }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+{% endmacro %}

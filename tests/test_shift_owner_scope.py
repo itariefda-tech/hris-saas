@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from pathlib import Path
 
@@ -44,7 +45,11 @@ def test_shift_scope_payload_keeps_clean_name_and_system_owner_marker(tmp_path, 
         assert payload["name"] == "Shift Malam"
         assert payload["scope_type"] == scope_type
         assert payload[field] == owner_id
-        assert f"_{marker}_{owner_id}" in payload["code"]
+        assert payload["code"] == "SM"
+        assert payload.get("rules_json")
+        rules = json.loads(payload["rules_json"])
+        assert rules["scope_checksum"]
+        assert rules["project_batch_tag"] == (f"PRJ-{owner_id}" if scope_type == "SITE" else f"SCP-{owner_id}")
         conn = presensi._db_connect()
         presensi._ensure_shift_workmode_payroll_schema(conn)
         presensi._validate_shift_scope_with_conn(conn, payload)
@@ -117,9 +122,10 @@ def test_shift_scope_route_renders_owner_and_allows_same_name_per_scope(tmp_path
         assert "Site / Branch / Project" not in shift_section
         assert html.count("Shift Malam") >= 2
         assert "Client route" in html and "Site route" in html
-    conn=sqlite3.connect(db_path); rows=conn.execute("SELECT name,scope_type,client_id,site_id,code FROM shifts WHERE name='Shift Malam' ORDER BY scope_type").fetchall(); conn.close()
+    conn=sqlite3.connect(db_path); rows=conn.execute("SELECT name,scope_type,client_id,site_id,code,rules_json FROM shifts WHERE name='Shift Malam' ORDER BY scope_type").fetchall(); conn.close()
     assert len(rows)==2 and {row[1] for row in rows}=={"CLIENT","SITE"}
-    assert len({row[4] for row in rows})==2
+    assert [row[4] for row in rows] == ["SM", "SM"]
+    assert all(row[5] and "scope_checksum" in row[5] for row in rows)
 
 def test_shift_employee_scope_options_use_active_assignment_site(tmp_path, monkeypatch):
     db_path = tmp_path / "shift-employee-options.db"

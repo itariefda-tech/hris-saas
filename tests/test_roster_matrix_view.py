@@ -1,0 +1,135 @@
+import pytest
+from services.roster_matrix_service import build_roster_matrix
+import app as presensi
+from tests.test_shift_employee_canonical_r1b import r1b_db
+from tests.test_roster_selected_copy import _sources
+from tests.test_shift_rotation_routes_rcr3a import _enable_http_actor, _login
+from tests.test_shift_rotation_ui_rcr3b import _flask_app
+
+
+def test_build_roster_matrix_calendar_bounds():
+    # September 2026 has 30 days
+    matrix = build_roster_matrix([], [], month_key="2026-09")
+    assert matrix["year"] == 2026
+    assert matrix["month"] == 9
+    assert matrix["days_in_month"] == 30
+    assert len(matrix["days"]) == 30
+    assert matrix["days"][0]["date"] == "2026-09-01"
+    assert matrix["days"][-1]["date"] == "2026-09-30"
+
+    # February 2024 has 29 days (leap year)
+    matrix_leap = build_roster_matrix([], [], month_key="2024-02")
+    assert matrix_leap["days_in_month"] == 29
+    assert len(matrix_leap["days"]) == 29
+
+    # February 2026 has 28 days
+    matrix_feb = build_roster_matrix([], [], month_key="2026-02")
+    assert matrix_feb["days_in_month"] == 28
+    assert len(matrix_feb["days"]) == 28
+
+
+def test_build_roster_matrix_employee_schedule_and_totals():
+    assignments = [
+        {"assignment_id": 1, "employee_user_id": 10, "employee_name": "Cevi Priyaji", "job_title": "Danru"},
+        {"assignment_id": 2, "employee_user_id": 11, "employee_name": "Budi Chief", "job_title": "Chief"},
+        {"assignment_id": 3, "employee_user_id": 12, "employee_name": "Susi Secwan", "job_title": "Secwan"},
+    ]
+    rosters = [
+        # Cevi: Day 1 Pagi, Day 2 Malam, Day 3 Off
+        {"id": 101, "employee_user_id": 10, "roster_date": "2026-09-01", "shift_code": "P", "shift_name": "Pagi", "is_off_day": 0, "status": "scheduled"},
+        {"id": 102, "employee_user_id": 10, "roster_date": "2026-09-02", "shift_code": "M", "shift_name": "Malam", "is_off_day": 0, "status": "scheduled"},
+        {"id": 103, "employee_user_id": 10, "roster_date": "2026-09-03", "shift_code": "O", "shift_name": "Libur", "is_off_day": 1, "status": "scheduled"},
+        # Chief: Day 1 Pagi, Day 2 Pagi
+        {"id": 104, "employee_user_id": 11, "roster_date": "2026-09-01", "shift_code": "P", "shift_name": "Pagi", "is_off_day": 0, "status": "scheduled"},
+        {"id": 105, "employee_user_id": 11, "roster_date": "2026-09-02", "shift_code": "P", "shift_name": "Pagi", "is_off_day": 0, "status": "scheduled"},
+    ]
+
+    matrix = build_roster_matrix(rosters, assignments, month_key="2026-09", project_name="Indragraha Nusaplasindo")
+
+    # Order should put Chief first, then Danru, then Secwan
+    assert len(matrix["rows"]) == 3
+    assert matrix["rows"][0]["employee_name"] == "Budi Chief"
+    assert matrix["rows"][0]["job_title"] == "Chief"
+    assert matrix["rows"][1]["employee_name"] == "Cevi Priyaji"
+    assert matrix["rows"][1]["job_title"] == "Danru"
+    assert matrix["rows"][2]["employee_name"] == "Susi Secwan"
+    assert matrix["rows"][2]["job_title"] == "Secwan"
+
+    # Cevi's totals
+    cevi = matrix["rows"][1]
+    assert cevi["total_hk"] == 2
+    assert cevi["total_off"] == 1
+    assert "2026-09-01" in cevi["cells"]
+    assert cevi["cells"]["2026-09-01"]["shift_code"] == "P"
+    assert cevi["cells"]["2026-09-01"]["badge_class"] == "shift-badge-pagi"
+    assert cevi["cells"]["2026-09-03"]["shift_code"] == "O"
+    assert cevi["cells"]["2026-09-03"]["is_off"] is True
+    assert cevi["cells"]["2026-09-03"]["badge_class"] == "shift-badge-off"
+
+    # Grand total HK
+    # Chief (2) + Cevi (2) + Susi (0) = 4
+    assert matrix["grand_total_hk"] == 4
+    assert matrix["grand_total_off"] == 1
+
+    # Daily totals
+    d1 = matrix["daily_totals"]["2026-09-01"]
+    assert d1["working_count"] == 2  # Chief + Cevi
+    assert d1["off_count"] == 0
+    assert d1["shift_counts"]["P"] == 2
+
+    d3 = matrix["daily_totals"]["2026-09-03"]
+    assert d3["working_count"] == 0
+    assert d3["off_count"] == 1
+    assert d3["shift_counts"]["O"] == 1
+
+    # Legend check
+    legend_codes = [item["code"] for item in matrix["legend"]]
+    assert "P" in legend_codes
+    assert "M" in legend_codes
+    assert "O" in legend_codes
+
+
+def test_roster_matrix_ui_rendering(r1b_db):
+    _sources()
+    _enable_http_actor()
+
+    url_daily = '/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200'
+    url_list = '/dashboard/admin/rosters?roster_tab=list&month=2026-09&site_id=91200'
+
+    with _flask_app().test_client() as client:
+        _login(client)
+
+        # 1. Test Daily Roster Tab
+        res_daily = client.get(url_daily)
+        assert res_daily.status_code == 200
+        html_daily = res_daily.get_data(as_text=True)
+
+        # View toggles exist
+        assert 'data-roster-view-toggle="vertical"' in html_daily
+        assert 'data-roster-view-toggle="matrix"' in html_daily
+        assert 'data-roster-view-panel="vertical"' in html_daily
+        assert 'data-roster-view-panel="matrix"' in html_daily
+
+        # Matrix table structure exists
+        assert 'class="roster-matrix-table"' in html_daily
+        assert 'sticky-col col-no' in html_daily
+        assert 'sticky-col col-emp-compact' in html_daily
+        assert 'matrix-emp-compact' in html_daily
+        assert 'matrix-emp-name' in html_daily
+        assert 'matrix-emp-job' in html_daily
+        assert 'TOTAL HARI KERJA' in html_daily
+        assert 'PENGESAHAN OPERASIONAL' in html_daily
+
+        # 2. Test Combined / List Roster Tab
+        res_list = client.get(url_list)
+        assert res_list.status_code == 200
+        html_list = res_list.get_data(as_text=True)
+
+        # View toggles exist
+        assert 'data-roster-view-toggle="vertical"' in html_list
+        assert 'data-roster-view-toggle="matrix"' in html_list
+        assert 'data-roster-view-panel="vertical"' in html_list
+        assert 'data-roster-view-panel="matrix"' in html_list
+
+        # Matrix table rendered in list tab
+        assert 'class="roster-matrix-table"' in html_list

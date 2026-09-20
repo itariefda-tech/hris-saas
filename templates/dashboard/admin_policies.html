@@ -70,6 +70,11 @@
   .shift-action-btn.btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 32px; width:32px; min-width:32px; height:32px; padding:0; border-radius:8px; }
   .shift-action-btn svg { width:16px; height:16px; }
   .shift-table td { vertical-align:middle; }
+  .shift-code-cell { display:flex; flex-direction:column; gap:4px; align-items:flex-start; }
+  .shift-code-badge { font-weight:750; font-family:monospace; font-size:12px; letter-spacing:0.04em; }
+  .shift-hidden-meta { font-size:10.5px; display:inline-flex; align-items:center; gap:5px; color:var(--muted); font-family:monospace; }
+  .shift-batch-tag { background:color-mix(in srgb, var(--panel) 70%, var(--border)); padding:1px 5px; border-radius:4px; font-size:9.5px; font-weight:600; }
+  .shift-checksum-hash { opacity:0.8; font-size:9.5px; }
   .work-rules-list { display:grid; gap:10px; }
   .work-rules-row { border:1px solid rgba(255,255,255,.08); border-radius:8px; padding:12px; background:rgba(255,255,255,.02); display:grid; gap:8px; min-width:0; }
   .work-rules-row-head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:flex-start; min-width:0; }
@@ -219,7 +224,7 @@
             <select class="input policy-scope-source" id="shift-create-scope" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="SITE" selected>Site</option><option value="EMPLOYEE">Employee</option></select>
           </div>{% endif %}</div>
           <div class="shift-scope-name-row">
-            <div class="form-row policy-scope-name-field"><label class="label" for="shift-create-name">Nama Shift</label><input class="input" id="shift-create-name" name="name" type="text" placeholder="Shift Pagi" data-shift-code-source required /></div>
+            <div class="form-row policy-scope-name-field"><label class="label" for="shift-create-name">Nama Shift <span class="muted" style="font-weight: normal; font-size: 11px;">(Maksimal 2 kata)</span></label><input class="input" id="shift-create-name" name="name" type="text" placeholder="Shift Pagi" pattern="^\s*\S+(\s+\S+)?\s*$" title="Nama shift hanya boleh diisi maksimal 2 kata (contoh: 'Shift Malam')" data-shift-code-source required /></div>
           </div>
         </div>
         {% if not project_context %}<div class="shift-scope-owner-row">
@@ -227,7 +232,7 @@
           <div class="form-row policy-scope-name-field policy-scope-site-row" style="display:none;"><label class="label">Project</label><select class="input" name="site_id" data-shift-owner-site><option value="">Pilih Project</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
           <div class="form-row policy-scope-name-field" data-shift-owner-employee-row style="display:none;"><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee disabled><option value="">Pilih Employee</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
         </div>{% endif %}
-        <div class="form-row"><label class="label" for="shift-create-code">Kode (otomatis)</label><input class="input" id="shift-create-code" type="text" placeholder="Otomatis dari nama shift" data-shift-code-target disabled /></div>
+        <div class="form-row"><label class="label" for="shift-create-code">Kode (otomatis)</label><input class="input" id="shift-create-code" type="text" placeholder="Inisial otomatis (contoh: SR)" data-shift-code-target disabled /></div>
         <div class="form-row"><label class="label" for="shift-create-start">Start</label><input class="input" id="shift-create-start" name="start_time" type="time" /></div>
         <div class="form-row"><label class="label" for="shift-create-end">End</label><input class="input" id="shift-create-end" name="end_time" type="time" /></div>
         <div class="form-row"><label class="label" for="shift-create-grace">Grace (mnt)</label><input class="input" id="shift-create-grace" name="grace_minutes" type="number" min="0" value="10" /></div>
@@ -269,7 +274,15 @@
             <tr>
               <td><strong>{{ sh.name }}</strong></td>
               <td><span class="badge">{{ sh.scope_type or ('GLOBAL' if is_global else 'SITE') }}</span><div class="muted">{{ sh.scope_name or ('System Global' if is_global else 'Belum dipetakan') }}</div></td>
-              <td>{{ sh.code or '-' }}</td>
+              <td class="shift-col-code">
+                <div class="shift-code-cell">
+                  <span class="badge shift-code-badge" title="Inisial: {{ sh.code or sh.code_initials }}">{{ sh.code or sh.code_initials }}</span>
+                  <div class="shift-hidden-meta muted" title="Catatan Tersembunyi: Milik {{ sh.project_scope_label or sh.scope_name or 'Project' }} · Checksum: {{ sh.scope_checksum }}">
+                    <span class="shift-batch-tag">{{ sh.project_batch_tag }}</span>
+                    <span class="shift-checksum-hash" data-checksum="{{ sh.scope_checksum }}">#{{ sh.scope_checksum[:4] }}</span>
+                  </div>
+                </div>
+              </td>
               <td>{{ sh.start_time or '-' }} - {{ sh.end_time or '-' }}</td>
               <td>{{ sh.grace_minutes or 0 }} mnt</td>
               <td>{% if sh.minimum_work_minutes %}{{ sh.minimum_work_minutes }} mnt{% else %}OFF{% endif %}</td>
@@ -320,7 +333,7 @@
                   <select class="input policy-scope-source" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="SITE" {% if sh.scope_type != 'EMPLOYEE' %}selected{% endif %}>Site</option><option value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}selected{% endif %}>Employee</option></select>
                 </div>{% endif %}</div>
                 <div class="shift-scope-name-row">
-                  <div class="form-row policy-scope-name-field"><label class="label" for="shift-name-{{ sh.id }}">Nama Shift</label><input class="input" id="shift-name-{{ sh.id }}" name="name" value="{{ sh.name }}" data-shift-code-source required /></div>
+                  <div class="form-row policy-scope-name-field"><label class="label" for="shift-name-{{ sh.id }}">Nama Shift <span class="muted" style="font-weight: normal; font-size: 11px;">(Maksimal 2 kata)</span></label><input class="input" id="shift-name-{{ sh.id }}" name="name" value="{{ sh.name }}" pattern="^\s*\S+(\s+\S+)?\s*$" title="Nama shift hanya boleh diisi maksimal 2 kata (contoh: 'Shift Malam')" data-shift-code-source required /></div>
                 </div>
               </div>
               {% if not project_context %}<div class="shift-scope-owner-row">
@@ -328,7 +341,7 @@
                 <div class="form-row policy-scope-name-field"><label class="label">Project</label><select class="input" name="site_id" data-shift-owner-site><option value="">Pilih Project</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if sh.scope_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
                 <div class="form-row policy-scope-name-field" data-shift-owner-employee-row {% if sh.scope_type != 'EMPLOYEE' %}style="display:none;"{% endif %}><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee data-current-employee="{{ sh.employee_id or '' }}" {% if sh.scope_type != 'EMPLOYEE' %}disabled{% endif %}><option value="">Pilih Employee</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}" {% if sh.employee_id == employee.id %}selected{% endif %}>{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
               </div>{% endif %}
-              <div class="form-row"><label class="label" for="shift-code-{{ sh.id }}">Kode (otomatis)</label><input class="input" id="shift-code-{{ sh.id }}" type="text" value="{{ sh.code or '' }}" data-shift-code-target disabled /></div>
+              <div class="form-row"><label class="label" for="shift-code-{{ sh.id }}">Kode (otomatis)</label><input class="input" id="shift-code-{{ sh.id }}" type="text" value="{{ sh.code or sh.code_initials }}" placeholder="Inisial otomatis (contoh: SR)" data-shift-code-target disabled /></div>
               <div class="form-row"><label class="label" for="shift-start-{{ sh.id }}">Start</label><input class="input" id="shift-start-{{ sh.id }}" type="time" name="start_time" value="{{ sh.start_time or '' }}" /></div>
               <div class="form-row"><label class="label" for="shift-end-{{ sh.id }}">End</label><input class="input" id="shift-end-{{ sh.id }}" type="time" name="end_time" value="{{ sh.end_time or '' }}" /></div>
               <div class="form-row"><label class="label" for="shift-grace-{{ sh.id }}">Grace (mnt)</label><input class="input" id="shift-grace-{{ sh.id }}" type="number" min="0" name="grace_minutes" value="{{ sh.grace_minutes or 0 }}" /></div>
@@ -841,23 +854,43 @@
 <script>
   (function () {
     function shiftCodeFromName(value) {
-      const code = String(value || "")
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9]+/g, "_")
-        .replace(/^_+|_+$/g, "")
-        .slice(0, 40);
-      return code || "SHIFT";
+      const raw = String(value || "").trim();
+      const words = raw.split(/\s+/).filter(Boolean);
+      if (!words.length) return "S";
+      if (words.length === 1) {
+        const clean = words[0].replace(/[^A-Za-z0-9]/g, "");
+        if (clean.toUpperCase() === "OFF") return "OFF";
+        return (clean.slice(0, 1) || "S").toUpperCase();
+      }
+      const c1 = words[0].replace(/[^A-Za-z0-9]/g, "").slice(0, 1);
+      const c2 = words[1].replace(/[^A-Za-z0-9]/g, "").slice(0, 1);
+      return (c1 + c2).toUpperCase() || "S";
     }
 
     document.querySelectorAll("[data-shift-code-source]").forEach((source) => {
-      const target = source.closest("form")?.querySelector("[data-shift-code-target]");
-      if (!target) return;
+      const form = source.closest("form");
+      const target = form?.querySelector("[data-shift-code-target]");
       const syncCode = () => {
-        target.value = shiftCodeFromName(source.value);
+        if (target) {
+          target.value = shiftCodeFromName(source.value);
+        }
+        const words = String(source.value || "").trim().split(/\s+/).filter(Boolean);
+        if (words.length > 2) {
+          source.setCustomValidity("Nama shift hanya boleh diisi maksimal 2 kata (contoh: 'Shift Malam').");
+        } else {
+          source.setCustomValidity("");
+        }
       };
       syncCode();
       source.addEventListener("input", syncCode);
+      form?.addEventListener("submit", (e) => {
+        const words = String(source.value || "").trim().split(/\s+/).filter(Boolean);
+        if (words.length > 2) {
+          e.preventDefault();
+          source.focus();
+          alert("Nama shift hanya boleh diisi maksimal 2 kata (contoh: 'Shift Malam').");
+        }
+      });
     });
     document.querySelectorAll("[data-shift-scope]").forEach((scopeSelect) => {
       const form = scopeSelect.closest("form");
@@ -1121,7 +1154,7 @@
 </script>
 
 {% if user.role == "hr_superadmin" %}
-<dialog id="work-mode-info" aria-labelledby="work-mode-info-title">
+<dialog id="work-mode-info" aria-labelledby="work-mode-info-title" data-work-mode-policy-ui>
   <h2 id="work-mode-info-title">Informasi Work Mode</h2>
       <div class="work-rules-list">
         {% for wm in work_mode_master %}

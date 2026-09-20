@@ -405,6 +405,79 @@ atau action pendek lain.
 
 ---
 
+## Canonical UI Color Palette & Panel Design Standard (Project Workspace Reference)
+
+> **MANDATORY FOR ALL AGENTS**: Setiap agent yang membuat, memperbarui, atau memodifikasi panel, modul, kartu KPI, filter toolbar, atau fitur antarmuka di seluruh repository **WAJIB** mengikuti palet warna dan format desain standar eksekutif modern yang telah ditetapkan di Project Workspace (`templates/dashboard/projects/_style.html`).
+
+### 1. Palet Warna Kanonikal (Color Palette Tokens)
+
+Semua komponen harus mendukung **Dark Mode** dan **Light Mode** secara mulus tanpa hardcoded colors yang merusak tema.
+
+| Peran / Komponen | Dark Mode | Light Mode | Penggunaan |
+| :--- | :--- | :--- | :--- |
+| **Primary Accent / Action** | `linear-gradient(135deg, #2563eb, #1d4ed8)` | `linear-gradient(135deg, #2563eb, #1d4ed8)` | Tombol submit utama, active navigation tab, primary highlights |
+| **Primary Hover / Glow** | `#1d4ed8` s.d. `#1e40af`, shadow `rgba(37,99,235,0.35)` | `#1d4ed8`, shadow `rgba(37,99,235,0.25)` | Hover state tombol utama & link aktif |
+| **Secondary Surface / Button** | `color-mix(in srgb, var(--panel) 80%, var(--border))` | `#f1f5f9` (border `#cbd5e1`, text `#1e293b`) | Tombol aksi sekunder, filter secondary |
+| **KPI Accent Strip 1 (Blue)** | `linear-gradient(90deg, #3b82f6, #60a5fa)` | `linear-gradient(90deg, #3b82f6, #60a5fa)` | Metrik aktif / headcount / total umum |
+| **KPI Accent Strip 2 (Green)** | `linear-gradient(90deg, #10b981, #34d399)` | `linear-gradient(90deg, #10b981, #34d399)` | Metrik sukses / kehadiran / terverifikasi |
+| **KPI Accent Strip 3 (Amber)** | `linear-gradient(90deg, #f59e0b, #fbbf24)` | `linear-gradient(90deg, #f59e0b, #fbbf24)` | Metrik peringatan / lembur / review pending |
+| **KPI Accent Strip 4 (Purple)** | `linear-gradient(90deg, #8b5cf6, #a78bfa)` | `linear-gradient(90deg, #8b5cf6, #a78bfa)` | Metrik otoritas / payroll / lock status |
+| **Panel / Card Surface** | `color-mix(in srgb, var(--panel) 92%, var(--accent) 4%)` | `linear-gradient(145deg, #ffffff 0%, #f8fafc 100%)` | Latar belakang kartu data & kartu KPI |
+| **Panel / Card Border** | `1px solid color-mix(in srgb, var(--accent) 15%, var(--border))` | `1px solid rgba(226, 232, 240, 0.95)` | Border halus elegan |
+| **Panel Shadow** | `0 4px 16px rgba(0,0,0,0.04)` | `0 3px 12px rgba(148,163,184,0.1), 0 1px 2px rgba(148,163,184,0.05)` | Elevasi bayangan halus modern |
+| **Danger / Blocked Badge** | `rgba(239, 68, 68, 0.15)`, text `#ef4444` | `rgba(239, 68, 68, 0.15)`, text `#dc2626` | Status blocked, alpa, error, penolakan |
+| **Success / Active Badge** | `rgba(16, 185, 129, 0.15)`, text `#10b981` | `rgba(16, 185, 129, 0.15)`, text `#059669` | Status active, hadir, final, approved |
+
+### 2. Format Grid & Desain Kartu KPI (.project-kpis & .project-kpi)
+
+1. **Grid Responsif**:
+   - Container kartu ringkasan wajib menggunakan **CSS Grid 4-kolom**:
+     ```css
+     display: grid;
+     grid-template-columns: repeat(4, minmax(0, 1fr));
+     gap: 16px;
+     margin-bottom: 20px;
+     ```
+   - Responsive breakpoint: `1080px` menjadi 2 kolom (`repeat(2, minmax(0, 1fr))`), `600px` menjadi 1 kolom (`1fr`).
+   - Dilarang membiarkan kartu menumpuk vertikal 100% selebar halaman tanpa grid.
+
+2. **Struktur Dalam Kartu KPI (`.project-kpi`)**:
+   - Layout wajib **Flexbox Kolom** (`display: flex; flex-direction: column; justify-content: space-between; min-height: 110px; padding: 18px 20px; border-radius: 16px;`).
+   - **Garis Aksen Atas**: Setiap kartu memiliki strip warna setebal 3px di bagian atas (`::before` dengan gradien warna tematik).
+   - **Hirarki Teks 3 Tingkat**:
+     1. **Label (Child 1 `<span>`)**: `font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);`
+     2. **Angka Metrik (Child 2 `<strong>`)**: `font-size: 26px; font-weight: 850; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--text);`
+     3. **Keterangan / Link Aksi (Child 3 `<span>` atau `<a>`)**: `font-size: 12px; font-weight: 600; color: var(--muted);` atau jika link aksi: `color: var(--accent); font-weight: 750;` dengan panah `&rarr;`.
+   - Efek hover: `transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.08);`.
+
+### 3. Format Toolbar Filter & Form Input
+
+1. **Container Toolbar (`.project-filter` & `.proj-op-filter-bar`)**:
+   - `display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; padding: 16px 20px; border-radius: 16px; border: 1px solid var(--border); background: var(--panel);`
+2. **Form Row & Label**:
+   - Setiap kontrol dibungkus `.form-row` dengan `flex-direction: column; gap: 6px;`.
+   - Label diletakkan di **atas** kolom dengan tipografi uppercase tajam (`font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted);`).
+3. **Form Input**:
+   - Tinggi presisi seragam: `height: 40px; border-radius: 10px; border: 1.5px solid var(--border); font-size: 13.5px;`.
+   - Focus ring: `box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); outline: none;`.
+4. **Tombol Submit ("Terapkan")**:
+   - Tinggi `40px` (presisi sejajar dengan input), padding horizontal `20px`, sudut `10px`.
+   - Dilengkapi icon SVG yang relevan (kaca pembesar/filter) dan teks tebal.
+
+### 4. Format Header Aksi & Tabel Data
+
+1. **Header Aksi (`.project-context-header__actions`)**:
+   - `display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 8px;`
+   - Judul di kiri (`h3` tebal tanpa margin berlebih + subtext muted) dan tombol aksi di kanan (`.project-actions`).
+2. **Tabel Data Operasional**:
+   - Bungkus dalam `.project-table-wrap` dengan `border-radius: 14px; border: 1px solid var(--border); overflow-x: auto;`.
+   - Header `<th>`: uppercase, huruf 11.5px, bold, background lembut.
+   - Baris `<td>`: padding 13px 16px, border pemisah halus, hover baris interaktif.
+3. **Info List Row (`.project-info-list`)**:
+   - Menggunakan baris pil modern (`border-radius: 12px; background: color-mix(in srgb, var(--panel) 60%, var(--border)); padding: 11px 16px;`) bukan sekadar garis bawah polos.
+
+---
+
 # 8. Vision dan Dampak Lintas Layer
 
 Untuk setiap perubahan, periksa dampaknya terhadap:

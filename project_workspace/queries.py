@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
+import calendar
 import sqlite3
 
 
@@ -132,15 +133,291 @@ def position_projection(workforce: list[dict]) -> list[dict]:
     ]
 
 
-def overview_projection(context, workforce: list[dict]) -> dict:
+def overview_projection(
+    context,
+    workforce: list[dict],
+    conn: sqlite3.Connection | None = None,
+    on_date: str | None = None,
+) -> dict:
+    effective_date = on_date or date.today().isoformat()
+    try:
+        curr_date = date.fromisoformat(effective_date)
+    except Exception:
+        curr_date = date.today()
+        effective_date = curr_date.isoformat()
+
+    thirty_days_later = (curr_date + timedelta(days=30)).isoformat()
+    month_start = curr_date.replace(day=1).isoformat()
+    last_day = calendar.monthrange(curr_date.year, curr_date.month)[1]
+    month_end = curr_date.replace(day=last_day).isoformat()
+
     active_contracts = sum(
         1 for item in workforce if str(item.get("contract_status") or "").upper() in {"ACTIVE", "EXPIRING"}
     )
-    project_profile_ready = bool(context.site_name and context.client_id)
+    pkwt_expiring_count = sum(
+        1 for item in workforce
+        if item.get("contract_end_date")
+        and effective_date <= str(item["contract_end_date"]) <= thirty_days_later
+        and str(item.get("contract_status") or "").upper() in {"ACTIVE", "EXPIRING"}
+    )
+    project_profile_ready = bool(getattr(context, "site_name", None) and getattr(context, "client_id", None))
     workforce_ready = bool(workforce)
+
+    present_today = 0
+    late_today = 0
+    alpa_today = 0
+    leave_today = 0
+    total_overtime_minutes = 0
+    turnover_rate = 0.0
+    attendance_trend = []
+    recent_activities = []
+    operational_alerts = []
+
+    if conn is not None and getattr(context, "tenant_id", None) and getattr(context, "site_id", None):
+        t_id = int(context.tenant_id)
+        s_id = int(context.site_id)
+
+        # 1. Hadir Hari Ini & Alpa / Mangkir
+        try:
+            presence = live_presence_projection(conn, tenant_id=t_id, site_id=s_id, work_date=effective_date)
+            checkin_row = conn.execute(
+                """
+                SELECT COUNT(DISTINCT employee_id)
+                FROM attendance_events
+                WHERE tenant_id = ? AND site_id = ? AND work_date = ?
+                  AND lower(event_type) = 'checkin'
+                  AND lower(COALESCE(event_status, 'raw')) NOT IN ('rejected', 'superseded', 'void')
+                """,
+                (t_id, s_id, effective_date),
+            ).fetchone()
+            checkin_count = int(checkin_row[0]) if checkin_row else 0
+            present_today = max(checkin_count, int(presence.get("present") or 0))
+            alpa_today = int(presence.get("not_arrived") or 0)
+        except Exception:
+            pass
+
+        # 2. Terlambat Hari Ini
+        try:
+            late_row = conn.execute(
+                """
+                SELECT COUNT(DISTINCT employee_id)
+                FROM attendance_calculations
+                WHERE tenant_id = ? AND site_id = ? AND work_date = ?
+                  AND late_minutes > 0
+                  AND COALESCE(is_active, 1) = 1
+                """,
+                (t_id, s_id, effective_date),
+            ).fetchone()
+            late_today = int(late_row[0]) if late_row else 0
+        except Exception:
+            pass
+
+        # 3. Cuti / Izin Hari Ini
+        try:
+            leave_row = conn.execute(
+                """
+                SELECT COUNT(DISTINCT l.employee_id)
+                FROM leave_requests l
+                JOIN assignments a ON a.id = l.assignment_id AND a.tenant_id = ? AND a.site_id = ?
+                WHERE lower(l.status) = 'approved'
+                  AND l.date_from <= ? AND l.date_to >= ?
+                """,
+                (t_id, s_id, effective_date, effective_date),
+            ).fetchone()
+            leave_today = int(leave_row[0]) if leave_row else 0
+        except Exception:
+            pass
+
+        # 4. Total Lembur Bulan Berjalan
+        try:
+            ot_row = conn.execute(
+                """
+                SELECT COALESCE(SUM(requested_minutes), 0)
+                FROM overtime_requests
+                WHERE tenant_id = ? AND site_id = ?
+                  AND work_date BETWEEN ? AND ?
+                  AND lower(status) NOT IN ('rejected', 'cancelled', 'draft')
+                """,
+                (t_id, s_id, month_start, month_end),
+            ).fetchone()
+            total_overtime_minutes = int(ot_row[0]) if ot_row else 0
+        except Exception:
+            pass
+
+        # 5. Turnover Rate Bulan Berjalan
+        try:
+            ended_row = conn.execute(
+                """
+                SELECT COUNT(DISTINCT employee_id)
+                FROM assignments
+                WHERE tenant_id = ? AND site_id = ?
+                  AND upper(COALESCE(status, '')) IN ('RESIGNED', 'TERMINATED', 'COMPLETED', 'ENDED')
+                  AND date(end_date) BETWEEN date(?) AND date(?)
+                """,
+                (t_id, s_id, month_start, month_end),
+            ).fetchone()
+            ended_count = int(ended_row[0]) if ended_row else 0
+            denom = len(workforce) + ended_count
+            turnover_rate = round((ended_count / denom) * 100, 1) if denom > 0 else 0.0
+        except Exception:
+            pass
+
+        # 6. Tren Kehadiran 7 Hari Terakhir
+        try:
+            seven_days_ago = (curr_date - timedelta(days=6)).isoformat()
+            trend_rows = conn.execute(
+                """
+                SELECT work_date, COUNT(DISTINCT employee_id) AS checkins
+                FROM attendance_events
+                WHERE tenant_id = ? AND site_id = ?
+                  AND work_date BETWEEN ? AND ?
+                  AND lower(event_type) = 'checkin'
+                  AND lower(COALESCE(event_status, 'raw')) NOT IN ('rejected', 'superseded', 'void')
+                GROUP BY work_date
+                """,
+                (t_id, s_id, seven_days_ago, effective_date),
+            ).fetchall()
+            trend_map = {row[0]: int(row[1]) for row in trend_rows}
+
+            roster_rows = conn.execute(
+                """
+                SELECT roster_date, COUNT(DISTINCT employee_id) AS scheduled
+                FROM employee_rosters
+                WHERE tenant_id = ? AND site_id = ?
+                  AND roster_date BETWEEN ? AND ?
+                  AND lower(COALESCE(status, 'scheduled')) <> 'cancelled'
+                GROUP BY roster_date
+                """,
+                (t_id, s_id, seven_days_ago, effective_date),
+            ).fetchall()
+            roster_map = {row[0]: int(row[1]) for row in roster_rows}
+
+            id_day_names = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
+            for offset in range(6, -1, -1):
+                day_obj = curr_date - timedelta(days=offset)
+                day_iso = day_obj.isoformat()
+                c_val = trend_map.get(day_iso, 0)
+                s_val = roster_map.get(day_iso, 0)
+                rate = round((c_val / s_val) * 100) if s_val > 0 else (100 if c_val > 0 else 0)
+                attendance_trend.append({
+                    "date": day_iso,
+                    "day_name": id_day_names[day_obj.weekday()],
+                    "day_number": day_obj.strftime("%d/%m"),
+                    "checkins": c_val,
+                    "scheduled": s_val,
+                    "rate": min(rate, 100),
+                })
+        except Exception:
+            pass
+
+        # 7. Recent Live Activities (from attendance_events)
+        try:
+            recent_rows = conn.execute(
+                """
+                SELECT ev.id, ev.work_date, ev.event_time, ev.event_type, ev.event_status,
+                       COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(u.name, ''), '-') AS employee_name
+                FROM attendance_events ev
+                LEFT JOIN employees e ON e.id = ev.employee_id AND e.tenant_id = ev.tenant_id
+                LEFT JOIN users u ON u.id = ev.employee_user_id AND u.tenant_id = ev.tenant_id
+                WHERE ev.tenant_id = ? AND ev.site_id = ?
+                  AND lower(COALESCE(ev.event_status, 'raw')) NOT IN ('rejected', 'superseded', 'void')
+                ORDER BY ev.work_date DESC, ev.event_time DESC, ev.id DESC
+                LIMIT 5
+                """,
+                (t_id, s_id),
+            ).fetchall()
+            recent_activities = [dict(r) for r in recent_rows]
+        except Exception:
+            pass
+
+        # 8. Operational Alerts & Exceptions
+        try:
+            if pkwt_expiring_count > 0:
+                operational_alerts.append({
+                    "title": "PKWT Expiring",
+                    "message": f"{pkwt_expiring_count} kontrak PKWT berakhir dalam 30 hari ke depan.",
+                    "severity": "warning",
+                })
+
+            if workforce:
+                scheduled_today_row = conn.execute(
+                    """
+                    SELECT COUNT(DISTINCT employee_id)
+                    FROM employee_rosters
+                    WHERE tenant_id = ? AND site_id = ? AND roster_date = ?
+                      AND lower(COALESCE(status, 'scheduled')) <> 'cancelled'
+                    """,
+                    (t_id, s_id, effective_date),
+                ).fetchone()
+                sched_count = int(scheduled_today_row[0]) if scheduled_today_row else 0
+                missing_sched = max(0, len(workforce) - sched_count)
+                if missing_sched > 0:
+                    operational_alerts.append({
+                        "title": "Schedule Notice",
+                        "message": f"{missing_sched} karyawan aktif belum terdaftar di roster hari ini.",
+                        "severity": "warning",
+                    })
+
+            pending_leave_row = conn.execute(
+                """
+                SELECT COUNT(*)
+                FROM leave_requests l
+                JOIN assignments a ON a.id = l.assignment_id AND a.tenant_id = ? AND a.site_id = ?
+                WHERE lower(l.status) = 'pending'
+                """,
+                (t_id, s_id),
+            ).fetchone()
+            pending_leave = int(pending_leave_row[0]) if pending_leave_row else 0
+            if pending_leave > 0:
+                operational_alerts.append({
+                    "title": "Leave Approval",
+                    "message": f"{pending_leave} pengajuan cuti/izin menunggu review.",
+                    "severity": "info",
+                })
+
+            pending_ot_row = conn.execute(
+                """
+                SELECT COUNT(*)
+                FROM overtime_requests
+                WHERE tenant_id = ? AND site_id = ?
+                  AND lower(status) IN ('draft', 'submitted')
+                """,
+                (t_id, s_id),
+            ).fetchone()
+            pending_ot = int(pending_ot_row[0]) if pending_ot_row else 0
+            if pending_ot > 0:
+                operational_alerts.append({
+                    "title": "Overtime Review",
+                    "message": f"{pending_ot} pengajuan lembur menunggu verifikasi.",
+                    "severity": "info",
+                })
+        except Exception:
+            pass
+
+    ot_hours = total_overtime_minutes // 60
+    ot_rem_minutes = total_overtime_minutes % 60
+    if ot_hours > 0 and ot_rem_minutes > 0:
+        overtime_display = f"{ot_hours}h {ot_rem_minutes}m"
+    elif ot_hours > 0:
+        overtime_display = f"{ot_hours}h"
+    else:
+        overtime_display = f"{total_overtime_minutes}m" if total_overtime_minutes > 0 else "0h"
+
     return {
         "active_manpower": len(workforce),
         "active_pkwt": active_contracts,
+        "pkwt_expiring_count": pkwt_expiring_count,
+        "present_today": present_today,
+        "late_today": late_today,
+        "alpa_today": alpa_today,
+        "leave_today": leave_today,
+        "total_overtime_minutes": total_overtime_minutes,
+        "overtime_display": overtime_display,
+        "turnover_rate": turnover_rate,
+        "turnover_rate_display": f"{turnover_rate:.1f}%",
+        "attendance_trend": attendance_trend,
+        "recent_activities": recent_activities,
+        "operational_alerts": operational_alerts,
         "project_profile": "READY" if project_profile_ready else "NEEDS_ATTENTION",
         "workforce": "READY" if workforce_ready else "NOT_CONFIGURED",
         "scheduling": "NEEDS_ATTENTION" if workforce_ready else "BLOCKED",

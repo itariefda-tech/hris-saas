@@ -1,0 +1,363 @@
+"""Roster Monthly Calendar Matrix Service.
+
+Transforms flat employee roster records and assignment options into a structured
+monthly calendar matrix (horizontal view):
+- Columns: Calendar dates 1..28/29/30/31 with weekday names and weekend indicators.
+- Rows: Employees assigned to the project/site, ordered by role hierarchy and name.
+- Intersecting Cells: Shift schedule codes (e.g. P, M, O/OFF) with visual badges,
+  distinct red highlights for Off/Libur, tooltips, and edit bindings.
+- Right Summary Columns: H.K (Total Hari Kerja) and OFF (Total Libur).
+- Footer: Daily headcount breakdown, Grand Total HK, Shift Legend, and Operational Approval boxes.
+"""
+
+from __future__ import annotations
+
+import calendar
+from datetime import datetime
+from typing import Any
+
+
+DAY_NAMES_ID = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
+MONTH_NAMES_ID = [
+    "",
+    "Januari",
+    "Februari",
+    "Maret",
+    "April",
+    "Mei",
+    "Juni",
+    "Juli",
+    "Agustus",
+    "September",
+    "Oktober",
+    "November",
+    "Desember",
+]
+
+
+def _role_rank(job_title: str | None) -> int:
+    jt = (job_title or "").strip().casefold()
+    if not jt:
+        return 99
+    if "chief" in jt:
+        return 1
+    if "danru" in jt or "leader" in jt or "komandan" in jt:
+        return 2
+    if "secwan" in jt:
+        return 3
+    if "so" in jt or "security" in jt or "satpam" in jt or "anggota" in jt:
+        return 4
+    return 10
+
+
+def _normalize_shift_code(shift_code: str | None, shift_name: str | None, is_off_day: bool) -> str:
+    if is_off_day:
+        return "O"
+    raw_code = (shift_code or "").strip()
+    if raw_code:
+        # If code is 'OFF' or 'LIBUR', normalize to 'O'
+        if raw_code.upper() in {"OFF", "LIBUR", "L"}:
+            return "O"
+        return raw_code.upper()
+    raw_name = (shift_name or "").strip()
+    if not raw_name:
+        return "?"
+    lower_name = raw_name.lower()
+    if "off" in lower_name or "libur" in lower_name:
+        return "O"
+    if "pagi" in lower_name:
+        return "P"
+    if "malam" in lower_name:
+        return "M"
+    if "siang" in lower_name or "sore" in lower_name:
+        return "S"
+    # Take first character uppercase
+    return raw_name[0].upper()
+
+
+def _get_badge_class(code: str, is_off: bool, shift_name: str | None = None) -> str:
+    if is_off or code in {"O", "OFF", "L"}:
+        return "shift-badge-off"
+    lower_name = (shift_name or "").lower()
+    if code == "P" or "pagi" in lower_name:
+        return "shift-badge-pagi"
+    if code == "M" or "malam" in lower_name:
+        return "shift-badge-malam"
+    if code == "S" or "siang" in lower_name or "sore" in lower_name:
+        return "shift-badge-siang"
+    return "shift-badge-custom"
+
+
+def build_roster_matrix(
+    rosters: list[dict[str, Any]],
+    assignments: list[dict[str, Any]] | None = None,
+    month_key: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    shift_options: list[dict[str, Any]] | None = None,
+    project_name: str | None = None,
+) -> dict[str, Any]:
+    """Build a monthly calendar matrix for horizontal roster rendering."""
+    # 1. Parse month and determine calendar bounds
+    today = datetime.now()
+    year = today.year
+    month = today.month
+
+    if month_key and "-" in month_key:
+        try:
+            parts = month_key.split("-")
+            year = int(parts[0])
+            month = int(parts[1])
+        except (ValueError, IndexError):
+            pass
+    elif date_from and "-" in date_from:
+        try:
+            parts = date_from.split("-")
+            year = int(parts[0])
+            month = int(parts[1])
+        except (ValueError, IndexError):
+            pass
+
+    _, days_in_month = calendar.monthrange(year, month)
+    month_label = f"{MONTH_NAMES_ID[month]} {year}"
+    actual_month_key = f"{year:04d}-{month:02d}"
+
+    # 2. Build days list
+    days = []
+    for d in range(1, days_in_month + 1):
+        dt = datetime(year, month, d)
+        weekday = dt.weekday()  # 0=Monday .. 6=Sunday
+        date_str = f"{year:04d}-{month:02d}-{d:02d}"
+        days.append({
+            "day": d,
+            "day_two_digits": f"{d:02d}",
+            "date": date_str,
+            "day_name": DAY_NAMES_ID[weekday],
+            "is_weekend": weekday in (5, 6),  # Sabtu / Minggu
+            "weekday": weekday,
+        })
+
+    # 3. Index assignments by employee_user_id and employee_id
+    employee_dict: dict[str, dict[str, Any]] = {}
+
+    if assignments:
+        for a in assignments:
+            user_id = a.get("employee_user_id")
+            emp_id = a.get("employee_id")
+            key = f"user_{user_id}" if user_id else f"emp_{emp_id}"
+            if key not in employee_dict:
+                name = a.get("employee_name") or a.get("employee_email") or "Employee"
+                job_title = a.get("job_title") or "-"
+                employee_dict[key] = {
+                    "key": key,
+                    "employee_user_id": user_id,
+                    "employee_id": emp_id,
+                    "assignment_id": a.get("assignment_id") or a.get("id"),
+                    "employee_name": name,
+                    "employee_email": a.get("employee_email") or "",
+                    "job_title": job_title,
+                    "site_id": a.get("site_id"),
+                    "site_name": a.get("site_name") or "",
+                    "cells": {},
+                    "total_hk": 0,
+                    "total_off": 0,
+                    "total_scheduled": 0,
+                }
+
+    # 4. Process roster records
+    for r in rosters:
+        user_id = r.get("employee_user_id")
+        emp_id = r.get("employee_id")
+        key = f"user_{user_id}" if user_id else f"emp_{emp_id}"
+
+        if key not in employee_dict:
+            name = r.get("employee_name") or r.get("employee_email") or "Employee"
+            job_title = r.get("job_title") or "-"
+            employee_dict[key] = {
+                "key": key,
+                "employee_user_id": user_id,
+                "employee_id": emp_id,
+                "assignment_id": r.get("assignment_id"),
+                "employee_name": name,
+                "employee_email": r.get("employee_email") or "",
+                "job_title": job_title,
+                "site_id": r.get("site_id"),
+                "site_name": r.get("site_name") or "",
+                "cells": {},
+                "total_hk": 0,
+                "total_off": 0,
+                "total_scheduled": 0,
+            }
+
+        # If job_title wasn't known from assignment, update it from roster
+        if employee_dict[key]["job_title"] in ("-", "", None) and r.get("job_title"):
+            employee_dict[key]["job_title"] = r["job_title"]
+
+        r_date = r.get("roster_date")
+        if not r_date:
+            continue
+
+        is_off = bool(r.get("is_off_day"))
+        shift_name = r.get("shift_name") or ("Off Day" if is_off else "Shift")
+        shift_code = _normalize_shift_code(r.get("shift_code"), shift_name, is_off)
+        if shift_code == "O":
+            is_off = True
+
+        status = (r.get("status") or "scheduled").lower()
+        badge_class = _get_badge_class(shift_code, is_off, shift_name)
+
+        start_time = r.get("start_time") or ""
+        end_time = r.get("end_time") or ""
+        time_str = f"{start_time} - {end_time}" if start_time and end_time else ("OFF" if is_off else "-")
+
+        work_mode = r.get("work_mode") or r.get("work_mode_key") or "Office"
+        if work_mode == "ONSITE":
+            work_mode = "Office"
+        elif work_mode == "CLIENT_VISIT":
+            work_mode = "Visit"
+
+        lock_state = r.get("lock_state") or ("locked" if r.get("locked_at") else "unlocked")
+
+        cell_data = {
+            "roster_id": r.get("id"),
+            "assignment_id": r.get("assignment_id"),
+            "employee_user_id": user_id,
+            "employee_id": emp_id,
+            "date": r_date,
+            "shift_id": r.get("shift_id"),
+            "shift_name": shift_name,
+            "shift_code": shift_code,
+            "is_off": is_off,
+            "start_time": start_time,
+            "end_time": end_time,
+            "time_str": time_str,
+            "work_mode": work_mode,
+            "work_mode_policy_id": r.get("work_mode_policy_id"),
+            "status": status,
+            "lock_state": lock_state,
+            "locked_at": r.get("locked_at"),
+            "notes": r.get("notes") or "",
+            "updated_at": r.get("updated_at") or "",
+            "badge_class": badge_class,
+            "tooltip": f"{shift_name} ({time_str}) · {work_mode} · {status.title()}",
+        }
+
+        employee_dict[key]["cells"][r_date] = cell_data
+
+        if status != "cancelled":
+            employee_dict[key]["total_scheduled"] += 1
+            if is_off:
+                employee_dict[key]["total_off"] += 1
+            else:
+                employee_dict[key]["total_hk"] += 1
+
+    # 5. Sort employee rows: Rank by Job Title, then by Name
+    rows = list(employee_dict.values())
+    rows.sort(key=lambda x: (_role_rank(x.get("job_title")), (x.get("employee_name") or "").casefold()))
+
+    # Assign sequential No (1, 2, 3...)
+    for idx, row in enumerate(rows, start=1):
+        row["no"] = idx
+
+    # 6. Daily totals and shift counts
+    daily_totals: dict[str, dict[str, Any]] = {}
+    grand_total_hk = sum(row["total_hk"] for row in rows)
+    grand_total_off = sum(row["total_off"] for row in rows)
+
+    for d in days:
+        d_str = d["date"]
+        working_count = 0
+        off_count = 0
+        shift_counts: dict[str, int] = {}
+
+        for row in rows:
+            cell = row["cells"].get(d_str)
+            if cell and cell["status"] != "cancelled":
+                code = cell["shift_code"]
+                shift_counts[code] = shift_counts.get(code, 0) + 1
+                if cell["is_off"]:
+                    off_count += 1
+                else:
+                    working_count += 1
+
+        daily_totals[d_str] = {
+            "working_count": working_count,
+            "off_count": off_count,
+            "total_count": working_count + off_count,
+            "shift_counts": shift_counts,
+        }
+
+    # 7. Build unique Shift Legend
+    legend_map: dict[str, dict[str, Any]] = {}
+
+    # Off legend item always exists
+    legend_map["O"] = {
+        "code": "O",
+        "name": "Libur",
+        "time": "OFF",
+        "is_off": True,
+        "badge_class": "shift-badge-off",
+    }
+
+    if shift_options:
+        for sh in shift_options:
+            is_off = bool(sh.get("is_off_day"))
+            sh_name = sh.get("name") or "Shift"
+            sh_code = _normalize_shift_code(sh.get("code"), sh_name, is_off)
+            if sh_code not in legend_map:
+                start = sh.get("start_time") or ""
+                end = sh.get("end_time") or ""
+                time_label = f"{start} - {end} WIB" if start and end else ("OFF" if is_off else "-")
+                legend_map[sh_code] = {
+                    "code": sh_code,
+                    "name": sh_name,
+                    "time": time_label,
+                    "is_off": is_off,
+                    "badge_class": _get_badge_class(sh_code, is_off, sh_name),
+                }
+
+    # Also capture shifts from roster records that might not be in shift_options
+    for r in rosters:
+        is_off = bool(r.get("is_off_day"))
+        sh_name = r.get("shift_name") or ("Off Day" if is_off else "Shift")
+        sh_code = _normalize_shift_code(r.get("shift_code"), sh_name, is_off)
+        if sh_code not in legend_map:
+            start = r.get("start_time") or ""
+            end = r.get("end_time") or ""
+            time_label = f"{start} - {end} WIB" if start and end else ("OFF" if is_off else "-")
+            legend_map[sh_code] = {
+                "code": sh_code,
+                "name": sh_name,
+                "time": time_label,
+                "is_off": is_off,
+                "badge_class": _get_badge_class(sh_code, is_off, sh_name),
+            }
+
+    # Order legend: Work shifts first (P, S, M, ...), Off (O) last
+    work_legends = [v for k, v in legend_map.items() if not v["is_off"]]
+    work_legends.sort(key=lambda x: (0 if x["code"] == "P" else 1 if x["code"] == "S" else 2 if x["code"] == "M" else 3, x["code"]))
+    off_legends = [v for k, v in legend_map.items() if v["is_off"]]
+    ordered_legend = work_legends + off_legends
+
+    return {
+        "month_key": actual_month_key,
+        "month_label": month_label,
+        "year": year,
+        "month": month,
+        "days_in_month": days_in_month,
+        "days": days,
+        "rows": rows,
+        "row_count": len(rows),
+        "daily_totals": daily_totals,
+        "grand_total_hk": grand_total_hk,
+        "grand_total_off": grand_total_off,
+        "legend": ordered_legend,
+        "project_name": project_name or "",
+        "period_label": f"01 - {days_in_month} {month_label}",
+        "signatures": {
+            "reviewed_hrd": "HRD. Department",
+            "reviewed_ops": "Operation Dept.",
+            "acknowledged": "Koord. Chief",
+            "submitted": "Danru",
+        },
+    }

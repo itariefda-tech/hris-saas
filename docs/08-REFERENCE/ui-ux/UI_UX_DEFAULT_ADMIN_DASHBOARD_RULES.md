@@ -274,6 +274,38 @@ Aturan:
 - Jangan mengecilkan font ekstrem di mobile.
 - Gunakan wrap, grid responsive, atau scroll table.
 
+## Approved Canonical Panel & KPI Palette Standard (Project Workspace Reference)
+
+Modul Project Workspace (`templates/dashboard/projects/_style.html` dan `templates/dashboard/projects/workspace.html`) telah disetujui sebagai **acuan resmi (gold standard)** untuk palet warna, kartu KPI, toolbar filter, dan panel data:
+
+### Palet Warna & Visual Token:
+1. **Primary Action Gradient**:
+   - `linear-gradient(135deg, #2563eb, #1d4ed8)` (Royal Blue)
+   - Hover: `#1d4ed8` s.d. `#1e40af`, shadow: `rgba(37, 99, 235, 0.25)`
+2. **KPI 4-Color Accent Stripes**:
+   - Metrik 1 (Headcount/Netral): `linear-gradient(90deg, #3b82f6, #60a5fa)` (Blue)
+   - Metrik 2 (Sukses/Presensi): `linear-gradient(90deg, #10b981, #34d399)` (Emerald)
+   - Metrik 3 (Warning/Lembur): `linear-gradient(90deg, #f59e0b, #fbbf24)` (Amber)
+   - Metrik 4 (Otoritas/Payroll): `linear-gradient(90deg, #8b5cf6, #a78bfa)` (Purple)
+3. **Card & Panel Surfaces**:
+   - Dark Mode: `color-mix(in srgb, var(--panel) 92%, var(--accent) 4%)`, border `1px solid color-mix(in srgb, var(--accent) 15%, var(--border))`, shadow `0 4px 16px rgba(0,0,0,0.04)`.
+   - Light Mode: `linear-gradient(145deg, #ffffff 0%, #f8fafc 100%)`, border `1px solid rgba(226, 232, 240, 0.95)`, shadow `0 3px 12px rgba(148,163,184,0.1)`.
+4. **KPI Summary Cards (`.project-kpis` & `.project-kpi`)**:
+   - Wajib ditata dalam grid 4-kolom (`repeat(4, minmax(0, 1fr))`; 2 kolom pada $\le$ 1080px, 1 kolom pada mobile).
+   - Layout kolom flexbox berjarak rapi (`padding: 18px 20px; min-height: 110px; border-radius: 16px;`).
+   - Hirarki tipografi:
+     - Label kecil huruf kapital (`font-size: 11px; font-weight: 750; text-transform: uppercase; color: var(--muted);`).
+     - Angka nilai metrik 26px bold dengan angka tabular berjarak rapi (`font-variant-numeric: tabular-nums;`).
+     - Subtext muted 12px atau link navigasi aksi berpanah `&rarr;`.
+5. **Toolbar Filter (`.project-filter` / `.proj-op-filter-bar`)**:
+   - Flexbox horizontal dengan item di-wrap.
+   - Form-row vertikal dengan label uppercase di atas input.
+   - Input tanggal/bulan tinggi seragam 40px, rounded 10px, dengan focus ring aksen lembut.
+   - Tombol "Terapkan" tinggi 40px presisi sejajar dengan input, bergradien biru eksekutif dan ikon filter.
+6. **Action Headers & Tables**:
+   - Action headers memakai flex container (`.project-context-header__actions`) dengan judul di kiri dan grup tombol di kanan.
+   - Tabel terbungkus `.project-table-wrap` berbingkai lembut dengan header 11.5px uppercase bold dan padding 13px 16px.
+
 ## Agent Rules
 
 Saat agent diminta membuat modul admin baru, agent wajib:

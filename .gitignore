@@ -58,10 +58,12 @@ node_modules
 /dump_users.py
 /getgit.py
 /verify_clear.py
+/uat_test.py
 /scripts/show_attendance_debug.py
 /tools/local/
 /tools/installers/
 /tools/backups/
+instance/
 
 # Capacitor/mobile
 mobile-capacitor/

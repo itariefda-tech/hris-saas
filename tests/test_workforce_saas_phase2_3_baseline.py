@@ -1147,7 +1147,7 @@ def test_shift_workmode_phase5_shift_code_autogenerates_from_name():
     )
 
     assert error is None
-    assert payload["code"] == "SHIFT_PAGI"
+    assert payload["code"] == "SP"
 
 
 def test_shift_workmode_phase5_shift_code_input_is_disabled():
@@ -1162,7 +1162,7 @@ def test_shift_workmode_phase5_minimum_work_defaults_off_and_delete_ui():
     payload, error = presensi._shift_payload_from_form(
         MultiDict(
             {
-                "name": "Shift Tanpa Minimum",
+                "name": "Shift Bebas",
                 "start_time": "08:00",
                 "end_time": "17:00",
                 "minimum_work_minutes": "",

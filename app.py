@@ -46,6 +46,7 @@ from payroll_engine import (
     update_payroll_breakdown_adjustments,
 )
 from services.approval_routing.registry import APPROVAL_PERMISSION_LABELS
+from services.roster_matrix_service import build_roster_matrix
 
 
 def _load_local_env() -> None:
@@ -31897,9 +31898,10 @@ def _project_workspace_projection(context) -> tuple[list[dict], list[dict], dict
             site_id=context.site_id,
             on_date=_today_key(),
         )
+        overview = overview_projection(context, workforce, conn=conn, on_date=_today_key())
     finally:
         conn.close()
-    return workforce, position_projection(workforce), overview_projection(context, workforce)
+    return workforce, position_projection(workforce), overview
 
 
 def _project_workspace_month_bounds(raw_value: str | None) -> tuple[str, str, str]:
@@ -35017,6 +35019,23 @@ def _shift_code_from_name(value: object) -> str:
     return (code or "SHIFT")[:40]
 
 
+def _shift_initials_from_name(value: object) -> str:
+    raw = str(value or "").strip()
+    words = [w for w in raw.split() if w]
+    if not words:
+        return "S"
+    if len(words) == 1:
+        clean = re.sub(r"[^A-Za-z0-9]", "", words[0])
+        if clean.upper() == "OFF":
+            return "OFF"
+        return (clean[:1] or "S").upper()
+    # 2 words or more: take initial of first word and initial of second word
+    c1 = re.sub(r"[^A-Za-z0-9]", "", words[0])[:1]
+    c2 = re.sub(r"[^A-Za-z0-9]", "", words[1])[:1]
+    initials = (c1 + c2).upper()
+    return initials or "S"
+
+
 def _normalize_shift_master_values(
     *,
     name: object,
@@ -35078,6 +35097,10 @@ def _normalize_shift_master_values(
 
 
 def _shift_payload_from_form(form, tenant_id: int | None = None) -> tuple[dict | None, str | None]:
+    raw_name = str(form.get("name") or "").strip()
+    words = [w for w in raw_name.split() if w]
+    if len(words) > 2:
+        return None, "Nama shift hanya boleh diisi maksimal 2 kata (contoh: 'Shift Malam')."
     is_off_day = "1" in form.getlist("is_off_day")
     try:
         payload = _normalize_shift_master_values(
@@ -35093,6 +35116,8 @@ def _shift_payload_from_form(form, tenant_id: int | None = None) -> tuple[dict |
         return None, str(exc)
     scope_type = str(form.get("scope_type") or "").strip().upper()
     if not scope_type:
+        initials_code = _shift_initials_from_name(payload["name"])
+        payload["code"] = initials_code
         return {"tenant_id": int(tenant_id or 0) or None, **payload}, None
     if scope_type not in {"CLIENT", "SITE", "EMPLOYEE"}:
         return None, "Scope Shift tidak valid."
@@ -35102,10 +35127,22 @@ def _shift_payload_from_form(form, tenant_id: int | None = None) -> tuple[dict |
     if not raw_scope_id.isdigit() or int(raw_scope_id) <= 0:
         return None, f"{scope_type.title()} wajib dipilih untuk scope Shift."
     scope_fields[field] = int(raw_scope_id)
-    scope_marker = {"CLIENT": "CL", "SITE": "ST", "EMPLOYEE": "EM"}[scope_type]
-    payload["code"] = _shift_code_from_name(
-        f"{payload['name']}_{scope_marker}_{scope_fields[field]}"
-    )
+
+    # Aturan kode otomatis: Mengambil inisial nama shift (contoh: 'Shift Reguler' -> 'SR')
+    initials_code = _shift_initials_from_name(payload["name"])
+    payload["code"] = initials_code
+
+    # Catatan tersembunyi label/checksum kepemilikan Project tertentu
+    scope_id = scope_fields[field]
+    checksum = hashlib.sha256(f"{tenant_id}:{scope_type}:{scope_id}:{initials_code}".encode()).hexdigest()[:8].upper()
+    payload["rules_json"] = json.dumps({
+        "project_id": scope_fields.get("site_id"),
+        "client_id": scope_fields.get("client_id"),
+        "employee_id": scope_fields.get("employee_id"),
+        "scope_type": scope_type,
+        "scope_checksum": checksum,
+        "project_batch_tag": f"PRJ-{scope_id}" if scope_type == "SITE" else f"SCP-{scope_id}",
+    })
     return {
         "tenant_id": int(tenant_id or 0) or None,
         "scope_type": scope_type,
@@ -35165,6 +35202,7 @@ def _list_shifts(
                         WHEN sh.scope_type='EMPLOYEE' THEN COALESCE(e.site_id, es.id) END AS scope_site_id,
                    CASE sh.scope_type WHEN 'CLIENT' THEN c.name WHEN 'SITE' THEN s.name
                         WHEN 'EMPLOYEE' THEN COALESCE(e.full_name, e.name) END AS scope_name,
+                   sh.rules_json,
                    sh.created_at, sh.updated_at
             FROM shifts sh
             LEFT JOIN clients c ON c.id = sh.client_id
@@ -35177,7 +35215,37 @@ def _list_shifts(
             """,
             tuple(params),
         )
-        return [dict(row) for row in cur.fetchall()]
+        items = []
+        for row in cur.fetchall():
+            d = dict(row)
+            meta = {}
+            if d.get("rules_json"):
+                try:
+                    meta = json.loads(d["rules_json"]) if isinstance(d["rules_json"], str) else (d["rules_json"] or {})
+                except Exception:
+                    meta = {}
+            initials = _shift_initials_from_name(d.get("name") or "")
+            d["code_initials"] = initials
+            scope_type = d.get("scope_type") or "GLOBAL"
+            scope_target_id = d.get("site_id") or d.get("scope_site_id") or d.get("client_id") or d.get("employee_id") or 0
+            code_str = d.get("code") or initials
+            d["scope_checksum"] = meta.get("scope_checksum") or hashlib.sha256(
+                f"{d.get('tenant_id')}:{scope_type}:{scope_target_id}:{code_str}".encode()
+            ).hexdigest()[:8].upper()
+            project_tag = meta.get("project_batch_tag")
+            if not project_tag:
+                if scope_type == "SITE" and scope_target_id:
+                    project_tag = f"PRJ-{scope_target_id}"
+                elif scope_type == "CLIENT" and scope_target_id:
+                    project_tag = f"CLI-{scope_target_id}"
+                elif scope_type == "EMPLOYEE" and scope_target_id:
+                    project_tag = f"EMP-{scope_target_id}"
+                else:
+                    project_tag = "GLOBAL"
+            d["project_batch_tag"] = project_tag
+            d["project_scope_label"] = d.get("scope_name") or ("System Global" if not d.get("tenant_id") else "Project")
+            items.append(d)
+        return items
     finally:
         conn.commit()
         conn.close()
@@ -35188,10 +35256,28 @@ def _shift_code_conflict_with_conn(
     *,
     tenant_id: int | None,
     code: str,
+    scope_type: str | None = None,
+    site_id: int | None = None,
+    client_id: int | None = None,
+    employee_id: int | None = None,
     exclude_shift_id: int | None = None,
 ) -> bool:
-    clauses = ["COALESCE(tenant_id, 0) = COALESCE(?, 0)", "upper(code) = upper(?)"]
-    params: list[object] = [int(tenant_id or 0) or None, code]
+    clauses = [
+        "COALESCE(tenant_id, 0) = COALESCE(?, 0)",
+        "upper(code) = upper(?)",
+        "COALESCE(scope_type, 'SITE') = COALESCE(?, 'SITE')",
+        "COALESCE(site_id, 0) = COALESCE(?, 0)",
+        "COALESCE(client_id, 0) = COALESCE(?, 0)",
+        "COALESCE(employee_id, 0) = COALESCE(?, 0)",
+    ]
+    params: list[object] = [
+        int(tenant_id or 0) or None,
+        code,
+        scope_type or "SITE",
+        int(site_id or 0) if site_id else 0,
+        int(client_id or 0) if client_id else 0,
+        int(employee_id or 0) if employee_id else 0,
+    ]
     if exclude_shift_id:
         clauses.append("id <> ?")
         params.append(int(exclude_shift_id))
@@ -35221,9 +35307,26 @@ def _insert_shift_with_conn(
         conn,
         tenant_id=tenant_id,
         code=normalized["code"],
+        scope_type=normalized.get("scope_type"),
+        site_id=normalized.get("site_id"),
+        client_id=normalized.get("client_id"),
+        employee_id=normalized.get("employee_id"),
     ):
         raise ValueError("Kode shift sudah digunakan dalam tenant ini.")
     columns = _table_columns(conn, "shifts")
+    if "rules_json" in columns and not normalized.get("rules_json"):
+        s_id = normalized.get("site_id") or 0
+        s_type = normalized.get("scope_type") or ("SITE" if s_id else "GLOBAL")
+        c_code = normalized.get("code") or ""
+        cs = hashlib.sha256(f"{tenant_id}:{s_type}:{s_id}:{c_code}".encode()).hexdigest()[:8].upper()
+        normalized["rules_json"] = json.dumps({
+            "project_id": normalized.get("site_id"),
+            "client_id": normalized.get("client_id"),
+            "employee_id": normalized.get("employee_id"),
+            "scope_type": s_type,
+            "scope_checksum": cs,
+            "project_batch_tag": f"PRJ-{s_id}" if s_type == "SITE" and s_id else ("GLOBAL" if not s_id else f"SCP-{s_id}"),
+        })
     insert_columns = [
         "tenant_id",
         "name",
@@ -35252,7 +35355,7 @@ def _insert_shift_with_conn(
         _now_ts(),
         _now_ts(),
     ]
-    for scope_column in ("scope_type", "client_id", "site_id", "employee_id"):
+    for scope_column in ("scope_type", "client_id", "site_id", "employee_id", "rules_json"):
         if scope_column in columns:
             insert_columns.append(scope_column)
             values.append(normalized.get(scope_column))
@@ -35287,6 +35390,7 @@ def _create_shift(
     client_id: int | None = None,
     site_id: int | None = None,
     employee_id: int | None = None,
+    rules_json: str | None = None,
 ) -> int:
     normalized = _normalize_shift_master_values(
         name=name,
@@ -35298,7 +35402,7 @@ def _create_shift(
         is_off_day=is_off_day,
         is_active=is_active,
     )
-    normalized.update({"scope_type": scope_type, "client_id": client_id, "site_id": site_id, "employee_id": employee_id})
+    normalized.update({"scope_type": scope_type, "client_id": client_id, "site_id": site_id, "employee_id": employee_id, "rules_json": rules_json})
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
@@ -35331,6 +35435,7 @@ def _update_shift(
     client_id: int | None = None,
     site_id: int | None = None,
     employee_id: int | None = None,
+    rules_json: str | None = None,
 ) -> None:
     normalized = _normalize_shift_master_values(
         name=name,
@@ -35342,7 +35447,7 @@ def _update_shift(
         is_off_day=is_off_day,
         is_active=is_active,
     )
-    normalized.update({"scope_type": scope_type, "client_id": client_id, "site_id": site_id, "employee_id": employee_id})
+    normalized.update({"scope_type": scope_type, "client_id": client_id, "site_id": site_id, "employee_id": employee_id, "rules_json": rules_json})
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
@@ -35363,6 +35468,10 @@ def _update_shift(
             conn,
             tenant_id=int(row["tenant_id"] or 0) or None,
             code=normalized["code"],
+            scope_type=normalized.get("scope_type"),
+            site_id=normalized.get("site_id"),
+            client_id=normalized.get("client_id"),
+            employee_id=normalized.get("employee_id"),
             exclude_shift_id=shift_id,
         ):
             raise ValueError("Kode shift sudah digunakan dalam tenant ini.")
@@ -35385,6 +35494,22 @@ def _update_shift(
             normalized.get("site_id"),
             normalized.get("employee_id"),
         ]
+        if "rules_json" in columns:
+            if not normalized.get("rules_json"):
+                s_id = normalized.get("site_id") or 0
+                s_type = normalized.get("scope_type") or ("SITE" if s_id else "GLOBAL")
+                c_code = normalized.get("code") or ""
+                cs = hashlib.sha256(f"{row['tenant_id']}:{s_type}:{s_id}:{c_code}".encode()).hexdigest()[:8].upper()
+                normalized["rules_json"] = json.dumps({
+                    "project_id": normalized.get("site_id"),
+                    "client_id": normalized.get("client_id"),
+                    "employee_id": normalized.get("employee_id"),
+                    "scope_type": s_type,
+                    "scope_checksum": cs,
+                    "project_batch_tag": f"PRJ-{s_id}" if s_type == "SITE" and s_id else ("GLOBAL" if not s_id else f"SCP-{s_id}"),
+                })
+            scope_assignment += ", rules_json = ?"
+            values.append(normalized.get("rules_json"))
         if actor_assignment:
             values.append(int(actor_user_id) if actor_user_id else None)
         values.append(shift_id)
@@ -45057,6 +45182,7 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
         _ensure_column(conn, "shifts", "client_id", "client_id INTEGER")
         _ensure_column(conn, "shifts", "site_id", "site_id INTEGER")
         _ensure_column(conn, "shifts", "employee_id", "employee_id INTEGER")
+        _ensure_column(conn, "shifts", "rules_json", "rules_json TEXT")
         if _table_exists(conn, "employee_rosters"):
             ambiguous = conn.execute(
                 """
@@ -45119,10 +45245,22 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
             ) BEGIN SELECT RAISE(ABORT, 'tenant shift must have exactly one owner scope'); END
             """
         )
+        existing_idx = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_shifts_tenant_code_unique'"
+        ).fetchone()
+        if existing_idx and "site_id" not in (existing_idx[0] or ""):
+            conn.execute("DROP INDEX IF EXISTS idx_shifts_tenant_code_unique")
         conn.execute(
             """
             CREATE UNIQUE INDEX IF NOT EXISTS idx_shifts_tenant_code_unique
-            ON shifts(COALESCE(tenant_id, 0), upper(code))
+            ON shifts(
+                COALESCE(tenant_id, 0),
+                COALESCE(scope_type, 'SITE'),
+                COALESCE(site_id, 0),
+                COALESCE(client_id, 0),
+                COALESCE(employee_id, 0),
+                upper(code)
+            )
             WHERE code IS NOT NULL AND trim(code) != ''
             """
         )
@@ -59692,6 +59830,7 @@ def _list_roster_assignment_options(
                 a.site_id,
                 s.name AS site_name,
                 COALESCE(c.name, s.client_name) AS client_name,
+                a.job_title,
                 NULL AS default_shift_id,
                 NULL AS default_shift_name,
                 NULL AS default_work_mode_policy_id,
@@ -59759,6 +59898,7 @@ def _list_employee_rosters(
                 approver.email AS approved_by_email,
                 updater.name AS updated_by_name,
                 updater.email AS updated_by_email,
+                COALESCE(a.job_title, (SELECT a2.job_title FROM assignments a2 WHERE a2.employee_user_id = r.employee_user_id AND a2.site_id = r.site_id LIMIT 1), '') AS job_title,
                 (
                     SELECT rp.publication_key
                     FROM roster_publication_items rpi
@@ -59777,6 +59917,7 @@ def _list_employee_rosters(
                 ) AS publication_roster_updated_at
             FROM employee_rosters r
             JOIN users u ON u.id = r.employee_user_id
+            LEFT JOIN assignments a ON a.id = r.assignment_id
             LEFT JOIN users approver ON approver.id = r.approved_by_user_id
             LEFT JOIN users updater ON updater.id = r.updated_by_user_id
             LEFT JOIN sites s ON s.id = r.site_id
@@ -80512,9 +80653,10 @@ def admin_bp() -> Blueprint:
                 )
             finally:
                 conn.close()
-        elif view_name == "reports":
+        elif view_name in ("overview", "reports"):
             from project_workspace.queries import (
                 attendance_projection,
+                overview_projection,
                 payroll_readiness_projection,
                 position_projection,
                 workforce_projection,
@@ -80530,6 +80672,12 @@ def admin_bp() -> Blueprint:
                     on_date=attendance_to,
                 )
                 positions = position_projection(workforce)
+                overview = overview_projection(
+                    context,
+                    workforce,
+                    conn=conn,
+                    on_date=attendance_to,
+                )
                 attendance = attendance_projection(
                     conn,
                     tenant_id=context.tenant_id,
@@ -82201,6 +82349,50 @@ def admin_bp() -> Blueprint:
                 )
                 if str(item.get("source") or "").lower() == "rotation_template"
             ]
+        shift_options = (
+            _list_shifts(tenant_id, include_global=True, active_only=True)
+            if tenant_id
+            else _list_shifts(active_only=True)
+        )
+        daily_roster_matrix = (
+            build_roster_matrix(
+                daily_rosters,
+                daily_assignments,
+                month_key=month_key,
+                date_from=date_from,
+                date_to=date_to,
+                shift_options=shift_options,
+                project_name=daily_project.get("name") if daily_project else None,
+            )
+            if daily_project
+            else None
+        )
+        rotation_roster_matrix = (
+            build_roster_matrix(
+                rotation_rosters,
+                assignments,
+                month_key=month_key,
+                date_from=date_from,
+                date_to=date_to,
+                shift_options=shift_options,
+                project_name=rotation_project.get("name") if rotation_project else None,
+            )
+            if rotation_project
+            else None
+        )
+        all_roster_matrix = build_roster_matrix(
+            rosters,
+            assignments,
+            month_key=month_key,
+            date_from=date_from,
+            date_to=date_to,
+            shift_options=shift_options,
+            project_name=(
+                daily_project.get("name")
+                if daily_project
+                else (next((s.get("name") for s in sites if s.get("id") == site_id), None) if site_id else None)
+            ),
+        )
         return render_template(
             "dashboard/admin_rosters.html",
             user=user,
@@ -82230,11 +82422,10 @@ def admin_bp() -> Blueprint:
             daily_rosters=daily_rosters,
             rotation_rosters=rotation_rosters,
             rosters=rosters,
-            shift_options=(
-                _list_shifts(tenant_id, include_global=True, active_only=True)
-                if tenant_id
-                else _list_shifts(active_only=True)
-            ),
+            daily_roster_matrix=daily_roster_matrix,
+            rotation_roster_matrix=rotation_roster_matrix,
+            all_roster_matrix=all_roster_matrix,
+            shift_options=shift_options,
             work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
             site_shift_availability=site_shift_availability,
             publish_readiness=publish_readiness,
@@ -89996,6 +90187,7 @@ def admin_bp() -> Blueprint:
                 client_id=payload.get("client_id"),
                 site_id=payload.get("site_id"),
                 employee_id=payload.get("employee_id"),
+                rules_json=payload.get("rules_json"),
             )
             _log_audit_event(
                 entity_type="shift",
@@ -90049,6 +90241,7 @@ def admin_bp() -> Blueprint:
                 client_id=payload.get("client_id"),
                 site_id=payload.get("site_id"),
                 employee_id=payload.get("employee_id"),
+                rules_json=payload.get("rules_json"),
             )
             _log_audit_event(
                 entity_type="shift",
