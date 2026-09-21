@@ -14,7 +14,7 @@ def test_hr_parent_binder_groups_pkwt_under_assignment():
     assert 'aria-label="Assignment Workspace Tabs"' in assignment
     assert assignment.count('class="tab-btn hr-binder-tab') == 2
     assert 'href="{{ url_for(\'admin.project_assignments\', site_id=project_context.site_id) if project_context else url_for(\'admin.assignments\', tab=\'assignment\') }}"' in assignment
-    assert 'href="{{ url_for(\'admin.assignments\', tab=\'pkwt\') }}"' in assignment
+    assert 'href="{{ url_for(\'admin.project_pkwt\', site_id=project_context.site_id) if project_context else url_for(\'admin.assignments\', tab=\'pkwt\') }}"' in assignment
     assert 'include "dashboard/_pkwt_assignment_workspace.html"' in assignment
 
 

@@ -74,7 +74,7 @@
 {% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
 {% set requested_assignment_tab = assignment_tab_override or request.args.get('tab') or 'assignment' %}
 {% set assignment_tab = 'pkwt' if requested_assignment_tab == 'pkwt' else 'assignment' %}
-<div class="hr-settings-shell">
+<div class="hr-settings-shell{% if project_context %} project-workspace project-workforce-workspace{% endif %}">
 <div class="card hr-binder">
 {% if not project_context %}
   {% set assignment_parent_index = namespace(value=1) %}
@@ -94,6 +94,12 @@
 {% if assignment_tab == "assignment" %}
 <div class="assignment-workspace">
 <div class="card" id="add-assignment">
+    {% if project_context %}
+    <header class="project-panel-heading">
+      <div><span class="project-panel-eyebrow">Workforce Assignment</span><h3>Buat Assignment</h3><p>Tempatkan Employee aktif ke Project ini dengan periode dan Jabatan yang sesuai.</p></div>
+      <span class="project-scope-chip">{{ project_context.site_name }}</span>
+    </header>
+    {% endif %}
     <form class="form-grid assignment-form-grid" id="assignment-create-form" method="post" action="{{ url_for('admin.assignments_create', project_site_id=project_context.site_id if project_context else none) }}" data-structure-position-endpoint="{{ url_for('admin.organization_structure_positions') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <fieldset class="form-row assignment-employee-bulk" data-assignment-employee-bulk tabindex="-1">
@@ -118,7 +124,7 @@
       </div>
     </fieldset>
     <div class="form-row">
-      <label class="label" for="assignment-site">Site :</label>
+      <label class="label" for="assignment-site">{{ 'Project' if project_context else 'Site' }} :</label>
       {% if project_context %}<input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><span class="input" id="assignment-site" data-project-fixed-site>{{ project_context.site_name }}</span>{% else %}<select class="input" id="assignment-site" name="site_id" required data-assignment-site-select>
         <option value="" {% if not assignment_filters.site_id %}selected{% endif %}>Pilih site</option>
         {% for s in sites %}
@@ -214,7 +220,13 @@
     </section>
 </div>
 <div class="card" id="assignment-list">
-  <form class="assignment-list-filter" method="get" action="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments') }}" data-assignment-list-filter>
+  {% if project_context %}
+  <header class="project-panel-heading project-panel-heading--list">
+    <div><span class="project-panel-eyebrow">Assignment Register</span><h3>Daftar Assignment</h3><p>Riwayat penempatan Employee yang berada dalam scope Project ini.</p></div>
+    <span class="project-list-count">{{ assignments|length }} data</span>
+  </header>
+  {% endif %}
+  <form class="assignment-list-filter{% if project_context %} project-workforce-filter{% endif %}" method="get" action="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments') }}" data-assignment-list-filter>
     <input type="hidden" name="tab" value="list" />
     {% if not project_context %}
     <div class="assignment-filter-row">
@@ -273,11 +285,12 @@
   {% if assignment_filters.scope == 'site' and not assignment_filters.site_id %}
   <div class="muted assignment-filter-empty">Pilih site setelah client untuk menampilkan assignment pada scope site.</div>
   {% endif %}
-  <table class="table table-wide assignment-table" aria-label="Daftar assignment">
+  {% if project_context %}<div class="project-table-wrap project-assignment-table-wrap">{% endif %}
+  <table class="table table-wide assignment-table{% if project_context %} project-table{% endif %}" aria-label="Daftar assignment">
     <thead>
       <tr>
         <th>Pegawai<br><span class="attendance-head-sub">Periode</span></th>
-        <th>Client<br><span class="attendance-head-sub">Site</span></th>
+        <th>Client<br><span class="attendance-head-sub">{{ 'Project' if project_context else 'Site' }}</span></th>
         <th>Status<br><span class="attendance-head-sub">Jabatan</span></th>
         <th>Aksi</th>
       </tr>
@@ -343,6 +356,7 @@
       {% endfor %}
     </tbody>
   </table>
+  {% if project_context %}</div>{% endif %}
   <nav class="assignment-pagination" aria-label="Paginasi Assignment">
     {% if assignment_previous_url %}<a class="btn secondary" href="{{ assignment_previous_url }}">before</a>{% endif %}
     <span>Halaman {{ assignment_page }}</span>

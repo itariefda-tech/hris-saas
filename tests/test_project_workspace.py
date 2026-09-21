@@ -768,8 +768,9 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
     with app.test_client() as client:
         _login(client)
         assignment = client.get("/dashboard/admin/projects/901/assignments?scope=all&site_id=902")
+        pkwt = client.get("/dashboard/admin/projects/901/pkwt")
         shift = client.get("/dashboard/admin/projects/901/scheduling/shift-setup?tab=policies")
-        assert assignment.status_code == shift.status_code == 200
+        assert assignment.status_code == pkwt.status_code == shift.status_code == 200
         assert b'aria-label="Project Navigation"' in assignment.data
         assert b'Project Workforce Navigation' in assignment.data
         assert b'project-parent-tabs' in assignment.data
@@ -777,6 +778,13 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
         assert b'project_site_id=901' in assignment.data
         assert b'data-assignment-filter-site' not in assignment.data.split(b'<script>')[0]
         assert b'name="site_id" value="901"' in assignment.data
+        assert b'project-workspace project-workforce-workspace' in assignment.data
+        assert b'project-panel-eyebrow">Workforce Assignment' in assignment.data
+        assert b'project-table-wrap project-assignment-table-wrap' in assignment.data
+        assert b'project-workspace project-workforce-workspace' in pkwt.data
+        assert b'project-pkwt-workspace' in pkwt.data
+        assert b'project-kpis project-pkwt-kpis' in pkwt.data
+        assert b'project-panel-eyebrow">Contract Authoring' in pkwt.data
         assert b'Project Morning' in shift.data
         assert b'aria-label="Project Navigation"' in shift.data
         assert b'Project Scheduling Navigation' in shift.data
@@ -785,7 +793,9 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
         assert b'data-shift-owner-site' not in shift.data.split(b'<script>')[0]
         assert client.get("/dashboard/admin/projects/902/assignments").status_code == 404
         assert client.get("/dashboard/admin/projects/902/scheduling/shift-setup").status_code == 404
-        assert client.get("/dashboard/admin/assignments").status_code == 200
+        global_assignment = client.get("/dashboard/admin/assignments")
+        assert global_assignment.status_code == 200
+        assert b'project-workforce-workspace' not in global_assignment.data
         global_shift = client.get("/dashboard/admin/policies?tab=shift&shift_tab=shift-setup")
         assert global_shift.status_code == 200
         assert b'data-shift-owner-site' in global_shift.data

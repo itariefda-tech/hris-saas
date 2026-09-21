@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: pkwt
 owner: hr-contracts
-last_verified: 2026-09-18
+last_verified: 2026-09-22
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/superseded-audits/hr/pkwt/PKWT_CURRENT_STATE_AUDIT.md
@@ -30,6 +30,11 @@ document endpoints carry the selected `project_site_id`; the server resolves tha
 against the authorized tenant and canonical `assignments.site_id` before reading or
 writing. The Project Workspace remains an orchestration/context layer and does not create
 a second PKWT writer.
+
+Pada Project Workspace, PKWT memakai shell visual Project yang sama: ringkasan KPI
+kontrak, panel authoring, filter daftar, detail, dan tabel horizontal. Label konteks
+memakai Project tanpa mengubah kontrak API, scope `project_site_id`, atau owner
+persistensi PKWT.
 
 Status is `PARTIAL`: service/migration/test foundations exist; import, notification, document, and UI claims must be verified against runtime consumers before expansion.
 

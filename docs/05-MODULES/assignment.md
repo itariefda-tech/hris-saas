@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: assignment
 owner: assignment
-last_verified: 2026-09-10
+last_verified: 2026-09-22
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/superseded-audits/assignment/ASSIGNMENT_DEPLOYMENT_CURRENT_STATE_AUDIT.md
@@ -204,3 +204,9 @@ that Project on success or validation errors. Employee candidate eligibility,
 bulk atomicity, Position synchronization, and dated ownership remain unchanged.
 The global Assignment entrypoint remains available. This local entrypoint does
 not make Project Workspace a canonical domain owner.
+
+Project Workspace Assignment memakai visual shell Project yang sama dengan modul
+operasional lain: header konteks, panel form dengan field seragam, kartu readiness,
+toolbar filter, dan tabel dalam container horizontal. Project mengunci `site_id`
+sehingga selector Site tidak dirender pada entry point ini; perubahan ini hanya
+menata presentasi dan tidak mengubah Assignment service, scope, atau endpoint.

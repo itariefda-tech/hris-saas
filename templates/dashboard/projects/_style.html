@@ -804,6 +804,138 @@
     color: #ef4444;
   }
 
+  /* ── Project Workforce: Assignment & PKWT ── */
+  .project-workforce-workspace { gap:18px; }
+  .project-workforce-workspace > .hr-binder {
+    margin:0;
+    padding:0 !important;
+    border:0 !important;
+    background:transparent !important;
+    box-shadow:none !important;
+  }
+  .project-workforce-workspace .hr-binder-panel { padding:0; background:transparent; }
+  .project-panel-heading {
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:16px;
+    margin-bottom:18px;
+    padding-bottom:14px;
+    border-bottom:1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  }
+  .project-panel-heading--list { align-items:center; }
+  .project-panel-heading h3 { margin:2px 0 4px !important; font-size:18px !important; }
+  .project-panel-heading p { margin:0; color:var(--muted); font-size:13px; line-height:1.45; }
+  .project-panel-eyebrow {
+    display:block;
+    color:var(--accent);
+    font-size:10.5px;
+    font-weight:800;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+  }
+  .project-scope-chip,.project-list-count {
+    display:inline-flex;
+    align-items:center;
+    flex:0 0 auto;
+    min-height:30px;
+    padding:5px 11px;
+    border-radius:999px;
+    background:color-mix(in srgb, var(--accent) 12%, var(--panel));
+    border:1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+    color:var(--text);
+    font-size:12px;
+    font-weight:750;
+  }
+  .project-workforce-workspace .assignment-form-grid .form-row .label,
+  .project-workforce-workspace .pkwt-field label {
+    margin:0;
+    color:var(--muted);
+    font-size:11px;
+    font-weight:750;
+    letter-spacing:.05em;
+    text-transform:uppercase;
+  }
+  .project-workforce-workspace .assignment-form-grid .input,
+  .project-workforce-workspace .pkwt-create-form .input {
+    width:100%;
+    min-width:0;
+    height:40px;
+    padding:8px 13px;
+    border:1.5px solid var(--border);
+    border-radius:10px;
+    background:color-mix(in srgb, var(--panel) 74%, var(--border));
+    color:var(--text);
+    box-sizing:border-box;
+  }
+  .project-workforce-workspace span.input { display:flex; align-items:center; }
+  .project-workforce-workspace .assignment-form-grid .input:focus,
+  .project-workforce-workspace .pkwt-create-form .input:focus {
+    outline:none;
+    border-color:var(--accent);
+    box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+  .project-workforce-workspace .assignment-employee-bulk-head {
+    padding:11px 14px;
+    border-radius:12px 12px 0 0;
+    background:color-mix(in srgb, var(--accent) 7%, var(--panel));
+  }
+  .project-workforce-workspace .assignment-employee-bulk-list { border-radius:0 0 12px 12px; }
+  .project-workforce-workspace .assignment-employee-bulk-option { padding:12px 14px; }
+  .project-workforce-workspace .assignment-employee-bulk-option:hover { background:color-mix(in srgb, var(--accent) 7%, transparent); }
+  .project-workforce-workspace .assignment-readiness-kpis {
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:14px;
+    margin:14px 0;
+  }
+  .project-workforce-workspace .assignment-readiness-kpis > div {
+    position:relative;
+    overflow:hidden;
+    min-height:92px;
+    padding:15px 16px;
+    border-radius:14px;
+    background:color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  }
+  .project-workforce-workspace .assignment-readiness-kpis > div::before {
+    content:""; position:absolute; inset:0 0 auto; height:3px;
+    background:linear-gradient(90deg,#3b82f6,#60a5fa);
+  }
+  .project-workforce-workspace .assignment-readiness-kpis > div:nth-child(2)::before { background:linear-gradient(90deg,#ef4444,#f87171); }
+  .project-workforce-workspace .assignment-readiness-kpis > div:nth-child(3)::before { background:linear-gradient(90deg,#f59e0b,#fbbf24); }
+  .project-workforce-workspace .assignment-readiness-kpis > div:nth-child(4)::before { background:linear-gradient(90deg,#8b5cf6,#a78bfa); }
+  .project-workforce-workspace .assignment-readiness-kpis dt { font-size:11px; font-weight:750; letter-spacing:.04em; text-transform:uppercase; }
+  .project-workforce-workspace .assignment-readiness-kpis dd { font-size:26px; font-weight:850; }
+  .project-workforce-workspace .assignment-readiness-card { border-radius:12px; background:color-mix(in srgb,var(--panel) 72%,var(--border)); }
+  .project-workforce-filter {
+    display:flex !important;
+    align-items:flex-end;
+    gap:14px !important;
+    flex-wrap:wrap;
+    margin:0 0 16px !important;
+    padding:14px 16px;
+    border:1px solid var(--border);
+    border-radius:14px;
+    background:color-mix(in srgb,var(--panel) 82%,var(--border));
+  }
+  .project-workforce-filter .assignment-filter-row { display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap; }
+  .project-workforce-filter .assignment-filter-toggle { padding:7px 12px; border-radius:10px; background:var(--panel); }
+  .project-workforce-filter .assignment-filter-control { flex:0 0 170px; }
+  .project-workforce-filter .input { height:40px; border-radius:10px; }
+  .project-workforce-filter .assignment-filter-actions { align-self:flex-end; }
+  .project-assignment-table-wrap { margin-top:0; }
+  .project-workforce-workspace .assignment-pagination { justify-content:flex-end; padding-top:14px; }
+  .project-pkwt-workspace .project-pkwt-kpis { margin-bottom:2px !important; }
+  .project-pkwt-workspace .pkwt-card { padding:22px !important; border-radius:18px !important; }
+  .project-pkwt-workspace .pkwt-create-form { gap:14px 16px; }
+  .project-pkwt-workspace .project-pkwt-filter { margin:0 0 16px !important; }
+  .project-pkwt-filter [data-pkwt-search] { width:auto !important; min-width:240px !important; max-width:none !important; flex:1 1 320px !important; }
+  .project-pkwt-filter [data-pkwt-filter] { width:180px !important; min-width:180px !important; max-width:180px !important; flex:0 0 180px !important; }
+  .project-pkwt-filter .pkwt-column-manager { margin-left:auto; }
+  .project-pkwt-workspace .pkwt-table-wrap.project-table-wrap { margin-top:0; }
+  .project-pkwt-workspace .pkwt-table th { padding:12px 16px; font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; background:color-mix(in srgb,var(--panel) 85%,var(--border)); }
+  .project-pkwt-workspace .pkwt-table td { padding:13px 16px; font-size:13px; }
+  .project-pkwt-workspace .pkwt-detail-grid div { padding:12px 14px; border-radius:12px; background:color-mix(in srgb,var(--panel) 65%,var(--border)); }
+
   @media(max-width:900px) {
     .proj-topbar__stats { padding:12px 14px; gap:0; overflow-x:auto; }
     .proj-stat { padding:0 10px; }
@@ -812,8 +944,21 @@
     .proj-selector-dropdown { min-width:140px; max-width:190px; }
     .proj-topbar__kpis { margin-left:0; }
     .project-setup-grid { grid-template-columns:1fr; }
+    .project-workforce-workspace .assignment-readiness-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .project-actions .btn, .project-filter .btn, .proj-op-filter-bar .btn { width:100%; }
     .project-filter .form-row, .proj-op-filter-bar .form-row { width:100%; }
+  }
+  @media(max-width:600px) {
+    .project-panel-heading { align-items:flex-start; flex-direction:column; }
+    .project-workforce-workspace .assignment-readiness-kpis { grid-template-columns:1fr; }
+    .project-workforce-filter .assignment-filter-row,
+    .project-workforce-filter .assignment-filter-control,
+    .project-workforce-filter .assignment-filter-actions { width:100%; }
+    .project-workforce-filter .assignment-filter-actions > .btn { flex:1 1 0; }
+    .project-pkwt-filter [data-pkwt-search],
+    .project-pkwt-filter [data-pkwt-filter] { width:100% !important; min-width:0 !important; max-width:none !important; flex:1 1 100% !important; }
+    .project-pkwt-filter .pkwt-column-manager { width:100%; margin-left:0; }
+    .project-pkwt-filter .pkwt-column-manager summary { width:100%; }
   }
 
   .project-operational-meta {
