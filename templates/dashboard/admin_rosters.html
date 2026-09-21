@@ -182,6 +182,16 @@
   @keyframes roster-publication-glow { 0%,100% { box-shadow:0 0 0 0 rgba(245,158,11,.08); } 50% { box-shadow:0 0 0 6px rgba(245,158,11,.2), 0 0 18px rgba(245,158,11,.32); } }
   .roster-publication-modal-card { width:min(560px, calc(100vw - 32px)); }
   .roster-publication-modal-card .alert { margin:0; line-height:1.55; }
+  .modal-card.roster-edit-modal-card { width:min(640px, calc(100vw - 32px)); max-width:640px; }
+  .roster-edit-form-grid { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:14px 16px; align-items:start; }
+  .roster-edit-form-grid .form-row { display:flex; flex-direction:column; gap:6px; margin:0; min-width:0; }
+  .roster-edit-form-grid .form-row .label { font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted); margin:0; }
+  .roster-edit-form-grid .form-row .input { width:100%; min-width:0; height:40px; border-radius:10px; box-sizing:border-box; font-size:13.5px; }
+  .roster-edit-col-half { grid-column:span 3; }
+  .roster-edit-col-third { grid-column:span 2; }
+  .roster-edit-col-full { grid-column:span 6; }
+  .roster-edit-form-grid .btn-row { grid-column:span 6; display:flex; justify-content:flex-end; gap:10px; margin-top:6px; }
+  .roster-edit-form-grid .btn-row > .btn { flex:0 0 auto; width:auto; min-width:130px; height:40px; border-radius:10px; }
   .roster-list-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
   .roster-list-head h3 { margin:0 0 3px; }
   .roster-list-head p { margin:0; }
@@ -297,6 +307,13 @@
   }
   @media (max-width: 640px) {
     .roster-daily-form-grid { grid-template-columns:1fr; }
+    .roster-edit-form-grid { grid-template-columns:1fr; gap:12px; }
+    .roster-edit-col-half,
+    .roster-edit-col-third,
+    .roster-edit-col-full,
+    .roster-edit-form-grid .btn-row { grid-column:1 / -1; }
+    .roster-edit-form-grid .btn-row { flex-direction:column-reverse; }
+    .roster-edit-form-grid .btn-row > .btn { width:100%; }
     .daily-shift-setup-row { grid-template-columns:1fr; }
     .roster-daily-filter-panel { padding-block:12px; }
     .roster-daily-filter-grid { grid-template-columns:1fr; }
@@ -1238,7 +1255,7 @@
   {% endif %}
 
   <div class="modal" id="rosterEditModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterEditModalTitle">
-    <div class="modal-card">
+    <div class="modal-card roster-edit-modal-card">
       <div class="modal-head">
         <div>
           <h3 id="rosterEditModalTitle">Edit Roster Harian</h3>
@@ -1246,13 +1263,13 @@
         </div>
         <button class="mini-btn" type="button" data-modal-close aria-label="Tutup">×</button>
       </div>
-      <form class="roster-form-grid roster-daily-form-grid" id="rosterEditForm" method="post">
+      <form class="roster-edit-form-grid" id="rosterEditForm" method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="month" value="{{ month_key }}" />
         <input type="hidden" name="expected_updated_at" id="roster-edit-updated-at" />
         <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
         <input type="hidden" name="return_roster_tab" value="{{ 'daily' if roster_tab == 'daily' else 'list' }}" />
-        <div class="form-row">
+        <div class="form-row roster-edit-col-half">
           <label class="label" for="roster-edit-assignment">Employee</label>
           <select class="input" id="roster-edit-assignment" name="assignment_id" required>
             <option value="">Pilih Employee</option>
@@ -1261,11 +1278,11 @@
             {% endfor %}
           </select>
         </div>
-        <div class="form-row">
+        <div class="form-row roster-edit-col-half">
           <label class="label" for="roster-edit-date">Tanggal</label>
           <input class="input" id="roster-edit-date" type="date" name="roster_date" required />
         </div>
-        <div class="form-row">
+        <div class="form-row roster-edit-col-third">
           <label class="label" for="roster-edit-shift">Shift</label>
           <select class="input" id="roster-edit-shift" name="shift_id" required>
             <option value="">Pilih Shift</option>
@@ -1274,7 +1291,7 @@
             {% endfor %}
           </select>
         </div>
-        <div class="form-row">
+        <div class="form-row roster-edit-col-third">
           <label class="label" for="roster-edit-work-mode">Work Mode</label>
           <select class="input" id="roster-edit-work-mode" name="work_mode_policy_id" required>
             <option value="">Pilih Work Mode</option>
@@ -1283,18 +1300,18 @@
             {% endfor %}
           </select>
         </div>
-        <div class="form-row">
+        <div class="form-row roster-edit-col-third">
           <label class="label" for="roster-edit-status">Status</label>
           <select class="input" id="roster-edit-status" name="status">
             <option value="scheduled">Scheduled</option>
             <option value="cancelled">Cancelled</option>
           </select>
         </div>
-        <div class="form-row full">
+        <div class="form-row roster-edit-col-full">
           <label class="label" for="roster-edit-notes">Notes</label>
-          <input class="input" id="roster-edit-notes" name="notes" maxlength="500" />
+          <input class="input" id="roster-edit-notes" name="notes" maxlength="500" placeholder="Catatan tambahan (opsional)" />
         </div>
-        <div class="btn-row full">
+        <div class="btn-row roster-edit-col-full">
           <button class="btn secondary" type="button" data-modal-close>Batal</button>
           <button class="btn primary" type="submit">Simpan Perubahan</button>
         </div>
