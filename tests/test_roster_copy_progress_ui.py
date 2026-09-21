@@ -75,7 +75,7 @@ def test_bulk_shift_uses_daily_form_mode_and_employee_selection():
     assert 'roster-bulk-schedule-grid' not in template
 
 
-def test_roster_copy_async_success_returns_notification_and_list_redirect(
+def test_roster_copy_async_success_returns_notification_and_workspace_redirect(
     duty_coverage_app, monkeypatch
 ):
     application, _, contexts, tenant_a, _ = duty_coverage_app
@@ -104,7 +104,7 @@ def test_roster_copy_async_success_returns_notification_and_list_redirect(
     payload = response.get_json()
     assert payload == {
         "ok": True,
-        "message": "Penyalinan roster berhasil. Silakan cek di Daftar Roster.",
+        "message": "Penyalinan roster berhasil. Silakan cek di Daftar Hasil Roster.",
         "processed": 6,
-        "redirect_url": "/dashboard/admin/rosters?roster_tab=list&month=2026-09&site_id=",
+        "redirect_url": "/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=",
     }

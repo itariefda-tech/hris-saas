@@ -183,7 +183,7 @@ def test_roster_methods_share_one_result_list(r1b_db):
         assert "Daftar Hasil Roster" in html
         assert "05-09-2026" in html and "06-09-2026" in html
         assert html.count('class="roster-matrix-table"') == 1
-        assert html.count('data-roster-workspace-filter') == 1
+        assert html.count('data-roster-workspace-filter>') == 1
         assert 'hr-binder-tab__label">Roster</span>' in html
     assert 'id="roster-method"' in daily and 'id="roster-method"' in group
 
@@ -207,7 +207,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             page=context.new_page(); page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(base+"/dashboard/admin/rosters?roster_tab=rotation",wait_until="networkidle")
             form=page.locator('[data-roster-group-setup]')
-            assert form.locator('.rotation-setup-fields').is_disabled()
+            assert form.locator('.rotation-setup-fields').get_attribute('disabled') is not None
             page.locator('#roster-daily-project-filter').select_option('91200')
             page.wait_for_load_state('networkidle')
             form=page.locator('[data-roster-group-setup]')

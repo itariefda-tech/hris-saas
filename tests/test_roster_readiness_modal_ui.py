@@ -45,8 +45,8 @@ def test_daily_roster_filter_panel_scopes_form_by_project_and_month():
     template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
 
     assert 'data-roster-workspace-filter' in template
-    assert 'id="roster-daily-project-filter" name="site_id" data-roster-project-filter required' in template
-    assert 'id="roster-create-month" type="month" name="month" value="{{ month_key }}" required' in template
+    assert 'id="roster-daily-project-filter" name="site_id" data-roster-project-filter aria-label="Pilih Project" required' in template
+    assert 'id="roster-create-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" required' in template
     assert '<label class="label" for="roster-daily-project-filter">Project</label>' in template
     assert '<label class="label" for="roster-method">Metode</label>' in template
     daily_filter = template.split('data-roster-workspace-filter', 1)[1].split('</form>', 1)[0]

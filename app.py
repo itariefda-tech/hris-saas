@@ -83715,7 +83715,7 @@ def admin_bp() -> Blueprint:
                 month=result["target_from"][:7],
                 site_id=site_id,
             )
-            message = "Penyalinan roster berhasil. Silakan cek di Daftar Roster."
+            message = "Penyalinan roster berhasil. Silakan cek di Daftar Hasil Roster."
             if result["error_count"]:
                 message = (
                     f"Penyalinan roster selesai sebagian: {result['processed']} jadwal diproses, "
