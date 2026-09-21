@@ -203,8 +203,8 @@ disabled sampai Project dipilih. Project membawa konteks Client-nya secara canon
 Filter menjadi bagian dari URL dan membatasi tanggal serta Assignment authoring.
 Pada desktop, Project mengisi ruang toolbar yang tersedia sementara Bulan dan Metode
 memakai lebar compact tetap; toolbar membungkus pada layar sempit. Tombol submit filter
-berlabel `Aplly`. Pemicu edit Pengesahan Operasional tidak dirender di workspace global
-atau Project, sedangkan data pengesahan yang sudah tersimpan tetap tampil pada matriks.
+berlabel `Aplly`. Pemicu edit Pengesahan Operasional hanya dirender pada kartu matriks
+di workspace global dan Project; form roster tetap tidak memuat tombol tersebut.
 Project Workspace menyediakan workspace Roster lengkap sebagai entry point kontekstual
 lain tanpa menjadi owner jadwal baru. Route Project merender panel metode Harian,
 panel metode Group, Daftar Hasil Roster, matriks, Salin, Lock, dan publication langsung
