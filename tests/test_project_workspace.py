@@ -521,6 +521,12 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
     assert b"Mode Roster" in daily_response.data
     assert b'id="roster-daily-project-filter"' not in daily_response.data
     assert b'id="roster-daily-project-filter"' in global_response.data
+    assert b'class="form-row roster-context-field--month"' in response.data
+    assert b'class="form-row roster-context-field--method"' in response.data
+    assert b'<button class="btn primary" type="submit">Aplly</button>' in response.data
+    assert b'data-modal-open="rosterSignaturesModal"' not in response.data
+    assert b'<button class="btn primary" type="submit">Aplly</button>' in global_response.data
+    assert b'data-modal-open="rosterSignaturesModal"' not in global_response.data
     assert b'action="/dashboard/admin/projects/901/scheduling"' in response.data
     assert b"roster_tab=list" not in response.data
     assert b"crew_site_id=" not in response.data

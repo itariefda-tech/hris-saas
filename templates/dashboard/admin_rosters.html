@@ -166,8 +166,11 @@
   .daily-shift-setup-row .form-row { display:grid; grid-template-columns:1fr; gap:6px; align-content:start; min-width:0; }
   .roster-daily-form-fieldset { display:contents; }
   .roster-daily-filter-panel { padding-block:14px; }
-   .roster-daily-filter-grid { display:grid; width:100%; grid-template-columns:minmax(0, 3fr) minmax(150px, 1fr) minmax(150px, 1fr) auto; gap:16px; align-items:end; }
-   .roster-daily-filter-grid .form-row { display:flex; flex-direction:column; gap:6px; min-width:0; }
+   .roster-daily-filter-grid { display:flex; width:100%; gap:16px; align-items:flex-end; flex-wrap:wrap; }
+   .roster-daily-filter-grid .form-row { display:flex; flex:1 1 280px; flex-direction:column; gap:6px; min-width:0; }
+   .roster-daily-filter-grid .roster-context-field--month { flex:0 0 172px; width:172px; }
+   .roster-daily-filter-grid .roster-context-field--method { flex:0 0 148px; width:148px; }
+   .roster-daily-filter-grid > .btn-row { flex:0 0 auto; width:auto; }
    .roster-daily-filter-grid .label { margin:0; font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
    .roster-daily-filter-grid .input { width:100%; min-width:0; height:40px; border-radius:10px; font-size:13.5px; }
    .roster-daily-filter-grid .btn { height:40px; border-radius:10px; padding-inline:20px; }
@@ -304,7 +307,6 @@
     .roster-bulk-summary { grid-template-columns:1fr; }
     .roster-daily-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
      .daily-shift-setup-row { grid-template-columns:repeat(3, minmax(0, 1fr)); }
-     .roster-daily-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
      .roster-list-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
@@ -318,8 +320,8 @@
     .roster-edit-form-grid .btn-row > .btn { width:100%; }
     .daily-shift-setup-row { grid-template-columns:1fr; }
     .roster-daily-filter-panel { padding-block:12px; }
-    .roster-daily-filter-grid { grid-template-columns:1fr; }
-     .roster-daily-filter-grid .btn-row { width:100%; }
+    .roster-daily-filter-grid { gap:12px; }
+    .roster-daily-filter-grid .form-row:not(.roster-context-field--month):not(.roster-context-field--method) { flex-basis:100%; }
     .roster-list-filter-grid { grid-template-columns:1fr; }
     .roster-list-head { align-items:stretch; flex-direction:column; }
     .roster-daily-actions { align-self:flex-end; }
@@ -1022,18 +1024,18 @@
          </select>
        </div>
        {% endif %}
-       <div class="form-row">
+       <div class="form-row roster-context-field--month">
          <label class="label" for="roster-create-month">Bulan</label>
          <input class="input roster-month-picker" id="roster-create-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" required />
        </div>
-       <div class="form-row">
+       <div class="form-row roster-context-field--method">
          <label class="label" for="roster-method">Metode</label>
          <select class="input" id="roster-method" name="roster_tab" aria-label="Pilih metode roster">
            {% if user.role != 'client_admin' %}<option value="daily"{% if roster_tab == 'daily' %} selected{% endif %}>Harian</option>{% endif %}
            <option value="rotation"{% if roster_tab == 'rotation' %} selected{% endif %}>Group</option>
          </select>
        </div>
-       <div class="btn-row"><button class="btn primary" type="submit">Terapkan</button></div>
+       <div class="btn-row"><button class="btn primary" type="submit">Aplly</button></div>
      </form>
      <p class="muted">Metode menentukan cara membuat jadwal untuk {{ project_context.site_name if project_context else 'Project terpilih' }}. Daftar hasil di bawah selalu menampilkan seluruh metode pada bulan ini. Untuk Salin, pilih metode Harian dan gunakan roster Harian yang sudah dibuat sebagai sumber.</p>
    </section>
@@ -1119,7 +1121,6 @@
         <p class="muted full" id="roster-shift-help" role="status" aria-live="polite"></p>
         <div class="btn-row full">
           <button class="btn primary" type="submit">Simpan Roster</button>
-          <button class="btn secondary" type="button" data-modal-open="rosterSignaturesModal"{% if not daily_project %} disabled{% endif %}>Pengesahan Operasional</button>
         </div>
         </fieldset>
       </form>

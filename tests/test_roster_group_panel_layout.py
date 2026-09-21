@@ -43,6 +43,11 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 filter_panel = panel.locator('.roster-daily-filter-panel')
                 project_box = filter_panel.locator('#roster-daily-project-filter').bounding_box()
                 month_box = filter_panel.locator('#roster-create-month').bounding_box()
+                method_box = filter_panel.locator('#roster-method').bounding_box()
+                assert round(month_box['width']) == 172
+                assert round(method_box['width']) == 148
+                expect(filter_panel.get_by_role('button', name='Aplly', exact=True)).to_be_visible()
+                assert panel.locator('[data-modal-open="rosterSignaturesModal"]').count() == 0
                 if width > 760:
                     assert project_box['x'] < month_box['x']
                     assert month_box['x'] + month_box['width'] <= filter_panel.bounding_box()['x'] + filter_panel.bounding_box()['width'] - 10

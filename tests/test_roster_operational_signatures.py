@@ -127,7 +127,7 @@ def test_roster_operational_signatures_routes_and_ui(r1b_db):
     with _flask_app().test_client() as client:
         _login(client)
 
-        # 1. Inspect daily roster page contains signature modal, trigger buttons, and rendered names
+        # 1. The signature data remains rendered, but setup no longer exposes its editor button.
         res = client.get(url_daily)
         assert res.status_code == 200
         html = res.get_data(as_text=True)
@@ -135,7 +135,7 @@ def test_roster_operational_signatures_routes_and_ui(r1b_db):
         # Modal exists
         assert 'id="rosterSignaturesModal"' in html
         assert 'id="rosterSignaturesForm"' in html
-        assert 'data-modal-open="rosterSignaturesModal"' in html
+        assert 'data-modal-open="rosterSignaturesModal"' not in html
 
         # Signatures rendered in HTML matrix table
         assert "Maya HRD" in html

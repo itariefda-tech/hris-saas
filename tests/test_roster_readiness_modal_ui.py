@@ -53,9 +53,13 @@ def test_daily_roster_filter_panel_scopes_form_by_project_and_month():
     assert '>Reset</a>' not in daily_filter
     assert 'class="card roster-daily-filter-panel"' in template
     assert 'class="roster-daily-editor card" data-roster-form' in template
-    assert '.roster-daily-filter-grid { display:grid; width:100%; grid-template-columns:minmax(0, 3fr)' in template
-    assert '.roster-daily-filter-grid .form-row { display:flex; flex-direction:column;' in template
+    assert '.roster-daily-filter-grid { display:flex; width:100%; gap:16px; align-items:flex-end; flex-wrap:wrap; }' in template
+    assert '.roster-daily-filter-grid .form-row { display:flex; flex:1 1 280px; flex-direction:column;' in template
     assert '.roster-daily-filter-grid .input { width:100%; min-width:0; height:40px;' in template
+    assert '.roster-daily-filter-grid .roster-context-field--month { flex:0 0 172px; width:172px; }' in template
+    assert '.roster-daily-filter-grid .roster-context-field--method { flex:0 0 148px; width:148px; }' in template
+    assert '<button class="btn primary" type="submit">Aplly</button>' in daily_filter
+    assert '>Terapkan</button>' not in daily_filter
     assert 'Pilih Project untuk menampilkan form Roster Harian.' not in template
     assert 'class="roster-daily-form-fieldset"{% if not daily_project %} disabled{% endif %}' in template
     assert 'name="site_filter_id" value="{{ daily_project.id if daily_project else \'\' }}"' in template

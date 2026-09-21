@@ -14,7 +14,6 @@
       </div>
       {% if roster_tab == "daily" %}<button class="btn secondary" type="button" data-modal-open="rosterImportModal">Import</button>{% endif %}
       {% if roster_scoped_project %}
-        <button class="btn secondary" type="button" data-modal-open="rosterSignaturesModal" title="Atur tanda tangan pengesahan operasional">Pengesahan</button>
         <button class="btn primary" type="button" data-modal-open="rosterLockModal">Lock / Publish</button>
       {% endif %}
       <button class="badge roster-publication-trigger {% if not active_roster_publication or not active_roster_publication.consistency.ok %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><span aria-hidden="true">!</span></button>
