@@ -80,7 +80,7 @@ def test_daily_shift_setup_http_and_daily_form_contract(r1b_db):
     assert 'Setup tidak membuat durasi maupun pola roster.' in html
     assert 'daily_roster_shift_setup.js' in html
     assert 'data-daily-roster-selection' in html
-    assert 'Aksi roster harian terpilih' in html
+    assert 'Aksi roster terpilih' in html
     assert 'data-roster-copy-selected' in html
     assert 'data-roster-lock-selected' in html
 
@@ -127,6 +127,10 @@ def test_create_status_month_and_edit_cancel_http(r1b_db):
         conn = presensi._db_connect()
         row = dict(conn.execute('SELECT * FROM employee_rosters').fetchone()); conn.close()
         assert row['status'] == 'scheduled'
+        assert client.post('/dashboard/admin/rosters/save', data={**data, 'notes': 'attempted replacement'}).status_code == 302
+        conn = presensi._db_connect()
+        unchanged = dict(conn.execute('SELECT * FROM employee_rosters').fetchone()); conn.close()
+        assert unchanged['id'] == row['id'] and unchanged['notes'] == row['notes']
         assert client.post(f"/dashboard/admin/rosters/{row['id']}/edit", data={**data, 'expected_updated_at': row['updated_at']}).status_code == 302
         conn = presensi._db_connect()
         assert conn.execute('SELECT status FROM employee_rosters').fetchone()[0] == 'cancelled'

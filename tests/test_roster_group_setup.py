@@ -163,7 +163,7 @@ def test_setup_http_permission_csrf_and_reload(r1b_db):
         assert 'tenant' in denied.json['message']
 
 
-def test_roster_daily_and_group_lists_are_split_by_source(r1b_db):
+def test_roster_methods_share_one_result_list(r1b_db):
     _apply_schema()
     _enable_http_actor()
     common = {
@@ -179,10 +179,11 @@ def test_roster_daily_and_group_lists_are_split_by_source(r1b_db):
         _login(client)
         daily = client.get("/dashboard/admin/rosters?roster_tab=daily&site_id=91200&month=2026-09").get_data(as_text=True)
         group = client.get("/dashboard/admin/rosters?roster_tab=rotation&site_id=91200&month=2026-09").get_data(as_text=True)
-    assert "Daftar Roster Harian" in daily
-    assert "05-09-2026" in daily and "06-09-2026" not in daily
-    assert "Daftar Roster Group" in group
-    assert "06-09-2026" in group and "05-09-2026" not in group
+    for html in (daily, group):
+        assert "Daftar Hasil Roster" in html
+        assert "05-09-2026" in html and "06-09-2026" in html
+        assert html.count('class="roster-matrix-table"') == 1
+    assert 'id="roster-method"' in daily and 'id="roster-method"' in group
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
@@ -205,7 +206,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             page.goto(base+"/dashboard/admin/rosters?roster_tab=rotation",wait_until="networkidle")
             form=page.locator('[data-roster-group-setup]')
             assert form.locator('.rotation-setup-fields').is_disabled()
-            page.locator('#roster-group-project-filter').select_option('91200')
+            page.locator('#roster-daily-project-filter').select_option('91200')
             page.wait_for_load_state('networkidle')
             form=page.locator('[data-roster-group-setup]')
             assert form.locator('#setup-site').input_value() == '91200'

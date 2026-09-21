@@ -50,6 +50,19 @@ def test_selected_copy_foreign_ids_and_csrf(r1b_db):
         assert response.status_code==200 and response.json['processed']==1
 
 
+def test_selected_copy_requires_daily_source(r1b_db):
+    ids = _sources()
+    conn = presensi._db_connect()
+    conn.execute("UPDATE employee_rosters SET source='rotation_template' WHERE id=?", (ids[0],))
+    conn.commit()
+    conn.close()
+    with pytest.raises(ValueError, match='metode Harian'):
+        presensi._roster_copy_from_form(_form([ids[0]]), _actor())
+    conn = presensi._db_connect()
+    assert conn.execute("SELECT COUNT(*) FROM employee_rosters WHERE roster_date LIKE '2026-10%'").fetchone()[0] == 0
+    conn.close()
+
+
 @pytest.mark.skipif(sync_playwright is None,reason='Playwright unavailable')
 def test_selected_copy_browser_scope_actions_modal_and_reload(r1b_db):
     ids=_sources();_enable_http_actor()
@@ -65,8 +78,7 @@ def test_selected_copy_browser_scope_actions_modal_and_reload(r1b_db):
             assert page.locator('[data-roster-selection-menu-toggle]').is_hidden()
             assert page.locator('[data-roster-action-heading]').is_visible()
             assert page.locator('[data-roster-select-all-label]').is_hidden()
-            page.locator('#roster-list-site-filter').select_option('91200');assert toggle.is_disabled()
-            page.locator('.roster-list-filter-grid button[type=submit]').click()
+            page.locator('#roster-daily-project-filter').select_option('91200')
             page.wait_for_url('**site_id=91200*');assert toggle.is_enabled();toggle.click()
             assert page.locator('[data-roster-normal-actions]').first.is_hidden()
             assert page.locator('[data-roster-selection-menu-toggle]').is_visible()
@@ -91,7 +103,7 @@ def test_selected_copy_browser_scope_actions_modal_and_reload(r1b_db):
             page.locator('[data-roster-select-row]').first.check();page.locator('[data-roster-selection-menu-toggle]').click()
             assert page.locator('#rosterSelectionMenu').is_visible()
             page.keyboard.press('Escape');assert page.locator('#rosterSelectionMenu').is_hidden()
-            page.locator('#roster-month').fill('2026-08');assert toggle.is_disabled()
+            page.locator('#roster-create-month').fill('2026-08');assert toggle.is_disabled()
             assert page.locator('[data-roster-selection-menu-toggle]').is_hidden()
             assert page.locator('[data-roster-action-heading]').is_visible()
             assert page.locator('[data-roster-select-all-label]').is_hidden()

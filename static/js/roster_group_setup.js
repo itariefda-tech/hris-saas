@@ -1,11 +1,5 @@
 (function () {
   'use strict';
-  const filter = document.querySelector('[data-roster-group-filter]');
-  if (filter) {
-    filter.querySelectorAll('#roster-group-project-filter, #roster-group-month').forEach(control => {
-      control.addEventListener('change', () => filter.requestSubmit());
-    });
-  }
   const form = document.querySelector('[data-roster-group-setup]');
   if (!form || form.dataset.bound) return;
   form.dataset.bound = 'true';

@@ -13,7 +13,7 @@ from tests.test_outsource_enterprise_playwright_smoke import (
 )
 
 
-def test_daily_list_keeps_project_and_does_not_inherit_hidden_employee_filter(r1b_db):
+def test_roster_workspace_employee_filter_and_legacy_list_url(r1b_db):
     from tests.test_shift_employee_canonical_r1b import _actor, _payload
     from tests.test_shift_rotation_routes_rcr3a import _login
 
@@ -26,7 +26,7 @@ def test_daily_list_keeps_project_and_does_not_inherit_hidden_employee_filter(r1
     with _flask_app().test_client() as client:
         _login(client)
         html = client.get(url).get_data(as_text=True)
-        assert f'data-roster-select-row value="{bob}"' in html
+        assert f'data-roster-select-row value="{bob}"' not in html
         for roster_id in ids:
             assert f'data-roster-select-row value="{roster_id}"' in html
         global_html = client.get(url.replace('roster_tab=daily', 'roster_tab=list')).get_data(as_text=True)
@@ -95,7 +95,7 @@ def test_daily_global_table_parity_and_bulk_actions(r1b_db):
                 page.locator('[data-roster-select-toggle]').click()
                 page.locator(f'[data-roster-select-row][value="{rid}"]').check()
                 page.locator('[data-roster-selection-menu-toggle]').click()
-                assert page.locator('#dailyRosterSelectionMenu').is_visible()
+                assert page.locator('#rosterSelectionMenu').is_visible()
 
             select(ids[0])
             page.locator('[data-roster-copy-selected]').click()
@@ -170,5 +170,5 @@ def test_daily_bulk_delete_keeps_final_and_rejects_foreign_scope(r1b_db):
         daily = client.get('/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200').get_data(as_text=True)
         global_list = client.get('/dashboard/admin/rosters?roster_tab=list&month=2026-09&site_id=91200').get_data(as_text=True)
     selection = f'data-roster-select-row value="{ids[2]}"'
-    assert selection not in daily
+    assert selection in daily
     assert selection in global_list

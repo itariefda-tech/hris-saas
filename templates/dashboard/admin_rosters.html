@@ -70,7 +70,7 @@
               </div>
             </td>
             <td>
-              <input type="checkbox" data-roster-select-row value="{{ row.id }}" data-date="{{ row.roster_date }}" aria-label="Pilih roster {{ row.employee_name or row.employee_email }} {{ row.roster_date }}" hidden />
+              <input type="checkbox" data-roster-select-row value="{{ row.id }}" data-date="{{ row.roster_date }}" data-source="{{ row.source or 'manual' }}" aria-label="Pilih roster {{ row.employee_name or row.employee_email }} {{ row.roster_date }}" hidden />
               <div data-roster-normal-actions>
               <div class="roster-row-actions">
                 {% if not row.locked_at and row.source != "duty_coverage" %}
@@ -95,16 +95,16 @@
                   <input type="hidden" name="month" value="{{ month_key }}" />
                   <input type="hidden" name="expected_updated_at" value="{{ row.updated_at or '' }}" />
                   <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
-                  <input type="hidden" name="return_roster_tab" value="{{ 'daily' if roster_tab != 'list' else 'list' }}" />
+                  <input type="hidden" name="return_roster_tab" value="{{ roster_tab }}" />
                   <button class="btn danger roster-action-btn" type="submit" aria-label="Hapus roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Hapus roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="M5 7h14M10 11v5M14 11v5M9 7V4h6v3m-8 0 1 13h8l1-13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 </form>
                 {% endif %}
                 {% if row.lock_state == "published" %}
                 <a class="btn secondary roster-action-btn roster-lock-action is-published" href="{{ url_for('admin.roster_publication_detail', publication_key=row.active_publication_key) }}" aria-label="Roster sudah di-lock dan dipublikasikan" title="Sudah di-lock · buka bukti publication"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
                 {% elif row.lock_state in ["locked_unpublished", "drifted"] %}
-                <a class="btn secondary roster-action-btn roster-lock-action is-warning" href="{{ url_for('admin.rosters', roster_tab='list', month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Roster perlu Lock Roster Ulang" title="Perlu Lock Roster Ulang"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+                <a class="btn secondary roster-action-btn roster-lock-action is-warning" href="{{ url_for('admin.rosters', roster_tab=roster_tab, month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Roster perlu Lock Roster Ulang" title="Perlu Lock Roster Ulang"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
                 {% else %}
-                <a class="btn secondary roster-action-btn roster-lock-action is-unlocked" href="{{ url_for('admin.rosters', roster_tab='list', month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Lock roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Belum di-lock · buka Lock Roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M16 10V7a4 4 0 0 0-7.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+                <a class="btn secondary roster-action-btn roster-lock-action is-unlocked" href="{{ url_for('admin.rosters', roster_tab=roster_tab, month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Lock roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Belum di-lock · buka Lock Roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M16 10V7a4 4 0 0 0-7.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
                 {% endif %}
               </div>
               </div>
@@ -166,10 +166,11 @@
   .daily-shift-setup-row .form-row { display:grid; grid-template-columns:1fr; gap:6px; align-content:start; min-width:0; }
   .roster-daily-form-fieldset { display:contents; }
   .roster-daily-filter-panel { padding-block:14px; }
-  .roster-daily-filter-grid { display:grid; width:100%; grid-template-columns:minmax(0, 516px) 172px; justify-content:space-between; gap:12px; align-items:end; }
-  .roster-daily-filter-grid .form-row { display:block; width:100%; }
-  .roster-daily-filter-grid .input { width:100%; min-width:0; }
-  .roster-daily-filter-grid .form-row:last-of-type { justify-self:end; }
+   .roster-daily-filter-grid { display:grid; width:100%; grid-template-columns:minmax(0, 3fr) minmax(150px, 1fr) minmax(150px, 1fr) auto; gap:16px; align-items:end; }
+   .roster-daily-filter-grid .form-row { display:flex; flex-direction:column; gap:6px; min-width:0; }
+   .roster-daily-filter-grid .label { margin:0; font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+   .roster-daily-filter-grid .input { width:100%; min-width:0; height:40px; border-radius:10px; font-size:13.5px; }
+   .roster-daily-filter-grid .btn { height:40px; border-radius:10px; padding-inline:20px; }
   .roster-daily-actions { display:flex; align-items:center; gap:8px; flex-shrink:0; }
   .roster-daily-actions > .btn { flex:0 0 auto; width:auto; min-width:0; }
   .roster-import-modal-card { width:min(640px, calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow-y:auto; }
@@ -196,7 +197,7 @@
   .roster-list-head h3 { margin:0 0 3px; }
   .roster-list-head p { margin:0; }
   .roster-list-count { display:inline-flex; align-items:center; min-height:28px; padding:2px 10px; border-radius:999px; background:rgba(59,130,246,.14); color:var(--text); font-size:12px; font-weight:800; white-space:nowrap; }
-  .roster-list-filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; padding-bottom:14px; border-bottom:1px solid rgba(148,163,184,.22); }
+   .roster-list-filter-grid { grid-template-columns:minmax(0, 1fr) max-content; padding-bottom:14px; border-bottom:1px solid rgba(148,163,184,.22); }
   .roster-list-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:6px; width:max-content; }
   .roster-list-filter-grid .btn-row > .btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:auto; min-width:0; padding-inline:12px; text-align:center; }
   .roster-month-picker { min-width:172px; cursor:pointer; }
@@ -302,8 +303,9 @@
     .roster-tools-grid,
     .roster-bulk-summary { grid-template-columns:1fr; }
     .roster-daily-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-    .daily-shift-setup-row { grid-template-columns:repeat(3, minmax(0, 1fr)); }
-    .roster-list-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+     .daily-shift-setup-row { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+     .roster-daily-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+     .roster-list-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
     .roster-daily-form-grid { grid-template-columns:1fr; }
@@ -317,7 +319,7 @@
     .daily-shift-setup-row { grid-template-columns:1fr; }
     .roster-daily-filter-panel { padding-block:12px; }
     .roster-daily-filter-grid { grid-template-columns:1fr; }
-    .roster-daily-filter-grid .form-row:last-of-type { justify-self:stretch; }
+     .roster-daily-filter-grid .btn-row { width:100%; }
     .roster-list-filter-grid { grid-template-columns:1fr; }
     .roster-list-head { align-items:stretch; flex-direction:column; }
     .roster-daily-actions { align-self:flex-end; }
@@ -946,15 +948,9 @@
 <div class="card hr-binder">
   {% set work_schedule_tab = namespace(index=1) %}
   <nav class="tabs hr-binder-tabs" aria-label="Work Schedule Workspace Tabs">
-    {% if user.role != 'client_admin' %}
-    <a class="tab-btn hr-binder-tab {% if roster_tab == 'daily' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily', month=month_key, site_id=filters.site_id or '') }}" title="Atur dan periksa roster per employee dan tanggal" {% if roster_tab == 'daily' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Roster Harian</span></a>
-    {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
-    {% endif %}
-    <a class="tab-btn hr-binder-tab {% if roster_tab == 'rotation' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='rotation', rotation_view='crews') }}" title="Kelola Crew, Membership, dan pola roster" {% if roster_tab == 'rotation' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Roster Group</span></a>
+    <a class="tab-btn hr-binder-tab {% if roster_tab in ['daily', 'rotation'] %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily' if user.role != 'client_admin' else 'rotation', month=month_key, site_id=filters.site_id or '') }}" title="Buat dan lihat roster dalam satu workspace" {% if roster_tab in ['daily', 'rotation'] %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Roster</span></a>
     {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
     {% if user.role != 'client_admin' %}
-    <a class="tab-btn hr-binder-tab {% if roster_tab == 'list' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}" title="Lihat seluruh roster dan kelola status lock" {% if roster_tab == 'list' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Daftar Roster</span></a>
-    {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
     {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
     <a class="tab-btn hr-binder-tab {% if roster_tab == 'duty-coverage' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='duty-coverage', month=month_key) }}" title="Kelola employee pengganti saat roster tidak dapat dijalankan" {% if roster_tab == 'duty-coverage' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Penggantian</span></a>
     {% endif %}
@@ -966,9 +962,9 @@
   <div class="alert info" role="status" aria-live="polite">{{ msg }}</div>
   {% endfor %}
 
-  {% if roster_tab in ["daily", "list"] %}
+   {% if roster_tab in ["daily", "rotation"] %}
   {% set roster_publication_attention = not active_roster_publication or not active_roster_publication.consistency.ok %}
-  {% if roster_tab in ["daily", "list"] %}
+   {% if roster_tab in ["daily", "rotation"] %}
   <div class="modal" id="rosterImportModal" aria-hidden="true" data-open-on-load="{{ 'true' if open_roster_import else 'false' }}">
     <div class="modal-card roster-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterImportTitle" tabindex="-1">
       <div class="modal-head"><h3 id="rosterImportTitle">Import Roster</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Import Roster">×</button></div>
@@ -980,14 +976,14 @@
       <div class="btn-row"><a class="btn secondary" href="{{ url_for('admin.rosters_import_template') }}">Download Template CSV</a></div>
       <div class="form-row"><label class="label" for="roster-csv">CSV</label><input class="input" id="roster-csv" type="file" name="roster_csv" accept=".csv,text/csv" required /></div>
       <div class="muted">Kolom: employee_id, roster_date, shift_id, work_mode_policy_id, status, notes.</div>
-      <div class="muted">Isi satu baris untuk setiap employee dan tanggal. Setelah import berhasil, hasil langsung dibuka di Daftar Roster.</div>
+      <div class="muted">Isi satu baris untuk setiap employee dan tanggal. Setelah import berhasil, hasil langsung dibuka di Daftar Hasil Roster.</div>
       <div class="btn-row"><button class="btn secondary" type="submit">Import Roster</button></div>
     </form>
     </div>
   </div>
   {% endif %}
-  {% if daily_view == "list" %}
-  {% if roster_tab in ["daily", "list"] %}
+   {% if daily_view == "list" %}
+   {% if roster_tab in ["daily", "rotation"] %}
   {% if active_roster_publication %}
   {% set roster_publication_message_class = 'success' if active_roster_publication.consistency.ok else 'danger' %}
   {% set roster_publication_message_title = 'sudah aktif' if active_roster_publication.consistency.ok else 'perlu Lock Roster Ulang' %}
@@ -1009,27 +1005,35 @@
       <section class="alert {{ roster_publication_message_class }}" data-roster-publication-banner><strong>Work Schedule periode ini belum dipublikasikan.</strong> {{ 'Attendance gate belum memiliki publication aktif yang tercatat.' if roster_publication_gate_enabled else 'Akun bisnis masih dalam mode compatibility; lakukan publication sebelum gate diaktifkan.' }}</section>
       {% endif %}
     </div>
-  </div>
-  {% endif %}
-  {% if roster_tab == "daily" %}
-    <section class="card roster-daily-filter-panel" aria-label="Filter Roster Harian">
-      <form class="roster-daily-filter-grid" method="get" action="{{ url_for('admin.rosters') }}" data-roster-daily-filter>
-        <input type="hidden" name="roster_tab" value="daily" />
-        {% if daily_roster_mode == "bulk" %}<input type="hidden" name="roster_mode" value="bulk" />{% endif %}
-        <div class="form-row">
-          <select class="input" id="roster-daily-project-filter" name="site_id" data-roster-project-filter aria-label="Pilih Project">
-            <option value="">Pilih Project</option>
-            {% for site in sites %}
-            <option value="{{ site.id }}" {% if filters.site_id == site.id %}selected{% endif %}>{{ site.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="form-row">
-          <input class="input roster-month-picker" id="roster-create-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" required />
-        </div>
-      </form>
-    </section>
-    <section class="roster-daily-editor card" data-roster-form>
+   </div>
+   {% endif %}
+   <section class="card roster-daily-filter-panel" aria-label="Konteks Roster">
+     <form class="roster-daily-filter-grid" method="get" action="{{ url_for('admin.rosters') }}" data-roster-workspace-filter>
+       {% if roster_tab == 'daily' and daily_roster_mode == 'bulk' %}<input type="hidden" name="roster_mode" value="bulk" />{% endif %}
+       <div class="form-row">
+         <label class="label" for="roster-daily-project-filter">Project</label>
+         <select class="input" id="roster-daily-project-filter" name="site_id" data-roster-project-filter aria-label="Pilih Project" required>
+           <option value="">Pilih Project</option>
+           {% for site in sites %}<option value="{{ site.id }}"{% if filters.site_id == site.id %} selected{% endif %}>{{ site.name }}</option>{% endfor %}
+         </select>
+       </div>
+       <div class="form-row">
+         <label class="label" for="roster-create-month">Bulan</label>
+         <input class="input roster-month-picker" id="roster-create-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" required />
+       </div>
+       <div class="form-row">
+         <label class="label" for="roster-method">Metode</label>
+         <select class="input" id="roster-method" name="roster_tab" aria-label="Pilih metode roster">
+           {% if user.role != 'client_admin' %}<option value="daily"{% if roster_tab == 'daily' %} selected{% endif %}>Harian</option>{% endif %}
+           <option value="rotation"{% if roster_tab == 'rotation' %} selected{% endif %}>Group</option>
+         </select>
+       </div>
+       <div class="btn-row"><button class="btn primary" type="submit">Terapkan</button></div>
+     </form>
+     <p class="muted">Metode menentukan cara membuat jadwal. Daftar hasil di bawah selalu menampilkan seluruh metode pada Project dan bulan ini. Untuk Salin, pilih metode Harian dan gunakan roster Harian yang sudah dibuat sebagai sumber.</p>
+   </section>
+   {% if roster_tab == "daily" %}
+     <section class="roster-daily-editor card" data-roster-form>
       <form class="daily-shift-setup" data-daily-roster-shift-setup data-preview-url="{{ url_for('admin.daily_roster_shift_setup_preview') }}" data-save-url="{{ url_for('admin.daily_roster_shift_setup_save') }}">
         <div class="daily-shift-setup-head"><div><h3>Setup Shift</h3><p class="muted">Buat master Shift aktif untuk Project ini. Setup tidak membuat durasi maupun pola roster.</p></div></div>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -1115,12 +1119,7 @@
         </fieldset>
       </form>
     </section>
-    {% set roster_scoped_list_id = 'dailyRosterListTitle' %}
-    {% set roster_scoped_list_title = 'Daftar Roster Harian' %}
-    {% set roster_scoped_rows = daily_rosters %}
-    {% set roster_scoped_project = daily_project %}
-    {% include 'dashboard/_roster_scoped_list.html' %}
-    {% if bulk_batch %}
+     {% if bulk_batch %}
     {% set preview = bulk_batch.preview %}
     <section class="card roster-tool-card" data-r1g-bulk-preview>
       <button type="button" class="roster-table-collapse-toggle" aria-expanded="false" aria-controls="rosterBulkBatchPreview" data-roster-collapse-toggle>
@@ -1173,11 +1172,15 @@
     </section>
     {% endif %}
 
-  {% else %}
-    <section class="card roster-list-panel">
+   {% endif %}
+   {% if roster_tab == "rotation" %}
+     {% include "dashboard/_roster_rotation.html" %}
+   {% endif %}
+   {% if user.role != 'client_admin' %}
+     <section class="card roster-list-panel">
     <header class="roster-list-head">
       <div>
-        <p class="muted">Atur, cari, dan lihat roster berdasarkan bulan, site, dan employee.</p>
+        <h3>Daftar Hasil Roster</h3><p class="muted">Gabungan Harian, Salin, Group, dan sumber lain pada Project dan bulan terpilih.</p>
       </div>
       <div class="roster-daily-actions">
         <span class="roster-list-count">{{ rosters|length }} roster</span>
@@ -1194,21 +1197,10 @@
         <button class="badge roster-publication-trigger {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><span aria-hidden="true">!</span></button>
       </div>
     </header>
-    <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ url_for('admin.rosters') }}">
-      <input type="hidden" name="roster_tab" value="list" />
-      <div class="form-row">
-        <label class="label" for="roster-month">Pilih Bulan</label>
-        <input class="input roster-month-picker" id="roster-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" />
-      </div>
-      <div class="form-row">
-        <label class="label" for="roster-list-site-filter">Site</label>
-        <select class="input" id="roster-list-site-filter" name="site_id">
-          <option value="">Semua site</option>
-          {% for site in sites %}
-          <option value="{{ site.id }}" {% if filters.site_id == site.id %}selected{% endif %}>{{ site.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
+     <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ url_for('admin.rosters') }}">
+       <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
+       <input type="hidden" name="month" value="{{ month_key }}" />
+       <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
       <div class="form-row">
         <label class="label" for="roster-employee-filter">Employee</label>
         <select class="input" id="roster-employee-filter" name="employee_user_id">
@@ -1219,26 +1211,27 @@
         </select>
       </div>
       <div class="btn-row">
-        <button class="btn primary" type="submit">Apply</button>
-        <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='list') }}">Reset</a>
+         <button class="btn primary" type="submit">Terapkan</button>
+         <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab=roster_tab, month=month_key, site_id=filters.site_id or '') }}">Reset</a>
       </div>
     </form>
-    <div class="roster-selection-toolbar" data-roster-view-panel="vertical">
+     <div class="roster-selection-toolbar" data-daily-roster-selection data-roster-view-panel="vertical">
       <span class="muted" id="rosterBulkStatus" data-roster-selection-count role="status" aria-live="polite">{{ 'Klik Bulk untuk memilih roster.' if filters.site_id else 'Pilih bulan dan Site terlebih dulu untuk aksi Bulk' }}</span>
       <div class="roster-selection-buttons">
       <button class="btn secondary" type="button" data-roster-select-toggle aria-pressed="false" aria-describedby="rosterBulkStatus" title="{{ 'Pilih beberapa roster untuk Salin, Lock, atau Hapus' if filters.site_id else 'Terapkan filter Site untuk mengaktifkan Bulk' }}" {% if not filters.site_id %}disabled{% endif %}>Bulk</button>
       <div class="roster-selection-menu-wrap" hidden>
         <button class="btn secondary" type="button" data-roster-selection-menu-toggle aria-label="Buka aksi untuk roster terpilih" title="Pilih minimal satu roster" aria-expanded="false" aria-controls="rosterSelectionMenu" disabled>⋮</button>
         <div id="rosterSelectionMenu" class="roster-selection-menu" role="menu" aria-label="Aksi roster terpilih" hidden>
-          <button class="btn secondary" type="button" role="menuitem" data-roster-copy-selected title="Salin roster terpilih ke periode lain">Salin</button>
+          <button class="btn secondary" type="button" role="menuitem" data-roster-copy-selected title="Salin roster metode Harian terpilih ke periode lain"{% if roster_tab != 'daily' %} hidden disabled{% endif %}>Salin</button>
           <button class="btn secondary" type="button" role="menuitem" data-roster-lock-selected title="Lock roster eligible; roster lain akan dilewati">Lock Roster</button>
           <button class="btn danger" type="button" role="menuitem" data-roster-delete-selected title="Hapus roster eligible; roster Final atau terpakai akan dilewati">Hapus</button>
         </div>
       </div>
     </div>
     </div>
-    <form method="post" action="{{ url_for('admin.rosters_selected_action') }}" data-roster-selected-action-form hidden>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+     <form method="post" action="{{ url_for('admin.rosters_selected_action') }}" data-roster-selected-action-form hidden>
+       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+       <input type="hidden" name="return_roster_tab" value="{{ roster_tab }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
       <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
       <input type="hidden" name="employee_user_id" value="{{ filters.employee_user_id or '' }}" />
@@ -1251,10 +1244,10 @@
     <div data-roster-view-panel="matrix" hidden>
       {{ roster_matrix_table(all_roster_matrix, "Daftar Roster Gabungan", "Belum ada roster pada filter yang dipilih.") }}
     </div>
-    </section>
-  {% endif %}
+     </section>
+   {% endif %}
 
-  <div class="modal" id="rosterEditModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterEditModalTitle">
+   <div class="modal" id="rosterEditModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterEditModalTitle">
     <div class="modal-card roster-edit-modal-card">
       <div class="modal-head">
         <div>
@@ -1268,7 +1261,7 @@
         <input type="hidden" name="month" value="{{ month_key }}" />
         <input type="hidden" name="expected_updated_at" id="roster-edit-updated-at" />
         <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
-        <input type="hidden" name="return_roster_tab" value="{{ 'daily' if roster_tab == 'daily' else 'list' }}" />
+        <input type="hidden" name="return_roster_tab" value="{{ roster_tab }}" />
         <div class="form-row roster-edit-col-half">
           <label class="label" for="roster-edit-assignment">Employee</label>
           <select class="input" id="roster-edit-assignment" name="assignment_id" required>
@@ -1329,7 +1322,7 @@
         <input type="hidden" name="month" value="{{ month_key }}" />
         <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
         <input type="hidden" name="employee_user_id" value="{{ filters.employee_user_id or '' }}" />
-        <input type="hidden" name="return_roster_tab" value="{{ 'daily' if roster_tab == 'daily' else 'list' }}" />
+        <input type="hidden" name="return_roster_tab" value="{{ roster_tab }}" />
         <div data-copy-selected-inputs></div>
         <p class="muted" data-copy-selection-summary></p>
         <p class="muted">Tanggal sumber paling awal dipindahkan ke tanggal target. Jarak antarhari tetap sama; roster target yang sudah ada dipertahankan.</p>
@@ -1356,10 +1349,7 @@
 
   {% endif %}
 
-  {% elif roster_tab == "rotation" %}
-    {% include "dashboard/_roster_rotation.html" %}
-
-  {% elif roster_tab == "duty-coverage" %}
+   {% elif roster_tab == "duty-coverage" %}
     {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
     {% include "dashboard/_duty_coverage_workspace.html" %}
     {% else %}
@@ -1368,7 +1358,7 @@
 
   {% endif %}
 
-  {% if roster_tab in ["daily", "list"] %}
+  {% if roster_tab in ["daily", "rotation"] %}
     {% if readiness_detail_visible %}
     <div class="modal" id="rosterReadinessModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterReadinessTitle">
       <div class="modal-card roster-readiness-modal-card" data-work-mode-publish-readiness aria-live="polite">
@@ -1406,11 +1396,11 @@
           <div class="roster-readiness-action">
             <span class="roster-readiness-kicker">Agar status menjadi siap</span>
             {% if blocker.code == "roster_publish_target_empty" %}
-            <p>Buat minimal satu roster Scheduled untuk periode yang sama, lalu kembali ke Daftar Roster dan gunakan Site serta Employee yang sesuai.</p>
+            <p>Buat minimal satu roster Scheduled untuk periode yang sama, lalu kembali ke Daftar Hasil Roster dan gunakan Project serta Employee yang sesuai.</p>
             <a class="btn primary" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Buka Roster Harian</a>
             {% else %}
             <p>{{ blocker.action }}</p>
-            <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Periksa Daftar Roster</a>
+            <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab=roster_tab, month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Periksa Daftar Hasil Roster</a>
             {% endif %}
           </div>
         </section>
@@ -1426,7 +1416,7 @@
     <form class="roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
-      <input type="hidden" name="return_roster_tab" value="{{ 'daily' if roster_tab == 'daily' else 'list' }}" />
+      <input type="hidden" name="return_roster_tab" value="{{ roster_tab }}" />
       <div class="card-header-actions roster-panel-header">
         <div>
           <div id="rosterLockModalTitle" style="font-weight:700;">Lock Roster</div>
@@ -1858,6 +1848,12 @@
     document.addEventListener('click', event => { if (!event.target.closest('.roster-selection-menu-wrap')) closeMenu(); });
     document.querySelector('[data-roster-copy-selected]').addEventListener('click', () => {
       const chosen = selected(); if (!chosen.length) return;
+      const dailySources = new Set(['manual', 'bulk', 'bulk_generate', 'bulk_employee_shift']);
+      if (chosen.some(box => !dailySources.has(box.dataset.source))) {
+        counter.textContent = 'Salin hanya menerima roster sumber dari metode Harian.';
+        closeMenu();
+        return;
+      }
       const inputs = form.querySelector('[data-copy-selected-inputs]'); inputs.replaceChildren();
       chosen.forEach(box => { const input = document.createElement('input'); input.type = 'hidden'; input.name = 'roster_ids'; input.value = box.value; inputs.append(input); });
       const dates = chosen.map(box => box.dataset.date).sort();
@@ -1919,11 +1915,12 @@
   })();
   (function () {
     const projectSelect = document.querySelector("[data-roster-project-filter]");
-    const dailyFilter = document.querySelector("[data-roster-daily-filter]");
+    const dailyFilter = document.querySelector("[data-roster-workspace-filter]");
     const month = document.getElementById("roster-create-month");
     if (!projectSelect || !dailyFilter || !month) return;
     projectSelect.addEventListener("change", () => dailyFilter.requestSubmit());
     month.addEventListener("change", () => dailyFilter.requestSubmit());
+    document.getElementById("roster-method")?.addEventListener("change", () => dailyFilter.requestSubmit());
     const employeeSelect = document.querySelector("[data-roster-employee-filter]");
     if (!employeeSelect) return;
     const date = document.getElementById("roster-date");

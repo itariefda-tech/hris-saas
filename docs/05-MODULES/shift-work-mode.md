@@ -101,14 +101,12 @@ menyinkronkan `client_id` dari relasi canonical `sites.client_id` demi integrita
 dan kompatibilitas backward contract. Khusus pada tab Holiday, ketika scope toggle
 dipilih "Semua" (`TENANT`), filter project utama di atas secara otomatis direset menjadi
 "Pilih Project (Semua)" dan daftar memuat seluruh holiday tanpa batasan site_id.
-Roster Harian, Roster Group,
-Daftar Roster, and feature-gated Penggantian are parent binder tabs inside
-Work Schedule. Roster Harian hanya memiliki authoring per-Employee/Bulk beserta
-preview Apply serta daftar source-local dengan aksi canonical; Daftar Roster menjadi daftar canonical lintas sumber dan memiliki
-aksi Lock Roster berbasis scope/periode.
-Roster Group memiliki dua card berbasis Site/Project: card filter terpisah di atas
-memuat Project di kiri dan Pilih Bulan di kanan, tanpa selector Client; card form
-**Buat Roster Group** di bawahnya memakai Project tersebut. Form memakai
+Roster dan feature-gated Penggantian are parent binder tabs inside Work Schedule.
+Tab Roster memiliki satu filter Project (`sites.id`) dan bulan, lalu pilihan metode
+Harian atau Group. Metode hanya memilih area authoring; Daftar Hasil Roster dan
+matriks di bawahnya selalu menggabungkan semua sumber untuk Project/bulan tersebut.
+Salin adalah aksi metode Harian yang membutuhkan roster Harian sumber. Group memakai
+Project/bulan dari filter yang sama, tanpa selector Client. Form **Buat Roster Group** memakai
 satu panel tanpa tiga wrapper/judul langkah; susunan field memakai style Roster Harian
 (lima kolom desktop, label di atas input tanpa inset tambahan), mengikuti grid responsif
 Roster Harian pada layar kecil.
@@ -153,14 +151,14 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   tetap dipertahankan sebagai persistence compatibility internal untuk pola, Crew,
   checksum, dan generator. Tidak ada variabel pola baru. Generate tetap Preview →
   Apply (maksimal 31 hari) ke `employee_rosters`.
-- Di bawah form setup terdapat Daftar Roster Group read-only yang otomatis memakai
-  Project dan bulan pada filter Roster Group dan hanya menampilkan source
-  `rotation_template`.
+- Hasil Apply tampil pada Daftar Hasil Roster gabungan. Scope Project/bulan tetap sama;
+  `source=rotation_template` tetap terlihat sebagai asal jadwal. Tampilan client_admin
+  mempertahankan daftar Group terbatas sesuai permission existing.
 - Input dipertahankan saat validasi/server gagal; perubahan susunan membatalkan preview.
   Tidak ada perubahan otomatis pada roster existing, publication, atau Assignment.
 
 Pengelolaan regu/keanggotaan existing berada dalam panel terpisah.
-Panel ini berada tepat setelah form setup dan sebelum Daftar Roster Group. Panel
+Panel ini berada tepat setelah form setup dan sebelum Daftar Hasil Roster. Panel
 memakai Project dari filter utama Roster Group, tanpa tombol atau state collapsed.
 Setelah Setup disimpan, pengguna kembali ke panel tersebut dalam keadaan terbuka;
 Project yang sudah memiliki Group juga langsung menampilkannya, sedangkan Project
@@ -197,27 +195,20 @@ membuat durasi maupun pola Roster Group. Server memvalidasi ulang pilihan dengan
 tenant, dan konteks Assignment sebelum penyimpanan; tanggal harus berada dalam
 periode Assignment aktif. Kontrak ini berlaku pada authoring harian, bukan fallback
 runtime Attendance atau perubahan aturan generator Rotation maupun request Bulk legacy.
-Roster Harian memiliki dua card terpisah di bawah binder. Card pertama hanya memuat
-filter tanpa label visual: Project (identity canonical `Site`) di kiri dengan lebar
-tiga kali kontrol Pilih Bulan di kanan. Card kedua selalu menampilkan form Create,
-tetapi seluruh kontrolnya disabled sampai Project dipilih. Tidak ada selector Client pada
-flow ini; Project membawa konteks Client-nya secara canonical. Filter menjadi bagian
-dari URL dan membatasi tanggal serta Assignment yang dapat dipilih oleh form Create.
-Di bawah form terdapat Daftar Roster Harian yang otomatis memakai Project
-dan bulan yang sama serta mengecualikan source `rotation_template`. Daftar scoped ini
-tidak menerapkan filter Employee tersembunyi dari URL lama atau redirect Save.
-Filter Employee tetap tersedia pada Daftar Roster global. Navigasi kembali melalui
-tab Roster Harian mempertahankan Project dan bulan yang sedang dipilih.
-Daftar scoped ini
-memakai komponen tabel yang sama dengan Daftar Roster canonical: tanggal/status/lock,
+Filter parent Roster memakai Project, bulan, dan metode dalam satu card. Form Harian
+disabled sampai Project dipilih. Project membawa konteks Client-nya secara canonical.
+Filter menjadi bagian dari URL dan membatasi tanggal serta Assignment authoring.
+Daftar Hasil Roster berada di bawah area metode, memakai Project/bulan yang sama dan
+memuat semua sumber, termasuk `rotation_template`, `copy`, dan import. Filter Employee
+opsional hanya mempersempit daftar hasil dan matriks; mengganti metode tidak memfilter
+sumber hasil. Daftar memakai tabel canonical: tanggal/status/lock,
 Employee dan Client–Site, Shift/jam, Work Mode/sumber, serta Edit/Hapus dan status
-publikasi per baris. Import membuka modal canonical; Bulk menyediakan Salin, Lock
-Roster, dan Hapus melalui handler/endpoint existing. Menu Bulk mengikuti ID menu
-aktif agar daftar harian dapat memilih dan mengeksekusi aksi. Aksi pilihan tetap
+publikasi per baris. Import membuka modal canonical; Bulk menyediakan Lock Roster
+dan Hapus, sedangkan Salin tersedia saat metode Harian dipilih. Aksi pilihan tetap
 dibatasi ke Project/bulan yang sedang dipilih; guard Final, Penggantian, Attendance,
 version, permission, dan tenant tetap dimiliki server. Tampilan tabel dan horizontal
-scroll mobile mengikuti daftar global; filter authoring tetap Project/bulan.
-Create selalu menyimpan `scheduled`; kontrol
+scroll mobile mengikuti daftar canonical. Create selalu menyimpan `scheduled` dan
+menolak Employee/tanggal yang sudah memiliki roster; perubahan existing memakai Edit. Kontrol
 `scheduled`/`cancelled` tetap tersedia di Edit.
 Form Create desktop tetap memakai grid lima kolom: Mode Roster, Tanggal, Employee,
 Shift, dan Work Mode; Notes selebar form. Layout turun menjadi dua kolom pada tablet
@@ -244,18 +235,15 @@ form Bulk Shift terpisah. Deep link `roster_tab=bulk` membuka authoring Roster H
 dalam mode Bulk; endpoint bulk-generate/bulk-apply serta request legacy rentang
 tanggal/pattern tetap kompatibel.
 
-Create, Bulk Apply, Copy, Edit, Delete, dan aksi Bulk dari Roster Harian
-mempertahankan `roster_tab=daily` serta konteks Site/bulan pada redirect.
+Create, Bulk Apply, dan Copy dari metode Harian mempertahankan `roster_tab=daily`
+serta konteks Site/bulan pada redirect. Edit, Delete, dan aksi Bulk dari daftar hasil
+mempertahankan metode yang sedang dipilih.
 Bulk Apply juga mempertahankan mode Bulk dan batch yang sudah diproses agar pilihan
 tetap dapat diperiksa setelah reload; kegagalan Apply mempertahankan Site asal.
-Aksi dari
-daftar global tetap kembali ke `roster_tab=list`; Import dan Generate Roster Group
-menggunakan daftar canonical sesuai kontrak endpoint existing. Kegagalan validasi
-kembali ke form atau preview asal. `roster_tab=list` adalah URL canonical daftar lintas sumber.
-URL lama dinormalisasi dengan redirect: `roster_tab=lock` menuju Daftar Roster dan
-membuka modal Lock, `roster_tab=copy` serta `daily_view=list|copy` menuju Daftar
-Roster, `roster_tab=import` serta `daily_view=import` menuju Daftar Roster dengan
-modal Import terbuka, dan `roster_tab=bulk` menuju authoring Roster Harian mode Bulk.
+Import dan Generate Roster Group menggunakan daftar hasil canonical. Kegagalan validasi
+kembali ke form atau preview asal. URL `roster_tab=list` tetap diterima sebagai
+compatibility alias ke workspace Roster metode Harian. URL lama untuk lock/copy/import
+dan `roster_tab=bulk` tetap dinormalisasi ke workspace dan action yang sesuai.
 
 
 Daftar Roster menyediakan Edit dan Hapus hanya untuk roster yang belum Final,
@@ -431,17 +419,18 @@ aksi Daftar Roster, bukan child binder. URL import lama membuka modal di atas da
 upload CSV, download template, endpoint, dan validasi existing tetap dipertahankan.
 Modal mendukung Escape, fokus keyboard, dan scroll pada layar kecil.
 
-Salin Roster terintegrasi di Daftar Roster. Tombol `Pilih` di toolbar daftar baru
+Salin Roster terintegrasi di Daftar Hasil Roster saat metode Harian dipilih. Tombol `Bulk` di toolbar daftar
 aktif setelah filter Bulan + Site diterapkan (Employee opsional). Mode Pilih
 mengganti tampilan aksi baris dengan checkbox; pilihan dibersihkan dan mode diblokir
 kembali bila filter berubah sebelum Apply. Menu `⋮` → `Salin` membuka modal tanggal
 target mulai. Hanya ID roster yang dicentang disalin, dengan jarak hari relatif
 terhadap tanggal sumber paling awal. Server memvalidasi seluruh ID terhadap tenant,
 Site, bulan, dan filter Employee sebelum mutation; maksimal 100 Employee/3.100 baris.
-Target yang sudah ada dipertahankan, termasuk target locked, dan dilaporkan lewat
+Sumber terpilih harus berasal dari metode Harian; roster Group, Salin, Import, dan
+Penggantian ditolak sebagai sumber. Target yang sudah ada dipertahankan, termasuk target locked, dan dilaporkan lewat
 hasil existing Copy. Source tetap utuh; hasil menggunakan `source=copy` dengan
 referensi ID source. Parser/endpoint copy legacy dipertahankan, sedangkan URL/tab
-Salin lama membuka Daftar Roster. Tidak ada child tab/form Salin terpisah.
+Salin lama membuka workspace Roster. Tidak ada child tab/form Salin terpisah.
 
 Toolbar pilihan roster menempatkan petunjuk/jumlah pilihan di kiri dan tombol Pilih
 di kanan. Menu `⋮` tersembunyi sampai mode Pilih aktif. Header Aksi berganti menjadi

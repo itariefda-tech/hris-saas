@@ -65,12 +65,13 @@
     </div>
   </div>
   </section>
-
+  {% if user.role == 'client_admin' %}
   {% set roster_scoped_list_id = 'groupRosterListTitle' %}
   {% set roster_scoped_list_title = 'Daftar Roster Group' %}
   {% set roster_scoped_rows = rotation_rosters %}
   {% set roster_scoped_project = rotation_project %}
   {% include 'dashboard/_roster_scoped_list.html' %}
+  {% endif %}
 
   {% for crew in rotation.existing_crews %}
   <div class="modal" id="rotation-crew-edit-{{ crew.id }}" aria-hidden="true">

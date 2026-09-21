@@ -44,19 +44,18 @@ def test_daily_roster_filter_panel_scopes_form_by_project_and_month():
     root = Path(presensi.__file__).resolve().parent
     template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
 
-    assert 'data-roster-daily-filter' in template
-    assert 'id="roster-daily-project-filter" name="site_id" data-roster-project-filter aria-label="Pilih Project"' in template
-    assert 'id="roster-create-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" required' in template
-    assert 'Filter Roster Harian</h3>' not in template
-    assert '<label class="label" for="roster-daily-project-filter">Project</label>' not in template
-    assert '>Terapkan</button>' not in template
-    daily_filter = template.split('data-roster-daily-filter', 1)[1].split('</form>', 1)[0]
+    assert 'data-roster-workspace-filter' in template
+    assert 'id="roster-daily-project-filter" name="site_id" data-roster-project-filter required' in template
+    assert 'id="roster-create-month" type="month" name="month" value="{{ month_key }}" required' in template
+    assert '<label class="label" for="roster-daily-project-filter">Project</label>' in template
+    assert '<label class="label" for="roster-method">Metode</label>' in template
+    daily_filter = template.split('data-roster-workspace-filter', 1)[1].split('</form>', 1)[0]
     assert '>Reset</a>' not in daily_filter
     assert 'class="card roster-daily-filter-panel"' in template
     assert 'class="roster-daily-editor card" data-roster-form' in template
-    assert '.roster-daily-filter-grid { display:grid; width:100%; grid-template-columns:minmax(0, 516px) 172px; justify-content:space-between;' in template
-    assert '.roster-daily-filter-grid .form-row { display:block; width:100%; }' in template
-    assert '.roster-daily-filter-grid .input { width:100%; min-width:0; }' in template
+    assert '.roster-daily-filter-grid { display:grid; width:100%; grid-template-columns:minmax(0, 3fr)' in template
+    assert '.roster-daily-filter-grid .form-row { display:flex; flex-direction:column;' in template
+    assert '.roster-daily-filter-grid .input { width:100%; min-width:0; height:40px;' in template
     assert 'Pilih Project untuk menampilkan form Roster Harian.' not in template
     assert 'class="roster-daily-form-fieldset"{% if not daily_project %} disabled{% endif %}' in template
     assert 'name="site_filter_id" value="{{ daily_project.id if daily_project else \'\' }}"' in template

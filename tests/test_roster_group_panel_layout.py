@@ -1,3 +1,5 @@
+import pytest
+
 from tests.test_roster_group_setup import (
     presensi, r1b_db, _apply_schema, _enable_http_actor, _app,
     _free_port, _ServerThread, sync_playwright, _launch_chromium,
@@ -5,6 +7,7 @@ from tests.test_roster_group_setup import (
 )
 
 
+@pytest.mark.skipif(sync_playwright is None, reason='Playwright unavailable')
 def test_group_panel_padding_actions_and_reload(r1b_db):
     _apply_schema()
     _enable_http_actor()
@@ -37,9 +40,9 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 grid = setup.locator('.roster-daily-form-grid')
                 if width > 760:
                     assert grid.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 5
-                filter_panel = panel.locator('.rotation-setup-filter-panel')
-                project_box = filter_panel.locator('#roster-group-project-filter').bounding_box()
-                month_box = filter_panel.locator('#roster-group-month').bounding_box()
+                filter_panel = panel.locator('.roster-daily-filter-panel')
+                project_box = filter_panel.locator('#roster-daily-project-filter').bounding_box()
+                month_box = filter_panel.locator('#roster-create-month').bounding_box()
                 if width > 760:
                     assert project_box['x'] < month_box['x']
                     assert month_box['x'] + month_box['width'] <= filter_panel.bounding_box()['x'] + filter_panel.bounding_box()['width'] - 10
@@ -47,7 +50,7 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                     assert month_box['y'] > project_box['y']
                 assert setup.locator('.rotation-setup-fields').evaluate('(element) => element.disabled')
                 assert setup.locator('#setup-start').is_disabled()
-                filter_panel.locator('#roster-group-project-filter').select_option('91200')
+                filter_panel.locator('#roster-daily-project-filter').select_option('91200')
                 page.wait_for_url('**site_id=91200*')
                 page.wait_for_load_state('networkidle')
                 setup = panel.locator('.rotation-setup')
