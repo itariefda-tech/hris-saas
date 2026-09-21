@@ -30,7 +30,7 @@ def test_roster_group_missing_schema_recovers_after_explicit_migrations(r1b_db):
         response = client.get(url)
         assert response.status_code == 200
         html = response.get_data(as_text=True)
-        assert '<span class="hr-binder-tab__label">Roster Group</span>' in html
+        assert '<span class="hr-binder-tab__label">Roster</span>' in html
         assert "Schema Rotation &amp; Crew belum siap" in html
         assert 'data-rotation-template-create' not in html
         assert 'id="rotationTemplateModal"' not in html
@@ -75,10 +75,10 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     with flask_app.test_client() as client:
         _login(client)
         response = client.get(
-            "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=templates"
+            "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=templates&site_id=91200&month=2026-09"
         )
         crews_response = client.get(
-            "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=crews"
+            "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=crews&site_id=91200&month=2026-09"
         )
 
     assert response.status_code == 200
@@ -87,7 +87,8 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     assert 'aria-label="Roster Group Child Tabs"' not in html
     assert 'aria-current="page"' in html
     assert setup["template_id"]
-    assert "RCR2 3 Shift 4 Regu" in html
+    assert "Regu I" in html
+    assert "Pola v1" in html
     assert "R1B Tenant B" not in html
     assert "roster_rotation.js" in html
     assert "Susun pola berulang, anggota regu efektif" not in html
