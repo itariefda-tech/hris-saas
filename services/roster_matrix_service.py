@@ -88,6 +88,78 @@ def _get_badge_class(code: str, is_off: bool, shift_name: str | None = None) -> 
     return "shift-badge-custom"
 
 
+DEFAULT_OPERATIONAL_SIGNATURES: dict[str, Any] = {
+    "reviewed_1_name": "",
+    "reviewed_1_title": "HRD. Department",
+    "reviewed_1_user_id": None,
+    "reviewed_2_name": "",
+    "reviewed_2_title": "Operation Dept.",
+    "reviewed_2_user_id": None,
+    "acknowledged_name": "",
+    "acknowledged_title": "Koord. Chief",
+    "acknowledged_user_id": None,
+    "submitted_name": "",
+    "submitted_title": "Danru",
+    "submitted_user_id": None,
+}
+
+
+def _normalize_operational_signatures(signatures: dict[str, Any] | None = None) -> dict[str, Any]:
+    raw = dict(signatures or {})
+    rev1_name = str(raw.get("reviewed_1_name") or raw.get("sig_reviewed_1_name") or "").strip()
+    rev1_title = str(raw.get("reviewed_1_title") or raw.get("sig_reviewed_1_title") or "HRD. Department").strip() or "HRD. Department"
+    rev1_user = raw.get("reviewed_1_user_id") or raw.get("sig_reviewed_1_user_id")
+
+    rev2_name = str(raw.get("reviewed_2_name") or raw.get("sig_reviewed_2_name") or "").strip()
+    rev2_title = str(raw.get("reviewed_2_title") or raw.get("sig_reviewed_2_title") or "Operation Dept.").strip() or "Operation Dept."
+    rev2_user = raw.get("reviewed_2_user_id") or raw.get("sig_reviewed_2_user_id")
+
+    ack_name = str(raw.get("acknowledged_name") or raw.get("sig_acknowledged_name") or "").strip()
+    ack_title = str(raw.get("acknowledged_title") or raw.get("sig_acknowledged_title") or "Koord. Chief").strip() or "Koord. Chief"
+    ack_user = raw.get("acknowledged_user_id") or raw.get("sig_acknowledged_user_id")
+
+    sub_name = str(raw.get("submitted_name") or raw.get("sig_submitted_name") or "").strip()
+    sub_title = str(raw.get("submitted_title") or raw.get("sig_submitted_title") or "Danru").strip() or "Danru"
+    sub_user = raw.get("submitted_user_id") or raw.get("sig_submitted_user_id")
+
+    return {
+        "reviewed_1_name": rev1_name,
+        "reviewed_1_title": rev1_title,
+        "reviewed_1_user_id": rev1_user,
+        "reviewed_2_name": rev2_name,
+        "reviewed_2_title": rev2_title,
+        "reviewed_2_user_id": rev2_user,
+        "acknowledged_name": ack_name,
+        "acknowledged_title": ack_title,
+        "acknowledged_user_id": ack_user,
+        "submitted_name": sub_name,
+        "submitted_title": sub_title,
+        "submitted_user_id": sub_user,
+        "reviewed_1": {
+            "label": "Diperiksa & Disetujui Oleh,",
+            "name": rev1_name,
+            "title": rev1_title,
+        },
+        "reviewed_2": {
+            "label": "Diperiksa & Disetujui Oleh,",
+            "name": rev2_name,
+            "title": rev2_title,
+        },
+        "acknowledged": {
+            "label": "Diketahui Oleh,",
+            "name": ack_name,
+            "title": ack_title,
+        },
+        "submitted": {
+            "label": "Diserahkan Oleh,",
+            "name": sub_name,
+            "title": sub_title,
+        },
+        "reviewed_hrd": rev1_title,
+        "reviewed_ops": rev2_title,
+    }
+
+
 def build_roster_matrix(
     rosters: list[dict[str, Any]],
     assignments: list[dict[str, Any]] | None = None,
@@ -96,6 +168,7 @@ def build_roster_matrix(
     date_to: str | None = None,
     shift_options: list[dict[str, Any]] | None = None,
     project_name: str | None = None,
+    signatures: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a monthly calendar matrix for horizontal roster rendering."""
     # 1. Parse month and determine calendar bounds
@@ -293,25 +366,39 @@ def build_roster_matrix(
     # Off legend item always exists
     legend_map["O"] = {
         "code": "O",
+        "header_code": "OFF",
         "name": "Libur",
         "time": "OFF",
         "is_off": True,
         "badge_class": "shift-badge-off",
     }
 
+    # Find project / site id if any
+    matrix_site_id = next((r.get("site_id") for r in rosters if r.get("site_id")), None)
+    if not matrix_site_id and assignments:
+        matrix_site_id = next((a.get("site_id") for a in assignments if a.get("site_id")), None)
+
     if shift_options:
         for sh in shift_options:
+            # Filter shift options to those relevant to this site or global
+            sh_site_id = sh.get("site_id")
+            if matrix_site_id and sh_site_id and sh_site_id != matrix_site_id:
+                continue
             is_off = bool(sh.get("is_off_day"))
             sh_name = sh.get("name") or "Shift"
             sh_code = _normalize_shift_code(sh.get("code"), sh_name, is_off)
-            if sh_code not in legend_map:
-                start = sh.get("start_time") or ""
-                end = sh.get("end_time") or ""
-                time_label = f"{start} - {end} WIB" if start and end else ("OFF" if is_off else "-")
-                legend_map[sh_code] = {
-                    "code": sh_code,
+            start = sh.get("start_time") or ""
+            end = sh.get("end_time") or ""
+            time_label = f"{start} - {end} WIB" if start and end else ("OFF" if is_off else "-")
+            header_code = "OFF" if is_off and sh_code in {"O", "OFF", "L", "LIBUR"} else sh_code
+            key = "O" if is_off else sh_code
+            if key not in legend_map or (is_off and not legend_map[key].get("start_time")):
+                legend_map[key] = {
+                    "code": "O" if is_off else sh_code,
+                    "header_code": header_code,
                     "name": sh_name,
                     "time": time_label,
+                    "start_time": start,
                     "is_off": is_off,
                     "badge_class": _get_badge_class(sh_code, is_off, sh_name),
                 }
@@ -321,23 +408,62 @@ def build_roster_matrix(
         is_off = bool(r.get("is_off_day"))
         sh_name = r.get("shift_name") or ("Off Day" if is_off else "Shift")
         sh_code = _normalize_shift_code(r.get("shift_code"), sh_name, is_off)
-        if sh_code not in legend_map:
-            start = r.get("start_time") or ""
-            end = r.get("end_time") or ""
-            time_label = f"{start} - {end} WIB" if start and end else ("OFF" if is_off else "-")
-            legend_map[sh_code] = {
-                "code": sh_code,
+        start = r.get("start_time") or ""
+        end = r.get("end_time") or ""
+        time_label = f"{start} - {end} WIB" if start and end else ("OFF" if is_off else "-")
+        header_code = "OFF" if is_off and sh_code in {"O", "OFF", "L", "LIBUR"} else sh_code
+        key = "O" if is_off else sh_code
+        if key not in legend_map:
+            legend_map[key] = {
+                "code": "O" if is_off else sh_code,
+                "header_code": header_code,
                 "name": sh_name,
                 "time": time_label,
+                "start_time": start,
                 "is_off": is_off,
                 "badge_class": _get_badge_class(sh_code, is_off, sh_name),
             }
 
-    # Order legend: Work shifts first (P, S, M, ...), Off (O) last
+    # Order legend: Work shifts first by operational sequence, Off (O) last
     work_legends = [v for k, v in legend_map.items() if not v["is_off"]]
-    work_legends.sort(key=lambda x: (0 if x["code"] == "P" else 1 if x["code"] == "S" else 2 if x["code"] == "M" else 3, x["code"]))
+
+    def _shift_order_key(item: dict[str, Any]) -> tuple:
+        code_upper = (item.get("code") or "").upper()
+        name_lower = (item.get("name") or "").lower()
+        start_time = item.get("start_time") or ""
+
+        if "pagi" in name_lower or code_upper in {"P", "SP", "P1"} or ("06:00" <= start_time < "12:00"):
+            rank = 1
+        elif "siang" in name_lower or "sore" in name_lower or code_upper in {"S", "SS", "S1", "SR"} or ("12:00" <= start_time < "18:00"):
+            rank = 2
+        elif "malam" in name_lower or code_upper in {"M", "SM", "M1"} or (start_time >= "18:00" or ("00:00" <= start_time < "06:00")):
+            rank = 3
+        else:
+            rank = 4
+
+        return (rank, start_time or "99:99", code_upper)
+
+    work_legends.sort(key=_shift_order_key)
     off_legends = [v for k, v in legend_map.items() if v["is_off"]]
     ordered_legend = work_legends + off_legends
+
+    # Header shift codes: sequential codes separated by ' | '
+    raw_header_codes = [
+        item.get("header_code") or ("OFF" if item.get("is_off") else item.get("code", ""))
+        for item in ordered_legend
+        if item.get("code")
+    ]
+    seen_codes = set()
+    header_shift_codes = []
+    for c in raw_header_codes:
+        if c not in seen_codes:
+            seen_codes.add(c)
+            header_shift_codes.append(c)
+
+    if not work_legends:
+        header_shift_codes = ["P", "S", "M", "OFF"]
+
+    header_shift_strip = " | ".join(header_shift_codes)
 
     return {
         "month_key": actual_month_key,
@@ -352,12 +478,9 @@ def build_roster_matrix(
         "grand_total_hk": grand_total_hk,
         "grand_total_off": grand_total_off,
         "legend": ordered_legend,
+        "header_shift_codes": header_shift_codes,
+        "header_shift_strip": header_shift_strip,
         "project_name": project_name or "",
         "period_label": f"01 - {days_in_month} {month_label}",
-        "signatures": {
-            "reviewed_hrd": "HRD. Department",
-            "reviewed_ops": "Operation Dept.",
-            "acknowledged": "Koord. Chief",
-            "submitted": "Danru",
-        },
+        "signatures": _normalize_operational_signatures(signatures),
     }

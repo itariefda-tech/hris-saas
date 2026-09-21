@@ -28,7 +28,7 @@
               <th class="sticky-col col-emp-compact" rowspan="2" scope="col">EMPLOYEE / JABATAN</th>
               <th class="col-date-heading" colspan="{{ matrix.days|length }}" scope="colgroup">
                 <div class="matrix-head-legend-strip">
-                  <span>P / S / M / OFF</span>
+                  <span>{{ matrix.header_shift_strip or 'P | S | M | OFF' }}</span>
                 </div>
               </th>
               <th class="sticky-col-right col-hk" rowspan="2" scope="col" title="Total Hari Kerja">H.K</th>
@@ -157,31 +157,37 @@
 
           <!-- Operational Signatures / Approvals Block -->
           <div class="matrix-signatures-card">
-            <div class="matrix-card-title">PENGESAHAN OPERASIONAL</div>
+            <div class="matrix-card-title-row" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+              <div class="matrix-card-title" style="margin-bottom: 0;">PENGESAHAN OPERASIONAL</div>
+              <button type="button" class="btn secondary" data-modal-open="rosterSignaturesModal" style="font-size: 11px; padding: 4px 10px; border-radius: 8px; font-weight: 700; height: 28px; display: inline-flex; align-items: center; gap: 4px;">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                <span>Atur Pengesahan</span>
+              </button>
+            </div>
             <div class="matrix-signatures-grid">
               <div class="matrix-sig-block">
                 <div class="matrix-sig-role-label">Diperiksa &amp; Disetujui Oleh,</div>
                 <div class="matrix-sig-space"></div>
-                <div class="matrix-sig-name-underline">( &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; )</div>
-                <div class="matrix-sig-dept">{{ matrix.signatures.reviewed_hrd }}</div>
+                <div class="matrix-sig-name-underline">(&nbsp;{% if matrix.signatures.reviewed_1_name %}<strong>{{ matrix.signatures.reviewed_1_name }}</strong>{% else %}&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;{% endif %}&nbsp;)</div>
+                <div class="matrix-sig-dept">{{ matrix.signatures.reviewed_1_title or 'HRD. Department' }}</div>
               </div>
               <div class="matrix-sig-block">
                 <div class="matrix-sig-role-label">Diperiksa &amp; Disetujui Oleh,</div>
                 <div class="matrix-sig-space"></div>
-                <div class="matrix-sig-name-underline">( &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; )</div>
-                <div class="matrix-sig-dept">{{ matrix.signatures.reviewed_ops }}</div>
+                <div class="matrix-sig-name-underline">(&nbsp;{% if matrix.signatures.reviewed_2_name %}<strong>{{ matrix.signatures.reviewed_2_name }}</strong>{% else %}&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;{% endif %}&nbsp;)</div>
+                <div class="matrix-sig-dept">{{ matrix.signatures.reviewed_2_title or 'Operation Dept.' }}</div>
               </div>
               <div class="matrix-sig-block">
                 <div class="matrix-sig-role-label">Diketahui Oleh,</div>
                 <div class="matrix-sig-space"></div>
-                <div class="matrix-sig-name-underline">( &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; )</div>
-                <div class="matrix-sig-dept">{{ matrix.signatures.acknowledged }}</div>
+                <div class="matrix-sig-name-underline">(&nbsp;{% if matrix.signatures.acknowledged_name %}<strong>{{ matrix.signatures.acknowledged_name }}</strong>{% else %}&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;{% endif %}&nbsp;)</div>
+                <div class="matrix-sig-dept">{{ matrix.signatures.acknowledged_title or 'Koord. Chief' }}</div>
               </div>
               <div class="matrix-sig-block">
                 <div class="matrix-sig-role-label">Diserahkan Oleh,</div>
                 <div class="matrix-sig-space"></div>
-                <div class="matrix-sig-name-underline">( &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; )</div>
-                <div class="matrix-sig-dept">{{ matrix.signatures.submitted }}</div>
+                <div class="matrix-sig-name-underline">(&nbsp;{% if matrix.signatures.submitted_name %}<strong>{{ matrix.signatures.submitted_name }}</strong>{% else %}&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;{% endif %}&nbsp;)</div>
+                <div class="matrix-sig-dept">{{ matrix.signatures.submitted_title or 'Danru' }}</div>
               </div>
             </div>
           </div>

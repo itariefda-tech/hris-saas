@@ -11870,6 +11870,7 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.rosters",
     "admin.daily_roster_shift_setup_preview",
     "admin.daily_roster_shift_setup_save",
+    "admin.rosters_signatures_save",
     "admin.roster_group_setup_preview",
     "admin.roster_group_setup_save",
     "admin.roster_rotation_template_create",
@@ -13835,6 +13836,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.rosters_lock": "manage_project",
         "admin.daily_roster_shift_setup_preview": "manage_schedule",
         "admin.daily_roster_shift_setup_save": "manage_schedule",
+        "admin.rosters_signatures_save": "manage_schedule",
         "admin.roster_group_setup_preview": "manage_schedule",
         "admin.roster_group_setup_save": "manage_schedule",
         "admin.roster_rotation_template_create": "manage_schedule",
@@ -16638,6 +16640,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.rosters_lock": "rosters",
         "admin.daily_roster_shift_setup_preview": "rosters",
         "admin.daily_roster_shift_setup_save": "rosters",
+        "admin.rosters_signatures_save": "rosters",
         "admin.roster_group_setup_preview": "rosters",
         "admin.roster_group_setup_save": "rosters",
         "admin.roster_rotation_template_create": "rosters",
@@ -60843,6 +60846,194 @@ def _ensure_shift_r1g_bulk_schema(conn: sqlite3.Connection) -> None:
     )
 
 
+def _ensure_roster_operational_signatures_schema(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS roster_operational_signatures (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER,
+            site_id INTEGER NOT NULL,
+            month_key TEXT NOT NULL,
+            reviewed_1_name TEXT,
+            reviewed_1_title TEXT,
+            reviewed_1_user_id INTEGER,
+            reviewed_2_name TEXT,
+            reviewed_2_title TEXT,
+            reviewed_2_user_id INTEGER,
+            acknowledged_name TEXT,
+            acknowledged_title TEXT,
+            acknowledged_user_id INTEGER,
+            submitted_name TEXT,
+            submitted_title TEXT,
+            submitted_user_id INTEGER,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(site_id, month_key)
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_roster_op_sigs_site_month "
+        "ON roster_operational_signatures(site_id, month_key)"
+    )
+
+
+def _get_roster_operational_signatures(
+    site_id: int | None,
+    month_key: str | None,
+    tenant_id: int | None = None,
+) -> dict[str, Any]:
+    default_sigs = {
+        "reviewed_1_name": "",
+        "reviewed_1_title": "HRD. Department",
+        "reviewed_1_user_id": None,
+        "reviewed_2_name": "",
+        "reviewed_2_title": "Operation Dept.",
+        "reviewed_2_user_id": None,
+        "acknowledged_name": "",
+        "acknowledged_title": "Koord. Chief",
+        "acknowledged_user_id": None,
+        "submitted_name": "",
+        "submitted_title": "Danru",
+        "submitted_user_id": None,
+    }
+    if not site_id or not month_key:
+        return default_sigs
+    conn = _db_connect()
+    try:
+        _ensure_roster_operational_signatures_schema(conn)
+        row = conn.execute(
+            """
+            SELECT * FROM roster_operational_signatures
+            WHERE site_id = ? AND month_key = ?
+            """,
+            (int(site_id), str(month_key)[:7]),
+        ).fetchone()
+        if not row:
+            return default_sigs
+        d = dict(row)
+        return {
+            "reviewed_1_name": d.get("reviewed_1_name") or "",
+            "reviewed_1_title": d.get("reviewed_1_title") or "HRD. Department",
+            "reviewed_1_user_id": d.get("reviewed_1_user_id"),
+            "reviewed_2_name": d.get("reviewed_2_name") or "",
+            "reviewed_2_title": d.get("reviewed_2_title") or "Operation Dept.",
+            "reviewed_2_user_id": d.get("reviewed_2_user_id"),
+            "acknowledged_name": d.get("acknowledged_name") or "",
+            "acknowledged_title": d.get("acknowledged_title") or "Koord. Chief",
+            "acknowledged_user_id": d.get("acknowledged_user_id"),
+            "submitted_name": d.get("submitted_name") or "",
+            "submitted_title": d.get("submitted_title") or "Danru",
+            "submitted_user_id": d.get("submitted_user_id"),
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _save_roster_operational_signatures(
+    site_id: int | None,
+    month_key: str | None,
+    data: dict[str, Any],
+    tenant_id: int | None = None,
+) -> dict[str, Any]:
+    if not site_id or not month_key:
+        raise ValueError("Site / Project dan Bulan wajib diisi untuk menyimpan Pengesahan Operasional.")
+    norm_month = str(month_key)[:7]
+    site_int = int(site_id)
+    now = _now_ts()
+
+    conn = _db_connect()
+    try:
+        _ensure_roster_operational_signatures_schema(conn)
+        rev1_name = (data.get("reviewed_1_name") or data.get("sig_reviewed_1_name") or "").strip()
+        rev1_title = (data.get("reviewed_1_title") or data.get("sig_reviewed_1_title") or "").strip() or "HRD. Department"
+        rev1_user = data.get("reviewed_1_user_id") or data.get("sig_reviewed_1_user_id")
+        try:
+            rev1_user = int(rev1_user) if rev1_user and str(rev1_user).isdigit() else None
+        except (ValueError, TypeError):
+            rev1_user = None
+
+        rev2_name = (data.get("reviewed_2_name") or data.get("sig_reviewed_2_name") or "").strip()
+        rev2_title = (data.get("reviewed_2_title") or data.get("sig_reviewed_2_title") or "").strip() or "Operation Dept."
+        rev2_user = data.get("reviewed_2_user_id") or data.get("sig_reviewed_2_user_id")
+        try:
+            rev2_user = int(rev2_user) if rev2_user and str(rev2_user).isdigit() else None
+        except (ValueError, TypeError):
+            rev2_user = None
+
+        ack_name = (data.get("acknowledged_name") or data.get("sig_acknowledged_name") or "").strip()
+        ack_title = (data.get("acknowledged_title") or data.get("sig_acknowledged_title") or "").strip() or "Koord. Chief"
+        ack_user = data.get("acknowledged_user_id") or data.get("sig_acknowledged_user_id")
+        try:
+            ack_user = int(ack_user) if ack_user and str(ack_user).isdigit() else None
+        except (ValueError, TypeError):
+            ack_user = None
+
+        sub_name = (data.get("submitted_name") or data.get("sig_submitted_name") or "").strip()
+        sub_title = (data.get("submitted_title") or data.get("sig_submitted_title") or "").strip() or "Danru"
+        sub_user = data.get("submitted_user_id") or data.get("sig_submitted_user_id")
+        try:
+            sub_user = int(sub_user) if sub_user and str(sub_user).isdigit() else None
+        except (ValueError, TypeError):
+            sub_user = None
+
+        conn.execute(
+            """
+            INSERT INTO roster_operational_signatures (
+                tenant_id, site_id, month_key,
+                reviewed_1_name, reviewed_1_title, reviewed_1_user_id,
+                reviewed_2_name, reviewed_2_title, reviewed_2_user_id,
+                acknowledged_name, acknowledged_title, acknowledged_user_id,
+                submitted_name, submitted_title, submitted_user_id,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(site_id, month_key) DO UPDATE SET
+                tenant_id = COALESCE(excluded.tenant_id, roster_operational_signatures.tenant_id),
+                reviewed_1_name = excluded.reviewed_1_name,
+                reviewed_1_title = excluded.reviewed_1_title,
+                reviewed_1_user_id = excluded.reviewed_1_user_id,
+                reviewed_2_name = excluded.reviewed_2_name,
+                reviewed_2_title = excluded.reviewed_2_title,
+                reviewed_2_user_id = excluded.reviewed_2_user_id,
+                acknowledged_name = excluded.acknowledged_name,
+                acknowledged_title = excluded.acknowledged_title,
+                acknowledged_user_id = excluded.acknowledged_user_id,
+                submitted_name = excluded.submitted_name,
+                submitted_title = excluded.submitted_title,
+                submitted_user_id = excluded.submitted_user_id,
+                updated_at = excluded.updated_at
+            """,
+            (
+                tenant_id, site_int, norm_month,
+                rev1_name, rev1_title, rev1_user,
+                rev2_name, rev2_title, rev2_user,
+                ack_name, ack_title, ack_user,
+                sub_name, sub_title, sub_user,
+                now, now,
+            ),
+        )
+        return {
+            "site_id": site_int,
+            "month_key": norm_month,
+            "reviewed_1_name": rev1_name,
+            "reviewed_1_title": rev1_title,
+            "reviewed_1_user_id": rev1_user,
+            "reviewed_2_name": rev2_name,
+            "reviewed_2_title": rev2_title,
+            "reviewed_2_user_id": rev2_user,
+            "acknowledged_name": ack_name,
+            "acknowledged_title": ack_title,
+            "acknowledged_user_id": ack_user,
+            "submitted_name": sub_name,
+            "submitted_title": sub_title,
+            "submitted_user_id": sub_user,
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
 SHIFT_ROTATION_MIGRATION_KEY = "shift-rotation-crew-rcr1-v1"
 SHIFT_SCHEDULED_CHANGE_MIGRATION_KEY = "shift-scheduled-change-v1"
 SHIFT_ROTATION_DOMAIN_TABLES = (
@@ -82354,6 +82545,29 @@ def admin_bp() -> Blueprint:
             if tenant_id
             else _list_shifts(active_only=True)
         )
+        daily_signatures = (
+            _get_roster_operational_signatures(
+                int(daily_project["id"]),
+                month_key,
+                tenant_id=tenant_id,
+            )
+            if daily_project and daily_project.get("id")
+            else None
+        )
+        rotation_signatures = (
+            _get_roster_operational_signatures(
+                int(rotation_project["id"]),
+                month_key,
+                tenant_id=tenant_id,
+            )
+            if rotation_project and rotation_project.get("id")
+            else None
+        )
+        all_signatures = _get_roster_operational_signatures(
+            site_id or (daily_project.get("id") if daily_project else None),
+            month_key,
+            tenant_id=tenant_id,
+        )
         daily_roster_matrix = (
             build_roster_matrix(
                 daily_rosters,
@@ -82363,6 +82577,7 @@ def admin_bp() -> Blueprint:
                 date_to=date_to,
                 shift_options=shift_options,
                 project_name=daily_project.get("name") if daily_project else None,
+                signatures=daily_signatures,
             )
             if daily_project
             else None
@@ -82376,6 +82591,7 @@ def admin_bp() -> Blueprint:
                 date_to=date_to,
                 shift_options=shift_options,
                 project_name=rotation_project.get("name") if rotation_project else None,
+                signatures=rotation_signatures,
             )
             if rotation_project
             else None
@@ -82392,6 +82608,7 @@ def admin_bp() -> Blueprint:
                 if daily_project
                 else (next((s.get("name") for s in sites if s.get("id") == site_id), None) if site_id else None)
             ),
+            signatures=all_signatures,
         )
         return render_template(
             "dashboard/admin_rosters.html",
@@ -82425,6 +82642,8 @@ def admin_bp() -> Blueprint:
             daily_roster_matrix=daily_roster_matrix,
             rotation_roster_matrix=rotation_roster_matrix,
             all_roster_matrix=all_roster_matrix,
+            daily_signatures=daily_signatures,
+            rotation_signatures=rotation_signatures,
             shift_options=shift_options,
             work_mode_options=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id else _list_operational_work_mode_policies(),
             site_shift_availability=site_shift_availability,
@@ -82731,6 +82950,42 @@ def admin_bp() -> Blueprint:
     @bp.route("/rosters/daily/shift-setup/save", methods=["POST"])
     def daily_roster_shift_setup_save():
         return _daily_roster_shift_setup_response(save=True)
+
+    @bp.route("/rosters/signatures/save", methods=["POST"])
+    def rosters_signatures_save():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        tenant_id = getattr(user, "tenant_id", None)
+
+        is_ajax = request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        if request.is_json:
+            payload = request.get_json(silent=True) or {}
+        else:
+            payload = request.form.to_dict()
+
+        site_id = payload.get("site_id") or payload.get("site_filter_id")
+        month_key = payload.get("month") or payload.get("month_key") or _today_key()[:7]
+        raw_tab = str(payload.get("return_roster_tab") or "daily").strip()
+        return_tab = raw_tab if raw_tab in {"daily", "rotation", "list"} else "daily"
+
+        if not site_id:
+            msg = "Pilih Project terlebih dahulu untuk menyimpan Pengesahan Operasional."
+            if is_ajax:
+                return jsonify(ok=False, message=msg), 422
+            flash(msg)
+            return redirect(url_for("admin.rosters", roster_tab=return_tab, month=month_key))
+
+        try:
+            saved = _save_roster_operational_signatures(site_id, month_key, payload, tenant_id=tenant_id)
+            if is_ajax:
+                return jsonify(ok=True, message="Pengesahan Operasional berhasil disimpan.", signatures=saved)
+            flash("Pengesahan Operasional berhasil disimpan.")
+            return redirect(url_for("admin.rosters", roster_tab=return_tab, month=month_key, site_id=site_id))
+        except ValueError as exc:
+            if is_ajax:
+                return jsonify(ok=False, message=str(exc)), 422
+            flash(str(exc))
+            return redirect(url_for("admin.rosters", roster_tab=return_tab, month=month_key, site_id=site_id))
 
     @bp.route("/rosters/rotations/setup/preview", methods=["POST"])
     def roster_group_setup_preview():

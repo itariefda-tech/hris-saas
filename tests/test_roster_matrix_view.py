@@ -88,6 +88,30 @@ def test_build_roster_matrix_employee_schedule_and_totals():
     assert "M" in legend_codes
     assert "O" in legend_codes
 
+    # Header shift strip: sequential codes separated by ' | '
+    assert matrix["header_shift_strip"] == "P | M | OFF"
+    assert matrix["header_shift_codes"] == ["P", "M", "OFF"]
+
+
+def test_build_roster_matrix_header_shift_strip_custom_sequence():
+    shift_options = [
+        {"code": "SR", "name": "Shift Reguler", "start_time": "08:00", "is_off_day": 0},
+        {"code": "SM", "name": "Shift Malam", "start_time": "20:00", "is_off_day": 0},
+    ]
+    matrix = build_roster_matrix([], shift_options=shift_options, month_key="2026-09")
+    assert matrix["header_shift_strip"] == "SR | SM | OFF"
+    assert matrix["header_shift_codes"] == ["SR", "SM", "OFF"]
+
+    # 3 work shifts + off
+    shift_options_3 = [
+        {"code": "P", "name": "Shift Pagi", "start_time": "07:00", "is_off_day": 0},
+        {"code": "S", "name": "Shift Siang", "start_time": "15:00", "is_off_day": 0},
+        {"code": "M", "name": "Shift Malam", "start_time": "23:00", "is_off_day": 0},
+    ]
+    matrix_3 = build_roster_matrix([], shift_options=shift_options_3, month_key="2026-09")
+    assert matrix_3["header_shift_strip"] == "P | S | M | OFF"
+    assert matrix_3["header_shift_codes"] == ["P", "S", "M", "OFF"]
+
 
 def test_roster_matrix_ui_rendering(r1b_db):
     _sources()
