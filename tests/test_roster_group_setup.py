@@ -183,6 +183,8 @@ def test_roster_methods_share_one_result_list(r1b_db):
         assert "Daftar Hasil Roster" in html
         assert "05-09-2026" in html and "06-09-2026" in html
         assert html.count('class="roster-matrix-table"') == 1
+        assert html.count('data-roster-workspace-filter') == 1
+        assert 'hr-binder-tab__label">Roster</span>' in html
     assert 'id="roster-method"' in daily and 'id="roster-method"' in group
 
 

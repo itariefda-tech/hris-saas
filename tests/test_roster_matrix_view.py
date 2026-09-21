@@ -123,6 +123,9 @@ def test_roster_matrix_ui_rendering(r1b_db):
     with _flask_app().test_client() as client:
         _login(client)
 
+        unscoped = client.get('/dashboard/admin/rosters?roster_tab=daily&month=2026-09').get_data(as_text=True)
+        assert 'class="matrix-row"' not in unscoped
+
         # 1. Test Daily Roster Tab
         res_daily = client.get(url_daily)
         assert res_daily.status_code == 200

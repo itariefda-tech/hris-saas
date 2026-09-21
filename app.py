@@ -82977,9 +82977,16 @@ def admin_bp() -> Blueprint:
             if rotation_project
             else None
         )
+        matrix_assignments = [
+            item for item in assignments
+            if site_id and (
+                not employee_user_id
+                or int(item.get("employee_user_id") or 0) == int(employee_user_id)
+            )
+        ]
         all_roster_matrix = build_roster_matrix(
             rosters,
-            assignments,
+            matrix_assignments,
             month_key=month_key,
             date_from=date_from,
             date_to=date_to,
