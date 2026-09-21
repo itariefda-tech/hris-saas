@@ -44539,6 +44539,9 @@ def _attendance_regularization_payload_from_request(data: dict, user: User, *, s
     action = option["action"]
     time_value = _format_minutes(time_minutes)
     after = {action: time_value, "action": action, "time": time_value}
+    attachment_base64 = str(data.get("attachment_base64") or data.get("photo_base64") or "").strip()
+    if attachment_base64:
+        after["attachment_base64"] = attachment_base64
     before = {}
     before_time = str(data.get("before_time") or "").strip()
     before_minutes = _parse_hhmm(before_time)
