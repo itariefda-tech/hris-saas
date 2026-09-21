@@ -514,6 +514,7 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
     assert b"data-rotation-ui" in response.data
     assert b"Daftar Hasil Roster" in response.data
     assert b"Daftar Roster Gabungan" in response.data
+    assert b'data-roster-attendance-coverage' not in response.data
     assert b'id="roster-daily-project-filter"' not in response.data
     assert b"Roster Projection" not in response.data
     assert b'<option value="daily" selected>Harian</option>' in daily_response.data

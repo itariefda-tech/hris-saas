@@ -214,6 +214,9 @@ Seluruh form memakai endpoint, service, validasi, dan tabel canonical yang sama 
 Work Schedule global. Setelah aksi selesai, konteks `project_site_id` mengembalikan
 pengguna ke route Project Workspace yang sama. Import dan Salin dari entry point ini
 dibatasi ke Project aktif. Halaman Project tidak lagi memakai Roster Projection terpisah.
+Panel Attendance Coverage yang membaca rantai Attendance harian tetap menjadi fasilitas
+entry point global dan tidak dihitung saat render awal Project Workspace, sehingga authoring
+Roster Project tidak tertahan oleh perhitungan lintas hari.
 Daftar Hasil Roster berada di bawah area metode, memakai Project/bulan yang sama dan
 memuat semua sumber, termasuk `rotation_template`, `copy`, dan import. Filter Employee
 opsional hanya mempersempit daftar hasil dan matriks; mengganti metode tidak memfilter

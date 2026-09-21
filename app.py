@@ -53375,12 +53375,20 @@ def _payroll_tax_config() -> dict[str, object]:
 
 
 def _global_addons() -> list[str]:
+    if has_request_context() and hasattr(g, "_global_addons_cache"):
+        return list(g._global_addons_cache)
     tenant_id = _resolve_request_tenant_setting_id()
     if tenant_id:
         context = _tenant_product_access_context(tenant_id)
         if context.get("has_subscription"):
-            return context["effective_addons"]
-    return _owner_console_addons(tenant_id)
+            addons = context["effective_addons"]
+        else:
+            addons = _owner_console_addons(tenant_id)
+    else:
+        addons = _owner_console_addons(tenant_id)
+    if has_request_context():
+        g._global_addons_cache = list(addons)
+    return list(addons)
 
 
 def _set_global_addons(addons: object) -> list[str]:
@@ -56239,6 +56247,11 @@ def _hris_brand_title() -> str:
 def _effective_permissions_for(user: User | None) -> dict[str, bool]:
     if not user:
         return {}
+    cache_key = f"{getattr(user, 'id', '')}:{getattr(user, 'role', '')}"
+    if has_request_context():
+        cached = getattr(g, "_effective_permissions_cache", {}).get(cache_key)
+        if cached is not None:
+            return dict(cached)
     permissions = _get_role_permissions(user.role)
     permissions["view_calendar"] = bool(permissions.get("view_calendar")) and _calendar_feature_enabled(user)
     permissions["view_ai_analysis"] = bool(permissions.get("view_ai_analysis")) and _ai_analysis_feature_enabled(user)
@@ -56246,6 +56259,12 @@ def _effective_permissions_for(user: User | None) -> dict[str, bool]:
     permissions["view_billing"] = bool(permissions.get("view_billing")) and _billing_feature_enabled(user)
     permissions["view_contract"] = bool(permissions.get("view_contract")) and _contract_feature_enabled(user)
     permissions["view_payroll"] = bool(permissions.get("view_payroll")) and _payroll_enabled(user)
+    if has_request_context():
+        cache = getattr(g, "_effective_permissions_cache", None)
+        if cache is None:
+            cache = {}
+            g._effective_permissions_cache = cache
+        cache[cache_key] = dict(permissions)
     return permissions
 
 
@@ -82661,7 +82680,7 @@ def admin_bp() -> Blueprint:
         finally:
             conn.close()
 
-    def _roster_workspace_return_url(user, *, project_site_id=None, **values):
+    def _roster_workspace_return_url(user, *, project_site_id=None, project_context=None, **values):
         raw_project_site_id = (
             project_site_id
             if project_site_id is not None
@@ -82670,7 +82689,12 @@ def admin_bp() -> Blueprint:
         raw_project_site_id = str(raw_project_site_id or "").strip()
         if not raw_project_site_id.isdigit():
             return url_for("admin.rosters", **values)
-        project_context = _resolve_project_workspace_context(user, int(raw_project_site_id))
+        # The Project Workspace renderer already resolved and authorized this
+        # context. Reusing it avoids repeating the full permission/addon
+        # lookup for every roster navigation URL emitted by the template.
+        project_context = project_context or _resolve_project_workspace_context(
+            user, int(raw_project_site_id)
+        )
         for key in ("site_id", "crew_site_id", "bulk_site_id"):
             scoped_value = str(values.get(key) or "").strip()
             if scoped_value.isdigit() and int(scoped_value) != int(project_context.site_id):
@@ -82727,6 +82751,7 @@ def admin_bp() -> Blueprint:
             return _roster_workspace_return_url(
                 user,
                 project_site_id=project_context.site_id if project_context else None,
+                project_context=project_context,
                 **values,
             )
 
@@ -82968,7 +82993,7 @@ def admin_bp() -> Blueprint:
                     else None
                 ),
             )
-            if tenant_id and roster_tab in {"daily", "rotation"}
+            if tenant_id and not project_context and roster_tab in {"daily", "rotation"}
             else None
         )
         daily_project = next(

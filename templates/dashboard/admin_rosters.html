@@ -1599,6 +1599,7 @@
       </form>
     </div>
   </div>
+    {% if attendance_coverage %}
     <section class="card roster-tool-card" data-roster-attendance-coverage>
       <button class="card-header-actions roster-panel-header roster-table-collapse-toggle" type="button" data-roster-collapse-toggle aria-expanded="false" aria-controls="rosterAttendanceCoverageTable">
         <div>
@@ -1631,6 +1632,7 @@
         </table>
       </div>
     </section>
+    {% endif %}
     <section class="card roster-tool-card" data-roster-publication-history>
       <button class="card-header-actions roster-publication-header roster-table-collapse-toggle" type="button" data-roster-collapse-toggle aria-expanded="false" aria-controls="rosterPublicationHistoryTable">
         <div>
