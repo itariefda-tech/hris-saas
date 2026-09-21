@@ -82719,6 +82719,17 @@ def admin_bp() -> Blueprint:
     def _render_rosters_workspace(*, project_context=None):
         user = _current_user()
         _require_hr_or_client_admin(user)
+
+        # Keep the shared template's navigation contract available for both
+        # entry points before any workspace context or future render branch is
+        # assembled.
+        def roster_workspace_url(**values):
+            return _roster_workspace_return_url(
+                user,
+                project_site_id=project_context.site_id if project_context else None,
+                **values,
+            )
+
         roster_tab = (request.args.get("roster_tab") or "daily").strip().lower()
         daily_view_raw = (request.args.get("daily_view") or "").strip().lower()
         legacy_target = None
@@ -83074,13 +83085,6 @@ def admin_bp() -> Blueprint:
             ),
             signatures=all_signatures,
         )
-
-        def roster_workspace_url(**values):
-            return _roster_workspace_return_url(
-                user,
-                project_site_id=project_context.site_id if project_context else None,
-                **values,
-            )
 
         return render_template(
             "dashboard/admin_rosters.html",

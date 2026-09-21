@@ -177,8 +177,11 @@ def test_roster_methods_share_one_result_list(r1b_db):
     app = _app()
     with app.test_client() as client:
         _login(client)
+        unfiltered = client.get("/dashboard/admin/rosters")
         daily = client.get("/dashboard/admin/rosters?roster_tab=daily&site_id=91200&month=2026-09").get_data(as_text=True)
         group = client.get("/dashboard/admin/rosters?roster_tab=rotation&site_id=91200&month=2026-09").get_data(as_text=True)
+    assert unfiltered.status_code == 200
+    assert 'action="/dashboard/admin/rosters"' in unfiltered.get_data(as_text=True)
     for html in (daily, group):
         assert "Daftar Hasil Roster" in html
         assert "05-09-2026" in html and "06-09-2026" in html
