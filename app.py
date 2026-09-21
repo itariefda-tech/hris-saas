@@ -64921,6 +64921,9 @@ def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
         source_rows = [row for row in source_rows if int(row["id"]) in selected_ids]
         if {int(row["id"]) for row in source_rows} != selected_ids:
             raise ValueError("Roster terpilih tidak lagi tersedia dalam scope filter. Muat ulang daftar.")
+        daily_sources = {"manual", "bulk", "bulk_generate", "bulk_employee_shift"}
+        if any(str(row.get("source") or "manual").lower() not in daily_sources for row in source_rows):
+            raise ValueError("Salin hanya dapat memakai roster yang dibuat dengan metode Harian.")
         employee_filter = str(form.get("employee_user_id") or "")
         for row in source_rows:
             _assert_employee_roster_mutation_scope(row, actor)
@@ -78907,7 +78910,17 @@ def mobile_api_bp() -> Blueprint:
         denial = _assisted_account_login_denial(assisted)
         if denial or (assisted and assisted.get("access_state") != "READY"):
             _record_login_attempt(email, ip_address, False)
-            return _mobile_error("ONBOARDING_REQUIRED", denial or "Selesaikan onboarding melalui HRIS Web.", 403)
+            extra = {
+                "onboarding": {
+                    "user_id": int(row["id"]),
+                    "email": str(row["email"]),
+                    "name": str(row["name"]),
+                    "photo_complete": bool(assisted.get("photo_complete")) if assisted else False,
+                    "password_complete": bool(assisted.get("password_complete")) if assisted else False,
+                    "credential_expires_at": assisted.get("credential_expires_at") if assisted else None,
+                }
+            } if assisted and not denial else None
+            return _mobile_error("ONBOARDING_REQUIRED", denial or "Aktivasi foto profil dan penggantian kata sandi diperlukan.", 403, extra=extra)
         user = _user_row_to_user(row, "light")
         tenant_id = _resolve_tenant_id_for_user(user)
         employee = _employee_for_user(user, only_active=False)
@@ -79029,6 +79042,372 @@ def mobile_api_bp() -> Blueprint:
         if not found:
             return _mobile_error("SESSION_NOT_FOUND", "Sesi tidak ditemukan.", 404)
         return _mobile_success({"session_id": session_key, "status": "revoked"})
+
+    @bp.post("/auth/onboarding/photo")
+    def mobile_onboarding_photo():
+        from services.account_onboarding import (
+            AccountOnboardingService,
+            ensure_employee_account_phase_l_schema,
+        )
+        from services.employee import EmployeeServiceError
+
+        email = str(request.form.get("email") or "").strip().lower()
+        password = str(request.form.get("password") or "")
+        photo = request.files.get("photo") or request.files.get("selfie")
+        capture_source = str(request.form.get("capture_source") or "camera").strip().lower()
+
+        if not email or not password:
+            return _mobile_error("VALIDATION_FAILED", "Email dan password sementara wajib diisi.", 422)
+        if not photo or not photo.filename:
+            return _mobile_error("PHOTO_REQUIRED", "Foto referensi selfie wajib dipilih.", 400)
+
+        row = _get_user_by_email(email) if _looks_like_email(email) else None
+        if not row or not check_password_hash(str(row["password_hash"]), password):
+            return _mobile_error("INVALID_CREDENTIALS", "Email atau password sementara tidak valid.", 401)
+        if int(row["is_active"] or 0) != 1 or str(row["role"] or "").lower() != "employee":
+            return _mobile_error("ACCOUNT_DISABLED", "Akun Employee tidak aktif.", 403)
+
+        user = _user_row_to_user(row, "light")
+        tenant_id = _resolve_tenant_id_for_user(user)
+        actor = {
+            "id": user.id,
+            "role": user.role,
+            "tenant_id": tenant_id,
+            "permissions": {},
+        }
+        try:
+            _validate_reference_photo_upload(photo)
+        except ValueError as exc:
+            return _mobile_error("PHOTO_INVALID", str(exc), 400)
+
+        conn = _db_connect()
+        saved_path = None
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            ensure_employee_account_phase_l_schema(conn)
+            service = AccountOnboardingService(
+                conn,
+                password_hasher=_generate_password_hash,
+                password_checker=check_password_hash,
+            )
+            service.pending_state(actor)
+            saved_path = _save_upload(photo, "uploads/profiles", 10 * 1024 * 1024)
+            result = service.record_photo(actor, selfie_path=saved_path, capture_source=capture_source)
+            conn.commit()
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            if saved_path:
+                _delete_uploaded_file(saved_path)
+            return _mobile_error("ONBOARDING_ERROR", exc.message, exc.status_code)
+        except Exception:
+            conn.rollback()
+            if saved_path:
+                _delete_uploaded_file(saved_path)
+            return _mobile_error("INTERNAL_ERROR", "Foto referensi tidak dapat disimpan.", 500)
+        finally:
+            conn.close()
+
+        return _mobile_success({
+            "photo_complete": True,
+            "password_complete": result["password_complete"],
+            "capture_source": result["capture_source"],
+            "photo_url": _public_upload_url(saved_path),
+        })
+
+    @bp.post("/auth/onboarding/password")
+    def mobile_onboarding_password():
+        from services.account_onboarding import (
+            AccountOnboardingService,
+            ensure_employee_account_phase_l_schema,
+        )
+        from services.employee import EmployeeServiceError
+
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return _mobile_error("VALIDATION_FAILED", "Body JSON object diperlukan.", 422)
+        device, invalid = _mobile_device_metadata(payload)
+        if invalid:
+            return invalid
+
+        email = str(payload.get("email") or "").strip().lower()
+        current_password = str(payload.get("current_password") or "")
+        new_password = str(payload.get("new_password") or "")
+        new_password2 = str(payload.get("new_password2") or "")
+        attempt_id = str(payload.get("login_attempt_id") or request.headers.get("Idempotency-Key") or "").strip()
+        attempt_id = _mobile_uuid4(attempt_id)
+        if not attempt_id or not email or not current_password or not new_password:
+            return _mobile_error("VALIDATION_FAILED", "Data penggantian password tidak lengkap.", 422)
+
+        row = _get_user_by_email(email) if _looks_like_email(email) else None
+        if not row or not check_password_hash(str(row["password_hash"]), current_password):
+            return _mobile_error("INVALID_CREDENTIALS", "Password sementara saat ini tidak valid.", 401)
+
+        user = _user_row_to_user(row, "light")
+        tenant_id = _resolve_tenant_id_for_user(user)
+        employee = _employee_for_user(user, only_active=False)
+        actor = {
+            "id": user.id,
+            "role": user.role,
+            "tenant_id": tenant_id,
+            "permissions": {},
+        }
+
+        conn = _db_connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            ensure_employee_account_phase_l_schema(conn)
+            service = AccountOnboardingService(
+                conn,
+                password_hasher=_generate_password_hash,
+                password_checker=check_password_hash,
+            )
+            service.change_password(
+                actor,
+                current_password=current_password,
+                new_password=new_password,
+                new_password2=new_password2,
+            )
+            conn.commit()
+        except EmployeeServiceError as exc:
+            conn.rollback()
+            return _mobile_error("ONBOARDING_ERROR", exc.message, exc.status_code)
+        except Exception:
+            conn.rollback()
+            return _mobile_error("INTERNAL_ERROR", "Password onboarding tidak dapat diperbarui.", 500)
+        finally:
+            conn.close()
+
+        _revoke_active_user_sessions(user.id, reason="ONBOARDING_COMPLETED")
+        refreshed = _get_user_by_id(user.id)
+        refreshed_user = _user_row_to_user(refreshed, "light") if refreshed else user
+
+        conn = _db_connect()
+        try:
+            pair = MobileTokenService(conn).issue_session(
+                user_id=refreshed_user.id,
+                tenant_id=int(tenant_id),
+                credential_state=_mobile_auth_state_source(refreshed, employee, int(tenant_id)),
+                device=device,
+                login_attempt_id=attempt_id,
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        return _mobile_success({
+            "access_token": pair.access_token,
+            "refresh_token": pair.refresh_token,
+            "token_type": "Bearer",
+            "access_expires_at": pair.access_expires_at,
+            "refresh_idle_expires_at": pair.refresh_idle_expires_at,
+            "refresh_absolute_expires_at": pair.refresh_absolute_expires_at,
+            "device_session_id": pair.session_id,
+            "identity": _mobile_identity_projection(refreshed_user, employee, int(tenant_id)),
+            "compatibility": _mobile_compatibility(),
+        }, 201)
+
+    @bp.post("/auth/signup")
+    def mobile_signup():
+        form = request.form or {}
+        company_code = _normalize_company_code(form.get("company_code") or "")
+        invite = (form.get("invite_code") or "").strip()
+        login_type = (form.get("login_type") or "email").strip().lower()
+        identifier = (form.get("identifier") or form.get("email") or form.get("phone") or "").strip()
+        p1 = form.get("password", "")
+        p2 = form.get("password2", "")
+        selfie_file = request.files.get("selfie") or request.files.get("photo")
+
+        device_raw = form.get("device")
+        device_dict = json.loads(device_raw) if device_raw and isinstance(device_raw, str) else {}
+        device, invalid = _mobile_device_metadata({"device": device_dict})
+        if invalid:
+            return invalid
+
+        attempt_id = str(form.get("login_attempt_id") or request.headers.get("Idempotency-Key") or "").strip()
+        attempt_id = _mobile_uuid4(attempt_id)
+        if not attempt_id:
+            attempt_id = str(uuid.uuid4())
+
+        tenant = _get_tenant_by_company_code(company_code)
+        if not company_code or not tenant:
+            return _mobile_error("INVALID_COMPANY", "Kode perusahaan tidak dikenal.", 400)
+        tenant_id = int(tenant["id"])
+        tenant_status = str(_row_get(tenant, "status") or "").strip().lower()
+        if tenant_status not in {"active", "trial"}:
+            return _mobile_error("TENANT_INACTIVE", "Perusahaan belum aktif untuk registrasi.", 403)
+        if not invite:
+            return _mobile_error("INVITE_REQUIRED", "Kode undangan wajib diisi.", 400)
+
+        email = ""
+        if login_type == "phone":
+            phone = _normalize_phone(identifier)
+            if not phone:
+                return _mobile_error("PHONE_INVALID", "Nomor telepon tidak valid.", 400)
+            emp = _employee_by_phone_for_tenant(phone, tenant_id, only_active=False)
+            if not emp:
+                return _mobile_error("EMPLOYEE_NOT_FOUND", "Nomor telepon tidak ditemukan di perusahaan ini.", 400)
+            email = (emp.get("email") or "").strip()
+        else:
+            email = identifier
+            if not _looks_like_email(email):
+                return _mobile_error("EMAIL_INVALID", "Email tidak valid.", 400)
+
+        if len(p1) < 6:
+            return _mobile_error("PASSWORD_TOO_SHORT", "Kata sandi minimal 6 karakter.", 400)
+        if p1 != p2:
+            return _mobile_error("PASSWORD_MISMATCH", "Konfirmasi kata sandi tidak sama.", 400)
+        if not selfie_file or not selfie_file.filename:
+            return _mobile_error("SELFIE_REQUIRED", "Foto selfie wajib diambil untuk pendaftaran.", 400)
+
+        invite_upper = invite.strip().upper().replace(" ", "")
+        is_manual_code = invite_upper == "SUDAHBYADMIN"
+        master_employee = _employee_by_email(email, only_active=False)
+        if is_manual_code and not master_employee:
+            return _mobile_error("EMPLOYEE_MASTER_REQUIRED", "Data master pegawai belum ada. Hubungi admin.", 400)
+        if not is_manual_code:
+            if not _looks_like_employee_invite(invite):
+                return _mobile_error("INVITE_INVALID", "Format kode undangan tidak valid.", 400)
+            if master_employee:
+                return _mobile_error("USE_SUDAHBYADMIN", "Data master pegawai sudah ada. Gunakan kode SUDAHBYADMIN.", 400)
+
+        existing_user = _get_user_by_email(email)
+        if existing_user:
+            return _mobile_error("EMAIL_REGISTERED", "Email sudah terdaftar.", 400)
+
+        try:
+            _validate_reference_photo_upload(selfie_file)
+        except ValueError as err:
+            return _mobile_error("SELFIE_INVALID", str(err), 400)
+
+        saved_selfie = _save_upload(selfie_file, "uploads/profiles", 10 * 1024 * 1024)
+        conn = _db_connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            if not is_manual_code:
+                ok, msg = _consume_employee_registration_code_with_conn(conn, invite)
+                if not ok:
+                    conn.rollback()
+                    if saved_selfie:
+                        _delete_uploaded_file(saved_selfie)
+                    return _mobile_error("INVITE_INVALID", msg, 400)
+
+            emp_name = (master_employee.get("full_name") or master_employee.get("name")) if master_employee else "Employee"
+            now_txt = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            pass_hash = _generate_password_hash(p1)
+            cur = conn.execute(
+                """
+                INSERT INTO users (
+                    email,name,role,password_hash,is_active,created_at,updated_at,
+                    must_change_password,selfie_path,tier,theme_preference,tenant_id
+                ) VALUES (?,?,'employee',?,1,?,?,0,?,'basic','light',?)
+                """,
+                (email.lower(), emp_name, pass_hash, now_txt, now_txt, saved_selfie, tenant_id),
+            )
+            new_user_id = int(cur.lastrowid)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            if saved_selfie:
+                _delete_uploaded_file(saved_selfie)
+            return _mobile_error("INTERNAL_ERROR", "Pendaftaran gagal. Silakan coba lagi.", 500)
+        finally:
+            conn.close()
+
+        row = _get_user_by_id(new_user_id)
+        user = _user_row_to_user(row, "light")
+        emp = _employee_for_user(user, only_active=False)
+
+        conn = _db_connect()
+        try:
+            pair = MobileTokenService(conn).issue_session(
+                user_id=user.id,
+                tenant_id=tenant_id,
+                credential_state=_mobile_auth_state_source(row, emp, tenant_id),
+                device=device,
+                login_attempt_id=attempt_id,
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        return _mobile_success({
+            "access_token": pair.access_token,
+            "refresh_token": pair.refresh_token,
+            "token_type": "Bearer",
+            "access_expires_at": pair.access_expires_at,
+            "refresh_idle_expires_at": pair.refresh_idle_expires_at,
+            "refresh_absolute_expires_at": pair.refresh_absolute_expires_at,
+            "device_session_id": pair.session_id,
+            "identity": _mobile_identity_projection(user, emp, tenant_id),
+            "compatibility": _mobile_compatibility(),
+        }, 201)
+
+    @bp.post("/auth/forgot")
+    def mobile_forgot():
+        payload = request.get_json(silent=True) or {}
+        login_type = str(payload.get("login_type") or "email").strip().lower()
+        method = str(payload.get("method") or "email_link").strip().lower()
+        identifier = str(payload.get("identifier") or payload.get("email") or payload.get("phone") or "").strip()
+
+        if method not in {"email_link", "whatsapp_otp"}:
+            return _mobile_error("METHOD_INVALID", "Metode reset tidak dikenali.", 400)
+
+        email = ""
+        phone = ""
+        if login_type == "phone":
+            phone = _normalize_phone(identifier)
+            if not phone:
+                return _mobile_error("PHONE_INVALID", "Nomor telepon tidak valid.", 400)
+            employee = _employee_by_phone(phone, only_active=False)
+            if not employee:
+                return _mobile_error("NOT_FOUND", "Nomor telepon tidak ditemukan.", 400)
+            email = (employee.get("email") or "").strip()
+        else:
+            email = identifier
+            if not _looks_like_email(email):
+                return _mobile_error("EMAIL_INVALID", "Email tidak valid.", 400)
+
+        row = _get_user_by_email(email)
+        token = None
+        if row and int(_row_get(row, "is_active") or 0) == 1:
+            if not _password_reset_delivery_available(method):
+                return _mobile_error("DELIVERY_UNAVAILABLE", "Layanan reset belum dikonfigurasi.", 503)
+            if method == "whatsapp_otp":
+                token = _create_password_reset_token(int(row["id"]), _generate_otp_token(), ttl_minutes=10)
+            else:
+                token = _create_password_reset_token(int(row["id"]))
+            delivered, delivery_error = _send_password_reset_delivery(
+                email=email, phone=phone or None, method=method, token=token
+            )
+            if not delivered:
+                return _mobile_error("DELIVERY_FAILED", delivery_error or "Gagal mengirim instruksi reset.", 502)
+
+        data = {"message": "Instruksi reset telah dikirim jika akun terdaftar."}
+        if token and _show_reset_token_enabled():
+            data["reset_token"] = token
+        return _mobile_success(data)
+
+    @bp.post("/auth/reset_password")
+    def mobile_reset_password():
+        payload = request.get_json(silent=True) or {}
+        token = str(payload.get("token") or "").strip()
+        new_password = str(payload.get("new_password") or "")
+        new_password2 = str(payload.get("new_password2") or "")
+
+        if not token:
+            return _mobile_error("TOKEN_REQUIRED", "Token reset wajib diisi.", 400)
+        if len(new_password) < 6:
+            return _mobile_error("PASSWORD_TOO_SHORT", "Kata sandi baru minimal 6 karakter.", 400)
+        if new_password != new_password2:
+            return _mobile_error("PASSWORD_MISMATCH", "Kata sandi baru tidak sama.", 400)
+
+        user_id = _consume_password_reset_token(token)
+        if not user_id:
+            return _mobile_error("TOKEN_INVALID", "Token reset tidak valid atau telah kedaluwarsa.", 400)
+
+        _update_user_password(user_id, new_password, 0)
+        _revoke_active_user_sessions(user_id, reason="PASSWORD_RESET")
+        return _mobile_success({"message": "Kata sandi berhasil diperbarui. Silakan masuk kembali."})
 
     @bp.get("/me")
     def mobile_me():
@@ -82322,6 +82701,12 @@ def admin_bp() -> Blueprint:
         )
         if roster_tab not in {"daily", "rotation", "list", "duty-coverage"}:
             roster_tab = "daily"
+        # The old list URL remains valid, while Daily and Group are authoring
+        # methods within the same roster workspace and share one result list.
+        if roster_tab == "list":
+            roster_tab = "daily"
+        if user and user.role == "client_admin" and roster_tab == "daily":
+            roster_tab = "rotation"
         if daily_view == "copy":
             daily_view = "list"
         if daily_view not in {"list", "import"}:
@@ -82335,10 +82720,6 @@ def admin_bp() -> Blueprint:
         if roster_tab == "rotation" and not site_raw:
             site_raw = (request.args.get("crew_site_id") or "").strip()
         employee_raw = (request.args.get("employee_user_id") or "").strip()
-        # Daily authoring exposes only Project/month filters. Old save redirects
-        # must not silently hide other Employees behind an invisible filter.
-        if roster_tab == "daily":
-            employee_raw = ""
         bulk_site_raw = (request.args.get("bulk_site_id") or "").strip()
         bulk_query = (request.args.get("bulk_query") or "").strip()
         site_id = int(site_raw) if site_raw.isdigit() else None
@@ -82370,7 +82751,7 @@ def admin_bp() -> Blueprint:
             employee_user_id = None
         rosters = (
             []
-            if client_scope and roster_tab == "rotation"
+            if not site_id or (client_scope and roster_tab == "rotation")
             else _list_employee_rosters(
                 tenant_id=tenant_id,
                 site_id=site_id,
@@ -82500,7 +82881,7 @@ def admin_bp() -> Blueprint:
                     else None
                 ),
             )
-            if tenant_id and roster_tab in {"daily", "list"}
+            if tenant_id and roster_tab in {"daily", "rotation"}
             else None
         )
         daily_project = next(
@@ -82713,7 +83094,9 @@ def admin_bp() -> Blueprint:
     def rosters_save():
         user = _current_user()
         _require_hr_or_client_admin(user)
-        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
+        return_tab = request.form.get("return_roster_tab")
+        if return_tab not in {"daily", "rotation", "list"}:
+            return_tab = "daily"
         if request.form.get("roster_mode") == "bulk":
             month_key = (request.form.get("month") or _today_key()[:7]).strip()
             site_id = (request.form.get("site_filter_id") or "").strip()
@@ -82739,6 +83122,7 @@ def admin_bp() -> Blueprint:
                 site_id=(request.form.get("site_filter_id") or "").strip(),
             ))
         payload = payload or {}
+        payload["preserve_existing"] = True
         if user and user.role == "client_admin" and payload.get("site_id"):
             _require_client_admin_site(user, payload.get("site_id"))
         try:
@@ -82766,7 +83150,9 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_or_client_admin(user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
-        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
+        return_tab = request.form.get("return_roster_tab")
+        if return_tab not in {"daily", "rotation", "list"}:
+            return_tab = "daily"
         site_id = (request.form.get("site_id") or "").strip()
         payload, error = _roster_payload_from_form(request.form, user)
         if error:
@@ -82785,7 +83171,9 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_or_client_admin(user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
-        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
+        return_tab = request.form.get("return_roster_tab")
+        if return_tab not in {"daily", "rotation", "list"}:
+            return_tab = "daily"
         site_id = (request.form.get("site_id") or "").strip()
         try:
             _delete_employee_roster_by_id(
@@ -82805,7 +83193,9 @@ def admin_bp() -> Blueprint:
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
         site_id = (request.form.get("site_id") or "").strip()
         employee_user_id = (request.form.get("employee_user_id") or "").strip()
-        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
+        return_tab = request.form.get("return_roster_tab")
+        if return_tab not in {"daily", "rotation", "list"}:
+            return_tab = "daily"
         try:
             result = _roster_selected_action_from_form(request.form, user)
             label = "Hapus" if result["action"] == "delete" else "Lock Roster"
@@ -83211,7 +83601,12 @@ def admin_bp() -> Blueprint:
                     rotation_view="generate",
                     batch_key=batch_key,
                 ))
-            return redirect(url_for("admin.rosters", roster_tab="list", month=month_key))
+            return redirect(url_for(
+                "admin.rosters",
+                roster_tab="rotation",
+                month=month_key,
+                site_id=(request.form.get("site_id") or "").strip(),
+            ))
         except ValueError as err:
             flash(str(err))
         return redirect(
@@ -83301,7 +83696,9 @@ def admin_bp() -> Blueprint:
         _require_hr_or_client_admin(user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
         is_async_request = request.headers.get("X-Requested-With") == "XMLHttpRequest"
-        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
+        return_tab = request.form.get("return_roster_tab")
+        if return_tab not in {"daily", "rotation", "list"}:
+            return_tab = "daily"
         site_id = (request.form.get("site_id") or "").strip()
         try:
             result = _roster_copy_from_form(request.form, user)
@@ -83413,7 +83810,9 @@ def admin_bp() -> Blueprint:
         employee_raw = (request.form.get("employee_user_id") or "").strip()
         site_id = int(site_raw) if site_raw.isdigit() else None
         employee_user_id = int(employee_raw) if employee_raw.isdigit() else None
-        return_tab = "daily" if request.form.get("return_roster_tab") == "daily" else "list"
+        return_tab = request.form.get("return_roster_tab")
+        if return_tab not in {"daily", "rotation", "list"}:
+            return_tab = "daily"
         if user and user.role == "client_admin" and not site_id:
             flash("Client admin wajib memilih site untuk lock roster.")
             return redirect(url_for("admin.rosters", roster_tab=return_tab, month=month_key, open_lock="1"))
