@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
-{% set active = "rosters" %}
-{% set heading = "HR Management" %}
-{% set subtitle = "Attendance policies, assignment, shift, dan work schedule" %}
+{% set active = "projects" if project_context else "rosters" %}
+{% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else "HR Management" %}
+{% set subtitle = "" if project_context else "Attendance policies, assignment, shift, dan work schedule" %}
 
 {% block body %}
 {% from "dashboard/_roster_matrix_table.html" import roster_matrix_table %}
@@ -102,9 +102,9 @@
                 {% if row.lock_state == "published" %}
                 <a class="btn secondary roster-action-btn roster-lock-action is-published" href="{{ url_for('admin.roster_publication_detail', publication_key=row.active_publication_key) }}" aria-label="Roster sudah di-lock dan dipublikasikan" title="Sudah di-lock · buka bukti publication"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
                 {% elif row.lock_state in ["locked_unpublished", "drifted"] %}
-                <a class="btn secondary roster-action-btn roster-lock-action is-warning" href="{{ url_for('admin.rosters', roster_tab=roster_tab, month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Roster perlu Lock Roster Ulang" title="Perlu Lock Roster Ulang"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+                <a class="btn secondary roster-action-btn roster-lock-action is-warning" href="{{ roster_workspace_url(roster_tab=roster_tab, month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Roster perlu Lock Roster Ulang" title="Perlu Lock Roster Ulang"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
                 {% else %}
-                <a class="btn secondary roster-action-btn roster-lock-action is-unlocked" href="{{ url_for('admin.rosters', roster_tab=roster_tab, month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Lock roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Belum di-lock · buka Lock Roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M16 10V7a4 4 0 0 0-7.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
+                <a class="btn secondary roster-action-btn roster-lock-action is-unlocked" href="{{ roster_workspace_url(roster_tab=roster_tab, month=row.roster_date[:7], site_id=row.site_id or '', employee_user_id=row.employee_user_id or '', lock_date_from=row.roster_date, lock_date_to=row.roster_date, open_lock='1') }}" aria-label="Lock roster {{ row.employee_name or row.employee_email }} pada {{ row.roster_date|ddmmyyyy }}" title="Belum di-lock · buka Lock Roster"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M16 10V7a4 4 0 0 0-7.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></a>
                 {% endif %}
               </div>
               </div>
@@ -944,20 +944,23 @@
   }
 </style>
 
-<div class="hr-settings-shell{% if roster_tab == 'rotation' %} roster-group-workspace{% endif %}">
+{% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
+<div class="hr-settings-shell{% if roster_tab == 'rotation' %} roster-group-workspace{% endif %}{% if project_context %} project-workspace project-roster-workspace{% endif %}">
 <div class="card hr-binder">
+  {% if not project_context %}
   {% set work_schedule_tab = namespace(index=1) %}
   <nav class="tabs hr-binder-tabs" aria-label="Work Schedule Workspace Tabs">
-    <a class="tab-btn hr-binder-tab {% if roster_tab in ['daily', 'rotation'] %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='daily' if user.role != 'client_admin' else 'rotation', month=month_key, site_id=filters.site_id or '') }}" title="Buat dan lihat roster dalam satu workspace" {% if roster_tab in ['daily', 'rotation'] %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Roster</span></a>
+    <a class="tab-btn hr-binder-tab {% if roster_tab in ['daily', 'rotation'] %}active{% endif %}" href="{{ roster_workspace_url(roster_tab='daily' if user.role != 'client_admin' else 'rotation', month=month_key, site_id=filters.site_id or '') }}" title="Buat dan lihat roster dalam satu workspace" {% if roster_tab in ['daily', 'rotation'] %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Roster</span></a>
     {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
     {% if user.role != 'client_admin' %}
     {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
-    <a class="tab-btn hr-binder-tab {% if roster_tab == 'duty-coverage' %}active{% endif %}" href="{{ url_for('admin.rosters', roster_tab='duty-coverage', month=month_key) }}" title="Kelola employee pengganti saat roster tidak dapat dijalankan" {% if roster_tab == 'duty-coverage' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Penggantian</span></a>
+    <a class="tab-btn hr-binder-tab {% if roster_tab == 'duty-coverage' %}active{% endif %}" href="{{ roster_workspace_url(roster_tab='duty-coverage', month=month_key) }}" title="Kelola employee pengganti saat roster tidak dapat dijalankan" {% if roster_tab == 'duty-coverage' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Penggantian</span></a>
     {% endif %}
     {% endif %}
   </nav>
+  {% endif %}
   <div class="hr-binder-panel">
-<div class="roster-shell" data-roster-ui>
+<div class="roster-shell" data-roster-ui data-project-site-id="{{ project_context.site_id if project_context else '' }}">
   {% for msg in get_flashed_messages() %}
   <div class="alert info" role="status" aria-live="polite">{{ msg }}</div>
   {% endfor %}
@@ -1008,8 +1011,9 @@
    </div>
    {% endif %}
    <section class="card roster-daily-filter-panel" aria-label="Konteks Roster">
-     <form class="roster-daily-filter-grid" method="get" action="{{ url_for('admin.rosters') }}" data-roster-workspace-filter>
+     <form class="roster-daily-filter-grid" method="get" action="{{ roster_workspace_url() }}" data-roster-workspace-filter>
        {% if roster_tab == 'daily' and daily_roster_mode == 'bulk' %}<input type="hidden" name="roster_mode" value="bulk" />{% endif %}
+       {% if not project_context %}
        <div class="form-row">
          <label class="label" for="roster-daily-project-filter">Project</label>
          <select class="input" id="roster-daily-project-filter" name="site_id" data-roster-project-filter aria-label="Pilih Project" required>
@@ -1017,6 +1021,7 @@
            {% for site in sites %}<option value="{{ site.id }}"{% if filters.site_id == site.id %} selected{% endif %}>{{ site.name }}</option>{% endfor %}
          </select>
        </div>
+       {% endif %}
        <div class="form-row">
          <label class="label" for="roster-create-month">Bulan</label>
          <input class="input roster-month-picker" id="roster-create-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" required />
@@ -1030,7 +1035,7 @@
        </div>
        <div class="btn-row"><button class="btn primary" type="submit">Terapkan</button></div>
      </form>
-     <p class="muted">Metode menentukan cara membuat jadwal. Daftar hasil di bawah selalu menampilkan seluruh metode pada Project dan bulan ini. Untuk Salin, pilih metode Harian dan gunakan roster Harian yang sudah dibuat sebagai sumber.</p>
+     <p class="muted">Metode menentukan cara membuat jadwal untuk {{ project_context.site_name if project_context else 'Project terpilih' }}. Daftar hasil di bawah selalu menampilkan seluruh metode pada bulan ini. Untuk Salin, pilih metode Harian dan gunakan roster Harian yang sudah dibuat sebagai sumber.</p>
    </section>
    {% if roster_tab == "daily" %}
      <section class="roster-daily-editor card" data-roster-form>
@@ -1197,7 +1202,7 @@
         <button class="badge roster-publication-trigger {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><span aria-hidden="true">!</span></button>
       </div>
     </header>
-     <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ url_for('admin.rosters') }}">
+     <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ roster_workspace_url() }}">
        <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
        <input type="hidden" name="month" value="{{ month_key }}" />
        <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
@@ -1212,7 +1217,7 @@
       </div>
       <div class="btn-row">
          <button class="btn primary" type="submit">Terapkan</button>
-         <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab=roster_tab, month=month_key, site_id=filters.site_id or '') }}">Reset</a>
+         <a class="btn secondary" href="{{ roster_workspace_url(roster_tab=roster_tab, month=month_key, site_id=filters.site_id or '') }}">Reset</a>
       </div>
     </form>
      <div class="roster-selection-toolbar" data-daily-roster-selection data-roster-view-panel="vertical">
@@ -1397,10 +1402,10 @@
             <span class="roster-readiness-kicker">Agar status menjadi siap</span>
             {% if blocker.code == "roster_publish_target_empty" %}
             <p>Buat minimal satu roster Scheduled untuk periode yang sama, lalu kembali ke Daftar Hasil Roster dan gunakan Project serta Employee yang sesuai.</p>
-            <a class="btn primary" href="{{ url_for('admin.rosters', roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Buka Roster Harian</a>
+            <a class="btn primary" href="{{ roster_workspace_url(roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Buka Roster Harian</a>
             {% else %}
             <p>{{ blocker.action }}</p>
-            <a class="btn secondary" href="{{ url_for('admin.rosters', roster_tab=roster_tab, month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Periksa Daftar Hasil Roster</a>
+            <a class="btn secondary" href="{{ roster_workspace_url(roster_tab=roster_tab, month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Periksa Daftar Hasil Roster</a>
             {% endif %}
           </div>
         </section>
@@ -1648,7 +1653,7 @@
               <td>{{ item.client_name or "Semua client" }}<br><span class="muted">{{ item.site_name or "Semua site" }}</span></td>
               <td><strong>{{ item.employee_count }} employee · {{ item.roster_count }} roster</strong><br><span class="muted">{{ item.workday_count }} kerja · {{ item.offday_count }} off</span></td>
               <td><span class="roster-attendance-status {{ 'is-superseded' if item.status != 'PUBLISHED' else '' }}">{{ 'Siap Attendance' if item.status == 'PUBLISHED' else 'Digantikan' }}</span><br><span class="muted">{{ item.locked_count }} locked · {{ item.approved_count }} approved</span></td>
-              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span>{% if not item.consistency.ok %}<br><a href="{{ url_for('admin.rosters', roster_tab=roster_tab, month=item.date_from[:7], site_id=item.site_id or '', lock_date_from=item.date_from, lock_date_to=item.date_to, open_lock='1') }}">Lock Roster Ulang</a>{% endif %}</td>
+              <td>{{ item.published_at }}<br><span class="muted">{{ item.published_by_name or item.published_by_email or "System" }}</span>{% if not item.consistency.ok %}<br><a href="{{ roster_workspace_url(roster_tab=roster_tab, month=item.date_from[:7], site_id=item.site_id or '', lock_date_from=item.date_from, lock_date_to=item.date_to, open_lock='1') }}">Lock Roster Ulang</a>{% endif %}</td>
               <td class="roster-publication-actions"><a href="{{ url_for('admin.roster_publication_detail', publication_key=item.publication_key) }}">Detail</a><br><a href="{{ url_for('admin.roster_publication_export', publication_key=item.publication_key) }}">Export</a></td>
             </tr>
             {% else %}
@@ -1665,6 +1670,19 @@
 </div>
 </div>
 <script>
+  (function initProjectRosterContext() {
+    const root = document.querySelector('[data-roster-ui]');
+    const projectSiteId = root?.dataset.projectSiteId || '';
+    if (!projectSiteId) return;
+    root.querySelectorAll('form[method="post"]').forEach((form) => {
+      if (form.querySelector('input[name="project_site_id"]')) return;
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'project_site_id';
+      input.value = projectSiteId;
+      form.appendChild(input);
+    });
+  })();
   (function () {
     document.querySelectorAll('[data-roster-collapse-toggle]').forEach(toggle => {
       const content = document.getElementById(toggle.getAttribute('aria-controls'));

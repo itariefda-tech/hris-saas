@@ -151,7 +151,8 @@
   }
   async function submit(isSave) {
     if(busy || !form.reportValidity() || (isSave && !token)) return;
-    const body=JSON.stringify({setup:payload(),preview_token:token});
+    const projectSiteId=document.querySelector('[data-roster-ui]')?.dataset.projectSiteId||'';
+    const body=JSON.stringify({setup:payload(),preview_token:token,project_site_id:projectSiteId});
     form.querySelectorAll('fieldset').forEach(f=>{f.disabled=true;});
     busy=true; const atRevision=revision; preview.disabled=true; save.disabled=true; form.setAttribute('aria-busy','true'); notify(isSave?'Menyimpan setup…':'Memeriksa susunan…');
     try {

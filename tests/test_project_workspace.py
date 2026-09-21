@@ -483,17 +483,20 @@ def test_project_pkwt_entrypoint_scopes_options_api_and_writes(project_workspace
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
-def test_project_scheduling_reads_canonical_roster_and_links_existing_writers(project_workspace_db):
+def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writers(project_workspace_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
 
     with flask_app.test_client() as client:
         _login(client)
         daily_response = client.get(
-            "/dashboard/admin/projects/901/scheduling?month=2026-09"
+            "/dashboard/admin/projects/901/scheduling?month=2026-09&roster_tab=daily"
         )
         response = client.get(
-            "/dashboard/admin/projects/901/scheduling?month=2026-09&roster_method=group"
+            "/dashboard/admin/projects/901/scheduling?month=2026-09&roster_tab=rotation"
+        )
+        global_response = client.get(
+            "/dashboard/admin/rosters?month=2026-09&roster_tab=daily&site_id=901"
         )
         policy = client.get(
             "/dashboard/admin/policies?tab=shift&shift_tab=shift-setup&client_id=901&site_id=901"
@@ -501,22 +504,60 @@ def test_project_scheduling_reads_canonical_roster_and_links_existing_writers(pr
 
     assert response.status_code == 200
     assert daily_response.status_code == 200
-    assert (
-        b"/dashboard/admin/rosters?roster_tab=daily&amp;month=2026-09&amp;site_id=901"
-        in daily_response.data
-    )
-    assert b'<option value="daily" selected>Harian</option>' in daily_response.data
+    assert global_response.status_code == 200
     assert b"Project Morning" in response.data
     assert b"pub_project_901" in response.data
-    roster_url = b"/dashboard/admin/rosters?roster_tab=rotation&amp;month=2026-09&amp;site_id=901"
-    assert roster_url in response.data
-    assert b'name="roster_method"' in response.data
-    assert b'<option value="group" selected>Group</option>' in response.data
-    assert b"Lanjutkan ke Roster" in response.data
+    assert b'aria-label="Project Navigation"' in response.data
+    assert b'aria-label="Project Scheduling Navigation"' in response.data
+    assert b'data-project-site-id="901"' in response.data
+    assert b'<option value="rotation" selected>Group</option>' in response.data
+    assert b"data-rotation-ui" in response.data
+    assert b"Daftar Hasil Roster" in response.data
+    assert b"Daftar Roster Gabungan" in response.data
+    assert b'id="roster-daily-project-filter"' not in response.data
+    assert b"Roster Projection" not in response.data
+    assert b'<option value="daily" selected>Harian</option>' in daily_response.data
+    assert b"Setup Shift" in daily_response.data
+    assert b"Mode Roster" in daily_response.data
+    assert b'id="roster-daily-project-filter"' not in daily_response.data
+    assert b'id="roster-daily-project-filter"' in global_response.data
+    assert b'action="/dashboard/admin/projects/901/scheduling"' in response.data
     assert b"roster_tab=list" not in response.data
     assert b"crew_site_id=" not in response.data
     assert policy.status_code == 200
     assert b'value="901" selected' in policy.data
+
+    with flask_app.test_client() as client:
+        _login(client)
+        with client.session_transaction() as session:
+            session["csrf_token"] = "project-roster-csrf"
+        invalid_create = client.post(
+            "/dashboard/admin/rosters/save",
+            data={
+                "csrf_token": "project-roster-csrf",
+                "project_site_id": "901",
+                "return_roster_tab": "daily",
+                "month": "2026-09",
+                "site_filter_id": "901",
+                "site_id": "901",
+            },
+        )
+        scope_escape = client.post(
+            "/dashboard/admin/rosters/save",
+            data={
+                "csrf_token": "project-roster-csrf",
+                "project_site_id": "901",
+                "return_roster_tab": "daily",
+                "month": "2026-09",
+                "site_filter_id": "902",
+                "site_id": "902",
+            },
+        )
+    assert invalid_create.status_code == 302
+    assert invalid_create.headers["Location"].startswith(
+        "/dashboard/admin/projects/901/scheduling?roster_tab=daily&month=2026-09"
+    )
+    assert scope_escape.status_code == 404
 
 
 def test_project_attendance_is_exact_site_read_projection(project_workspace_db):
