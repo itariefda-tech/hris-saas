@@ -489,16 +489,32 @@ def test_project_scheduling_reads_canonical_roster_and_links_existing_writers(pr
 
     with flask_app.test_client() as client:
         _login(client)
-        response = client.get("/dashboard/admin/projects/901/scheduling?month=2026-09")
+        daily_response = client.get(
+            "/dashboard/admin/projects/901/scheduling?month=2026-09"
+        )
+        response = client.get(
+            "/dashboard/admin/projects/901/scheduling?month=2026-09&roster_method=group"
+        )
         policy = client.get(
             "/dashboard/admin/policies?tab=shift&shift_tab=shift-setup&client_id=901&site_id=901"
         )
 
     assert response.status_code == 200
+    assert daily_response.status_code == 200
+    assert (
+        b"/dashboard/admin/rosters?roster_tab=daily&amp;month=2026-09&amp;site_id=901"
+        in daily_response.data
+    )
+    assert b'<option value="daily" selected>Harian</option>' in daily_response.data
     assert b"Project Morning" in response.data
     assert b"pub_project_901" in response.data
-    assert b"/dashboard/admin/rosters?roster_tab=daily&amp;month=2026-09&amp;site_id=901" in response.data
-    assert b"/dashboard/admin/rosters?roster_tab=rotation&amp;rotation_view=crews&amp;crew_site_id=901" in response.data
+    roster_url = b"/dashboard/admin/rosters?roster_tab=rotation&amp;month=2026-09&amp;site_id=901"
+    assert roster_url in response.data
+    assert b'name="roster_method"' in response.data
+    assert b'<option value="group" selected>Group</option>' in response.data
+    assert b"Lanjutkan ke Roster" in response.data
+    assert b"roster_tab=list" not in response.data
+    assert b"crew_site_id=" not in response.data
     assert policy.status_code == 200
     assert b'value="901" selected' in policy.data
 

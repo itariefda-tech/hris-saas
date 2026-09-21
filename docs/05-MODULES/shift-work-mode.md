@@ -201,6 +201,12 @@ runtime Attendance atau perubahan aturan generator Rotation maupun request Bulk 
 Filter parent Roster memakai Project, bulan, dan metode dalam satu card. Form Harian
 disabled sampai Project dipilih. Project membawa konteks Client-nya secara canonical.
 Filter menjadi bagian dari URL dan membatasi tanggal serta Assignment authoring.
+Project Workspace menyediakan entry point kontekstual lain tanpa menjadi owner jadwal:
+Project sudah terkunci oleh `sites.id`, lalu pengguna memilih bulan dan metode Harian
+atau Group. Aksi Lanjutkan ke Roster tetap menuju endpoint canonical `admin.rosters`
+dengan `site_id`, `month`, dan `roster_tab` yang sesuai. Project Workspace hanya
+menampilkan proyeksi read-only; seluruh authoring, hasil gabungan, Salin, Lock, dan
+publication tetap dimiliki Work Schedule/Roster yang sama.
 Daftar Hasil Roster berada di bawah area metode, memakai Project/bulan yang sama dan
 memuat semua sumber, termasuk `rotation_template`, `copy`, dan import. Filter Employee
 opsional hanya mempersempit daftar hasil dan matriks; mengganti metode tidak memfilter

@@ -384,6 +384,13 @@
   {% elif project_view == 'scheduling' %}
   <form class="card project-filter" method="get" action="{{ url_for('admin.project_scheduling', site_id=project_context.site_id) }}">
     <div class="form-row"><label class="label" for="project-month">Bulan Roster</label><input class="input" id="project-month" name="month" type="month" value="{{ project_month }}" /></div>
+    <div class="form-row">
+      <label class="label" for="project-roster-method">Metode</label>
+      <select class="input" id="project-roster-method" name="roster_method">
+        <option value="daily"{% if project_roster_method == 'daily' %} selected{% endif %}>Harian</option>
+        <option value="group"{% if project_roster_method == 'group' %} selected{% endif %}>Group</option>
+      </select>
+    </div>
     <button class="btn primary" type="submit">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
       Terapkan
@@ -391,20 +398,18 @@
   </form>
   <div class="project-kpis">
     <article class="card project-kpi"><span>Shift tersedia</span><strong>{{ project_scheduling.shift_count }}</strong><a href="{{ project_urls.work_rules }}">Kelola Shift &rarr;</a></article>
-    <article class="card project-kpi"><span>Roster bulan ini</span><strong>{{ project_scheduling.roster_count }}</strong><a href="{{ project_urls.roster_list }}">Daftar Roster &rarr;</a></article>
+    <article class="card project-kpi"><span>Roster bulan ini</span><strong>{{ project_scheduling.roster_count }}</strong><a href="{{ project_urls.roster }}">Daftar Hasil Roster &rarr;</a></article>
     <article class="card project-kpi"><span>Roster Final</span><strong>{{ project_scheduling.locked_count }}</strong><span>{{ project_scheduling.roster_status }}</span></article>
     <article class="card project-kpi"><span>Publication</span><strong>{{ project_scheduling.publication_status }}</strong>{% if project_scheduling.publication %}<span>{{ project_scheduling.publication.publication_key }}</span>{% endif %}</article>
   </div>
   <article class="card">
     <div class="project-context-header__actions">
       <div>
-        <h3 style="margin:0">Roster Actions</h3>
-        <p class="muted" style="margin:3px 0 0; font-size:13px;">Kelola jadwal dan penerbitan roster operasional.</p>
+        <h3 style="margin:0">Buat Jadwal Project</h3>
+        <p class="muted" style="margin:3px 0 0; font-size:13px;">Lanjutkan dengan metode {{ 'Group' if project_roster_method == 'group' else 'Harian' }} untuk {{ project_month }}. Salin tersedia dari metode Harian setelah roster sumber dibuat.</p>
       </div>
       <div class="project-actions" aria-label="Roster Actions">
-        <a class="btn primary" href="{{ project_urls.roster_daily }}">Roster Harian</a>
-        <a class="btn secondary" href="{{ project_urls.roster_group }}">Roster Group</a>
-        <a class="btn secondary" href="{{ project_urls.roster_list }}">Publication / Lock</a>
+        <a class="btn primary" href="{{ project_urls.roster }}">Lanjutkan ke Roster</a>
       </div>
     </div>
     <p class="muted" style="margin:14px 0 0; font-size:12.5px; border-top:1px solid var(--border); padding-top:10px;">Pilih <strong>Setup Shift</strong> pada parent tab di atas untuk membuka pengaturan shift dan work rules.</p>
@@ -432,7 +437,7 @@
     <div class="project-empty" role="status">
       <h3>Roster belum dikonfigurasi</h3>
       <p class="muted">Buat roster melalui Work Schedule canonical untuk Project dan bulan ini.</p>
-      <a class="btn primary" href="{{ project_urls.roster_daily }}">Buka Roster Harian</a>
+      <a class="btn primary" href="{{ project_urls.roster }}">Lanjutkan ke Roster</a>
     </div>
     {% endif %}
   </article>

@@ -81166,6 +81166,10 @@ def admin_bp() -> Blueprint:
         work_time = None
         payroll_readiness = None
         month_key, month_from, month_to = _project_workspace_month_bounds(request.args.get("month"))
+        project_roster_method = (request.args.get("roster_method") or "daily").strip().lower()
+        if project_roster_method not in {"daily", "group"}:
+            project_roster_method = "daily"
+        canonical_roster_tab = "rotation" if project_roster_method == "group" else "daily"
         period_key, period_from, period_to = _project_workspace_month_bounds(request.args.get("period"))
         attendance_from, attendance_to = _project_workspace_date_bounds()
         if view_name == "scheduling":
@@ -81299,17 +81303,9 @@ def admin_bp() -> Blueprint:
                 "admin.policies", tab="policies", policy_child_tab="break-management",
                 client_id=context.client_id, site_id=context.site_id,
             ),
-            "roster_daily": url_for(
-                "admin.rosters", roster_tab="daily", month=month_key,
+            "roster": url_for(
+                "admin.rosters", roster_tab=canonical_roster_tab, month=month_key,
                 site_id=context.site_id,
-            ),
-            "roster_list": url_for(
-                "admin.rosters", roster_tab="list", month=month_key,
-                site_id=context.site_id,
-            ),
-            "roster_group": url_for(
-                "admin.rosters", roster_tab="rotation", rotation_view="crews",
-                crew_site_id=context.site_id,
             ),
             "attendance": url_for(
                 "admin.attendance", site_id=context.site_id,
@@ -81371,6 +81367,7 @@ def admin_bp() -> Blueprint:
             project_payroll=payroll_readiness,
             project_payroll_available=project_payroll_available,
             project_month=month_key,
+            project_roster_method=project_roster_method,
             project_period=period_key,
             project_attendance_from=attendance_from,
             project_attendance_to=attendance_to,
