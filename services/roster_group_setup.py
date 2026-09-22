@@ -113,6 +113,10 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
                 raise ValueError("Bagian pola tidak valid.")
             selected_shift = segment.get("shift_id")
             shift_id = setup_shift_ids.get(str(selected_shift))
+            if shift_id is None and str(selected_shift or "").isdigit():
+                candidate = int(selected_shift)
+                if candidate in shift_map:
+                    shift_id = candidate
             if shift_id is None:
                 shift_id = _integer(selected_shift, "Shift", maximum=2**63-1)
             if shift_id not in shift_map:

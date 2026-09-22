@@ -10,6 +10,7 @@
   const preview = q('[data-setup-preview]'), save = q('[data-setup-save]'), message = q('[data-setup-message]');
   const requestKey = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
   let token = null, busy = false, serial = 0, revision = 0;
+  const savedShiftIds = new Map();
   const elem = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
   const input = (type, value) => { const e = elem('input', '', 'input'); e.type = type; e.value = value || ''; return e; };
   const field = (parent, label, control) => { const id = 'setup-field-' + (++serial); control.id = id; const wrap = elem('div', '', 'form-row'); const l = elem('label', label, 'label'); l.htmlFor = id; wrap.append(l, control); parent.append(wrap); return control; };
@@ -64,11 +65,15 @@
         field(row, 'Grace (mnt)', grace), field(row, 'Minimum Work (mnt)', minimum), field(row, 'Durasi (hari)', duration),
       ].forEach(control => control.closest('.form-row').querySelector('.label').classList.toggle('sr-only', index > 0));
       setupShiftsBox.append(row);
+      const shiftSave = elem('button', '', 'btn rotation-setup-shift-save'); shiftSave.type = 'button'; shiftSave.disabled = !site.value;
+      shiftSave.setAttribute('aria-label', 'Simpan Shift'); shiftSave.title = 'Simpan Shift';
+      shiftSave.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M5 4h11l3 3v13H5zM8 4v6h8V4M8 20v-6h8v6"/></svg>';
+      shiftSave.addEventListener('click', () => saveShift(index, shiftSave)); row.append(shiftSave);
     }
     refreshSiteContext(); invalidate();
   }
   function pattern() {
-    return setupShiftEntries().map(entry => ({shift_id: entry.key, days: Number(entry.duration_days)}));
+    return setupShiftEntries().map((entry, index) => ({shift_id: savedShiftIds.get(index) || entry.key, days: Number(entry.duration_days)}));
   }
   function updateCycle() {
     const days = [];
@@ -134,9 +139,25 @@
   function payload() {
     return {request_key: requestKey, site_id:Number(site.value),
       effective_from:start.value, work_mode_policy_id:Number(q('#setup-mode').value), pattern:pattern(),
-      setup_shifts:setupShiftEntries(),
+      setup_shifts:setupShiftEntries().filter((entry, index) => !savedShiftIds.has(index)),
       crews:Array.from(crewsBox.children).map(card => ({name:card.querySelector('[data-crew-name]').value, phase_offset_days:Number(card.querySelector('[data-phase]').value), leader_employee_id:card.querySelector('[data-leader]').value ? Number(card.querySelector('[data-leader]').value) : null,
         members:Array.from(card.querySelectorAll('[data-member]:checked')).map(box => { const row=box.closest('[data-member-row]'); return {employee_id:Number(box.dataset.employeeId), assignment_id:Number(box.value), effective_from:row.querySelector('[data-member-start]').value, effective_to:row.querySelector('[data-member-end]').value}; })}))};
+  }
+  async function saveShift(index, button) {
+    if (busy || savedShiftIds.has(index)) return;
+    const entry = setupShiftEntries()[index];
+    if (!entry || !site.value) return;
+    const row = setupShiftsBox.children[index];
+    if (!Array.from(row.querySelectorAll('input')).every(control => control.disabled || control.checkValidity())) {
+      notify('Lengkapi field Setup Shift terlebih dahulu.', true); return;
+    }
+    button.disabled = true; button.classList.add('is-saving');
+    try {
+      const response = await fetch(form.dataset.shiftSaveUrl, {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json','X-CSRF-Token':q('[name="csrf_token"]').value}, body:JSON.stringify({setup:{request_key:requestKey,site_id:Number(site.value),month:start.value.slice(0,7) || new Date().toISOString().slice(0,7),setup_shifts:[{...entry,key:'setup-0'}]},project_site_id:site.value})});
+      const result = await response.json(); if (!response.ok || !result.ok) throw new Error(result.message || 'Shift gagal disimpan.');
+      savedShiftIds.set(index, result.shifts[0].id); refreshSiteContext(); notify('Shift berhasil disimpan.');
+    } catch (error) { notify(error.message || 'Shift gagal disimpan.', true); button.disabled = false; }
+    finally { button.classList.remove('is-saving'); }
   }
   function showResult(result) {
     const container=q('[data-setup-result]'); container.replaceChildren(elem('h4', result.name), elem('p', result.site_name + ' · ' + result.effective_from + ' – ' + (result.effective_to || 'tanpa akhir') + ' · Siklus ' + result.cycle_days + ' hari · ' + result.member_count + ' anggota'));
