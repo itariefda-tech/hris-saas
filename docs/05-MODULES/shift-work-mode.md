@@ -104,7 +104,8 @@ menyinkronkan `client_id` dari relasi canonical `sites.client_id` demi integrita
 dan kompatibilitas backward contract. Khusus pada tab Holiday, ketika scope toggle
 dipilih "Semua" (`TENANT`), filter project utama di atas secara otomatis direset menjadi
 "Pilih Project (Semua)" dan daftar memuat seluruh holiday tanpa batasan site_id.
-Roster dan feature-gated Penggantian are parent binder tabs inside Work Schedule.
+Work Schedule langsung membuka workspace Roster tanpa tab parent tambahan. Penggantian
+tetap dibuka sebagai aksi operasional dari Daftar Hasil Roster ketika feature aktif.
 Tab Roster memiliki satu filter Project (`sites.id`) dan bulan, lalu pilihan metode
 Harian atau Group. Metode hanya memilih area authoring; Daftar Hasil Roster dan
 matriks di bawahnya selalu menggabungkan semua sumber untuk Project/bulan tersebut.

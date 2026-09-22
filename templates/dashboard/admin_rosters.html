@@ -975,19 +975,6 @@
   <div class="alert info" role="status" aria-live="polite">{{ msg }}</div>
   {% endfor %}
 
-  {% if not project_context %}
-  {% set work_schedule_tab = namespace(index=1) %}
-  <nav class="tabs hr-binder-tabs" aria-label="Work Schedule Workspace Tabs">
-    <a class="tab-btn hr-binder-tab {% if roster_tab in ['daily', 'rotation'] %}active{% endif %}" href="{{ roster_workspace_url(roster_tab='daily' if user.role != 'client_admin' else 'rotation', month=month_key, site_id=filters.site_id or '') }}" title="Buat dan lihat roster dalam satu workspace" {% if roster_tab in ['daily', 'rotation'] %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Roster</span></a>
-    {% if user.role != 'client_admin' %}
-    {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
-    {% set work_schedule_tab.index = work_schedule_tab.index + 1 %}
-    <a class="tab-btn hr-binder-tab {% if roster_tab == 'duty-coverage' %}active{% endif %}" href="{{ roster_workspace_url(roster_tab='duty-coverage', month=month_key) }}" title="Kelola employee pengganti saat roster tidak dapat dijalankan" {% if roster_tab == 'duty-coverage' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">{{ "%02d"|format(work_schedule_tab.index) }}</span><span class="hr-binder-tab__label">Penggantian</span></a>
-    {% endif %}
-    {% endif %}
-  </nav>
-  {% endif %}
-
    {% if roster_tab in ["daily", "rotation"] %}
   {% set roster_publication_attention = not active_roster_publication or not active_roster_publication.consistency.ok %}
    {% if roster_tab in ["daily", "rotation"] %}

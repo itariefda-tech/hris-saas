@@ -68,12 +68,9 @@ def test_roster_daily_child_workflow_defaults_and_scopes_form_to_list(phase6_bro
             wait_until="networkidle",
         )
 
-        parent_tabs = page.get_by_role("navigation", name="Work Schedule Workspace Tabs")
         daily_tabs = page.get_by_role("navigation", name="Roster Harian Child Tabs")
-        assert parent_tabs.get_by_role("link", name="Salin Roster").count() == 0
-        assert parent_tabs.get_by_role("link", name="Import Roster").count() == 0
+        assert page.get_by_role("navigation", name="Work Schedule Workspace Tabs").count() == 0
         assert daily_tabs.count() == 0
-        assert parent_tabs.get_by_role("link", name="Roster Harian").get_attribute("aria-current") == "page"
         assert page.locator("[data-roster-form]").is_visible()
         assert page.locator(".roster-list-panel").is_visible()
         publication_button = page.get_by_role("button", name="Lihat status publikasi roster")

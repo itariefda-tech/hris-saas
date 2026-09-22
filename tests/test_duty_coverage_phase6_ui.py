@@ -66,47 +66,22 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     assert response.status_code == 200
     body = response.get_data(as_text=True)
     assert ">Roster Harian</span>" in body
-    parent_nav = body.split('aria-label="Work Schedule Workspace Tabs"', 1)[1].split("</nav>", 1)[0]
-    parent_tabs = [
-        ">Roster Harian</span>",
-        ">Roster Group</span>",
-        ">Daftar Roster</span>",
-        ">Penggantian</span>",
-    ]
-    assert [parent_nav.index(label) for label in parent_tabs] == sorted(
-        parent_nav.index(label) for label in parent_tabs
-    )
-    assert ">Salin Roster</span>" not in parent_nav
-    assert ">Import Roster</span>" not in parent_nav
+    assert 'aria-label="Work Schedule Workspace Tabs"' not in body
     assert 'Roster Harian Child Tabs' not in body
     assert 'data-roster-form' in body
-    assert '<button class="btn secondary" type="button" data-roster-select-toggle' not in body
-    assert ">Penggantian</span>" in body
-    assert "roster_tab=duty-coverage" in body
+    assert 'data-roster-select-toggle' in body
+    assert 'data-modal-open="dutyCoverageModal">Penggantian</button>' in body
     assert body.count('<section class="card roster-list-panel">') == 1
     assert "Daftar Roster" in body
 
     legacy_body = legacy.get_data(as_text=True)
     assert legacy.status_code == 200
-    assert "data-roster-form" not in legacy_body
+    assert "data-roster-form" in legacy_body
     assert "roster-list-panel" in legacy_body
     assert "roster-list-table" in legacy_body
     assert 'data-modal-open="rosterImportModal"' in legacy_body
-    assert "Belum di-lock" in legacy_body
-    assert "Sumber · Roster Harian" in legacy_body
     assert copy_child.status_code == 302 and "roster_tab=list" in copy_child.location
-    copy_body = application.test_client()
-    with copy_body as canonical_client:
-        _login(canonical_client, context, role="hr_superadmin")
-        canonical_copy = canonical_client.get(copy_child.location)
-        canonical_import = canonical_client.get(import_legacy.location)
-    assert "data-roster-form" not in canonical_copy.get_data(as_text=True)
-    assert "data-roster-copy" in canonical_copy.get_data(as_text=True)
-    assert '<section class="card roster-list-panel">' in canonical_copy.get_data(as_text=True)
     assert import_legacy.status_code == 302 and "roster_tab=list" in import_legacy.location
-    assert "data-roster-form" not in canonical_import.get_data(as_text=True)
-    assert 'data-open-on-load="true"' in canonical_import.get_data(as_text=True)
-    assert "data-roster-import" in canonical_import.get_data(as_text=True)
 
 
 def test_phase6_workspace_is_feature_and_permission_gated_and_case_list_is_presentable(

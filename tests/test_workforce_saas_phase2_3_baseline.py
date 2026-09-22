@@ -1480,13 +1480,7 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert ">Apply</button>" in roster_template
     assert "Belum ada roster pada filter yang dipilih." in roster_template
     assert "Create / Update" not in roster_template
-    parent_nav = roster_template.split('aria-label="Work Schedule Workspace Tabs"', 1)[1].split("</nav>", 1)[0]
-    assert parent_nav.index(">Roster Harian</span>") < parent_nav.index(">Roster Group</span>")
-    assert parent_nav.index(">Roster Group</span>") < parent_nav.index(">Daftar Roster</span>")
-    assert ">Lock Roster</span>" not in parent_nav
-    assert ">Bulk Shift</span>" not in parent_nav
-    assert ">Salin Roster</span>" not in parent_nav
-    assert ">Import Roster</span>" not in parent_nav
+    assert 'aria-label="Work Schedule Workspace Tabs"' not in roster_template
     assert 'roster-daily-binder-tabs' not in roster_template
     assert 'data-roster-copy-selected' in roster_template
     assert 'data-modal-open="rosterImportModal"' in roster_template
