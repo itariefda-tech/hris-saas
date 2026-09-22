@@ -18,6 +18,12 @@ code_references:
 
 Leave owns tenant-scoped policies, employee requests, validation, approval/rejection state, and the approved-leave effect consumed by Attendance. Request creation does not itself block attendance; only the approved canonical state does.
 
+Konfigurasi Leave Policy berada pada Work Rules → Policies → Izin & cuti, bersama
+bagian Presensi & operasional dalam satu workspace. Kedua bagian menyimpan policy
+secara terpisah; Leave tetap memakai `leave_policies` dan resolver Leave sendiri.
+URL lama dengan `policy_child_tab=leave-policy` tetap membuka workspace Policies.
+Edit Leave Policy memverifikasi tenant dan scope record asal serta scope tujuan.
+
 Software status is `FUNCTIONAL`: request lifecycle, source-owned approval, Attendance effect, and paid/unpaid Payroll outcomes passed focused certification. Operational rollout remains separate from functional status.
 
 Pengajuan sakit beberapa hari sudah memakai satu `leave_requests` dengan

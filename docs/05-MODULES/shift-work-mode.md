@@ -93,11 +93,18 @@ termasuk Shift off-day dan overnight. Fixture Duty Coverage dan R1B memakai `SIT
 dengan `sites.id` tenant terkait; Shift global R1B tetap tanpa tenant/owner.
 
 HR Management exposes `Work Rules` and `Work Schedule` as permission-aware sidebar
-children. Attendance Policies (01), Shift (02), Leave Policy (03), Break Time (04),
-dan Holiday (05) are parent binder tabs inside Work Rules. Tepat di bawah kelima binder tab
+children. Policies (01), Shift (02), Break Time (03), dan Holiday (04) adalah parent
+binder tabs Work Rules. Policies menampilkan bagian Presensi & operasional dan
+Izin & cuti pada satu workspace dengan form Simpan yang terpisah. Tabel
+`attendance_policies` dan `leave_policies`, resolver, serta lifecycle masing-masing
+tetap dimiliki domain asal. URL `policy_child_tab=leave-policy` tetap membuka
+workspace yang sama untuk kompatibilitas. Pratinjau fasilitas efektif membaca
+kedua resolver berdasarkan Project, Employee opsional, dan tanggal; hasil policy
+bukan pengganti gate paket, permission, Assignment, atau Roster.
+Tepat di bawah keempat binder tab
 Work Rules, terdapat dedicated Project Filter panel (`.work-rules-project-filter-panel`)
 yang memfilter data tampilan berdasarkan Project (`site_id`) tanpa month picker.
-Pada antarmuka kelima tab Work Rules, scope Client telah dihilangkan sepenuhnya dari UI
+Pada antarmuka keempat tab Work Rules, scope Client telah dihilangkan sepenuhnya dari UI
 dan input form: hanya scope Project (`SITE`) dan Employee (`EMPLOYEE`, difilter sesuai
 Project) yang diekspos kepada pengguna. Backend secara otomatis menurunkan dan
 menyinkronkan `client_id` dari relasi canonical `sites.client_id` demi integritas data
@@ -110,6 +117,8 @@ Tab Roster memiliki satu panel filter Project (`sites.id`) mandiri yang memakai
 ukuran dan padding panel Project Filter Work Rules. Tepat di bawah filter tersebut,
 Matriks Work Schedule menjadi tampilan awal dan memuat seluruh Employee dengan
 Assignment aktif pada Project terpilih, termasuk Employee yang belum memiliki roster.
+Card legenda `KODE & JAM SHIFT` pada matriks bersifat read-only dan tidak menampilkan
+ikon edit; Setup Shift tetap dimiliki flow authoring Roster.
 Field Tanggal Mulai memilih periode kalender matriks; periode memakai tanggal mulai
 sampai hari terakhir riil bulan (28/29/30/31). Tombol panah atas/bawah di samping nama dan jabatan
 mengubah serta menomori ulang urutan tampilan di browser tanpa menulis urutan domain

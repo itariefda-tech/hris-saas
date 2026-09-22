@@ -12,14 +12,15 @@ def test_work_rules_is_an_hr_management_sidebar_child():
     assert "hr_management_endpoint == 'admin.policies'" in sidebar
 
 
-def test_work_rules_parent_tabs_keep_policies_and_schedule_setup_together():
+def test_work_rules_parent_tabs_keep_combined_policies_and_schedule_setup_together():
     template = (ROOT / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
-    for label in ("Policies", "Shift", "Leave Policy", "Break Time", "Holiday"):
+    for label in ("Policies", "Shift", "Break Time", "Holiday"):
         assert f">{label}</span>" in template
-    assert template.index('>Policies</span>') < template.index('>Shift</span>') < template.index('>Leave Policy</span>') < template.index('>Break Time</span>') < template.index('>Holiday</span>')
+    assert template.index('>Policies</span>') < template.index('>Shift</span>') < template.index('>Break Time</span>') < template.index('>Holiday</span>')
+    assert '>Leave Policy</span>' not in template
     assert 'aria-label="Work Rules Workspace Tabs"' in template
-    assert template.count('class="tab-btn hr-binder-tab') == 5
+    assert template.count('class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %}') == 4
     assert ">Break Management</span>" not in template
     assert ">Shift Setup</span>" not in template
     assert ">Work Mode Setup</span>" not in template
@@ -28,11 +29,13 @@ def test_work_rules_parent_tabs_keep_policies_and_schedule_setup_together():
     assert 'data-project-filter' in template
 
 
-def test_policy_form_and_list_render_in_the_same_workspace_with_list_after_form():
+def test_attendance_and_leave_forms_render_in_the_same_policy_workspace():
     template = (ROOT / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
-    assert template.count('policy_child_tab in ["create", "list"]') == 2
-    assert template.index('id="attendance-policy"') < template.index('class="table table-wide policy-list-table"')
+    assert template.count('policy_child_tab in ["create", "list", "leave-policy"]') == 3
+    assert template.index('id="attendance-policy"') < template.index('class="table table-wide policy-list-table"') < template.index('id="leave-policy-section"')
+    assert 'id="policy-effective-preview"' in template
+    assert 'id="leave-policy-create"' in template
     assert ">Daftar Policy</span>" not in template
 
 
@@ -43,7 +46,7 @@ def test_work_rules_parent_tabs_use_scrollable_binder_style():
     assert "overflow-x:auto;" in stylesheet
 
 
-def test_in_form_project_fields_are_hidden_across_all_five_binder_tabs():
+def test_in_form_project_fields_are_hidden_across_work_rules_sections():
     admin_policies = (ROOT / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
     holiday_panel = (ROOT / "templates/dashboard/_holiday_calendar_panel.html").read_text(encoding="utf-8")
     break_panel = (ROOT / "templates/dashboard/_break_management_panel.html").read_text(encoding="utf-8")

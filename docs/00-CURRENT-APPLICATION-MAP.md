@@ -205,10 +205,10 @@ Shift master + Work Mode policy ── authoring input                   │
 | Assignment | Create | Single compatibility + atomic bulk Employee | ACTIVE | HR Management → Assignment | `AssignmentService` |
 | Assignment | List/Edit | Scoped filtering and replacement-history edit | ACTIVE | Assignment → List | `assignments` |
 | PKWT | Contract | List/create/edit/transition/document | ACTIVE-PARTIAL | Assignment → PKWT | `PkwtService`, `employee_contracts` |
-| Work Rules | Attendance policy | Client/Site/Employee scope | ACTIVE | Work Rules → Policies | `attendance_policies` |
+| Work Rules | Attendance policy | Client/Site/Employee scope | ACTIVE | Work Rules → Policies → Presensi & operasional | `attendance_policies` |
 | Work Rules | Shift master | Explicit Client/Site/Employee owner | ACTIVE | Work Rules → Shift | `shifts` |
 | Work Rules | Holiday | Tenant/Client/Site CRUD | ACTIVE | Work Rules → Holiday Calendar | `holidays` |
-| Work Rules | Leave policy | Policy type enablement and scope | ACTIVE | Work Rules → Leave Policy | `leave_policies` |
+| Work Rules | Leave policy | Policy type enablement and scope | ACTIVE | Work Rules → Policies → Izin & cuti | `leave_policies` |
 | Work Rules | Break time | Scoped CRUD/archive | ACTIVE | Work Rules → Break Time | `break_schedules` |
 | Work Schedule | Roster Harian | Per-Employee/bulk preview and apply | ACTIVE | Work Schedule → Roster Harian | `employee_rosters` |
 | Work Schedule | Roster Group | Site pattern, Shift setup, Crew/Membership | ACTIVE-PARTIAL | Work Schedule → Roster Group | roster/rotation services and tables |
@@ -356,7 +356,7 @@ Admin sidebar [permission/module/add-on conditional]
 │   └── Company | Clients | Sites | Structure
 ├── HR Management
 │   ├── Assignment: Assignment | PKWT
-│   ├── Work Rules: Policies | Shift | Holiday | Leave Policy | Break Time
+│   ├── Work Rules: Policies (Presensi + Izin & cuti) | Shift | Break Time | Holiday
 │   ├── Work Schedule: Roster Harian | Roster Group | Daftar Roster | Penggantian*
 │   └── Work Time: Timesheet | Overtime | Perlu Ditangani | Rekonsiliasi
 ├── Employee

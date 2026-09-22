@@ -15865,6 +15865,31 @@ def _get_policy_by_id(policy_id: int) -> dict | None:
         conn.close()
 
 
+def _policy_scope_allows_actor(user: User | None, policy: dict | sqlite3.Row | None) -> bool:
+    if not user or not policy:
+        return False
+    if user.role in OWNER_ROLES:
+        return True
+    actor_tenant_id = int(_resolve_tenant_id_for_user(user) or 0)
+    policy_tenant_id = int(_row_get(policy, "tenant_id") or 0)
+    if not actor_tenant_id or (policy_tenant_id and policy_tenant_id != actor_tenant_id):
+        return False
+    scope = str(_row_get(policy, "scope_type") or "").upper()
+    client_id = int(_row_get(policy, "client_id") or 0) or None
+    site_id = int(_row_get(policy, "site_id") or 0) or None
+    employee_id = int(_row_get(policy, "employee_id") or 0) or None
+    if scope == "CLIENT":
+        return _tenant_scope_allows_client(user, client_id)
+    if scope == "SITE":
+        return _tenant_scope_allows_site(user, site_id)
+    if scope == "EMPLOYEE":
+        return bool(
+            _tenant_scope_allows_site(user, site_id)
+            and _tenant_scope_allows_employee(user, employee_id)
+        )
+    return False
+
+
 def _is_internal_ho_policy_record(policy: sqlite3.Row | dict | None) -> bool:
     if not policy:
         return False
@@ -31597,6 +31622,11 @@ def _leave_policy_scope_from_payload(payload: dict, actor: User | None) -> tuple
 
 def _normalize_leave_policy_payload(payload: dict, actor: User | None) -> dict:
     scope_type, tenant_id, client_id, site_id, employee_id = _leave_policy_scope_from_payload(payload, actor)
+    if not _policy_scope_allows_actor(actor, {
+        "tenant_id": tenant_id, "scope_type": scope_type, "client_id": client_id,
+        "site_id": site_id, "employee_id": employee_id,
+    }):
+        raise PermissionError("leave_policy_scope_denied")
     name = str(payload.get("name") or "Leave Policy").strip()[:160] or "Leave Policy"
     effective_from = _normalize_date_input(payload.get("effective_from"))
     if not effective_from:
@@ -31635,7 +31665,7 @@ def _list_leave_policies(actor: User | None, *, status: str | None = None, limit
             params.append(status)
         tenant_id = _holiday_actor_tenant_id(actor)
         if actor and actor.role not in OWNER_ROLES and tenant_id:
-            clauses.append("(lp.tenant_id = ? OR c.tenant_id = ? OR s.tenant_id = ?)")
+            clauses.append("(lp.tenant_id = ? OR (lp.tenant_id IS NULL AND (c.tenant_id = ? OR s.tenant_id = ?)))")
             params.extend([tenant_id, tenant_id, tenant_id])
         if actor and actor.role in CLIENT_ROLES and actor.client_id:
             clauses.append("(lp.client_id = ? OR s.client_id = ?)")
@@ -31666,9 +31696,11 @@ def _upsert_leave_policy(payload: dict, actor: User | None, policy_id: int | Non
         _ensure_attendance_rule_schema(conn)
         now = _now_ts()
         if policy_id:
-            existing = conn.execute("SELECT id FROM leave_policies WHERE id = ?", (int(policy_id),)).fetchone()
+            existing = conn.execute("SELECT * FROM leave_policies WHERE id = ?", (int(policy_id),)).fetchone()
             if not existing:
                 raise LookupError("Leave Policy tidak ditemukan.")
+            if not _policy_scope_allows_actor(actor, existing):
+                raise PermissionError("leave_policy_scope_denied")
             conn.execute(
                 """
                 UPDATE leave_policies
@@ -31745,6 +31777,7 @@ def _resolve_leave_policy_for_context(
                    END AS match_rank
             FROM leave_policies
             WHERE status = 'active'
+              AND (tenant_id = :tenant_id OR tenant_id IS NULL)
               AND effective_from <= :target_date
               AND (effective_to IS NULL OR effective_to = '' OR effective_to >= :target_date)
               AND (
@@ -81340,8 +81373,9 @@ def admin_bp() -> Blueprint:
                 client_id=context.client_id, site_id=context.site_id,
             ),
             "leave_policy": url_for(
-                "admin.policies", tab="policies", policy_child_tab="leave-policy",
+                "admin.policies", tab="policies", policy_child_tab="list",
                 client_id=context.client_id, site_id=context.site_id,
+                _anchor="leave-policy-section",
             ),
             "break_time": url_for(
                 "admin.policies", tab="policies", policy_child_tab="break-management",
@@ -84437,6 +84471,66 @@ def admin_bp() -> Blueprint:
             tenant_id=tenant_id,
             client_id=client_scope,
         )
+        preview_date_raw = (request.args.get("preview_date") or "").strip()
+        preview_date = _normalize_date_input(preview_date_raw) if preview_date_raw else _today_key()
+        preview_employee_id = request.args.get("preview_employee_id", type=int)
+        policy_preview = None
+        if not project_context and prefill_site_id and (request.args.get("tab") or "policies") == "policies":
+            if not preview_date:
+                abort(400)
+            if not _tenant_scope_allows_site(user, prefill_site_id):
+                abort(403)
+            preview_employee_id = int(preview_employee_id or 0) or None
+            preview_employee = None
+            if preview_employee_id:
+                preview_employee = next(
+                    (
+                        option for option in policy_employees
+                        if int(option.get("employee_id") or 0) == preview_employee_id
+                        and int(option.get("site_id") or 0) == prefill_site_id
+                    ),
+                    None,
+                )
+                if not preview_employee:
+                    abort(403)
+            preview_assignment = (
+                _get_active_assignment(int(preview_employee["employee_user_id"]), preview_date)
+                if preview_employee else None
+            )
+            if preview_employee and (
+                not preview_assignment
+                or int(preview_assignment.get("site_id") or 0) != prefill_site_id
+            ):
+                policy_preview = {"unavailable": "Employee tidak memiliki Assignment aktif di Project ini pada tanggal preview."}
+            else:
+                preview_shift_id = (
+                    _canonical_employee_shift_id(int(preview_employee["employee_user_id"]), preview_date)
+                    if preview_employee else None
+                )
+                attendance_policy = _resolve_attendance_policy(
+                    prefill_site_id, prefill_client_id, preview_shift_id,
+                    as_of_date=preview_date, employee_id=preview_employee_id,
+                )
+                leave_policy = _resolve_leave_policy_for_context(
+                    employee_id=preview_employee_id, client_id=prefill_client_id,
+                    site_id=prefill_site_id, tenant_id=tenant_id, date_key=preview_date,
+                )
+                policy_preview = {
+                    "attendance": _attendance_policy_with_owner_method_override(attendance_policy),
+                    "attendance_source": {
+                        "tenant_employee_policy": "Employee",
+                        "tenant_site_policy": "Project",
+                        "tenant_client_policy": "Client (data lama)",
+                        "tenant_policy_gap": "Default platform (policy berakhir)",
+                        "owner_platform_default": "Default platform",
+                        "internal_ho_site_policy": "Head Office internal",
+                    }.get(
+                        attendance_policy.get("policy_source"),
+                        attendance_policy.get("policy_source") or "Default platform",
+                    ),
+                    "leave": leave_policy,
+                    "employee_name": preview_employee.get("name") if preview_employee else None,
+                }
         shift_master = (
             _list_shifts(tenant_id, include_global=not bool(project_context))
             if tenant_id and user and user.role == "hr_superadmin" else []
@@ -84459,6 +84553,9 @@ def admin_bp() -> Blueprint:
             policies=policy_context["policies"] if not client_scope else _annotate_policy_statuses(_list_policies_by_client(client_scope)),
             policy_context=policy_context,
             policy_employees=policy_employees,
+            policy_preview=policy_preview,
+            policy_preview_date=preview_date,
+            policy_preview_employee_id=preview_employee_id,
             shift_master=shift_master,
             shift_scope_clients=_list_clients_for_tenant(tenant_id) if tenant_id else [],
             shift_scope_sites=_list_sites_for_tenant(tenant_id) if tenant_id else [],
@@ -84499,10 +84596,16 @@ def admin_bp() -> Blueprint:
             _upsert_leave_policy(dict(request.form), user, policy_id=policy_id)
             flash("Leave Policy berhasil disimpan.")
         except PermissionError:
-            flash("Scope Leave Policy tidak diizinkan.")
+            abort(403)
         except (LookupError, ValueError) as err:
             flash(str(err))
-        return redirect(url_for("admin.policies", tab="policies", policy_child_tab="leave-policy"))
+        return_site_id = request.form.get("site_id", type=int)
+        if not _tenant_scope_allows_site(user, return_site_id):
+            return_site_id = None
+        return redirect(url_for(
+            "admin.policies", tab="policies", policy_child_tab="list",
+            site_id=return_site_id, _anchor="leave-policy-section",
+        ))
 
     def _render_timesheet_overtime_workspace(workspace_mode: str):
         user = _current_user()
@@ -85097,6 +85200,11 @@ def admin_bp() -> Blueprint:
         if scope_type == "EMPLOYEE" and not _employee_matches_policy_site(employee_id, site_id):
             flash("Employee tidak aktif pada site yang dipilih.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="create"))
+        if not _policy_scope_allows_actor(user, {
+            "tenant_id": _resolve_tenant_id_for_user(user), "scope_type": scope_type,
+            "client_id": client_id, "site_id": site_id, "employee_id": employee_id,
+        }):
+            abort(403)
         if user and user.role == "client_admin":
             if scope_type == "CLIENT":
                 _require_client_admin_client(user, client_id)
@@ -85150,13 +85258,17 @@ def admin_bp() -> Blueprint:
             },
         )
         flash("Policy berhasil ditambahkan.")
-        return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
+        return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list", site_id=site_id))
 
     @bp.route("/policies/<int:policy_id>/update", methods=["POST"])
     def policies_update(policy_id: int):
         user = _current_user()
         _require_hr_or_client_admin(user)
         before = _get_policy_by_id(policy_id)
+        if not before:
+            abort(404)
+        if not _policy_scope_allows_actor(user, before):
+            abort(403)
         scope_type = (request.form.get("scope_type") or "CLIENT").strip().upper()
         client_id_raw = (request.form.get("client_id") or "").strip()
         site_id_raw = (request.form.get("site_id") or "").strip()
@@ -85222,6 +85334,11 @@ def admin_bp() -> Blueprint:
         if scope_type == "EMPLOYEE" and not _employee_matches_policy_site(employee_id, site_id):
             flash("Employee tidak aktif pada site yang dipilih.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
+        if not _policy_scope_allows_actor(user, {
+            "tenant_id": _resolve_tenant_id_for_user(user), "scope_type": scope_type,
+            "client_id": client_id, "site_id": site_id, "employee_id": employee_id,
+        }):
+            abort(403)
         if user and user.role == "client_admin":
             if before:
                 before_scope = before.get("scope_type")
@@ -85287,13 +85404,17 @@ def admin_bp() -> Blueprint:
             },
         )
         flash("Policy berhasil diperbarui.")
-        return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
+        return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list", site_id=site_id))
 
     @bp.route("/policies/<int:policy_id>/end", methods=["POST"])
     def policies_end(policy_id: int):
         user = _current_user()
         _require_hr_or_client_admin(user)
         before = _get_policy_by_id(policy_id)
+        if not before:
+            abort(404)
+        if not _policy_scope_allows_actor(user, before):
+            abort(403)
         if user and user.role == "client_admin":
             if before and before.get("scope_type") == "CLIENT":
                 _require_client_admin_client(user, before.get("client_id"))
@@ -85326,6 +85447,8 @@ def admin_bp() -> Blueprint:
         if not before:
             flash("Policy tidak ditemukan.")
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
+        if not _policy_scope_allows_actor(user, before):
+            abort(403)
         if user and user.role == "client_admin":
             scope = before.get("scope_type")
             if scope == "CLIENT":

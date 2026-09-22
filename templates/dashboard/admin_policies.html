@@ -171,6 +171,25 @@
   .leave-policy-form-grid { grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
   .leave-policy-form-grid .form-row { grid-template-columns:1fr; gap:8px; align-items:normal; }
   .leave-policy-form-grid .btn-fixed-100 { margin-left:0; }
+  .policy-workspace-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
+  .policy-workspace-heading h3 { margin:0; font-size:18px; color:var(--text); }
+  .policy-workspace-heading p { margin:4px 0 0; color:var(--muted); font-size:12px; }
+  .policy-section-jump { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+  .policy-section-jump a { color:var(--accent); font-size:13px; font-weight:750; text-decoration:none; }
+  .policy-section-jump a + a::before { content:"·"; color:var(--muted); padding-right:8px; }
+  .policy-preview { margin-top:16px; border:1px solid color-mix(in srgb, var(--accent) 15%, var(--border)); border-radius:16px; background:color-mix(in srgb, var(--panel) 92%, var(--accent) 4%); padding:18px 20px; }
+  .policy-preview-form { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; margin:0; }
+  .policy-preview-form .form-row { display:flex; flex-direction:column; gap:6px; min-width:190px; margin:0; }
+  .policy-preview-form .label { font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted); }
+  .policy-preview-form .input { height:40px; border-radius:10px; border:1.5px solid var(--border); font-size:13.5px; }
+  .policy-preview-form .btn { height:40px; padding:0 20px; border-radius:10px; }
+  .policy-preview-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px; margin-top:16px; }
+  .policy-preview-group { min-width:0; border:1px solid var(--border); border-radius:14px; padding:14px 16px; }
+  .policy-preview-group h4 { margin:0 0 3px; font-size:14px; }
+  .policy-preview-group p { margin:0 0 10px; color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+  .policy-preview-flags { display:flex; gap:6px; flex-wrap:wrap; }
+  .policy-preview-note { margin:12px 0 0; color:var(--muted); font-size:12px; }
+  @media (max-width:680px) { .policy-preview-grid { grid-template-columns:1fr; } .policy-preview-form .form-row { width:100%; } }
   .policy-binary-toggle {
     position:relative;
     display:inline-flex;
@@ -238,14 +257,12 @@
   {% macro purl(t, pt, st) %}{{ url_for('admin.project_shift_setup', site_id=project_context.site_id, tab=t, policy_child_tab=pt, shift_tab=st) if project_context else url_for('admin.policies', site_id=project_prefill_site_id or '', tab=t, policy_child_tab=pt, shift_tab=st) }}{% endmacro %}
   <div class="work-rules-tabs-header">
   <nav class="tabs {% if project_context %}hr-management-child-tabs{% else %}hr-binder-tabs work-rules-parent-tabs{% endif %}" aria-label="Work Rules Workspace Tabs" data-legacy-route-label="Schedule Rules">
-    <a class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %} {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}active{% endif %}" href="{{ purl('policies', 'list', '') }}" {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list'] %}aria-current="page"{% endif %}>{% if not project_context %}<span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>{% endif %}<span>Policies</span></a>
+    <a class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %} {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list', 'leave-policy'] %}active{% endif %}" href="{{ purl('policies', 'list', '') }}" {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list', 'leave-policy'] %}aria-current="page"{% endif %}>{% if not project_context %}<span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>{% endif %}<span>Policies</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     {% if user.role == "hr_superadmin" %}
     <a class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %} {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ purl('shift', '', 'shift-setup') }}" {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}>{% if not project_context %}<span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>{% endif %}<span>Shift</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     {% endif %}
-    <a class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %} {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}active{% endif %}" href="{{ purl('policies', 'leave-policy', '') }}" {% if policy_tab != 'shift' and policy_child_tab == 'leave-policy' %}aria-current="page"{% endif %}>{% if not project_context %}<span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>{% endif %}<span>Leave Policy</span></a>
-    {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     <a class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %} {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}active{% endif %}" href="{{ purl('policies', 'break-management', '') }}" {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}aria-current="page"{% endif %}>{% if not project_context %}<span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>{% endif %}<span>Break Time</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
     {% if user.role == "hr_superadmin" %}
@@ -264,7 +281,7 @@
       {% if policy_tab == 'shift' %}
       <input type="hidden" name="shift_tab" value="{{ shift_child_tab }}" />
       {% else %}
-      <input type="hidden" name="policy_child_tab" value="{{ policy_child_tab }}" />
+      <input type="hidden" name="policy_child_tab" value="{{ 'list' if policy_child_tab == 'leave-policy' else policy_child_tab }}" />
       {% endif %}
       <div class="form-row">
         <label class="label" for="work-rules-project-filter">Project</label>
@@ -276,6 +293,61 @@
         </select>
       </div>
     </form>
+  </section>
+  {% endif %}
+
+  {% if not project_context and policy_tab != 'shift' and policy_child_tab in ['create', 'list', 'leave-policy'] %}
+  <section class="policy-preview" id="policy-effective-preview" aria-labelledby="policy-preview-title">
+    <div class="policy-workspace-heading">
+      <div><h3 id="policy-preview-title">Fasilitas efektif</h3><p>Pratinjau aturan yang berlaku untuk Project, Employee, dan tanggal yang dipilih.</p></div>
+    </div>
+    {% if project_prefill_site_id %}
+    <form class="policy-preview-form" method="get" action="{{ url_for('admin.policies', _anchor='policy-effective-preview') }}">
+      <input type="hidden" name="tab" value="policies" />
+      <input type="hidden" name="policy_child_tab" value="list" />
+      <input type="hidden" name="site_id" value="{{ project_prefill_site_id }}" />
+      <div class="form-row"><label class="label" for="policy-preview-employee">Employee</label>
+        <select class="input" id="policy-preview-employee" name="preview_employee_id">
+          <option value="">Semua Employee (aturan Project)</option>
+          {% for employee in policy_employees or [] %}
+          {% if employee.site_id == project_prefill_site_id %}<option value="{{ employee.employee_id }}" {% if policy_preview_employee_id == employee.employee_id %}selected{% endif %}>{{ employee.nik or '-' }} - {{ employee.name or employee.email }}</option>{% endif %}
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row"><label class="label" for="policy-preview-date">Tanggal</label><input class="input" id="policy-preview-date" type="date" name="preview_date" value="{{ policy_preview_date }}" required /></div>
+      <button class="btn secondary" type="submit">Lihat fasilitas</button>
+    </form>
+    {% if policy_preview.unavailable %}
+    <p class="policy-preview-note" role="status">{{ policy_preview.unavailable }}</p>
+    {% elif policy_preview %}
+    <div class="policy-preview-grid">
+      <div class="policy-preview-group">
+        <h4>Presensi &amp; operasional</h4>
+        <p>Sumber: {{ policy_preview.attendance_source }}{% if policy_preview.attendance.policy_id %} · Policy #{{ policy_preview.attendance.policy_id }}{% endif %}{% if policy_preview.attendance.owner_method %} · metode diatur Owner{% endif %}</p>
+        <div class="policy-preview-flags">
+          {% for label, enabled in [('GPS', policy_preview.attendance.allow_gps), ('Selfie wajib', policy_preview.attendance.require_selfie), ('QR', policy_preview.attendance.allow_qr), ('Auto Checkout', policy_preview.attendance.auto_checkout), ('Guard Tour', policy_preview.attendance.guard_tour_enabled), ('Patroli Ops', policy_preview.attendance.patrol_ops_enabled)] %}
+          <span class="badge {{ 'success' if enabled else 'secondary' }}">{{ label }} {{ 'ON' if enabled else 'OFF' }}</span>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="policy-preview-group">
+        <h4>Izin &amp; cuti</h4>
+        <p>Sumber: {{ policy_preview.leave.name }}{% if policy_preview.leave.id %} · Policy #{{ policy_preview.leave.id }}{% endif %}</p>
+        <div class="policy-preview-flags">
+          <span class="badge {{ 'success' if policy_preview.leave.enable_leave_request else 'secondary' }}">Leave Request {{ 'ON' if policy_preview.leave.enable_leave_request else 'OFF' }}</span>
+          {% for key, option in leave_policy_type_options.items() %}
+          {% set enabled = policy_preview.leave.enable_leave_request and policy_preview.leave.get(key ~ '_enabled') %}
+          <span class="badge {{ 'success' if enabled else 'secondary' }}">{{ option.label }} {{ 'ON' if enabled else 'OFF' }}</span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <p class="policy-preview-note">Ini menunjukkan keputusan policy. Ketersediaan akhir fitur juga mengikuti paket, permission, dan kesiapan Assignment/Roster.</p>
+    {% endif %}
+    {% else %}
+    <p class="policy-preview-note">Pilih Project pada filter di atas untuk melihat fasilitas efektif.</p>
+    {% endif %}
+    <nav class="policy-section-jump" aria-label="Bagian Policies"><a href="#attendance-policy">Presensi &amp; operasional</a><a href="#leave-policy-section">Izin &amp; cuti</a></nav>
   </section>
   {% endif %}
 
@@ -482,8 +554,9 @@
 {% endif %}
 
 {# {% if policy_tab != "shift" and policy_child_tab == "create" %} #}
-{% if policy_tab != "shift" and policy_child_tab in ["create", "list"] %}
+{% if policy_tab != "shift" and policy_child_tab in ["create", "list", "leave-policy"] %}
 <div class="card" id="attendance-policy" style="margin-top:16px;">
+  <div class="policy-workspace-heading"><div><h3>Presensi &amp; operasional</h3><p>Atur metode presensi dan fasilitas operasional untuk scope yang dipilih.</p></div></div>
   <form class="form-grid policy-form-grid" method="post" action="{{ url_for('admin.policies_create') }}" data-policy-form>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-row policy-scope-field">
@@ -576,8 +649,9 @@
 {% endif %}
 
 {# {% if policy_tab != "shift" and policy_child_tab == "list" %} #}
-{% if policy_tab != "shift" and policy_child_tab in ["create", "list"] %}
+{% if policy_tab != "shift" and policy_child_tab in ["create", "list", "leave-policy"] %}
 <div class="card" style="margin-top:12px;">
+  <div class="policy-workspace-heading"><div><h3>Daftar Policy Presensi</h3><p>Riwayat aturan presensi sesuai scope dan periode berlakunya.</p></div></div>
   <table class="table table-wide policy-list-table" aria-label="Daftar policy">
     <thead>
       <tr>
@@ -765,9 +839,10 @@
 {% include "dashboard/_break_management_panel.html" %}
 {% endif %}
 
-{% if policy_tab != "shift" and policy_child_tab == "leave-policy" %}
-<div class="card" data-leave-policy-panel>
-  <form class="form-grid leave-policy-form-grid" method="post" action="{{ url_for('admin.leave_policy_save') }}" data-leave-policy-form>
+{% if policy_tab != "shift" and policy_child_tab in ["create", "list", "leave-policy"] %}
+<div class="card" id="leave-policy-section" data-leave-policy-panel>
+  <div class="policy-workspace-heading"><div><h3>Izin &amp; cuti</h3><p>Atur jenis pengajuan Leave yang tersedia untuk scope yang dipilih.</p></div></div>
+  <form class="form-grid leave-policy-form-grid" id="leave-policy-create" method="post" action="{{ url_for('admin.leave_policy_save') }}" data-leave-policy-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="policy-scope-header">
       <div class="form-row policy-scope-field">
@@ -841,6 +916,7 @@
 </div>
 
 <div class="card">
+  <div class="policy-workspace-heading"><div><h3>Daftar Leave Policy</h3><p>Riwayat jenis pengajuan izin dan cuti sesuai scope dan periode berlakunya.</p></div></div>
   <table class="table table-wide" aria-label="Daftar leave policy">
     <thead>
       <tr>
@@ -1288,6 +1364,12 @@
       });
     });
   })();
+</script>
+
+<script>
+  if (new URLSearchParams(window.location.search).get('policy_child_tab') === 'leave-policy' && !window.location.hash) {
+    document.getElementById('leave-policy-section')?.scrollIntoView({ block: 'start' });
+  }
 </script>
 
 {% if user.role == "hr_superadmin" %}

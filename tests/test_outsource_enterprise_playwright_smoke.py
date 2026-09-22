@@ -211,6 +211,12 @@ def test_attendance_core_admin_holiday_and_break_crud_persist_after_reload(tmp_p
                 f"{base_url}/dashboard/admin/policies?tab=policies&policy_child_tab=list",
                 wait_until="networkidle",
             )
+            assert page.locator('nav[aria-label="Work Rules Workspace Tabs"] a').count() == 4
+            assert page.locator("#leave-policy-create").is_visible()
+            assert page.locator("#policy-effective-preview").is_visible()
+            page.locator("#work-rules-project-filter").select_option(str(seeded["site_id"]))
+            page.wait_for_load_state("networkidle")
+            assert page.locator(".policy-preview-group").count() == 2
             policy_form = page.locator("[data-policy-form]")
             info_button = policy_form.locator('[data-modal-open="policyInfoModal"]')
             assert info_button.is_visible()
