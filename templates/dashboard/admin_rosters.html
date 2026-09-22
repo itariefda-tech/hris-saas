@@ -160,16 +160,23 @@
   .daily-shift-setup { display:grid; gap:12px; padding-bottom:14px; border-bottom:1px solid var(--border); }
   .daily-shift-setup-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
   .daily-shift-setup-head h3, .daily-shift-setup-head p { margin:0; }
+  .daily-shift-setup-toggle { display:inline-flex; align-items:center; gap:8px; width:max-content; padding:6px 10px; border:1px solid var(--border); border-radius:9px; background:var(--panel); color:var(--text); font-weight:750; cursor:pointer; }
+  .daily-shift-setup-toggle-icon { display:inline-block; font-size:18px; line-height:1; transition:transform .18s ease; }
+  .daily-shift-setup-toggle[aria-expanded="true"] .daily-shift-setup-toggle-icon { transform:rotate(180deg); }
+  .daily-shift-setup-content[hidden] { display:none !important; }
   .daily-shift-setup fieldset { display:grid; gap:12px; margin:0; padding:0; border:0; }
   .daily-shift-setup fieldset > .form-row { display:grid; grid-template-columns:auto calc(5ch + 15px); gap:10px; align-items:center; width:fit-content; }
-  #daily-setup-shift-count { width:calc(5ch + 15px); min-width:calc(5ch + 15px); }
   .daily-shift-setup .btn-row { justify-content:flex-start; }
   .daily-shift-setup .btn-row > .btn { flex:0 0 auto; width:auto; min-width:0; }
-  .daily-shift-setup-rows { display:grid; gap:10px; }
-  .daily-shift-setup-row { display:grid; grid-template-columns:112px minmax(96px, 1fr) repeat(2, minmax(112px, .8fr)) minmax(92px, .65fr) minmax(122px, .9fr); gap:10px; align-items:end; }
-  .daily-shift-setup-row > .daily-shift-setup-save { grid-column:7; width:40px; min-width:40px; height:40px; padding:9px; background:#93c5fd; border-color:#60a5fa; color:#fff; }
-  .daily-shift-setup-row > .daily-shift-setup-save.is-saving { background:linear-gradient(135deg,#2563eb,#1d4ed8); border-color:#1d4ed8; }
-  .daily-shift-setup-row > .daily-shift-setup-save svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .daily-shift-setup-rows { display:grid; gap:10px; overflow-x:auto; padding-bottom:2px; }
+  .daily-shift-setup-row { display:grid; grid-template-columns:108px 195px 104px 104px 82px 135px auto; min-width:880px; gap:8px; align-items:end; }
+  .daily-shift-setup-row__actions { display:flex; align-items:flex-end; gap:6px; min-width:0; }
+  .daily-shift-setup-row__actions .daily-shift-setup-remove,
+  .daily-shift-setup-row__actions .daily-shift-setup-add { width:40px; min-width:40px; height:40px; padding:8px; }
+  .daily-shift-setup-row__actions .daily-shift-setup-remove svg { width:20px; height:20px; display:block; }
+  .daily-shift-setup-row__actions .daily-shift-setup-save { width:40px; min-width:40px; height:40px; padding:9px; background:#93c5fd; border-color:#60a5fa; color:#fff; }
+  .daily-shift-setup-row__actions .daily-shift-setup-save.is-saving { background:linear-gradient(135deg,#2563eb,#1d4ed8); border-color:#1d4ed8; }
+  .daily-shift-setup-row__actions .daily-shift-setup-save svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
   .daily-shift-setup-row .form-row { display:grid; grid-template-columns:1fr; gap:6px; align-content:start; min-width:0; }
   .roster-daily-form-fieldset { display:contents; }
   .roster-daily-filter-panel { padding-block:14px; }
@@ -331,7 +338,6 @@
     .roster-tools-grid,
     .roster-bulk-summary { grid-template-columns:1fr; }
     .roster-daily-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-     .daily-shift-setup-row { grid-template-columns:repeat(3, minmax(0, 1fr)); }
      .roster-list-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
@@ -343,8 +349,6 @@
     .roster-edit-form-grid .btn-row { grid-column:1 / -1; }
     .roster-edit-form-grid .btn-row { flex-direction:column-reverse; }
     .roster-edit-form-grid .btn-row > .btn { width:100%; }
-    .daily-shift-setup-row { grid-template-columns:1fr; }
-    .daily-shift-setup-row > .daily-shift-setup-save { grid-column:1; }
     .roster-daily-filter-panel { padding-block:12px; }
     .roster-daily-filter-grid { gap:12px; }
     .roster-daily-filter-grid .form-row:not(.roster-context-field--month):not(.roster-context-field--method) { flex-basis:100%; }
@@ -1229,12 +1233,19 @@
         <input type="hidden" name="project_site_id" value="{{ project_context.site_id if project_context else '' }}" />
         <input type="hidden" data-daily-shift-setup-site value="{{ daily_project.id if daily_project else '' }}" />
         <input type="hidden" data-daily-shift-setup-month value="{{ month_key }}" />
-        <fieldset{% if not daily_project %} disabled{% endif %}>
-          <div class="form-row"><label class="label" for="daily-setup-shift-count">Jumlah Shift</label><input class="input" id="daily-setup-shift-count" type="number" min="1" max="20" value="1" required /></div>
-          <div class="daily-shift-setup-rows" data-daily-shift-setup-rows hidden></div>
-        </fieldset>
-        <div class="alert" data-daily-shift-setup-message role="status" tabindex="-1" hidden></div>
-        <div class="btn-row daily-shift-setup-actions"><button class="btn primary daily-shift-setup-save" type="submit" data-daily-shift-setup-save aria-label="Simpan Shift" title="Simpan Shift"{% if not daily_project %} disabled{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M5 4h11l3 3v13H5zM8 4v6h8V4M8 20v-6h8v6"/></svg></button></div>
+        <button class="daily-shift-setup-toggle" type="button" data-daily-shift-setup-toggle aria-expanded="{{ 'false' if shift_options else 'true' }}">
+          <span class="daily-shift-setup-toggle-icon" aria-hidden="true">⌄</span><span>Setup Shift</span>
+        </button>
+        <div class="daily-shift-setup-content" data-daily-shift-setup-content{% if shift_options %} hidden{% endif %}>
+          <fieldset{% if not daily_project %} disabled{% endif %}>
+            <div class="daily-shift-setup-rows" data-daily-shift-setup-rows hidden></div>
+          </fieldset>
+          <div class="alert" data-daily-shift-setup-message role="status" tabindex="-1" hidden></div>
+          <div class="btn-row daily-shift-setup-actions" hidden>
+            <button class="btn secondary" type="button" data-daily-shift-add aria-label="Tambah Shift" title="Tambah Shift">+</button>
+            <button class="btn primary daily-shift-setup-save" type="submit" data-daily-shift-setup-save aria-label="Simpan Shift" title="Simpan Shift"{% if not daily_project %} disabled{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M5 4h11l3 3v13H5zM8 4v6h8V4M8 20v-6h8v6"/></svg></button>
+          </div>
+        </div>
       </form>
       <form class="roster-form-grid roster-daily-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}" data-daily-roster-authoring data-preview-url="{{ url_for('admin.daily_roster_preview') }}" data-apply-url="{{ url_for('admin.daily_roster_apply') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -1297,10 +1308,6 @@
             {% endfor %}
           </div>
           <span class="muted" id="roster-bulk-empty" role="status">Pilih Project terlebih dahulu.</span>
-        </div>
-        <div class="form-row full">
-          <label class="label" for="roster-notes">Notes</label>
-          <input class="input" id="roster-notes" name="notes" placeholder="Opsional" />
         </div>
         <p class="muted full" id="roster-shift-help" role="status" aria-live="polite"></p>
         <div class="btn-row full">
@@ -2292,7 +2299,6 @@
       bulkBoxes.forEach(box => { box.checked = !box.disabled && batchRequest.employee_ids.includes(Number(box.value)); });
       shift.value = String(batchRequest.shift_pattern_ids[0]);
       document.getElementById("roster-work-mode").value = String(batchRequest.work_mode_policy_id);
-      document.getElementById("roster-notes").value = batchRequest.notes || "";
     }
     sync();
   })();

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from werkzeug.datastructures import MultiDict
 
@@ -81,6 +83,19 @@ def test_daily_shift_setup_http_and_daily_form_contract(r1b_db):
     assert 'Setup Shift' in html
     assert 'Setup tidak membuat durasi maupun pola roster.' in html
     assert 'daily_roster_shift_setup.js' in html
+    assert 'data-daily-shift-setup-toggle' in html
+    assert 'data-daily-shift-setup-content' in html
+    assert 'id="roster-notes"' not in html
+    assert 'id="daily-setup-shift-count"' not in html
+    assert 'data-daily-shift-add' in html
+    assert '>+</button>' in html
+    assert 'grid-template-columns:108px 195px 104px 104px 82px 135px auto' in html
+    shift_setup_script = (Path(presensi.__file__).resolve().parent / "static/js/daily_roster_shift_setup.js").read_text(encoding="utf-8")
+    assert "save.disabled = !form.checkValidity()" in shift_setup_script
+    assert "save.disabled = !form.reportValidity()" not in shift_setup_script
+    assert "daily-shift-setup-remove" in shift_setup_script
+    assert "index === total - 1" in shift_setup_script
+    assert "data-daily-shift-setup-toggle" in shift_setup_script
     assert 'data-daily-roster-authoring' in html
     assert 'data-daily-roster-preview-modal' in html
     assert '>Tinjau Roster</button>' in html
