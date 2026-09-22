@@ -19,7 +19,7 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
     tenant_id = runtime._shift_rotation_actor_tenant(actor, runtime._resolve_tenant_id_for_user(actor))
     signature = {"digest": _digest(payload), "actor": actor.id, "tenant": tenant_id}
     signer = URLSafeTimedSerializer(secret, salt="daily-roster-shift-setup-v1")
-    if save:
+    if save and token:
         try:
             if not isinstance(token, str) or signer.loads(token, max_age=1800) != signature:
                 raise ValueError("Setup Shift berubah. Jalankan Preview terlebih dahulu.")

@@ -154,7 +154,7 @@
     const projectSiteId=document.querySelector('[data-roster-ui]')?.dataset.projectSiteId||'';
     const body=JSON.stringify({setup:payload(),preview_token:token,project_site_id:projectSiteId});
     form.querySelectorAll('fieldset').forEach(f=>{f.disabled=true;});
-    busy=true; const atRevision=revision; preview.disabled=true; save.disabled=true; form.setAttribute('aria-busy','true'); notify(isSave?'Menyimpan setup…':'Memeriksa susunan…');
+    busy=true; const atRevision=revision; preview.disabled=true; save.disabled=true; save.classList.toggle('is-saving', isSave); form.setAttribute('aria-busy','true'); notify(isSave?'Menyimpan setup…':'Memeriksa susunan…');
     try {
       const response=await fetch(isSave?form.dataset.saveUrl:form.dataset.previewUrl, {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json','X-CSRF-Token':q('[name="csrf_token"]').value}, body:body});
       if(!response.headers.get('content-type')?.includes('application/json')) throw new Error('Sesi atau akses tidak tersedia. Muat ulang halaman dan masuk kembali bila perlu.');
@@ -163,7 +163,7 @@
       if(revision !== atRevision) { notify('Susunan berubah saat diperiksa. Jalankan Preview Susunan kembali.'); return; }
       token=result.preview_token; showResult(result); notify('Susunan valid. Periksa matriks lalu Simpan Setup.');
     } catch(error) { notify(error.message || 'Koneksi terputus. Coba kembali.',true); message.focus(); }
-    finally {form.querySelectorAll('fieldset').forEach(f=>{f.disabled=false;});busy=false; preview.disabled=false; save.disabled=!token; form.removeAttribute('aria-busy');}
+    finally {form.querySelectorAll('fieldset').forEach(f=>{f.disabled=false;});busy=false; preview.disabled=false; save.disabled=!token; save.classList.remove('is-saving'); form.removeAttribute('aria-busy');}
   }
   form.addEventListener('submit', e => {e.preventDefault(); submit(false);});
   form.addEventListener('input', invalidate);

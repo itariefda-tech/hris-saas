@@ -4897,6 +4897,10 @@ html[data-theme="light"] .rotation-pattern span {
 
 .rotation-setup-shifts { display:grid; gap:10px; }
 .rotation-setup-shift-row { display:grid; grid-template-columns:112px minmax(96px, .75fr) minmax(112px, .7fr) minmax(112px, .7fr) minmax(92px, .6fr) minmax(122px, .8fr) minmax(94px, .6fr); gap:10px; align-items:end; }
+.rotation-setup-actions { justify-content:flex-start; }
+.rotation-setup-save { width:40px; min-width:40px; height:40px; padding:9px; background:#93c5fd; border-color:#60a5fa; color:#fff; }
+.rotation-setup-save.is-saving { background:linear-gradient(135deg,#2563eb,#1d4ed8); border-color:#1d4ed8; }
+.rotation-setup-save svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 .rotation-setup-shift-row .form-row { min-width:0; }
 .rotation-setup-shift-kind { position:relative; display:grid; grid-template-columns:1fr 1fr; align-items:center; width:100%; min-width:0; min-height:40px; padding:3px; overflow:hidden; border:1px solid var(--border); border-radius:11px; background:rgba(8,14,26,.42); color:var(--muted); cursor:pointer; isolation:isolate; }
 .rotation-setup-shift-kind::before { content:""; position:absolute; z-index:-1; inset:3px 50% 3px 3px; border-radius:8px; background:linear-gradient(180deg, color-mix(in srgb, var(--accent) 76%, white), var(--accent)); box-shadow:0 3px 10px rgba(14,165,233,.24); transition:transform .18s ease, background .18s ease, box-shadow .18s ease; }

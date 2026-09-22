@@ -108,6 +108,9 @@ Roster dan feature-gated Penggantian are parent binder tabs inside Work Schedule
 Tab Roster memiliki satu filter Project (`sites.id`) dan bulan, lalu pilihan metode
 Harian atau Group. Metode hanya memilih area authoring; Daftar Hasil Roster dan
 matriks di bawahnya selalu menggabungkan semua sumber untuk Project/bulan tersebut.
+Pada entrypoint Project Workspace, Project sudah dikunci oleh context URL canonical
+`sites.id`; form Roster Harian tidak meminta pemilihan Site/Project kedua dan langsung
+memuat Employee Assignment serta Shift yang berada dalam Project tersebut.
 Salin adalah aksi metode Harian yang membutuhkan roster Harian sumber. Group memakai
 Project/bulan dari filter yang sama, tanpa selector Client. Form **Buat Roster Group** memakai
 satu panel tanpa tiga wrapper/judul langkah; susunan field memakai style Roster Harian

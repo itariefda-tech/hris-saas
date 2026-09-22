@@ -6,9 +6,9 @@
   const q = selector => form.querySelector(selector);
   const rows = q('[data-daily-shift-setup-rows]');
   const count = q('#daily-setup-shift-count');
-  const preview = q('[data-daily-shift-setup-preview]');
   const save = q('[data-daily-shift-setup-save]');
   const message = q('[data-daily-shift-setup-message]');
+  const actions = q('.daily-shift-setup-actions');
   const requestKey = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
   let token = null, busy = false;
   const element = (tag, text, className) => { const item = document.createElement(tag); if (text) item.textContent = text; if (className) item.className = className; return item; };
@@ -24,7 +24,7 @@
     minimum_work_minutes: row.querySelector('[data-setup-shift-minimum]').value,
     is_off_day: row.querySelector('[data-setup-shift-kind]').getAttribute('aria-checked') === 'true',
   }));
-  const invalidate = () => { token = null; save.disabled = true; };
+  const invalidate = () => { token = null; save.disabled = !form.reportValidity(); };
   function renderRows() {
     const total = Number(count.value);
     if (!Number.isInteger(total) || total < 1 || total > 20) return;
@@ -47,23 +47,26 @@
       [field(row, 'Jenis', kind), field(row, 'Nama Shift', name), field(row, 'Mulai', start), field(row, 'Selesai', end), field(row, 'Grace (mnt)', grace), field(row, 'Minimum Work (mnt)', minimum)].forEach(control => control.closest('.form-row').querySelector('.label').classList.toggle('sr-only', index > 0));
       rows.append(row);
     }
+    if (save && rows.firstElementChild) {
+      rows.firstElementChild.append(save);
+      if (actions) actions.hidden = true;
+    }
     invalidate();
   }
   const payload = () => ({ request_key: requestKey, site_id: Number(q('[data-daily-shift-setup-site]').value), month: q('[data-daily-shift-setup-month]').value, setup_shifts: entries() });
   async function submit(isSave) {
-    if (busy || !form.reportValidity() || (isSave && !token)) return;
-    busy = true; preview.disabled = true; save.disabled = true; form.setAttribute('aria-busy', 'true'); notify(isSave ? 'Menyimpan Setup Shift…' : 'Memeriksa Setup Shift…');
+    if (busy || !form.reportValidity()) return;
+    busy = true; save.disabled = true; save.classList.add('is-saving'); form.setAttribute('aria-busy', 'true'); notify('Menyimpan Setup Shift…');
     try {
       const projectSiteId = document.querySelector('[data-roster-ui]')?.dataset.projectSiteId || '';
-      const response = await fetch(isSave ? form.dataset.saveUrl : form.dataset.previewUrl, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': q('[name="csrf_token"]').value }, body: JSON.stringify({ setup: payload(), preview_token: token, roster_mode: document.getElementById('roster-mode')?.value || 'per_employee', project_site_id: projectSiteId }) });
+      const response = await fetch(form.dataset.saveUrl, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': q('[name="csrf_token"]').value }, body: JSON.stringify({ setup: payload(), roster_mode: document.getElementById('roster-mode')?.value || 'per_employee', project_site_id: projectSiteId }) });
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.message || 'Setup Shift gagal.');
-      if (isSave) { window.location.assign(result.redirect_url); return; }
-      token = result.preview_token; notify(result.shift_count + ' Shift valid. Simpan untuk menambahkannya ke pilihan Roster Harian.');
+      window.location.assign(result.redirect_url); return;
     } catch (error) { notify(error.message || 'Koneksi terputus. Coba kembali.', true); message.focus(); }
-    finally { busy = false; preview.disabled = false; save.disabled = !token; form.removeAttribute('aria-busy'); }
+    finally { busy = false; save.disabled = false; save.classList.remove('is-saving'); form.removeAttribute('aria-busy'); }
   }
-  form.addEventListener('submit', event => { event.preventDefault(); submit(false); });
+  form.addEventListener('submit', event => { event.preventDefault(); submit(true); });
   form.addEventListener('input', invalidate); form.addEventListener('change', invalidate);
   count.addEventListener('change', renderRows); save.addEventListener('click', () => submit(true));
   renderRows();

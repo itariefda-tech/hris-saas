@@ -521,6 +521,9 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
     assert b"Setup Shift" in daily_response.data
     assert b"Mode Roster" in daily_response.data
     assert b'id="roster-daily-project-filter"' not in daily_response.data
+    assert b'<option value="">Pilih Employee</option>' in daily_response.data
+    assert b'data-roster-employee-filter disabled' not in daily_response.data
+    assert b'Pilih Site terlebih dahulu' not in daily_response.data
     assert b'id="roster-daily-project-filter"' in global_response.data
     assert b'class="form-row roster-context-field--month"' in response.data
     assert b'class="form-row roster-context-field--method"' in response.data
@@ -565,6 +568,24 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
         "/dashboard/admin/projects/901/scheduling?roster_tab=daily&month=2026-09"
     )
     assert scope_escape.status_code == 404
+
+
+def test_project_daily_roster_uses_locked_project_context_without_site_selection(project_workspace_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _login(client)
+        response = client.get(
+            "/dashboard/admin/projects/901/scheduling?month=2026-09&roster_tab=daily"
+        )
+
+    assert response.status_code == 200
+    assert b'data-project-site-id="901"' in response.data
+    assert b'id="roster-daily-project-filter"' not in response.data
+    assert b'<option value="">Pilih Employee</option>' in response.data
+    assert b'data-roster-employee-filter disabled' not in response.data
+    assert b'Pilih Site terlebih dahulu' not in response.data
 
 
 def test_project_attendance_is_exact_site_read_projection(project_workspace_db):

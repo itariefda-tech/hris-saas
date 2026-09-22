@@ -23,7 +23,7 @@
       <output class="rotation-setup-cycle" data-setup-cycle aria-live="polite">Total siklus: 0 hari</output>
     <p class="muted">Anggota mengikuti Assignment pada Site dan periode terpilih. Tanggal anggota dapat disesuaikan. Danru dipilih dari anggota regu.</p><div class="rotation-setup-crews" data-setup-crews></div></fieldset>
     <div class="alert" data-setup-message role="status" tabindex="-1" hidden></div>
-    <div class="btn-row"><button class="btn primary" type="submit" data-setup-preview{% if not rotation_project %} disabled{% endif %}>Preview Susunan</button><button class="btn primary" type="button" data-setup-save disabled>Simpan Setup</button></div>
+    <div class="btn-row rotation-setup-actions"><button class="btn primary" type="submit" data-setup-preview{% if not rotation_project %} disabled{% endif %}>Preview Susunan</button><button class="btn primary rotation-setup-save" type="button" data-setup-save aria-label="Simpan Setup" title="Simpan Setup" disabled><svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M5 4h11l3 3v13H5zM8 4v6h8V4M8 20v-6h8v6"/></svg></button></div>
     <p class="muted">Simpan Setup menyimpan pola, regu, dan keanggotaan. Setelah itu gunakan Generate Roster → Preview → Apply untuk membuat roster harian.</p>
     <section data-setup-result hidden aria-label="Preview susunan roster"></section>
   </form>
