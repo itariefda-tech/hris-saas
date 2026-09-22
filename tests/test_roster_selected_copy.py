@@ -95,7 +95,7 @@ def test_selected_copy_browser_scope_actions_modal_and_reload(r1b_db):
             page.locator('[data-roster-selection-menu-toggle]').click();page.locator('[data-roster-copy-selected]').click()
             modal=page.locator('#rosterCopyTargetModal');modal.wait_for(state='visible')
             page.locator('#copy-target-from').fill('2026-10-10');modal.locator('button[type=submit]').click()
-            page.wait_for_url('**month=2026-10',timeout=60000);page.reload()
+            page.wait_for_url('**month=2026-10*',timeout=60000);page.reload()
             assert page.locator('.roster-list-table tbody tr').count()==2
             assert toggle.is_disabled()
             page.goto('/dashboard/admin/rosters?month=2026-09&site_id=91200')

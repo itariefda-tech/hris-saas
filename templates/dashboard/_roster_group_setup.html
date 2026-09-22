@@ -23,12 +23,12 @@
       <output class="rotation-setup-cycle" data-setup-cycle aria-live="polite">Total siklus: 0 hari</output>
     <p class="muted">Anggota mengikuti Assignment pada Site dan periode terpilih. Tanggal anggota dapat disesuaikan. Danru dipilih dari anggota regu.</p><div class="rotation-setup-crews" data-setup-crews></div></fieldset>
     <div class="alert" data-setup-message role="status" tabindex="-1" hidden></div>
-    <div class="btn-row rotation-setup-actions"><button class="btn primary" type="submit" data-setup-preview{% if not rotation_project %} disabled{% endif %}>Preview</button></div>
+    <div class="btn-row rotation-setup-actions"><button class="btn primary" type="submit" data-setup-preview{% if not rotation_project %} disabled{% endif %}>Tinjau Roster</button></div>
     <div class="modal" data-setup-preview-modal aria-hidden="true">
       <div class="modal-card roster-preview-modal-card" role="dialog" aria-modal="true" aria-labelledby="groupRosterPreviewTitle" tabindex="-1">
-        <div class="modal-head"><h3 id="groupRosterPreviewTitle">Preview Roster Group</h3><button class="mini-btn" type="button" data-setup-preview-close aria-label="Kembali Edit">×</button></div>
+        <div class="modal-head"><h3 id="groupRosterPreviewTitle">Tinjau Roster Group</h3><button class="mini-btn" type="button" data-setup-preview-close aria-label="Kembali Edit">×</button></div>
         <section data-setup-result hidden aria-label="Preview susunan roster"></section>
-        <div class="btn-row"><button class="btn secondary" type="button" data-setup-preview-close>Kembali Edit</button><button class="btn primary" type="button" data-setup-save disabled>Apply</button></div>
+        <div class="btn-row"><button class="btn secondary" type="button" data-setup-preview-close>Kembali Edit</button><button class="btn primary" type="button" data-setup-save disabled>Konfirmasi &amp; Terapkan Roster</button></div>
       </div>
     </div>
   </form>

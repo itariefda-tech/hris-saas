@@ -222,7 +222,7 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             assert page.locator("[data-rotation-ui]").is_visible()
             assert page.locator("#rotationTemplateModal").count() == 0
             assert page.locator("[data-rotation-template-create]").count() == 0
-            page.locator('#roster-group-project-filter').select_option('91200')
+            page.locator('#roster-daily-project-filter').select_option('91200')
             page.wait_for_load_state('networkidle')
             setup_form = page.locator('[data-roster-group-setup]')
             assert setup_form.locator('#setup-site').input_value() == '91200'
