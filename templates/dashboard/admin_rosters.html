@@ -1076,6 +1076,7 @@
       <form class="roster-form-grid roster-daily-form-grid" method="post" action="{{ url_for('admin.rosters_save') }}" data-daily-roster-authoring data-preview-url="{{ url_for('admin.daily_roster_preview') }}" data-apply-url="{{ url_for('admin.daily_roster_apply') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="return_roster_tab" value="daily" />
+        <input type="hidden" name="project_site_id" value="{{ project_context.site_id if project_context else '' }}" />
         <input type="hidden" name="month" value="{{ month_key }}" />
         <input type="hidden" name="site_filter_id" value="{{ daily_project.id if daily_project else '' }}" />
         <input type="hidden" name="site_id" value="{{ daily_project.id if daily_project else '' }}" />
@@ -1190,6 +1191,7 @@
         {% if bulk_batch.status == "dry_run_completed" %}
         <form method="post" action="{{ url_for('admin.rosters_bulk_apply') }}" data-r1g-bulk-apply onsubmit="return confirm('Terapkan batch ini sebagai roster Employee individual?');">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="project_site_id" value="{{ project_context.site_id if project_context else '' }}" />
           <input type="hidden" name="return_roster_tab" value="daily" />
           <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
           <input type="hidden" name="month" value="{{ month_key }}" />
