@@ -6,7 +6,7 @@
       <h2 id="dc-heading">Koordinasi Penggantian</h2>
       <p class="muted"><strong>Penggantian</strong> adalah proses mencari, memperoleh persetujuan, dan menerapkan employee pengganti untuk roster yang tidak dapat dijalankan. Istilah ini berlaku lintas fungsi outsource, termasuk security, cleaning service, operator, dan layanan lainnya, baik terencana dari Leave maupun emergency. Ownership Leave, Attendance, dan Roster tetap terpisah.</p>
     </div>
-    {% if duty_coverage_ui.permissions.coordinate %}
+    {% if duty_coverage_ui.permissions.coordinate and not duty_coverage_embedded_modal %}
     <button class="btn primary" type="button" data-dc-open-create>Buat Kasus</button>
     {% endif %}
   </header>
@@ -47,9 +47,9 @@
     </aside>
   </div>
 
-  <dialog class="dc-dialog" data-dc-create-dialog aria-labelledby="dc-create-title">
-    <form method="dialog" class="dc-dialog-card" data-dc-create-form>
-      <header><div><span class="dc-kicker">CREATE</span><h3 id="dc-create-title">Buat Kasus Penggantian</h3></div><button class="dc-icon-button" type="button" data-dc-close-dialog aria-label="Tutup dialog">×</button></header>
+  <{{ 'section' if duty_coverage_embedded_modal else 'dialog' }} class="{{ 'card dc-create-panel' if duty_coverage_embedded_modal else 'dc-dialog' }}" data-dc-create-dialog aria-labelledby="dc-create-title">
+    <form{% if not duty_coverage_embedded_modal %} method="dialog"{% endif %} class="{{ 'dc-create-form' if duty_coverage_embedded_modal else 'dc-dialog-card' }}" data-dc-create-form>
+      <header><div><span class="dc-kicker">CREATE</span><h3 id="dc-create-title">Buat Kasus Penggantian</h3></div>{% if not duty_coverage_embedded_modal %}<button class="dc-icon-button" type="button" data-dc-close-dialog aria-label="Tutup dialog">×</button>{% endif %}</header>
       <div class="dc-form-grid">
         <label>Mode
           <select class="input" name="mode" required>
@@ -83,9 +83,9 @@
         </label>
       </div>
       <div class="alert danger" data-dc-create-error role="alert" hidden></div>
-      <footer><button class="btn secondary" type="button" data-dc-close-dialog>Batal</button><button class="btn primary" type="submit" value="default">Buat Kasus</button></footer>
+      <footer>{% if not duty_coverage_embedded_modal %}<button class="btn secondary" type="button" data-dc-close-dialog>Batal</button>{% endif %}<button class="btn primary" type="submit" value="default">Buat Kasus</button></footer>
     </form>
-  </dialog>
+  </{{ 'section' if duty_coverage_embedded_modal else 'dialog' }}>
 
   <dialog class="dc-dialog" data-dc-action-dialog aria-labelledby="dc-action-title">
     <form method="dialog" class="dc-dialog-card" data-dc-action-form>

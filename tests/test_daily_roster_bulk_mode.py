@@ -97,7 +97,7 @@ def test_daily_bulk_http_csrf_and_legacy_tab_handoff(r1b_db):
         assert response.status_code == 302
         assert 'roster_tab=daily' in response.location and 'batch_key=' in response.location
         html = client.get(response.location).get_data(as_text=True)
-        assert 'data-r1g-bulk-preview' in html and 'Apply Batch' in html
+        assert 'data-r1g-bulk-preview' in html and 'Konfirmasi &amp; Simpan Roster' in html
         legacy = client.get('/dashboard/admin/rosters?roster_tab=bulk')
         assert legacy.status_code == 302
         assert 'roster_tab=daily' in legacy.location and 'roster_mode=bulk' in legacy.location
@@ -108,6 +108,48 @@ def test_daily_bulk_http_csrf_and_legacy_tab_handoff(r1b_db):
         scoped_html = client.get(f'{legacy.location}&site_id=91200').get_data(as_text=True)
         assert '<option value="bulk" selected>Bulk</option>' in scoped_html
         assert 'Bulk Shift</span></a>' not in html
+
+
+def test_daily_modal_preview_apply_contract_for_single_and_bulk(r1b_db):
+    _setup(); _enable_http_actor()
+    with _flask_app().test_client() as client:
+        _login(client)
+        single = {
+            'csrf_token': 'csrf-rcr3a', 'roster_mode': 'per_employee',
+            'month': '2026-09', 'roster_date': '2026-10-03',
+            'assignment_id': '91600', 'client_id': '91100', 'site_id': '91200',
+            'site_filter_id': '91200', 'shift_id': '91500',
+            'work_mode_policy_id': '1', 'notes': 'Single preview',
+        }
+        preview = client.post('/dashboard/admin/rosters/daily/preview', data=single)
+        assert preview.status_code == 200, preview.get_data(as_text=True)
+        assert preview.json['preview_kind'] == 'single'
+        assert preview.json['preview']['summary']['would_create'] == 1
+        applied = client.post('/dashboard/admin/rosters/daily/apply', data={
+            'csrf_token': 'csrf-rcr3a', 'preview_kind': 'single',
+            'preview_token': preview.json['preview_token'],
+        })
+        assert applied.status_code == 200, applied.get_data(as_text=True)
+        assert 'list_month=2026-10' in applied.json['redirect_url']
+
+        bulk_form = _form(csrf_token='csrf-rcr3a', roster_date='2026-10-04')
+        bulk_preview = client.post('/dashboard/admin/rosters/daily/preview', data=bulk_form)
+        assert bulk_preview.status_code == 200, bulk_preview.get_data(as_text=True)
+        assert bulk_preview.json['preview_kind'] == 'bulk'
+        assert bulk_preview.json['preview']['summary']['would_create'] == 2
+        bulk_applied = client.post('/dashboard/admin/rosters/daily/apply', data={
+            'csrf_token': 'csrf-rcr3a', 'preview_kind': 'bulk',
+            'batch_key': bulk_preview.json['batch_key'],
+            'source_checksum': bulk_preview.json['source_checksum'],
+        })
+        assert bulk_applied.status_code == 200, bulk_applied.get_data(as_text=True)
+        assert 'list_month=2026-10' in bulk_applied.json['redirect_url']
+    conn = presensi._db_connect()
+    try:
+        rows = conn.execute('SELECT roster_date FROM employee_rosters ORDER BY roster_date, employee_id').fetchall()
+        assert [row['roster_date'] for row in rows] == ['2026-10-03', '2026-10-04', '2026-10-04']
+    finally:
+        conn.close()
 
 
 @pytest.mark.skipif(sync_playwright is None, reason='Playwright unavailable')
@@ -133,7 +175,6 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             setup.locator('[data-setup-shift-name]').fill('New Shared Bulk Shift')
             setup.locator('[data-setup-shift-start]').fill('08:00')
             setup.locator('[data-setup-shift-end]').fill('17:00')
-            setup.locator('[data-daily-shift-setup-preview]').click()
             setup.locator('[data-daily-shift-setup-save]').click()
             page.wait_for_url('**roster_mode=bulk')
             page.reload()
@@ -166,16 +207,11 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             page.locator('#roster-bulk-all').check()
             page.locator('#roster-shift').select_option('91500')
             page.locator('[data-roster-form] form.roster-form-grid button[type=submit]').click()
-            page.wait_for_url('**batch_key=*')
-            assert page.locator('[data-r1g-bulk-preview]').is_visible()
-            assert page.locator('#roster-mode').input_value() == 'bulk'
-            assert page.locator('#roster-shift').input_value() == '91500'
-            preview_toggle = page.locator('[data-r1g-bulk-preview] [data-roster-collapse-toggle]')
-            assert preview_toggle.get_attribute('aria-expanded') == 'false'
-            preview_toggle.click()
-            assert preview_toggle.get_attribute('aria-expanded') == 'true'
-            page.once('dialog', lambda dialog: dialog.accept())
-            page.locator('[data-r1g-bulk-apply] button').click()
+            preview_modal = page.get_by_role('dialog', name='Tinjau Roster Harian')
+            preview_modal.wait_for(state='visible')
+            assert preview_modal.get_by_role('table', name='Preview Roster Harian').locator('tbody tr').count() == 2
+            preview_modal.get_by_role('button', name='Konfirmasi & Terapkan Roster').click()
+            page.wait_for_url('**list_month=2026-09*')
             page.reload()
             assert page.locator('.roster-list-table tbody tr').count() == 2
             page.set_viewport_size({'width': 390, 'height': 844})

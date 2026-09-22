@@ -243,45 +243,19 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             card.locator('[data-phase]').select_option('0')
             card.locator('[data-member][data-employee-id="91300"]').check()
             card.locator('[data-leader]').select_option('91300')
-            setup_form.get_by_role('button', name='Preview Susunan', exact=True).click()
+            setup_form.get_by_role('button', name='Tinjau Roster', exact=True).click()
             setup_form.locator('[data-setup-result]').wait_for(state='visible')
-            setup_form.get_by_role('button', name='Simpan Setup', exact=True).click()
+            setup_form.get_by_role('button', name='Konfirmasi & Terapkan Roster', exact=True).click()
             page.wait_for_url('**/rosters?**site_id=91200*', wait_until='networkidle')
             page.reload(wait_until='networkidle')
             assert page.get_by_text('Regu Browser', exact=True).first.is_visible()
-            page.get_by_role('button', name='Generate roster', exact=True).first.click()
-            preview_form = page.locator("[data-rotation-preview-form]").first
-            preview_form.locator('[name="date_from"]').fill("2026-09-01")
-            preview_form.locator('[name="date_to"]').fill("2026-09-02")
-            assert preview_form.locator('[name="crew_ids"]').input_value() != ''
-            preview_form.locator('button[type="submit"]').click()
-            page.wait_for_load_state("networkidle")
-
-            preview_panel = page.locator("[data-rotation-preview]")
-            assert preview_panel.is_visible()
-            assert preview_panel.get_by_text("2", exact=True).first.is_visible()
-            conn = presensi._db_connect()
-            try:
-                assert conn.execute("SELECT COUNT(*) FROM employee_rosters").fetchone()[0] == 0
-            finally:
-                conn.close()
-
-            page.once("dialog", lambda dialog: dialog.accept())
-            preview_panel.locator("[data-rotation-apply] button").click()
-            page.wait_for_load_state("networkidle")
-            assert page.get_by_text("Batch sudah diterapkan").is_visible()
-
             conn = presensi._db_connect()
             try:
                 assert conn.execute(
                     "SELECT COUNT(*) FROM employee_rosters WHERE source = 'rotation_template'"
-                ).fetchone()[0] == 2
+                ).fetchone()[0] == 30
             finally:
                 conn.close()
-
-            page.reload(wait_until="networkidle")
-            assert page.get_by_text("Batch sudah diterapkan").is_visible()
-            assert page.locator("[data-rotation-apply]").count() == 0
             page.set_viewport_size({"width": 390, "height": 844})
             assert not page.get_by_role("heading", name="Log History").is_visible()
             page.get_by_role("button", name="Log History", exact=True).click()

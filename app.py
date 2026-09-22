@@ -36,6 +36,7 @@ from flask import Flask, jsonify, render_template, request, session, Blueprint, 
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.exceptions import HTTPException
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from payroll_engine import (
     PAYROLL_MODE_ADVANCED,
@@ -11868,6 +11869,8 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.project_setup",
     "admin.project_presence",
     "admin.rosters",
+    "admin.daily_roster_preview",
+    "admin.daily_roster_apply",
     "admin.daily_roster_shift_setup_preview",
     "admin.daily_roster_shift_setup_save",
     "admin.rosters_signatures_save",
@@ -13825,6 +13828,8 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.roster_publication_detail": "manage_schedule",
         "admin.roster_publication_export": "manage_schedule",
         "admin.rosters_save": "manage_project",
+        "admin.daily_roster_preview": "manage_project",
+        "admin.daily_roster_apply": "manage_project",
         "admin.rosters_edit": "manage_project",
         "admin.rosters_delete": "manage_project",
         "admin.rosters_bulk_generate": "manage_project",
@@ -16629,6 +16634,8 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.roster_publication_detail": "rosters",
         "admin.roster_publication_export": "rosters",
         "admin.rosters_save": "rosters",
+        "admin.daily_roster_preview": "rosters",
+        "admin.daily_roster_apply": "rosters",
         "admin.rosters_edit": "rosters",
         "admin.rosters_delete": "rosters",
         "admin.rosters_bulk_generate": "rosters",
@@ -82756,6 +82763,7 @@ def admin_bp() -> Blueprint:
             )
 
         roster_tab = (request.args.get("roster_tab") or "daily").strip().lower()
+        duty_coverage_modal_open = roster_tab == "duty-coverage" or (request.args.get("open_coverage") or "") == "1"
         daily_view_raw = (request.args.get("daily_view") or "").strip().lower()
         legacy_target = None
         if roster_tab == "lock":
@@ -82793,6 +82801,8 @@ def admin_bp() -> Blueprint:
         )
         if roster_tab not in {"daily", "rotation", "list", "duty-coverage"}:
             roster_tab = "daily"
+        if roster_tab == "duty-coverage":
+            roster_tab = "daily"
         if project_context and roster_tab not in {"daily", "rotation", "list"}:
             roster_tab = "daily"
         # The old list URL remains valid, while Daily and Group are authoring
@@ -82819,11 +82829,16 @@ def admin_bp() -> Blueprint:
         )
         # While an authoring method is active, the result list must follow the
         # same month so preview/save never appears disconnected from its output.
-        if roster_tab == "rotation":
+        authoring_month_selected = bool(fallback_month or request.args.get("daily_month") or request.args.get("group_month"))
+        if roster_tab == "rotation" and authoring_month_selected:
             list_month_key, list_date_from, list_date_to = group_month_key, group_date_from, group_date_to
             month_key, date_from, date_to = group_month_key, group_date_from, group_date_to
-        else:
+        elif roster_tab == "daily" and authoring_month_selected:
             list_month_key, list_date_from, list_date_to = daily_month_key, daily_date_from, daily_date_to
+            month_key, date_from, date_to = daily_month_key, daily_date_from, daily_date_to
+        elif roster_tab == "rotation":
+            month_key, date_from, date_to = group_month_key, group_date_from, group_date_to
+        else:
             month_key, date_from, date_to = daily_month_key, daily_date_from, daily_date_to
         site_raw = (
             str(project_context.site_id)
@@ -82881,8 +82896,8 @@ def admin_bp() -> Blueprint:
                 tenant_id=tenant_id,
                 site_id=site_id,
                 employee_user_id=employee_user_id,
-                date_from=date_from,
-                date_to=date_to,
+                date_from=list_date_from,
+                date_to=list_date_to,
             )
         )
         bulk_employees = _list_roster_employee_options(
@@ -83021,8 +83036,6 @@ def admin_bp() -> Blueprint:
             tenant_id=tenant_id,
             client_id=client_scope,
             site_id=site_id,
-            date_from=date_from,
-            date_to=date_to,
         ) if daily_project else []
         daily_shifts = _list_shifts(tenant_id, include_global=False, active_only=True) if tenant_id else []
         daily_shift_choices = {
@@ -83116,9 +83129,9 @@ def admin_bp() -> Blueprint:
         all_roster_matrix = build_roster_matrix(
             rosters,
             matrix_assignments,
-            month_key=month_key,
-            date_from=date_from,
-            date_to=date_to,
+            month_key=list_month_key,
+            date_from=list_date_from,
+            date_to=list_date_to,
             shift_options=shift_options,
             project_name=(
                 daily_project.get("name")
@@ -83146,6 +83159,7 @@ def admin_bp() -> Blueprint:
             ),
             roster_workspace_url=roster_workspace_url,
             roster_tab=roster_tab,
+            duty_coverage_modal_open=duty_coverage_modal_open,
             month_key=month_key,
             daily_month_key=daily_month_key,
             group_month_key=group_month_key,
@@ -83248,6 +83262,134 @@ def admin_bp() -> Blueprint:
             headers={"Content-Disposition": f'attachment; filename="work_schedule_{safe_key}.csv"'},
         )
 
+    def _daily_roster_preview_response():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        form = request.form.copy()
+        roster_date = _normalize_date_input(form.get("roster_date"))
+        if roster_date:
+            form["month"] = roster_date[:7]
+        if form.get("roster_mode") == "bulk":
+            try:
+                result = _roster_bulk_generate_from_form(form, user)
+                return jsonify(
+                    ok=True, preview_kind="bulk", preview=result,
+                    batch_key=result["batch_key"], source_checksum=result["source_checksum"],
+                )
+            except ValueError as exc:
+                return jsonify(ok=False, message=str(exc)), 422
+
+        create_form = form.copy()
+        create_form["status"] = "scheduled"
+        payload, error = _roster_payload_from_form(create_form, user)
+        if error:
+            return jsonify(ok=False, message=error), 422
+        payload = payload or {}
+        payload["preserve_existing"] = True
+        if user and user.role == "client_admin" and payload.get("site_id"):
+            _require_client_admin_site(user, int(payload["site_id"]))
+        conn = _db_connect()
+        try:
+            conn.execute("BEGIN")
+            _ensure_shift_workmode_payroll_schema(conn)
+            normalized = _validate_employee_roster_payload_with_conn(conn, payload)
+            existing = conn.execute(
+                """
+                SELECT id FROM employee_rosters
+                WHERE (tenant_id = ? AND employee_id = ? AND roster_date = ?)
+                   OR (employee_user_id = ? AND roster_date = ?)
+                LIMIT 1
+                """,
+                (normalized["tenant_id"], normalized["employee_id"], normalized["roster_date"],
+                 normalized["employee_user_id"], normalized["roster_date"]),
+            ).fetchone()
+            employee = conn.execute("SELECT name FROM employees WHERE id = ?", (normalized["employee_id"],)).fetchone()
+            shift = conn.execute("SELECT name FROM shifts WHERE id = ?", (normalized["shift_id"],)).fetchone()
+            site = conn.execute("SELECT name FROM sites WHERE id = ?", (normalized.get("site_id"),)).fetchone() if normalized.get("site_id") else None
+            policy = conn.execute("SELECT name FROM work_mode_policies WHERE id = ?", (normalized["work_mode_policy_id"],)).fetchone()
+            action = "error" if existing else "would_create"
+            preview = {
+                "status": "blocked" if existing else "dry_run_completed",
+                "summary": {"candidate_count": 1, "would_create": 0 if existing else 1,
+                            "existing_preserved": 1 if existing else 0, "unchanged": 0,
+                            "error": 1 if existing else 0},
+                "rows": [{
+                    "employee_name": _row_get(employee, "name") or f"Employee #{normalized['employee_id']}",
+                    "site_name": _row_get(site, "name") or "-",
+                    "roster_date": normalized["roster_date"],
+                    "shift_name": _row_get(shift, "name") or f"Shift #{normalized['shift_id']}",
+                    "work_mode_name": _row_get(policy, "name") or normalized.get("work_mode") or "-",
+                    "action": action,
+                    "message": ("Roster pada Employee dan tanggal ini sudah ada. Kembali Edit dan pilih tanggal lain."
+                                if existing else "Roster akan dibuat setelah dikonfirmasi."),
+                }],
+            }
+            token = None
+            if not existing:
+                token = URLSafeTimedSerializer(
+                    current_app.secret_key, salt="daily-roster-preview-v1"
+                ).dumps({"actor": user.id, "tenant": _resolve_tenant_id_for_user(user), "payload": normalized})
+            return jsonify(ok=True, preview_kind="single", preview=preview, preview_token=token)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 422
+        finally:
+            conn.rollback()
+            conn.close()
+
+    @bp.route("/rosters/daily/preview", methods=["POST"])
+    def daily_roster_preview():
+        return _daily_roster_preview_response()
+
+    @bp.route("/rosters/daily/apply", methods=["POST"])
+    def daily_roster_apply():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        preview_kind = str(request.form.get("preview_kind") or "").strip()
+        project_site_id = request.form.get("project_site_id")
+        try:
+            if preview_kind == "bulk":
+                batch_key = str(request.form.get("batch_key") or "").strip()
+                batch = _shift_r1g_get_batch(batch_key, user)
+                result = _shift_r1g_apply_batch(
+                    batch_key, str(request.form.get("source_checksum") or "").strip(), user,
+                )
+                daily_request = (batch or {}).get("request") or {}
+                return jsonify(
+                    ok=True, message=f"{result['processed']} roster berhasil diterapkan.",
+                    redirect_url=_roster_workspace_return_url(
+                        user, project_site_id=project_site_id, roster_tab="daily",
+                        list_month=str(daily_request.get("date_from") or _today_key())[:7],
+                        site_id=daily_request.get("site_filter_id") or "", roster_mode="bulk",
+                    ),
+                )
+            if preview_kind != "single":
+                raise ValueError("Preview roster tidak dikenali. Jalankan Preview kembali.")
+            signer = URLSafeTimedSerializer(current_app.secret_key, salt="daily-roster-preview-v1")
+            try:
+                signed = signer.loads(str(request.form.get("preview_token") or ""), max_age=1800)
+            except (BadSignature, SignatureExpired) as exc:
+                raise ValueError("Preview kedaluwarsa atau tidak valid. Jalankan Preview kembali.") from exc
+            if (
+                int(signed.get("actor") or 0) != int(user.id)
+                or int(signed.get("tenant") or 0) != int(_resolve_tenant_id_for_user(user) or 0)
+                or not isinstance(signed.get("payload"), dict)
+            ):
+                raise ValueError("Preview roster tidak sesuai dengan sesi aktif.")
+            payload = dict(signed["payload"])
+            payload["preserve_existing"] = True
+            if user.role == "client_admin" and payload.get("site_id"):
+                _require_client_admin_site(user, int(payload["site_id"]))
+            _upsert_employee_roster(payload, user)
+            return jsonify(
+                ok=True, message="Roster Harian berhasil diterapkan.",
+                redirect_url=_roster_workspace_return_url(
+                    user, project_site_id=project_site_id, roster_tab="daily",
+                    list_month=str(payload["roster_date"])[:7], site_id=payload.get("site_id") or "",
+                ),
+            )
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc)), 422
+
     @bp.route("/rosters/save", methods=["POST"])
     def rosters_save():
         user = _current_user()
@@ -83270,14 +83412,13 @@ def admin_bp() -> Blueprint:
         create_form["status"] = "scheduled"
         payload, error = _roster_payload_from_form(create_form, user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
-        if not error and str((payload or {}).get("roster_date") or "")[:7] != month_key:
-            error = "Tanggal roster harus sesuai bulan pada form Create Roster."
         if error:
             flash(error)
             return redirect(_roster_workspace_return_url(user, roster_tab="daily", month=month_key,
                 site_id=(request.form.get("site_filter_id") or "").strip(),
             ))
         payload = payload or {}
+        output_month = str(payload.get("roster_date") or month_key)[:7]
         payload["preserve_existing"] = True
         if user and user.role == "client_admin" and payload.get("site_id"):
             _require_client_admin_site(user, payload.get("site_id"))
@@ -83292,7 +83433,7 @@ def admin_bp() -> Blueprint:
         return redirect(
             _roster_workspace_return_url(user,
                 roster_tab=return_tab,
-                month=month_key,
+                list_month=output_month,
                 site_id=payload.get("site_id") or "",
                 **({"employee_user_id": payload.get("employee_user_id") or ""}
                    if return_tab == "list" else {}),
@@ -83408,6 +83549,7 @@ def admin_bp() -> Blueprint:
         site_id = (request.form.get("site_id") or "").strip()
         batch_key = (request.form.get("batch_key") or "").strip()
         try:
+            batch = _shift_r1g_get_batch(batch_key, user)
             result = _shift_r1g_apply_batch(
                 batch_key,
                 (request.form.get("source_checksum") or "").strip(),
@@ -83418,7 +83560,8 @@ def admin_bp() -> Blueprint:
                 f"Bulk Employee Shift diterapkan: {result['processed']} roster individual"
                 f"{replay_label}. {result['error_count']} error."
             )
-            return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, month=month_key, site_id=site_id,
+            output_month = str(((batch or {}).get("request") or {}).get("date_from") or month_key)[:7]
+            return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, list_month=output_month, site_id=site_id,
                 **({"roster_mode": "bulk", "batch_key": batch_key} if return_tab == "daily" else {}),
             ))
         except ValueError as err:
@@ -83446,7 +83589,7 @@ def admin_bp() -> Blueprint:
                 result["redirect_url"] = _roster_workspace_return_url(user,
                     project_site_id=body.get("project_site_id"),
                     roster_tab="rotation",
-                    rotation_view="crews",
+                    list_month=result.get("output_month") or _today_key()[:7],
                     site_id=(body.get("setup") or {}).get("site_id"),
                 )
             return jsonify(ok=True, **result)

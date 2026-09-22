@@ -43,7 +43,7 @@
     },
   };
 
-  [createDialog, actionDialog].forEach(dialog => {
+  [createDialog, actionDialog].filter(dialog => typeof dialog?.close === "function").forEach(dialog => {
     dialog.addEventListener("click", event => {
       if (event.target === dialog || event.target.closest("[data-dc-close-dialog]")) dialog.close("cancel");
     });
@@ -443,7 +443,7 @@
     searchCandidates(new FormData(search).get("q"));
   });
 
-  root.querySelector("[data-dc-open-create]")?.addEventListener("click", () => createDialog.showModal());
+  root.querySelector("[data-dc-open-create]")?.addEventListener("click", () => createDialog.showModal?.());
   createForm.querySelector('[name="mode"]').addEventListener("change", updateCreateMode);
   function updateCreateMode() {
     const emergency = createForm.elements.mode.value === "emergency";
@@ -473,7 +473,7 @@
       };
       const created = await api(emergency ? baseUrl : `${baseUrl}/from-leave`, {method:"POST",body:JSON.stringify(payload)});
       const item = created.case || created;
-      createDialog.close();
+      createDialog.close?.();
       createForm.reset(); updateCreateMode();
       state.caseKey = item.case_key; state.binder = "in_progress"; syncUrl(true);
       notify("Kasus Penggantian dibuat. Belum ada Roster yang berubah.");
@@ -506,7 +506,7 @@
     createForm.elements.duty_date.value = initial.get("duty_date") || "";
     createForm.elements.reason_note.value = "Koordinasi pengganti setelah Leave disetujui.";
     updateCreateMode();
-    window.setTimeout(() => createDialog.showModal(), 0);
+    window.setTimeout(() => createDialog.showModal?.(), 0);
   }
   syncUrl(false);
   loadCases();

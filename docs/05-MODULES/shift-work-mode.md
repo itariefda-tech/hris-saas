@@ -132,7 +132,7 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   pola; tidak ada panel pola kedua atau aksi tambah/naik/turun. Nama Shift dibatasi ringkas agar tujuh field
   tetap satu baris desktop. Label hanya terlihat pada baris pertama dan tetap tersedia secara aksesibel
   pada baris berikutnya.
-  Pada Simpan Setup, setiap baris valid dibuat atomik sebagai master Shift aktif scope
+  Pada Konfirmasi & Terapkan Roster, setiap baris yang belum disimpan dibuat atomik sebagai master Shift aktif scope
   `SITE` milik Project dengan kode dan overnight dari fallback canonical. Off mengabaikan
   jam, Grace, serta Minimum Work sesuai kontrak master Shift. Preview memakai transaksi rollback sehingga tidak
   menyimpan Shift; pola dapat langsung memakai Shift baru maupun pilihan yang sudah ada.
@@ -146,17 +146,23 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   dibatasi lima baris terlihat dengan scroll untuk sisanya; periode tetap mengikuti
   Assignment/setup canonical dan payload optional existing dipertahankan.
 - `POST /rosters/rotations/setup/preview` memvalidasi menggunakan writer domain existing
-  dalam transaksi yang di-rollback, termasuk audit. Preview menampilkan matriks satu
-  siklus (dibatasi tanggal akhir bila lebih pendek); tidak menyimpan setup atau roster.
+  dalam transaksi yang di-rollback. Preview modal menampilkan pola, Crew, anggota/Danru,
+  matriks satu siklus, serta roster tanggal hasil sampai akhir bulan tanggal mulai
+  (atau tanggal efektif selesai bila lebih awal); tidak menyimpan setup maupun roster.
 - `POST /rosters/rotations/setup/save` membutuhkan token preview bertanda tangan yang
   mengikat payload, actor, tenant, dan masa berlaku 30 menit. Validasi diulang, lalu
-  snapshot pola aktif, day slots, Crew, Membership, dan audit disimpan atomik. Request
+  master Shift yang belum tersimpan, snapshot pola aktif, day slots, Crew, Membership,
+  roster hasil, dan audit disimpan atomik. Request
   key dan kode otomatis membuat retry payload yang sama idempotent tanpa tabel baru.
+- Form hanya memiliki aksi bawah `Tinjau Roster`. Modal menyediakan `Kembali Edit`
+  yang mempertahankan semua input dan `Konfirmasi & Terapkan Roster` sebagai satu-satunya
+  titik persistensi. Tidak ada tombol `Simpan Setup` terpisah pada flow pembuatan Group.
 - Form setup adalah satu-satunya jalur UI untuk membuat pola. UI pengelolaan Template
   lama dihilangkan; tabel `shift_rotation_templates` dan foreign key `template_id`
   tetap dipertahankan sebagai persistence compatibility internal untuk pola, Crew,
-  checksum, dan generator. Tidak ada variabel pola baru. Generate tetap Preview →
-  Apply (maksimal 31 hari) ke `employee_rosters`.
+  checksum, dan generator. Tidak ada variabel pola baru. Generate compatibility untuk
+  Crew existing tetap tersedia, tetapi pembuatan Group baru langsung memakai Tinjau →
+  Konfirmasi & Terapkan ke `employee_rosters`.
 - Hasil Apply tampil pada Daftar Hasil Roster gabungan. Scope Project/bulan tetap sama;
   `source=rotation_template` tetap terlihat sebagai asal jadwal. Tampilan client_admin
   mempertahankan daftar Group terbatas sesuai permission existing.
@@ -195,12 +201,17 @@ pertama yang tersedia: milik Employee terpilih → milik Site Assignment terpili
 milik Client terpilih. Opsi antar-tier tidak digabung, Shift global/tanpa owner tidak
 menjadi fallback. Bila ketiganya kosong, create diblokir dengan arahan melengkapi
 setup Shift. Form Roster Harian menyediakan Setup Shift dengan kontrak master yang
-sama untuk nama, Work/Off, mulai, selesai, Grace, dan Minimum Work; Preview → Simpan
+sama untuk nama, Work/Off, mulai, selesai, Grace, dan Minimum Work; ikon simpan per baris
 membuat master Shift aktif scope Site secara atomik dan audited. Setup ini tidak
 membuat durasi maupun pola Roster Group. Server memvalidasi ulang pilihan dengan identitas Employee canonical,
 tenant, dan konteks Assignment sebelum penyimpanan; tanggal harus berada dalam
 periode Assignment aktif. Kontrak ini berlaku pada authoring harian, bukan fallback
 runtime Attendance atau perubahan aturan generator Rotation maupun request Bulk legacy.
+Authoring Roster Harian per-Employee maupun bulk hanya memiliki aksi `Tinjau Roster`.
+Preview ditampilkan dalam modal dan belum menulis `employee_rosters`; `Kembali Edit`
+mempertahankan input, sedangkan `Konfirmasi & Terapkan Roster` merevalidasi preview dan
+baru menulis hasil. Daftar Hasil Roster mempertahankan filter bulannya selama edit/preview
+dan baru berpindah ke bulan tanggal output setelah apply berhasil.
 Filter parent Roster memakai Project, bulan, dan metode dalam satu card. Form Harian
 disabled sampai Project dipilih. Project membawa konteks Client-nya secara canonical.
 Filter menjadi bagian dari URL dan membatasi tanggal serta Assignment authoring.

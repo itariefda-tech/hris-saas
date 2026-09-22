@@ -8,6 +8,7 @@
   const site = q('#setup-site'), start = q('#setup-start');
   const crewsBox = q('[data-setup-crews]'), setupShiftsBox = q('[data-setup-shifts]');
   const preview = q('[data-setup-preview]'), save = q('[data-setup-save]'), message = q('[data-setup-message]');
+  const previewModal = q('[data-setup-preview-modal]');
   const requestKey = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
   let token = null, busy = false, serial = 0, revision = 0;
   const savedShiftIds = new Map();
@@ -17,7 +18,15 @@
   const button = (label, action) => { const b = elem('button', label, 'btn secondary'); b.type = 'button'; b.addEventListener('click', action); return b; };
   const option = (value, label) => { const o = elem('option', label); o.value = value; return o; };
   const notify = (text, error=false) => { message.hidden = false; message.textContent = text; message.className = 'alert ' + (error ? 'error' : 'info'); };
-  function invalidate() { revision++; token = null; save.disabled = true; q('[data-setup-result]').hidden = true; }
+  function closePreview() {
+    previewModal.classList.remove('show');
+    previewModal.setAttribute('aria-hidden', 'true');
+    preview.focus();
+  }
+  function invalidate() {
+    revision++; token = null; save.disabled = true; q('[data-setup-result]').hidden = true;
+    previewModal.classList.remove('show'); previewModal.setAttribute('aria-hidden', 'true');
+  }
   function shifts() {
     const id = Number(site.value), client = Number(site.selectedOptions[0]?.dataset.clientId);
     const local = data.shifts.filter(s => s.scope_type === 'SITE' && s.site_id === id);
@@ -102,7 +111,7 @@
     const list = card.querySelector('[data-member-list]');
     const kept = new Map(Array.from(list.querySelectorAll('[data-member]:checked')).map(box => [box.value, {start: box.closest('[data-member-row]').querySelector('[data-member-start]').value, end: box.closest('[data-member-row]').querySelector('[data-member-end]').value}]));
     list.replaceChildren();
-    const candidates = data.assignments.filter(a => a.site_id === Number(site.value) && start.value && (!a.end_date || a.end_date >= start.value));
+    const candidates = data.assignments.filter(a => a.site_id === Number(site.value) && start.value && a.start_date <= start.value && (!a.end_date || a.end_date >= start.value));
     for (const a of candidates) {
       const row = elem('div', '', 'rotation-setup-member'); row.dataset.memberRow = ''; row.dataset.search = (a.employee_name + ' ' + (a.employee_nik || '')).toLowerCase();
       const box = input('checkbox'); box.className=''; box.value=a.assignment_id; box.dataset.member=''; box.dataset.employeeId=a.employee_id; box.dataset.employeeName=a.employee_name;
@@ -168,21 +177,33 @@
     });
     const wrap=elem('div', '', 'table-wrap'), table=elem('table', '', 'table table-wide'); table.setAttribute('aria-label','Preview tanggal dan regu');
     const head=elem('thead'), hr=elem('tr'); hr.append(elem('th','Tanggal')); result.crews.forEach(c => hr.append(elem('th',c.name + ' · ' + c.members + ' anggota'))); head.append(hr); table.append(head);
-    const body=elem('tbody'); result.matrix.forEach(day => {const row=elem('tr'); row.append(elem('td',day.date)); day.shifts.forEach(s=>row.append(elem('td',s))); body.append(row);}); table.append(body); wrap.append(table); container.append(wrap); container.hidden=false;
+    const body=elem('tbody'); result.matrix.forEach(day => {const row=elem('tr'); row.append(elem('td',day.date)); day.shifts.forEach(s=>row.append(elem('td',s))); body.append(row);}); table.append(body); wrap.append(table); container.append(wrap);
+    const rosterPreview=result.roster_preview||{}, summary=rosterPreview.summary||{};
+    container.append(elem('h4','Output Daftar Roster'));
+    container.append(elem('p', `${rosterPreview.date_from || '-'} - ${rosterPreview.date_to || '-'} · ${summary.would_create || 0} roster akan dibuat · ${(summary.existing_preserved || 0) + (summary.unchanged || 0)} existing dipertahankan · ${summary.error || 0} error`, summary.error ? 'alert error' : 'alert info'));
+    if ((rosterPreview.rows||[]).length) {
+      const outputWrap=elem('div','','table-wrap'), outputTable=elem('table','','table table-wide'); outputTable.setAttribute('aria-label','Preview output roster group');
+      const outputHead=elem('thead'), outputHeadRow=elem('tr'); ['Employee','Regu','Tanggal','Shift','Hasil'].forEach(label=>outputHeadRow.append(elem('th',label))); outputHead.append(outputHeadRow); outputTable.append(outputHead);
+      const outputBody=elem('tbody'); (rosterPreview.rows||[]).slice(0,200).forEach(item=>{const row=elem('tr'); row.append(elem('td',item.employee_name||'-'),elem('td',item.crew_name||'-'),elem('td',item.roster_date||'-'),elem('td',item.shift_name||'-'),elem('td',item.message||item.action||'-')); outputBody.append(row);}); outputTable.append(outputBody); outputWrap.append(outputTable); container.append(outputWrap);
+      if (rosterPreview.rows.length > 200) container.append(elem('p',`Menampilkan 200 dari ${rosterPreview.rows.length} hasil preview.`,'muted'));
+    }
+    container.hidden=false; previewModal.classList.add('show'); previewModal.setAttribute('aria-hidden','false'); previewModal.querySelector('[role="dialog"]')?.focus();
   }
   async function submit(isSave) {
     if(busy || !form.reportValidity() || (isSave && !token)) return;
     const projectSiteId=document.querySelector('[data-roster-ui]')?.dataset.projectSiteId||'';
     const body=JSON.stringify({setup:payload(),preview_token:token,project_site_id:projectSiteId});
     form.querySelectorAll('fieldset').forEach(f=>{f.disabled=true;});
-    busy=true; const atRevision=revision; preview.disabled=true; save.disabled=true; save.classList.toggle('is-saving', isSave); form.setAttribute('aria-busy','true'); notify(isSave?'Menyimpan setup…':'Memeriksa susunan…');
+    busy=true; const atRevision=revision; preview.disabled=true; save.disabled=true; save.classList.toggle('is-saving', isSave); form.setAttribute('aria-busy','true'); notify(isSave?'Menerapkan roster…':'Memeriksa roster…');
     try {
       const response=await fetch(isSave?form.dataset.saveUrl:form.dataset.previewUrl, {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json','X-CSRF-Token':q('[name="csrf_token"]').value}, body:body});
       if(!response.headers.get('content-type')?.includes('application/json')) throw new Error('Sesi atau akses tidak tersedia. Muat ulang halaman dan masuk kembali bila perlu.');
       const result=await response.json(); if(!response.ok || !result.ok) throw new Error(result.message || 'Setup gagal. Coba kembali.');
-      if(isSave) { notify('Setup berhasil disimpan. Membuka Generate Roster…'); window.location.assign(result.redirect_url); return; }
-      if(revision !== atRevision) { notify('Susunan berubah saat diperiksa. Jalankan Preview Susunan kembali.'); return; }
-      token=result.preview_token; showResult(result); notify('Susunan valid. Periksa matriks lalu Simpan Setup.');
+      if(isSave) { notify('Roster Group berhasil diterapkan. Membuka Daftar Roster…'); window.location.assign(result.redirect_url); return; }
+      if(revision !== atRevision) { notify('Susunan berubah saat diperiksa. Jalankan Preview kembali.'); return; }
+      token=result.preview_token; showResult(result);
+      if (result.roster_preview?.status === 'dry_run_completed') notify('Roster valid. Periksa preview lalu konfirmasi penerapan.');
+      else notify('Preview memiliki blocker. Kembali Edit dan perbaiki susunan sebelum diterapkan.', true);
     } catch(error) { notify(error.message || 'Koneksi terputus. Coba kembali.',true); message.focus(); }
     finally {form.querySelectorAll('fieldset').forEach(f=>{f.disabled=false;});busy=false; preview.disabled=false; save.disabled=!token; save.classList.remove('is-saving'); form.removeAttribute('aria-busy');}
   }
@@ -190,6 +211,9 @@
   form.addEventListener('input', invalidate);
   form.addEventListener('change', invalidate);
   save.addEventListener('click',()=>submit(true));
+  previewModal.querySelectorAll('[data-setup-preview-close]').forEach(button=>button.addEventListener('click',closePreview));
+  previewModal.addEventListener('click',event=>{if(event.target===previewModal) closePreview();});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&previewModal.classList.contains('show')) closePreview();});
   q('#setup-count').addEventListener('change',syncCrews);
   q('#setup-shift-count').addEventListener('change', syncSetupShifts);
   setupShiftsBox.addEventListener('input', refreshSiteContext);
@@ -200,12 +224,6 @@
      if(site.value && !shifts().length) notify('Belum ada Shift aktif untuk Site ini. Lengkapi Shift sebelum menyusun pola.',true);
   }
   site.addEventListener('change',refreshSiteContext);
-  q('#group-month-local')?.addEventListener('change', event => {
-    const url = new URL(window.location.href);
-    url.searchParams.set('group_month', event.target.value);
-    url.searchParams.set('month', event.target.value);
-    window.location.assign(url.toString());
-  });
   start.addEventListener('change',()=>{Array.from(crewsBox.children).forEach(populateMembers);});
   syncSetupShifts(); syncCrews(); updateCycle();
 })();

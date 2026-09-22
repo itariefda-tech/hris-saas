@@ -510,14 +510,14 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
     assert b'aria-label="Project Navigation"' in response.data
     assert b'aria-label="Project Scheduling Navigation"' in response.data
     assert b'data-project-site-id="901"' in response.data
-    assert b'<option value="rotation" selected>Group</option>' in response.data
+    assert b'data-roster-method-switch="rotation" aria-selected="true"' in response.data
     assert b"data-rotation-ui" in response.data
     assert b"Daftar Hasil Roster" in response.data
     assert b"Daftar Roster Gabungan" in response.data
     assert b'data-roster-attendance-coverage' not in response.data
     assert b'id="roster-daily-project-filter"' not in response.data
     assert b"Roster Projection" not in response.data
-    assert b'<option value="daily" selected>Harian</option>' in daily_response.data
+    assert b'data-roster-method-switch="daily" aria-selected="true"' in daily_response.data
     assert b"Setup Shift" in daily_response.data
     assert b"Mode Roster" in daily_response.data
     assert b'id="roster-daily-project-filter"' not in daily_response.data
@@ -525,12 +525,7 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
     assert b'data-roster-employee-filter disabled' not in daily_response.data
     assert b'Pilih Site terlebih dahulu' not in daily_response.data
     assert b'id="roster-daily-project-filter"' in global_response.data
-    assert b'class="form-row roster-context-field--month"' in response.data
-    assert b'class="form-row roster-context-field--method"' in response.data
-    assert b'<button class="btn primary" type="submit">Aplly</button>' in response.data
-    assert b'data-modal-open="rosterSignaturesModal"' not in response.data
-    assert b'<button class="btn primary" type="submit">Aplly</button>' in global_response.data
-    assert b'data-modal-open="rosterSignaturesModal"' not in global_response.data
+    assert b'data-daily-roster-authoring' in global_response.data
     assert b'action="/dashboard/admin/projects/901/scheduling"' in response.data
     assert b"roster_tab=list" not in response.data
     assert b"crew_site_id=" not in response.data

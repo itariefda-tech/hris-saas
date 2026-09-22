@@ -23,20 +23,20 @@ def _digest(payload):
 def execute(runtime, payload, actor, *, secret, save=False, token=None):
     if not isinstance(payload, dict):
         raise ValueError("Susunan roster tidak valid.")
-    key = str(payload.get("request_key") or "")
-    if not re.fullmatch(r"[a-f0-9-]{32,36}", key):
+    request_key = str(payload.get("request_key") or "")
+    if not re.fullmatch(r"[a-f0-9-]{32,36}", request_key):
         raise ValueError("Identitas form tidak valid. Muat ulang halaman.")
     tenant = runtime._shift_rotation_actor_tenant(actor, runtime._resolve_tenant_id_for_user(actor))
     signature = {"digest": _digest(payload), "actor": actor.id, "tenant": tenant}
     signer = URLSafeTimedSerializer(secret, salt="roster-group-setup-v1")
     if save:
         if not isinstance(token, str):
-            raise ValueError("Jalankan Preview Susunan sebelum Simpan Setup.")
+            raise ValueError("Jalankan Preview sebelum Apply roster.")
         try:
             if signer.loads(token or "", max_age=1800) != signature:
-                raise ValueError("Susunan berubah. Jalankan Preview Susunan kembali.")
+                raise ValueError("Susunan berubah. Jalankan Preview kembali.")
         except (BadSignature, SignatureExpired) as exc:
-            raise ValueError("Preview kedaluwarsa atau tidak valid. Jalankan Preview Susunan kembali.") from exc
+            raise ValueError("Preview kedaluwarsa atau tidak valid. Jalankan Preview kembali.") from exc
     conn = runtime._db_connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
@@ -46,15 +46,16 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
         )
         runtime._shift_rotation_require_actor_client_scope(actor, client_id)
         start, end = runtime._shift_rotation_effective_range(payload.get("effective_from"), payload.get("effective_to"))
-        code = runtime._shift_code_from_name("SETUP-" + hashlib.sha256(f"{tenant}:{actor.id}:{key}".encode()).hexdigest()[:24])
-        existing = conn.execute("SELECT id FROM shift_rotation_templates WHERE tenant_id=? AND code=?", (tenant, code)).fetchone()
+        code = runtime._shift_code_from_name("SETUP-" + hashlib.sha256(f"{tenant}:{actor.id}:{request_key}".encode()).hexdigest()[:24])
+        existing = conn.execute("SELECT id, effective_from FROM shift_rotation_templates WHERE tenant_id=? AND code=?", (tenant, code)).fetchone()
         if existing:
             if not save:
                 raise ValueError("Setup ini sudah disimpan. Muat ulang untuk membuat setup baru.")
             audit = conn.execute("SELECT details_json FROM audit_logs WHERE entity_type='roster_group_setup' AND entity_id=? AND tenant_id=? AND action='CREATE'", (existing["id"], tenant)).fetchone()
             if not audit or json.loads(audit["details_json"]).get("request_digest") != signature["digest"]:
                 raise ValueError("Identitas setup sudah digunakan untuk susunan berbeda.")
-            return {"template_id": existing["id"], "replayed": True}
+            return {"template_id": existing["id"], "replayed": True,
+                    "output_month": str(existing["effective_from"] or start)[:7]}
         site = conn.execute("SELECT name FROM sites WHERE id=?", (site_id,)).fetchone()
         name = str(payload.get("name") or f"{site['name']} — Rotasi").strip()
         segments = payload.get("pattern") or []
@@ -133,6 +134,7 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
         runtime._set_shift_rotation_template_days(template_id, pattern, actor, _conn=conn)
         runtime._activate_shift_rotation_template(template_id, actor, _conn=conn)
         summaries, names = [], set()
+        crew_ids = []
         total_members = 0
         for index, crew in enumerate(crews):
             if not isinstance(crew, dict):
@@ -147,6 +149,7 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
                 name=crew_name, code=f"{code}-R{index+1}", phase_offset_days=phase,
                 effective_from=start, effective_to=end, actor=actor, _conn=conn,
             )
+            crew_ids.append(crew_id)
             members = crew.get("members")
             if not isinstance(members, list) or not members:
                 raise ValueError(f"Pilih anggota untuk {crew_name}.")
@@ -176,14 +179,53 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
             if leader and leader not in member_ids:
                 raise ValueError("Danru harus dipilih dari anggota regu tersebut.")
             summaries.append({"name": crew_name, "members": len(members), "phase": phase, "member_details": member_summary})
-        horizon = min(len(pattern), (date.fromisoformat(end)-date.fromisoformat(start)).days+1 if end else len(pattern))
+        start_date = date.fromisoformat(start)
+        next_month = date(start_date.year + (1 if start_date.month == 12 else 0), 1 if start_date.month == 12 else start_date.month + 1, 1)
+        output_end = next_month - timedelta(days=1)
+        if end:
+            output_end = min(output_end, date.fromisoformat(end))
+        rotation_request = {
+            "tenant_id": tenant,
+            "client_scope_id": runtime._shift_rotation_actor_client_scope(actor),
+            "template_id": template_id,
+            "crew_ids": crew_ids,
+            "date_from": start,
+            "date_to": output_end.isoformat(),
+            "work_mode_policy_id": mode,
+            "notes": "Diterapkan dari Buat Roster Group.",
+        }
+        roster_preview = runtime._shift_rotation_preview_with_conn(conn, rotation_request)
+        preview_rows = [{key: row.get(key) for key in (
+            "employee_name", "crew_name", "roster_date", "shift_name", "action", "message"
+        )} for row in roster_preview["rows"]]
+        horizon = min(len(pattern), (date.fromisoformat(end)-start_date).days+1 if end else len(pattern))
         matrix = [{"date": (date.fromisoformat(start)+timedelta(days=day)).isoformat(),
                    "shifts": [shift_map[pattern[(day+c["phase"]) % len(pattern)]]["name"] for c in summaries]}
                   for day in range(horizon)]
         result = {"template_id": template_id, "name": name, "site_name": site["name"],
                   "effective_from": start, "effective_to": end, "cycle_days": len(pattern),
-                  "crews": summaries, "member_count": total_members, "matrix": matrix}
+                  "crews": summaries, "member_count": total_members, "matrix": matrix,
+                  "roster_preview": {"status": roster_preview["status"],
+                                     "date_from": start, "date_to": output_end.isoformat(),
+                                     "summary": roster_preview["summary"], "rows": preview_rows},
+                  "output_month": start[:7]}
         if save:
+            if roster_preview["status"] != "dry_run_completed":
+                raise ValueError("Preview Roster Group masih memiliki error. Kembali Edit dan perbaiki susunan.")
+            roster_ids = []
+            for row in roster_preview["rows"]:
+                if row["action"] != "would_create":
+                    continue
+                roster_payload = dict(row["payload"])
+                roster_payload["source"] = "rotation_template"
+                roster_payload["source_reference"] = f"group-setup:{request_key}"
+                roster_id = runtime._insert_shift_rotation_roster_with_conn(conn, roster_payload, actor)
+                roster_ids.append(roster_id)
+                runtime._log_audit_event(
+                    "employee_roster", roster_id, "CREATE", actor,
+                    "Roster dibuat dari penerapan Roster Group.",
+                    {"tenant_id": tenant, "site_id": site_id, "source": "rotation_template"}, _conn=conn,
+                )
             for shift_id in created_shift_ids:
                 runtime._log_audit_event("shift", shift_id, "CREATE", actor,
                     "Master shift dibuat dari Setup Roster Group.",
@@ -192,12 +234,18 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
                 "Setup Roster Group disimpan atomik.",
                 {"tenant_id": tenant, "site_id": site_id, "client_id": client_id,
                  "request_digest": signature["digest"], "crew_count": len(crews), "member_count": total_members,
-                 "setup_shift_count": len(created_shift_ids)}, _conn=conn)
+                 "setup_shift_count": len(created_shift_ids), "roster_count": len(roster_ids)}, _conn=conn)
+            result["roster_ids"] = roster_ids
+            result["roster_count"] = len(roster_ids)
             conn.commit()
         else:
             conn.rollback()
             result.pop("template_id")
-            result["preview_token"] = signer.dumps(signature)
+            result["preview_token"] = (
+                signer.dumps(signature)
+                if roster_preview["status"] == "dry_run_completed"
+                else None
+            )
         return result
     finally:
         conn.rollback()

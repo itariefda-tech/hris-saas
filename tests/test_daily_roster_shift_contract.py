@@ -65,6 +65,8 @@ def test_daily_shift_setup_http_and_daily_form_contract(r1b_db):
     app = _flask_app()
     assert presensi._permission_for_admin_endpoint('admin.daily_roster_shift_setup_preview') == 'manage_schedule'
     assert presensi._admin_endpoint_menu_key('admin.daily_roster_shift_setup_save') == 'rosters'
+    assert presensi._permission_for_admin_endpoint('admin.daily_roster_preview') == 'manage_project'
+    assert presensi._admin_endpoint_menu_key('admin.daily_roster_apply') == 'rosters'
     with app.test_client() as client:
         _login(client)
         headers = {'X-CSRF-Token': 'csrf-rcr3a'}
@@ -79,6 +81,10 @@ def test_daily_shift_setup_http_and_daily_form_contract(r1b_db):
     assert 'Setup Shift' in html
     assert 'Setup tidak membuat durasi maupun pola roster.' in html
     assert 'daily_roster_shift_setup.js' in html
+    assert 'data-daily-roster-authoring' in html
+    assert 'data-daily-roster-preview-modal' in html
+    assert '>Tinjau Roster</button>' in html
+    assert 'Konfirmasi &amp; Terapkan Roster' in html
     assert 'data-daily-roster-selection' in html
     assert 'Aksi roster terpilih' in html
     assert 'data-roster-copy-selected' in html
@@ -111,7 +117,7 @@ def test_daily_precedence_and_empty_scope_block_atomic_write(r1b_db):
     conn.close()
 
 
-def test_create_status_month_and_edit_cancel_http(r1b_db):
+def test_create_date_owns_output_month_and_edit_cancel_http(r1b_db):
     _enable_http_actor()
     app = _flask_app()
     with app.test_client() as client:
@@ -119,11 +125,9 @@ def test_create_status_month_and_edit_cancel_http(r1b_db):
         with client.session_transaction() as session:
             session['csrf_token'] = 'daily-csrf'
         data = dict(_form(91500, csrf_token='daily-csrf', status='cancelled'))
-        assert client.post('/dashboard/admin/rosters/save', data={**data, 'month': '2026-08'}).status_code == 302
-        conn = presensi._db_connect()
-        assert conn.execute('SELECT COUNT(*) FROM employee_rosters').fetchone()[0] == 0
-        conn.close()
-        assert client.post('/dashboard/admin/rosters/save', data=data).status_code == 302
+        created = client.post('/dashboard/admin/rosters/save', data={**data, 'month': '2026-08'})
+        assert created.status_code == 302
+        assert 'list_month=2026-09' in created.location
         conn = presensi._db_connect()
         row = dict(conn.execute('SELECT * FROM employee_rosters').fetchone()); conn.close()
         assert row['status'] == 'scheduled'

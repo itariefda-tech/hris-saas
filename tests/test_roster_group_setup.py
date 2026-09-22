@@ -39,13 +39,15 @@ def test_setup_atomic_preview_save_replay_and_generator(r1b_db):
     preview = run(p)
     assert preview["cycle_days"] == 4
     assert [row["shifts"] for row in preview["matrix"]] == [["R1B Day"], ["R1B Day"], ["R1B Alt"], ["R1B Alt"]]
+    assert preview["roster_preview"]["summary"]["would_create"] == 8
     assert counts() == before
     result = run(p, save=True, token=preview["preview_token"])
     after = counts()
     assert after["shift_rotation_templates"] == before["shift_rotation_templates"] + 1
     assert after["shift_crews"] == before["shift_crews"] + 1
     assert after["shift_crew_memberships"] == before["shift_crew_memberships"] + 1
-    assert after["employee_rosters"] == before["employee_rosters"]
+    assert result["roster_count"] == 8
+    assert after["employee_rosters"] == before["employee_rosters"] + 8
     assert run(p, save=True, token=preview["preview_token"])["replayed"]
     assert counts() == after
     conn = presensi._db_connect()
@@ -58,7 +60,7 @@ def test_setup_atomic_preview_save_replay_and_generator(r1b_db):
         conn.close()
     batch = presensi._shift_rotation_create_dry_run({"template_id": result["template_id"], "crew_ids": [crew_id], "date_from": "2026-09-01", "date_to": "2026-09-04", "work_mode_policy_id": 1}, _actor_a())
     presensi._shift_rotation_apply_batch(batch["batch_key"], batch["source_checksum"], _actor_a())
-    assert counts()["employee_rosters"] == before["employee_rosters"] + 4
+    assert counts()["employee_rosters"] == before["employee_rosters"] + 8
 
 
 def test_setup_allows_crew_without_leader(r1b_db):
@@ -150,8 +152,13 @@ def test_setup_http_permission_csrf_and_reload(r1b_db):
         assert saved.status_code == 200, saved.get_data(as_text=True)
         page=client.get(saved.json["redirect_url"])
         assert page.status_code == 200
-        assert 'data-roster-group-setup' in page.get_data(as_text=True)
-        assert 'Setup Shift' in page.get_data(as_text=True)
+        html = page.get_data(as_text=True)
+        assert 'data-roster-group-setup' in html
+        assert 'Setup Shift' in html
+        assert 'data-setup-preview-modal' in html
+        assert '>Tinjau Roster</button>' in html
+        assert 'Konfirmasi &amp; Terapkan Roster' in html
+        assert '>Simpan Setup</button>' not in html
         _login(client, user_id=91401, role="employee")
         denied=client.post(base+"preview",json={"setup":payload()},headers=headers)
         assert denied.status_code == 302
@@ -187,8 +194,9 @@ def test_roster_methods_share_one_result_list(r1b_db):
         assert "05-09-2026" in html and "06-09-2026" in html
         assert html.count('class="roster-matrix-table"') == 1
         assert html.count('data-roster-workspace-filter>') == 1
-        assert 'hr-binder-tab__label">Roster</span>' in html
-    assert 'id="roster-method"' in daily and 'id="roster-method"' in group
+        assert 'hr-binder-tab__label">Roster Harian</span>' in html
+        assert 'hr-binder-tab__label">Roster Group</span>' in html
+    assert 'data-roster-method-switch="daily"' in daily and 'data-roster-method-switch="rotation"' in group
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
@@ -238,22 +246,22 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             cards.nth(1).locator('[data-member][data-employee-id="91301"]').check()
             cards.nth(1).locator('[data-leader]').select_option('91301')
             before=counts()
-            form.get_by_role('button',name='Preview Susunan',exact=True).click()
+            form.get_by_role('button',name='Tinjau Roster',exact=True).click()
             form.locator('[data-setup-result]').wait_for(state='visible')
             assert counts() == before
             assert form.get_by_role('table',name='Preview tanggal dan regu').is_visible()
             page.screenshot(path='/tmp/roster-group-setup-desktop.png', full_page=True)
             cards.nth(0).locator('[data-crew-name]').fill('Browser Regu A')
-            assert form.get_by_role('button',name='Simpan Setup').is_disabled()
+            assert form.get_by_role('button',name='Konfirmasi & Terapkan Roster').is_disabled()
             page.set_viewport_size({"width":390,"height":844})
-            form.get_by_role('button',name='Preview Susunan',exact=True).click()
+            form.get_by_role('button',name='Tinjau Roster',exact=True).click()
             form.locator('[data-setup-result]').wait_for(state='visible')
             assert page.evaluate('document.body.scrollWidth <= document.documentElement.clientWidth + 2')
             for control in form.locator('input:visible, select:visible, button:visible').all():
                 box=control.bounding_box()
                 assert box['x'] >= 0 and box['x']+box['width'] <= 392, control.evaluate('(el) => {const rows=[]; for(let p=el;p;p=p.parentElement) rows.push([p.className,p.getBoundingClientRect().width,getComputedStyle(p).minWidth]); return rows;}')
             page.screenshot(path='/tmp/roster-group-setup-mobile.png', full_page=True)
-            form.get_by_role('button',name='Simpan Setup').click()
+            form.get_by_role('button',name='Konfirmasi & Terapkan Roster').click()
             page.wait_for_url('**/rosters?**site_id=91200*',wait_until='networkidle')
             page.reload(wait_until='networkidle')
             generated = page.locator('[data-rotation-preview-form]').first
@@ -267,7 +275,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             finally:
                 conn.close()
             assert counts()['shift_rotation_templates'] == before['shift_rotation_templates']+1
-            assert counts()['employee_rosters'] == before['employee_rosters']
+            assert counts()['employee_rosters'] == before['employee_rosters']+35
             context.close(); browser.close()
     finally: server.stop()
     assert not errors
