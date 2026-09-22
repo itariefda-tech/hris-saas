@@ -83267,8 +83267,12 @@ def admin_bp() -> Blueprint:
         _require_hr_or_client_admin(user)
         form = request.form.copy()
         roster_date = _normalize_date_input(form.get("roster_date"))
-        if roster_date:
-            form["month"] = roster_date[:7]
+        month_key = str(form.get("month") or "").strip()
+        if roster_date and month_key and roster_date[:7] != month_key:
+            return jsonify(
+                ok=False,
+                message="Tanggal roster harus sesuai bulan yang dipilih.",
+            ), 422
         if form.get("roster_mode") == "bulk":
             try:
                 result = _roster_bulk_generate_from_form(form, user)
@@ -83358,7 +83362,7 @@ def admin_bp() -> Blueprint:
                     ok=True, message=f"{result['processed']} roster berhasil diterapkan.",
                     redirect_url=_roster_workspace_return_url(
                         user, project_site_id=project_site_id, roster_tab="daily",
-                        list_month=str(daily_request.get("date_from") or _today_key())[:7],
+                        month=str(daily_request.get("date_from") or _today_key())[:7],
                         site_id=daily_request.get("site_filter_id") or "", roster_mode="bulk",
                     ),
                 )
@@ -83384,7 +83388,7 @@ def admin_bp() -> Blueprint:
                 ok=True, message="Roster Harian berhasil diterapkan.",
                 redirect_url=_roster_workspace_return_url(
                     user, project_site_id=project_site_id, roster_tab="daily",
-                    list_month=str(payload["roster_date"])[:7], site_id=payload.get("site_id") or "",
+                    month=str(payload["roster_date"])[:7], site_id=payload.get("site_id") or "",
                 ),
             )
         except ValueError as exc:
@@ -83412,13 +83416,14 @@ def admin_bp() -> Blueprint:
         create_form["status"] = "scheduled"
         payload, error = _roster_payload_from_form(create_form, user)
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        if not error and str((payload or {}).get("roster_date") or "")[:7] != month_key:
+            error = "Tanggal roster harus sesuai bulan yang dipilih."
         if error:
             flash(error)
             return redirect(_roster_workspace_return_url(user, roster_tab="daily", month=month_key,
                 site_id=(request.form.get("site_filter_id") or "").strip(),
             ))
         payload = payload or {}
-        output_month = str(payload.get("roster_date") or month_key)[:7]
         payload["preserve_existing"] = True
         if user and user.role == "client_admin" and payload.get("site_id"):
             _require_client_admin_site(user, payload.get("site_id"))
@@ -83433,7 +83438,7 @@ def admin_bp() -> Blueprint:
         return redirect(
             _roster_workspace_return_url(user,
                 roster_tab=return_tab,
-                list_month=output_month,
+                month=month_key,
                 site_id=payload.get("site_id") or "",
                 **({"employee_user_id": payload.get("employee_user_id") or ""}
                    if return_tab == "list" else {}),

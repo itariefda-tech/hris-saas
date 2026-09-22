@@ -117,7 +117,7 @@ def test_daily_precedence_and_empty_scope_block_atomic_write(r1b_db):
     conn.close()
 
 
-def test_create_date_owns_output_month_and_edit_cancel_http(r1b_db):
+def test_selected_month_owns_daily_create_and_edit_cancel_http(r1b_db):
     _enable_http_actor()
     app = _flask_app()
     with app.test_client() as client:
@@ -125,9 +125,14 @@ def test_create_date_owns_output_month_and_edit_cancel_http(r1b_db):
         with client.session_transaction() as session:
             session['csrf_token'] = 'daily-csrf'
         data = dict(_form(91500, csrf_token='daily-csrf', status='cancelled'))
-        created = client.post('/dashboard/admin/rosters/save', data={**data, 'month': '2026-08'})
+        mismatched = client.post('/dashboard/admin/rosters/save', data={**data, 'month': '2026-08'})
+        assert mismatched.status_code == 302
+        conn = presensi._db_connect()
+        assert conn.execute('SELECT COUNT(*) FROM employee_rosters').fetchone()[0] == 0
+        conn.close()
+        created = client.post('/dashboard/admin/rosters/save', data=data)
         assert created.status_code == 302
-        assert 'list_month=2026-09' in created.location
+        assert 'month=2026-09' in created.location
         conn = presensi._db_connect()
         row = dict(conn.execute('SELECT * FROM employee_rosters').fetchone()); conn.close()
         assert row['status'] == 'scheduled'
@@ -173,7 +178,7 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
             preview_modal = page.locator('[data-daily-roster-preview-modal]')
             preview_modal.wait_for(state='visible')
             preview_modal.locator('[data-daily-preview-apply]').click()
-            page.wait_for_url('**list_month=2026-09*', wait_until='networkidle')
+            page.wait_for_url('**month=2026-09*', wait_until='networkidle')
             page.reload()
             assert 'employee_user_id=91400' not in page.url
             if page.locator('a.hr-binder-tab').filter(has_text='Daftar Roster').count() > 0:

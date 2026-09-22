@@ -116,11 +116,17 @@ def test_daily_modal_preview_apply_contract_for_single_and_bulk(r1b_db):
         _login(client)
         single = {
             'csrf_token': 'csrf-rcr3a', 'roster_mode': 'per_employee',
-            'month': '2026-09', 'roster_date': '2026-10-03',
+            'month': '2026-09', 'roster_date': '2026-09-03',
             'assignment_id': '91600', 'client_id': '91100', 'site_id': '91200',
             'site_filter_id': '91200', 'shift_id': '91500',
             'work_mode_policy_id': '1', 'notes': 'Single preview',
         }
+        mismatch = client.post(
+            '/dashboard/admin/rosters/daily/preview',
+            data={**single, 'roster_date': '2026-10-03'},
+        )
+        assert mismatch.status_code == 422
+        assert 'sesuai bulan' in mismatch.json['message']
         preview = client.post('/dashboard/admin/rosters/daily/preview', data=single)
         assert preview.status_code == 200, preview.get_data(as_text=True)
         assert preview.json['preview_kind'] == 'single'
@@ -130,9 +136,9 @@ def test_daily_modal_preview_apply_contract_for_single_and_bulk(r1b_db):
             'preview_token': preview.json['preview_token'],
         })
         assert applied.status_code == 200, applied.get_data(as_text=True)
-        assert 'list_month=2026-10' in applied.json['redirect_url']
+        assert 'month=2026-09' in applied.json['redirect_url']
 
-        bulk_form = _form(csrf_token='csrf-rcr3a', roster_date='2026-10-04')
+        bulk_form = _form(csrf_token='csrf-rcr3a', roster_date='2026-09-04')
         bulk_preview = client.post('/dashboard/admin/rosters/daily/preview', data=bulk_form)
         assert bulk_preview.status_code == 200, bulk_preview.get_data(as_text=True)
         assert bulk_preview.json['preview_kind'] == 'bulk'
@@ -143,11 +149,11 @@ def test_daily_modal_preview_apply_contract_for_single_and_bulk(r1b_db):
             'source_checksum': bulk_preview.json['source_checksum'],
         })
         assert bulk_applied.status_code == 200, bulk_applied.get_data(as_text=True)
-        assert 'list_month=2026-10' in bulk_applied.json['redirect_url']
+        assert 'month=2026-09' in bulk_applied.json['redirect_url']
     conn = presensi._db_connect()
     try:
         rows = conn.execute('SELECT roster_date FROM employee_rosters ORDER BY roster_date, employee_id').fetchall()
-        assert [row['roster_date'] for row in rows] == ['2026-10-03', '2026-10-04', '2026-10-04']
+        assert [row['roster_date'] for row in rows] == ['2026-09-03', '2026-09-04', '2026-09-04']
     finally:
         conn.close()
 
@@ -211,7 +217,7 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             preview_modal.wait_for(state='visible')
             assert preview_modal.get_by_role('table', name='Preview Roster Harian').locator('tbody tr').count() == 2
             preview_modal.get_by_role('button', name='Konfirmasi & Terapkan Roster').click()
-            page.wait_for_url('**list_month=2026-09*')
+            page.wait_for_url('**month=2026-09*')
             page.reload()
             assert page.locator('.roster-list-table tbody tr').count() == 2
             page.set_viewport_size({'width': 390, 'height': 844})

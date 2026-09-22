@@ -211,7 +211,8 @@ Authoring Roster Harian per-Employee maupun bulk hanya memiliki aksi `Tinjau Ros
 Preview ditampilkan dalam modal dan belum menulis `employee_rosters`; `Kembali Edit`
 mempertahankan input, sedangkan `Konfirmasi & Terapkan Roster` merevalidasi preview dan
 baru menulis hasil. Daftar Hasil Roster mempertahankan filter bulannya selama edit/preview
-dan baru berpindah ke bulan tanggal output setelah apply berhasil.
+dan memakai bulan parent yang sama setelah apply berhasil. Tanggal authoring Harian wajib
+berada di dalam bulan parent; daftar tidak memiliki selector bulan kedua pada metode Harian.
 Filter parent Roster memakai Project, bulan, dan metode dalam satu card. Form Harian
 disabled sampai Project dipilih. Project membawa konteks Client-nya secara canonical.
 Filter menjadi bagian dari URL dan membatasi tanggal serta Assignment authoring.

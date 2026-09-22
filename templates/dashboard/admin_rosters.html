@@ -1050,6 +1050,7 @@
          <input class="input roster-month-picker" id="roster-create-month" type="month" name="month" value="{{ month_key }}" aria-label="Pilih bulan roster" required />
        </div>
        <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
+       <div class="btn-row"><button class="btn primary" type="submit">Aplly</button></div>
      </form>
    </section>
    <section class="card roster-method-panel hr-binder" aria-label="Metode Roster">
@@ -1091,7 +1092,7 @@
         </div>
         <div class="form-row roster-create-date-row">
           <label class="label" for="roster-date">Tanggal</label>
-          <input class="input" id="roster-date" type="date" name="roster_date" min="{{ date_from }}" required />
+          <input class="input" id="roster-date" type="date" name="roster_date" min="{{ date_from }}" max="{{ date_to }}" required />
         </div>
         <div class="form-row">
           <label class="label" for="roster-assignment">Employee</label>
@@ -1238,7 +1239,11 @@
     </header>
      <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ roster_workspace_url() }}">
        <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
+       {% if roster_tab == 'daily' %}
+       <input type="hidden" name="month" value="{{ month_key }}" />
+       {% else %}
        <div class="form-row"><label class="label" for="list-month-local">Bulan Daftar Roster</label><input class="input" id="list-month-local" type="month" name="list_month" value="{{ list_month_key }}" required /></div>
+       {% endif %}
        <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
       <div class="form-row">
         <label class="label" for="roster-employee-filter">Employee</label>
@@ -1970,11 +1975,11 @@
     if (!dailyFilter || !month) return;
     const projectSiteId = document.querySelector('[data-roster-ui]')?.dataset.projectSiteId || '';
     const projectSelected = () => Boolean(projectSiteId || projectSelect?.value);
-    projectSelect?.addEventListener("change", () => dailyFilter.requestSubmit());
-    month.addEventListener("change", () => dailyFilter.requestSubmit());
     document.querySelectorAll('[data-roster-method-switch]').forEach(button => button.addEventListener('click', () => {
       const url = new URL(window.location.href); url.searchParams.set('roster_tab', button.dataset.rosterMethodSwitch);
-      ['month','daily_month','group_month','list_month'].forEach(key => url.searchParams.delete(key));
+      ['daily_month','group_month','list_month'].forEach(key => url.searchParams.delete(key));
+      if (month.value) url.searchParams.set('month', month.value);
+      if (projectSelect?.value) url.searchParams.set('site_id', projectSelect.value);
       window.location.assign(url.toString());
     }));
     document.getElementById('list-month-local')?.addEventListener('change', event => event.target.form.requestSubmit());
@@ -2020,7 +2025,8 @@
     const sync = () => {
       const [year, monthNumber] = month.value.split("-").map(Number);
       date.min = month.value ? `${month.value}-01` : "";
-      date.max = "";
+      date.max = month.value ? `${month.value}-${String(new Date(year, monthNumber, 0).getDate()).padStart(2, '0')}` : "";
+      if (date.value && (date.value < date.min || date.value > date.max)) date.value = "";
       Array.from(employeeSelect.options).slice(1).forEach((option) => {
         const outside = Boolean(date.value) && (option.dataset.startDate > date.value ||
           (option.dataset.endDate && option.dataset.endDate < date.value));
