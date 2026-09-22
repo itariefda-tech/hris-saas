@@ -200,6 +200,12 @@
      if(site.value && !shifts().length) notify('Belum ada Shift aktif untuk Site ini. Lengkapi Shift sebelum menyusun pola.',true);
   }
   site.addEventListener('change',refreshSiteContext);
+  q('#group-month-local')?.addEventListener('change', event => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('group_month', event.target.value);
+    url.searchParams.set('month', event.target.value);
+    window.location.assign(url.toString());
+  });
   start.addEventListener('change',()=>{Array.from(crewsBox.children).forEach(populateMembers);});
   syncSetupShifts(); syncCrews(); updateCycle();
 })();

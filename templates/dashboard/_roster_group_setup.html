@@ -12,7 +12,8 @@
       <select id="setup-site" required hidden aria-hidden="true">
         {% if rotation_project %}<option value="{{ rotation_project.id }}" data-client-id="{{ rotation_project.client_id }}" selected>{{ rotation_project.name }}</option>{% else %}<option value="">Pilih Project</option>{% endif %}
       </select>
-     <div class="roster-form-grid roster-daily-form-grid">
+      <div class="roster-form-grid roster-daily-form-grid">
+       <div class="form-row"><label class="label" for="group-month-local">Bulan Roster Group</label><input class="input" id="group-month-local" type="month" name="group_month" value="{{ group_month_key }}" required /></div>
        <div class="form-row"><label class="label" for="setup-start">Tanggal mulai berlaku</label><input class="input" type="date" id="setup-start" min="{{ date_from }}" max="{{ date_to }}" required /></div>
        <div class="form-row"><label class="label" for="setup-mode">Work Mode</label><select class="input" id="setup-mode" required><option value="">Pilih Work Mode</option>{% for wm in work_mode_options %}<option value="{{ wm.id }}"{% if wm.key == "ONSITE" %} selected{% endif %}>{{ wm.name }}</option>{% endfor %}</select></div>
 

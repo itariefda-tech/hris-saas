@@ -169,6 +169,7 @@
   .daily-shift-setup-row .form-row { display:grid; grid-template-columns:1fr; gap:6px; align-content:start; min-width:0; }
   .roster-daily-form-fieldset { display:contents; }
   .roster-daily-filter-panel { padding-block:14px; }
+  .roster-context-field--month { display:none; }
    .roster-daily-filter-grid { display:flex; width:100%; gap:16px; align-items:flex-end; flex-wrap:wrap; }
    .roster-daily-filter-grid .form-row { display:flex; flex:1 1 280px; flex-direction:column; gap:6px; min-width:0; }
    .roster-daily-filter-grid .roster-context-field--month { flex:0 0 172px; width:172px; }
@@ -1051,6 +1052,7 @@
         <input type="hidden" data-daily-shift-setup-site value="{{ daily_project.id if daily_project else '' }}" />
         <input type="hidden" data-daily-shift-setup-month value="{{ month_key }}" />
         <fieldset{% if not daily_project %} disabled{% endif %}>
+          <div class="form-row roster-local-month"><label class="label" for="daily-month-local">Bulan Roster Harian</label><input class="input" id="daily-month-local" type="month" name="daily_month" value="{{ daily_month_key }}" required /></div>
           <div class="form-row"><label class="label" for="daily-setup-shift-count">Jumlah Shift</label><input class="input" id="daily-setup-shift-count" type="number" min="1" max="20" value="1" required /></div>
           <div class="daily-shift-setup-rows" data-daily-shift-setup-rows hidden></div>
         </fieldset>
@@ -1210,6 +1212,7 @@
      <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ roster_workspace_url() }}">
        <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
        <input type="hidden" name="month" value="{{ month_key }}" />
+       <div class="form-row"><label class="label" for="list-month-local">Bulan Daftar Roster</label><input class="input" id="list-month-local" type="month" name="list_month" value="{{ list_month_key }}" required /></div>
        <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
       <div class="form-row">
         <label class="label" for="roster-employee-filter">Employee</label>
@@ -1941,12 +1944,12 @@
   (function () {
     const projectSelect = document.querySelector("[data-roster-project-filter]");
     const dailyFilter = document.querySelector("[data-roster-workspace-filter]");
-    const month = document.getElementById("roster-create-month");
+    const month = document.getElementById("daily-month-local") || document.getElementById("roster-create-month");
     if (!dailyFilter || !month) return;
     const projectSiteId = document.querySelector('[data-roster-ui]')?.dataset.projectSiteId || '';
     const projectSelected = () => Boolean(projectSiteId || projectSelect?.value);
     projectSelect?.addEventListener("change", () => dailyFilter.requestSubmit());
-    month.addEventListener("change", () => dailyFilter.requestSubmit());
+    month.addEventListener("change", () => { dailyFilter.querySelector('input[name="month"]').value = month.value; dailyFilter.requestSubmit(); });
     document.getElementById("roster-method")?.addEventListener("change", () => dailyFilter.requestSubmit());
     const employeeSelect = document.querySelector("[data-roster-employee-filter]");
     if (!employeeSelect) return;

@@ -82807,7 +82807,24 @@ def admin_bp() -> Blueprint:
             daily_view = "list"
         client_scope = _client_admin_client_id(user)
         tenant_id = _resolve_tenant_id_for_user(user)
-        month_key, date_from, date_to = _roster_month_bounds(request.args.get("month"))
+        fallback_month = request.args.get("month")
+        daily_month_key, daily_date_from, daily_date_to = _roster_month_bounds(
+            request.args.get("daily_month") or fallback_month
+        )
+        group_month_key, group_date_from, group_date_to = _roster_month_bounds(
+            request.args.get("group_month") or fallback_month
+        )
+        list_month_key, list_date_from, list_date_to = _roster_month_bounds(
+            request.args.get("list_month") or fallback_month
+        )
+        # While an authoring method is active, the result list must follow the
+        # same month so preview/save never appears disconnected from its output.
+        if roster_tab == "rotation":
+            list_month_key, list_date_from, list_date_to = group_month_key, group_date_from, group_date_to
+            month_key, date_from, date_to = group_month_key, group_date_from, group_date_to
+        else:
+            list_month_key, list_date_from, list_date_to = daily_month_key, daily_date_from, daily_date_to
+            month_key, date_from, date_to = daily_month_key, daily_date_from, daily_date_to
         site_raw = (
             str(project_context.site_id)
             if project_context
@@ -83130,6 +83147,9 @@ def admin_bp() -> Blueprint:
             roster_workspace_url=roster_workspace_url,
             roster_tab=roster_tab,
             month_key=month_key,
+            daily_month_key=daily_month_key,
+            group_month_key=group_month_key,
+            list_month_key=list_month_key,
             daily_view=daily_view,
             daily_roster_mode=daily_roster_mode,
             date_from=date_from,
