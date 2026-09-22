@@ -161,9 +161,9 @@ def test_roster_matrix_ui_rendering(r1b_db):
         # Matrix table rendered in list tab
         assert 'class="roster-matrix-table"' in html_list
 
-        # Shift Legend and edit modal button
+        # Shift Legend is read-only; Setup Shift remains available through roster authoring.
         assert 'KODE &amp; JAM SHIFT' in html_daily
-        assert 'data-modal-open="matrixShiftSetupModal"' in html_daily
+        assert 'data-modal-open="matrixShiftSetupModal"' not in html_daily
         assert 'id="matrixShiftSetupModal"' in html_daily
         assert 'id="btnMatrixShiftAddRow"' in html_daily
         assert 'id="btnSaveMatrixShiftSetup"' in html_daily

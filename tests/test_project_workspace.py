@@ -521,6 +521,7 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
     assert b"Roster Projection" not in response.data
     assert b'data-roster-method-switch="daily" aria-selected="true"' in daily_response.data
     assert b"Setup Shift" in daily_response.data
+    assert b'data-modal-open="matrixShiftSetupModal"' not in daily_response.data
     assert b"Mode Roster" in daily_response.data
     assert b'id="roster-daily-project-filter"' not in daily_response.data
     assert b'<option value="">Pilih Employee</option>' in daily_response.data
