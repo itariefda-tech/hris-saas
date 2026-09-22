@@ -167,7 +167,7 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto('/dashboard/admin/rosters?month=2026-09&site_id=91200')
             assert page.locator('#roster-daily-project-filter').input_value() == '91200'
-            assert page.locator('#roster-create-month').input_value() == '2026-09'
+            assert page.locator('#roster-period-start').input_value() == '2026-09-01'
             page.locator('#roster-date').fill('2026-09-10')
             page.locator('#roster-assignment').select_option('91600')
             assert page.locator('#roster-shift option:not([disabled])').evaluate_all('(options) => options.map(o => o.value)') == ['', str(employee_shift)]
@@ -195,7 +195,7 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
             page.reload()
             assert page.locator('.roster-status.is-cancelled').count() == 1
             page.set_viewport_size({'width': 390, 'height': 844})
-            assert page.locator('#roster-create-month').is_visible()
+            assert page.locator('#roster-period-start').is_visible()
             for scope, expected in [('EMPLOYEE', ['91500', '91501']), ('SITE', [str(client_shift)]), ('CLIENT', [])]:
                 conn = presensi._db_connect()
                 conn.execute('UPDATE shifts SET is_active=0 WHERE tenant_id=91000 AND scope_type=?', (scope,))

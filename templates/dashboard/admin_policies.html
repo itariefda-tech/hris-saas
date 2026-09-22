@@ -45,20 +45,88 @@
   .work-rules-grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:16px; align-items:start; }
   .work-rules-section { display:grid; gap:12px; min-width:0; }
   .work-rules-form { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; align-items:start; }
-  .shift-master-form { grid-template-columns:repeat(4, minmax(0, 1fr)); }
-  .shift-master-form > .form-row,
-  .shift-master-form .shift-scope-owner-row > .form-row { grid-template-columns:1fr; align-content:start; align-items:stretch; }
-  .shift-master-form > .form-row > .label,
-  .shift-master-form .shift-scope-owner-row .label { display:block; margin:0; }
-  .shift-master-form > .form-row > .input,
-  .shift-master-form .shift-scope-owner-row .input { width:100%; min-width:0; }
-  .shift-scope-layout { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 1fr); gap:16px; align-items:end; grid-column:1 / -1; order:-2; }
-  .shift-scope-toggle-row { display:flex; min-width:0; justify-content:flex-start; }
-  .shift-scope-name-row { min-width:0; justify-self:stretch; }
-  .shift-scope-name-row .form-row { grid-template-columns:1fr; }
-  .shift-scope-name-row .label { text-align:right; }
+  .shift-master-form { display:grid; grid-template-columns:112px minmax(75px, 0.85fr) minmax(95px, 1fr) minmax(95px, 1fr) minmax(75px, 0.85fr) minmax(105px, 1.1fr) 40px; gap:10px; align-items:start; width:100%; }
+  .shift-save-icon-btn { width:40px !important; min-width:40px !important; height:40px !important; padding:0 !important; display:inline-flex !important; align-items:center !important; justify-content:center !important; border-radius:10px !important; }
+  .shift-save-icon-btn svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .shift-submit-label-placeholder { visibility:hidden; user-select:none; }
+  .shift-master-form .form-row,
+  .shift-scope-layout .form-row { display:flex !important; flex-direction:column !important; gap:6px !important; min-width:0 !important; margin:0 !important; grid-template-columns:1fr !important; align-items:stretch !important; }
+  .shift-master-form .form-row > .label,
+  .shift-scope-layout .form-row > .label { display:block !important; margin:0 !important; font-size:11px !important; font-weight:750 !important; text-transform:uppercase !important; letter-spacing:0.05em !important; color:var(--muted) !important; white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; }
+  .shift-master-form .form-row > .input,
+  .shift-scope-layout .form-row > .input { display:block !important; width:100% !important; min-width:0 !important; box-sizing:border-box !important; height:40px !important; border-radius:10px !important; border:1.5px solid var(--border) !important; font-size:13.5px !important; }
+  .shift-scope-layout { display:flex; align-items:flex-start; gap:16px; grid-column:1 / -1; width:100%; margin-bottom:6px; flex-wrap:wrap; }
+  .shift-scope-toggle-row { flex:0 0 auto; }
+  .shift-scope-toggle-row .policy-scope-toggle {
+    display: inline-flex;
+    align-items: center;
+    height: 40px;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+  }
+  .shift-scope-name-row {
+    flex: 0 0 280px;
+    width: 280px;
+    max-width: 280px;
+  }
+  .shift-scope-employee-row {
+    flex: 0 0 280px;
+    width: 280px;
+    max-width: 280px;
+  }
+  .shift-scope-name-row .label { text-align:left; }
   .shift-scope-owner-row { display:contents; }
-  .shift-scope-owner-row .policy-scope-name-field { width:100%; min-width:0; margin:0; }
+  .shift-scope-owner-row .policy-scope-name-field {
+    display: none !important;
+  }
+  .shift-master-form .policy-scope-source,
+  .shift-scope-layout .policy-scope-source,
+  select.policy-scope-source {
+    display: none !important;
+  }
+  .shift-scope-toggle-row .policy-scope-toggle {
+    display: inline-flex;
+    align-items: center;
+    height: 40px;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+  }
+  .shift-scope-toggle-row .policy-scope-toggle label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .shift-scope-toggle-row .policy-scope-toggle label:last-child {
+    margin-right: 0;
+  }
+  .shift-action-row {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: flex-start;
+    margin-top: 6px;
+  }
+  .shift-action-row .btn {
+    height: 40px;
+    padding: 0 24px;
+    font-weight: 750;
+    border-radius: 10px;
+  }
+  .shift-edit-modal-card {
+    width: min(920px, calc(100vw - 32px));
+    max-width: 920px;
+  }
   .work-rules-form .form-row { display:grid; gap:6px; min-width:0; margin:0; }
   .work-rules-form .full { grid-column:1 / -1; }
   .work-rules-checks { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
@@ -219,30 +287,52 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="shift-scope-layout">
           <div class="shift-scope-toggle-row">
-          {% if project_context %}<input type="hidden" name="scope_type" value="SITE" /><input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><div class="form-row"><span class="label">Project</span><strong>{{ project_context.site_name }}</strong></div>{% else %}<div class="form-row policy-scope-field">
-            <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="shift_scope_ui_create" value="SITE" checked data-shift-scope-radio> Project</label><label><input type="radio" name="shift_scope_ui_create" value="EMPLOYEE" data-shift-scope-radio> Employee</label></fieldset>
-            <select class="input policy-scope-source" id="shift-create-scope" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="SITE" selected>Site</option><option value="EMPLOYEE">Employee</option></select>
+          {% if project_context %}<input type="hidden" name="scope_type" value="SITE" /><input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><div class="form-row"><span class="label">Project</span><div style="height:40px; display:flex; align-items:center;"><strong>{{ project_context.site_name }}</strong></div></div>{% else %}<div class="form-row policy-scope-field">
+            <span class="label">Scope</span>
+            <div class="assignment-filter-toggle policy-scope-toggle"><label><input type="radio" name="shift_scope_ui_create" value="SITE" checked data-shift-scope-radio> Project</label><label><input type="radio" name="shift_scope_ui_create" value="EMPLOYEE" data-shift-scope-radio> Employee</label></div>
+            <select class="policy-scope-source" id="shift-create-scope" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope style="display:none;"><option value="SITE" selected>Site</option><option value="EMPLOYEE">Employee</option></select>
           </div>{% endif %}</div>
           <div class="shift-scope-name-row">
             <div class="form-row policy-scope-name-field"><label class="label" for="shift-create-name">Nama Shift <span class="muted" style="font-weight: normal; font-size: 11px;">(Maksimal 2 kata)</span></label><input class="input" id="shift-create-name" name="name" type="text" placeholder="Shift Pagi" pattern="^\s*\S+(\s+\S+)?\s*$" title="Nama shift hanya boleh diisi maksimal 2 kata (contoh: 'Shift Malam')" data-shift-code-source required /></div>
           </div>
+          {% if not project_context %}
+          <div class="shift-scope-employee-row" data-shift-owner-employee-row style="display:none;">
+            <div class="form-row policy-scope-name-field">
+              <label class="label">Employee</label>
+              <select class="input" name="employee_id" data-shift-owner-employee disabled>
+                <option value="">Pilih Employee</option>
+                {% for employee in shift_scope_employees %}
+                <option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          {% endif %}
         </div>
-        {% if not project_context %}<div class="shift-scope-owner-row">
+        {% if not project_context %}<div class="shift-scope-owner-row" style="display:none;">
           <input type="hidden" name="client_id" value="{{ project_prefill_client_id or '' }}" data-shift-owner-client />
           <div class="form-row policy-scope-name-field policy-scope-site-row" style="display:none;"><label class="label">Project</label><select class="input" name="site_id" data-shift-owner-site><option value="">Pilih Project</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
-          <div class="form-row policy-scope-name-field" data-shift-owner-employee-row style="display:none;"><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee disabled><option value="">Pilih Employee</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
         </div>{% endif %}
+        <div class="form-row">
+          <label class="label">Jenis</label>
+          <button type="button" class="rotation-setup-shift-kind" role="switch" aria-checked="false" data-shift-kind-toggle aria-label="Jenis Shift">
+            <span class="rotation-setup-shift-kind-work">Work</span>
+            <span class="rotation-setup-shift-kind-off">Off</span>
+          </button>
+          <input type="hidden" name="is_off_day" value="0" data-shift-off-input />
+          <input type="hidden" name="is_active" value="1" />
+        </div>
         <div class="form-row"><label class="label" for="shift-create-code">Kode (otomatis)</label><input class="input" id="shift-create-code" type="text" placeholder="Inisial otomatis (contoh: SR)" data-shift-code-target disabled /></div>
         <div class="form-row"><label class="label" for="shift-create-start">Start</label><input class="input" id="shift-create-start" name="start_time" type="time" /></div>
         <div class="form-row"><label class="label" for="shift-create-end">End</label><input class="input" id="shift-create-end" name="end_time" type="time" /></div>
         <div class="form-row"><label class="label" for="shift-create-grace">Grace (mnt)</label><input class="input" id="shift-create-grace" name="grace_minutes" type="number" min="0" value="10" /></div>
         <div class="form-row"><label class="label" for="shift-create-minimum">Minimum Work (mnt)</label><input class="input" id="shift-create-minimum" name="minimum_work_minutes" type="number" min="0" placeholder="0 - (default off)" /></div>
-        <fieldset class="work-rules-checks full shift-status-group">
-          <legend>Status &amp; Jenis Shift</legend>
-          <label class="check"><input type="checkbox" name="is_active" value="1" checked /><span>Active — master shift digunakan untuk operasional</span></label>
-          <label class="check"><input type="checkbox" name="is_off_day" value="1" /><span>Off Day — jadwal libur dan tidak dihitung sebagai hari kerja</span></label>
-        </fieldset>
-        <div class="btn-row full"><button class="btn primary" type="submit">Tambah Shift</button></div>
+        <div class="form-row shift-submit-cell">
+          <label class="label shift-submit-label-placeholder" aria-hidden="true">&nbsp;</label>
+          <button class="btn primary shift-save-icon-btn" type="submit" aria-label="Tambah Shift" title="Tambah Shift">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+          </button>
+        </div>
       </form>
       <div class="table-wrap">
         <table class="table shift-table" aria-label="Daftar shift">
@@ -322,36 +412,58 @@
       {% for sh in shift_master %}
       {% if sh.tenant_id %}
       <div class="modal" id="shift-edit-{{ sh.id }}" aria-hidden="true">
-        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="shift-edit-title-{{ sh.id }}">
+        <div class="modal-card shift-edit-modal-card" role="dialog" aria-modal="true" aria-labelledby="shift-edit-title-{{ sh.id }}">
           <div class="modal-title" id="shift-edit-title-{{ sh.id }}">Edit Shift</div>
           <div class="stack">
             <form class="work-rules-form shift-master-form" method="post" action="{{ url_for('admin.settings_shift_master_update', shift_id=sh.id, project_site_id=project_context.site_id if project_context else none) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <div class="shift-scope-layout">
-                <div class="shift-scope-toggle-row">{% if project_context %}<input type="hidden" name="scope_type" value="SITE" /><input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><div class="form-row"><span class="label">Project</span><strong>{{ project_context.site_name }}</strong></div>{% else %}<div class="form-row policy-scope-field">
-                  <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="SITE" {% if sh.scope_type != 'EMPLOYEE' %}checked{% endif %} data-shift-scope-radio> Project</label><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}checked{% endif %} data-shift-scope-radio> Employee</label></fieldset>
-                  <select class="input policy-scope-source" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope><option value="SITE" {% if sh.scope_type != 'EMPLOYEE' %}selected{% endif %}>Site</option><option value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}selected{% endif %}>Employee</option></select>
+                <div class="shift-scope-toggle-row">{% if project_context %}<input type="hidden" name="scope_type" value="SITE" /><input type="hidden" name="site_id" value="{{ project_context.site_id }}" /><div class="form-row"><span class="label">Project</span><div style="height:40px; display:flex; align-items:center;"><strong>{{ project_context.site_name }}</strong></div></div>{% else %}<div class="form-row policy-scope-field">
+                  <span class="label">Scope</span>
+                  <div class="assignment-filter-toggle policy-scope-toggle"><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="SITE" {% if sh.scope_type != 'EMPLOYEE' %}checked{% endif %} data-shift-scope-radio> Project</label><label><input type="radio" name="shift_scope_ui_{{ sh.id }}" value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}checked{% endif %} data-shift-scope-radio> Employee</label></div>
+                  <select class="policy-scope-source" name="scope_type" required aria-hidden="true" tabindex="-1" data-shift-scope style="display:none;"><option value="SITE" {% if sh.scope_type != 'EMPLOYEE' %}selected{% endif %}>Site</option><option value="EMPLOYEE" {% if sh.scope_type == 'EMPLOYEE' %}selected{% endif %}>Employee</option></select>
                 </div>{% endif %}</div>
                 <div class="shift-scope-name-row">
                   <div class="form-row policy-scope-name-field"><label class="label" for="shift-name-{{ sh.id }}">Nama Shift <span class="muted" style="font-weight: normal; font-size: 11px;">(Maksimal 2 kata)</span></label><input class="input" id="shift-name-{{ sh.id }}" name="name" value="{{ sh.name }}" pattern="^\s*\S+(\s+\S+)?\s*$" title="Nama shift hanya boleh diisi maksimal 2 kata (contoh: 'Shift Malam')" data-shift-code-source required /></div>
                 </div>
+                {% if not project_context %}
+                <div class="shift-scope-employee-row" data-shift-owner-employee-row {% if sh.scope_type != 'EMPLOYEE' %}style="display:none;"{% endif %}>
+                  <div class="form-row policy-scope-name-field">
+                    <label class="label">Employee</label>
+                    <select class="input" name="employee_id" data-shift-owner-employee data-current-employee="{{ sh.employee_id or '' }}" {% if sh.scope_type != 'EMPLOYEE' %}disabled{% endif %}>
+                      <option value="">Pilih Employee</option>
+                      {% for employee in shift_scope_employees %}
+                      <option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}" {% if sh.employee_id == employee.id %}selected{% endif %}>{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                </div>
+                {% endif %}
               </div>
-              {% if not project_context %}<div class="shift-scope-owner-row">
+              {% if not project_context %}<div class="shift-scope-owner-row" style="display:none;">
                 <input type="hidden" name="client_id" value="{{ sh.scope_client_id or '' }}" data-shift-owner-client />
-                <div class="form-row policy-scope-name-field"><label class="label">Project</label><select class="input" name="site_id" data-shift-owner-site><option value="">Pilih Project</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if sh.scope_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
-                <div class="form-row policy-scope-name-field" data-shift-owner-employee-row {% if sh.scope_type != 'EMPLOYEE' %}style="display:none;"{% endif %}><label class="label">Employee</label><select class="input" name="employee_id" data-shift-owner-employee data-current-employee="{{ sh.employee_id or '' }}" {% if sh.scope_type != 'EMPLOYEE' %}disabled{% endif %}><option value="">Pilih Employee</option>{% for employee in shift_scope_employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}" {% if sh.employee_id == employee.id %}selected{% endif %}>{{ employee.employee_number or employee.nik or '-' }} · {{ employee.full_name or employee.name }}</option>{% endfor %}</select></div>
+                <div class="form-row policy-scope-name-field policy-scope-site-row" style="display:none;"><label class="label">Project</label><select class="input" name="site_id" data-shift-owner-site><option value="">Pilih Project</option>{% for site in shift_scope_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if sh.scope_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>{% endfor %}</select></div>
               </div>{% endif %}
+              <div class="form-row">
+                <label class="label">Jenis</label>
+                <button type="button" class="rotation-setup-shift-kind" role="switch" aria-checked="{{ 'true' if sh.is_off_day else 'false' }}" data-shift-kind-toggle aria-label="Jenis Shift">
+                  <span class="rotation-setup-shift-kind-work">Work</span>
+                  <span class="rotation-setup-shift-kind-off">Off</span>
+                </button>
+                <input type="hidden" name="is_off_day" value="{{ '1' if sh.is_off_day else '0' }}" data-shift-off-input />
+                <input type="hidden" name="is_active" value="1" />
+              </div>
               <div class="form-row"><label class="label" for="shift-code-{{ sh.id }}">Kode (otomatis)</label><input class="input" id="shift-code-{{ sh.id }}" type="text" value="{{ sh.code or sh.code_initials }}" placeholder="Inisial otomatis (contoh: SR)" data-shift-code-target disabled /></div>
               <div class="form-row"><label class="label" for="shift-start-{{ sh.id }}">Start</label><input class="input" id="shift-start-{{ sh.id }}" type="time" name="start_time" value="{{ sh.start_time or '' }}" /></div>
               <div class="form-row"><label class="label" for="shift-end-{{ sh.id }}">End</label><input class="input" id="shift-end-{{ sh.id }}" type="time" name="end_time" value="{{ sh.end_time or '' }}" /></div>
               <div class="form-row"><label class="label" for="shift-grace-{{ sh.id }}">Grace (mnt)</label><input class="input" id="shift-grace-{{ sh.id }}" type="number" min="0" name="grace_minutes" value="{{ sh.grace_minutes or 0 }}" /></div>
               <div class="form-row"><label class="label" for="shift-min-{{ sh.id }}">Minimum Work (mnt)</label><input class="input" id="shift-min-{{ sh.id }}" type="number" min="0" name="minimum_work_minutes" value="{{ sh.minimum_work_minutes or '' }}" placeholder="0 - (default off)" /></div>
-              <fieldset class="work-rules-checks full shift-status-group">
-                <legend>Status &amp; Jenis Shift</legend>
-                <label class="check"><input type="checkbox" name="is_active" value="1" {% if sh.is_active %}checked{% endif %} /><span>Active — master shift digunakan untuk operasional</span></label>
-                <label class="check"><input type="checkbox" name="is_off_day" value="1" {% if sh.is_off_day %}checked{% endif %} /><span>Off Day — jadwal libur dan tidak dihitung sebagai hari kerja</span></label>
-              </fieldset>
-              <div class="btn-row full"><button class="btn primary" type="submit">Simpan Shift</button></div>
+              <div class="form-row shift-submit-cell">
+                <label class="label shift-submit-label-placeholder" aria-hidden="true">&nbsp;</label>
+                <button class="btn primary shift-save-icon-btn" type="submit" aria-label="Simpan Shift" title="Simpan Shift">
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+                </button>
+              </div>
             </form>
             <div class="modal-footer">
               <button class="btn secondary full" type="button" data-modal-close>Tutup</button>
@@ -866,6 +978,31 @@
       const c2 = words[1].replace(/[^A-Za-z0-9]/g, "").slice(0, 1);
       return (c1 + c2).toUpperCase() || "S";
     }
+
+    function updateShiftKindUi(btn) {
+      const form = btn.closest("form");
+      if (!form) return;
+      const offInput = form.querySelector("[data-shift-off-input]");
+      const isOff = btn.getAttribute("aria-checked") === "true";
+      if (offInput) offInput.value = isOff ? "1" : "0";
+      const timeInputs = form.querySelectorAll('input[name="start_time"], input[name="end_time"], input[name="grace_minutes"], input[name="minimum_work_minutes"]');
+      timeInputs.forEach((input) => {
+        input.disabled = isOff;
+        if (isOff) {
+          input.style.opacity = "0.45";
+        } else {
+          input.style.opacity = "";
+        }
+      });
+    }
+    document.querySelectorAll("[data-shift-kind-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const isOff = btn.getAttribute("aria-checked") === "true";
+        btn.setAttribute("aria-checked", isOff ? "false" : "true");
+        updateShiftKindUi(btn);
+      });
+      updateShiftKindUi(btn);
+    });
 
     document.querySelectorAll("[data-shift-code-source]").forEach((source) => {
       const form = source.closest("form");

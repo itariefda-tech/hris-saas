@@ -1,7 +1,5 @@
 """Daily/global table parity and real actions on disposable SQLite."""
 import pytest
-from html.parser import HTMLParser
-from urllib.parse import parse_qs, urlsplit
 
 import app as presensi
 from tests.test_shift_employee_canonical_r1b import r1b_db
@@ -32,18 +30,12 @@ def test_roster_workspace_employee_filter_and_legacy_list_url(r1b_db):
         global_html = client.get(url.replace('roster_tab=daily', 'roster_tab=list')).get_data(as_text=True)
         assert f'data-roster-select-row value="{bob}"' not in global_html
 
-        class Tabs(HTMLParser):
-            links = []
-            def handle_starttag(self, tag, attrs):
-                attrs = dict(attrs)
-                if tag == 'a' and 'hr-binder-tab' in attrs.get('class', ''):
-                    self.links.append(attrs['href'])
-
-        tabs = Tabs()
-        tabs.feed(global_html)
-        daily_link = next(link for link in tabs.links if parse_qs(urlsplit(link).query).get('roster_tab') == ['daily'])
-        assert parse_qs(urlsplit(daily_link).query)['site_id'] == ['91200']
-        reloaded = client.get(daily_link).get_data(as_text=True)
+        assert 'data-roster-method-switch="daily"' in global_html
+        assert 'data-roster-method-switch="rotation"' in global_html
+        assert 'data-roster-matrix-reorderable' in global_html
+        reloaded = client.get(
+            '/dashboard/admin/rosters?roster_tab=daily&period_start=2026-09-01&site_id=91200'
+        ).get_data(as_text=True)
         assert f'data-roster-select-row value="{bob}"' in reloaded
 
 

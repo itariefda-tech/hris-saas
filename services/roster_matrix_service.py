@@ -13,7 +13,7 @@ monthly calendar matrix (horizontal view):
 from __future__ import annotations
 
 import calendar
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 
@@ -195,12 +195,32 @@ def build_roster_matrix(
     month_label = f"{MONTH_NAMES_ID[month]} {year}"
     actual_month_key = f"{year:04d}-{month:02d}"
 
-    # 2. Build days list
+    # 2. Build the selected calendar slice. A period can begin mid-month and cross month boundaries.
+    start_dt = None
+    end_dt = None
+    if date_from:
+        try:
+            start_dt = datetime.strptime(date_from[:10], "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            pass
+    if date_to:
+        try:
+            end_dt = datetime.strptime(date_to[:10], "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            pass
+
+    if not start_dt:
+        start_dt = date(year, month, 1)
+    if not end_dt:
+        _, last_day = calendar.monthrange(year, month)
+        end_dt = date(year, month, last_day)
+
     days = []
-    for d in range(1, days_in_month + 1):
-        dt = datetime(year, month, d)
-        weekday = dt.weekday()  # 0=Monday .. 6=Sunday
-        date_str = f"{year:04d}-{month:02d}-{d:02d}"
+    curr = start_dt
+    while curr <= end_dt:
+        d = curr.day
+        weekday = curr.weekday()  # 0=Monday .. 6=Sunday
+        date_str = curr.strftime("%Y-%m-%d")
         days.append({
             "day": d,
             "day_two_digits": f"{d:02d}",
@@ -209,6 +229,7 @@ def build_roster_matrix(
             "is_weekend": weekday in (5, 6),  # Sabtu / Minggu
             "weekday": weekday,
         })
+        curr += timedelta(days=1)
 
     # 3. Index assignments by employee_user_id and employee_id
     employee_dict: dict[str, dict[str, Any]] = {}
@@ -365,10 +386,15 @@ def build_roster_matrix(
 
     # Off legend item always exists
     legend_map["O"] = {
+        "id": None,
         "code": "O",
         "header_code": "OFF",
         "name": "Libur",
         "time": "OFF",
+        "start_time": "",
+        "end_time": "",
+        "grace_minutes": 0,
+        "minimum_work_minutes": 0,
         "is_off": True,
         "badge_class": "shift-badge-off",
     }
@@ -394,11 +420,15 @@ def build_roster_matrix(
             key = "O" if is_off else sh_code
             if key not in legend_map or (is_off and not legend_map[key].get("start_time")):
                 legend_map[key] = {
+                    "id": sh.get("id"),
                     "code": "O" if is_off else sh_code,
                     "header_code": header_code,
                     "name": sh_name,
                     "time": time_label,
                     "start_time": start,
+                    "end_time": end,
+                    "grace_minutes": sh.get("grace_minutes", 10),
+                    "minimum_work_minutes": sh.get("minimum_work_minutes", 0),
                     "is_off": is_off,
                     "badge_class": _get_badge_class(sh_code, is_off, sh_name),
                 }
@@ -415,11 +445,15 @@ def build_roster_matrix(
         key = "O" if is_off else sh_code
         if key not in legend_map:
             legend_map[key] = {
+                "id": r.get("shift_id"),
                 "code": "O" if is_off else sh_code,
                 "header_code": header_code,
                 "name": sh_name,
                 "time": time_label,
                 "start_time": start,
+                "end_time": end,
+                "grace_minutes": r.get("grace_minutes", 10),
+                "minimum_work_minutes": r.get("minimum_work_minutes", 0),
                 "is_off": is_off,
                 "badge_class": _get_badge_class(sh_code, is_off, sh_name),
             }
@@ -481,6 +515,10 @@ def build_roster_matrix(
         "header_shift_codes": header_shift_codes,
         "header_shift_strip": header_shift_strip,
         "project_name": project_name or "",
-        "period_label": f"01 - {days_in_month} {month_label}",
+        "period_label": (
+            f"{start_dt.day:02d} - {end_dt.day:02d} {MONTH_NAMES_ID[start_dt.month]} {start_dt.year}"
+            if start_dt.year == end_dt.year and start_dt.month == end_dt.month
+            else f"{start_dt.day:02d} {MONTH_NAMES_ID[start_dt.month]} {start_dt.year} - {end_dt.day:02d} {MONTH_NAMES_ID[end_dt.month]} {end_dt.year}"
+        ),
         "signatures": _normalize_operational_signatures(signatures),
     }

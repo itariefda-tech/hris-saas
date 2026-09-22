@@ -106,9 +106,16 @@ dipilih "Semua" (`TENANT`), filter project utama di atas secara otomatis direset
 "Pilih Project (Semua)" dan daftar memuat seluruh holiday tanpa batasan site_id.
 Work Schedule langsung membuka workspace Roster tanpa tab parent tambahan. Penggantian
 tetap dibuka sebagai aksi operasional dari Daftar Hasil Roster ketika feature aktif.
-Tab Roster memiliki satu filter Project (`sites.id`) dan bulan, lalu pilihan metode
-Harian atau Group. Metode hanya memilih area authoring; Daftar Hasil Roster dan
-matriks di bawahnya selalu menggabungkan semua sumber untuk Project/bulan tersebut.
+Tab Roster memiliki satu panel filter Project (`sites.id`) mandiri yang memakai
+ukuran dan padding panel Project Filter Work Rules. Tepat di bawah filter tersebut,
+Matriks Work Schedule menjadi tampilan awal dan memuat seluruh Employee dengan
+Assignment aktif pada Project terpilih, termasuk Employee yang belum memiliki roster.
+Field Tanggal Mulai memilih periode kalender matriks; periode memakai tanggal mulai
+sampai hari terakhir riil bulan (28/29/30/31). Tombol panah atas/bawah di samping nama dan jabatan
+mengubah serta menomori ulang urutan tampilan di browser tanpa menulis urutan domain
+baru. Pilihan metode Harian atau Group berada setelah matriks dan hanya memilih area
+authoring; Daftar Hasil Roster tetap menggabungkan semua sumber untuk Project/bulan
+tersebut dalam bentuk daftar operasional.
 Pada entrypoint Project Workspace, Project sudah dikunci oleh context URL canonical
 `sites.id`; form Roster Harian tidak meminta pemilihan Site/Project kedua dan langsung
 memuat Employee Assignment serta Shift yang berada dalam Project tersebut.
@@ -214,18 +221,20 @@ mempertahankan input, sedangkan `Konfirmasi & Terapkan Roster` merevalidasi prev
 baru menulis hasil. Daftar Hasil Roster mempertahankan filter bulannya selama edit/preview
 dan memakai bulan parent yang sama setelah apply berhasil. Tanggal authoring Harian wajib
 berada di dalam bulan parent; daftar tidak memiliki selector bulan kedua pada metode Harian.
-Filter parent Roster memakai Project, bulan, dan metode dalam satu card. Form Harian
-disabled sampai Project dipilih. Project membawa konteks Client-nya secara canonical.
-Filter menjadi bagian dari URL dan membatasi tanggal serta Assignment authoring.
-Pada desktop, Project mengisi ruang toolbar yang tersedia sementara Bulan dan Metode
-memakai lebar compact tetap; toolbar membungkus pada layar sempit. Tombol submit filter
-berlabel `Aplly`. Pemicu edit Pengesahan Operasional hanya dirender pada kartu matriks
-di workspace global dan Project; form roster tetap tidak memuat tombol tersebut.
+Filter Project Roster berdiri sendiri; Tanggal Mulai berada pada kartu Matriks Work
+Schedule dan menjadi bagian URL melalui `period_start`. Bulan `YYYY-MM` dari tanggal
+ini membatasi matriks, tanggal authoring, Assignment, serta hasil roster. Jika tanggal
+berada setelah tanggal 1, matriks dimulai dari tanggal tersebut sampai akhir bulan.
+Form Harian
+disabled sampai Project dipilih dan Project membawa konteks Client-nya secara
+canonical. Pemicu edit Pengesahan Operasional hanya dirender pada kartu matriks di
+workspace global dan Project; form roster tetap tidak memuat tombol tersebut.
 Project Workspace menyediakan workspace Roster lengkap sebagai entry point kontekstual
-lain tanpa menjadi owner jadwal baru. Route Project merender panel metode Harian,
-panel metode Group, Daftar Hasil Roster, matriks, Salin, Lock, dan publication langsung
-di dalam desain Project Workspace. Project dikunci oleh `sites.id` dari route sehingga
-selector Project/Site tidak dirender; pengguna tetap memilih bulan dan metode.
+lain tanpa menjadi owner jadwal baru. Route Project merender matriks Work Schedule,
+panel metode Harian, panel metode Group, Daftar Hasil Roster, Salin, Lock, dan
+publication langsung di dalam desain Project Workspace. Project dikunci oleh `sites.id`
+dari route sehingga selector Project/Site tidak dirender; pengguna memilih Tanggal Mulai
+dan metode.
 Seluruh form memakai endpoint, service, validasi, dan tabel canonical yang sama dengan
 Work Schedule global. Setelah aksi selesai, konteks `project_site_id` mengembalikan
 pengguna ke route Project Workspace yang sama. Import dan Salin dari entry point ini

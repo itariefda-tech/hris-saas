@@ -144,7 +144,7 @@ def test_roster_matrix_ui_rendering(r1b_db):
         assert 'matrix-emp-compact' in html_daily
         assert 'matrix-emp-name' in html_daily
         assert 'matrix-emp-job' in html_daily
-        assert 'TOTAL HARI KERJA' in html_daily
+        assert 'matrix-hk-stat' in html_daily
         assert 'PENGESAHAN OPERASIONAL' in html_daily
 
         # 2. Test Combined / List Roster Tab
@@ -160,3 +160,90 @@ def test_roster_matrix_ui_rendering(r1b_db):
 
         # Matrix table rendered in list tab
         assert 'class="roster-matrix-table"' in html_list
+
+        # Shift Legend and edit modal button
+        assert 'KODE &amp; JAM SHIFT' in html_daily
+        assert 'data-modal-open="matrixShiftSetupModal"' in html_daily
+        assert 'id="matrixShiftSetupModal"' in html_daily
+        assert 'id="btnMatrixShiftAddRow"' in html_daily
+        assert 'id="btnSaveMatrixShiftSetup"' in html_daily
+
+
+def test_roster_matrix_shift_setup_save_api(r1b_db):
+    _sources()
+    _enable_http_actor()
+
+    with _flask_app().test_client() as client:
+        _login(client)
+
+        payload = {
+            "csrf_token": "csrf-rcr3a",
+            "site_id": 91200,
+            "month": "2026-09",
+            "shifts": [
+                {
+                    "name": "Shift Pagi",
+                    "code": "SP",
+                    "start_time": "07:00",
+                    "end_time": "15:00",
+                    "grace_minutes": 10,
+                    "minimum_work_minutes": 0,
+                    "is_off_day": 0,
+                },
+                {
+                    "name": "Shift Malam",
+                    "code": "SM",
+                    "start_time": "23:00",
+                    "end_time": "07:00",
+                    "grace_minutes": 10,
+                    "minimum_work_minutes": 0,
+                    "is_off_day": 0,
+                },
+            ],
+        }
+
+        res = client.post(
+            "/dashboard/admin/rosters/shift-setup/save",
+            json=payload,
+            headers={
+                "X-Requested-With": "XMLHttpRequest",
+                "X-CSRF-Token": "csrf-rcr3a",
+            },
+        )
+        assert res.status_code == 200, res.get_json()
+        data = res.get_json()
+        assert data["ok"] is True
+        assert data["saved_count"] == 2
+        assert len(data["shifts"]) == 2
+
+        # Verify updating an existing shift
+        created_id = data["shifts"][0]["id"]
+        update_payload = {
+            "csrf_token": "csrf-rcr3a",
+            "site_id": 91200,
+            "month": "2026-09",
+            "shifts": [
+                {
+                    "id": created_id,
+                    "name": "Shift Pagi",
+                    "code": "SP",
+                    "start_time": "06:30",
+                    "end_time": "14:30",
+                    "grace_minutes": 15,
+                    "minimum_work_minutes": 0,
+                    "is_off_day": 0,
+                }
+            ],
+        }
+        res_update = client.post(
+            "/dashboard/admin/rosters/shift-setup/save",
+            json=update_payload,
+            headers={
+                "X-Requested-With": "XMLHttpRequest",
+                "X-CSRF-Token": "csrf-rcr3a",
+            },
+        )
+        assert res_update.status_code == 200
+        update_data = res_update.get_json()
+        assert update_data["ok"] is True
+        assert update_data["shifts"][0]["action"] == "updated"

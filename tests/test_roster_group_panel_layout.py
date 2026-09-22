@@ -30,8 +30,9 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 page.set_viewport_size({'width': width, 'height': 900})
                 page.goto(base + '/dashboard/admin/rosters?roster_tab=rotation', wait_until='networkidle')
                 page.reload(wait_until='networkidle')
-                panel = page.locator('.hr-binder-panel')
-                setup = panel.locator('.rotation-setup')
+                panel = page.locator('[data-roster-ui]')
+                method_panel = panel.locator('.roster-method-panel')
+                setup = method_panel.locator('.rotation-setup')
                 assert setup.is_visible()
                 fields = setup.locator('fieldset')
                 assert fields.count() == 1
@@ -40,25 +41,23 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 grid = setup.locator('.roster-daily-form-grid')
                 if width > 760:
                     assert grid.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 5
-                filter_panel = panel.locator('.roster-daily-filter-panel')
+                filter_panel = panel.locator('.work-rules-project-filter-panel')
                 project_box = filter_panel.locator('#roster-daily-project-filter').bounding_box()
-                month_box = filter_panel.locator('#roster-create-month').bounding_box()
-                method_box = filter_panel.locator('#roster-method').bounding_box()
-                assert round(month_box['width']) == 172
-                assert round(method_box['width']) == 148
-                expect(filter_panel.get_by_role('button', name='Aplly', exact=True)).to_be_visible()
-                assert panel.locator('[data-modal-open="rosterSignaturesModal"]').count() == 0
-                if width > 760:
-                    assert project_box['x'] < month_box['x']
-                    assert month_box['x'] + month_box['width'] <= filter_panel.bounding_box()['x'] + filter_panel.bounding_box()['width'] - 10
-                else:
-                    assert month_box['y'] > project_box['y']
+                assert filter_panel.locator('select, input:not([type="hidden"])').count() == 1
+                assert filter_panel.evaluate("el => getComputedStyle(el).paddingTop") == '12px'
+                assert filter_panel.evaluate("el => getComputedStyle(el).paddingBottom") == '12px'
+                period_panel = panel.locator('.roster-period-matrix-panel')
+                expect(period_panel.get_by_label('Tanggal mulai periode')).to_be_visible()
+                # 'Tampilkan' button is omitted as date input auto-submits on change
+                # expect(period_panel.get_by_role('button', name='Tampilkan', exact=True)).to_be_visible()
+                assert method_panel.locator('[data-modal-open="rosterSignaturesModal"]').count() == 0
+                assert project_box['width'] > 0
                 assert setup.locator('.rotation-setup-fields').evaluate('(element) => element.disabled')
                 assert setup.locator('#setup-start').is_disabled()
                 filter_panel.locator('#roster-daily-project-filter').select_option('91200')
                 page.wait_for_url('**site_id=91200*')
                 page.wait_for_load_state('networkidle')
-                setup = panel.locator('.rotation-setup')
+                setup = method_panel.locator('.rotation-setup')
                 assert setup.locator('#setup-site').input_value() == '91200'
                 setup.locator('#setup-shift-count').fill('2')
                 setup.locator('#setup-shift-count').press('Tab')

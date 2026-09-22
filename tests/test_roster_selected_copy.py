@@ -103,7 +103,7 @@ def test_selected_copy_browser_scope_actions_modal_and_reload(r1b_db):
             page.locator('[data-roster-select-row]').first.check();page.locator('[data-roster-selection-menu-toggle]').click()
             assert page.locator('#rosterSelectionMenu').is_visible()
             page.keyboard.press('Escape');assert page.locator('#rosterSelectionMenu').is_hidden()
-            page.locator('#roster-create-month').fill('2026-08');assert toggle.is_disabled()
+            page.locator('#roster-period-start').fill('2026-08-01');assert toggle.is_disabled()
             assert page.locator('[data-roster-selection-menu-toggle]').is_hidden()
             assert page.locator('[data-roster-action-heading]').is_visible()
             assert page.locator('[data-roster-select-all-label]').is_hidden()

@@ -30,7 +30,7 @@ def test_roster_group_missing_schema_recovers_after_explicit_migrations(r1b_db):
         response = client.get(url)
         assert response.status_code == 200
         html = response.get_data(as_text=True)
-        assert '<span class="hr-binder-tab__label">Roster</span>' in html
+        assert '<span class="hr-binder-tab__label">Roster Group</span>' in html
         assert "Schema Rotation &amp; Crew belum siap" in html
         assert 'data-rotation-template-create' not in html
         assert 'id="rotationTemplateModal"' not in html

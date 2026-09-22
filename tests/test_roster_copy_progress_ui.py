@@ -39,9 +39,9 @@ def test_roster_list_compacts_status_and_source_metadata():
     assert 'role="menuitem" data-roster-lock-selected' in template
     assert "<colgroup>" in template
     assert ".roster-proof { display:flex; flex-wrap:wrap;" in template
-    assert '<label class="label" for="roster-create-month">Bulan</label>' in template
-    assert 'class="input roster-month-picker" id="roster-create-month" type="month"' in template
-    assert 'aria-label="Pilih bulan roster"' in template
+    assert '<label class="label" for="roster-period-start">Tanggal Mulai</label>' in template
+    assert 'id="roster-period-start" type="date" name="period_start"' in template
+    assert 'aria-label="Tanggal mulai periode"' in template
 
 
 def test_roster_copy_target_modal_uses_selected_rows():

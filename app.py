@@ -11874,6 +11874,7 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.daily_roster_shift_setup_preview",
     "admin.daily_roster_shift_setup_save",
     "admin.rosters_signatures_save",
+    "admin.rosters_shift_setup_save",
     "admin.roster_group_setup_preview",
     "admin.roster_group_setup_save",
     "admin.roster_rotation_template_create",
@@ -13842,6 +13843,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.daily_roster_shift_setup_preview": "manage_schedule",
         "admin.daily_roster_shift_setup_save": "manage_schedule",
         "admin.rosters_signatures_save": "manage_schedule",
+        "admin.rosters_shift_setup_save": "manage_schedule",
         "admin.roster_group_setup_preview": "manage_schedule",
         "admin.roster_group_setup_save": "manage_schedule",
         "admin.roster_rotation_template_create": "manage_schedule",
@@ -16648,6 +16650,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.daily_roster_shift_setup_preview": "rosters",
         "admin.daily_roster_shift_setup_save": "rosters",
         "admin.rosters_signatures_save": "rosters",
+        "admin.rosters_shift_setup_save": "rosters",
         "admin.roster_group_setup_preview": "rosters",
         "admin.roster_group_setup_save": "rosters",
         "admin.roster_rotation_template_create": "rosters",
@@ -59828,6 +59831,7 @@ def _list_roster_assignment_options(
     site_id: int | None = None,
     date_from: str | None = None,
     date_to: str | None = None,
+    include_without_account: bool = False,
 ) -> list[dict]:
     conn = _db_connect()
     try:
@@ -59849,14 +59853,25 @@ def _list_roster_assignment_options(
         if site_id:
             clauses.append("a.site_id = ?")
             params.append(site_id)
+        user_join = "LEFT JOIN" if include_without_account else "JOIN"
+        employee_name_sql = (
+            "COALESCE(NULLIF(e.name, ''), u.name)"
+            if include_without_account
+            else "u.name"
+        )
+        employee_email_sql = (
+            "COALESCE(NULLIF(e.email, ''), u.email)"
+            if include_without_account
+            else "u.email"
+        )
         rows = conn.execute(
             f"""
             SELECT
                 a.id AS assignment_id,
                 a.employee_id,
                 a.employee_user_id,
-                u.name AS employee_name,
-                u.email AS employee_email,
+                {employee_name_sql} AS employee_name,
+                {employee_email_sql} AS employee_email,
                 a.tenant_id,
                 COALESCE(a.client_id, s.client_id) AS client_id,
                 a.site_id,
@@ -59870,11 +59885,13 @@ def _list_roster_assignment_options(
                 a.start_date,
                 a.end_date
             FROM assignments a
-            JOIN users u ON u.id = a.employee_user_id
+            {user_join} users u ON u.id = a.employee_user_id
+            LEFT JOIN employees e ON e.id = a.employee_id
             JOIN sites s ON s.id = a.site_id
             LEFT JOIN clients c ON c.id = s.client_id
             WHERE {' AND '.join(clauses)}
-            ORDER BY COALESCE(c.name, s.client_name), s.name, u.name, u.email
+            ORDER BY COALESCE(c.name, s.client_name), s.name,
+                     {employee_name_sql}, {employee_email_sql}
             """,
             tuple(params),
         ).fetchall()
@@ -82688,6 +82705,10 @@ def admin_bp() -> Blueprint:
             conn.close()
 
     def _roster_workspace_return_url(user, *, project_site_id=None, project_context=None, **values):
+        if "period_start" not in values:
+            preserved_period_start = _normalize_date_input(request.values.get("period_start"))
+            if preserved_period_start:
+                values["period_start"] = preserved_period_start
         raw_project_site_id = (
             project_site_id
             if project_site_id is not None
@@ -82817,7 +82838,12 @@ def admin_bp() -> Blueprint:
             daily_view = "list"
         client_scope = _client_admin_client_id(user)
         tenant_id = _resolve_tenant_id_for_user(user)
-        fallback_month = request.args.get("month")
+        requested_period_start = _normalize_date_input(request.args.get("period_start"))
+        fallback_month = (
+            requested_period_start[:7]
+            if requested_period_start
+            else request.args.get("month")
+        )
         daily_month_key, daily_date_from, daily_date_to = _roster_month_bounds(
             request.args.get("daily_month") or fallback_month
         )
@@ -82840,6 +82866,22 @@ def admin_bp() -> Blueprint:
             month_key, date_from, date_to = group_month_key, group_date_from, group_date_to
         else:
             month_key, date_from, date_to = daily_month_key, daily_date_from, daily_date_to
+        period_start = requested_period_start or f"{list_month_key}-01"
+        matrix_date_from = max(date_from, period_start)
+        # Work Schedule periods run from the selected start date through the
+        # day before the matching date in the following month. For example,
+        # 2026-09-16 produces 2026-10-15 and 2026-09-26 produces 2026-10-25.
+        try:
+            period_start_date = date.fromisoformat(period_start)
+            next_month_first = (period_start_date.replace(day=28) + timedelta(days=4)).replace(day=1)
+            next_month_day = min(
+                period_start_date.day,
+                calendar.monthrange(next_month_first.year, next_month_first.month)[1],
+            )
+            matrix_date_to = next_month_first.replace(day=next_month_day) - timedelta(days=1)
+            matrix_date_to = matrix_date_to.isoformat()
+        except (TypeError, ValueError):
+            matrix_date_to = date_to
         site_raw = (
             str(project_context.site_id)
             if project_context
@@ -83119,19 +83161,41 @@ def admin_bp() -> Blueprint:
             if rotation_project
             else None
         )
-        matrix_assignments = [
-            item for item in assignments
-            if site_id and (
-                not employee_user_id
-                or int(item.get("employee_user_id") or 0) == int(employee_user_id)
+        # The primary period matrix is a Project workforce view.  The Employee
+        # filter below belongs only to the operational result list and must not
+        # hide other active Project employees from this matrix.
+        matrix_assignments = (
+            _list_roster_assignment_options(
+                tenant_id=tenant_id,
+                client_id=client_scope,
+                site_id=site_id,
+                date_from=matrix_date_from,
+                date_to=matrix_date_to,
+                include_without_account=True,
             )
-        ]
+            if site_id
+            else []
+        )
+        matrix_rosters = (
+            rotation_rosters
+            if (client_scope and roster_tab == "rotation")
+            else (
+                _list_employee_rosters(
+                    tenant_id=tenant_id,
+                    site_id=site_id,
+                    date_from=matrix_date_from,
+                    date_to=matrix_date_to,
+                )
+                if site_id
+                else []
+            )
+        )
         all_roster_matrix = build_roster_matrix(
-            rosters,
+            matrix_rosters,
             matrix_assignments,
             month_key=list_month_key,
-            date_from=list_date_from,
-            date_to=list_date_to,
+            date_from=matrix_date_from,
+            date_to=matrix_date_to,
             shift_options=shift_options,
             project_name=(
                 daily_project.get("name")
@@ -83164,6 +83228,7 @@ def admin_bp() -> Blueprint:
             daily_month_key=daily_month_key,
             group_month_key=group_month_key,
             list_month_key=list_month_key,
+            period_start=period_start,
             daily_view=daily_view,
             daily_roster_mode=daily_roster_mode,
             date_from=date_from,
@@ -83674,6 +83739,214 @@ def admin_bp() -> Blueprint:
                 return jsonify(ok=False, message=str(exc)), 422
             flash(str(exc))
             return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, month=month_key, site_id=site_id))
+
+    @bp.route("/rosters/shift-setup/save", methods=["POST"])
+    def rosters_shift_setup_save():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+
+        is_ajax = request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        if request.is_json:
+            payload = request.get_json(silent=True) or {}
+        else:
+            payload = request.form.to_dict()
+
+        site_id = payload.get("site_id") or payload.get("site_filter_id") or payload.get("project_site_id")
+        month_key = payload.get("month") or payload.get("month_key") or _today_key()[:7]
+        raw_tab = str(payload.get("return_roster_tab") or "daily").strip()
+        return_tab = raw_tab if raw_tab in {"daily", "rotation", "list"} else "daily"
+
+        shifts_data = payload.get("shifts")
+        if not shifts_data and "shifts_json" in payload:
+            try:
+                shifts_data = json.loads(payload["shifts_json"])
+            except Exception:
+                shifts_data = []
+
+        if not isinstance(shifts_data, list) or not shifts_data:
+            msg = "Daftar shift tidak boleh kosong."
+            if is_ajax:
+                return jsonify(ok=False, message=msg), 422
+            flash(msg)
+            return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, month=month_key, site_id=site_id))
+
+        if not site_id:
+            msg = "Pilih Project terlebih dahulu untuk mengatur Setup Shift."
+            if is_ajax:
+                return jsonify(ok=False, message=msg), 422
+            flash(msg)
+            return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, month=month_key))
+
+        conn = _db_connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            _ensure_shift_workmode_payroll_schema(conn)
+
+            site_row = conn.execute(
+                "SELECT id, client_id, name FROM sites WHERE id = ? AND (tenant_id = ? OR tenant_id IS NULL) AND COALESCE(is_active, 1) = 1",
+                (int(site_id), int(tenant_id) if tenant_id else None),
+            ).fetchone()
+            if not site_row:
+                raise ValueError("Project/Site tidak ditemukan atau tidak aktif.")
+
+            site_client_id = site_row["client_id"]
+            _shift_rotation_require_actor_client_scope(user, site_client_id)
+
+            saved_shifts = []
+            names_seen = set()
+
+            for idx, entry in enumerate(shifts_data):
+                if not isinstance(entry, dict):
+                    continue
+                name = str(entry.get("name") or "").strip()
+                if not name:
+                    raise ValueError(f"Baris ke-{idx+1}: Nama shift wajib diisi.")
+                name_key = name.casefold()
+                if name_key in names_seen:
+                    raise ValueError(f"Nama shift '{name}' duplikat.")
+                names_seen.add(name_key)
+
+                is_off = bool(entry.get("is_off_day"))
+                start_time = str(entry.get("start_time") or "").strip()
+                end_time = str(entry.get("end_time") or "").strip()
+                grace_minutes = int(entry.get("grace_minutes") or 0)
+                minimum_work_minutes = int(entry.get("minimum_work_minutes") or 0)
+
+                code = entry.get("code") or _shift_initials_from_name(name)
+                if is_off:
+                    code = "OFF"
+                    start_time = "00:00"
+                    end_time = "00:00"
+                    grace_minutes = 0
+                    minimum_work_minutes = 0
+
+                shift_id = entry.get("id")
+                if shift_id:
+                    try:
+                        shift_id = int(shift_id)
+                    except (ValueError, TypeError):
+                        shift_id = None
+
+                existing_shift = None
+                if shift_id:
+                    existing_shift = conn.execute(
+                        "SELECT id, tenant_id, site_id, code FROM shifts WHERE id = ? AND (tenant_id = ? OR tenant_id IS NULL)",
+                        (shift_id, int(tenant_id) if tenant_id else None),
+                    ).fetchone()
+                if not existing_shift:
+                    existing_shift = conn.execute(
+                        """
+                        SELECT id, tenant_id, site_id, code FROM shifts
+                        WHERE (tenant_id = ? OR tenant_id IS NULL)
+                          AND COALESCE(site_id, 0) = ?
+                          AND (LOWER(name) = LOWER(?) OR upper(code) = upper(?))
+                        LIMIT 1
+                        """,
+                        (int(tenant_id) if tenant_id else None, int(site_id), name, code),
+                    ).fetchone()
+                    if existing_shift:
+                        shift_id = existing_shift["id"]
+
+                if not existing_shift:
+                    candidate_code = code
+                    suffix_num = 1
+                    while _shift_code_conflict_with_conn(
+                        conn,
+                        tenant_id=tenant_id,
+                        code=candidate_code,
+                        scope_type="SITE",
+                        site_id=int(site_id),
+                        client_id=None,
+                    ):
+                        suffix_num += 1
+                        candidate_code = f"{code}_{suffix_num}"
+                    code = candidate_code
+
+                normalized = _normalize_shift_master_values(
+                    name=name,
+                    code=code,
+                    start_time=start_time,
+                    end_time=end_time,
+                    grace_minutes=grace_minutes,
+                    minimum_work_minutes=minimum_work_minutes,
+                    is_off_day=1 if is_off else 0,
+                    is_active=1,
+                )
+                normalized.update({
+                    "scope_type": "SITE",
+                    "client_id": None,
+                    "site_id": int(site_id),
+                    "employee_id": None,
+                })
+
+                if existing_shift:
+                    conn.execute(
+                        """
+                        UPDATE shifts
+                        SET name = ?, code = ?, start_time = ?, end_time = ?,
+                            grace_minutes = ?, minimum_work_minutes = ?,
+                            is_off_day = ?, is_active = 1, updated_at = CURRENT_TIMESTAMP
+                        WHERE id = ?
+                        """,
+                        (
+                            normalized["name"],
+                            normalized["code"],
+                            normalized["start_time"],
+                            normalized["end_time"],
+                            normalized["grace_minutes"],
+                            normalized["minimum_work_minutes"],
+                            normalized["is_off_day"],
+                            shift_id,
+                        ),
+                    )
+                    _log_audit_event(
+                        "shift", shift_id, "UPDATE", user,
+                        f"Shift '{name}' diperbarui via Setup Shift Matriks.",
+                        {"tenant_id": tenant_id, "site_id": int(site_id), "source": "roster_matrix_shift_setup"},
+                        _conn=conn,
+                    )
+                    saved_shifts.append({"id": shift_id, "name": normalized["name"], "code": normalized["code"], "action": "updated"})
+                else:
+                    new_id = _insert_shift_with_conn(conn, normalized, tenant_id=tenant_id, actor_user_id=user.id)
+                    _log_audit_event(
+                        "shift", new_id, "CREATE", user,
+                        f"Shift '{name}' dibuat via Setup Shift Matriks.",
+                        {"tenant_id": tenant_id, "site_id": int(site_id), "source": "roster_matrix_shift_setup"},
+                        _conn=conn,
+                    )
+                    saved_shifts.append({"id": new_id, "name": normalized["name"], "code": normalized["code"], "action": "created"})
+
+            conn.commit()
+
+            redirect_url = _roster_workspace_return_url(user, roster_tab=return_tab, month=month_key, site_id=site_id)
+            if is_ajax:
+                return jsonify(
+                    ok=True,
+                    message="Setup Shift berhasil disimpan.",
+                    saved_count=len(saved_shifts),
+                    shifts=saved_shifts,
+                    redirect_url=redirect_url,
+                )
+            flash("Setup Shift berhasil disimpan.")
+            return redirect(redirect_url)
+        except ValueError as exc:
+            conn.rollback()
+            if is_ajax:
+                return jsonify(ok=False, message=str(exc)), 422
+            flash(str(exc))
+            return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, month=month_key, site_id=site_id))
+        except sqlite3.OperationalError as exc:
+            conn.rollback()
+            if "locked" in str(exc).lower():
+                msg = "Setup Shift sedang diproses. Coba kembali beberapa saat lagi."
+                if is_ajax:
+                    return jsonify(ok=False, message=msg), 409
+                flash(msg)
+                return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, month=month_key, site_id=site_id))
+            raise
+        finally:
+            conn.close()
 
     @bp.route("/rosters/rotations/setup/preview", methods=["POST"])
     def roster_group_setup_preview():
