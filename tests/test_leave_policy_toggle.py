@@ -474,3 +474,58 @@ def test_leave_request_employee_lifecycle_adapter_keeps_approval_internal(tmp_pa
         conn.close()
     assert statuses == ["cancelled", "pending"]
     assert presensi._list_leave_active_for_date("2026-07-20") == []
+
+
+def test_leave_request_capability_enforcement_is_default_off_and_rollout_safe(tmp_path, monkeypatch):
+    _actor, employee = _prepare_leave_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(presensi, "_current_user", lambda: employee)
+    conn = presensi._db_connect()
+    try:
+        setting_id = conn.execute(
+            """
+            INSERT INTO employee_capability_settings
+                (tenant_id, scope_type, effective_from, status, revision, created_at)
+            VALUES (50100, 'TENANT', '2026-01-01', 'active', 1, ?)
+            """,
+            (presensi._now_ts(),),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO employee_capability_values (setting_id, capability_key, enabled, updated_at) VALUES (?, 'leave.permission', 0, ?)",
+            (setting_id, presensi._now_ts()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    headers = {"X-CSRF-Token": "csrf-test"}
+    payload = {
+        "request_action": "draft",
+        "permission_type": "permission",
+        "date_from": "2026-07-25",
+        "date_to": "2026-07-25",
+        "reason": "Capability rollout verification.",
+    }
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {"id": employee.id, "role": employee.role, "email": employee.email}
+            session["csrf_token"] = "csrf-test"
+
+        monkeypatch.delenv("EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED", raising=False)
+        allowed = client.post("/api/leave/request", json=payload, headers=headers)
+        assert allowed.status_code == 200
+        draft_id = allowed.get_json()["data"]["id"]
+
+        payload["date_from"] = payload["date_to"] = "2026-07-26"
+        monkeypatch.setenv("EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED", "1")
+        blocked = client.post("/api/leave/request", json=payload, headers=headers)
+        assert blocked.status_code == 403
+        assert blocked.get_json()["data"]["code"] == "CAPABILITY_DISABLED"
+        assert blocked.get_json()["data"]["capability_key"] == "leave.permission"
+        submit_blocked = client.post(
+            f"/api/leave/requests/{draft_id}/submit", json={}, headers=headers,
+        )
+        assert submit_blocked.status_code == 403
+        assert submit_blocked.get_json()["data"]["capability_key"] == "leave.permission"

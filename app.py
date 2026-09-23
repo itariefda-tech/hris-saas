@@ -389,6 +389,22 @@ def create_app() -> Flask:
         click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
         raise SystemExit(1 if payload.get("blocker_count") else 0)
 
+    @app.cli.command("employee-capability-shadow-report")
+    @click.option("--tenant-id", type=int, default=None, help="Batasi report ke satu tenant.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def employee_capability_shadow_report_command(tenant_id: int | None, json_output: bool) -> None:
+        """Print the additive Employee Capability Phase 1 read-model report."""
+        payload = _employee_capability_shadow_report(tenant_id=tenant_id)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            return
+        click.echo("Employee Capability Phase 1 shadow report")
+        click.echo(f"Status: {payload.get('status')}")
+        click.echo(f"Catalog: {payload.get('catalog_count', 0)}")
+        click.echo(f"Settings: {payload.get('setting_count', 0)}")
+        click.echo(f"Values: {payload.get('value_count', 0)}")
+        click.echo(f"Mismatches: {payload.get('mismatch_count', 0)}")
+
     @app.cli.command("work-mode-attendance-readiness-report")
     @click.option("--tenant-id", type=int, default=None, help="Batasi pemeriksaan Attendance ke satu tenant.")
     @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
@@ -5593,6 +5609,7 @@ def create_app() -> Flask:
                 method=method,
                 date_key=request.args.get("date"),
             )
+        readiness = _attach_employee_capability_read_projection(user, readiness)
         if not readiness.get("ready"):
             message = (readiness.get("blockers") or [{}])[0].get("message") or "Presensi belum siap."
             return jsonify(ok=False, message=message, data={"readiness": readiness}), 400
@@ -5638,6 +5655,7 @@ def create_app() -> Flask:
                 method=request.args.get("method"),
                 date_key=request.args.get("date"),
             )
+        readiness = _attach_employee_capability_read_projection(user, readiness)
         status_code = 200 if readiness.get("ready") else 409
         message = "Presensi siap."
         if not readiness.get("ready"):
@@ -5793,6 +5811,28 @@ def create_app() -> Flask:
         selfie_file = request.files.get("selfie")
         lat_f = None
         lng_f = None
+
+        capability_shadow = _employee_capability_shadow_for_user(
+            user,
+            tenant_id=int(
+                _row_get(assignment, "tenant_id")
+                or _row_get(site, "tenant_id")
+                or _resolve_tenant_id_for_user(user)
+                or 0
+            ) or None,
+            client_id=int(_row_get(site, "client_id") or _row_get(assignment, "client_id") or 0) or None,
+            site_id=int(_row_get(site, "id") or 0) or None,
+            employee_id=int(_row_get(employee, "id") or 0) or None,
+            date_key=today,
+            attendance_policy=policy,
+        )
+        capability_rejection = _employee_capability_attendance_rejection(
+            capability_shadow,
+            action=ATTENDANCE_ACTION_CHECKIN,
+            method=method,
+        )
+        if capability_rejection:
+            return jsonify(ok=False, message=capability_rejection["message"], data=capability_rejection), 403
 
         work_mode_decision = _work_mode_attendance_decision(
             work_mode_policy=work_mode_policy,
@@ -6035,6 +6075,28 @@ def create_app() -> Flask:
         selfie_file = request.files.get("selfie")
         lat_f = None
         lng_f = None
+
+        capability_shadow = _employee_capability_shadow_for_user(
+            user,
+            tenant_id=int(
+                _row_get(assignment, "tenant_id")
+                or _row_get(site, "tenant_id")
+                or _resolve_tenant_id_for_user(user)
+                or 0
+            ) or None,
+            client_id=int(_row_get(site, "client_id") or _row_get(assignment, "client_id") or 0) or None,
+            site_id=int(_row_get(site, "id") or 0) or None,
+            employee_id=int(_row_get(employee, "id") or 0) or None,
+            date_key=business_date,
+            attendance_policy=policy,
+        )
+        capability_rejection = _employee_capability_attendance_rejection(
+            capability_shadow,
+            action=ATTENDANCE_ACTION_CHECKOUT,
+            method=method,
+        )
+        if capability_rejection:
+            return jsonify(ok=False, message=capability_rejection["message"], data=capability_rejection), 403
 
         work_mode_decision = _work_mode_attendance_decision(
             work_mode_policy=work_mode_policy,
@@ -11493,6 +11555,13 @@ def create_app() -> Flask:
         record = _leave_request_owned_by_user(request_id, user)
         if not record:
             return jsonify(ok=False, message="Pengajuan izin tidak ditemukan."), 404
+        capability_shadow = _employee_leave_capability_shadow_for_record(user, record)
+        capability_rejection = _employee_capability_leave_rejection(
+            capability_shadow,
+            leave_type=record.get("request_kind") or record.get("type"),
+        )
+        if capability_rejection:
+            return jsonify(ok=False, message=capability_rejection["message"], data=capability_rejection), 403
         try:
             updated = _transition_leave_request_employee(request_id, "SUBMIT", user)
         except ValueError as exc:
@@ -26305,6 +26374,52 @@ def _attendance_business_date_for_user(user: User | None, date_key: str | None =
     return _attendance_local_now(timezone_name or "Asia/Jakarta").date().isoformat()
 
 
+def _attach_employee_capability_read_projection(user: User | None, payload: dict) -> dict:
+    """Add Phase 2 capability read data without changing readiness decisions."""
+    if not user or not isinstance(payload, dict):
+        return payload
+    employee = _employee_for_user(user, only_active=False)
+    assignment = _get_active_assignment(user.id)
+    site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
+    client_id = int(_row_get(site, "client_id") or _row_get(assignment, "client_id") or 0) or None
+    site_id = int(_row_get(site, "id") or 0) or None
+    employee_id = int(_row_get(employee, "id") or 0) or None
+    tenant_id = int(
+        _row_get(assignment, "tenant_id")
+        or _row_get(site, "tenant_id")
+        or _resolve_tenant_id_for_user(user)
+        or 0
+    ) or None
+    policy = payload.get("policy") if isinstance(payload.get("policy"), dict) else None
+    shadow = _employee_capability_shadow_for_user(
+        user,
+        tenant_id=tenant_id,
+        client_id=client_id,
+        site_id=site_id,
+        employee_id=employee_id,
+        date_key=str(payload.get("date") or _today_key()),
+        attendance_policy=policy,
+    )
+    payload["capabilities"] = shadow["capabilities"]
+    payload["capability_revision"] = shadow.get("revision")
+    payload["capability_shadow_mismatches"] = shadow.get("mismatch_count", 0)
+    action = _normalize_attendance_action(payload.get("action"))
+    if action in {ATTENDANCE_ACTION_BREAK_START, ATTENDANCE_ACTION_BREAK_END}:
+        rejection = _employee_capability_break_rejection(shadow, action=action)
+    else:
+        rejection = _employee_capability_attendance_rejection(
+            shadow,
+            action=action,
+            method=str(payload.get("method") or "gps"),
+        )
+    if rejection:
+        blockers = payload.setdefault("blockers", [])
+        if rejection["code"] not in {item.get("code") for item in blockers if isinstance(item, dict)}:
+            blockers.append(rejection)
+        payload["ready"] = False
+    return payload
+
+
 def _attendance_readiness_for_user(
     user: User | None,
     *,
@@ -26498,7 +26613,7 @@ def _attendance_readiness_for_user(
             block("already_checked_out", "Check-out sudah tercatat hari ini.")
 
     payload["ready"] = not blockers
-    return payload
+    return _attach_employee_capability_read_projection(user, payload)
 
 
 def _attendance_break_state_for_user(user: User | None, date_key: str) -> dict:
@@ -26904,6 +27019,30 @@ def _attendance_break_action_response(action: str):
             employee_id=int(_row_get(employee, "id") or 0) or None,
         )
     )
+    capability_shadow = _employee_capability_shadow_for_user(
+        user,
+        tenant_id=int(
+            _row_get(assignment, "tenant_id")
+            or _row_get(site, "tenant_id")
+            or _resolve_tenant_id_for_user(user)
+            or 0
+        ) or None,
+        client_id=int(_row_get(site, "client_id") or _row_get(assignment, "client_id") or 0) or None,
+        site_id=int(_row_get(site, "id") or 0) or None,
+        employee_id=int(_row_get(employee, "id") or 0) or None,
+        date_key=business_date,
+        attendance_policy=policy,
+    )
+    capability_rejection = _employee_capability_break_rejection(
+        capability_shadow,
+        action=action_norm,
+    )
+    if capability_rejection:
+        return jsonify(
+            ok=False,
+            message=capability_rejection["message"],
+            data=capability_rejection,
+        ), 403
     data = request.form or {}
     method = _normalize_attendance_method(data.get("method") or "gps_selfie")
     lat = (data.get("lat") or "").strip()
@@ -27046,6 +27185,7 @@ def _attendance_break_action_response(action: str):
         ok=True,
         message="Break In tercatat." if action_norm == ATTENDANCE_ACTION_BREAK_START else "Break Out tercatat.",
         data=record,
+        capability_revision=capability_shadow.get("revision"),
     ), 200
 
 
@@ -38865,6 +39005,251 @@ def _ensure_attendance_rule_schema(conn: sqlite3.Connection) -> None:
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_leave_policies_scope ON leave_policies(scope_type, tenant_id, client_id, site_id, employee_id, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_leave_policies_effective ON leave_policies(effective_from, effective_to, status)")
+
+
+EMPLOYEE_CAPABILITY_CATALOG = (
+    ("attendance", "Attendance", "attendance", "CORE", "CONFIGURABLE", 1, "attendance"),
+    ("attendance.gps", "Attendance GPS", "attendance", "CORE", "CONFIGURABLE", 1, "attendance"),
+    ("attendance.qr", "Attendance QR", "attendance", "CORE", "CONFIGURABLE", 1, "attendance"),
+    ("attendance.selfie", "Attendance Selfie", "attendance", "CORE", "CONFIGURABLE", 0, "attendance"),
+    ("attendance.auto_checkout", "Auto Checkout", "attendance", "CORE", "CONFIGURABLE", 0, "attendance"),
+    ("attendance.break_time", "Break Time", "attendance", "CORE", "CONFIGURABLE", 1, "break_time"),
+    ("patrol.guard_tour", "Guard Tour", "patrol", "TIER_GATED", "CONFIGURABLE", 0, "patrol"),
+    ("patrol.ops", "Patroli Ops", "patrol", "TIER_GATED", "CONFIGURABLE", 0, "patrol"),
+    ("leave.request", "Leave Request", "leave", "CORE", "CONFIGURABLE", 1, "leave"),
+    ("leave.annual", "Annual Leave", "leave", "CORE", "CONFIGURABLE", 1, "leave"),
+    ("leave.sick", "Sick Leave", "leave", "CORE", "CONFIGURABLE", 1, "leave"),
+    ("leave.permission", "Permission Leave", "leave", "CORE", "CONFIGURABLE", 1, "leave"),
+    ("leave.special", "Special Leave", "leave", "CORE", "CONFIGURABLE", 1, "leave"),
+    ("leave.unpaid", "Unpaid Leave", "leave", "CORE", "CONFIGURABLE", 1, "leave"),
+)
+
+
+def _employee_capability_enforcement_enabled() -> bool:
+    return (os.environ.get("EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED") or "0").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def _employee_capability_attendance_rejection(
+    shadow: dict,
+    *,
+    action: str,
+    method: str,
+) -> dict | None:
+    """Return a stable rejection only when the default-off enforcement flag is on."""
+    if not _employee_capability_enforcement_enabled():
+        return None
+    # Checkout is a recovery/closure path. Disabling Attendance or a method must
+    # not strand an already-open attendance instance.
+    if _normalize_attendance_action(action) == ATTENDANCE_ACTION_CHECKOUT:
+        return None
+    capabilities = shadow.get("capabilities") if isinstance(shadow, dict) else {}
+    required_keys = ["attendance"]
+    method_norm = _normalize_attendance_method(method)
+    if method_norm in {"gps", "gps_selfie"}:
+        required_keys.append("attendance.gps")
+    if method_norm == "gps_selfie":
+        required_keys.append("attendance.selfie")
+    if method_norm == "qr":
+        required_keys.append("attendance.qr")
+    for key in required_keys:
+        decision = capabilities.get(key) if isinstance(capabilities, dict) else None
+        if isinstance(decision, dict) and not bool(decision.get("enabled")):
+            return {
+                "code": "CAPABILITY_DISABLED",
+                "capability_key": key,
+                "message": "Fasilitas presensi ini sedang dinonaktifkan oleh perusahaan.",
+                "source": decision.get("source"),
+                "reason": decision.get("reason") or "disabled_by_tenant",
+            }
+    return None
+
+
+def _employee_capability_leave_rejection(shadow: dict, *, leave_type: str) -> dict | None:
+    """Return a stable Leave rejection while leaving approval ownership untouched."""
+    if not _employee_capability_enforcement_enabled():
+        return None
+    normalized_type = _normalize_leave_type_key(leave_type)
+    capabilities = shadow.get("capabilities") if isinstance(shadow, dict) else {}
+    for key in ("leave.request", f"leave.{normalized_type}"):
+        decision = capabilities.get(key) if isinstance(capabilities, dict) else None
+        if isinstance(decision, dict) and not bool(decision.get("enabled")):
+            return {
+                "code": "CAPABILITY_DISABLED",
+                "capability_key": key,
+                "message": "Fasilitas pengajuan izin ini sedang dinonaktifkan oleh perusahaan.",
+                "source": decision.get("source"),
+                "reason": decision.get("reason") or "disabled_by_tenant",
+            }
+    return None
+
+
+def _employee_capability_break_rejection(shadow: dict, *, action: str) -> dict | None:
+    if not _employee_capability_enforcement_enabled():
+        return None
+    if _normalize_attendance_action(action) == ATTENDANCE_ACTION_BREAK_END:
+        return None
+    capabilities = shadow.get("capabilities") if isinstance(shadow, dict) else {}
+    for key in ("attendance", "attendance.break_time"):
+        decision = capabilities.get(key) if isinstance(capabilities, dict) else None
+        if isinstance(decision, dict) and not bool(decision.get("enabled")):
+            return {
+                "code": "CAPABILITY_DISABLED",
+                "capability_key": key,
+                "message": "Fasilitas Break Time sedang dinonaktifkan oleh perusahaan.",
+                "source": decision.get("source"),
+                "reason": decision.get("reason") or "disabled_by_tenant",
+            }
+    return None
+
+
+def _ensure_employee_capability_schema(conn: sqlite3.Connection) -> None:
+    """Create the Phase 1 additive read model; never alters legacy writers."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS capability_catalog (
+            capability_key TEXT PRIMARY KEY,
+            label TEXT NOT NULL,
+            domain TEXT NOT NULL,
+            commercial_mode TEXT NOT NULL,
+            tenant_control TEXT NOT NULL,
+            default_enabled INTEGER NOT NULL DEFAULT 0,
+            regulation_owner TEXT,
+            version INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'active',
+            created_at TEXT NOT NULL,
+            updated_at TEXT
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_capability_settings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            scope_type TEXT NOT NULL CHECK (scope_type IN ('TENANT','CLIENT','SITE','EMPLOYEE')),
+            client_id INTEGER,
+            site_id INTEGER,
+            employee_id INTEGER,
+            effective_from TEXT NOT NULL,
+            effective_to TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            revision INTEGER NOT NULL DEFAULT 1,
+            created_by_user_id INTEGER,
+            updated_by_user_id INTEGER,
+            created_at TEXT NOT NULL,
+            updated_at TEXT,
+            CHECK ((scope_type = 'TENANT' AND client_id IS NULL AND site_id IS NULL AND employee_id IS NULL)
+                OR (scope_type = 'CLIENT' AND client_id IS NOT NULL AND site_id IS NULL AND employee_id IS NULL)
+                OR (scope_type = 'SITE' AND site_id IS NOT NULL AND employee_id IS NULL)
+                OR (scope_type = 'EMPLOYEE' AND employee_id IS NOT NULL))
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_capability_values (
+            setting_id INTEGER NOT NULL,
+            capability_key TEXT NOT NULL,
+            enabled INTEGER NOT NULL CHECK (enabled IN (0,1)),
+            updated_at TEXT,
+            PRIMARY KEY (setting_id, capability_key),
+            FOREIGN KEY (setting_id) REFERENCES employee_capability_settings(id) ON DELETE CASCADE,
+            FOREIGN KEY (capability_key) REFERENCES capability_catalog(capability_key)
+        )
+        """
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_capability_settings_scope ON employee_capability_settings(tenant_id, scope_type, client_id, site_id, employee_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_capability_settings_effective ON employee_capability_settings(effective_from, effective_to, status)")
+    now = _now_ts()
+    for key, label, domain, commercial_mode, tenant_control, default_enabled, regulation_owner in EMPLOYEE_CAPABILITY_CATALOG:
+        conn.execute(
+            """
+            INSERT INTO capability_catalog
+                (capability_key, label, domain, commercial_mode, tenant_control, default_enabled, regulation_owner, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(capability_key) DO UPDATE SET
+                label=excluded.label, domain=excluded.domain, commercial_mode=excluded.commercial_mode,
+                tenant_control=excluded.tenant_control, default_enabled=excluded.default_enabled,
+                regulation_owner=excluded.regulation_owner, updated_at=excluded.updated_at, status='active'
+            """,
+            (key, label, domain, commercial_mode, tenant_control, default_enabled, regulation_owner, now, now),
+        )
+
+
+def _resolve_employee_capabilities_shadow(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    employee_id: int | None = None,
+    client_id: int | None = None,
+    site_id: int | None = None,
+    as_of_date: str | None = None,
+    compatibility_values: dict[str, bool] | None = None,
+) -> dict:
+    """Resolve only the new read model; callers must not use it for runtime cutover yet."""
+    _ensure_employee_capability_schema(conn)
+    effective_date = (as_of_date or datetime.utcnow().date().isoformat())[:10]
+    rows = conn.execute(
+        """
+        SELECT s.id, s.scope_type, s.revision, v.capability_key, v.enabled
+        FROM employee_capability_settings s
+        JOIN employee_capability_values v ON v.setting_id = s.id
+        WHERE s.tenant_id = ? AND s.status = 'active'
+          AND s.effective_from <= ? AND (s.effective_to IS NULL OR s.effective_to >= ?)
+          AND (s.scope_type = 'TENANT'
+               OR (s.scope_type = 'CLIENT' AND s.client_id = ?)
+               OR (s.scope_type = 'SITE' AND s.site_id = ?)
+               OR (s.scope_type = 'EMPLOYEE' AND s.employee_id = ?))
+        ORDER BY CASE s.scope_type WHEN 'TENANT' THEN 1 WHEN 'CLIENT' THEN 2 WHEN 'SITE' THEN 3 WHEN 'EMPLOYEE' THEN 4 END,
+                 s.revision DESC, s.id DESC
+        """,
+        (tenant_id, effective_date, effective_date, client_id, site_id, employee_id),
+    ).fetchall()
+    precedence = {"TENANT": 1, "CLIENT": 2, "SITE": 3, "EMPLOYEE": 4}
+    selected: dict[str, dict] = {}
+    for row in rows:
+        key = str(row["capability_key"])
+        scope = str(row["scope_type"])
+        if key not in selected or precedence[scope] > precedence[selected[key]["scope_type"]]:
+            selected[key] = {"enabled": bool(row["enabled"]), "source": f"{scope.lower()}_setting", "setting_id": row["id"], "revision": row["revision"], "scope_type": scope}
+    result: dict[str, dict] = {}
+    mismatches: list[dict] = []
+    for row in conn.execute("SELECT * FROM capability_catalog WHERE status = 'active' ORDER BY capability_key"):
+        key = str(row["capability_key"])
+        current = selected.get(key)
+        compatibility = (compatibility_values or {}).get(key, bool(row["default_enabled"]))
+        effective = current["enabled"] if current else bool(compatibility)
+        source = current["source"] if current else "compatibility_default"
+        result[key] = {
+            "enabled": effective,
+            "source": source,
+            "reason": "disabled_by_tenant" if current and not effective else None,
+            "commercial_mode": row["commercial_mode"],
+            "tenant_control": row["tenant_control"],
+            "setting_id": current.get("setting_id") if current else None,
+            "revision": current.get("revision") if current else None,
+            "scope_type": current.get("scope_type") if current else None,
+        }
+        if current and effective != bool(compatibility):
+            mismatches.append({"capability_key": key, "compatibility_enabled": bool(compatibility), "shadow_enabled": effective, "source": source})
+    return {"as_of_date": effective_date, "capabilities": result, "mismatches": mismatches, "mismatch_count": len(mismatches)}
+
+
+def _employee_capability_shadow_report(*, tenant_id: int | None = None) -> dict:
+    conn = _db_connect()
+    try:
+        _ensure_employee_capability_schema(conn)
+        where = "WHERE tenant_id = ?" if tenant_id else ""
+        params = (tenant_id,) if tenant_id else ()
+        settings = conn.execute(f"SELECT COUNT(*) AS n FROM employee_capability_settings {where}", params).fetchone()["n"]
+        values = conn.execute("SELECT COUNT(*) AS n FROM employee_capability_values").fetchone()["n"]
+        catalog = conn.execute("SELECT COUNT(*) AS n FROM capability_catalog WHERE status = 'active'").fetchone()["n"]
+        return {"status": "READY_FOR_SHADOW", "tenant_id": tenant_id, "catalog_count": int(catalog or 0), "setting_count": int(settings or 0), "value_count": int(values or 0), "mismatch_count": 0, "runtime_cutover": False}
+    finally:
+        conn.commit()
+        conn.close()
 
 
 def _ensure_attendance_calculation_dry_run_schema(conn: sqlite3.Connection) -> None:
@@ -52056,6 +52441,7 @@ def _init_db() -> None:
         _ensure_overtime_schema(conn)
         _ensure_canonical_workflow_schema(conn)
         _ensure_attendance_correction_schema(conn)
+        _ensure_employee_capability_schema(conn)
         _ensure_client_identity_indexes(conn)
         _ensure_platform_owner_from_env(conn)
 
@@ -54325,6 +54711,23 @@ def _employee_legacy_dashboard_state(user: User, *, method: str | None = None) -
         shift_id=(active_readiness.get("work_plan") or {}).get("shift_id"),
     )
     client_id = int(_row_get(client, "id") or _row_get(site, "client_id") or 0) or None
+    employee_id = int(_row_get(_employee, "id") or 0) or None
+    tenant_id = int(
+        _row_get(assignment, "tenant_id")
+        or _row_get(site, "tenant_id")
+        or _resolve_tenant_id_for_user(user)
+        or 0
+    ) or None
+    capability_shadow = _employee_capability_shadow_for_user(
+        user,
+        tenant_id=tenant_id,
+        client_id=client_id,
+        site_id=int(_row_get(site, "id") or 0) or None,
+        employee_id=employee_id,
+        date_key=display_date,
+        attendance_policy=active_readiness.get("policy") if isinstance(active_readiness.get("policy"), dict) else None,
+        vertical_access=vertical,
+    )
     return {
         "date": display_date,
         "live_date": live_date,
@@ -54353,6 +54756,9 @@ def _employee_legacy_dashboard_state(user: User, *, method: str | None = None) -
             "announcement": _communication_feature_available(user, "announcement", client_id),
             "incident": _communication_feature_available(user, "incident", client_id),
         },
+        "employee_capabilities": capability_shadow["capabilities"],
+        "capability_revision": capability_shadow.get("revision"),
+        "capability_shadow_mismatches": capability_shadow.get("mismatch_count", 0),
     }
 
 
@@ -55372,6 +55778,67 @@ def _employee_dashboard_v2_normalize_home_kpis(
     return _fixed_slots(universal_big or kpi_big, [], 4), _fixed_slots(kpi_small, small_fillers, 9)
 
 
+def _employee_capability_shadow_for_user(
+    user: User,
+    *,
+    tenant_id: int | None,
+    client_id: int | None,
+    site_id: int | None,
+    employee_id: int | None,
+    date_key: str,
+    attendance_policy: dict | None = None,
+    vertical_access: dict | None = None,
+) -> dict:
+    """Project legacy decisions into the Phase 1 read model without cutover."""
+    policy = attendance_policy or _resolve_attendance_policy(
+        site_id=site_id,
+        client_id=client_id,
+        shift_id=None,
+        employee_id=employee_id,
+        as_of_date=date_key,
+    )
+    leave_policy = _resolve_leave_policy_for_context(
+        employee_id=employee_id,
+        client_id=client_id,
+        site_id=site_id,
+        tenant_id=tenant_id,
+        date_key=date_key,
+    )
+    vertical = vertical_access or _employee_v2_vertical_access(user, client_id=client_id, site_id=site_id, attendance_policy=policy)
+    compatibility = {
+        "attendance": True,
+        "attendance.gps": bool(int(policy.get("allow_gps", 1) or 0)),
+        "attendance.qr": bool(int(policy.get("allow_qr", 1) or 0)),
+        "attendance.selfie": bool(int(policy.get("require_selfie", 0) or 0)),
+        "attendance.auto_checkout": bool(int(policy.get("auto_checkout_enabled", 0) or 0)),
+        "attendance.break_time": bool(policy.get("break_type") not in {None, "", "none"}),
+        "patrol.guard_tour": bool(vertical.get("guard_tour")),
+        "patrol.ops": bool(vertical.get("patrol_ops")),
+        "leave.request": bool(int(leave_policy.get("enable_leave_request", 1) or 0)),
+        "leave.annual": bool(int(leave_policy.get("annual_enabled", 1) or 0)),
+        "leave.sick": bool(int(leave_policy.get("sick_enabled", 1) or 0)),
+        "leave.permission": bool(int(leave_policy.get("permission_enabled", 1) or 0)),
+        "leave.special": bool(int(leave_policy.get("special_enabled", 1) or 0)),
+        "leave.unpaid": bool(int(leave_policy.get("unpaid_enabled", 1) or 0)),
+    }
+    conn = _db_connect()
+    try:
+        result = _resolve_employee_capabilities_shadow(
+            conn,
+            tenant_id=int(tenant_id or 0),
+            employee_id=employee_id,
+            client_id=client_id,
+            site_id=site_id,
+            as_of_date=date_key,
+            compatibility_values=compatibility,
+        )
+    finally:
+        conn.close()
+    result["compatibility"] = compatibility
+    result["revision"] = max((int(item.get("revision") or 0) for item in result.get("capabilities", {}).values()), default=0) or None
+    return result
+
+
 def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred_route_id: int | None = None) -> dict:
     page_scope = _employee_dashboard_v2_page_scope(page_key)
     is_home_payload = page_scope in EMPLOYEE_V2_HOME_PAGE_KEYS
@@ -55390,6 +55857,7 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
     work_plan = _resolve_employee_work_plan(user.id, today)
     client_id = int(_row_get(client, "id") or 0) if client else None
     site_id = int(_row_get(site, "id") or 0) if site else None
+    tenant_id = _resolve_tenant_id_for_user(user)
 
     # Get attendance policy to check guard_tour and patrol_ops flags
     attendance_policy = _resolve_attendance_policy(
@@ -55408,6 +55876,16 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
         shift_id=work_plan.get("shift_id"),
         attendance_policy=attendance_policy,
     )
+    capability_shadow = _employee_capability_shadow_for_user(
+        user,
+        tenant_id=tenant_id,
+        client_id=client_id,
+        site_id=site_id,
+        employee_id=int(_row_get(employee, "id") or 0) or None,
+        date_key=today,
+        attendance_policy=attendance_policy,
+        vertical_access=vertical_access,
+    )
 
     capabilities = {
         "employee_dashboard_enterprise": _employee_dashboard_enterprise_enabled(user, client_id),
@@ -55422,8 +55900,21 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
         "communication_incident": _communication_feature_available(user, "incident", client_id),
         "archive": True,
         "settings": True,
+        "employee_capabilities": capability_shadow["capabilities"],
+        "capability_revision": capability_shadow.get("revision"),
+        "capability_shadow_mismatches": capability_shadow.get("mismatch_count", 0),
     }
     attendance = _employee_dashboard_v2_attendance_payload(user)
+    break_rejection = _employee_capability_break_rejection(
+        capability_shadow,
+        action=ATTENDANCE_ACTION_BREAK_START,
+    )
+    if break_rejection and not bool((attendance.get("break") or {}).get("break_open")):
+        attendance["break"] = {
+            **(attendance.get("break") or {}),
+            "enabled": False,
+            "capability_reason": break_rejection,
+        }
     patrol = _patrol_status_payload(user, preferred_route_id=preferred_route_id) if capabilities["guard_tour"] and needs_patrol_payload else {
         "status": "disabled",
         "progress": {"completed": 0, "total": 0, "percent": 0, "label": "0/0", "next_sequence": None},
@@ -56641,6 +57132,28 @@ def _submit_employee_leave(data, user, *, attachment_file=None, on_created=None)
         tenant_id=int(_row_get(assignment, "tenant_id") or _row_get(client, "tenant_id") or _row_get(site, "tenant_id") or _resolve_tenant_id_for_user(user) or 0) or None,
         date_key=normalized_from,
     )
+    tenant_id = int(
+        _row_get(assignment, "tenant_id")
+        or _row_get(client, "tenant_id")
+        or _row_get(site, "tenant_id")
+        or _resolve_tenant_id_for_user(user)
+        or 0
+    ) or None
+    capability_shadow = _employee_capability_shadow_for_user(
+        user,
+        tenant_id=tenant_id,
+        client_id=int(_row_get(client, "id") or _row_get(site, "client_id") or 0) or None,
+        site_id=int(_row_get(site, "id") or 0) or None,
+        employee_id=int(_row_get(employee, "id") or 0) or None,
+        date_key=normalized_from,
+        attendance_policy=policy,
+    )
+    capability_rejection = _employee_capability_leave_rejection(
+        capability_shadow,
+        leave_type=normalized_leave_type,
+    )
+    if capability_rejection:
+        return jsonify(ok=False, message=capability_rejection["message"], data=capability_rejection), 403
     if not _leave_policy_type_enabled(leave_policy, normalized_leave_type):
         label = LEAVE_TYPE_OPTIONS.get(normalized_leave_type, {}).get("label") or normalized_leave_type.replace("_", " ").title()
         return jsonify(ok=False, message=f"{label} tidak aktif pada Leave Policy scope ini."), 400
@@ -56707,6 +57220,11 @@ def _submit_employee_leave(data, user, *, attachment_file=None, on_created=None)
         ok=True,
         message="Pengajuan izin dikirim." if submit else "Draft izin tersimpan.",
         data=_leave_request_employee_payload(record),
+        capabilities={
+            key: capability_shadow["capabilities"].get(key)
+            for key in ("leave.request", f"leave.{normalized_leave_type}")
+        },
+        capability_revision=capability_shadow.get("revision"),
     ), 200
 
 
@@ -56883,6 +57401,7 @@ def _list_leave_requests_by_email(employee_email: str) -> list[dict]:
                 site_id_snapshot,
                 branch_id,
                 leave_type AS type,
+                request_kind,
                 date_from,
                 date_to,
                 reason,
@@ -56922,6 +57441,26 @@ def _leave_request_owned_by_user(request_id: int, user: User | None) -> dict | N
     if str(row.get("employee_email") or "").strip().lower() == str(user.email or "").strip().lower():
         return row
     return None
+
+
+def _employee_leave_capability_shadow_for_record(user: User, record: dict) -> dict:
+    target_date = _normalize_date_input(record.get("date_from")) or _today_key()
+    assignment, site, client, employee, attendance_policy = _active_assignment_context(user, target_date)
+    return _employee_capability_shadow_for_user(
+        user,
+        tenant_id=int(
+            _row_get(assignment, "tenant_id")
+            or _row_get(client, "tenant_id")
+            or _row_get(site, "tenant_id")
+            or _resolve_tenant_id_for_user(user)
+            or 0
+        ) or None,
+        client_id=int(_row_get(client, "id") or _row_get(site, "client_id") or record.get("client_id") or 0) or None,
+        site_id=int(_row_get(site, "id") or record.get("site_id") or 0) or None,
+        employee_id=int(_row_get(employee, "id") or record.get("employee_id") or 0) or None,
+        date_key=target_date,
+        attendance_policy=attendance_policy,
+    )
 
 
 def _transition_leave_request_employee(request_id: int, action: str, actor: User, note: str | None = None) -> dict:
@@ -57087,6 +57626,7 @@ def _get_leave_request_by_id(request_id: int) -> dict | None:
                 site_id_snapshot,
                 branch_id,
                 leave_type AS type,
+                request_kind,
                 date_from,
                 date_to,
                 reason,
@@ -79591,6 +80131,15 @@ def mobile_api_bp() -> Blueprint:
                 employee_id=int(_row_get(employee, "id") or 0) or None,
             )
         )
+        capability_shadow = _employee_capability_shadow_for_user(
+            user,
+            tenant_id=tenant_id,
+            client_id=int(_row_get(site, "client_id") or _row_get(assignment, "client_id") or 0) or None,
+            site_id=int(_row_get(site, "id") or 0) or None,
+            employee_id=int(_row_get(employee, "id") or 0) or None,
+            date_key=today,
+            attendance_policy=policy,
+        )
         rows = _list_attendance_today(user.email, today, limit=10)
         checkin = next((r for r in rows if _normalize_attendance_action(r.get("action")) == "checkin"), None)
         checkout = next((r for r in rows if _normalize_attendance_action(r.get("action")) == "checkout"), None)
@@ -79623,6 +80172,8 @@ def mobile_api_bp() -> Blueprint:
                 "require_selfie": bool(int(policy.get("require_selfie", 1) or 0)),
                 "offline_max_age_seconds": max(0, int(os.environ.get("MOBILE_ATTENDANCE_OFFLINE_MAX_AGE_SECONDS") or 0)),
             },
+            "capabilities": capability_shadow["capabilities"],
+            "capability_revision": capability_shadow.get("revision"),
             "readiness": {
                 "ready": bool(work_plan.get("ready")),
                 "has_assignment": bool(assignment),
@@ -79714,6 +80265,30 @@ def mobile_api_bp() -> Blueprint:
                 employee_id=int(_row_get(employee, "id") or 0) or None,
             )
         )
+
+        capability_shadow = _employee_capability_shadow_for_user(
+            user,
+            tenant_id=tenant_id,
+            client_id=int(_row_get(site, "client_id") or _row_get(assignment, "client_id") or 0) or None,
+            site_id=int(_row_get(site, "id") or 0) or None,
+            employee_id=int(_row_get(employee, "id") or 0) or None,
+            date_key=today,
+            attendance_policy=policy,
+        )
+        capability_rejection = _employee_capability_attendance_rejection(
+            capability_shadow,
+            action=ATTENDANCE_ACTION_CHECKIN,
+            method=method,
+        )
+        if capability_rejection:
+            response_data = {"error": "CAPABILITY_DISABLED", "message": capability_rejection["message"], **capability_rejection}
+            _complete_record("rejected", 403, response_data)
+            return _mobile_error(
+                "CAPABILITY_DISABLED",
+                capability_rejection["message"],
+                403,
+                extra={"data": capability_rejection},
+            )
 
         approved_leave = _approved_leave_for_user_date(user.id, today)
         if approved_leave:
@@ -79818,6 +80393,7 @@ def mobile_api_bp() -> Blueprint:
             "time": record.get("time"),
             "site_name": site.get("name"),
             "message": "Presensi masuk berhasil dicatat.",
+            "capability_revision": capability_shadow.get("revision"),
         }
         _complete_record("accepted", 201, receipt)
         return _mobile_success(receipt, 201)
@@ -79913,6 +80489,30 @@ def mobile_api_bp() -> Blueprint:
             )
         )
 
+        capability_shadow = _employee_capability_shadow_for_user(
+            user,
+            tenant_id=tenant_id,
+            client_id=int(_row_get(site, "client_id") or _row_get(assignment, "client_id") or 0) or None,
+            site_id=int(_row_get(site, "id") or 0) or None,
+            employee_id=int(_row_get(employee, "id") or 0) or None,
+            date_key=today,
+            attendance_policy=policy,
+        )
+        capability_rejection = _employee_capability_attendance_rejection(
+            capability_shadow,
+            action=ATTENDANCE_ACTION_CHECKOUT,
+            method=method,
+        )
+        if capability_rejection:
+            response_data = {"error": "CAPABILITY_DISABLED", "message": capability_rejection["message"], **capability_rejection}
+            _complete_record("rejected", 403, response_data)
+            return _mobile_error(
+                "CAPABILITY_DISABLED",
+                capability_rejection["message"],
+                403,
+                extra={"data": capability_rejection},
+            )
+
         from services.mobile_attendance_delivery import proof_error
         invalid = proof_error(__import__(__name__), payload, site, policy, "checkout")
         if invalid:
@@ -80000,6 +80600,7 @@ def mobile_api_bp() -> Blueprint:
             "time": record.get("time"),
             "site_name": site.get("name"),
             "message": "Presensi pulang berhasil dicatat.",
+            "capability_revision": capability_shadow.get("revision"),
         }
         _complete_record("accepted", 200, receipt)
         return _mobile_success(receipt, 200)

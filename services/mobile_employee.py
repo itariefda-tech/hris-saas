@@ -10,6 +10,12 @@ from flask import make_response, request
 from services.mobile_api import MobileIdempotencyConflict, MobileIdempotencyService, request_digest
 
 
+class MobileCapabilityDisabled(ValueError):
+    def __init__(self, message, details):
+        super().__init__(message)
+        self.details = details
+
+
 def register_employee_routes(bp, h):
     def identity():
         actor, _, denied = h._mobile_bearer_identity()
@@ -81,7 +87,12 @@ def register_employee_routes(bp, h):
                     return h._mobile_success(json.loads(reservation["response_json"]), 201)
                 if reservation["status"] == "rejected":
                     response = json.loads(reservation["response_json"])
-                    return h._mobile_error("VALIDATION_FAILED", response["message"], reservation["response_status"])
+                    return h._mobile_error(
+                        response.get("code") or "VALIDATION_FAILED",
+                        response["message"],
+                        reservation["response_status"],
+                        extra={"data": response.get("data") or {}},
+                    )
                 # A dead process before domain commit can be retried after its bounded lease.
                 changed = conn.execute("UPDATE mobile_idempotency_records SET updated_at=? WHERE id=? AND status='processing' "
                     "AND updated_at < strftime('%Y-%m-%dT%H:%M:%SZ','now','-120 seconds')",
@@ -109,7 +120,14 @@ def register_employee_routes(bp, h):
             if kind == "leave":
                 result = make_response(h._submit_employee_leave(payload, user, on_created=created))
                 if result.status_code >= 400:
-                    raise ValueError((result.get_json() or {}).get("message") or "Pengajuan tidak valid.")
+                    error_payload = result.get_json() or {}
+                    error_details = error_payload.get("data") or {}
+                    if result.status_code == 403 and error_details.get("code") == "CAPABILITY_DISABLED":
+                        raise MobileCapabilityDisabled(
+                            error_payload.get("message") or "Fasilitas pengajuan izin dinonaktifkan.",
+                            error_details,
+                        )
+                    raise ValueError(error_payload.get("message") or "Pengajuan tidak valid.")
             else:
                 values = h._attendance_regularization_payload_from_request(payload, user, submit=True)
                 assignment, site, client, owner, _ = h._active_assignment_context(user, values["work_date"])
@@ -119,6 +137,20 @@ def register_employee_routes(bp, h):
                 values["correction_key"] = f"mobile:{tenant}:{user.id}:{payload['client_event_id']}"
                 h._create_attendance_correction_request(values, user, submit=True, on_created=created)
             return h._mobile_success(receipt, 201)
+        except MobileCapabilityDisabled as exc:
+            response_payload = {"code": "CAPABILITY_DISABLED", "message": str(exc), "data": exc.details}
+            conn = h._db_connect()
+            try:
+                MobileIdempotencyService(conn).complete(
+                    reservation["id"], tenant_id=tenant, user_id=user.id,
+                    status="rejected", response_status=403, response=response_payload,
+                )
+                conn.commit()
+            finally:
+                conn.close()
+            return h._mobile_error(
+                "CAPABILITY_DISABLED", str(exc), 403, extra={"data": exc.details},
+            )
         except (ValueError, h.DuplicateSubmissionError) as exc:
             conn = h._db_connect()
             try:

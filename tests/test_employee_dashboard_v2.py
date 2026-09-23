@@ -557,6 +557,50 @@ def test_employee_v2_break_buttons_follow_event_based_break_scope(employee_v2_db
             actor,
         )
 
+        monkeypatch.setenv("EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED", "1")
+        conn = presensi._db_connect()
+        try:
+            setting_id = conn.execute(
+                """
+                INSERT INTO employee_capability_settings
+                    (tenant_id, scope_type, effective_from, status, revision, created_at)
+                VALUES (50100, 'TENANT', '2026-01-01', 'active', 1, ?)
+                """,
+                (presensi._now_ts(),),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO employee_capability_values (setting_id, capability_key, enabled, updated_at) VALUES (?, 'attendance.break_time', 0, ?)",
+                (setting_id, presensi._now_ts()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        capability_off_page = client.get("/dashboard/pegawai-enterprise/attendance")
+        assert capability_off_page.status_code == 200
+        assert 'data-v2-attendance-action="break_start"' not in capability_off_page.get_data(as_text=True)
+        capability_off_readiness = client.get("/api/attendance/readiness?action=break_start&method=gps")
+        assert capability_off_readiness.status_code == 409
+        assert "CAPABILITY_DISABLED" in {
+            item["code"] for item in capability_off_readiness.get_json()["data"]["blockers"]
+        }
+        capability_off_start = client.post(
+            "/api/attendance/break-start",
+            data={"csrf_token": "csrf-test", "method": "gps", "lat": "-6.2", "lng": "106.816666"},
+            headers=headers,
+        )
+        assert capability_off_start.status_code == 403
+
+        conn = presensi._db_connect()
+        try:
+            conn.execute(
+                "UPDATE employee_capability_values SET enabled = 1, updated_at = ? WHERE setting_id = ? AND capability_key = 'attendance.break_time'",
+                (presensi._now_ts(), setting_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
         page_with_break = client.get("/dashboard/pegawai-enterprise/attendance")
         assert page_with_break.status_code == 200
         html_with_break = page_with_break.get_data(as_text=True)
@@ -577,6 +621,16 @@ def test_employee_v2_break_buttons_follow_event_based_break_scope(employee_v2_db
         )
         assert break_start.status_code == 200
         assert break_start.get_json()["data"]["action"] == "break_start"
+
+        conn = presensi._db_connect()
+        try:
+            conn.execute(
+                "UPDATE employee_capability_values SET enabled = 0, updated_at = ? WHERE setting_id = ? AND capability_key = 'attendance.break_time'",
+                (presensi._now_ts(), setting_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
         break_end = client.post(
             "/api/attendance/break-end",

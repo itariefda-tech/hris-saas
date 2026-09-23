@@ -63,6 +63,128 @@ def test_queue_processing_and_capture_bounds(mobile_attendance_fixture):
     assert replay.get_json()["ok"] is False
 
 
+def test_mobile_leave_preserves_capability_disabled_contract(mobile_attendance_fixture, monkeypatch):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+    monkeypatch.setenv("EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED", "1")
+    conn = h._db_connect()
+    try:
+        setting_id = conn.execute(
+            """
+            INSERT INTO employee_capability_settings
+                (tenant_id, scope_type, effective_from, status, revision, created_at)
+            VALUES (9501, 'TENANT', '2025-01-01', 'active', 1, ?)
+            """,
+            (h._now_ts(),),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO employee_capability_values (setting_id, capability_key, enabled, updated_at) VALUES (?, 'leave.permission', 0, ?)",
+            (setting_id, h._now_ts()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    payload = {
+        "client_event_id": str(uuid.uuid4()),
+        "permission_type": "permission",
+        "date_from": f["today"],
+        "date_to": f["today"],
+        "reason": "Capability contract test",
+    }
+    blocked = client.post("/api/v1/mobile/leave/requests", json=payload, headers=headers)
+    assert blocked.status_code == 403
+    assert blocked.get_json()["code"] == "CAPABILITY_DISABLED"
+    assert blocked.get_json()["data"]["capability_key"] == "leave.permission"
+    replay = client.post("/api/v1/mobile/leave/requests", json=payload, headers=headers)
+    assert replay.status_code == 403
+    assert replay.get_json()["code"] == "CAPABILITY_DISABLED"
+
+
+def test_mobile_attendance_capability_rejects_checkin_and_replays_code(mobile_attendance_fixture, monkeypatch):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+    monkeypatch.setenv("EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED", "1")
+    conn = h._db_connect()
+    try:
+        setting_id = conn.execute(
+            """
+            INSERT INTO employee_capability_settings
+                (tenant_id, scope_type, effective_from, status, revision, created_at)
+            VALUES (9501, 'TENANT', '2025-01-01', 'active', 1, ?)
+            """,
+            (h._now_ts(),),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO employee_capability_values (setting_id, capability_key, enabled, updated_at) VALUES (?, 'attendance.gps', 0, ?)",
+            (setting_id, h._now_ts()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    payload = {
+        "client_event_id": str(uuid.uuid4()),
+        "method": "gps",
+        "lat": f["site_lat"],
+        "lon": f["site_lng"],
+    }
+    blocked = client.post("/api/v1/mobile/attendance/checkin", json=payload, headers=headers)
+    assert blocked.status_code == 403
+    assert blocked.get_json()["code"] == "CAPABILITY_DISABLED"
+    replay = client.post("/api/v1/mobile/attendance/checkin", json=payload, headers=headers)
+    assert replay.status_code == 403
+    assert replay.get_json()["code"] == "CAPABILITY_DISABLED"
+
+
+def test_mobile_checkout_closes_open_attendance_after_capability_disabled(mobile_attendance_fixture, monkeypatch):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+    monkeypatch.delenv("EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED", raising=False)
+    checkin = client.post(
+        "/api/v1/mobile/attendance/checkin",
+        json={
+            "client_event_id": str(uuid.uuid4()),
+            "method": "gps",
+            "lat": f["site_lat"],
+            "lon": f["site_lng"],
+        },
+        headers=headers,
+    )
+    assert checkin.status_code == 201, checkin.get_json()
+    conn = h._db_connect()
+    try:
+        setting_id = conn.execute(
+            """
+            INSERT INTO employee_capability_settings
+                (tenant_id, scope_type, effective_from, status, revision, created_at)
+            VALUES (9501, 'TENANT', '2025-01-01', 'active', 1, ?)
+            """,
+            (h._now_ts(),),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO employee_capability_values (setting_id, capability_key, enabled, updated_at) VALUES (?, 'attendance', 0, ?)",
+            (setting_id, h._now_ts()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    monkeypatch.setenv("EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED", "1")
+    checkout = client.post(
+        "/api/v1/mobile/attendance/checkout",
+        json={
+            "client_event_id": str(uuid.uuid4()),
+            "method": "gps",
+            "lat": f["site_lat"],
+            "lon": f["site_lng"],
+        },
+        headers=headers,
+    )
+    assert checkout.status_code == 200, checkout.get_json()
+    assert checkout.get_json()["data"]["action"] == "checkout"
+
+
 def test_employee_requests_receipts_and_private_feed(mobile_attendance_fixture):
     f = mobile_attendance_fixture
     client = f["app"].test_client()

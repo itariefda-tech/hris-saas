@@ -22,6 +22,14 @@ prove otherwise.
 
 ## Baseline-related concerns
 
+- [Employee Capability](active-roadmaps/employee-capability-architecture.md) — **DRAFT**
+  architecture for tier entitlement, tenant-controlled Employee facilities,
+  domain regulations, compatibility migration, and optional Break Time facility.
+  Phase 0, Phase 1, and Phase 2 are locally complete. Dashboard, legacy-state,
+  Attendance web/mobile, Leave web/mobile, and Break read/enforcement paths use the
+  additive capability model behind a default-OFF rollout switch. External evidence,
+  activation, and Phase 3 admin write adapter remain separate gates.
+
 - [Employee Legacy Dashboard Entry Point](active-roadmaps/employee-legacy-dashboard-unification.md)
   ? Batch 1/A navigation/menu capability locally verified; legacy readiness/actions and certification remain Batch B/C.
 
