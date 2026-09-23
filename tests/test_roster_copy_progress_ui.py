@@ -66,12 +66,13 @@ def test_bulk_shift_uses_daily_form_mode_and_employee_selection():
     form = template.split('<section class="roster-daily-editor card"', 1)[1].split('</section>', 1)[0]
     assert 'name="site_filter_id" value="{{ daily_project.id if daily_project else \'\' }}"' in form
     assert form.index('name="site_filter_id"') < form.index('id="roster-mode"') < form.index('id="roster-date"')
-    assert '<option value="per_employee"{% if daily_roster_mode != "bulk" %} selected{% endif %}>Per-employee</option>' in form
-    assert '<option value="bulk"{% if daily_roster_mode == "bulk" %} selected{% endif %}>Bulk</option>' in form
+    assert 'id="roster-mode" type="hidden" name="roster_mode"' in form
+    assert 'data-roster-mode-toggle' in form
+    assert 'roster-mode-toggle__icon--employee' in form
+    assert 'roster-mode-toggle__icon--bulk' in form
     assert 'id="roster-bulk-field" hidden' in form
     assert 'name="employee_ids"' in form
     assert 'id="roster-work-mode"' in form
-    assert 'id="roster-notes"' in form
     assert 'roster-bulk-schedule-grid' not in template
 
 

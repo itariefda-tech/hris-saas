@@ -81,7 +81,7 @@ def test_daily_shift_setup_http_and_daily_form_contract(r1b_db):
     html = page.get_data(as_text=True)
     assert 'data-daily-roster-shift-setup' in html
     assert 'Setup Shift' in html
-    assert 'Setup tidak membuat durasi maupun pola roster.' in html
+    assert 'Setup tidak membuat durasi maupun pola roster.' not in html
     assert 'daily_roster_shift_setup.js' in html
     assert 'data-daily-shift-setup-toggle' in html
     assert 'data-daily-shift-setup-content' in html
@@ -98,8 +98,8 @@ def test_daily_shift_setup_http_and_daily_form_contract(r1b_db):
     assert "data-daily-shift-setup-toggle" in shift_setup_script
     assert 'data-daily-roster-authoring' in html
     assert 'data-daily-roster-preview-modal' in html
-    assert '>Tinjau Roster</button>' in html
-    assert 'Konfirmasi &amp; Terapkan Roster' in html
+    assert '>Preview</button>' in html
+    assert 'data-daily-preview-apply disabled>Apply</button>' in html
     assert 'data-daily-roster-selection' in html
     assert 'Aksi roster terpilih' in html
     assert 'data-roster-copy-selected' in html

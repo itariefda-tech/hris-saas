@@ -106,7 +106,8 @@ def test_daily_bulk_http_csrf_and_legacy_tab_handoff(r1b_db):
         assert 'id="roster-mode"' in legacy_html
         assert 'name="roster_mode" value="bulk"' in legacy_html
         scoped_html = client.get(f'{legacy.location}&site_id=91200').get_data(as_text=True)
-        assert '<option value="bulk" selected>Bulk</option>' in scoped_html
+        assert 'id="roster-mode" type="hidden" name="roster_mode" value="bulk"' in scoped_html
+        assert 'data-roster-mode-toggle aria-checked="true"' in scoped_html
         assert 'Bulk Shift</span></a>' not in html
 
 
@@ -176,7 +177,7 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             assert page.locator('#roster-mode').input_value() == 'per_employee'
             assert page.locator('#roster-bulk-field').is_hidden()
             assert page.locator('.hr-binder-tab').filter(has_text='Bulk Shift').count() == 0
-            page.locator('#roster-mode').select_option('bulk')
+            page.locator('[data-roster-mode-toggle]').click()
             setup = page.locator('[data-daily-roster-shift-setup]')
             setup.locator('[data-setup-shift-name]').fill('New Shared Bulk Shift')
             setup.locator('[data-setup-shift-start]').fill('08:00')
@@ -192,10 +193,10 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             assert not page.locator('#roster-bulk-field [name=employee_ids]:checked').count()
             assert page.locator(f'#roster-shift option[value="{new_shift["id"]}"]').is_enabled()
             assert page.locator('[data-roster-form] form.roster-form-grid button[type=submit]').is_disabled()
-            page.locator('#roster-mode').select_option('per_employee')
+            page.locator('[data-roster-mode-toggle]').click()
             page.locator('#roster-date').fill('2026-09-10')
             page.locator('#roster-assignment').select_option('91600')
-            page.locator('#roster-mode').select_option('bulk')
+            page.locator('[data-roster-mode-toggle]').click()
             assert page.locator('#roster-assignment').is_disabled()
             assert page.locator('#roster-bulk-field').is_visible()
             boxes = page.locator('#roster-bulk-field [name=employee_ids]:not([disabled])')
@@ -206,17 +207,17 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             assert page.locator(f'#roster-shift option[value="{new_shift["id"]}"]').is_enabled()
             page.locator('#roster-shift').select_option('91500')
             page.locator('#roster-work-mode').select_option('1')
-            page.locator('#roster-mode').select_option('per_employee')
+            page.locator('[data-roster-mode-toggle]').click()
             assert page.locator('#roster-bulk-field').is_hidden()
             assert page.locator('#roster-assignment').is_enabled()
-            page.locator('#roster-mode').select_option('bulk')
+            page.locator('[data-roster-mode-toggle]').click()
             page.locator('#roster-bulk-all').check()
             page.locator('#roster-shift').select_option('91500')
             page.locator('[data-roster-form] form.roster-form-grid button[type=submit]').click()
-            preview_modal = page.get_by_role('dialog', name='Tinjau Roster Harian')
+            preview_modal = page.get_by_role('dialog', name='Previes roster harian')
             preview_modal.wait_for(state='visible')
             assert preview_modal.get_by_role('table', name='Preview Roster Harian').locator('tbody tr').count() == 2
-            preview_modal.get_by_role('button', name='Konfirmasi & Terapkan Roster').click()
+            preview_modal.get_by_role('button', name='Apply').click()
             page.wait_for_url('**month=2026-09*')
             page.reload()
             assert page.locator('.roster-list-table tbody tr').count() == 2
