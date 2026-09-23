@@ -177,8 +177,13 @@ def credential_fingerprint(password_hash: str) -> str:
 
 
 def request_digest(payload: Any) -> str:
+    # Exclude volatile fields that may change between delivery retries.
+    # client_event_id already serves as the idempotency key; device_timestamp
+    # and delivery_version are transport metadata, not business identity.
+    _volatile = {"device_timestamp", "delivery_version"}
+    stable = {k: v for k, v in payload.items() if k not in _volatile} if isinstance(payload, dict) else payload
     encoded = json.dumps(
-        payload,
+        stable,
         ensure_ascii=True,
         sort_keys=True,
         separators=(",", ":"),

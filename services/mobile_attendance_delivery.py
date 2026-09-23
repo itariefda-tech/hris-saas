@@ -72,10 +72,10 @@ def proof_error(h, payload, site, policy, action):
             if captured.tzinfo is None:
                 raise ValueError()
             age = (datetime.now(timezone.utc) - captured).total_seconds()
-            max_age = max(0, int(os.environ.get("MOBILE_ATTENDANCE_OFFLINE_MAX_AGE_SECONDS") or 0))
+            max_age = max(0, int(os.environ.get("MOBILE_ATTENDANCE_OFFLINE_MAX_AGE_SECONDS") or 900))
             if age < -300 or age > max(60, max_age):
                 return "CAPTURE_EXPIRED", "Batas waktu pengiriman terlewati. Ajukan koreksi presensi."
-            if payload.get("site_id") != site.get("id"):
+            if int(payload.get("site_id") or 0) != int(site.get("id") or 0):
                 return "SITE_CHANGED", "Penempatan berubah. Ajukan koreksi presensi."
             if payload.get("business_date") != h._attendance_local_now(site.get("timezone")).strftime("%Y-%m-%d"):
                 return "CAPTURE_EXPIRED", "Tanggal kerja berubah. Ajukan koreksi presensi."
