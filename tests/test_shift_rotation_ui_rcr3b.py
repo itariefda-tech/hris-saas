@@ -228,8 +228,7 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             assert setup_form.locator('#setup-site').input_value() == '91200'
             setup_form.locator('#setup-start').fill('2026-09-01')
             setup_form.locator('#setup-mode').select_option('1')
-            setup_form.locator('#setup-shift-count').fill('2')
-            setup_form.locator('#setup-shift-count').press('Tab')
+            setup_form.locator('[data-setup-shift-add]').click()
             setup_form.locator('[data-setup-shift-name]').nth(0).fill('Browser Day')
             setup_form.locator('[data-setup-shift-start]').nth(0).fill('07:00')
             setup_form.locator('[data-setup-shift-end]').nth(0).fill('15:00')

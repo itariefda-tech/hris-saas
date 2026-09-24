@@ -59,10 +59,9 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 page.wait_for_load_state('networkidle')
                 setup = method_panel.locator('.rotation-setup')
                 assert setup.locator('#setup-site').input_value() == '91200'
-                setup.locator('#setup-shift-count').fill('2')
-                setup.locator('#setup-shift-count').press('Tab')
+                setup.locator('[data-setup-shift-add]').click()
                 assert not errors
-                expect(setup.locator('.rotation-setup-shift-row')).to_have_count(2)
+                expect(setup.locator('.daily-shift-setup-row')).to_have_count(2)
                 pb, sb = panel.bounding_box(), setup.bounding_box()
                 assert sb['x'] >= pb['x'] + 10
                 assert sb['x'] + sb['width'] <= pb['x'] + pb['width'] - 10

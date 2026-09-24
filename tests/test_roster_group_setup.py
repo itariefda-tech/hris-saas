@@ -226,8 +226,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             form.locator('#setup-start').fill('2026-09-01')
             assert form.locator('#setup-name, #setup-end').count() == 0
             form.locator('#setup-mode').select_option('1')
-            form.locator('#setup-shift-count').fill('2')
-            form.locator('#setup-shift-count').press('Tab')
+            form.locator('[data-setup-shift-add]').click()
             form.locator('[data-setup-shift-name]').nth(0).fill('Browser Day')
             form.locator('[data-setup-shift-start]').nth(0).fill('07:00')
             form.locator('[data-setup-shift-end]').nth(0).fill('15:00')

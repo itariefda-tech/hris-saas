@@ -18,6 +18,8 @@
   const button = (label, action) => { const b = elem('button', label, 'btn secondary'); b.type = 'button'; b.addEventListener('click', action); return b; };
   const option = (value, label) => { const o = elem('option', label); o.value = value; return o; };
   const notify = (text, error=false) => { message.hidden = false; message.textContent = text; message.className = 'alert ' + (error ? 'error' : 'info'); };
+  const addShift = elem('button', '+', 'btn secondary daily-shift-setup-add');
+  addShift.type = 'button'; addShift.dataset.setupShiftAdd = ''; addShift.setAttribute('aria-label', 'Tambah Shift'); addShift.title = 'Tambah Shift';
   function closePreview() {
     previewModal.classList.remove('show');
     previewModal.setAttribute('aria-hidden', 'true');
@@ -47,13 +49,13 @@
     }));
   }
   function syncSetupShifts() {
-    const count = Number(q('#setup-shift-count').value);
+    const count = Number(setupShiftsBox.dataset.count || setupShiftsBox.children.length || 1);
     if (!Number.isInteger(count) || count < 1 || count > 20) return;
     const saved = setupShiftEntries();
     setupShiftsBox.replaceChildren();
     setupShiftsBox.hidden = false;
     for (let index = 0; index < count; index++) {
-      const row = elem('div', '', 'rotation-setup-shift-row');
+      const row = elem('div', '', 'daily-shift-setup-row');
       const item = saved[index] || {};
       const kind = elem('button', '', 'rotation-setup-shift-kind'); kind.type = 'button'; kind.dataset.setupShiftKind = ''; kind.setAttribute('role', 'switch');
       kind.append(elem('span', 'Work', 'rotation-setup-shift-kind-work'), elem('span', 'Off', 'rotation-setup-shift-kind-off'));
@@ -73,12 +75,33 @@
         field(row, 'Jenis', kind), field(row, 'Nama Shift', name), field(row, 'Mulai', startTime), field(row, 'Selesai', endTime),
         field(row, 'Grace (mnt)', grace), field(row, 'Minimum Work (mnt)', minimum), field(row, 'Durasi (hari)', duration),
       ].forEach(control => control.closest('.form-row').querySelector('.label').classList.toggle('sr-only', index > 0));
+      const rowActions = elem('div', '', 'daily-shift-setup-row__actions');
+      if (index === count - 1) {
+        rowActions.append(addShift);
+        const shiftSave = elem('button', '', 'btn primary daily-shift-setup-save');
+        shiftSave.type = 'button'; shiftSave.disabled = !site.value || savedShiftIds.has(index);
+        shiftSave.setAttribute('aria-label', 'Simpan Shift'); shiftSave.title = 'Simpan Shift';
+        shiftSave.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M5 4h11l3 3v13H5zM8 4v6h8V4M8 20v-6h8v6"/></svg>';
+        shiftSave.addEventListener('click', () => saveShift(index, shiftSave));
+        rowActions.append(shiftSave);
+      } else {
+        const remove = elem('button', '', 'btn secondary daily-shift-setup-remove');
+        remove.type = 'button'; remove.setAttribute('aria-label', `Hapus Shift ${index + 1}`); remove.title = `Hapus Shift ${index + 1}`;
+        remove.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" focusable="false"><path d="M5 7h14M10 11v5M14 11v5M9 7V4h6v3m-8 0 1 13h8l1-13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        remove.addEventListener('click', () => {
+          const next = setupShiftEntries(); next.splice(index, 1);
+          const shiftedIds = new Map();
+          savedShiftIds.forEach((id, key) => { if (key < index) shiftedIds.set(key, id); else if (key > index) shiftedIds.set(key - 1, id); });
+          savedShiftIds.clear(); shiftedIds.forEach((id, key) => savedShiftIds.set(key, id));
+          setupShiftsBox.children[index]?.remove();
+          setupShiftsBox.dataset.count = String(Math.max(1, next.length)); syncSetupShifts();
+        });
+        rowActions.append(remove);
+      }
+      row.append(rowActions);
       setupShiftsBox.append(row);
-      const shiftSave = elem('button', '', 'btn rotation-setup-shift-save'); shiftSave.type = 'button'; shiftSave.disabled = !site.value;
-      shiftSave.setAttribute('aria-label', 'Simpan Shift'); shiftSave.title = 'Simpan Shift';
-      shiftSave.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M5 4h11l3 3v13H5zM8 4v6h8V4M8 20v-6h8v6"/></svg>';
-      shiftSave.addEventListener('click', () => saveShift(index, shiftSave)); row.append(shiftSave);
     }
+    setupShiftsBox.dataset.count = String(count);
     refreshSiteContext(); invalidate();
   }
   function pattern() {
@@ -215,7 +238,10 @@
   previewModal.addEventListener('click',event=>{if(event.target===previewModal) closePreview();});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&previewModal.classList.contains('show')) closePreview();});
   q('#setup-count').addEventListener('change',syncCrews);
-  q('#setup-shift-count').addEventListener('change', syncSetupShifts);
+  addShift.addEventListener('click', () => {
+    setupShiftsBox.dataset.count = String(Number(setupShiftsBox.dataset.count || setupShiftsBox.children.length || 1) + 1);
+    syncSetupShifts();
+  });
   setupShiftsBox.addEventListener('input', refreshSiteContext);
   setupShiftsBox.addEventListener('change', refreshSiteContext);
   function refreshSiteContext() {

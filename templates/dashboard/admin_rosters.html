@@ -1414,15 +1414,11 @@
       </div>
       <div class="roster-daily-actions">
         <span class="roster-list-count">{{ rosters|length }} roster</span>
-        <!-- Toggle Pilihan Tampilan Tabel (View 1: Vertikal vs View 2: Horizontal Matriks) -->
-        <div class="roster-view-switcher" role="group" aria-label="Pilihan Tampilan Tabel">
-          <button type="button" class="roster-view-tab active" data-roster-view-toggle="vertical" title="Tampilan Vertikal (List)" aria-label="Tampilan Vertikal (List)">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-          </button>
-          <button type="button" class="roster-view-tab" data-roster-view-toggle="matrix" title="Tampilan Horizontal (Matriks Kalender)" aria-label="Tampilan Horizontal (Matriks Kalender)">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
-          </button>
-        </div>
+        <button class="btn secondary roster-bulk-toggle" type="button" data-roster-select-toggle aria-pressed="false" aria-describedby="rosterBulkStatus" title="{{ 'Aktifkan pilihan bulk roster' if filters.site_id else 'Terapkan filter Site untuk mengaktifkan pilihan bulk' }}" {% if not filters.site_id %}disabled{% endif %}>
+          <svg data-roster-bulk-icon="off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m8 12 2.5 2.5L16 9"/></svg>
+          <svg data-roster-bulk-icon="on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M6 6h12M6 12h12M6 18h12"/><path d="m9 9-3 3 3 3"/></svg>
+          <span data-roster-select-toggle-label>Bulk</span>
+        </button>
         <button class="btn secondary" type="button" data-modal-open="rosterImportModal">Import</button>
         {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}<button class="btn secondary" type="button" data-modal-open="dutyCoverageModal">Penggantian</button>{% endif %}
         <button class="badge roster-publication-trigger {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><span aria-hidden="true">!</span></button>
@@ -1446,10 +1442,9 @@
         </select>
       </div>
     </form>
-     <div class="roster-selection-toolbar" data-daily-roster-selection data-roster-view-panel="vertical">
-      <span class="muted" id="rosterBulkStatus" data-roster-selection-count role="status" aria-live="polite">{{ 'Klik Bulk untuk memilih roster.' if filters.site_id else 'Pilih bulan dan Site terlebih dulu untuk aksi Bulk' }}</span>
+     <div class="roster-selection-toolbar" data-daily-roster-selection>
+      <span class="muted" id="rosterBulkStatus" data-roster-selection-count role="status" aria-live="polite">{{ 'Bulk nonaktif · aktifkan toggle untuk memilih roster.' if filters.site_id else 'Pilih bulan dan Site terlebih dulu untuk aksi Bulk' }}</span>
       <div class="roster-selection-buttons">
-      <button class="btn secondary" type="button" data-roster-select-toggle aria-pressed="false" aria-describedby="rosterBulkStatus" title="{{ 'Pilih beberapa roster untuk Salin, Lock, atau Hapus' if filters.site_id else 'Terapkan filter Site untuk mengaktifkan Bulk' }}" {% if not filters.site_id %}disabled{% endif %}>Bulk</button>
       <div class="roster-selection-menu-wrap" hidden>
         <button class="btn secondary" type="button" data-roster-selection-menu-toggle aria-label="Buka aksi untuk roster terpilih" title="Pilih minimal satu roster" aria-expanded="false" aria-controls="rosterSelectionMenu" disabled>⋮</button>
         <div id="rosterSelectionMenu" class="roster-selection-menu" role="menu" aria-label="Aksi roster terpilih" hidden>
@@ -1870,6 +1865,7 @@
     {{ (all_roster_matrix.legend if all_roster_matrix and all_roster_matrix.legend else [])|tojson }}
   </script>
 
+    {% if roster_operational_diagnostics_visible %}
     {% if attendance_coverage %}
     <section class="card roster-tool-card" data-roster-attendance-coverage>
       <button class="card-header-actions roster-panel-header roster-table-collapse-toggle" type="button" data-roster-collapse-toggle aria-expanded="false" aria-controls="rosterAttendanceCoverageTable">
@@ -1937,6 +1933,7 @@
         </table>
       </div>
     </section>
+  {% endif %}
   {% endif %}
 
 </div>
@@ -2116,6 +2113,9 @@
     const allLabel = document.querySelector('[data-roster-select-all-label]');
     const selectAll = document.querySelector('[data-roster-select-all]');
     const counter = document.querySelector('[data-roster-selection-count]');
+    const toggleLabel = toggle.querySelector('[data-roster-select-toggle-label]');
+    const bulkIconOff = toggle.querySelector('[data-roster-bulk-icon="off"]');
+    const bulkIconOn = toggle.querySelector('[data-roster-bulk-icon="on"]');
     const form = modal.querySelector('form');
     let selecting = false;
     const selected = () => boxes.filter(box => box.checked);
@@ -2123,8 +2123,11 @@
     const sync = () => {
       boxes.forEach(box => { box.hidden = !selecting; if (!selecting) box.checked = false; });
       actions.forEach(action => { action.hidden = selecting; });
-      toggle.textContent = selecting ? 'Batal Pilih' : 'Bulk';
+      if (toggleLabel) toggleLabel.textContent = selecting ? 'Bulk aktif' : 'Bulk';
+      if (bulkIconOff) bulkIconOff.hidden = selecting;
+      if (bulkIconOn) bulkIconOn.hidden = !selecting;
       toggle.setAttribute('aria-pressed', String(selecting));
+      toggle.title = selecting ? 'Nonaktifkan pilihan bulk' : (toggle.disabled ? 'Terapkan filter Site untuk mengaktifkan pilihan bulk' : 'Aktifkan pilihan bulk roster');
       menuWrap.hidden = !selecting;
       heading.hidden = selecting;
       allLabel.hidden = !selecting;
@@ -2133,7 +2136,7 @@
       selectAll.indeterminate = selecting && selected().length > 0 && selected().length < boxes.length;
       menuButton.disabled = !selecting || !selected().length;
       menuButton.title = selected().length ? `Buka aksi untuk ${selected().length} roster terpilih` : 'Pilih minimal satu roster';
-      counter.textContent = selecting ? `${selected().length} roster dipilih` : toggle.disabled ? 'Pilih bulan dan Site terlebih dulu untuk aksi Bulk' : 'Klik Bulk untuk memilih roster.';
+      counter.textContent = selecting ? `${selected().length} roster dipilih` : toggle.disabled ? 'Pilih bulan dan Site terlebih dulu untuk aksi Bulk' : 'Bulk nonaktif · aktifkan toggle untuk memilih roster.';
       closeMenu();
     };
     toggle.addEventListener('click', () => { selecting = !selecting; sync(); });
@@ -2572,46 +2575,6 @@
         running = false;
       }
     });
-  })();
-  (function initRosterViewSwitcher() {
-    const STORAGE_KEY = "roster_table_view_mode";
-    const switchers = document.querySelectorAll(".roster-view-switcher");
-    if (!switchers.length) return;
-
-    const urlParams = new URLSearchParams(window.location.search);
-    const urlView = urlParams.get("view");
-    // User requested View 1 (vertical) is default
-    let currentView = urlView === "matrix" ? "matrix" : (localStorage.getItem(STORAGE_KEY) || "vertical");
-    if (currentView !== "matrix" && currentView !== "vertical") {
-      currentView = "vertical";
-    }
-
-    function applyView(targetView) {
-      currentView = targetView;
-      try {
-        localStorage.setItem(STORAGE_KEY, targetView);
-      } catch (e) {}
-
-      document.querySelectorAll("[data-roster-view-toggle]").forEach((btn) => {
-        const isTarget = btn.getAttribute("data-roster-view-toggle") === targetView;
-        btn.classList.toggle("active", isTarget);
-        btn.setAttribute("aria-pressed", String(isTarget));
-      });
-
-      document.querySelectorAll("[data-roster-view-panel]").forEach((panel) => {
-        const panelView = panel.getAttribute("data-roster-view-panel");
-        panel.hidden = panelView !== targetView;
-      });
-    }
-
-    document.querySelectorAll("[data-roster-view-toggle]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const targetView = btn.getAttribute("data-roster-view-toggle");
-        applyView(targetView);
-      });
-    });
-
-    applyView(currentView);
   })();
   (function initRosterMatrixScroll() {
     function setupContainer(container) {

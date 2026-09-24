@@ -143,12 +143,12 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   nama Site (`<Site> — Rotasi`) dan setup berlaku tanpa tanggal akhir. Periode anggota
   tetap dapat disesuaikan agar berada dalam Assignment; kontrak API optional existing
   dipertahankan.
-- Jumlah Shift adalah input ringkas wajib di sebelah Jumlah Regu. Nilai `N` membuka
-  `N` baris Setup Shift sebelum pola, masing-masing memiliki toggle Work/Off, Nama Shift,
-  Mulai, Selesai, Grace, Minimum Work, dan Durasi. Urutan baris Setup Shift adalah urutan
-  pola; tidak ada panel pola kedua atau aksi tambah/naik/turun. Nama Shift dibatasi ringkas agar tujuh field
-  tetap satu baris desktop. Label hanya terlihat pada baris pertama dan tetap tersedia secara aksesibel
-  pada baris berikutnya.
+- Setup dimulai dengan satu baris Setup Shift ringkas; tidak ada field Jumlah Shift.
+  Aksi `Tambah Shift` menambahkan baris berikutnya sampai batas kompatibilitas 20 baris.
+  Setiap baris mengikuti kontrak Roster Harian: toggle Work/Off, Nama Shift, Mulai,
+  Selesai, Grace, Minimum Work, serta Durasi (hari). Urutan baris Setup Shift adalah
+  urutan pola. Nama Shift dibatasi ringkas agar seluruh field tetap satu baris desktop;
+  label hanya terlihat pada baris pertama dan tetap tersedia secara aksesibel pada baris berikutnya.
   Pada Konfirmasi & Terapkan Roster, setiap baris yang belum disimpan dibuat atomik sebagai master Shift aktif scope
   `SITE` milik Project dengan kode dan overnight dari fallback canonical. Off mengabaikan
   jam, Grace, serta Minimum Work sesuai kontrak master Shift. Preview memakai transaksi rollback sehingga tidak

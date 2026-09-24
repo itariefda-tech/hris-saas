@@ -17,7 +17,6 @@
        <div class="form-row"><label class="label" for="setup-mode">Work Mode</label><select class="input" id="setup-mode" required><option value="">Pilih Work Mode</option>{% for wm in work_mode_options %}<option value="{{ wm.id }}"{% if wm.key == "ONSITE" %} selected{% endif %}>{{ wm.name }}</option>{% endfor %}</select></div>
 
         <div class="form-row"><label class="label" for="setup-count">Jumlah regu</label><input class="input" id="setup-count" type="number" min="1" max="100" value="1" required /></div>
-        <div class="form-row"><label class="label" for="setup-shift-count">Jumlah Shift</label><input class="input" id="setup-shift-count" type="number" min="1" max="20" value="1" required /></div>
       </div>
       <div class="rotation-setup-shifts" data-setup-shifts hidden></div>
       <output class="rotation-setup-cycle" data-setup-cycle aria-live="polite">Total siklus: 0 hari</output>
