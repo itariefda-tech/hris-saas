@@ -167,11 +167,17 @@
   .roster-daily-editor .roster-bulk-selection .roster-bulk-option { border-bottom-color:var(--border); }
   .roster-daily-editor { display:grid; gap:12px; }
   .daily-shift-setup { display:grid; gap:12px; padding-bottom:14px; border-bottom:1px solid var(--border); }
-  .daily-shift-setup-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+  .daily-shift-setup-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .daily-shift-setup-head h3, .daily-shift-setup-head p { margin:0; }
-  .daily-shift-setup-toggle { display:inline-flex; align-items:center; gap:8px; width:max-content; padding:6px 10px; border:1px solid var(--border); border-radius:9px; background:var(--panel); color:var(--text); font-weight:750; cursor:pointer; }
-  .daily-shift-setup-toggle-icon { display:inline-block; font-size:18px; line-height:1; transition:transform .18s ease; }
-  .daily-shift-setup-toggle[aria-expanded="true"] .daily-shift-setup-toggle-icon { transform:rotate(180deg); }
+  .daily-shift-setup-toggle { position:relative; display:grid; place-items:center; flex:0 0 40px; width:40px; height:40px; padding:0; border:1px solid color-mix(in srgb, var(--accent) 28%, var(--border)); border-radius:12px; background:color-mix(in srgb, var(--panel) 88%, var(--accent) 12%); color:var(--accent); box-shadow:0 3px 12px rgba(15,23,42,.08); cursor:pointer; transition:transform .18s ease, border-color .18s ease, background .18s ease, color .18s ease, box-shadow .18s ease; }
+  .daily-shift-setup-toggle:hover { transform:translateY(-2px); border-color:color-mix(in srgb, var(--accent) 55%, var(--border)); background:color-mix(in srgb, var(--panel) 78%, var(--accent) 22%); box-shadow:0 8px 22px rgba(37,99,235,.18); }
+  .daily-shift-setup-toggle:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  .daily-shift-setup-toggle[aria-expanded="true"] { border-color:#2563eb; background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#fff; box-shadow:0 8px 20px rgba(37,99,235,.28); }
+  .daily-shift-setup-toggle-icon { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; transition:transform .18s ease; }
+  .daily-shift-setup-toggle:hover .daily-shift-setup-toggle-icon { transform:scale(1.06); }
+  .daily-shift-setup-toggle::after { content:attr(data-tooltip); position:absolute; z-index:40; top:calc(100% + 9px); right:0; padding:6px 9px; border:1px solid rgba(148,163,184,.24); border-radius:8px; background:#0f172a; color:#f8fafc; box-shadow:0 8px 20px rgba(2,6,23,.22); font-size:11px; font-weight:750; line-height:1; letter-spacing:.01em; white-space:nowrap; opacity:0; pointer-events:none; transform:translateY(-4px); transition:opacity .16s ease, transform .16s ease; }
+  .daily-shift-setup-toggle:hover::after,
+  .daily-shift-setup-toggle:focus-visible::after { opacity:1; transform:translateY(0); }
   .daily-shift-setup-content[hidden] { display:none !important; }
   .daily-shift-setup fieldset { display:grid; gap:12px; margin:0; padding:0; border:0; }
   .daily-shift-setup fieldset > .form-row { display:grid; grid-template-columns:auto calc(5ch + 15px); gap:10px; align-items:center; width:fit-content; }
@@ -1248,15 +1254,17 @@
    {% if roster_tab == "daily" %}
      <section class="roster-daily-editor card" data-roster-form>
       <form class="daily-shift-setup" data-daily-roster-shift-setup data-preview-url="{{ url_for('admin.daily_roster_shift_setup_preview') }}" data-save-url="{{ url_for('admin.daily_roster_shift_setup_save') }}">
-        <div class="daily-shift-setup-head"><div><h3>Buat Roster Harian</h3></div></div>
+        <div class="daily-shift-setup-head">
+          <div><h3>Buat Roster Harian</h3></div>
+          <button class="daily-shift-setup-toggle" type="button" data-daily-shift-setup-toggle data-tooltip="Create Shift" aria-label="Create Shift" aria-controls="dailyShiftSetupContent" aria-expanded="{{ 'false' if shift_options else 'true' }}">
+            <svg class="daily-shift-setup-toggle-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M6 3v3M18 3v3M4.5 9h15M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M12 12v5M9.5 14.5h5"/></svg>
+          </button>
+        </div>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="project_site_id" value="{{ project_context.site_id if project_context else '' }}" />
         <input type="hidden" data-daily-shift-setup-site value="{{ daily_project.id if daily_project else '' }}" />
         <input type="hidden" data-daily-shift-setup-month value="{{ month_key }}" />
-        <button class="daily-shift-setup-toggle" type="button" data-daily-shift-setup-toggle aria-expanded="{{ 'false' if shift_options else 'true' }}">
-          <span class="daily-shift-setup-toggle-icon" aria-hidden="true">⌄</span><span>Setup Shift</span>
-        </button>
-        <div class="daily-shift-setup-content" data-daily-shift-setup-content{% if shift_options %} hidden{% endif %}>
+        <div class="daily-shift-setup-content" id="dailyShiftSetupContent" data-daily-shift-setup-content{% if shift_options %} hidden{% endif %}>
           <fieldset{% if not daily_project %} disabled{% endif %}>
             <div class="daily-shift-setup-rows" data-daily-shift-setup-rows hidden></div>
           </fieldset>
@@ -1330,7 +1338,7 @@
           </div>
           <span class="muted" id="roster-bulk-empty" role="status">Pilih Project terlebih dahulu.</span>
         </div>
-        <p class="muted full" id="roster-shift-help" role="status" aria-live="polite"></p>
+        <p class="muted full" id="roster-shift-help" role="status" aria-live="polite" hidden></p>
         <div class="btn-row full">
           <button class="btn primary" type="submit">Preview</button>
         </div>
@@ -2267,12 +2275,14 @@
       shift.disabled = !allowed.length;
       submit.disabled = !selected.length || !allowed.length || selected.length > 100;
       submit.textContent = "Preview";
-      help.textContent = !selected.length && mode.value === "bulk"
+      const helpText = !selected.length && mode.value === "bulk"
         ? (allowed.length ? "Shift bersama untuk Project ini tersedia. Centang Bulk Employee sebelum Preview; pilihan Shift akan diperiksa untuk seluruh Employee terpilih." : "Project ini belum memiliki Shift bersama aktif. Lengkapi Setup Shift atau pilih Employee untuk melihat Shift khususnya.")
-        : !selected.length ? "Pilih Employee untuk melihat Shift yang tersedia." :
+        : !selected.length ? "" :
         mode.value === "bulk" && !allowed.length ? "Tidak ada Shift yang berlaku untuk seluruh Employee terpilih. Pilih kelompok Employee dengan setup Shift yang sama atau lengkapi setup Shift." :
         !allowed.length ? "Employee belum memiliki setup Shift pada Employee, Site, atau Client. Lengkapi setup Shift terlebih dahulu." :
         "Pilihan Shift mengikuti prioritas Employee → Site → Client.";
+      help.textContent = helpText;
+      help.hidden = !helpText;
     };
     const sync = () => {
       const selectedMonth = monthValue();

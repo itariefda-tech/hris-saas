@@ -2,6 +2,9 @@
   <div class="rotation-setup-head">
     <h3 id="rotationSetupTitle">Buat Roster Group</h3>
     <div class="rotation-intro-actions">
+      <button class="daily-shift-setup-toggle" type="button" data-group-shift-setup-toggle data-tooltip="Create Shift" aria-label="Create Shift" aria-controls="groupShiftSetupContent" aria-expanded="false">
+        <svg class="daily-shift-setup-toggle-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M6 3v3M18 3v3M4.5 9h15M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M12 12v5M9.5 14.5h5"/></svg>
+      </button>
       <button class="btn secondary rotation-intro-icon" type="button" data-modal-open="scheduledChangeModal" aria-label="Perubahan Terjadwal" title="Perubahan Terjadwal" aria-haspopup="dialog">⇄</button>
       <button class="btn secondary rotation-intro-icon" type="button" data-modal-open="rotationHistoryModal" aria-label="Log History" title="Log History" aria-haspopup="dialog">◷</button>
     </div>
@@ -12,17 +15,18 @@
       <select id="setup-site" required hidden aria-hidden="true">
         {% if rotation_project %}<option value="{{ rotation_project.id }}" data-client-id="{{ rotation_project.client_id }}" selected>{{ rotation_project.name }}</option>{% else %}<option value="">Pilih Project</option>{% endif %}
       </select>
-      <div class="roster-form-grid roster-daily-form-grid">
-       <div class="form-row"><label class="label" for="setup-start">Tanggal mulai berlaku</label><input class="input" type="date" id="setup-start" min="{{ date_from }}" required /></div>
-       <div class="form-row"><label class="label" for="setup-mode">Work Mode</label><select class="input" id="setup-mode" required><option value="">Pilih Work Mode</option>{% for wm in work_mode_options %}<option value="{{ wm.id }}"{% if wm.key == "ONSITE" %} selected{% endif %}>{{ wm.name }}</option>{% endfor %}</select></div>
-
+      <div class="rotation-setup-shift-panel" id="groupShiftSetupContent" data-group-shift-setup-content hidden>
+        <div class="rotation-setup-shifts" data-setup-shifts hidden></div>
+        <output class="rotation-setup-cycle" data-setup-cycle aria-live="polite">Total siklus: 0 hari</output>
+      </div>
+      <div class="roster-form-grid roster-daily-form-grid rotation-setup-meta-grid">
+        <div class="form-row roster-create-date-row"><label class="label" for="setup-start">Tanggal Mulai</label><input class="input" type="date" id="setup-start" min="{{ date_from }}" required /></div>
+        <div class="form-row"><label class="label" for="setup-mode">Work Mode</label><select class="input" id="setup-mode" required><option value="">Pilih Work Mode</option>{% for wm in work_mode_options %}<option value="{{ wm.id }}"{% if wm.key == "ONSITE" %} selected{% endif %}>{{ wm.name }}</option>{% endfor %}</select></div>
         <div class="form-row"><label class="label" for="setup-count">Jumlah regu</label><input class="input" id="setup-count" type="number" min="1" max="100" value="1" required /></div>
       </div>
-      <div class="rotation-setup-shifts" data-setup-shifts hidden></div>
-      <output class="rotation-setup-cycle" data-setup-cycle aria-live="polite">Total siklus: 0 hari</output>
     <p class="muted">Anggota mengikuti Assignment pada Site dan periode terpilih. Tanggal anggota dapat disesuaikan. Danru dipilih dari anggota regu.</p><div class="rotation-setup-crews" data-setup-crews></div></fieldset>
     <div class="alert" data-setup-message role="status" tabindex="-1" hidden></div>
-    <div class="btn-row rotation-setup-actions"><button class="btn primary" type="submit" data-setup-preview{% if not rotation_project %} disabled{% endif %}>Tinjau Roster</button></div>
+    <div class="btn-row full rotation-setup-actions"><button class="btn primary" type="submit" data-setup-preview{% if not rotation_project %} disabled{% endif %}>Preview</button></div>
     <div class="modal" data-setup-preview-modal aria-hidden="true">
       <div class="modal-card roster-preview-modal-card" role="dialog" aria-modal="true" aria-labelledby="groupRosterPreviewTitle" tabindex="-1">
         <div class="modal-head"><h3 id="groupRosterPreviewTitle">Tinjau Roster Group</h3><button class="mini-btn" type="button" data-setup-preview-close aria-label="Kembali Edit">×</button></div>

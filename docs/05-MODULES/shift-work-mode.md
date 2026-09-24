@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: shift-work-mode
 owner: scheduling
-last_verified: 2026-09-22
+last_verified: 2026-09-25
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
@@ -14,6 +14,7 @@ code_references:
   - migrations/20260829_shift_scheduled_change_v1.sql
   - tests/test_shift_scheduled_change_v1.py
   - tests/test_roster_group_setup.py
+  - tests/test_daily_roster_shift_contract.py
   - tests/test_roster_matrix_view.py
   - tests/test_roster_selected_copy.py
   - docs/07-EVIDENCE/regression-reports/20260829-shift-scheduled-change-local-uat.md
@@ -144,6 +145,10 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   tetap dapat disesuaikan agar berada dalam Assignment; kontrak API optional existing
   dipertahankan.
 - Setup dimulai dengan satu baris Setup Shift ringkas; tidak ada field Jumlah Shift.
+  Pada Roster Group panel ini default tertutup dan dibuka melalui tombol ikon kalender-plus
+  `Create Shift` yang sama dengan Roster Harian. Field Tanggal Mulai memakai ukuran kolom
+  tanggal Roster Harian; field tersebut bersama Work Mode dan Jumlah regu berada setelah
+  panel Create Shift.
   Aksi `Tambah Shift` menambahkan baris berikutnya sampai batas kompatibilitas 20 baris.
   Setiap baris mengikuti kontrak Roster Harian: toggle Work/Off, Nama Shift, Mulai,
   Selesai, Grace, Minimum Work, serta Durasi (hari). Urutan baris Setup Shift adalah
@@ -171,7 +176,8 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   master Shift yang belum tersimpan, snapshot pola aktif, day slots, Crew, Membership,
   roster hasil, dan audit disimpan atomik. Request
   key dan kode otomatis membuat retry payload yang sama idempotent tanpa tabel baru.
-- Form hanya memiliki aksi bawah `Tinjau Roster`. Modal menyediakan `Kembali Edit`
+- Form hanya memiliki aksi bawah `Preview`, dengan bentuk dan posisi yang sama seperti
+  aksi Preview pada Roster Harian. Modal menyediakan `Kembali Edit`
   yang mempertahankan semua input dan `Konfirmasi & Terapkan Roster` sebagai satu-satunya
   titik persistensi. Tidak ada tombol `Simpan Setup` terpisah pada flow pembuatan Group.
 - Form setup adalah satu-satunya jalur UI untuk membuat pola. UI pengelolaan Template
@@ -217,14 +223,16 @@ Create dan Edit pada Daftar Roster Harian hanya menawarkan Shift aktif dari tier
 pertama yang tersedia: milik Employee terpilih → milik Site Assignment terpilih →
 milik Client terpilih. Opsi antar-tier tidak digabung, Shift global/tanpa owner tidak
 menjadi fallback. Bila ketiganya kosong, create diblokir dengan arahan melengkapi
-setup Shift. Form Roster Harian menyediakan Setup Shift dengan kontrak master yang
-sama untuk nama, Work/Off, mulai, selesai, Grace, dan Minimum Work; ikon simpan per baris
+setup Shift. Form Roster Harian menyediakan Setup Shift dengan kontrak master
+yang sama untuk nama, Work/Off, mulai, selesai, Grace, dan Minimum Work. Saat collapsed,
+Setup Shift dibuka melalui tombol ikon kalender-plus di header `Buat Roster Harian`;
+tooltip dan accessible name tombol menggunakan label `Create Shift`. Ikon simpan per baris
 membuat master Shift aktif scope Site secara atomik dan audited. Setup ini tidak
 membuat durasi maupun pola Roster Group. Server memvalidasi ulang pilihan dengan identitas Employee canonical,
 tenant, dan konteks Assignment sebelum penyimpanan; tanggal harus berada dalam
 periode Assignment aktif. Kontrak ini berlaku pada authoring harian, bukan fallback
 runtime Attendance atau perubahan aturan generator Rotation maupun request Bulk legacy.
-Authoring Roster Harian per-Employee maupun bulk hanya memiliki aksi `Tinjau Roster`.
+Authoring Roster Harian per-Employee maupun bulk hanya memiliki aksi `Preview`.
 Preview ditampilkan dalam modal dan belum menulis `employee_rosters`; `Kembali Edit`
 mempertahankan input, sedangkan `Konfirmasi & Terapkan Roster` merevalidasi preview dan
 baru menulis hasil. Daftar Hasil Roster mempertahankan filter bulannya selama edit/preview

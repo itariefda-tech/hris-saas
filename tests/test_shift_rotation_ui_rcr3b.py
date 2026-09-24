@@ -226,6 +226,9 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             page.wait_for_load_state('networkidle')
             setup_form = page.locator('[data-roster-group-setup]')
             assert setup_form.locator('#setup-site').input_value() == '91200'
+            create_shift = page.get_by_role('button', name='Create Shift', exact=True)
+            assert create_shift.get_attribute('aria-expanded') == 'false'
+            create_shift.click()
             setup_form.locator('#setup-start').fill('2026-09-01')
             setup_form.locator('#setup-mode').select_option('1')
             setup_form.locator('[data-setup-shift-add]').click()
@@ -242,7 +245,7 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             card.locator('[data-phase]').select_option('0')
             card.locator('[data-member][data-employee-id="91300"]').check()
             card.locator('[data-leader]').select_option('91300')
-            setup_form.get_by_role('button', name='Tinjau Roster', exact=True).click()
+            setup_form.get_by_role('button', name='Preview', exact=True).click()
             setup_form.locator('[data-setup-result]').wait_for(state='visible')
             setup_form.get_by_role('button', name='Konfirmasi & Terapkan Roster', exact=True).click()
             page.wait_for_url('**/rosters?**site_id=91200*', wait_until='networkidle')

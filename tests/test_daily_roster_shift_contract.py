@@ -80,11 +80,15 @@ def test_daily_shift_setup_http_and_daily_form_contract(r1b_db):
         page = client.get(saved.json['redirect_url'])
     html = page.get_data(as_text=True)
     assert 'data-daily-roster-shift-setup' in html
-    assert 'Setup Shift' in html
+    assert 'data-tooltip="Create Shift"' in html
+    assert 'aria-label="Create Shift"' in html
+    assert 'aria-controls="dailyShiftSetupContent"' in html
+    assert '<span>Setup Shift</span>' not in html
     assert 'Setup tidak membuat durasi maupun pola roster.' not in html
     assert 'daily_roster_shift_setup.js' in html
     assert 'data-daily-shift-setup-toggle' in html
     assert 'data-daily-shift-setup-content' in html
+    assert 'Pilih Employee untuk melihat Shift yang tersedia.' not in html
     assert 'id="roster-notes"' not in html
     assert 'id="daily-setup-shift-count"' not in html
     assert 'data-daily-shift-add' in html

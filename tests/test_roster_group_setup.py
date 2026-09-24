@@ -154,9 +154,17 @@ def test_setup_http_permission_csrf_and_reload(r1b_db):
         assert page.status_code == 200
         html = page.get_data(as_text=True)
         assert 'data-roster-group-setup' in html
-        assert 'Setup Shift' in html
+        assert 'data-group-shift-setup-toggle' in html
+        assert 'data-tooltip="Create Shift"' in html
+        assert 'aria-controls="groupShiftSetupContent" aria-expanded="false"' in html
+        assert 'id="groupShiftSetupContent" data-group-shift-setup-content hidden' in html
+        assert html.index('data-group-shift-setup-content') < html.index('id="setup-start"')
+        assert 'class="roster-form-grid roster-daily-form-grid rotation-setup-meta-grid"' in html
+        assert 'class="form-row roster-create-date-row"><label class="label" for="setup-start">Tanggal Mulai</label>' in html
+        assert 'Tanggal mulai berlaku' not in html
         assert 'data-setup-preview-modal' in html
-        assert '>Tinjau Roster</button>' in html
+        assert 'class="btn-row full rotation-setup-actions"' in html
+        assert 'data-setup-preview>Preview</button>' in html
         assert 'Konfirmasi &amp; Terapkan Roster' in html
         assert '>Simpan Setup</button>' not in html
         _login(client, user_id=91401, role="employee")
@@ -223,6 +231,9 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             page.wait_for_load_state('networkidle')
             form=page.locator('[data-roster-group-setup]')
             assert form.locator('#setup-site').input_value() == '91200'
+            create_shift=page.get_by_role('button',name='Create Shift',exact=True)
+            assert create_shift.get_attribute('aria-expanded') == 'false'
+            create_shift.click()
             form.locator('#setup-start').fill('2026-09-01')
             assert form.locator('#setup-name, #setup-end').count() == 0
             form.locator('#setup-mode').select_option('1')
@@ -245,7 +256,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             cards.nth(1).locator('[data-member][data-employee-id="91301"]').check()
             cards.nth(1).locator('[data-leader]').select_option('91301')
             before=counts()
-            form.get_by_role('button',name='Tinjau Roster',exact=True).click()
+            form.get_by_role('button',name='Preview',exact=True).click()
             form.locator('[data-setup-result]').wait_for(state='visible')
             assert counts() == before
             assert form.get_by_role('table',name='Preview tanggal dan regu').is_visible()
@@ -253,7 +264,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             cards.nth(0).locator('[data-crew-name]').fill('Browser Regu A')
             assert form.get_by_role('button',name='Konfirmasi & Terapkan Roster').is_disabled()
             page.set_viewport_size({"width":390,"height":844})
-            form.get_by_role('button',name='Tinjau Roster',exact=True).click()
+            form.get_by_role('button',name='Preview',exact=True).click()
             form.locator('[data-setup-result]').wait_for(state='visible')
             assert page.evaluate('document.body.scrollWidth <= document.documentElement.clientWidth + 2')
             for control in form.locator('input:visible, select:visible, button:visible').all():

@@ -5,8 +5,11 @@
   form.dataset.bound = 'true';
   const data = JSON.parse(document.querySelector('[data-setup-data]').textContent);
   const q = (selector) => form.querySelector(selector);
+  const setupPanel = form.closest('.rotation-setup');
   const site = q('#setup-site'), start = q('#setup-start');
   const crewsBox = q('[data-setup-crews]'), setupShiftsBox = q('[data-setup-shifts]');
+  const shiftSetupToggle = setupPanel?.querySelector('[data-group-shift-setup-toggle]');
+  const shiftSetupContent = q('[data-group-shift-setup-content]');
   const preview = q('[data-setup-preview]'), save = q('[data-setup-save]'), message = q('[data-setup-message]');
   const previewModal = q('[data-setup-preview-modal]');
   const requestKey = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), v => v.toString(16).padStart(2, '0')).join('');
@@ -20,6 +23,11 @@
   const notify = (text, error=false) => { message.hidden = false; message.textContent = text; message.className = 'alert ' + (error ? 'error' : 'info'); };
   const addShift = elem('button', '+', 'btn secondary daily-shift-setup-add');
   addShift.type = 'button'; addShift.dataset.setupShiftAdd = ''; addShift.setAttribute('aria-label', 'Tambah Shift'); addShift.title = 'Tambah Shift';
+  const setShiftSetupExpanded = (expanded) => {
+    if (!shiftSetupToggle || !shiftSetupContent) return;
+    shiftSetupToggle.setAttribute('aria-expanded', String(expanded));
+    shiftSetupContent.hidden = !expanded;
+  };
   function closePreview() {
     previewModal.classList.remove('show');
     previewModal.setAttribute('aria-hidden', 'true');
@@ -230,7 +238,12 @@
     } catch(error) { notify(error.message || 'Koneksi terputus. Coba kembali.',true); message.focus(); }
     finally {form.querySelectorAll('fieldset').forEach(f=>{f.disabled=false;});busy=false; preview.disabled=false; save.disabled=!token; save.classList.remove('is-saving'); form.removeAttribute('aria-busy');}
   }
-  form.addEventListener('submit', e => {e.preventDefault(); submit(false);});
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const shiftFieldsValid = Array.from(setupShiftsBox.querySelectorAll('input')).every(control => control.disabled || control.checkValidity());
+    if (shiftSetupContent?.hidden && !shiftFieldsValid) setShiftSetupExpanded(true);
+    submit(false);
+  });
   form.addEventListener('input', invalidate);
   form.addEventListener('change', invalidate);
   save.addEventListener('click',()=>submit(true));
@@ -238,6 +251,7 @@
   previewModal.addEventListener('click',event=>{if(event.target===previewModal) closePreview();});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&previewModal.classList.contains('show')) closePreview();});
   q('#setup-count').addEventListener('change',syncCrews);
+  shiftSetupToggle?.addEventListener('click', () => setShiftSetupExpanded(shiftSetupToggle.getAttribute('aria-expanded') !== 'true'));
   addShift.addEventListener('click', () => {
     setupShiftsBox.dataset.count = String(Number(setupShiftsBox.dataset.count || setupShiftsBox.children.length || 1) + 1);
     syncSetupShifts();
