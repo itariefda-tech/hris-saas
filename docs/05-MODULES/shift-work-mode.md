@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: shift-work-mode
 owner: scheduling
-last_verified: 2026-09-25
+last_verified: 2026-09-26
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
@@ -15,6 +15,7 @@ code_references:
   - tests/test_shift_scheduled_change_v1.py
   - tests/test_roster_group_setup.py
   - tests/test_daily_roster_shift_contract.py
+  - tests/test_daily_roster_bulk_mode.py
   - tests/test_roster_matrix_view.py
   - tests/test_roster_selected_copy.py
   - docs/07-EVIDENCE/regression-reports/20260829-shift-scheduled-change-local-uat.md

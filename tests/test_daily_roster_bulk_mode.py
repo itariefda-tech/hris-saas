@@ -179,6 +179,9 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             assert page.locator('.hr-binder-tab').filter(has_text='Bulk Shift').count() == 0
             page.locator('[data-roster-mode-toggle]').click()
             setup = page.locator('[data-daily-roster-shift-setup]')
+            create_shift = setup.get_by_role('button', name='Create Shift', exact=True)
+            assert create_shift.get_attribute('aria-expanded') == 'false'
+            create_shift.click()
             setup.locator('[data-setup-shift-name]').fill('New Shared Bulk Shift')
             setup.locator('[data-setup-shift-start]').fill('08:00')
             setup.locator('[data-setup-shift-end]').fill('17:00')
@@ -225,6 +228,7 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             assert page.locator('#roster-bulk-field').is_visible()
             _shift('EMPLOYEE', 91301, 'BULK-BROWSER-SPECIAL')
             page.reload()
+            page.locator('#roster-bulk-all').check()
             assert page.locator('[data-roster-form] form.roster-form-grid button[type=submit]').is_disabled()
             assert 'Tidak ada Shift yang berlaku' in page.locator('#roster-shift-help').inner_text()
             page.locator('#roster-bulk-field [name=employee_ids][value="91301"]').uncheck()

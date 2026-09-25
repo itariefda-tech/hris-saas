@@ -52,14 +52,18 @@ page errors. Service coverage also proves idempotent replay, Site becoming inact
 preview, cross-domain state preservation, and rollback when the second Assignment writer
 fails.
 
-## Downstream baseline finding
+## Downstream baseline follow-up
 
 A broader combined downstream run reached 25 PASS before the existing Roster browser test
 `test_daily_bulk_browser_toggle_scope_preview_apply_reload` failed because its setup panel
 remained hidden after the mode toggle. The exact test failed identically on clean commit
-`9f844e7`, before Batch 2, and no Roster source is changed here. The focused Assignment
-handoff plus dated Roster service/API gate passes 7/7. The baseline browser defect remains
-outside this batch and should be handled with Batch 3 Roster work.
+`9f844e7`, before Batch 2, and no Roster source was changed by Batch 2. The follow-up on
+2026-09-26 established that the test still assumed the pre-collapse setup UI and browser
+checkbox persistence after reload. The browser scenario now opens the canonical `Create
+Shift` control and explicitly restores its Bulk Employee selection before checking Shift
+precedence. The exact Chromium test passes 1/1 and the combined daily bulk/Shift contract
+regression passes 12/12. See the
+[dedicated Roster evidence report](../regression-reports/20260926-roster-browser-baseline.md).
 
 ## Remaining boundaries
 
