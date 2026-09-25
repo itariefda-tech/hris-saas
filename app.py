@@ -85630,13 +85630,13 @@ def admin_bp() -> Blueprint:
                 batch_key=request.args.get("batch_key") or "",
                 change_key=request.args.get("change_key") or "",
             )
-            if roster_tab == "rotation"
+            if roster_tab in {"daily", "rotation"}
             else None
         )
         rotation_clients = []
         rotation_sites = []
         rotation_project = None
-        if roster_tab == "rotation":
+        if roster_tab in {"daily", "rotation"}:
             if project_context:
                 client_row = _get_client_by_id(project_context.client_id)
                 rotation_clients = [dict(client_row)] if client_row else []
@@ -85796,7 +85796,7 @@ def admin_bp() -> Blueprint:
                 month_key,
                 tenant_id=tenant_id,
             )
-            if rotation_project and rotation_project.get("id")
+            if roster_tab == "rotation" and rotation_project and rotation_project.get("id")
             else None
         )
         all_signatures = _get_roster_operational_signatures(
@@ -85829,7 +85829,7 @@ def admin_bp() -> Blueprint:
                 project_name=rotation_project.get("name") if rotation_project else None,
                 signatures=rotation_signatures,
             )
-            if rotation_project
+            if roster_tab == "rotation" and rotation_project
             else None
         )
         # The primary period matrix is a Project workforce view.  The Employee

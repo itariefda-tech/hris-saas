@@ -3,6 +3,7 @@
 {% set history_modal_open = rotation_view == 'history' %}
 {% set rotation_view = 'crews' %}
 <section class="rotation-shell" data-rotation-ui>
+  {% if roster_tab == "rotation" %}
   {% if not rotation or not rotation.schema_ready %}
   <div class="alert error" role="alert">
     Schema Rotation &amp; Crew belum siap. Jalankan migration ledger RCR-1 sebelum memakai UI ini.
@@ -158,11 +159,14 @@
     </section>
   {% endif %}
 
+  {% endif %}
+  {% endif %}
+
   <div class="modal scheduled-change-modal" id="scheduledChangeModal" aria-hidden="{{ 'false' if scheduled_change_modal_open else 'true' }}" data-open-on-load="{{ 'true' if scheduled_change_modal_open else 'false' }}">
     <div class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="scheduledChangeModalTitle" tabindex="-1">
       <div class="modal-head"><h3 id="scheduledChangeModalTitle">Perubahan Terjadwal</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Perubahan Terjadwal">×</button></div>
   <div class="rotation-generate-layout scheduled-change-layout" data-scheduled-change-workspace>
-    {% if not rotation.scheduled_change_schema_ready %}
+    {% if not rotation or not rotation.schema_ready or not rotation.scheduled_change_schema_ready %}
     <section class="card rotation-card"><div class="alert error" role="alert">Schema Perubahan Terjadwal belum siap. Jalankan migration additive <code>shift-scheduled-change-schema-migrate</code> sebelum menggunakan workflow ini.</div></section>
     {% else %}
     <section class="card rotation-card">
@@ -217,12 +221,17 @@
       <div class="modal-head"><h3 id="rotationHistoryTitle">Log History</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Log History">×</button></div>
   <section class="card rotation-card">
     <div class="section-head"><div><h3>Riwayat Generate Roster</h3><p>Catatan preview dan penerapan roster group.</p></div></div>
+    {% if not rotation or not rotation.schema_ready %}
+    <div class="alert error" role="alert">Schema Rotation &amp; Crew belum siap. Jalankan migration ledger RCR-1 sebelum memakai UI ini.</div>
+    {% else %}
     <div class="table-wrap"><table class="table table-wide" aria-label="Riwayat Generate Roster"><thead><tr><th>Periode</th><th>Ringkasan</th><th>Petugas / Status</th><th>Aksi</th></tr></thead><tbody>{% for batch in rotation.batches %}<tr><td>{{ batch.request.date_from|ddmmyyyy }} – {{ batch.request.date_to|ddmmyyyy }}</td><td>{{ batch.summary.would_create or 0 }} akan dibuat · {{ batch.summary.error or 0 }} error</td><td>{{ batch.actor_name or '-' }}<br><span class="badge {% if batch.status == 'applied' %}success{% elif batch.status == 'dry_run_completed' %}info{% else %}warning{% endif %}">{% if batch.status == 'applied' %}Diterapkan{% elif batch.status == 'dry_run_completed' %}Preview Siap{% else %}Terkendala{% endif %}</span></td><td><a class="btn secondary" href="{{ roster_workspace_url(roster_tab='rotation', rotation_view='generate', batch_key=batch.batch_key) }}">Buka Preview</a></td></tr>{% else %}<tr><td colspan="4" class="muted">Belum ada riwayat Generate Roster.</td></tr>{% endfor %}</tbody></table></div>
+    {% endif %}
   </section>
     </div>
   </div>
-  {% endif %}
 </section>
 <script src="{{ url_for('static', filename='js/roster_rotation.js') }}?v={{ boot_id|default('') }}" defer></script>
 
+{% if roster_tab == "rotation" %}
 <script src="{{ url_for('static', filename='js/roster_group_setup.js') }}?v={{ boot_id|default('') }}" defer></script>
+{% endif %}

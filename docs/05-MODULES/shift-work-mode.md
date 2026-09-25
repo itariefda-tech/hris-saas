@@ -481,6 +481,8 @@ Import Roster memakai modal dari tombol `Import` sebelum tombol info `!` pada ba
 aksi Daftar Roster, bukan child binder. URL import lama membuka modal di atas daftar;
 upload CSV, download template, endpoint, dan validasi existing tetap dipertahankan.
 Modal mendukung Escape, fokus keyboard, dan scroll pada layar kecil.
+Modal Import dan Status Publikasi Roster berada di atas layer panel binder,
+sehingga editor Roster Harian tidak menembus overlay maupun menerima klik di belakangnya.
 
 Salin Roster terintegrasi di Daftar Hasil Roster saat metode Harian dipilih. Tombol `Bulk` di toolbar daftar
 aktif setelah filter Bulan + Site diterapkan (Employee opsional). Mode Pilih
@@ -500,7 +502,9 @@ di kanan. Menu `⋮` tersembunyi sampai mode Pilih aktif. Header Aksi berganti m
 label Semua + checkbox untuk memilih/melepas seluruh baris daftar yang tampil,
 dengan indikator indeterminate saat hanya sebagian dipilih.
 
-Header Daftar Roster memuat jumlah roster, tombol Import, dan info publication `!`.
+Header Daftar Roster memuat jumlah roster, Perubahan Terjadwal, Log History, tombol Import, dan info publication `!`.
+Perubahan Terjadwal dan Log History beserta modalnya tersedia sejak halaman pertama
+dibuka pada metode Harian maupun Group, tanpa harus masuk Roster Group terlebih dahulu.
 Daftar ini menampilkan seluruh sumber roster canonical. Kolom Aksi menampilkan status
 gembok: terbuka untuk roster belum Final, tertutup untuk publication aktif, dan status
 peringatan untuk locked roster yang belum memiliki publication aktif atau mengalami
