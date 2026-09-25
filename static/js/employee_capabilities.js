@@ -1,0 +1,266 @@
+(function () {
+  "use strict";
+
+  var root = document.querySelector("[data-employee-capability-page]");
+  if (!root) return;
+
+  var scopeInput = root.querySelector("[data-capability-scope]");
+  var clientInput = root.querySelector("[data-capability-client]");
+  var siteInput = root.querySelector("[data-capability-site]");
+  var employeeInput = root.querySelector("[data-capability-employee]");
+  var effectiveFromInput = root.querySelector("[data-capability-effective-from]");
+  var effectiveToInput = root.querySelector("[data-capability-effective-to]");
+  var loadButton = root.querySelector("[data-capability-load]");
+  var saveButton = root.querySelector("[data-capability-save]");
+  var loadState = root.querySelector("[data-capability-load-state]");
+  var revisionBadge = root.querySelector("[data-capability-revision]");
+  var saveSummary = root.querySelector("[data-capability-save-summary]");
+  var toggles = Array.prototype.slice.call(root.querySelectorAll("[data-capability-toggle]"));
+  var state = { settingId: null, revision: null, loaded: false, baseline: {} };
+
+  function setMessage(message, kind) {
+    loadState.textContent = message;
+    loadState.classList.toggle("is-error", kind === "error");
+    loadState.classList.toggle("is-success", kind === "success");
+  }
+
+  function selectedNumber(input) {
+    var value = input && String(input.value || "").trim();
+    return value && /^\d+$/.test(value) ? Number(value) : null;
+  }
+
+  function optionMatches(option, attribute, expected) {
+    if (!expected) return true;
+    return Number(option.getAttribute(attribute) || 0) === Number(expected);
+  }
+
+  function filterOptions(select, predicate) {
+    if (!select) return;
+    Array.prototype.forEach.call(select.options, function (option, index) {
+      if (index === 0) return;
+      var visible = predicate(option);
+      option.hidden = !visible;
+      option.disabled = !visible;
+      if (!visible && option.selected) select.value = "";
+    });
+  }
+
+  function syncScopeFields() {
+    var scope = scopeInput.value;
+    var clientId = selectedNumber(clientInput);
+    var siteId = selectedNumber(siteInput);
+    var clientRow = root.querySelector("[data-capability-client-row]");
+    var siteRow = root.querySelector("[data-capability-site-row]");
+    var employeeRow = root.querySelector("[data-capability-employee-row]");
+
+    clientRow.hidden = scope === "TENANT";
+    siteRow.hidden = scope === "TENANT" || scope === "CLIENT";
+    employeeRow.hidden = scope !== "EMPLOYEE";
+
+    filterOptions(siteInput, function (option) {
+      return optionMatches(option, "data-client-id", clientId);
+    });
+    siteId = selectedNumber(siteInput);
+    filterOptions(employeeInput, function (option) {
+      return optionMatches(option, "data-client-id", clientId)
+        && optionMatches(option, "data-site-id", siteId);
+    });
+    invalidateLoadedState();
+  }
+
+  function validateContext() {
+    var scope = scopeInput.value;
+    if (scope === "CLIENT" && !selectedNumber(clientInput)) return "Pilih Client terlebih dahulu.";
+    if (scope === "SITE" && !selectedNumber(siteInput)) return "Pilih Project / Site terlebih dahulu.";
+    if (scope === "EMPLOYEE" && !selectedNumber(employeeInput)) return "Pilih Employee terlebih dahulu.";
+    if (!effectiveFromInput.value) return "Tanggal berlaku mulai wajib diisi.";
+    if (effectiveToInput.value && effectiveToInput.value < effectiveFromInput.value) return "Tanggal selesai tidak boleh sebelum tanggal mulai.";
+    return "";
+  }
+
+  function contextPayload() {
+    var scope = scopeInput.value;
+    var payload = {
+      scope_type: scope,
+      tenant_id: selectedNumber({ value: root.dataset.tenantId }),
+      client_id: selectedNumber(clientInput),
+      site_id: selectedNumber(siteInput),
+      employee_id: selectedNumber(employeeInput)
+    };
+    if (scope === "TENANT") payload.client_id = payload.site_id = payload.employee_id = null;
+    if (scope === "CLIENT") payload.site_id = payload.employee_id = null;
+    if (scope === "SITE") payload.employee_id = null;
+    return payload;
+  }
+
+  function apiError(payload, fallback) {
+    return payload && payload.message ? payload.message : fallback;
+  }
+
+  function updateCard(toggle, decision) {
+    var card = toggle.closest("[data-capability-card]");
+    var status = card.querySelector("[data-capability-status]");
+    var tierGated = card.dataset.commercialMode === "TIER_GATED";
+    var requested = decision && typeof decision.requested_enabled === "boolean"
+      ? decision.requested_enabled
+      : Boolean(decision && decision.enabled);
+    toggle.checked = requested;
+    card.classList.toggle("is-enabled", requested);
+    card.classList.toggle("is-tier-blocked", Boolean(decision && decision.reason === "tier_not_entitled"));
+    if (!decision) {
+      status.textContent = "Default";
+    } else if (decision.reason === "tier_not_entitled") {
+      status.textContent = "Diminta ON · paket OFF";
+    } else if (tierGated && decision.requested_enabled && typeof decision.reason === "undefined") {
+      status.textContent = "Diminta ON · cek paket";
+    } else {
+      status.textContent = decision.enabled ? "Effective ON" : "Effective OFF";
+    }
+  }
+
+  function collectValues() {
+    var values = {};
+    toggles.forEach(function (toggle) { values[toggle.dataset.capabilityKey] = Boolean(toggle.checked); });
+    return values;
+  }
+
+  function updateDirtyState() {
+    if (!state.loaded) {
+      saveButton.disabled = true;
+      saveSummary.textContent = "Muat status sebelum mengubah capability.";
+      return;
+    }
+    var current = collectValues();
+    var changed = Object.keys(current).filter(function (key) { return current[key] !== state.baseline[key]; });
+    saveButton.disabled = changed.length === 0;
+    saveSummary.textContent = changed.length ? changed.length + " capability berubah." : "Belum ada perubahan.";
+  }
+
+  function invalidateLoadedState() {
+    state.loaded = false;
+    state.settingId = null;
+    state.revision = null;
+    revisionBadge.textContent = "Belum dimuat";
+    updateDirtyState();
+  }
+
+  function resolveEditableSetting(capabilities) {
+    var settingIds = {};
+    var revisions = {};
+    Object.keys(capabilities || {}).forEach(function (key) {
+      var decision = capabilities[key] || {};
+      if (decision.setting_id && decision.scope_type === scopeInput.value && !decision.setting_source_type) {
+        settingIds[decision.setting_id] = true;
+        revisions[decision.revision] = true;
+      }
+    });
+    var ids = Object.keys(settingIds);
+    var revisionsList = Object.keys(revisions);
+    return ids.length === 1 && revisionsList.length === 1
+      ? { id: Number(ids[0]), revision: Number(revisionsList[0]) }
+      : { id: null, revision: null };
+  }
+
+  async function loadCapabilities() {
+    var invalid = validateContext();
+    if (invalid) {
+      setMessage(invalid, "error");
+      return;
+    }
+    loadButton.disabled = true;
+    setMessage("Memuat keputusan effective...", "");
+    try {
+      var payload = contextPayload();
+      var params = new URLSearchParams();
+      Object.keys(payload).forEach(function (key) {
+        if (payload[key] !== null) params.set(key, payload[key]);
+      });
+      params.set("date", effectiveFromInput.value);
+      var response = await fetch(root.dataset.effectiveUrl + "?" + params.toString(), {
+        headers: { "Accept": "application/json" },
+        credentials: "same-origin"
+      });
+      var body = await response.json();
+      if (!response.ok || !body.ok) throw new Error(apiError(body, "Status capability gagal dimuat."));
+      var capabilities = body.data.capabilities || {};
+      toggles.forEach(function (toggle) { updateCard(toggle, capabilities[toggle.dataset.capabilityKey]); });
+      var editable = resolveEditableSetting(capabilities);
+      state.settingId = editable.id;
+      state.revision = editable.revision;
+      state.loaded = true;
+      state.baseline = collectValues();
+      revisionBadge.textContent = state.revision ? "Revision " + state.revision : "Setting baru";
+      setMessage(body.data.mismatch_count ? body.data.mismatch_count + " perbedaan terhadap regulasi legacy terdeteksi." : "Status effective berhasil dimuat.", "success");
+      updateDirtyState();
+    } catch (error) {
+      invalidateLoadedState();
+      setMessage(error.message || "Status capability gagal dimuat.", "error");
+    } finally {
+      loadButton.disabled = false;
+    }
+  }
+
+  async function saveCapabilities() {
+    var invalid = validateContext();
+    if (invalid) {
+      setMessage(invalid, "error");
+      return;
+    }
+    if (!state.loaded) {
+      setMessage("Muat status sebelum menyimpan.", "error");
+      return;
+    }
+    var payload = contextPayload();
+    payload.effective_from = effectiveFromInput.value;
+    payload.effective_to = effectiveToInput.value || null;
+    payload.status = "active";
+    payload.capabilities = collectValues();
+    if (state.settingId) {
+      payload.setting_id = state.settingId;
+      payload.expected_revision = state.revision;
+    }
+    saveButton.disabled = true;
+    setMessage("Menyimpan capability...", "");
+    try {
+      var response = await fetch(root.dataset.saveUrl, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": root.dataset.csrfToken || ""
+        },
+        body: JSON.stringify(payload)
+      });
+      var body = await response.json();
+      if (!response.ok || !body.ok) throw new Error(apiError(body, "Capability gagal disimpan."));
+      var setting = body.data.setting;
+      state.settingId = setting.id;
+      state.revision = setting.revision;
+      state.baseline = collectValues();
+      revisionBadge.textContent = "Revision " + state.revision;
+      setMessage("Capability berhasil disimpan. Flow legacy tetap dipertahankan.", "success");
+      updateDirtyState();
+    } catch (error) {
+      if (String(error.message || "").toLowerCase().indexOf("berubah") !== -1) invalidateLoadedState();
+      setMessage(error.message || "Capability gagal disimpan.", "error");
+      updateDirtyState();
+    }
+  }
+
+  scopeInput.addEventListener("change", syncScopeFields);
+  clientInput.addEventListener("change", syncScopeFields);
+  siteInput.addEventListener("change", syncScopeFields);
+  employeeInput.addEventListener("change", invalidateLoadedState);
+  effectiveFromInput.addEventListener("change", invalidateLoadedState);
+  effectiveToInput.addEventListener("change", updateDirtyState);
+  toggles.forEach(function (toggle) {
+    toggle.addEventListener("change", function () {
+      updateCard(toggle, { enabled: toggle.checked, requested_enabled: toggle.checked });
+      updateDirtyState();
+    });
+  });
+  loadButton.addEventListener("click", loadCapabilities);
+  saveButton.addEventListener("click", saveCapabilities);
+  syncScopeFields();
+}());

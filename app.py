@@ -186,6 +186,43 @@ def create_app() -> Flask:
             response.headers["Pragma"] = "no-cache"
         return response
 
+    @app.after_request
+    def _employee_capability_phase4_route_telemetry(response):
+        """Best-effort telemetry for configuration contracts only.
+
+        Operational Employee/Android Attendance routes are intentionally excluded so
+        Phase 4 cannot add a synchronous write to today's attendance traffic.
+        """
+        endpoint = request.endpoint or ""
+        contract = EMPLOYEE_CAPABILITY_PHASE4_OBSERVED_ROUTES.get(endpoint)
+        if not contract:
+            return response
+        try:
+            actor = _current_user()
+            if actor:
+                _log_audit_event(
+                    entity_type="employee_capability_telemetry",
+                    entity_id=None,
+                    action="EMPLOYEE_CAPABILITY_ROUTE_HIT",
+                    actor=actor,
+                    summary="Employee Capability Phase 4 route observation.",
+                    details={
+                        "tenant_id": _resolve_tenant_id_for_user(actor),
+                        "endpoint": endpoint,
+                        "route_rule": request.url_rule.rule if request.url_rule else request.path,
+                        "method": request.method,
+                        "status_code": int(response.status_code),
+                        **contract,
+                    },
+                )
+        except Exception:
+            current_app.logger.warning(
+                "Employee Capability route telemetry failed for %s",
+                endpoint,
+                exc_info=True,
+            )
+        return response
+
     @app.context_processor
     def _inject_boot_id():
         return {"boot_id": APP_BOOT_ID}
@@ -404,6 +441,70 @@ def create_app() -> Flask:
         click.echo(f"Settings: {payload.get('setting_count', 0)}")
         click.echo(f"Values: {payload.get('value_count', 0)}")
         click.echo(f"Mismatches: {payload.get('mismatch_count', 0)}")
+
+    @app.cli.command("employee-capability-phase4-report")
+    @click.option("--tenant-id", type=int, default=None, help="Batasi report ke satu tenant.")
+    @click.option("--since", "since_at", type=str, default=None, help="Awal observation window (ISO timestamp).")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def employee_capability_phase4_report_command(
+        tenant_id: int | None,
+        since_at: str | None,
+        json_output: bool,
+    ) -> None:
+        """Report Phase 4 telemetry and fail-closed legacy removal readiness."""
+        payload = _employee_capability_phase4_report(
+            tenant_id=tenant_id,
+            since_at=since_at,
+        )
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            return
+        click.echo("Employee Capability Phase 4 deprecation evidence")
+        click.echo(f"Status: {payload.get('status')}")
+        click.echo(f"Legacy route hits: {payload.get('legacy_route_hits', 0)}")
+        click.echo(f"Legacy writer hits: {payload.get('legacy_writer_hits', 0)}")
+        click.echo(f"Canonical route hits: {payload.get('canonical_route_hits', 0)}")
+        click.echo(f"Canonical writer hits: {payload.get('canonical_writer_hits', 0)}")
+        click.echo(f"Legacy removal allowed: {payload.get('legacy_removal_allowed', False)}")
+
+    @app.cli.command("employee-capability-phase4-rehearsal")
+    @click.option("--tenant-id", type=int, required=True, help="Tenant pada database disposable.")
+    @click.option(
+        "--confirm-disposable",
+        is_flag=True,
+        help="Konfirmasi eksplisit bahwa PRESENSI_DB_PATH menunjuk database disposable.",
+    )
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def employee_capability_phase4_rehearsal_command(
+        tenant_id: int,
+        confirm_disposable: bool,
+        json_output: bool,
+    ) -> None:
+        """Rehearse compatibility backfill and rollback on a disposable DB only."""
+        explicit_path = (os.environ.get("PRESENSI_DB_PATH") or "").strip()
+        default_path = os.path.abspath(os.path.join(BASE_DIR, "presensi.db"))
+        target_path = os.path.abspath(DB_PATH)
+        disposable_env = (
+            os.environ.get("EMPLOYEE_CAPABILITY_REHEARSAL_DISPOSABLE") or ""
+        ).strip().lower() in {"1", "true", "yes", "on"}
+        if (
+            not confirm_disposable
+            or not disposable_env
+            or not explicit_path
+            or target_path == default_path
+        ):
+            raise click.ClickException(
+                "Rehearsal ditolak: gunakan PRESENSI_DB_PATH eksplisit ke database disposable, "
+                "set EMPLOYEE_CAPABILITY_REHEARSAL_DISPOSABLE=1, dan beri --confirm-disposable."
+            )
+        payload = _employee_capability_phase4_rehearsal(tenant_id=tenant_id)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+            return
+        click.echo("Employee Capability Phase 4 rollback rehearsal")
+        click.echo(f"Status: {payload.get('status')}")
+        click.echo(f"Projected compatibility writes: {payload.get('projected_compatibility_writes', 0)}")
+        click.echo(f"Rollback verified: {payload.get('rollback_verified', False)}")
 
     @app.cli.command("work-mode-attendance-readiness-report")
     @click.option("--tenant-id", type=int, default=None, help="Batasi pemeriksaan Attendance ke satu tenant.")
@@ -5681,6 +5782,99 @@ def create_app() -> Flask:
         if request.args.get("method") and requested_method not in {"gps", "gps_selfie", "qr"}:
             return jsonify(ok=False, message="Metode presensi tidak dikenal."), 400
         return jsonify(ok=True, data=_employee_legacy_dashboard_state(user, method=requested_method)), 200
+
+    @app.route("/api/employee/capabilities", methods=["GET"])
+    def employee_capabilities_get():
+        user = _current_user()
+        forbidden = _require_api_role(user, EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        date_key = _normalize_date_input(request.args.get("date")) or _today_key()
+        employee = _employee_for_user(user, only_active=False)
+        assignment = _get_active_assignment(user.id, date_key)
+        site = _get_site_by_id(_row_get(assignment, "site_id")) if assignment else None
+        client_id = int(_row_get(site, "client_id") or _row_get(assignment, "client_id") or 0) or None
+        site_id = int(_row_get(site, "id") or 0) or None
+        employee_id = int(_row_get(employee, "id") or 0) or None
+        tenant_id = int(
+            _row_get(assignment, "tenant_id")
+            or _row_get(site, "tenant_id")
+            or _resolve_tenant_id_for_user(user)
+            or 0
+        ) or None
+        data = _employee_capability_shadow_for_user(
+            user,
+            tenant_id=tenant_id,
+            client_id=client_id,
+            site_id=site_id,
+            employee_id=employee_id,
+            date_key=date_key,
+        )
+        return jsonify(ok=True, data=data), 200
+
+    @app.route("/api/admin/employee-capabilities/effective", methods=["GET"])
+    def admin_employee_capabilities_effective():
+        user = _current_user()
+        if not user or user.role not in ({"hr_superadmin", "client_admin"} | OWNER_ROLES):
+            return _json_forbidden()
+        try:
+            scope = _employee_capability_scope_for_actor(
+                user,
+                {
+                    "tenant_id": request.args.get("tenant_id"),
+                    "scope_type": request.args.get("scope_type") or "TENANT",
+                    "client_id": request.args.get("client_id"),
+                    "site_id": request.args.get("site_id"),
+                    "employee_id": request.args.get("employee_id"),
+                },
+            )
+            data = _employee_capability_effective_for_context(
+                user,
+                **scope,
+                date_key=request.args.get("date"),
+            )
+        except PermissionError:
+            return _json_forbidden()
+        except (LookupError, ValueError) as exc:
+            return jsonify(ok=False, code="CAPABILITY_INVALID_SCOPE", message=str(exc)), 422
+        return jsonify(ok=True, data=data), 200
+
+    @app.route("/api/admin/employee-capabilities/settings", methods=["POST"])
+    def admin_employee_capabilities_settings_save():
+        user = _current_user()
+        if not user or user.role not in ({"hr_superadmin", "client_admin"} | OWNER_ROLES):
+            return _json_forbidden()
+        payload = _get_json()
+        try:
+            scope = _employee_capability_scope_for_actor(user, payload)
+            setting_id = int(payload.get("setting_id") or 0) or None
+            expected_revision = payload.get("expected_revision")
+            if expected_revision not in (None, ""):
+                expected_revision = int(expected_revision)
+            result = _write_employee_capability_setting(
+                **scope,
+                effective_from=str(payload.get("effective_from") or _today_key()),
+                effective_to=payload.get("effective_to"),
+                status=str(payload.get("status") or "active"),
+                capabilities=payload.get("capabilities"),
+                actor=user,
+                setting_id=setting_id,
+                expected_revision=expected_revision,
+            )
+        except EmployeeCapabilityRevisionConflict as exc:
+            return jsonify(
+                ok=False,
+                code="CAPABILITY_STALE_REVISION",
+                message=str(exc),
+                current_revision=exc.current_revision,
+            ), 409
+        except PermissionError:
+            return _json_forbidden()
+        except LookupError as exc:
+            return jsonify(ok=False, code="CAPABILITY_SETTING_NOT_FOUND", message=str(exc)), 404
+        except (TypeError, ValueError) as exc:
+            return jsonify(ok=False, code="CAPABILITY_INVALID_PAYLOAD", message=str(exc)), 422
+        return jsonify(ok=True, data={"setting": result}), 200
 
     @app.route("/api/attendance/checkin", methods=["POST"])
     def attendance_checkin():
@@ -13952,6 +14146,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.duty_coverage_operations": "duty_coverage.view",
         "admin.duty_coverage_stale_claim_recover": "duty_coverage.view",
         "admin.policies": "manage_policies",
+        "admin.employee_capabilities": "manage_policies",
         "admin.holidays": "manage_policies",
         "admin.timesheets": "manage_policies",
         "admin.overtime": "manage_policies",
@@ -16785,6 +16980,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.duty_coverage_stale_claim_recover": "rosters",
         "admin.calendar_page": "calendar",
         "admin.policies": "policies",
+        "admin.employee_capabilities": "policies",
         "admin.holidays": "policies",
         "admin.timesheets": "policies",
         "admin.overtime": "policies",
@@ -39149,6 +39345,85 @@ EMPLOYEE_CAPABILITY_CATALOG = (
 )
 
 
+EMPLOYEE_CAPABILITY_PHASE4_OBSERVED_ROUTES = {
+    # Canonical Employee Capability surfaces.
+    "employee_capabilities_get": {
+        "contract_kind": "canonical",
+        "contract_owner": "employee_capability",
+    },
+    "admin_employee_capabilities_effective": {
+        "contract_kind": "canonical",
+        "contract_owner": "employee_capability",
+    },
+    "admin_employee_capabilities_settings_save": {
+        "contract_kind": "canonical",
+        "contract_owner": "employee_capability",
+    },
+    "admin.employee_capabilities": {
+        "contract_kind": "canonical",
+        "contract_owner": "employee_capability_ui",
+    },
+    # Compatibility configuration surfaces. Operational Android/Attendance routes
+    # are deliberately absent to keep today's attendance traffic unchanged.
+    "client_policies_create": {
+        "contract_kind": "legacy",
+        "contract_owner": "attendance_policy",
+    },
+    "client_policies_update": {
+        "contract_kind": "legacy",
+        "contract_owner": "attendance_policy",
+    },
+    "client_policies_end": {
+        "contract_kind": "legacy",
+        "contract_owner": "attendance_policy",
+    },
+    "break_schedule_list_api": {
+        "contract_kind": "legacy",
+        "contract_owner": "break_schedule",
+    },
+    "break_schedule_create_api": {
+        "contract_kind": "legacy",
+        "contract_owner": "break_schedule",
+    },
+    "break_schedule_detail_api": {
+        "contract_kind": "legacy",
+        "contract_owner": "break_schedule",
+    },
+    "break_schedule_update_api": {
+        "contract_kind": "legacy",
+        "contract_owner": "break_schedule",
+    },
+    "break_schedule_archive_api": {
+        "contract_kind": "legacy",
+        "contract_owner": "break_schedule",
+    },
+    "admin.policies": {
+        "contract_kind": "legacy",
+        "contract_owner": "work_rules",
+    },
+    "admin.leave_policy_save": {
+        "contract_kind": "legacy",
+        "contract_owner": "leave_policy",
+    },
+    "admin.policies_create": {
+        "contract_kind": "legacy",
+        "contract_owner": "attendance_policy",
+    },
+    "admin.policies_update": {
+        "contract_kind": "legacy",
+        "contract_owner": "attendance_policy",
+    },
+    "admin.policies_end": {
+        "contract_kind": "legacy",
+        "contract_owner": "attendance_policy",
+    },
+    "admin.policies_delete": {
+        "contract_kind": "legacy",
+        "contract_owner": "attendance_policy",
+    },
+}
+
+
 def _employee_capability_enforcement_enabled() -> bool:
     return (os.environ.get("EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED") or "0").strip().lower() in {
         "1", "true", "yes", "on",
@@ -39531,6 +39806,28 @@ def _write_employee_capability_setting_with_conn(
         },
         _conn=conn,
     )
+    _log_audit_event(
+        entity_type="employee_capability_telemetry",
+        entity_id=resolved_setting_id,
+        action="EMPLOYEE_CAPABILITY_WRITER_USAGE",
+        actor=actor,
+        summary="Employee Capability Phase 4 writer observation.",
+        details={
+            "tenant_id": tenant_id,
+            "client_id": client_id,
+            "site_id": site_id,
+            "employee_id": employee_id,
+            "scope_type": scope,
+            "contract_kind": (
+                "legacy" if write_source.startswith("legacy_") else "canonical"
+            ),
+            "write_source": write_source,
+            "source_type": source_type,
+            "source_id": source_id,
+            "operation": action,
+        },
+        _conn=conn,
+    )
     return result
 
 
@@ -39799,7 +40096,7 @@ def _resolve_employee_capabilities_shadow(
     effective_date = (as_of_date or datetime.utcnow().date().isoformat())[:10]
     rows = conn.execute(
         """
-        SELECT s.id, s.scope_type, s.revision, s.effective_from, s.updated_at,
+        SELECT s.id, s.scope_type, s.revision, s.effective_from, s.updated_at, s.source_type,
                v.capability_key, v.enabled
         FROM employee_capability_settings s
         JOIN employee_capability_values v ON v.setting_id = s.id
@@ -39820,7 +40117,14 @@ def _resolve_employee_capabilities_shadow(
         key = str(row["capability_key"])
         scope = str(row["scope_type"])
         if key not in selected or precedence[scope] > precedence[selected[key]["scope_type"]]:
-            selected[key] = {"enabled": bool(row["enabled"]), "source": f"{scope.lower()}_setting", "setting_id": row["id"], "revision": row["revision"], "scope_type": scope}
+            selected[key] = {
+                "enabled": bool(row["enabled"]),
+                "source": f"{scope.lower()}_setting",
+                "setting_id": row["id"],
+                "revision": row["revision"],
+                "scope_type": scope,
+                "source_type": row["source_type"],
+            }
     result: dict[str, dict] = {}
     mismatches: list[dict] = []
     for row in conn.execute("SELECT * FROM capability_catalog WHERE status = 'active' ORDER BY capability_key"):
@@ -39839,6 +40143,7 @@ def _resolve_employee_capabilities_shadow(
             reason = "disabled_by_tenant"
         result[key] = {
             "enabled": effective,
+            "requested_enabled": bool(requested),
             "source": source,
             "reason": reason,
             "commercial_mode": row["commercial_mode"],
@@ -39846,6 +40151,7 @@ def _resolve_employee_capabilities_shadow(
             "setting_id": current.get("setting_id") if current else None,
             "revision": current.get("revision") if current else None,
             "scope_type": current.get("scope_type") if current else None,
+            "setting_source_type": current.get("source_type") if current else None,
         }
         if current and effective != bool(compatibility):
             mismatches.append({"capability_key": key, "compatibility_enabled": bool(compatibility), "shadow_enabled": effective, "source": source})
@@ -39864,6 +40170,284 @@ def _employee_capability_shadow_report(*, tenant_id: int | None = None) -> dict:
         return {"status": "READY_FOR_SHADOW", "tenant_id": tenant_id, "catalog_count": int(catalog or 0), "setting_count": int(settings or 0), "value_count": int(values or 0), "mismatch_count": 0, "runtime_cutover": False}
     finally:
         conn.commit()
+        conn.close()
+
+
+def _employee_capability_snapshot_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+) -> dict:
+    """Return a PII-free rollback fingerprint for capability and legacy policy data."""
+
+    def table_fingerprint(table: str, where: str = "", params: tuple = ()) -> dict:
+        if not _table_exists(conn, table):
+            return {"available": False, "row_count": 0, "sha256": None}
+        query = f"SELECT * FROM {table}"
+        if where:
+            query += f" WHERE {where}"
+        rows = [dict(row) for row in conn.execute(query, params).fetchall()]
+        normalized = sorted(
+            (
+                json.dumps(row, ensure_ascii=True, sort_keys=True, default=str)
+                for row in rows
+            )
+        )
+        digest = hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()
+        return {
+            "available": True,
+            "row_count": len(rows),
+            "sha256": digest,
+        }
+
+    tenant_id = int(tenant_id)
+    return {
+        "tenant_id": tenant_id,
+        "captured_at": _now_ts(),
+        "enforcement_enabled": _employee_capability_enforcement_enabled(),
+        "compatibility_paths_preserved": True,
+        "tables": {
+            "capability_catalog": table_fingerprint("capability_catalog"),
+            "employee_capability_settings": table_fingerprint(
+                "employee_capability_settings", "tenant_id = ?", (tenant_id,)
+            ),
+            "employee_capability_values": table_fingerprint(
+                "employee_capability_values",
+                "setting_id IN (SELECT id FROM employee_capability_settings WHERE tenant_id = ?)",
+                (tenant_id,),
+            ),
+            "attendance_policies": table_fingerprint(
+                "attendance_policies", "tenant_id = ?", (tenant_id,)
+            ),
+            "leave_policies": table_fingerprint(
+                "leave_policies", "tenant_id = ?", (tenant_id,)
+            ),
+            "break_schedules": table_fingerprint(
+                "break_schedules", "tenant_id = ?", (tenant_id,)
+            ),
+        },
+    }
+
+
+def _employee_capability_snapshot_equal(before: dict, after: dict) -> bool:
+    before_tables = before.get("tables") or {}
+    after_tables = after.get("tables") or {}
+    return all(
+        {
+            "available": before_tables.get(table, {}).get("available"),
+            "row_count": before_tables.get(table, {}).get("row_count"),
+            "sha256": before_tables.get(table, {}).get("sha256"),
+        }
+        == {
+            "available": after_tables.get(table, {}).get("available"),
+            "row_count": after_tables.get(table, {}).get("row_count"),
+            "sha256": after_tables.get(table, {}).get("sha256"),
+        }
+        for table in set(before_tables) | set(after_tables)
+    )
+
+
+def _employee_capability_phase4_report(
+    *,
+    tenant_id: int | None = None,
+    since_at: str | None = None,
+) -> dict:
+    normalized_since = None
+    if since_at:
+        try:
+            normalized_since = datetime.fromisoformat(
+                str(since_at).strip().replace("Z", "+00:00")
+            ).strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            raise ValueError("Timestamp awal observation Phase 4 tidak valid.") from None
+
+    conn = _db_connect()
+    try:
+        clauses = ["entity_type = 'employee_capability_telemetry'"]
+        params: list[object] = []
+        if tenant_id is not None:
+            clauses.append("tenant_id = ?")
+            params.append(int(tenant_id))
+        if normalized_since:
+            clauses.append("created_at >= ?")
+            params.append(normalized_since)
+        rows = conn.execute(
+            f"""
+            SELECT action, details_json, created_at
+            FROM audit_logs
+            WHERE {' AND '.join(clauses)}
+            ORDER BY id
+            """,
+            tuple(params),
+        ).fetchall() if _table_exists(conn, "audit_logs") else []
+
+        legacy_route_hits = 0
+        canonical_route_hits = 0
+        legacy_writer_hits = 0
+        canonical_writer_hits = 0
+        by_owner: dict[str, int] = {}
+        for row in rows:
+            try:
+                details = json.loads(row["details_json"] or "{}")
+            except (TypeError, json.JSONDecodeError):
+                details = {}
+            kind = str(details.get("contract_kind") or "unknown")
+            owner = str(details.get("contract_owner") or details.get("source_type") or "unknown")
+            by_owner[owner] = by_owner.get(owner, 0) + 1
+            if row["action"] == "EMPLOYEE_CAPABILITY_ROUTE_HIT":
+                if kind == "legacy":
+                    legacy_route_hits += 1
+                elif kind == "canonical":
+                    canonical_route_hits += 1
+            elif row["action"] == "EMPLOYEE_CAPABILITY_WRITER_USAGE":
+                if kind == "legacy":
+                    legacy_writer_hits += 1
+                elif kind == "canonical":
+                    canonical_writer_hits += 1
+
+        blockers = [
+            "external_access_log_evidence_pending",
+            "legacy_regulation_owners_remain_active",
+            "explicit_cutover_approval_missing",
+        ]
+        if not normalized_since:
+            blockers.append("observation_window_not_declared")
+        if legacy_route_hits:
+            blockers.append("legacy_route_usage_observed")
+        if legacy_writer_hits:
+            blockers.append("legacy_writer_usage_observed")
+        canonical_observation_count = canonical_route_hits + canonical_writer_hits
+        if canonical_observation_count == 0:
+            blockers.append("canonical_observation_evidence_missing")
+        scoped_tenant_id = int(tenant_id) if tenant_id is not None else None
+        rollback_snapshot = (
+            _employee_capability_snapshot_with_conn(conn, tenant_id=scoped_tenant_id)
+            if scoped_tenant_id
+            else None
+        )
+        return {
+            "status": "EVIDENCE_COLLECTING",
+            "generated_at": _now_ts(),
+            "tenant_id": scoped_tenant_id,
+            "observation_since": normalized_since,
+            "first_observed_at": rows[0]["created_at"] if rows else None,
+            "last_observed_at": rows[-1]["created_at"] if rows else None,
+            "observed_event_count": len(rows),
+            "legacy_route_hits": legacy_route_hits,
+            "legacy_writer_hits": legacy_writer_hits,
+            "canonical_route_hits": canonical_route_hits,
+            "canonical_writer_hits": canonical_writer_hits,
+            "usage_by_owner": dict(sorted(by_owner.items())),
+            "local_zero_use_candidate": bool(
+                normalized_since
+                and canonical_observation_count > 0
+                and legacy_route_hits == 0
+                and legacy_writer_hits == 0
+            ),
+            "external_zero_use_proven": False,
+            "legacy_removal_allowed": False,
+            "blockers": blockers,
+            "rollback_snapshot": rollback_snapshot,
+            "android_attendance_routes_instrumented": False,
+            "runtime_cutover": _employee_capability_enforcement_enabled(),
+        }
+    finally:
+        conn.commit()
+        conn.close()
+
+
+def _employee_capability_phase4_rehearsal(*, tenant_id: int) -> dict:
+    """Rehearse legacy availability projection and prove transaction rollback."""
+    tenant_id = int(tenant_id or 0)
+    if tenant_id <= 0:
+        raise ValueError("Tenant rehearsal wajib tersedia.")
+    conn = _db_connect()
+    try:
+        _ensure_employee_capability_schema(conn)
+        conn.commit()
+        before = _employee_capability_snapshot_with_conn(conn, tenant_id=tenant_id)
+        projected_writes = 0
+        errors: list[dict] = []
+        conn.execute("SAVEPOINT employee_capability_phase4_rehearsal")
+        try:
+            for table, source_type in (
+                ("attendance_policies", "attendance_policy"),
+                ("leave_policies", "leave_policy"),
+            ):
+                if not _table_exists(conn, table) or "tenant_id" not in _table_columns(conn, table):
+                    continue
+                rows = conn.execute(
+                    f"SELECT * FROM {table} WHERE tenant_id = ? ORDER BY id",
+                    (tenant_id,),
+                ).fetchall()
+                for row in rows:
+                    payload = dict(row)
+                    try:
+                        _sync_legacy_policy_capabilities_with_conn(
+                            conn,
+                            source_type=source_type,
+                            source_id=int(row["id"]),
+                            payload=payload,
+                            actor=None,
+                            status=str(payload.get("status") or "active"),
+                        )
+                        projected_writes += 1
+                    except (LookupError, TypeError, ValueError) as exc:
+                        errors.append({
+                            "table": table,
+                            "source_id": int(row["id"]),
+                            "message": str(exc),
+                        })
+
+            if _table_exists(conn, "break_schedules") and "tenant_id" in _table_columns(conn, "break_schedules"):
+                rows = conn.execute(
+                    "SELECT * FROM break_schedules WHERE tenant_id = ? ORDER BY id",
+                    (tenant_id,),
+                ).fetchall()
+                for row in rows:
+                    payload = dict(row)
+                    try:
+                        _sync_legacy_break_capability_with_conn(
+                            conn,
+                            schedule_id=int(row["id"]),
+                            payload=payload,
+                            actor=None,
+                            status=str(payload.get("status") or "active"),
+                        )
+                        projected_writes += 1
+                    except (LookupError, TypeError, ValueError) as exc:
+                        errors.append({
+                            "table": "break_schedules",
+                            "source_id": int(row["id"]),
+                            "message": str(exc),
+                        })
+
+            projected = _employee_capability_snapshot_with_conn(conn, tenant_id=tenant_id)
+        finally:
+            conn.execute("ROLLBACK TO employee_capability_phase4_rehearsal")
+            conn.execute("RELEASE employee_capability_phase4_rehearsal")
+
+        restored = _employee_capability_snapshot_with_conn(conn, tenant_id=tenant_id)
+        rollback_verified = _employee_capability_snapshot_equal(before, restored)
+        legacy_tables = {"attendance_policies", "leave_policies", "break_schedules"}
+        legacy_unchanged_during_projection = all(
+            before["tables"].get(table) == projected["tables"].get(table)
+            for table in legacy_tables
+        )
+        return {
+            "status": "PASS" if rollback_verified and legacy_unchanged_during_projection and not errors else "BLOCKED",
+            "tenant_id": tenant_id,
+            "projected_compatibility_writes": projected_writes,
+            "projection_errors": errors,
+            "legacy_unchanged_during_projection": legacy_unchanged_during_projection,
+            "rollback_verified": rollback_verified,
+            "before_snapshot": before,
+            "projected_snapshot": projected,
+            "restored_snapshot": restored,
+            "production_database_mutated": False,
+        }
+    finally:
+        conn.rollback()
         conn.close()
 
 
@@ -85661,6 +86245,61 @@ def admin_bp() -> Blueprint:
         except ValueError as err:
             flash(str(err))
         return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))
+
+    @bp.route("/employee-capabilities", methods=["GET"])
+    def employee_capabilities():
+        """Render the additive Employee Capability admin builder.
+
+        This surface only writes the new capability model through its API. Legacy
+        Attendance/Leave/Break tables and their existing screens remain unchanged.
+        """
+        user = _current_user()
+        _require_hr_superadmin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        client_scope = _client_admin_client_id(user)
+        policy_context = _admin_policy_context_for_user(user)
+        client_row = _get_client_by_id(client_scope) if client_scope else None
+        clients = (
+            [dict(client_row)]
+            if client_row
+            else policy_context.get("clients", [])
+        )
+        sites = (
+            _list_sites_by_client(client_scope)
+            if client_scope
+            else policy_context.get("sites", [])
+        )
+        employees = _list_roster_employee_options(
+            tenant_id=tenant_id,
+            client_id=client_scope,
+        )
+        capability_catalog = [
+            {
+                "key": key,
+                "label": label,
+                "domain": domain,
+                "commercial_mode": commercial_mode,
+                "tenant_control": tenant_control,
+                "default_enabled": bool(default_enabled),
+                "regulation_owner": regulation_owner,
+            }
+            for key, label, domain, commercial_mode, tenant_control, default_enabled, regulation_owner
+            in EMPLOYEE_CAPABILITY_CATALOG
+        ]
+        return render_template(
+            "dashboard/admin_employee_capabilities.html",
+            user=user,
+            active="employee_capabilities",
+            heading="Employee Capability",
+            subtitle="Atur fasilitas Employee tanpa mengganti regulasi Attendance, Leave, atau Break yang sedang berjalan.",
+            capability_catalog=capability_catalog,
+            capability_clients=clients,
+            capability_sites=sites,
+            capability_employees=employees,
+            capability_client_scope=client_scope,
+            capability_tenant_id=tenant_id,
+            capability_today=_today_key(),
+        )
 
     @bp.route("/projects/<int:site_id>/scheduling/shift-setup", methods=["GET"], endpoint="project_shift_setup")
     @bp.route("/policies", methods=["GET"])

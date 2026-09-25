@@ -1,28 +1,28 @@
 ---
 title: Employee Capability architecture and migration design
 document_type: execution
-status: DRAFT
+status: ACTIVE
 module: employee/work-rules
-last_verified: 2026-09-24
-verified_against_commit: fc4e539
+last_verified: 2026-09-25
+verified_against_commit: worktree
 supersedes: []
 code_references:
   - app.py
   - services/mobile_employee.py
   - templates/dashboard/admin_policies.html
+  - templates/dashboard/admin_employee_capabilities.html
+  - tests/test_employee_capability_phase4.py
   - tests/test_leave_policy_toggle.py
   - tests/test_employee_dashboard_v2.py
 ---
 
 # Employee Capability — rancangan arsitektur
 
-`DRAFT` berarti rancangan ini belum tersedia sebagai runtime. Dokumen ini menjadi
-kontrak awal untuk implementation dan migration berikutnya; tidak boleh dianggap
-sebagai endpoint atau schema yang sudah aktif.
-
-Status eksekusi saat ini: **Phase 0, Phase 1, dan Phase 2 selesai secara lokal.
-Enforcement tersedia di balik rollout switch default-OFF; Phase 3 kini implemented-local
-dengan rollout dan promotion masih pending.** Evidence berada di
+Status eksekusi saat ini: **Phase 0–4 selesai pada implementation lokal. Backend
+Phase 3 sudah dipromosikan, sedangkan Admin UI dan Phase 4 berada pada worktree lokal.
+Enforcement tetap di balik rollout switch default-OFF. Phase 4 hanya menyiapkan
+observability, fail-closed deprecation gate, snapshot, dan disposable rehearsal;
+production zero-use serta cutover belum dinyatakan.** Evidence awal berada di
 [EMPLOYEE_CAPABILITY_PHASE0_CONTRACT_AUDIT.md](../../08-REFERENCE/employee/EMPLOYEE_CAPABILITY_PHASE0_CONTRACT_AUDIT.md).
 
 ## 1. Tujuan
@@ -417,7 +417,7 @@ Phase 3 admin write adapter tidak otomatis dimulai oleh penyelesaian Phase 2.
 
 ### Phase 3 — Admin write adapter
 
-Status: **IMPLEMENTED-LOCAL — focused regression passed; rollout and promotion pending**.
+Status: **IMPLEMENTED — backend promoted; additive Admin UI slice implemented locally**.
 
 Implementation evidence in the current worktree:
 
@@ -433,6 +433,25 @@ Implementation evidence in the current worktree:
 
 Focused evidence: `tests/test_employee_capability_phase3.py` — 5 passed.
 
+Additive Admin UI slice:
+
+- `GET /dashboard/admin/employee-capabilities` menyediakan tool builder khusus
+  `hr_superadmin` dengan scope Tenant, Client, Project/Site, dan Employee;
+- field mengikuti susunan vertikal label di atas dan input di bawah, responsif untuk
+  desktop/mobile, serta memakai kartu toggle per domain Attendance, Leave, dan Patrol;
+- UI membaca effective decision dari endpoint canonical dan menyimpan melalui writer
+  revision-safe yang sama; setting hasil compatibility writer tidak ditimpa langsung;
+- requested state capability tier-gated ditampilkan terpisah dari effective state agar
+  entitlement paket tetap menjadi batas akhir;
+- UI tidak menulis `attendance_policies`, `leave_policies`, atau `break_schedules`, tidak
+  menjalankan migrasi data, dan tidak mengaktifkan
+  `EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED`; Attendance hari berjalan tetap memakai
+  compatibility flow lama.
+
+Focused UI evidence: `tests/test_employee_capability_admin_ui.py` — render, layout
+contract, navigation visibility, canonical API wiring, dan tier requested/effective
+separation.
+
 - endpoint capability baru menjadi canonical writer;
 - endpoint lama mendelegasikan toggle dan memberi audit compatibility;
 - regulasi Attendance/Leave/Break tetap disimpan pada domain owner;
@@ -440,10 +459,25 @@ Focused evidence: `tests/test_employee_capability_phase3.py` — 5 passed.
 
 ### Phase 4 — Deprecation evidence
 
-- instrument route-hit dan direct-writer usage;
-- buktikan zero-use untuk flag/writer lama;
-- siapkan rollback snapshot dan migration rehearsal;
-- baru pertimbangkan pengurangan compatibility path.
+Status: **IMPLEMENTED-LOCAL — evidence collection ready; external observation pending**.
+
+- configuration route-hit dan canonical/legacy writer usage dicatat secara best-effort
+  ke `audit_logs` dengan entity `employee_capability_telemetry`;
+- endpoint Android dan Attendance operasional tidak diberi synchronous telemetry write,
+  sehingga traffic presensi hari berjalan tidak berubah;
+- CLI `employee-capability-phase4-report` merangkum usage, menghasilkan rollback
+  fingerprint tanpa PII, dan selalu menolak legacy removal sampai external access-log
+  evidence serta persetujuan cutover tersedia;
+- CLI `employee-capability-phase4-rehearsal` hanya dapat berjalan ketika tiga guard
+  disposable terpenuhi: `PRESENSI_DB_PATH` eksplisit, environment
+  `EMPLOYEE_CAPABILITY_REHEARSAL_DISPOSABLE=1`, dan `--confirm-disposable`;
+- rehearsal memproyeksikan legacy Attendance Policy, Leave Policy, dan Break Schedule
+  ke capability di dalam savepoint lalu melakukan rollback serta membandingkan
+  fingerprint sebelum/sesudah;
+- local zero-use tanpa event hanya berstatus candidate; tidak pernah dianggap bukti
+  production atau izin menghapus compatibility path.
+
+Evidence: [Employee Capability Phase 4 local deprecation evidence](../../07-EVIDENCE/regression-reports/20260925-employee-capability-phase4-deprecation-evidence.md).
 
 Tidak ada penghapusan otomatis pada fase ini.
 
