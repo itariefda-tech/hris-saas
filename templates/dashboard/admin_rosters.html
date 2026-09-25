@@ -1715,6 +1715,7 @@
       </div>
     </div>
     {% endif %}
+    {% if user.role != 'client_admin' %}
     <div class="modal" id="rosterLockModal" aria-hidden="{{ 'false' if open_roster_lock else 'true' }}" data-open-on-load="{{ 'true' if open_roster_lock else 'false' }}">
       <div class="modal-card roster-lock-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterLockModalTitle" tabindex="-1">
     <form class="roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
@@ -1765,6 +1766,7 @@
     </form>
       </div>
     </div>
+    {% endif %}
 
   {% set active_signatures = daily_signatures if roster_tab == 'daily' else (rotation_signatures if roster_tab == 'rotation' else (daily_signatures or rotation_signatures or all_signatures)) %}
   <div class="modal roster-signatures-modal-layer" id="rosterSignaturesModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterSignaturesModalTitle">

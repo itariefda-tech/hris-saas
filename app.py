@@ -85984,6 +85984,9 @@ def admin_bp() -> Blueprint:
             site_shift_availability=site_shift_availability,
             publish_readiness=publish_readiness,
             readiness_detail_visible=bool(user and user.role == "hr_superadmin"),
+            roster_operational_diagnostics_visible=bool(
+                user and user.role == "hr_superadmin"
+            ),
             roster_publications=roster_publications,
             active_roster_publication=active_roster_publication,
             attendance_coverage=attendance_coverage,

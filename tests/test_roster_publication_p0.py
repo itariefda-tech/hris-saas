@@ -185,7 +185,7 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
     assert history[0]["summary"]["roster_count"] == 1
 
     with application.test_client() as client:
-        _login(client, context, role="hr_superadmin")
+        _login(client, context, role="hr_superadmin", user_id=0)
         history_page = client.get(
             "/dashboard/admin/rosters?roster_tab=lock&month=2026-08"
             f"&site_id={context['site_id']}"
@@ -193,14 +193,14 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
     assert history_page.status_code == 302
     assert "roster_tab=list" in history_page.location and "open_lock=1" in history_page.location
     with application.test_client() as client:
-        _login(client, context, role="hr_superadmin")
+        _login(client, context, role="hr_superadmin", user_id=0)
         history_html = client.get(history_page.location).get_data(as_text=True)
     assert "Riwayat Publikasi Work Schedule" in history_html
     assert published["publication_key"] in history_html
     assert "Siap Attendance" in history_html
 
     with application.test_client() as client:
-        _login(client, context, role="hr_superadmin")
+        _login(client, context, role="hr_superadmin", user_id=0)
         detail = client.get(
             f"/dashboard/admin/rosters/publications/{published['publication_key']}"
         )
@@ -423,14 +423,14 @@ def test_p2_chain_verifier_waits_without_fake_attendance(duty_coverage_app):
     conn.close()
 
     with application.test_client() as client:
-        _login(client, context, role="hr_superadmin")
+        _login(client, context, role="hr_superadmin", user_id=0)
         dashboard = client.get(
             "/dashboard/admin/rosters?roster_tab=lock&month=2026-08"
         )
     assert dashboard.status_code == 302
     assert "roster_tab=list" in dashboard.location and "open_lock=1" in dashboard.location
     with application.test_client() as client:
-        _login(client, context, role="hr_superadmin")
+        _login(client, context, role="hr_superadmin", user_id=0)
         dashboard_html = client.get(dashboard.location).get_data(as_text=True)
     assert "Coverage Roster → Attendance per Site" in dashboard_html
     assert "1/1 employee-day tercatat" in dashboard_html

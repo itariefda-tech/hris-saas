@@ -52,7 +52,8 @@ def test_roster_copy_target_modal_uses_selected_rows():
     assert 'data-roster-select-toggle' in template
     assert 'data-roster-select-row' in template
     assert 'data-roster-copy-selected' in template
-    assert '>Bulk</button>' in template
+    assert 'aria-label="Pilih Banyak Roster (Bulk)"' in template
+    assert 'data-roster-select-toggle-label>Bulk</span>' in template
     assert 'data-roster-lock-selected' in template
     assert 'data-roster-delete-selected' in template
     assert "url_for('admin.rosters_selected_action')" in template

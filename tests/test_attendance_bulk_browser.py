@@ -1,12 +1,19 @@
 from flask import session
+import pytest
 
 import app as r
 from tests.test_attendance_bulk import bulk_env, photo_bytes, counts
 from tests.test_attendance_correction_stage6 import _stage6_actor, _stage6_employee
 from tests.test_outsource_enterprise_playwright_smoke import _ServerThread, _free_port, _launch_chromium
-from playwright.sync_api import sync_playwright, expect
+
+try:
+    from playwright.sync_api import sync_playwright, expect
+except ImportError:
+    sync_playwright = None
+    expect = None
 
 
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
 def test_bulk_employee_to_approver_browser_and_hard_refresh(bulk_env, monkeypatch):
     env = bulk_env
     actors = {50400: _stage6_employee(), 59000: _stage6_actor()}

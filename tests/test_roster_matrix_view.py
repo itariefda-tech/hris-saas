@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from services.roster_matrix_service import build_roster_matrix
 import app as presensi
@@ -131,11 +133,10 @@ def test_roster_matrix_ui_rendering(r1b_db):
         assert res_daily.status_code == 200
         html_daily = res_daily.get_data(as_text=True)
 
-        # View toggles exist
-        assert 'data-roster-view-toggle="vertical"' in html_daily
-        assert 'data-roster-view-toggle="matrix"' in html_daily
-        assert 'data-roster-view-panel="vertical"' in html_daily
-        assert 'data-roster-view-panel="matrix"' in html_daily
+        # Matrix and operational result list are rendered together; the old
+        # local-storage view switcher no longer owns either surface.
+        assert re.search(r"<[^>]+data-roster-view-toggle(?:\s|=|>)", html_daily) is None
+        assert re.search(r"<[^>]+data-roster-view-panel(?:\s|=|>)", html_daily) is None
 
         # Matrix table structure exists
         assert 'class="roster-matrix-table"' in html_daily
@@ -152,11 +153,8 @@ def test_roster_matrix_ui_rendering(r1b_db):
         assert res_list.status_code == 200
         html_list = res_list.get_data(as_text=True)
 
-        # View toggles exist
-        assert 'data-roster-view-toggle="vertical"' in html_list
-        assert 'data-roster-view-toggle="matrix"' in html_list
-        assert 'data-roster-view-panel="vertical"' in html_list
-        assert 'data-roster-view-panel="matrix"' in html_list
+        assert re.search(r"<[^>]+data-roster-view-toggle(?:\s|=|>)", html_list) is None
+        assert re.search(r"<[^>]+data-roster-view-panel(?:\s|=|>)", html_list) is None
 
         # Matrix table rendered in list tab
         assert 'class="roster-matrix-table"' in html_list
