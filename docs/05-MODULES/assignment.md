@@ -11,6 +11,7 @@ supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/integration/ASSIGNMENT_DATA_CONTRACT_IDENTITY_PLAN.md
 code_references:
   - services/assignment.py
+  - services/assignment_bulk.py
   - services/assignment_identity_migration.py
   - services/employee/readiness.py
   - tests/test_assignment_employee_readiness_phase_a.py
@@ -19,6 +20,7 @@ code_references:
   - tests/test_assignment_ui_phase_d.py
   - tests/test_assignment_phase_f_regression.py
   - tests/test_assignment_phase_f_browser_e2e.py
+  - tests/test_bulk_operations_workspace_batch2.py
   - tests/test_assignment_data_quality_report.py
   - tests/test_employee_dashboard_v2.py
   - tests/test_employee_account_phase_k.py
@@ -84,6 +86,21 @@ untuk seluruh pilihan di dalam satu transaksi `BEGIN IMMEDIATE`; satu kegagalan
 membatalkan seluruh batch sehingga Assignment parsial tidak terbentuk. Endpoint masih
 menerima satu `employee_id` sebagai compatibility input, tetapi form canonical mengirim
 `employee_ids`.
+
+Bulk Operations menyediakan entry point kedua untuk create atau replacement Assignment
+dengan preview wajib. Selection tetap Employee-owned dan ditandatangani; command membawa
+Client, canonical `site_id`, optional `position_id`, serta tanggal efektif. Backend
+menurunkan Client authoritative dari Site dan menolak pasangan Client/Site yang tidak
+cocok, Site atau Position inactive/cross-tenant, Employee yang belum assignment-eligible,
+serta create biasa ketika Assignment aktif/terjadwal masih ada. Operator harus memilih
+replacement secara eksplisit untuk menutup periode yang relevan dan membuat row baru.
+
+`AssignmentBulkOperationsCoordinator` menyimpan control/receipt pada tabel additive
+`assignment_bulk_*`, lalu tetap memanggil `AssignmentService` untuk setiap row dalam
+satu transaksi. Apply memverifikasi ulang Employee, seluruh timeline Assignment, Site,
+Position, preview expiry, actor, tenant, digest, dan idempotency key. Satu writer failure
+membatalkan seluruh batch. Ended Assignment dan label historisnya tidak disinkronkan ulang;
+Assignment baru serta current Employment memakai coordinator Position yang sudah ada.
 
 Form Add/Update Employee juga menjadi entry point ringkas ke owner yang sama. Field
 UI `Assignment` mengirim `assignment_site_id` lalu membuat atau mengganti Assignment

@@ -14117,6 +14117,12 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.bulk_operations_employee_preview": "manage_employees_actions",
         "admin.bulk_operations_employee_apply": "manage_employees_actions",
         "admin.bulk_operations_batch_detail": "manage_employees_view",
+        "admin.bulk_operations_assignment_preview": "manage_assignments",
+        "admin.bulk_operations_assignment_apply": "manage_assignments",
+        "admin.bulk_operations_assignment_batch_detail": "manage_assignments",
+        "admin.bulk_operations_movement_preview": "employee_movement.create",
+        "admin.bulk_operations_movement_apply": "employee_movement.create",
+        "admin.bulk_operations_movement_batch_detail": "employee_movement.create",
         "admin.employees_bulk_preview": "manage_employees_view",
         "admin.employees_bulk_movement_preview": "employee_movement.create",
         "admin.employees_bulk_movement_execute": "employee_movement.create",
@@ -16997,6 +17003,12 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.bulk_operations_employee_preview": "employees",
         "admin.bulk_operations_employee_apply": "employees",
         "admin.bulk_operations_batch_detail": "employees",
+        "admin.bulk_operations_assignment_preview": "employees",
+        "admin.bulk_operations_assignment_apply": "employees",
+        "admin.bulk_operations_assignment_batch_detail": "employees",
+        "admin.bulk_operations_movement_preview": "employees",
+        "admin.bulk_operations_movement_apply": "employees",
+        "admin.bulk_operations_movement_batch_detail": "employees",
         "admin.employees_create": "employees",
         "admin.employees_update": "employees",
         "admin.employees_resign": "employees",
@@ -88918,6 +88930,56 @@ def admin_bp() -> Blueprint:
             if source.get(key) not in (None, "")
         }
 
+    def _bulk_operations_references(conn: sqlite3.Connection, tenant_id: int) -> dict:
+        """Load each active Batch 2 master once, scoped by the authenticated tenant."""
+        clients = [
+            dict(row)
+            for row in conn.execute(
+                """SELECT id, name FROM clients
+                   WHERE tenant_id=? AND COALESCE(is_active,1)=1
+                     AND (deleted_at IS NULL OR trim(deleted_at)='')
+                   ORDER BY name,id""",
+                (tenant_id,),
+            ).fetchall()
+        ]
+        sites = [
+            dict(row)
+            for row in conn.execute(
+                """SELECT id, client_id, name FROM sites
+                   WHERE tenant_id=? AND COALESCE(is_active,1)=1
+                     AND (deleted_at IS NULL OR trim(deleted_at)='')
+                   ORDER BY name,id""",
+                (tenant_id,),
+            ).fetchall()
+        ]
+        departments = [
+            dict(row)
+            for row in conn.execute(
+                """SELECT id, name FROM departments
+                   WHERE tenant_id=? AND COALESCE(is_active,1)=1
+                     AND upper(COALESCE(status,'ACTIVE'))='ACTIVE' AND deleted_at IS NULL
+                   ORDER BY name,id""",
+                (tenant_id,),
+            ).fetchall()
+        ]
+        positions = [
+            dict(row)
+            for row in conn.execute(
+                """SELECT id, name, COALESCE(organization_unit_id,department_id) AS department_id
+                   FROM positions
+                   WHERE tenant_id=? AND COALESCE(is_active,1)=1
+                     AND upper(COALESCE(status,'ACTIVE'))='ACTIVE' AND deleted_at IS NULL
+                   ORDER BY name,id""",
+                (tenant_id,),
+            ).fetchall()
+        ]
+        return {
+            "clients": clients,
+            "sites": sites,
+            "departments": departments,
+            "positions": positions,
+        }
+
     def _bulk_operations_selection_signer():
         return URLSafeTimedSerializer(
             current_app.secret_key,
@@ -88982,6 +89044,7 @@ def admin_bp() -> Blueprint:
         user, _actor, _tenant_id, service, permissions = guarded
         try:
             filters = service.normalize_filters(_bulk_operations_filters(request.args))
+            references = _bulk_operations_references(service.conn, _tenant_id)
         except EmployeeServiceError as exc:
             service.conn.close()
             return _bulk_operations_error_response(exc)
@@ -88999,13 +89062,32 @@ def admin_bp() -> Blueprint:
                 "batch_detail_template": url_for(
                     "admin.bulk_operations_batch_detail", batch_id=0
                 ).replace("/0", "/__BATCH_ID__"),
+                "assignment_preview": url_for("admin.bulk_operations_assignment_preview"),
+                "assignment_apply": url_for("admin.bulk_operations_assignment_apply"),
+                "assignment_batch_detail_template": url_for(
+                    "admin.bulk_operations_assignment_batch_detail", batch_id=0
+                ).replace("/0", "/__BATCH_ID__"),
+                "movement_preview": url_for("admin.bulk_operations_movement_preview"),
+                "movement_apply": url_for("admin.bulk_operations_movement_apply"),
+                "movement_batch_detail_template": url_for(
+                    "admin.bulk_operations_movement_batch_detail", batch_id=0
+                ).replace("/0", "/__BATCH_ID__"),
                 "employee_list": url_for("admin.employees"),
+                "assignment_list": url_for("admin.assignments", tab="list"),
+                "movement_list": url_for("admin.employees_movement_status_page", tab="list"),
             },
             bulk_limits={"selection": 1000, "cells": 5000},
+            bulk_references=references,
             bulk_can_manage=bool(
                 user.role == "hr_superadmin"
                 or permissions.get("manage_employees")
                 or permissions.get("manage_employees_actions")
+            ),
+            bulk_can_movement=bool(
+                user.role == "hr_superadmin" or permissions.get("employee_movement.create")
+            ),
+            bulk_can_assignment=bool(
+                user.role == "hr_superadmin" or permissions.get("manage_assignments")
             ),
         )
 
@@ -89168,6 +89250,251 @@ def admin_bp() -> Blueprint:
         _user, actor, tenant_id, service, _permissions = guarded
         try:
             result = service.batch_detail(actor, tenant_id=tenant_id, batch_id=batch_id)
+        except EmployeeServiceError as exc:
+            return _bulk_operations_error_response(exc)
+        finally:
+            service.conn.close()
+        return jsonify(ok=True, data=result)
+
+    @bp.route("/bulk-operations/assignment/preview", methods=["POST"])
+    def bulk_operations_assignment_preview():
+        from services.assignment_bulk import (
+            AssignmentBulkOperationsCoordinator,
+            ensure_assignment_bulk_workspace_schema,
+        )
+        from services.employee import EmployeeServiceError
+
+        guarded = _bulk_operations_guard(manage=True)
+        if len(guarded) == 4:
+            return guarded[3]
+        _user, actor, tenant_id, service, _permissions = guarded
+        payload = request.get_json(silent=True) or {}
+        try:
+            selection = _bulk_operations_load_selection(
+                payload.get("selection_token"), actor=actor, tenant_id=tenant_id
+            )
+            ensure_assignment_bulk_workspace_schema(service.conn)
+            service.conn.commit()
+            service.conn.execute("BEGIN IMMEDIATE")
+            result = AssignmentBulkOperationsCoordinator(service.conn).preview(
+                actor,
+                tenant_id=tenant_id,
+                employee_ids=selection["employee_ids"],
+                command=payload.get("command"),
+                selection_digest=selection["selection_digest"],
+            )
+            service.conn.commit()
+        except EmployeeServiceError as exc:
+            service.conn.rollback()
+            return _bulk_operations_error_response(exc)
+        except Exception:
+            service.conn.rollback()
+            current_app.logger.exception("Bulk Assignment preview failed")
+            return jsonify(ok=False, code="assignment_bulk_preview_failed", message="Preview Assignment belum dapat dibuat.", details={}), 500
+        finally:
+            service.conn.close()
+        return jsonify(ok=True, data=result)
+
+    @bp.route("/bulk-operations/assignment/apply", methods=["POST"])
+    def bulk_operations_assignment_apply():
+        from services.assignment_bulk import (
+            AssignmentBulkOperationsCoordinator,
+            ensure_assignment_bulk_workspace_schema,
+        )
+        from services.employee import EmployeeServiceError
+
+        guarded = _bulk_operations_guard(manage=True)
+        if len(guarded) == 4:
+            return guarded[3]
+        _user, actor, tenant_id, service, _permissions = guarded
+        payload = request.get_json(silent=True) or {}
+        try:
+            ensure_assignment_bulk_workspace_schema(service.conn)
+            service.conn.commit()
+            service.conn.execute("BEGIN IMMEDIATE")
+            result, status_code = AssignmentBulkOperationsCoordinator(service.conn).apply(
+                actor,
+                tenant_id=tenant_id,
+                preview_token=payload.get("preview_token"),
+                preview_digest=payload.get("preview_digest"),
+                idempotency_key=request.headers.get("Idempotency-Key") or payload.get("idempotency_key"),
+            )
+            service.conn.commit()
+        except EmployeeServiceError as exc:
+            service.conn.rollback()
+            return _bulk_operations_error_response(exc)
+        except Exception:
+            service.conn.rollback()
+            current_app.logger.exception("Bulk Assignment apply failed")
+            return jsonify(ok=False, code="assignment_bulk_apply_failed", message="Apply Assignment dibatalkan dan di-rollback.", details={}), 500
+        finally:
+            service.conn.close()
+        ok = bool(result.get("ok"))
+        error = None if ok else {
+            "code": result.get("code"),
+            "message": result.get("message"),
+            "details": {key: value for key, value in result.items() if key not in {"ok", "code", "message"}},
+        }
+        return jsonify(
+            ok=ok,
+            data=result if ok else None,
+            error=error,
+            code=result.get("code"),
+            message=result.get("message"),
+        ), status_code
+
+    @bp.route("/bulk-operations/assignment/batches/<int:batch_id>", methods=["GET"])
+    def bulk_operations_assignment_batch_detail(batch_id: int):
+        from services.assignment_bulk import AssignmentBulkOperationsCoordinator, ensure_assignment_bulk_workspace_schema
+        from services.employee import EmployeeServiceError
+
+        guarded = _bulk_operations_guard()
+        if len(guarded) == 4:
+            return guarded[3]
+        _user, actor, tenant_id, service, _permissions = guarded
+        try:
+            ensure_assignment_bulk_workspace_schema(service.conn)
+            result = AssignmentBulkOperationsCoordinator(service.conn).detail(
+                actor, tenant_id=tenant_id, batch_id=batch_id
+            )
+        except EmployeeServiceError as exc:
+            return _bulk_operations_error_response(exc)
+        finally:
+            service.conn.close()
+        return jsonify(ok=True, data=result)
+
+    def _bulk_operations_movement_payload(
+        conn: sqlite3.Connection, tenant_id: int, domain: str, raw: Any
+    ) -> dict:
+        from services.employee import EmployeeValidationError
+
+        movement = dict(raw) if isinstance(raw, dict) else {}
+        items = movement.get("items") if isinstance(movement.get("items"), list) else []
+        fields = {str(item.get("field_name") or "") for item in items if isinstance(item, dict)}
+        domain = str(domain or "").strip().lower()
+        if domain == "position":
+            if str(movement.get("movement_type") or "").upper() not in {"PROMOTION", "DEMOTION", "MUTATION", "ROTATION"}:
+                raise EmployeeValidationError("Jenis Movement Position tidak valid.")
+            if not fields or not fields <= {"department_id", "organization_unit_id", "position_id"} or "position_id" not in fields:
+                raise EmployeeValidationError("Command Position wajib memakai position_id dan optional department_id.")
+            values = {str(item.get("field_name")): item.get("after_value") for item in items}
+            try:
+                position_id = int(values["position_id"])
+                department_id = int(values["department_id"]) if values.get("department_id") not in (None, "") else None
+            except (TypeError, ValueError) as exc:
+                raise EmployeeValidationError("Referensi Position/Department tidak valid.") from exc
+            position = conn.execute(
+                """SELECT id,COALESCE(organization_unit_id,department_id) AS department_id
+                   FROM positions WHERE id=? AND tenant_id=? AND deleted_at IS NULL
+                     AND COALESCE(is_active,1)=1 AND upper(COALESCE(status,'ACTIVE'))='ACTIVE'""",
+                (position_id, tenant_id),
+            ).fetchone()
+            if not position:
+                raise EmployeeValidationError("Position tidak aktif atau berada di tenant lain.", details={"field": "position_id"})
+            if department_id is not None and int(position["department_id"] or 0) != department_id:
+                raise EmployeeValidationError("Position tidak berada pada Department yang dipilih.", details={"field": "position_id"})
+        elif domain == "employment":
+            if str(movement.get("movement_type") or "").upper() != "EMPLOYMENT_STATUS_CHANGE" or fields != {"employment_status"} or len(items) != 1:
+                raise EmployeeValidationError("Command Employment hanya mendukung perubahan status melalui Movement.")
+            target = str(items[0].get("after_value") or "").strip().lower()
+            if target not in {"active", "probation", "contract", "permanent", "suspended"}:
+                raise EmployeeValidationError(
+                    "Status keluar, blacklist, aktivasi awal, dan rehire tetap memakai workflow khusus.",
+                    details={"field": "employment_status", "required_flow": "dedicated_lifecycle_workflow"},
+                )
+        else:
+            raise EmployeeValidationError("Domain Movement Bulk Operations tidak valid.")
+        return movement
+
+    @bp.route("/bulk-operations/movement/preview", methods=["POST"])
+    def bulk_operations_movement_preview():
+        from services.employee import EmployeeBulkMovementCoordinator, EmployeeServiceError, ensure_employee_bulk_phase_i_schema
+
+        guarded = _bulk_operations_guard(manage=True)
+        if len(guarded) == 4:
+            return guarded[3]
+        _user, actor, tenant_id, service, _permissions = guarded
+        payload = request.get_json(silent=True) or {}
+        try:
+            selection = _bulk_operations_load_selection(payload.get("selection_token"), actor=actor, tenant_id=tenant_id)
+            movement = _bulk_operations_movement_payload(service.conn, tenant_id, payload.get("domain"), payload.get("movement"))
+            _ensure_employee_movement_status_rehire_schema(service.conn)
+            ensure_employee_bulk_phase_i_schema(service.conn)
+            service.conn.commit()
+            service.conn.execute("BEGIN IMMEDIATE")
+            result = EmployeeBulkMovementCoordinator(service.conn, source="bulk_workspace").preview(
+                actor, tenant_id=tenant_id, employee_ids=selection["employee_ids"], movement=movement
+            )
+            for item in result.get("items", []):
+                item.pop("work_email", None)
+                item.pop("expected_version", None)
+            service.conn.commit()
+        except EmployeeServiceError as exc:
+            service.conn.rollback()
+            return _bulk_operations_error_response(exc)
+        except Exception:
+            service.conn.rollback()
+            current_app.logger.exception("Bulk Operations Movement preview failed")
+            return jsonify(ok=False, code="movement_bulk_preview_failed", message="Preview Movement belum dapat dibuat.", details={}), 500
+        finally:
+            service.conn.close()
+        return jsonify(ok=True, data=result)
+
+    @bp.route("/bulk-operations/movement/apply", methods=["POST"])
+    def bulk_operations_movement_apply():
+        from services.employee import EmployeeBulkConflict, EmployeeBulkMovementCoordinator, EmployeeServiceError, ensure_employee_bulk_phase_i_schema
+
+        guarded = _bulk_operations_guard(manage=True)
+        if len(guarded) == 4:
+            return guarded[3]
+        user, actor, tenant_id, service, _permissions = guarded
+        payload = request.get_json(silent=True) or {}
+        movement_audit_events: list[dict] = []
+        try:
+            _ensure_employee_movement_status_rehire_schema(service.conn)
+            ensure_employee_bulk_phase_i_schema(service.conn)
+            service.conn.commit()
+            service.conn.execute("BEGIN IMMEDIATE")
+            result = EmployeeBulkMovementCoordinator(
+                service.conn, audit_hook=movement_audit_events.append, source="bulk_workspace"
+            ).execute(
+                actor,
+                tenant_id=tenant_id,
+                preview_token=payload.get("preview_token"),
+                preview_digest=payload.get("preview_digest"),
+                idempotency_key=request.headers.get("Idempotency-Key") or payload.get("idempotency_key"),
+            )
+            service.conn.commit()
+        except EmployeeBulkConflict as exc:
+            service.conn.commit() if exc.details.get("persist_failure") else service.conn.rollback()
+            return _bulk_operations_error_response(exc)
+        except EmployeeServiceError as exc:
+            service.conn.rollback()
+            return _bulk_operations_error_response(exc)
+        except Exception:
+            service.conn.rollback()
+            current_app.logger.exception("Bulk Operations Movement apply failed")
+            return jsonify(ok=False, code="movement_bulk_apply_failed", message="Pembuatan Movement Draft dibatalkan dan di-rollback.", details={}), 500
+        finally:
+            service.conn.close()
+        audit_hook = _employee_core7_audit_hook(user)
+        for event in movement_audit_events:
+            audit_hook(event)
+        return jsonify(ok=True, data=result), 200 if result.get("idempotent_replay") else 201
+
+    @bp.route("/bulk-operations/movement/batches/<int:batch_id>", methods=["GET"])
+    def bulk_operations_movement_batch_detail(batch_id: int):
+        from services.employee import EmployeeBulkMovementCoordinator, EmployeeServiceError, ensure_employee_bulk_phase_i_schema
+
+        guarded = _bulk_operations_guard()
+        if len(guarded) == 4:
+            return guarded[3]
+        _user, actor, tenant_id, service, _permissions = guarded
+        try:
+            ensure_employee_bulk_phase_i_schema(service.conn)
+            result = EmployeeBulkMovementCoordinator(service.conn).get_batch(
+                actor, tenant_id=tenant_id, batch_id=batch_id
+            )
         except EmployeeServiceError as exc:
             return _bulk_operations_error_response(exc)
         finally:

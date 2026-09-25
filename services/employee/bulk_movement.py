@@ -128,10 +128,12 @@ class EmployeeBulkMovementCoordinator:
         *,
         audit_hook: AuditHook | None = None,
         now_factory: Callable[[], datetime] | None = None,
+        source: str = "employee_bulk_movement_phase_i",
     ):
         self.conn = conn
         self.audit_hook = audit_hook or (lambda _event: None)
         self.now_factory = now_factory or (lambda: datetime.now(timezone.utc))
+        self.source = str(source or "employee_bulk_movement_phase_i")[:100]
 
     @staticmethod
     def _json_dump(value: Any) -> str:
@@ -731,7 +733,7 @@ class EmployeeBulkMovementCoordinator:
                 request_row = writer.create_request(
                     actor,
                     {"employee_id": current_employee_id, **movement_payload},
-                    source="employee_bulk_movement_phase_i",
+                    source=self.source,
                 )
                 created.append(
                     {

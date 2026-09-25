@@ -361,6 +361,28 @@
 
   function closeModal() { modal.hidden = true; document.body.style.overflow = ''; }
 
+  async function freezeCommandSelection() {
+    const count = state.allFiltered ? state.total : state.selected.size;
+    if (!count) throw new Error('Pilih minimal satu Employee pada tab Employee.');
+    const selection = await requestJson(urls.selection, {
+      method: 'POST',
+      body: JSON.stringify({
+        mode: state.allFiltered ? 'all_filtered' : 'explicit',
+        employee_ids: state.allFiltered ? [] : [...state.selected],
+        filters: state.filters,
+      }),
+    });
+    return selection;
+  }
+
+  window.BulkOperationsWorkspace = {
+    freezeCommandSelection,
+    requestJson,
+    selectedCount: () => (state.allFiltered ? state.total : state.selected.size),
+    reload: () => loadRows({ force: true }),
+    setStatus,
+  };
+
   root.querySelector('[data-bulk-filter]').addEventListener('submit', (event) => {
     event.preventDefault();
     if (isDirty() && !window.confirm('Filter baru akan membuang perubahan staging. Lanjutkan?')) return;

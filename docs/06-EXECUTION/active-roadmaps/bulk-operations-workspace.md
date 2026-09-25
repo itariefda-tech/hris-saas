@@ -13,10 +13,12 @@ code_references:
   - services/employee/
   - services/employee/bulk_operations_workspace.py
   - services/assignment.py
+  - services/assignment_bulk.py
   - services/organization.py
   - templates/dashboard/admin_employees.html
   - templates/dashboard/admin_bulk_operations.html
   - static/js/bulk_operations_workspace.js
+  - static/js/bulk_operations_workspace_batch2.js
   - static/js/employee_bulk_phase_h.js
   - migrations/
   - tests/
@@ -24,10 +26,10 @@ code_references:
 
 # Bulk Operations Workspace — Blueprint and Active Roadmap
 
-Status: **ACTIVE — Batch 1 locally implemented and verified; Batches 2–3 remain planned.**
-The Employee uniform-size slice is available locally through the guarded workspace.
-Assignment, Position, Employment, and Roster remain unavailable in this workspace until
-their later phases are implemented and verified.
+Status: **ACTIVE — Batches 1–2 locally implemented and verified; Batch 3 remains planned.**
+The guarded workspace now provides the Employee uniform-size slice plus contextual
+Assignment, Position, and Employment/Status commands. Roster remains unavailable until
+Batch 3 is implemented and verified.
 
 This document translates the approved product direction into a repository-aware design.
 It is an orchestration workspace, not a new business-domain owner. Runtime code, schema,
@@ -363,9 +365,12 @@ existing Employee Edit/List/Import paths still work.
 
 ## Batch 2 — Outsourcing Operations
 
+[Batch 2 evidence](../../07-EVIDENCE/bulk-operations/20260926-batch2-outsourcing-operations.md)
+records service, API, browser, atomicity, workflow-boundary, and regression verification.
+
 ### Phase 4 — Assignment / Deployment bulk command
 
-**Status: PLANNED.**
+**Status: COMPLETE — 2026-09-26 (local).**
 
 - Add contextual Assignment grid/command with canonical `employee_id`, Client, Site,
   optional Position, effective start/end, and status rules.
@@ -380,7 +385,7 @@ canonical, and Assignment list/Edit still reloads the result.
 
 ### Phase 5 — Position / Organization bulk command
 
-**Status: PLANNED.**
+**Status: COMPLETE — 2026-09-26 (local).**
 
 - Resolve Position by canonical tenant-scoped `positions.id`.
 - Provide Department/Position dependency validation using active Organization masters.
@@ -394,7 +399,7 @@ and each operation preserves its existing immediate-correction or Movement workf
 
 ### Phase 6 — Employment / status bulk command
 
-**Status: PLANNED.**
+**Status: COMPLETE — 2026-09-26 (local).**
 
 - Support only employment attributes and effective-date transitions already supported
   by the Employee service contract.
@@ -476,12 +481,12 @@ or canonical-flow failure blocks completion regardless of deadline.
 
 ## 13. Phase 0 checkpoint and remaining implementation risks
 
-Phase 0 is complete as an audit/design checkpoint; section 14 resolves the initial
-field, persistence, permission and API design questions. No runtime is implemented.
-Next: Batch 1 (Phases 1–3), with scope correctness and transaction safety as first gates.
-The 1,000-row capacity remains unmeasured. Scoped-role access must fail closed until
-its query and permission tests pass. Production migration, deployment and real-data
-validation remain separately authorized operations.
+Phase 0 is complete as an audit/design checkpoint; section 14 records the frozen initial
+contract. Batches 1–2 are implemented locally, with their final runtime checkpoints in
+sections 15–16. Next: Batch 3 (Phases 7–9), beginning with the canonical Roster writer.
+The 1,000-row capacity remains unmeasured. Scoped-role access continues to fail closed
+until its query and permission tests pass. Production migration, deployment and
+real-data validation remain separately authorized operations.
 
 ## 14. Phase 0 frozen implementation contract
 
@@ -660,3 +665,27 @@ and `admin_asistent` with effective Employee permissions and explicit tenant con
 Supervisor and other scoped roles fail closed until their Employee/Site resolver is
 proven against pre-pagination scope. Existing List Employee, Import, Movement,
 Lifecycle, Assignment, Position, Roster, and downstream owners remain unchanged.
+
+## 16. Batch 2 implementation checkpoint
+
+Phases 4–6 add contextual commands to the existing shell while retaining the frozen
+Employee selection and filter contract. Assignment commands are capped at 100 Employee,
+carry Client plus canonical Site, optional Position, effective dates, and an explicit
+replacement flag. Preview and apply validate readiness, tenant, Site/Client ownership,
+Position state, current Assignment timeline, expiry, digest, actor, and row fingerprint.
+Apply writes through `AssignmentService` in one transaction; `assignment_bulk_*` stores
+only coordination and receipt evidence.
+
+Position and Employment/Status reuse the existing 50-Employee Movement batch
+coordinator and create `DRAFT` requests with `source=bulk_workspace`. Position validates
+active exact-tenant Position and Department dependency. Employment/Status is limited to
+the active status set accepted by the existing Movement semantic contract. Draft
+Position correction, initial activation, Employee Exit, blacklist, Archive, Rehire,
+Movement Submit/Approval/Apply, and account provisioning remain dedicated workflows.
+No current Employment, Assignment, Attendance, Timesheet, Overtime, or Payroll value is
+changed merely by creating those Movement Drafts.
+
+Initial workspace role scope remains unchanged from Batch 1. Client Admin, Supervisor,
+and other Site-scoped roles remain fail closed until Phase 8 proves their scope resolver.
+Batch 3 Roster work, representative 500–1,000 Employee performance evidence, production
+migration, deployment, and real-data validation remain separate gates.

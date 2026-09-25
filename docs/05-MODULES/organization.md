@@ -90,6 +90,16 @@ Position reporting/parent relationship refers to it. Inactive or archived Positi
 records remain available for audit and reactivation in the master list, but are
 excluded from Organization Chart totals and rendering.
 
+Bulk Operations exposes Position as a contextual command, never as a free-text grid
+cell. The server resolves an active exact-tenant `positions.id` and, when Department is
+provided, verifies that Position belongs to that Department. Operational Employee
+changes create canonical Movement Drafts through `EmployeeBulkMovementCoordinator`;
+they do not update `position_name`, `job_title`, or `employee_employments` directly.
+Draft-only readiness correction remains the existing List Employee inline editor.
+Assignment replacement continues to synchronize the new active Assignment and current
+Employment through the Position coordinator while ended Assignment labels remain
+historical.
+
 Master Sertifikat berada sebagai child section terakhir pada Organization Structure.
 `certificate_types.id` adalah referensi tenant-scoped untuk kepemilikan sertifikat
 Employee. Master menyimpan kode, nama, kategori, penyelenggara, tanggal pelaksanaan

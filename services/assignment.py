@@ -394,6 +394,14 @@ class AssignmentService:
     def get_assignment(self, assignment_id: int) -> dict:
         return self.repo.get_required(assignment_id)
 
+    def preview_assignment(self, payload: dict) -> dict:
+        """Validate and normalize an Assignment command without writing domain data."""
+        from services.position_sync import ensure_assignment_position_schema
+
+        ensure_assignment_position_schema(self.conn)
+        self.compatibility_warnings = []
+        return self._normalize_payload(payload)
+
     def create_assignment(self, payload: dict, *, actor: Any = None) -> dict:
         from services.position_sync import ensure_assignment_position_schema, sync_employee_position
 

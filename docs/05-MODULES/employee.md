@@ -26,6 +26,7 @@ code_references:
   - services/employee/lifecycle_service.py
   - services/employee/bulk_lifecycle.py
   - services/employee/bulk_operations_workspace.py
+  - services/assignment_bulk.py
   - services/account_provisioning.py
   - services/employee/validation.py
   - services/employee/permissions.py
@@ -33,6 +34,7 @@ code_references:
   - templates/dashboard/partials/employee_import_workspace.html
   - static/js/employee_import_modal.js
   - static/js/bulk_operations_workspace.js
+  - static/js/bulk_operations_workspace_batch2.js
   - migrations/20260710_employee_core7_phase2.sql
   - migrations/20260822_employee_import_review_buffer.sql
   - migrations/20260824_employee_import_phase15.sql
@@ -41,6 +43,7 @@ code_references:
   - migrations/20260825_employee_bulk_phase_j.sql
   - migrations/20260909_certificate_master.sql
   - migrations/20260925_bulk_operations_workspace.sql
+  - migrations/20260926_assignment_bulk_workspace.sql
   - tests/test_employee_core7_phase13.py
   - tests/test_employee_import_phase2_secure_parser.py
   - tests/test_employee_import_phase3_template_generator.py
@@ -58,6 +61,7 @@ code_references:
   - tests/test_employee_bulk_phase_h.py
   - tests/test_employee_bulk_phase_i.py
   - tests/test_bulk_operations_workspace_batch1.py
+  - tests/test_bulk_operations_workspace_batch2.py
   - tests/test_employee_dashboard_v2.py
   - tests/test_admin_employee_v2_connectivity.py
   - scripts/employee_child_fk_recovery.py
@@ -783,3 +787,30 @@ changed cells are accepted. All Employee writes, batch receipt, and PII-safe
 `source=bulk_workspace` audit events commit atomically; stale data or any writer failure
 prevents partial success. Workspace batch tables are orchestration evidence and do not
 become a second Employee owner.
+
+### Bulk Operations workspace — Outsourcing Operations Batch 2
+
+The same workspace now exposes contextual Assignment, Position, and Employment/Status
+commands over the frozen Employee selection. These domains remain locked command forms;
+they are not added to the generic Employee spreadsheet field whitelist.
+
+Assignment preview validates Employee readiness, exact tenant, Client-to-Site ownership,
+active Position references, effective dates, existing active or scheduled Assignment,
+and a content fingerprint over the Employee, Assignment timeline, Site, and Position.
+Apply is limited to 100 Employee per logical command, rechecks the fingerprint and runs
+all creates or replacements through `AssignmentService` in one caller-owned transaction.
+Replacement closes the applicable active period, retains ended rows and their historical
+labels, creates a new canonical `assignments.employee_id` + `assignments.site_id` row,
+and lets the existing Position coordinator synchronize current Employment. Additive
+`assignment_bulk_*` tables contain preview, idempotency, row outcome, and receipt evidence
+only; they do not project current placement.
+
+Position and Employment/Status commands reuse `EmployeeBulkMovementCoordinator` with
+`source=bulk_workspace`. Position accepts active same-tenant `positions.id`, validates
+its Department relation when provided, and creates individual Movement `DRAFT` records
+atomically for operational Employee. Draft Employee correction remains the existing
+List Employee inline flow. Employment/Status supports only the Movement-owned active
+status set; Employee Exit, blacklist, initial activation, Archive, Rehire, Submit,
+Approval, effective-date Apply, and account provisioning remain their dedicated flows.
+Creating these drafts does not change current Employment, Assignment, Attendance, or
+Payroll state.

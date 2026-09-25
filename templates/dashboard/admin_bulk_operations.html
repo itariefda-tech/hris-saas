@@ -14,6 +14,9 @@
     "filters": bulk_filters,
     "limits": bulk_limits,
     "canManage": bulk_can_manage,
+    "canMovement": bulk_can_movement,
+    "canAssignment": bulk_can_assignment,
+    "references": bulk_references,
   }|tojson }}</script>
 
   <header class="bulk-header">
@@ -29,10 +32,11 @@
   </header>
 
   <nav class="bulk-domain-tabs" aria-label="Domain Bulk Operations">
-    <button type="button" class="active" aria-current="page">Employee</button>
-    <button type="button" disabled title="Belum termasuk Batch 1">Assignment</button>
-    <button type="button" disabled title="Belum termasuk Batch 1">Position</button>
-    <button type="button" disabled title="Belum termasuk Batch 1">Roster</button>
+    <button type="button" class="active" aria-current="page" data-bulk-domain="employee">Employee</button>
+    <button type="button" data-bulk-domain="assignment">Assignment</button>
+    <button type="button" data-bulk-domain="position">Position</button>
+    <button type="button" data-bulk-domain="employment">Employment / Status</button>
+    <button type="button" disabled title="Direncanakan pada Batch 3">Roster</button>
   </nav>
 
   <section class="project-kpis bulk-kpis" aria-label="Ringkasan workspace">
@@ -81,7 +85,7 @@
     </button>
   </form>
 
-  <section class="bulk-stage-panel">
+  <section class="bulk-stage-panel" data-domain-panel="employee">
     {% if not bulk_can_manage %}
     <div class="alert info" role="status">Workspace dibuka dalam mode baca. Permission kelola Employee diperlukan untuk staging, preview, dan apply.</div>
     {% endif %}
@@ -131,6 +135,57 @@
     </div>
   </section>
 
+  <section class="bulk-stage-panel bulk-command-panel" data-domain-panel="assignment" hidden>
+    <div class="project-context-header__actions bulk-section-header">
+      <div><h3>Assignment / Penempatan</h3><p>Site adalah identity lokasi operasional. Client harus sesuai dengan pemilik Site.</p></div>
+      <a class="btn secondary" href="{{ bulk_urls.assignment_list }}">Buka Daftar Assignment</a>
+    </div>
+    <div class="alert info">Pilih Employee pada tab Employee, lalu jalankan satu command untuk cohort tersebut. Preview tidak menulis Assignment.</div>
+    {% if not bulk_can_assignment %}<div class="alert info">Permission kelola Assignment diperlukan untuk command penempatan.</div>{% endif %}
+    <form class="bulk-command-grid" data-assignment-command>
+      <label class="form-row"><span>Client</span><select class="input" name="client_id" required><option value="">Pilih Client</option>{% for item in bulk_references.clients %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label class="form-row"><span>Site / Penempatan</span><select class="input" name="site_id" required><option value="">Pilih Site</option>{% for item in bulk_references.sites %}<option value="{{ item.id }}" data-client-id="{{ item.client_id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label class="form-row"><span>Position (optional)</span><select class="input" name="position_id"><option value="">Gunakan Position Employee</option>{% for item in bulk_references.positions %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label class="form-row"><span>Mulai efektif</span><input class="input" type="date" name="start_date" /></label>
+      <label class="form-row"><span>Selesai (optional)</span><input class="input" type="date" name="end_date" /></label>
+      <label class="bulk-check bulk-command-check"><input type="checkbox" name="replace_existing" /> Ganti Assignment aktif/terjadwal dan pertahankan history</label>
+      <button class="btn bulk-primary" type="submit"{% if not bulk_can_manage or not bulk_can_assignment %} disabled{% endif %}>Preview Assignment</button>
+    </form>
+    <div class="bulk-state" data-assignment-state role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="bulk-stage-panel bulk-command-panel" data-domain-panel="position" hidden>
+    <div class="project-context-header__actions bulk-section-header">
+      <div><h3>Position / Organization</h3><p>Employee operasional menghasilkan Movement Draft. Koreksi Employee Draft tetap memakai editor Position pada List Employee.</p></div>
+      <a class="btn secondary" href="{{ bulk_urls.movement_list }}">Buka Movement &amp; Status</a>
+    </div>
+    {% if not bulk_can_movement %}<div class="alert info">Permission membuat Movement diperlukan untuk command Position.</div>{% endif %}
+    <form class="bulk-command-grid" data-position-command>
+      <label class="form-row"><span>Jenis Movement</span><select class="input" name="movement_type"><option value="MUTATION">Mutasi</option><option value="ROTATION">Rotasi</option><option value="PROMOTION">Promosi</option><option value="DEMOTION">Demosi</option></select></label>
+      <label class="form-row"><span>Department</span><select class="input" name="department_id"><option value="">Tidak diubah</option>{% for item in bulk_references.departments %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label class="form-row"><span>Position</span><select class="input" name="position_id" required><option value="">Pilih Position</option>{% for item in bulk_references.positions %}<option value="{{ item.id }}" data-department-id="{{ item.department_id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label class="form-row"><span>Effective date</span><input class="input" type="date" name="effective_date" required /></label>
+      <label class="form-row bulk-command-wide"><span>Alasan</span><input class="input" type="text" name="reason" maxlength="500" required placeholder="Alasan perubahan Position" /></label>
+      <button class="btn bulk-primary" type="submit"{% if not bulk_can_movement %} disabled{% endif %}>Preview Movement Draft</button>
+    </form>
+    <div class="bulk-state" data-position-state role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="bulk-stage-panel bulk-command-panel" data-domain-panel="employment" hidden>
+    <div class="project-context-header__actions bulk-section-header">
+      <div><h3>Employment / Status</h3><p>Command ini membuat Movement Draft. Aktivasi awal, Exit, Archive, Rehire, approval, dan apply tetap melalui workflow khusus.</p></div>
+      <a class="btn secondary" href="{{ bulk_urls.movement_list }}">Buka Movement &amp; Status</a>
+    </div>
+    {% if not bulk_can_movement %}<div class="alert info">Permission membuat Movement diperlukan untuk command Employment.</div>{% endif %}
+    <form class="bulk-command-grid" data-employment-command>
+      <label class="form-row"><span>Status tujuan</span><select class="input" name="employment_status" required><option value="probation">Probation</option><option value="contract">Contract</option><option value="permanent">Permanent</option><option value="suspended">Suspended</option><option value="active">Active</option></select></label>
+      <label class="form-row"><span>Effective date</span><input class="input" type="date" name="effective_date" required /></label>
+      <label class="form-row bulk-command-wide"><span>Alasan</span><input class="input" type="text" name="reason" maxlength="500" required placeholder="Alasan perubahan status Employment" /></label>
+      <button class="btn bulk-primary" type="submit"{% if not bulk_can_movement %} disabled{% endif %}>Preview Movement Draft</button>
+    </form>
+    <div class="bulk-state" data-employment-state role="status" aria-live="polite"></div>
+  </section>
+
   <div class="bulk-modal" data-review-modal hidden>
     <section class="bulk-modal__card" role="dialog" aria-modal="true" aria-labelledby="bulk-review-title">
       <header><div><span class="bulk-eyebrow">PREVIEW WAJIB</span><h3 id="bulk-review-title">Review perubahan</h3></div><button class="btn secondary" type="button" data-review-close>Tutup</button></header>
@@ -140,6 +195,17 @@
       <footer><a class="btn secondary" data-batch-detail hidden target="_blank" rel="noopener">Buka receipt batch</a><button class="btn bulk-primary" type="button" data-bulk-apply disabled>Apply atomik</button></footer>
     </section>
   </div>
+
+  <div class="bulk-modal" data-command-review-modal hidden>
+    <section class="bulk-modal__card" role="dialog" aria-modal="true" aria-labelledby="bulk-command-review-title">
+      <header><div><span class="bulk-eyebrow">PREVIEW DOMAIN COMMAND</span><h3 id="bulk-command-review-title" data-command-review-title>Review command</h3></div><button class="btn secondary" type="button" data-command-review-close>Tutup</button></header>
+      <div class="bulk-review-summary" data-command-review-summary></div>
+      <div class="project-table-wrap"><table class="bulk-table"><thead><tr><th>Employee</th><th>Hasil</th><th>Dampak / blocker</th></tr></thead><tbody data-command-review-rows></tbody></table></div>
+      <div class="bulk-review-message" data-command-review-message role="status" aria-live="polite"></div>
+      <footer><a class="btn secondary" data-command-batch-detail hidden target="_blank" rel="noopener">Buka receipt batch</a><button class="btn bulk-primary" type="button" data-command-apply disabled>Jalankan command</button></footer>
+    </section>
+  </div>
 </main>
 <script src="{{ url_for('static', filename='js/bulk_operations_workspace.js') }}?v={{ boot_id|default('') }}"></script>
+<script src="{{ url_for('static', filename='js/bulk_operations_workspace_batch2.js') }}?v={{ boot_id|default('') }}"></script>
 {% endblock %}
