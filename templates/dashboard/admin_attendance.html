@@ -84,6 +84,13 @@
   <article class="card">
     <h4>Manual Pending</h4>
     <div class="value">{{ manual_pending_count }}</div>
+    {% if manual_pending_count > 0 and can_approve_manual %}
+    <div class="muted small" style="margin-top:6px;">
+      <a href="{{ url_for('admin.approvals', tab='attendance') }}" style="color:var(--accent); font-weight:700;">Review di Approval &rarr;</a>
+    </div>
+    {% else %}
+    <div class="muted small" style="margin-top:6px;">Tidak ada pending</div>
+    {% endif %}
   </article>
   <article class="card">
     <h4>Absen/Tidak Hadir</h4>
@@ -100,7 +107,6 @@
   </div>
   <form id="attendanceReportFilters" class="attendance-report-filters" method="get" action="{{ url_for('admin.attendance') }}">
     <input type="hidden" name="site_id" value="{{ selected_site.id }}" />
-    <input type="hidden" name="mr_status" value="{{ manual_status }}" />
     <div class="filter-col filter-view">
       <label for="attendanceReportView">Tampilan</label>
       <select id="attendanceReportView" name="view" class="input">
@@ -267,124 +273,6 @@
 {% for msg in get_flashed_messages() %}
 <div class="alert info">{{ msg }}</div>
 {% endfor %}
-<section class="card" id="manual-attendance-requests">
-  <div class="card-header-actions" style="justify-content:space-between;">
-    <div>
-      <h4>Manual Attendance Requests</h4>
-      <div class="muted small attendance-report-subtitle">Pengajuan manual attendance untuk site terpilih.</div>
-    </div>
-  </div>
-  <div class="tabs">
-    <a class="tab-btn {% if manual_status == 'pending' %}active{% endif %}" href="{{ url_for('admin.attendance', site_id=selected_site.id, mr_status='pending') }}#manual-attendance-requests">Pending</a>
-    <a class="tab-btn {% if manual_status == 'approved' %}active{% endif %}" href="{{ url_for('admin.attendance', site_id=selected_site.id, mr_status='approved') }}#manual-attendance-requests">Approved</a>
-    <a class="tab-btn {% if manual_status == 'rejected' %}active{% endif %}" href="{{ url_for('admin.attendance', site_id=selected_site.id, mr_status='rejected') }}#manual-attendance-requests">Rejected</a>
-  </div>
-  <div class="table-wrap manual-attendance-table-wrap">
-    <table class="table manual-attendance-table" aria-label="Manual attendance requests">
-      <thead>
-        <tr>
-          <th>ID<br><span class="attendance-head-sub">Pegawai</span></th>
-          <th>Tanggal<br><span class="attendance-head-sub">Waktu</span></th>
-          <th>Tipe<br><span class="attendance-head-sub">Alasan</span></th>
-          <th>Diajukan Oleh<br><span class="attendance-head-sub">Diajukan</span></th>
-          <th>Status<br><span class="attendance-head-sub">Aksi</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        {% if not manual_items %}
-        <tr><td colspan="5" class="muted">Belum ada manual attendance request untuk site ini.</td></tr>
-        {% endif %}
-        {% set manual_next_url = url_for('admin.attendance', site_id=selected_site.id, mr_status=manual_status) ~ '#manual-attendance-requests' %}
-        {% for r in manual_items %}
-        <tr>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>#{{ r.id }}</strong>
-                <span>ID</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ r.employee_name or r.employee_email }}</strong>
-                <span>{{ r.employee_email }}</span>
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ r.date|ddmmyyyy }}</strong>
-                <span>Tanggal</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ r.time }}</strong>
-                <span>Waktu</span>
-              </div>
-            </div>
-          </td>
-          <td class="manual-attendance-reason-cell">
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong><span class="badge">{{ r.action }}</span></strong>
-                <span>Tipe</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong class="manual-attendance-reason">{{ r.reason }}</strong>
-                <span>Alasan</span>
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ r.created_by_email or r.created_by_user_id }}</strong>
-                <span>{{ r.created_by_role|title }}</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ r.created_at|display_datetime }}</strong>
-                <span>Diajukan</span>
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="attendance-cell-pair manual-attendance-cell-actions">
-              <div class="attendance-cell-main">
-                <strong><span class="badge {{ r.status|lower }}">{{ r.status }}</span></strong>
-                <span>Status</span>
-              </div>
-              {% if manual_status == 'pending' and can_approve_manual %}
-              <div class="attendance-cell-sub">
-                <div class="inline manual-attendance-actions">
-                  <form method="post" action="{{ url_for('admin.manual_attendance_approve', request_id=r.id) }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                    <input type="hidden" name="site_id" value="{{ selected_site.id }}" />
-                    <input type="hidden" name="next" value="{{ manual_next_url }}" />
-                    <input class="input" type="text" name="note" placeholder="Catatan (opsional)" />
-                    <button class="btn primary" type="submit">Approve</button>
-                  </form>
-                  <form method="post" action="{{ url_for('admin.manual_attendance_reject', request_id=r.id) }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                    <input type="hidden" name="site_id" value="{{ selected_site.id }}" />
-                    <input type="hidden" name="next" value="{{ manual_next_url }}" />
-                    <input class="input" type="text" name="note" placeholder="Alasan tolak" required />
-                    <button class="btn secondary" type="submit">Reject</button>
-                  </form>
-                </div>
-                <span>Aksi</span>
-              </div>
-              {% else %}
-              <div class="attendance-cell-sub">
-                <strong>-</strong>
-                <span>Aksi</span>
-              </div>
-              {% endif %}
-            </div>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
     </div>
 {% endif %}
   </div>

@@ -144,15 +144,31 @@
           <span class="nav-label" data-i18n="nav.barcode">Barcode</span>
         </a>
         {% endif %}
-        {% set live_report_visible = (permissions.get("view_attendance") and menu_visibility.get("attendance", true)) or (permissions.get("approve_requests") and menu_visibility.get("approvals", true)) %}
-        {% if live_report_visible %}
-          {% set live_report_href = url_for('admin.attendance') if permissions.get("view_attendance") and menu_visibility.get("attendance", true) else url_for('admin.approvals') %}
-        <a href="{{ live_report_href }}" class="{% if active in ['attendance', 'approvals'] %}active{% endif %}" title="Attendance">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M7 4v3M17 4v3M4 9h16M6 6h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-          </span>
-          <span class="nav-label">Attendance</span>
-        </a>
+        {% set attendance_endpoint = request.endpoint or "" %}
+        {% set live_report_permitted = permissions.get("view_attendance") and menu_visibility.get("attendance", true) %}
+        {% set approvals_permitted = permissions.get("approve_requests") and menu_visibility.get("approvals", true) %}
+        {% set attendance_visible = live_report_permitted or approvals_permitted %}
+        {% if attendance_visible %}
+        {% set attendance_is_active = active in ['attendance', 'approvals'] or attendance_endpoint in ['admin.attendance', 'admin.approvals'] %}
+        {% set attendance_parent_href = url_for('admin.attendance') if live_report_permitted else url_for('admin.approvals') %}
+        <div class="nav-disclosure{% if attendance_is_active %} active{% endif %}">
+          <a href="{{ attendance_parent_href }}" class="nav-parent-button{% if attendance_is_active %} active{% endif %}" title="Attendance" data-i18n-title="nav.attendance">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M7 4v3M17 4v3M4 9h16M6 6h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </span>
+            <span class="nav-label" data-i18n="nav.attendance">Attendance</span>
+          </a>
+          {% if attendance_is_active %}
+          <div class="nav-children" aria-label="Attendance submenu">
+            {% if live_report_permitted %}
+            <a class="nav-child-link{% if attendance_endpoint == 'admin.attendance' or (active == 'attendance' and attendance_endpoint != 'admin.approvals') %} active{% endif %}" href="{{ url_for('admin.attendance') }}"{% if attendance_endpoint == 'admin.attendance' %} aria-current="page"{% endif %}>Live Report</a>
+            {% endif %}
+            {% if approvals_permitted %}
+            <a class="nav-child-link{% if attendance_endpoint == 'admin.approvals' or active == 'approvals' %} active{% endif %}" href="{{ url_for('admin.approvals') }}"{% if attendance_endpoint == 'admin.approvals' %} aria-current="page"{% endif %}>Manual Approval</a>
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
         {% endif %}
         {% if user.role in ["hr_superadmin", "manager_operational", "supervisor", "admin_asistent"] and menu_visibility.get("communication", true) %}
         <a href="{{ url_for('admin.communication') }}" class="{% if active == 'communication' %}active{% endif %}" title="Communication">

@@ -5666,7 +5666,7 @@ def create_app() -> Flask:
         if not user or not _can_submit_manual(user):
             return abort(403)
         if request.method == "GET":
-            return redirect(url_for("admin.attendance", _anchor="manual-attendance-requests"))
+            return redirect(url_for("admin.approvals", tab="attendance"))
 
         # Check tier access - manual attendance requires PRO
         if not _is_pro(user):
@@ -7850,7 +7850,10 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, ADMIN_ROLES)
         if forbidden:
             return forbidden
-        items = _fetch_manual_requests("pending", user)
+        status = (request.args.get("status") or "pending").strip().lower()
+        if status not in {"pending", "approved", "rejected"}:
+            status = "pending"
+        items = _fetch_manual_requests(status, user)
         return jsonify(ok=True, data=items), 200
 
     @app.route("/api/attendance/regularizations", methods=["GET"])
@@ -93761,26 +93764,13 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/manual_attendance", methods=["GET"])
     def manual_attendance_admin():
-        status = (request.args.get("status") or "pending").lower()
-        if status not in {"pending", "approved", "rejected"}:
-            status = "pending"
-        return redirect(
-            url_for(
-                "admin.attendance",
-                mr_status=status,
-                _anchor="manual-attendance-requests",
-            )
-        )
+        return redirect(url_for("admin.approvals", tab="attendance"))
 
     def _manual_attendance_redirect(status: str = "pending"):
         next_url = (request.form.get("next") or "").strip()
         if next_url.startswith("/") and not next_url.startswith("//"):
             return redirect(next_url)
-        site_id = (request.form.get("site_id") or "").strip()
-        params = {"mr_status": status, "_anchor": "manual-attendance-requests"}
-        if site_id.isdigit():
-            params["site_id"] = site_id
-        return redirect(url_for("admin.attendance", **params))
+        return redirect(url_for("admin.approvals", tab="attendance"))
 
     @bp.route("/manual_attendance/<int:request_id>/approve", methods=["POST"])
     def manual_attendance_approve(request_id: int):

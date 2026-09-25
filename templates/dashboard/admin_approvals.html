@@ -9,7 +9,6 @@
   {% set live_report_active = "manual_approval" %}
   {% include "dashboard/_live_report_tabs.html" %}
   <div class="hr-binder-panel">
-  {% if can_approve_manual %}<p><a class="btn secondary" href="{{ url_for('attendance_bulk.review_page') }}">Approval presensi beberapa hari</a></p>{% endif %}
 <div class="card">
   <div class="tabs live-report-child-tabs live-report-child-tabs--compact" role="tablist" aria-label="Manual Approval Sections">
     <button class="tab-btn live-report-child-tab active" data-tab="attendance" type="button" role="tab" aria-selected="true"><span>Attendance</span></button>
@@ -79,15 +78,30 @@
 
   <!-- Attendance Tab -->
   <div class="tab-panel active" id="tab-attendance">
+    <div class="approval-tab-toolbar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+      <div class="tabs" style="margin:0;">
+        <button class="tab-btn attendance-status-filter active" data-status="pending" type="button">Pending</button>
+        <button class="tab-btn attendance-status-filter" data-status="approved" type="button">Approved</button>
+        <button class="tab-btn attendance-status-filter" data-status="rejected" type="button">Rejected</button>
+      </div>
+      {% if can_approve_manual %}
+      <div>
+        <a class="btn secondary" href="{{ url_for('attendance_bulk.review_page') }}" style="display:inline-flex; align-items:center; gap:6px;">
+          <span>Approval Presensi Beberapa Hari (Bulk)</span>
+          <span>&rarr;</span>
+        </a>
+      </div>
+      {% endif %}
+    </div>
     <div id="attendanceAlert" class="alert info" style="display:none;"></div>
     <div class="table-wrap">
-      <table class="table approval-table approval-attendance-table" aria-label="Manual attendance pending">
+      <table class="table approval-table approval-attendance-table" aria-label="Manual attendance">
         <thead>
           <tr>
             <th>Diajukan<br><span class="attendance-head-sub">Pegawai</span></th>
             <th>Tanggal<br><span class="attendance-head-sub">Waktu</span></th>
             <th>Aksi<br><span class="attendance-head-sub">Alasan</span></th>
-            <th>Status<br><span class="attendance-head-sub">Approve</span></th>
+            <th>Status<br><span class="attendance-head-sub">Aksi</span></th>
           </tr>
         </thead>
         <tbody id="attendanceRows" data-can-approve-manual="{{ '1' if can_approve_manual else '0' }}" data-limit="200">
@@ -198,16 +212,28 @@
       .replace(/>/g, '&gt;');
   }
   
+  let currentAttendanceStatus = 'pending';
+
+  document.querySelectorAll('.attendance-status-filter').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.attendance-status-filter').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentAttendanceStatus = btn.dataset.status || 'pending';
+      loadAttendanceData(currentAttendanceStatus);
+    });
+  });
+
   // Functions
-  function loadAttendanceData() {
+  function loadAttendanceData(status = currentAttendanceStatus) {
     const tbody = document.getElementById('attendanceRows');
     const canApprove = tbody.dataset.canApproveManual === '1';
+    tbody.innerHTML = '<tr><td colspan="4" class="muted"><span class="spinner" aria-hidden="true"></span> Memuat data...</td></tr>';
     
-    fetch('/api/attendance/pending')
+    fetch(`/api/attendance/pending?status=${encodeURIComponent(status)}`)
       .then(r => r.json())
       .then(response => {
         if (response.ok) {
-          renderAttendanceTable(response.data, tbody, canApprove);
+          renderAttendanceTable(response.data, tbody, canApprove, status);
         } else {
           showError(tbody, 'Gagal memuat data');
         }
@@ -231,9 +257,9 @@
       .catch(() => showError(tbody, 'Gagal memuat data'));
   }
   
-  function renderAttendanceTable(data, tbody, canApprove) {
+  function renderAttendanceTable(data, tbody, canApprove, status = 'pending') {
     if (!data || data.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" class="muted">Tidak ada pending manual attendance.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="4" class="muted">Tidak ada manual attendance dengan status ${status}.</td></tr>`;
       return;
     }
     
@@ -278,12 +304,14 @@
         <td>
           <div class="attendance-cell-pair approval-cell-actions">
             <div class="attendance-cell-main">
-              <strong><span class="badge pending">${item.status}</span></strong>
+              <strong><span class="badge ${item.status === 'APPROVED' ? 'approved' : item.status === 'REJECTED' ? 'danger' : 'pending'}">${item.status}</span></strong>
               <span>Status</span>
             </div>
             <div class="attendance-cell-sub">
-              ${canApprove ? `<button class="btn small primary approval-open" data-approval-type="attendance" data-approval-id="${item.id}" data-approval-name="${htmlAttr(item.employee_name || item.employee_email || '-')}">Approve</button>` : '<strong>-</strong>'}
-              <span>Approve</span>
+              ${status === 'pending' && canApprove
+                ? `<button class="btn small primary approval-open" data-approval-type="attendance" data-approval-id="${item.id}" data-approval-name="${htmlAttr(item.employee_name || item.employee_email || '-')}">Approve</button>`
+                : (item.review_note ? `<span class="muted small">${htmlAttr(item.review_note)}</span>` : '<strong>-</strong>')}
+              <span>${status === 'pending' ? 'Approve' : 'Catatan'}</span>
             </div>
           </div>
         </td>
@@ -467,7 +495,7 @@
         // Reload current tab
         const activeTab = document.querySelector('.live-report-child-tab.active').dataset.tab;
         if (activeTab === 'attendance') {
-          loadAttendanceData();
+          loadAttendanceData(currentAttendanceStatus);
         } else if (activeTab === 'leave') {
           loadLeaveData();
         }
