@@ -59,7 +59,8 @@ prove otherwise.
 - [Outsource Site Operations Workspace](active-roadmaps/site-operations-workspace-outsource.md)
   — **DRAFT** proposal; no runtime availability claim.
 - [Bulk Operations Workspace](active-roadmaps/bulk-operations-workspace.md)
-  — **DRAFT** cross-domain orchestration blueprint; no runtime availability claim.
+  — **DRAFT** cross-domain orchestration blueprint; Phase 0 audit/contract freeze complete,
+  Batch 1 pending; no runtime availability claim.
 - [Roster Matrix PDF Export](active-roadmaps/roster-pdf-export.md) — **DRAFT** proposal;
   endpoint, renderer, and UI button are not implemented.
 

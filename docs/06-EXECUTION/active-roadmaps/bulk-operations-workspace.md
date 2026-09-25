@@ -213,8 +213,10 @@ must expose explicit per-row outcomes and must not claim atomicity.
 | Forbidden generic edit | Attendance facts, Timesheet, Overtime, Payroll results, audit history | Not offered as spreadsheet fields. |
 
 Position is especially constrained: Draft Employee correction may use the existing
-Employee Position flow, while an operational Employee change must use the canonical
-Position/Movement coordination and preserve ended Assignment history.
+Employee Position flow, while an operational Employee change uses the canonical Position coordinator for
+immediate correction, or Movement for its dated/approval workflow. The draft-only
+restriction belongs to the inline-placement endpoint, not every Position entry point.
+Preserve ended Assignment history in both paths.
 
 ## 8. Scope, permission, and concurrency
 
@@ -280,7 +282,11 @@ static selectors or a rendered mock alone.
 
 ### Phase 0 — Audit, contract freeze, and implementation slice selection
 
-**Status: PLANNED.** Read-only audit before runtime work.
+**Status: COMPLETE — 2026-09-25 (audit and design only).**
+
+[Phase 0 evidence](../../07-EVIDENCE/bulk-operations/20260925-phase0-audit.md)
+records source findings and verification. The frozen implementation contract is in
+section 14 below. No new runtime is available.
 
 - Trace List Employee filter/query/pagination/selection and preserve its route contract.
 - Inventory reusable Employee batch coordinators, Assignment service, Position
@@ -294,7 +300,7 @@ static selectors or a rendered mock alone.
 - Map all navigation and `url_for` consumers before adding the workspace link.
 
 **Exit gate:** blueprint reviewed against runtime code/schema/tests; no duplicate domain
-owner; field and permission matrix approved; disposable test strategy identified.
+owner; field and permission matrix documented within existing authority; disposable test strategy identified.
 
 ## Batch 1 — Core Bulk Engine
 
@@ -376,7 +382,7 @@ canonical, and Assignment list/Edit still reloads the result.
 
 **Exit gate:** Position identity is synchronized where the canonical coordinator requires
 it, ended Assignment labels remain historical, cross-tenant/inactive Position is blocked,
-and active Employee changes cannot bypass required workflow.
+and each operation preserves its existing immediate-correction or Movement workflow contract.
 
 ### Phase 6 — Employment / status bulk command
 
@@ -460,19 +466,167 @@ infrastructure or cross-domain contracts change, or at the final release gate wh
 dependency surface justifies it. An unexplained integrity, permission, silent-overwrite,
 or canonical-flow failure blocks completion regardless of deadline.
 
-## 13. Current risks and decisions still required during Phase 0
+## 13. Phase 0 checkpoint and remaining implementation risks
 
-- The existing List Employee bulk engine has action-specific limits and persistence;
-  reuse versus extension must be decided without weakening those contracts.
-- Generic Employee cell-edit fields are not yet approved. The first slice must be
-  chosen from runtime service validation, not from column names alone.
-- Existing app composition remains large and route naming is compatibility-sensitive;
-  route inventory is mandatory before adding navigation or APIs.
-- Large-scope selection may require additive coordination persistence, but no new
-  persistence should be introduced until the existing batch model is audited.
-- Production migration, deployment, external notification, and real customer/employee
-  data testing are outside this roadmap's authority.
+Phase 0 is complete as an audit/design checkpoint; section 14 resolves the initial
+field, persistence, permission and API design questions. No runtime is implemented.
+Next: Batch 1 (Phases 1–3), with scope correctness and transaction safety as first gates.
+The 1,000-row capacity remains unmeasured. Scoped-role access must fail closed until
+its query and permission tests pass. Production migration, deployment and real-data
+validation remain separately authorized operations.
 
-The next authorized implementation step is **Phase 0 audit and contract freeze**. Until
-that phase exits, the workspace remains a design proposal and the existing List Employee
-remains the only available directory/bulk entry surface.
+## 14. Phase 0 frozen implementation contract
+
+These are design decisions for subsequent implementation, not new runtime behavior.
+
+### First Employee slice
+
+Operation `employee.uniform.update` edits only `shirt_size`, `pants_size`, `jacket_size`,
+`shoe_size`, and `helmet_size` through `AdditionalInfoService.update_profile`.
+These are useful for outsourcing equipment preparation and avoid identity/login and
+lifecycle coupling. The validator currently accepts trimmed optional text; do not
+invent a size master or impose an unapproved size enum.
+
+- Missing patch key means unchanged; explicit null or cleared cell means clear that
+  optional size. Blank pasted cells require an explicit skip/clear choice in review.
+- Reject every unknown field, duplicate Employee patch, and non-text/non-null value.
+- Server reads the raw current additional profile, merges only allowed patch keys,
+  and submits the complete merged payload to the service in the same transaction.
+  Its existing full-replacement semantics otherwise erase unrelated fields.
+- Never round-trip masked values such as `[restricted]`. Uneditable fields remain
+  server-side and are preserved, including internal notes and measurements.
+- The grid returns identity labels plus these five values; it does not expose the full
+  additional/medical profile. NIP/name are read-only row identity.
+- Personal contact/demographic fields are deferred: PersonalProfileService uses
+  COALESCE updates and defaults nationality; it is not a generic clear-capable patch.
+- Work email/name/NIP/phone, employment dates/status, financial and medical fields,
+  repeated collections, documents, and references remain excluded from this slice.
+  Assignment/Position/Employment/Roster use their domain commands in later batches.
+
+### Read and permission contract
+
+Reuse `EmployeeDirectoryService.search` and `EmployeeCore7Repository.search_directory`.
+Extend the shared query boundary with explicit authorized scope before COUNT, ORDER,
+LIMIT, or selection materialization; do not copy the directory SQL into another owner.
+The current List route post-filters Client Admin rows by email after pagination, so
+calling the service alone does not reproduce a safe Client/Site access boundary.
+
+Require an authenticated actor, explicit resolved tenant, domain entitlement and view
+permission for every read; mutation additionally requires existing Employee manage
+permission. Never accept tenant authority from JSON. Check physical Employee tenant,
+non-archived state, and authorized Employee IDs even for roles that the legacy checker
+calls global. No new role grant or broad permission is introduced.
+
+Client/Supervisor access must intersect the actor's canonical allowed Site/Client scope
+with dated Assignment Employee IDs before reading data. Where an existing role/route
+has no authorized bulk access or reliable scope resolver, deny access; do not infer a
+new grant from a role label. Phase 1 tests must prove scoped count, rows, selection,
+preview, apply, and batch-detail isolation before exposing that role.
+
+Preserve existing filters: q, status, department_id, position_id, job_level_id,
+certificate_type_id, site_id, assignment_id, join_from/to, profile_completeness,
+account_registration, contract_expiry_days, compliance_expiry_days. Sort allowlist:
+name, employee_number, status, created_at; use Employee ID as deterministic tie-break.
+Unknown domain/filter/sort input is rejected or explicitly normalized, never interpreted
+as SQL. Page default 25/max 100; handoff does not inherit the directory page number.
+
+### Proposed route/API names (reserved design; not registered)
+
+All paths below are under `/dashboard/admin` and use admin blueprint guards, session
+CSRF on POST, and JSON error responses for APIs:
+
+| Method/path | Endpoint | Purpose |
+|---|---|---|
+| GET `/bulk-operations` | `admin.bulk_operations` | Shell, domain allowlist; Employee only in Batch 1 |
+| GET `/bulk-operations/employee/rows` | `admin.bulk_operations_employee_rows` | Scoped filter/pagination and row versions |
+| POST `/bulk-operations/employee/selection` | `admin.bulk_operations_employee_selection` | Freeze explicit IDs or all-filtered cohort |
+| POST `/bulk-operations/employee/preview` | `admin.bulk_operations_employee_preview` | Validate patches; persist immutable batch review |
+| POST `/bulk-operations/employee/apply` | `admin.bulk_operations_employee_apply` | Token + idempotency key; atomic service apply |
+| GET `/bulk-operations/batches/<batch_id>` | `admin.bulk_operations_batch_detail` | Actor/tenant/domain-scoped receipt/history |
+
+Navigation insertion points: `templates/dashboard/base.html` HR Management children
+and `templates/dashboard/admin_employees.html` toolbar. Preserve existing Employee
+links in the header/shared create form, pagination/export and post-action redirects.
+Register endpoint permission and module guards explicitly; shell visibility is not API
+access. Use Project style tokens, binder, responsive table and focus patterns.
+
+### Selection and clipboard contract
+
+A selection token binds actor, tenant, domain, normalized filter/sort, ordered Employee
+IDs, count, expiry and schema version. Maximum 1,000 selected IDs initially; above this
+return a narrowing-filter error, never silently truncate. Token uses a separate signing
+salt and 30-minute TTL; it carries no profile values. Recheck scope on every request.
+New matches after selection are not silently added. Removed/ineligible selected rows
+block preview/apply rather than shrinking the cohort without review.
+
+Paste maps to a frozen ordered list of visible loaded Employee IDs and field keys.
+Sorting/filter changes invalidate that paste context. Never paste blindly into unloaded
+pages or hidden columns. Offer bulk fill for the full frozen selection independently.
+Changes are memory-only before preview; refresh/navigation warns about discard. No PII
+or unsaved data is persisted in browser localStorage.
+
+### Persistence and transaction decision
+
+Reuse existing coordinators for their existing Movement/lifecycle/account actions and
+Roster batches. Do not repurpose `employee_bulk_batches`: its CHECK permits only
+MOVEMENT/RESIGN/ARCHIVE/ACCOUNT_PROVISION, its items have a Movement FK, and account/
+lifecycle tables reference them. Extending it requires rebuilding a shared SQLite
+constraint and expanding unrelated consumer contracts.
+
+For new workspace profile commands, plan additive `bulk_operation_batches`,
+`bulk_operation_items`, and `bulk_operation_events` in Phase 3, with tenant/actor,
+operation allowlist, scope/payload digest, token hash, expiry, idempotency-key hash,
+expected row versions, permitted diffs, results and audit. These store control/evidence
+only. No new Employee table. Phase 1–2 need no migration. Roster later links its native
+receipt rather than cloning its execution lifecycle. Migration rehearsal remains required.
+
+Initial apply is all-or-none for at most 1,000 selected Employee IDs and 5,000 edited
+cells. Treat these as conservative implementation ceilings, not measured throughput.
+Benchmark before enabling the ceiling; return an explicit limit error if it must be
+lowered. No per-chunk commits or partial success in Batch 1. Query chunks may stay below
+SQLite bind limits within one transaction. Existing Movement 50 and lifecycle 20 limits
+remain unchanged.
+
+Preview does not write domain data. Apply uses caller-owned `BEGIN IMMEDIATE`, rechecks
+permission/scope/version/validation, calls the canonical service, writes batch result
+and sanitized audit on the same connection, then commits. An error rolls back all domain
+changes and completion evidence; failure metadata may be recorded separately afterwards.
+Do not copy existing post-commit audit hooks as proof of atomic audit.
+
+### Conflict, result and audit contract
+
+Row version is a server-generated content fingerprint over Employee identity/tenant/
+archive state, existence/id and raw full additional-profile values/updated_at. A signed
+load token binds that version to actor/tenant/row. It must include preserved fields, so
+concurrent changes to internal notes also invalidate the merge. Timestamp alone is
+insufficient because existing timestamps have second resolution. Recompute under the
+write transaction. Include relevant Assignment scope state for scoped actors.
+
+Preview binds exact normalized patch + original row versions + selection. Changed row,
+reference or scope requires a fresh review, never last-write-wins on a stale batch.
+The same idempotency key and digest returns the prior receipt; a different payload
+with that key is a conflict. On network uncertainty, fetch receipt before retry.
+
+Batch states: PREVIEWED, EXECUTING, COMPLETED, FAILED, STALE, EXPIRED.
+Row review: VALID, WARNING, INVALID, CONFLICT, UNCHANGED. Warnings must be acknowledged;
+invalid/conflict blocks the whole apply. Counts distinguish employees from cells.
+JSON envelope: `ok`, `data` or `error {code,message,details}`; errors carry row ID and
+field only when authorized. HTTP 400 malformed/unknown field, 403 forbidden, 404 missing
+or inaccessible resource, 409 stale/replay conflict, 422 domain validation, 413 payload
+limit, 500 unexpected rollback. No partial-success response in Batch 1.
+
+Audit includes permitted before/after size diffs, actor, tenant, batch, counts, operation,
+request digest and `source=bulk_workspace`. Do not store full raw profile or restricted
+notes in workspace audit. Legacy service hooks may emit a full profile: project/redact
+these before persistence. Batch receipt access rechecks authority and never exposes tokens.
+
+### Verification and phase ordering amendment
+
+Tenant scope, permission, atomic audit, idempotency and conflict prevention are mandatory
+in Phases 1–3; Phase 8 broadens adversarial coverage rather than adding first protection.
+No new runtime test is claimed by Phase 0. Subsequent gates must cover missing profile,
+merge preservation, explicit clear, same-second conflict, scope revocation, filter count,
+unknown fields, retry, rollback including audit failure, hard reload and clipboard IDs.
+Use tmp_path/in-memory SQLite fixtures with seed/demo/external jobs disabled; never use
+operational DB credentials. Run focused domain/API/browser checks per batch, not repeated
+full-suite runs. Position/Assignment/Roster dependency tests run when their adapters change.
