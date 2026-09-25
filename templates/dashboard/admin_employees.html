@@ -136,42 +136,345 @@
   .employee-incomplete-item__copy strong { overflow-wrap:anywhere; }
   .employee-incomplete-item__fields { color:var(--muted); font-size:12px; line-height:1.4; }
   .employee-table-wrap { max-width: 100%; margin-top: 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
-  .employee-table-wrap[data-view-mode="straight"] { scrollbar-gutter: stable; }
   .employee-table-wrap table { min-width: 1080px; table-layout: fixed; }
   .employee-list-table .employee-view-straight { display: none; }
-  .employee-list-table[data-view-mode="straight"] { width: 100%; min-width: 1080px; table-layout: fixed; }
-  .employee-list-table[data-view-mode="straight"] .employee-view-compact { display: none; }
-  .employee-list-table[data-view-mode="straight"] .employee-view-straight { display: table-cell; }
-  .employee-list-table[data-view-mode="straight"] .employee-view-straight[hidden] { display: none; }
-  .employee-list-table[data-view-mode="straight"] .employee-view-straight { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .employee-list-table[data-view-mode="straight"] tbody td { white-space: nowrap; vertical-align: middle; }
-  .employee-list-table[data-view-mode="straight"] tbody td:last-child { text-align: right; }
-  .employee-list-table[data-view-mode="straight"] thead th:last-child,
-  .employee-list-table[data-view-mode="straight"] tbody td:last-child { position: sticky; right: 0; z-index: 3; background: var(--panel); box-shadow: -8px 0 12px rgba(15,23,42,.10); }
-  .employee-list-table[data-view-mode="straight"] thead th:last-child { z-index: 4; }
-  .employee-list-table[data-view-mode="straight"] .employee-inline-placement-status[hidden] { display: none; }
-  .employee-list-table[data-view-mode="straight"] .employee-actions { display: inline-flex; vertical-align: middle; }
-  .employee-list-table[data-view-mode="straight"] .employee-action-trigger { width: 33px; min-width: 33px; height: 33px; min-height: 33px; }
-  .employee-list-table[data-view-mode="straight"] .employee-assignment-value,
-  .employee-list-table[data-view-mode="straight"] .employee-account-state { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; white-space: nowrap; }
+
+  /* Compact mode specific widths */
   .employee-list-table .employee-view-compact[data-column-key="nip"] { width: calc(12% - 2ch); white-space: nowrap; }
   .employee-list-table .employee-view-compact[data-column-key="name"] { width: 24%; }
   .employee-list-table .employee-view-compact[data-column-key="department-position"] { width: calc(21% - 2ch); }
   .employee-list-table [data-column-key="assignment"] { width: calc(10% + 6ch); }
   .employee-list-table [data-column-key="status"] { width: calc(8% - 2ch); }
   .employee-list-table [data-column-key="account-state"] { width: 15%; }
-  .employee-list-table[data-view-mode="straight"] [data-field-key="employee-number"] { width: 9%; }
-  .employee-list-table[data-view-mode="straight"] [data-field-key="join-date"] { width: 8%; }
-  .employee-list-table[data-view-mode="straight"] [data-field-key="employee-name"] { width: 12%; }
-  .employee-list-table[data-view-mode="straight"] [data-field-key="work-email"] { width: 16%; }
-  .employee-list-table[data-view-mode="straight"] [data-field-key="department"] { width: 10%; }
-  .employee-list-table[data-view-mode="straight"] [data-field-key="position"] { width: 10%; }
-  .employee-list-table[data-view-mode="straight"] [data-column-key="assignment"] { width: 11%; }
-  .employee-list-table[data-view-mode="straight"] [data-column-key="account-state"] { width: 10%; }
-  .employee-list-table[data-view-mode="straight"] [data-column-key="status"] { width: 7%; }
   .employee-table-wrap th:last-child, .employee-table-wrap td:last-child { width: 6%; min-width: 68px; white-space: nowrap; }
+
+  /* =========================================================================
+     Mode Satu Baris ("straight") — High-Density Enterprise Data Grid
+     ========================================================================= */
+  .employee-table-wrap[data-view-mode="straight"] {
+    position: relative;
+    max-width: 100%;
+    margin-top: 10px;
+    overflow-x: auto;
+    overflow-y: visible;
+    overscroll-behavior-x: contain;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148,163,184,.45) rgba(148,163,184,.10);
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: smooth;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: 0 4px 20px rgba(0,0,0,.15);
+  }
+  .employee-table-wrap[data-view-mode="straight"] table { min-width: 1080px; }
+  .employee-table-wrap[data-view-mode="straight"]::-webkit-scrollbar {
+    height: 10px;
+  }
+  .employee-table-wrap[data-view-mode="straight"]::-webkit-scrollbar-track {
+    background: rgba(148,163,184,.08);
+    border-radius: 8px;
+    margin: 3px 6px;
+  }
+  .employee-table-wrap[data-view-mode="straight"]::-webkit-scrollbar-thumb {
+    background: rgba(148,163,184,.38);
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  .employee-table-wrap[data-view-mode="straight"]::-webkit-scrollbar-thumb:hover {
+    background: var(--accent);
+    background-clip: padding-box;
+  }
+
+  /* Table styling in Straight mode: auto layout & natural content fit exceeding standard window */
+  .employee-list-table[data-view-mode="straight"] {
+    width: max-content;
+    min-width: 100%;
+    table-layout: auto;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .employee-list-table[data-view-mode="straight"] .employee-view-compact { display: none !important; }
+  .employee-list-table[data-view-mode="straight"] .employee-view-straight { display: table-cell; }
+  .employee-list-table[data-view-mode="straight"] .employee-view-straight[hidden] { display: none !important; }
+
+  /* Cell typography & fit without clipping/ellipsis */
+  .employee-list-table[data-view-mode="straight"] th,
+  .employee-list-table[data-view-mode="straight"] td {
+    white-space: nowrap !important;
+    text-overflow: clip !important;
+    overflow: visible !important;
+    vertical-align: middle;
+    padding: 12px 18px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  /* Distinct modern header in Straight mode */
+  .employee-list-table[data-view-mode="straight"] thead th {
+    background: rgba(148,163,184,.08);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 2px solid var(--border);
+    padding: 13px 18px;
+  }
+
+  /* Row styling, borders & zebra striping */
+  .employee-list-table[data-view-mode="straight"] tbody tr {
+    transition: background-color .15s ease;
+    border-bottom: 1px solid var(--border);
+  }
+  .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td {
+    background: rgba(255,255,255,.018);
+  }
+  .employee-list-table[data-view-mode="straight"] tbody tr:hover td {
+    background: rgba(56,189,248,.09) !important;
+  }
+
+  /* Column widths: comfortable fit without truncation */
+  .employee-list-table[data-view-mode="straight"] [data-field-key="employee-number"] { width: 140px; min-width: 140px; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="employee-name"] { width: 230px; min-width: 230px; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="join-date"] { width: 130px; min-width: 130px; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="work-email"] { width: 220px; min-width: 220px; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="department"] { width: 170px; min-width: 170px; }
+  .employee-list-table[data-view-mode="straight"] [data-field-key="position"] { width: 170px; min-width: 170px; }
+  .employee-list-table[data-view-mode="straight"] [data-column-key="assignment"] { width: 200px; min-width: 200px; }
+  .employee-list-table[data-view-mode="straight"] [data-column-key="account-state"] { width: 180px; min-width: 180px; }
+  .employee-list-table[data-view-mode="straight"] [data-column-key="status"] { width: 120px; min-width: 120px; }
+  .employee-list-table[data-view-mode="straight"] .col-freeze-action { width: 84px; min-width: 84px; text-align: right; }
   .employee-list-table[data-view-mode="straight"] th:last-child,
-  .employee-list-table[data-view-mode="straight"] td:last-child { width: 7%; min-width: 82px; white-space: nowrap; }
+  .employee-list-table[data-view-mode="straight"] td:last-child { width: 84px; min-width: 84px; white-space: nowrap; }
+
+  /* Specific cell representations */
+  .employee-list-table[data-view-mode="straight"] .employee-straight-no-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .employee-list-table[data-view-mode="straight"] .employee-straight-idx {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: rgba(148,163,184,.14);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 800;
+  }
+  .employee-list-table[data-view-mode="straight"] .employee-straight-nip {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .employee-list-table[data-view-mode="straight"] .employee-straight-name {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .employee-list-table[data-view-mode="straight"] .employee-straight-date {
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .employee-list-table[data-view-mode="straight"] .employee-straight-email {
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .employee-list-table[data-view-mode="straight"] .employee-straight-dept {
+    font-weight: 600;
+    color: var(--text);
+  }
+  .employee-list-table[data-view-mode="straight"] .employee-straight-pos {
+    color: var(--muted);
+  }
+  .employee-list-table[data-view-mode="straight"] .employee-assignment-value {
+    display: inline-flex;
+    align-items: center;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    color: var(--text);
+    font-weight: 600;
+  }
+  .employee-list-table[data-view-mode="straight"] .employee-account-state {
+    display: inline-flex;
+    align-items: center;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  /* =========================================================================
+     REDESIGNED FROZEN / STICKY COLUMNS
+     ========================================================================= */
+  /* Left Sticky 1: No / NIP */
+  .employee-list-table[data-view-mode="straight"] .col-freeze-no {
+    position: sticky;
+    left: 0;
+    z-index: 10;
+    background: var(--panel);
+  }
+  .employee-list-table[data-view-mode="straight"] thead th.col-freeze-no {
+    position: sticky;
+    left: 0;
+    z-index: 15;
+    background: var(--panel);
+    border-bottom: 2px solid var(--border);
+  }
+
+  /* Left Sticky 2: Nama Employee */
+  .employee-list-table[data-view-mode="straight"] .col-freeze-name {
+    position: sticky;
+    left: 140px;
+    z-index: 10;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    box-shadow: 4px 0 10px -2px rgba(0,0,0,.28);
+  }
+  .employee-list-table[data-view-mode="straight"] thead th.col-freeze-name {
+    position: sticky;
+    left: 140px;
+    z-index: 15;
+    background: var(--panel);
+    border-bottom: 2px solid var(--border);
+    border-right: 1px solid var(--border);
+    box-shadow: 4px 0 10px -2px rgba(0,0,0,.28);
+  }
+
+  /* Fallback if No column is hidden: shift Name to left 0 */
+  .employee-list-table[data-view-mode="straight"] .col-freeze-no[hidden] ~ .col-freeze-name {
+    left: 0 !important;
+  }
+
+  /* Right Sticky: Action */
+  .employee-list-table[data-view-mode="straight"] .col-freeze-action {
+    position: sticky;
+    right: 0;
+    z-index: 10;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    box-shadow: -4px 0 10px -2px rgba(0,0,0,.28);
+  }
+  .employee-list-table[data-view-mode="straight"] thead th.col-freeze-action {
+    position: sticky;
+    right: 0;
+    z-index: 15;
+    background: var(--panel);
+    border-bottom: 2px solid var(--border);
+    border-left: 1px solid var(--border);
+    box-shadow: -4px 0 10px -2px rgba(0,0,0,.28);
+  }
+  .employee-list-table[data-view-mode="straight"] thead th:last-child {
+    z-index: 15;
+    position: sticky;
+    right: 0;
+  }
+  .employee-list-table[data-view-mode="straight"] thead th:last-child,
+  .employee-list-table[data-view-mode="straight"] tbody td:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 10;
+    background: var(--panel);
+  }
+
+  /* Seamless hover on frozen columns */
+  .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-no,
+  .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-name,
+  .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-action {
+    background: rgba(56,189,248,.12) !important;
+  }
+
+  /* Zebra on frozen columns */
+  .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-no,
+  .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-name,
+  .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-action {
+    background: color-mix(in srgb, var(--panel) 96%, #fff 4%);
+  }
+
+  /* Straight mode scrolling notice bar */
+  .employee-straight-scroll-notice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    margin-top: 8px;
+    border: 1px solid rgba(56,189,248,.24);
+    border-radius: 8px;
+    background: rgba(56,189,248,.08);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .employee-straight-scroll-notice[hidden] { display: none !important; }
+  .employee-straight-scroll-notice__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  .employee-list-table[data-view-mode="straight"] .employee-inline-placement-status[hidden] { display: none; }
+  .employee-list-table[data-view-mode="straight"] .employee-actions { display: inline-flex; vertical-align: middle; }
+  .employee-list-table[data-view-mode="straight"] .employee-action-trigger { width: 33px; min-width: 33px; height: 33px; min-height: 33px; }
+
+  /* Theme adaptations for Light Mode */
+  html[data-theme="light"] .employee-table-wrap[data-view-mode="straight"] {
+    background: #ffffff;
+    box-shadow: 0 4px 16px rgba(15,23,42,.06);
+  }
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] thead th {
+    background: #f1f5f9;
+    color: var(--ink);
+  }
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] .col-freeze-no,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] .col-freeze-name,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] .col-freeze-action {
+    background: #ffffff;
+    box-shadow: 4px 0 10px -2px rgba(15,23,42,.08);
+  }
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] .col-freeze-action {
+    box-shadow: -4px 0 10px -2px rgba(15,23,42,.08);
+  }
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] thead th.col-freeze-no,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] thead th.col-freeze-name,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] thead th.col-freeze-action {
+    background: #eef2f6;
+  }
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td {
+    background: #f8fafc;
+  }
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-no,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-name,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-action {
+    background: #f8fafc;
+  }
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:hover td,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-no,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-name,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-action {
+    background: rgba(37,99,235,.08) !important;
+  }
+  html[data-theme="light"] .employee-straight-scroll-notice {
+    background: rgba(37,99,235,.06);
+    border-color: rgba(37,99,235,.20);
+    color: var(--ink);
+  }
   .employee-structure-value { display: grid; gap: 3px; }
   .employee-assignment-value { color: var(--text); overflow-wrap: anywhere; }
   .employee-table-wrap .employee-status-badge { white-space: nowrap; }
@@ -521,23 +824,33 @@
         </button>
       </section>
 
+      <div class="employee-straight-scroll-notice" data-straight-scroll-notice aria-hidden="true" hidden>
+        <span class="employee-straight-scroll-notice__icon">⇄</span>
+        <span>Mode Satu Baris: Geser horizontal untuk melihat 10 kolom lengkap. Kolom <strong>No / NIP</strong>, <strong>Nama Employee</strong>, dan <strong>Aksi</strong> tetap terkunci (freeze).</span>
+      </div>
+
       <div class="employee-table-wrap" id="employee-list-table" data-employee-table-scroll data-view-mode="compact" tabindex="0" role="region" aria-label="Daftar Employee">
         <table class="table employee-list-table" data-column-selector-table data-view-mode="compact">
           <thead>
             <tr>
+              {# Compact Mode Headers #}
               <th class="employee-view-compact" data-column-key="nip">NIP / Tgl gabung</th>
-              <th class="employee-view-straight" data-column-key="nip" data-field-key="employee-number">NIP</th>
-              <th class="employee-view-straight" data-column-key="nip" data-field-key="join-date">Tgl gabung</th>
               <th class="employee-view-compact" data-column-key="name">Nama employee / email</th>
-              <th class="employee-view-straight" data-column-key="name" data-field-key="employee-name">Nama employee</th>
-              <th class="employee-view-straight" data-column-key="name" data-field-key="work-email">Email</th>
               <th class="employee-view-compact" data-column-key="department-position">Department / Jabatan</th>
+
+              {# Straight Mode (1 Baris) Headers #}
+              <th class="employee-view-straight col-freeze-no" data-column-key="nip" data-field-key="employee-number">No / NIP</th>
+              <th class="employee-view-straight col-freeze-name" data-column-key="name" data-field-key="employee-name">Nama Employee</th>
+              <th class="employee-view-straight" data-column-key="nip" data-field-key="join-date">Tgl gabung</th>
+              <th class="employee-view-straight" data-column-key="name" data-field-key="work-email">Email</th>
               <th class="employee-view-straight" data-column-key="department-position" data-field-key="department">Department</th>
               <th class="employee-view-straight" data-column-key="department-position" data-field-key="position">Jabatan</th>
+
+              {# Shared Columns #}
               <th data-column-key="assignment">Assignment</th>
               <th data-column-key="account-state">Status akun</th>
               <th data-column-key="status">Status</th>
-              <th>
+              <th class="col-freeze-action">
                 <span data-employee-bulk-normal>Aksi</span>
                 <label class="employee-bulk-selection-label" data-employee-bulk-hidden hidden>
                   <span>All</span>
@@ -560,18 +873,15 @@
             {% set employee_department_id = employee.directory_department_id or employee.department_id %}
             {% set employee_position_id = employee.directory_position_id or employee.position_id %}
             <tr data-employee-bulk-row data-employee-id="{{ employee.id }}" data-employee-number="{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }}" data-employee-name="{{ employee_name }}" data-inline-placement-row data-inline-placement-endpoint="{{ url_for('admin.employees_inline_placement_update', employee_id=employee.id) }}" data-activation-readiness-endpoint="{{ url_for('admin.employees_activation_readiness', employee_id=employee.id) }}" data-activation-endpoint="{{ url_for('admin.employees_activate', employee_id=employee.id) }}">
+              {# Compact Mode Cells #}
               <td class="employee-view-compact" data-column-key="nip">
                 <div>{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</div>
                 <div class="muted">{{ (employee.directory_join_date or employee.join_date or employee.hire_date)|ddmmyyyy or "-" }}</div>
               </td>
-              <td class="employee-view-straight" data-column-key="nip" data-field-key="employee-number">{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</td>
-              <td class="employee-view-straight" data-column-key="nip" data-field-key="join-date">{{ (employee.directory_join_date or employee.join_date or employee.hire_date)|ddmmyyyy or "-" }}</td>
               <td class="employee-view-compact" data-column-key="name">
                 <div>{{ employee_name }}</div>
                 <div class="muted">{{ employee.directory_work_email or employee.work_email or employee.email or employee.directory_phone or "-" }}</div>
               </td>
-              <td class="employee-view-straight" data-column-key="name" data-field-key="employee-name">{{ employee_name }}</td>
-              <td class="employee-view-straight" data-column-key="name" data-field-key="work-email">{{ employee.directory_work_email or employee.work_email or employee.email or employee.directory_phone or "-" }}</td>
               <td class="employee-view-compact" data-column-key="department-position">
                 <div class="employee-structure-value" data-inline-placement-controls="compact">
                   <span class="employee-inline-placement-display" data-inline-placement-display="department">{{ employee.directory_department_name or employee.department_name or employee.department or employee_department_id or "-" }}</span>
@@ -586,9 +896,26 @@
                   </select>
                 </div>
               </td>
+
+              {# Straight Mode (1 Baris) Cells #}
+              <td class="employee-view-straight col-freeze-no" data-column-key="nip" data-field-key="employee-number">
+                <div class="employee-straight-no-cell">
+                  <span class="employee-straight-idx" title="No. Urut">{{ (pagination.page - 1) * pagination.per_page + loop.index if pagination and pagination.per_page else loop.index }}</span>
+                  <span class="employee-straight-nip" title="NIP Pegawai">{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</span>
+                </div>
+              </td>
+              <td class="employee-view-straight col-freeze-name" data-column-key="name" data-field-key="employee-name">
+                <strong class="employee-straight-name" title="{{ employee_name }}">{{ employee_name }}</strong>
+              </td>
+              <td class="employee-view-straight" data-column-key="nip" data-field-key="join-date">
+                <span class="employee-straight-date">{{ (employee.directory_join_date or employee.join_date or employee.hire_date)|ddmmyyyy or "-" }}</span>
+              </td>
+              <td class="employee-view-straight" data-column-key="name" data-field-key="work-email">
+                <span class="employee-straight-email" title="{{ employee.directory_work_email or employee.work_email or employee.email or employee.directory_phone or '-' }}">{{ employee.directory_work_email or employee.work_email or employee.email or employee.directory_phone or "-" }}</span>
+              </td>
               <td class="employee-view-straight" data-column-key="department-position" data-field-key="department">
                 <div data-inline-placement-controls="straight">
-                  <span class="employee-inline-placement-display" data-inline-placement-display="department">{{ employee.directory_department_name or employee.department_name or employee.department or employee_department_id or "-" }}</span>
+                  <span class="employee-inline-placement-display employee-straight-dept" data-inline-placement-display="department">{{ employee.directory_department_name or employee.department_name or employee.department or employee_department_id or "-" }}</span>
                   <select class="input employee-inline-placement-select" data-inline-placement-department aria-label="Department {{ employee_name }}" hidden>
                     <option value="">Pilih Department</option>
                     {% for department in departments %}<option value="{{ department.id }}" {% if employee_department_id and employee_department_id|int == department.id|int %}selected{% endif %}>{{ department.name }}</option>{% endfor %}
@@ -597,17 +924,19 @@
               </td>
               <td class="employee-view-straight" data-column-key="department-position" data-field-key="position">
                 <div data-inline-placement-controls="straight">
-                  <span class="employee-inline-placement-display" data-inline-placement-display="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee_position_id or "-" }}</span>
+                  <span class="employee-inline-placement-display employee-straight-pos" data-inline-placement-display="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee_position_id or "-" }}</span>
                   <select class="input employee-inline-placement-select" data-inline-placement-position aria-label="Jabatan {{ employee_name }}" hidden>
                     <option value="">Pilih Jabatan</option>
                     {% for position in positions %}<option value="{{ position.id }}" data-department-id="{{ position.department_id or '' }}" {% if employee_position_id and employee_position_id|int == position.id|int %}selected{% endif %}>{{ position.name }}</option>{% endfor %}
                   </select>
                 </div>
               </td>
+
+              {# Shared Cells #}
               <td data-column-key="assignment"><div class="employee-assignment-value">{{ employee.directory_assignment_label or "Unassigned" }}</div></td>
               <td data-column-key="account-state"><span class="employee-account-state">{{ employee_account_labels.get(employee_account_state, employee_account_state|replace("_", " ")|title) }}</span></td>
               <td data-column-key="status"><span class="employee-status-badge is-{{ employee_status }}" data-employee-employment-status>{{ employee_status|replace("_", " ")|title }}</span></td>
-              <td>
+              <td class="col-freeze-action">
                 <span class="employee-inline-placement-status" data-inline-placement-status hidden aria-live="polite"></span>
                 <div class="employee-actions" data-employee-bulk-normal>
                   <div class="employee-row-action" data-employee-row-action>
@@ -1226,6 +1555,10 @@
         viewButtons.forEach((button) => {
           button.setAttribute('aria-pressed', button.dataset.employeeViewMode === nextMode ? 'true' : 'false');
         });
+        const straightNotice = document.querySelector('[data-straight-scroll-notice]');
+        if (straightNotice) {
+          straightNotice.hidden = nextMode !== 'straight';
+        }
         if (persist) {
           try {
             localStorage.setItem(storageKey, nextMode);
@@ -1239,6 +1572,9 @@
         button.addEventListener('click', () => applyViewMode(button.dataset.employeeViewMode));
       });
       applyViewMode(readViewMode(), false);
+      employeeTableScroll?.addEventListener('scroll', () => {
+        closeActionMenus();
+      }, { passive: true });
     }
 
     const columnSelector = document.querySelector('[data-component="ColumnSelector"]');

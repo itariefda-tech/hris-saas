@@ -111,13 +111,16 @@ def test_employee_list_declares_compact_and_single_row_view_contracts():
     assert 'data-inline-placement-controls="compact"' in template
     assert 'data-inline-placement-controls="straight"' in template
     assert 'data-employee-table-scroll data-view-mode="compact" tabindex="0" role="region"' in template
-    assert '.employee-table-wrap[data-view-mode="straight"] { scrollbar-gutter: stable; }' in template
-    assert '.employee-list-table[data-view-mode="straight"] { width: 100%; min-width: 1080px; table-layout: fixed; }' in template
-    assert '.employee-list-table[data-view-mode="straight"] [data-field-key="work-email"] { width: 16%; }' in template
-    assert '.employee-list-table[data-view-mode="straight"] th:last-child,' in template
-    assert '.employee-list-table[data-view-mode="straight"] thead th:last-child,' in template
-    assert 'position: sticky; right: 0; z-index: 3; background: var(--panel);' in template
-    assert '.employee-list-table[data-view-mode="straight"] thead th:last-child { z-index: 4; }' in template
+    assert '.employee-table-wrap[data-view-mode="straight"] {' in template
+    assert 'scrollbar-gutter: stable;' in template
+    assert '.employee-list-table[data-view-mode="straight"] {' in template
+    assert '[data-field-key="work-email"]' in template
+    assert '.col-freeze-no' in template
+    assert '.col-freeze-name' in template
+    assert '.col-freeze-action' in template
+    assert 'position: sticky;' in template
+    assert 'right: 0;' in template
+    assert 'left: 0;' in template
     assert 'employeeTableScroll.dataset.viewMode = nextMode;' in template
     assert 'employeeTableScroll.scrollLeft = 0;' in template
     assert 'root.dataset.employeeListView === "straight"' in script
