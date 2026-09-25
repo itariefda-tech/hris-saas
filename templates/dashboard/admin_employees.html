@@ -273,10 +273,10 @@
     border-bottom: 1px solid var(--border);
   }
   .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td {
-    background: rgba(255,255,255,.018);
+    background: color-mix(in srgb, var(--panel, #101a30) 95%, #ffffff 5%);
   }
   .employee-list-table[data-view-mode="straight"] tbody tr:hover td {
-    background: rgba(56,189,248,.09) !important;
+    background: color-mix(in srgb, var(--accent, #38bdf8) 12%, var(--panel, #101a30) 88%) !important;
   }
 
   /* Column widths: comfortable fit without truncation */
@@ -350,20 +350,20 @@
   }
 
   /* =========================================================================
-     REDESIGNED FROZEN / STICKY COLUMNS
+     REDESIGNED FROZEN / STICKY COLUMNS - 100% SOLID & OPAQUE (NO BLEED-THROUGH)
      ========================================================================= */
   /* Left Sticky 1: No Urut (Width 56px, left 0) */
   .employee-list-table[data-view-mode="straight"] .col-freeze-no {
     position: sticky;
     left: 0;
     z-index: 10;
-    background: var(--panel);
+    background: var(--panel, #101a30) !important;
   }
   .employee-list-table[data-view-mode="straight"] thead th.col-freeze-no {
     position: sticky;
     left: 0;
     z-index: 15;
-    background: var(--panel);
+    background: color-mix(in srgb, var(--panel, #101a30) 90%, #64748b 10%) !important;
     border-bottom: 2px solid var(--border);
   }
 
@@ -372,18 +372,18 @@
     position: sticky;
     left: 56px;
     z-index: 10;
-    background: var(--panel);
-    border-right: 1px solid var(--border);
-    box-shadow: 4px 0 10px -2px rgba(0,0,0,.28);
+    background: var(--panel, #101a30) !important;
+    border-right: 2px solid var(--border);
+    box-shadow: 4px 0 12px -2px rgba(0,0,0,.28);
   }
   .employee-list-table[data-view-mode="straight"] thead th.col-freeze-name {
     position: sticky;
     left: 56px;
     z-index: 15;
-    background: var(--panel);
+    background: color-mix(in srgb, var(--panel, #101a30) 90%, #64748b 10%) !important;
     border-bottom: 2px solid var(--border);
-    border-right: 1px solid var(--border);
-    box-shadow: 4px 0 10px -2px rgba(0,0,0,.28);
+    border-right: 2px solid var(--border);
+    box-shadow: 4px 0 12px -2px rgba(0,0,0,.28);
   }
 
   /* Fallback if No column is hidden: shift Name to left 0 */
@@ -392,48 +392,40 @@
   }
 
   /* Right Sticky: Action (right 0) */
-  .employee-list-table[data-view-mode="straight"] .col-freeze-action {
-    position: sticky;
-    right: 0;
-    z-index: 10;
-    background: var(--panel);
-    border-left: 1px solid var(--border);
-    box-shadow: -4px 0 10px -2px rgba(0,0,0,.28);
-  }
-  .employee-list-table[data-view-mode="straight"] thead th.col-freeze-action {
-    position: sticky;
-    right: 0;
-    z-index: 15;
-    background: var(--panel);
-    border-bottom: 2px solid var(--border);
-    border-left: 1px solid var(--border);
-    box-shadow: -4px 0 10px -2px rgba(0,0,0,.28);
-  }
-  .employee-list-table[data-view-mode="straight"] thead th:last-child {
-    z-index: 15;
-    position: sticky;
-    right: 0;
-  }
-  .employee-list-table[data-view-mode="straight"] thead th:last-child,
+  .employee-list-table[data-view-mode="straight"] .col-freeze-action,
   .employee-list-table[data-view-mode="straight"] tbody td:last-child {
     position: sticky;
     right: 0;
     z-index: 10;
-    background: var(--panel);
+    background: var(--panel, #101a30) !important;
+    border-left: 2px solid var(--border);
+    box-shadow: -4px 0 12px -2px rgba(0,0,0,.28);
+  }
+  .employee-list-table[data-view-mode="straight"] thead th.col-freeze-action,
+  .employee-list-table[data-view-mode="straight"] thead th:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 15;
+    background: color-mix(in srgb, var(--panel, #101a30) 90%, #64748b 10%) !important;
+    border-bottom: 2px solid var(--border);
+    border-left: 2px solid var(--border);
+    box-shadow: -4px 0 12px -2px rgba(0,0,0,.28);
   }
 
-  /* Seamless hover on frozen columns */
-  .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-no,
-  .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-name,
-  .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-action {
-    background: rgba(56,189,248,.12) !important;
-  }
-
-  /* Zebra on frozen columns */
+  /* Zebra on frozen columns - 100% solid opaque */
   .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-no,
   .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-name,
-  .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-action {
-    background: color-mix(in srgb, var(--panel) 96%, #fff 4%);
+  .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-action,
+  .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td:last-child {
+    background: color-mix(in srgb, var(--panel, #101a30) 95%, #ffffff 5%) !important;
+  }
+
+  /* Seamless solid hover on table rows and frozen columns - 100% solid opaque, NO transparency bleed */
+  .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-no,
+  .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-name,
+  .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-action,
+  .employee-list-table[data-view-mode="straight"] tbody tr:hover td:last-child {
+    background: color-mix(in srgb, var(--accent, #38bdf8) 14%, var(--panel, #101a30) 86%) !important;
   }
 
   /* Straight mode scrolling notice bar & interactive buttons */
@@ -501,30 +493,35 @@
   }
   html[data-theme="light"] .employee-list-table[data-view-mode="straight"] .col-freeze-no,
   html[data-theme="light"] .employee-list-table[data-view-mode="straight"] .col-freeze-name,
-  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] .col-freeze-action {
-    background: #ffffff;
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] .col-freeze-action,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody td:last-child {
+    background: #ffffff !important;
   }
   html[data-theme="light"] .employee-list-table[data-view-mode="straight"] .col-freeze-name {
     box-shadow: 4px 0 10px -2px rgba(15,23,42,.08);
   }
-  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] .col-freeze-action {
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] .col-freeze-action,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody td:last-child {
     box-shadow: -4px 0 10px -2px rgba(15,23,42,.08);
   }
   html[data-theme="light"] .employee-list-table[data-view-mode="straight"] thead th.col-freeze-no,
   html[data-theme="light"] .employee-list-table[data-view-mode="straight"] thead th.col-freeze-name,
-  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] thead th.col-freeze-action {
-    background: #f1f5f9;
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] thead th.col-freeze-action,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] thead th:last-child {
+    background: #f1f5f9 !important;
   }
   html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-no,
   html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-name,
-  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-action {
-    background: #f8fafc;
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td.col-freeze-action,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td:last-child {
+    background: #f8fafc !important;
   }
   html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:hover td,
   html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-no,
   html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-name,
-  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-action {
-    background: rgba(37,99,235,.08) !important;
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:hover td.col-freeze-action,
+  html[data-theme="light"] .employee-list-table[data-view-mode="straight"] tbody tr:hover td:last-child {
+    background: #edf4fe !important;
   }
   html[data-theme="light"] .employee-straight-scroll-notice {
     background: rgba(37,99,235,.06);

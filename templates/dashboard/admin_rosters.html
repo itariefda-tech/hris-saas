@@ -649,7 +649,7 @@
     vertical-align: middle;
   }
   .roster-matrix-table thead th {
-    background: color-mix(in srgb, var(--panel) 80%, var(--border));
+    background: color-mix(in srgb, var(--panel, #101a30) 85%, #64748b 15%);
     font-weight: 750;
     font-size: 11.5px;
     letter-spacing: 0.03em;
@@ -692,15 +692,15 @@
     background: color-mix(in srgb, #ef4444 3%, transparent);
   }
 
-  /* Freeze / Sticky Columns Left */
+  /* Freeze / Sticky Columns Left - 100% Solid & Opaque */
   .roster-matrix-table .sticky-col {
     position: sticky;
-    z-index: 3;
-    background: var(--panel);
+    z-index: 10;
+    background: var(--panel, #101a30) !important;
   }
   .roster-matrix-table thead .sticky-col {
-    z-index: 5;
-    background: color-mix(in srgb, var(--panel) 80%, var(--border));
+    z-index: 15;
+    background: color-mix(in srgb, var(--panel, #101a30) 85%, #64748b 15%) !important;
   }
   .col-no {
     left: 0;
@@ -716,16 +716,16 @@
     max-width: 231px;
     text-align: left !important;
     padding: 6px 10px !important;
-    box-shadow: 3px 0 6px -2px rgba(0,0,0,0.12);
+    box-shadow: 4px 0 10px -2px rgba(0,0,0,0.25);
     border-right: 2px solid var(--border) !important;
   }
   .col-summary-label {
     left: 0;
     text-align: right !important;
     padding-right: 12px !important;
-    box-shadow: 3px 0 6px -2px rgba(0,0,0,0.12);
+    box-shadow: 4px 0 10px -2px rgba(0,0,0,0.25);
     border-right: 2px solid var(--border) !important;
-    background: color-mix(in srgb, var(--panel) 88%, var(--border)) !important;
+    background: color-mix(in srgb, var(--panel, #101a30) 85%, #64748b 15%) !important;
   }
 
   /* Mode Ringkas 1 Col 2 Field Atas-Bawah (Rapat & Berdekatan) */
@@ -765,29 +765,29 @@
     display: block;
   }
 
-  /* Freeze / Sticky Columns Right */
+  /* Freeze / Sticky Columns Right - 100% Solid & Opaque */
   .roster-matrix-table .sticky-col-right {
     position: sticky;
-    z-index: 3;
-    background: var(--panel);
+    z-index: 10;
+    background: var(--panel, #101a30) !important;
   }
   .roster-matrix-table thead .sticky-col-right {
-    z-index: 5;
-    background: color-mix(in srgb, var(--panel) 80%, var(--border));
+    z-index: 15;
+    background: color-mix(in srgb, var(--panel, #101a30) 85%, #64748b 15%) !important;
   }
   .col-hk, .col-hk-val {
     right: 56px;
     width: 56px;
     min-width: 56px;
-    box-shadow: -3px 0 6px -2px rgba(0,0,0,0.12);
+    box-shadow: -4px 0 10px -2px rgba(0,0,0,0.25);
     border-left: 2px solid var(--border) !important;
-    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 8%) !important;
+    background: color-mix(in srgb, var(--panel, #101a30) 90%, var(--accent, #38bdf8) 10%) !important;
   }
   .col-off, .col-off-val {
     right: 0;
     width: 56px;
     min-width: 56px;
-    background: color-mix(in srgb, var(--panel) 92%, #ef4444 8%) !important;
+    background: color-mix(in srgb, var(--panel, #101a30) 90%, #ef4444 10%) !important;
   }
   .col-hk-val strong {
     color: var(--accent);
@@ -798,6 +798,17 @@
     color: #dc2626;
     font-weight: 850;
     font-size: 14px;
+  }
+
+  /* Seamless solid hover on matrix rows and sticky columns - 100% solid opaque */
+  .roster-matrix-table tbody tr:hover td.sticky-col {
+    background: color-mix(in srgb, var(--accent, #38bdf8) 12%, var(--panel, #101a30) 88%) !important;
+  }
+  .roster-matrix-table tbody tr:hover td.sticky-col-right.col-hk-val {
+    background: color-mix(in srgb, var(--accent, #38bdf8) 18%, var(--panel, #101a30) 82%) !important;
+  }
+  .roster-matrix-table tbody tr:hover td.sticky-col-right.col-off-val {
+    background: color-mix(in srgb, #ef4444 16%, var(--panel, #101a30) 84%) !important;
   }
 
   /* Cell shift badges */
@@ -858,7 +869,7 @@
 
   /* Footer Summary & Details */
   .matrix-summary-row td {
-    background: color-mix(in srgb, var(--panel) 75%, var(--border));
+    background: color-mix(in srgb, var(--panel, #101a30) 85%, #64748b 15%);
     font-weight: 750;
     font-size: 12px;
   }
@@ -871,6 +882,40 @@
   .matrix-daily-total {
     font-size: 13px;
     font-weight: 800;
+  }
+
+  /* Light Theme & Solid Theme Adaptations for Roster Matrix Sticky Columns */
+  html[data-theme="light"] .roster-matrix-table thead th,
+  html[data-theme="light"] .roster-matrix-table thead .sticky-col,
+  html[data-theme="light"] .roster-matrix-table thead .sticky-col-right {
+    background: #eef2f7 !important;
+    color: var(--ink);
+  }
+  html[data-theme="light"] .roster-matrix-table td.sticky-col {
+    background: #ffffff !important;
+  }
+  html[data-theme="light"] .roster-matrix-table .col-summary-label {
+    background: #f1f5f9 !important;
+  }
+  html[data-theme="light"] .roster-matrix-table .col-hk,
+  html[data-theme="light"] .roster-matrix-table .col-hk-val {
+    background: #eff6ff !important;
+  }
+  html[data-theme="light"] .roster-matrix-table .col-off,
+  html[data-theme="light"] .roster-matrix-table .col-off-val {
+    background: #fef2f2 !important;
+  }
+  html[data-theme="light"] .roster-matrix-table tbody tr:hover td.sticky-col {
+    background: #f0f7ff !important;
+  }
+  html[data-theme="light"] .roster-matrix-table tbody tr:hover td.sticky-col-right.col-hk-val {
+    background: #dbeafe !important;
+  }
+  html[data-theme="light"] .roster-matrix-table tbody tr:hover td.sticky-col-right.col-off-val {
+    background: #fee2e2 !important;
+  }
+  html[data-theme="light"] .roster-matrix-table .matrix-summary-row td {
+    background: #f1f5f9 !important;
   }
 
   .roster-matrix-footer {
