@@ -130,14 +130,31 @@
 {% set open_roster_import = daily_view == "import" %}
 {% if open_roster_import %}{% set daily_view = "list" %}{% endif %}
 <style>
-  .roster-selection-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
-  .roster-selection-toolbar > [data-roster-selection-count] { flex:1 1 220px; min-width:0; line-height:1.5; }
+  .roster-selection-toolbar {
+    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
+    padding:6px 12px; margin:2px 0 10px 0; border-radius:9px;
+    background:color-mix(in srgb, var(--accent) 5%, transparent);
+    border:1px dashed color-mix(in srgb, var(--accent) 22%, transparent);
+    min-height:38px; box-sizing:border-box;
+  }
+  .roster-selection-toolbar > [data-roster-selection-count] {
+    flex:1 1 auto; min-width:0; line-height:1.45; font-size:12.5px; font-weight:650;
+  }
   .roster-selection-buttons { display:flex; align-items:center; gap:8px; margin-left:auto; flex-shrink:0; }
   .roster-selection-buttons > .btn { flex:0 0 auto; width:auto; }
   .roster-select-all-label { display:inline-flex; flex-direction:column; align-items:center; gap:6px; cursor:pointer; }
   .roster-selection-menu-wrap { position:relative; }
-  .roster-selection-menu { position:absolute; top:calc(100% + 6px); right:0; z-index:20; min-width:140px; padding:6px; border:1px solid var(--border); border-radius:10px; background:var(--panel); color:var(--text); box-shadow:0 8px 24px rgba(0,0,0,.18); }
-  .roster-selection-menu .btn { width:100%; }
+  .roster-selection-menu-wrap button[data-roster-selection-menu-toggle] {
+    display:inline-flex; align-items:center; justify-content:center;
+    width:32px; height:32px; min-width:32px; padding:0; border-radius:8px;
+    font-size:18px; line-height:1; cursor:pointer;
+  }
+  .roster-selection-menu {
+    position:absolute; top:calc(100% + 6px); right:0; z-index:20; min-width:140px; padding:6px;
+    border:1px solid var(--border); border-radius:10px; background:var(--panel); color:var(--text);
+    box-shadow:0 8px 24px rgba(0,0,0,.18); display:flex; flex-direction:column; gap:4px;
+  }
+  .roster-selection-menu .btn { width:100%; text-align:left; }
   .roster-list-panel [hidden] { display:none !important; }
   .roster-shell { display:grid; grid-template-columns:minmax(0, 1fr); min-width:0; gap:12px; }
   .roster-filter-grid,
@@ -1480,14 +1497,27 @@
         <button class="badge roster-publication-trigger {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span class="sr-only">Status Publikasi Roster</span></button>
       </div>
     </header>
-     <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ roster_workspace_url() }}">
-       <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
-       {% if roster_tab == 'daily' %}
-       <input type="hidden" name="month" value="{{ month_key }}" />
-       {% else %}
-       <div class="form-row"><label class="label" for="list-month-local">Bulan Daftar Roster</label><input class="input" id="list-month-local" type="month" name="list_month" value="{{ list_month_key }}" required /></div>
-       {% endif %}
-       <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
+    <div class="roster-selection-toolbar" data-daily-roster-selection>
+      <span class="muted" id="rosterBulkStatus" data-roster-selection-count role="status" aria-live="polite">{{ 'Bulk nonaktif · aktifkan toggle untuk memilih roster.' if filters.site_id else 'Pilih bulan dan Site terlebih dulu untuk aksi Bulk' }}</span>
+      <div class="roster-selection-buttons">
+        <div class="roster-selection-menu-wrap" hidden>
+          <button class="btn secondary" type="button" data-roster-selection-menu-toggle aria-label="Buka aksi untuk roster terpilih" title="Pilih minimal satu roster" aria-expanded="false" aria-controls="rosterSelectionMenu" disabled>⋮</button>
+          <div id="rosterSelectionMenu" class="roster-selection-menu" role="menu" aria-label="Aksi roster terpilih" hidden>
+            <button class="btn secondary" type="button" role="menuitem" data-roster-copy-selected title="Salin roster metode Harian terpilih ke periode lain"{% if roster_tab != 'daily' %} hidden disabled{% endif %}>Salin</button>
+            <button class="btn secondary" type="button" role="menuitem" data-roster-lock-selected title="Lock roster eligible; roster lain akan dilewati">Lock Roster</button>
+            <button class="btn danger" type="button" role="menuitem" data-roster-delete-selected title="Hapus roster eligible; roster Final atau terpakai akan dilewati">Hapus</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ roster_workspace_url() }}">
+      <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
+      {% if roster_tab == 'daily' %}
+      <input type="hidden" name="month" value="{{ month_key }}" />
+      {% else %}
+      <div class="form-row"><label class="label" for="list-month-local">Bulan Daftar Roster</label><input class="input" id="list-month-local" type="month" name="list_month" value="{{ list_month_key }}" required /></div>
+      {% endif %}
+      <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
       <div class="form-row">
         <label class="label" for="roster-employee-filter">Employee</label>
         <select class="input" id="roster-employee-filter" name="employee_user_id">
@@ -1498,19 +1528,6 @@
         </select>
       </div>
     </form>
-     <div class="roster-selection-toolbar" data-daily-roster-selection>
-      <span class="muted" id="rosterBulkStatus" data-roster-selection-count role="status" aria-live="polite">{{ 'Bulk nonaktif · aktifkan toggle untuk memilih roster.' if filters.site_id else 'Pilih bulan dan Site terlebih dulu untuk aksi Bulk' }}</span>
-      <div class="roster-selection-buttons">
-      <div class="roster-selection-menu-wrap" hidden>
-        <button class="btn secondary" type="button" data-roster-selection-menu-toggle aria-label="Buka aksi untuk roster terpilih" title="Pilih minimal satu roster" aria-expanded="false" aria-controls="rosterSelectionMenu" disabled>⋮</button>
-        <div id="rosterSelectionMenu" class="roster-selection-menu" role="menu" aria-label="Aksi roster terpilih" hidden>
-          <button class="btn secondary" type="button" role="menuitem" data-roster-copy-selected title="Salin roster metode Harian terpilih ke periode lain"{% if roster_tab != 'daily' %} hidden disabled{% endif %}>Salin</button>
-          <button class="btn secondary" type="button" role="menuitem" data-roster-lock-selected title="Lock roster eligible; roster lain akan dilewati">Lock Roster</button>
-          <button class="btn danger" type="button" role="menuitem" data-roster-delete-selected title="Hapus roster eligible; roster Final atau terpakai akan dilewati">Hapus</button>
-        </div>
-      </div>
-    </div>
-    </div>
      <form method="post" action="{{ url_for('admin.rosters_selected_action') }}" data-roster-selected-action-form hidden>
        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
        <input type="hidden" name="return_roster_tab" value="{{ roster_tab }}" />

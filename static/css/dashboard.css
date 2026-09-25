@@ -4944,6 +4944,75 @@ html[data-theme="light"] .rotation-pattern span {
   background: rgba(16, 185, 129, .08);
 }
 
+.roster-selection-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px;
+  margin: 2px 0 10px 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--accent) 22%, transparent);
+  min-height: 38px;
+  box-sizing: border-box;
+}
+.roster-selection-toolbar > [data-roster-selection-count] {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.45;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.roster-selection-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.roster-selection-buttons > .btn {
+  flex: 0 0 auto;
+  width: auto;
+}
+.roster-selection-menu-wrap {
+  position: relative;
+}
+.roster-selection-menu-wrap button[data-roster-selection-menu-toggle] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  border-radius: 8px;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.roster-selection-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 140px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.roster-selection-menu .btn {
+  width: 100%;
+  text-align: left;
+}
+
 .rotation-membership-end-modal {
   max-width: 460px;
 }
