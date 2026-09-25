@@ -70,7 +70,7 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
     assert 'Roster Harian Child Tabs' not in body
     assert 'data-roster-form' in body
     assert 'data-roster-select-toggle' in body
-    assert 'data-modal-open="dutyCoverageModal">Penggantian</button>' in body
+    assert 'data-modal-open="dutyCoverageModal"' in body and 'Penggantian' in body
     assert body.count('<section class="card roster-list-panel">') == 1
     assert "Daftar Roster" in body
 

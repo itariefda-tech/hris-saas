@@ -5,8 +5,14 @@
       <button class="daily-shift-setup-toggle" type="button" data-group-shift-setup-toggle data-tooltip="Create Shift" aria-label="Create Shift" aria-controls="groupShiftSetupContent" aria-expanded="false">
         <svg class="daily-shift-setup-toggle-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M6 3v3M18 3v3M4.5 9h15M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M12 12v5M9.5 14.5h5"/></svg>
       </button>
-      <button class="btn secondary rotation-intro-icon" type="button" data-modal-open="scheduledChangeModal" aria-label="Perubahan Terjadwal" title="Perubahan Terjadwal" aria-haspopup="dialog">⇄</button>
-      <button class="btn secondary rotation-intro-icon" type="button" data-modal-open="rotationHistoryModal" aria-label="Log History" title="Log History" aria-haspopup="dialog">◷</button>
+      <button class="btn secondary rotation-intro-icon" type="button" data-modal-open="scheduledChangeModal" aria-label="Perubahan Terjadwal" title="Perubahan Terjadwal" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16l-4-4m0 0l4-4m-4 4h18M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+        <span class="sr-only">Perubahan Terjadwal</span>
+      </button>
+      <button class="btn secondary rotation-intro-icon" type="button" data-modal-open="rotationHistoryModal" aria-label="Log History" title="Log History / Riwayat Rotasi" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>
+        <span class="sr-only">Log History</span>
+      </button>
     </div>
   </div>
   <form data-roster-group-setup data-preview-url="{{ url_for('admin.roster_group_setup_preview') }}" data-save-url="{{ url_for('admin.roster_group_setup_save') }}" data-shift-save-url="{{ url_for('admin.daily_roster_shift_setup_save') }}">
