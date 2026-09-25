@@ -4,7 +4,7 @@ document_type: execution
 status: ACTIVE
 module: employee/work-rules
 last_verified: 2026-09-25
-verified_against_commit: worktree
+verified_against_commit: c7b3d70dd0c7c7e1fac026009e4449eea42ff005
 supersedes: []
 code_references:
   - app.py
@@ -18,11 +18,10 @@ code_references:
 
 # Employee Capability — rancangan arsitektur
 
-Status eksekusi saat ini: **Phase 0–4 selesai pada implementation lokal. Backend
-Phase 3 sudah dipromosikan, sedangkan Admin UI dan Phase 4 berada pada worktree lokal.
-Enforcement tetap di balik rollout switch default-OFF. Phase 4 hanya menyiapkan
-observability, fail-closed deprecation gate, snapshot, dan disposable rehearsal;
-production zero-use serta cutover belum dinyatakan.** Evidence awal berada di
+Status eksekusi saat ini: **Phase 0–4 sudah dipromosikan dan dideploy pada release
+`c7b3d70dd0c7`. Enforcement tetap di balik rollout switch default-OFF. Phase 4 hanya
+menyiapkan observability, fail-closed deprecation gate, snapshot, dan disposable
+rehearsal; production zero-use serta cutover belum dinyatakan.** Evidence awal berada di
 [EMPLOYEE_CAPABILITY_PHASE0_CONTRACT_AUDIT.md](../../08-REFERENCE/employee/EMPLOYEE_CAPABILITY_PHASE0_CONTRACT_AUDIT.md).
 
 ## 1. Tujuan
@@ -417,9 +416,9 @@ Phase 3 admin write adapter tidak otomatis dimulai oleh penyelesaian Phase 2.
 
 ### Phase 3 — Admin write adapter
 
-Status: **IMPLEMENTED — backend promoted; additive Admin UI slice implemented locally**.
+Status: **RELEASED — backend dan additive Admin UI sudah dipromosikan serta dideploy**.
 
-Implementation evidence in the current worktree:
+Implementation evidence in release `c7b3d70dd0c7`:
 
 - `POST /api/admin/employee-capabilities/settings` is the canonical transactional writer;
 - `GET /api/admin/employee-capabilities/effective` and `GET /api/employee/capabilities`
@@ -459,7 +458,7 @@ separation.
 
 ### Phase 4 — Deprecation evidence
 
-Status: **IMPLEMENTED-LOCAL — evidence collection ready; external observation pending**.
+Status: **RELEASED — evidence collection ready; external observation pending**.
 
 - configuration route-hit dan canonical/legacy writer usage dicatat secara best-effort
   ke `audit_logs` dengan entity `employee_capability_telemetry`;
@@ -477,7 +476,7 @@ Status: **IMPLEMENTED-LOCAL — evidence collection ready; external observation 
 - local zero-use tanpa event hanya berstatus candidate; tidak pernah dianggap bukti
   production atau izin menghapus compatibility path.
 
-Evidence: [Employee Capability Phase 4 local deprecation evidence](../../07-EVIDENCE/regression-reports/20260925-employee-capability-phase4-deprecation-evidence.md).
+Evidence: [Employee Capability Phase 4 deprecation evidence](../../07-EVIDENCE/regression-reports/20260925-employee-capability-phase4-deprecation-evidence.md).
 
 Tidak ada penghapusan otomatis pada fase ini.
 
