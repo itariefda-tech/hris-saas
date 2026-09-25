@@ -14111,6 +14111,12 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.recruitment_application_document_download": "manage_employees_view",
         "admin.recruitment_application_accept": "manage_employees_add",
         "admin.employees": "manage_employees_view",
+        "admin.bulk_operations": "manage_employees_view",
+        "admin.bulk_operations_employee_rows": "manage_employees_view",
+        "admin.bulk_operations_employee_selection": "manage_employees_view",
+        "admin.bulk_operations_employee_preview": "manage_employees_actions",
+        "admin.bulk_operations_employee_apply": "manage_employees_actions",
+        "admin.bulk_operations_batch_detail": "manage_employees_view",
         "admin.employees_bulk_preview": "manage_employees_view",
         "admin.employees_bulk_movement_preview": "employee_movement.create",
         "admin.employees_bulk_movement_execute": "employee_movement.create",
@@ -16985,6 +16991,12 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.recruitment_application_document_download": "employees",
         "admin.recruitment_application_accept": "employees",
         "admin.employees": "employees",
+        "admin.bulk_operations": "employees",
+        "admin.bulk_operations_employee_rows": "employees",
+        "admin.bulk_operations_employee_selection": "employees",
+        "admin.bulk_operations_employee_preview": "employees",
+        "admin.bulk_operations_employee_apply": "employees",
+        "admin.bulk_operations_batch_detail": "employees",
         "admin.employees_create": "employees",
         "admin.employees_update": "employees",
         "admin.employees_resign": "employees",
@@ -88842,6 +88854,325 @@ def admin_bp() -> Blueprint:
                 ).replace("/0/", "/__EMPLOYEE_ID__/"),
             },
         )
+
+    def _bulk_operations_guard(*, manage: bool = False):
+        from services.employee import EmployeeUniformBulkOperationsService
+
+        user = _current_user()
+        _require_admin(user)
+        permission_keys = ["manage_employees", "manage_employees_actions"] if manage else [
+            "manage_employees",
+            "manage_employees_view",
+        ]
+        denied = _require_enterprise_route_guard(
+            user,
+            allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_EMPLOYEE,
+            permission_keys=permission_keys,
+        )
+        if denied:
+            return user, None, None, denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return user, None, None, (
+                jsonify(
+                    ok=False,
+                    code="tenant_context_required",
+                    message="Tenant context wajib dipilih sebelum membuka Bulk Operations.",
+                    details={},
+                ),
+                403,
+            )
+        permissions = _effective_permissions_for(user)
+        actor = _employee_core7_actor_payload(user, permissions)
+        actor["email"] = user.email
+        service = EmployeeUniformBulkOperationsService(_db_connect())
+        try:
+            service.assert_access(actor, int(tenant_id), manage=manage)
+        except Exception as exc:
+            service.conn.close()
+            return user, actor, int(tenant_id), _bulk_operations_error_response(exc)
+        return user, actor, int(tenant_id), service, permissions
+
+    def _bulk_operations_filters(source) -> dict:
+        return {
+            key: source.get(key)
+            for key in (
+                "q",
+                "status",
+                "department_id",
+                "position_id",
+                "job_level_id",
+                "site_id",
+                "certificate_type_id",
+                "assignment_id",
+                "join_from",
+                "join_to",
+                "profile_completeness",
+                "account_registration",
+                "contract_expiry_days",
+                "compliance_expiry_days",
+                "sort",
+                "direction",
+            )
+            if source.get(key) not in (None, "")
+        }
+
+    def _bulk_operations_selection_signer():
+        return URLSafeTimedSerializer(
+            current_app.secret_key,
+            salt="bulk-operations-selection-v1",
+        )
+
+    def _bulk_operations_error_response(exc: Exception):
+        from services.employee import EmployeeServiceError
+
+        if isinstance(exc, EmployeeServiceError):
+            payload = exc.to_dict()
+            payload["error"] = {
+                "code": payload["code"],
+                "message": payload["message"],
+                "details": payload["details"],
+            }
+            return jsonify(payload), exc.status_code
+        payload = {
+            "ok": False,
+            "code": "bulk_operation_error",
+            "message": str(exc),
+            "details": {},
+        }
+        payload["error"] = {
+            "code": payload["code"],
+            "message": payload["message"],
+            "details": payload["details"],
+        }
+        return jsonify(payload), 400
+
+    def _bulk_operations_load_selection(token: str, *, actor: dict, tenant_id: int) -> dict:
+        from services.employee import (
+            BULK_PREVIEW_TTL_SECONDS,
+            EmployeeBulkRequestError,
+            EmployeeValidationError,
+        )
+
+        try:
+            payload = _bulk_operations_selection_signer().loads(
+                str(token or ""), max_age=BULK_PREVIEW_TTL_SECONDS
+            )
+        except SignatureExpired as exc:
+            raise EmployeeValidationError(
+                "Selection sudah kedaluwarsa. Pilih Employee kembali.",
+                details={"code": "selection_expired"},
+            ) from exc
+        except BadSignature as exc:
+            raise EmployeeBulkRequestError("Selection token tidak valid.") from exc
+        if int(payload.get("actor_user_id") or 0) != int(actor.get("id") or 0):
+            raise EmployeeValidationError("Selection dibuat oleh actor berbeda.")
+        if int(payload.get("tenant_id") or 0) != int(tenant_id):
+            raise EmployeeValidationError("Selection berasal dari tenant berbeda.")
+        return payload
+
+    @bp.route("/bulk-operations", methods=["GET"])
+    def bulk_operations():
+        from services.employee import EmployeeServiceError
+
+        guarded = _bulk_operations_guard()
+        if len(guarded) == 4:
+            return guarded[3]
+        user, _actor, _tenant_id, service, permissions = guarded
+        try:
+            filters = service.normalize_filters(_bulk_operations_filters(request.args))
+        except EmployeeServiceError as exc:
+            service.conn.close()
+            return _bulk_operations_error_response(exc)
+        service.conn.close()
+        return render_template(
+            "dashboard/admin_bulk_operations.html",
+            user=user,
+            permissions=permissions,
+            bulk_filters=filters,
+            bulk_urls={
+                "rows": url_for("admin.bulk_operations_employee_rows"),
+                "selection": url_for("admin.bulk_operations_employee_selection"),
+                "preview": url_for("admin.bulk_operations_employee_preview"),
+                "apply": url_for("admin.bulk_operations_employee_apply"),
+                "batch_detail_template": url_for(
+                    "admin.bulk_operations_batch_detail", batch_id=0
+                ).replace("/0", "/__BATCH_ID__"),
+                "employee_list": url_for("admin.employees"),
+            },
+            bulk_limits={"selection": 1000, "cells": 5000},
+            bulk_can_manage=bool(
+                user.role == "hr_superadmin"
+                or permissions.get("manage_employees")
+                or permissions.get("manage_employees_actions")
+            ),
+        )
+
+    @bp.route("/bulk-operations/employee/rows", methods=["GET"])
+    def bulk_operations_employee_rows():
+        from services.employee import EmployeeServiceError
+
+        guarded = _bulk_operations_guard()
+        if len(guarded) == 4:
+            return guarded[3]
+        _user, actor, tenant_id, service, _permissions = guarded
+        try:
+            result = service.list_rows(
+                actor,
+                tenant_id=tenant_id,
+                filters=_bulk_operations_filters(request.args),
+                page=max(1, request.args.get("page", 1, type=int)),
+                per_page=request.args.get("per_page", 50, type=int),
+            )
+        except EmployeeServiceError as exc:
+            return _bulk_operations_error_response(exc)
+        finally:
+            service.conn.close()
+        return jsonify(ok=True, data=result)
+
+    @bp.route("/bulk-operations/employee/selection", methods=["POST"])
+    def bulk_operations_employee_selection():
+        from services.employee import EmployeeServiceError
+
+        guarded = _bulk_operations_guard()
+        if len(guarded) == 4:
+            return guarded[3]
+        _user, actor, tenant_id, service, _permissions = guarded
+        payload = request.get_json(silent=True) or {}
+        try:
+            selection = service.resolve_selection(
+                actor,
+                tenant_id=tenant_id,
+                filters=payload.get("filters"),
+                mode=payload.get("mode") or "explicit",
+                employee_ids=payload.get("employee_ids"),
+            )
+            signed_payload = {
+                **selection,
+                "actor_user_id": int(actor["id"]),
+                "tenant_id": int(tenant_id),
+            }
+            token = _bulk_operations_selection_signer().dumps(signed_payload)
+        except EmployeeServiceError as exc:
+            return _bulk_operations_error_response(exc)
+        finally:
+            service.conn.close()
+        return jsonify(
+            ok=True,
+            data={
+                "selection_token": token,
+                "count": selection["count"],
+                "mode": selection["mode"],
+                "selection_digest": selection["selection_digest"],
+                "expires_in_seconds": 1800,
+            },
+        )
+
+    @bp.route("/bulk-operations/employee/preview", methods=["POST"])
+    def bulk_operations_employee_preview():
+        from services.employee import EmployeeServiceError, ensure_bulk_operations_workspace_schema
+
+        guarded = _bulk_operations_guard(manage=True)
+        if len(guarded) == 4:
+            return guarded[3]
+        _user, actor, tenant_id, service, _permissions = guarded
+        payload = request.get_json(silent=True) or {}
+        try:
+            selection = _bulk_operations_load_selection(
+                payload.get("selection_token"), actor=actor, tenant_id=tenant_id
+            )
+            ensure_bulk_operations_workspace_schema(service.conn)
+            service.conn.commit()
+            service.conn.execute("BEGIN IMMEDIATE")
+            result = service.preview(
+                actor,
+                tenant_id=tenant_id,
+                selection=selection,
+                patches=payload.get("patches"),
+                bulk_changes=payload.get("bulk_changes"),
+            )
+            service.conn.commit()
+        except EmployeeServiceError as exc:
+            service.conn.rollback()
+            return _bulk_operations_error_response(exc)
+        except Exception:
+            service.conn.rollback()
+            current_app.logger.exception("Bulk Operations preview failed")
+            error = {
+                "code": "bulk_preview_failed",
+                "message": "Preview belum dapat dibuat.",
+                "details": {},
+            }
+            return jsonify(ok=False, error=error, **error), 500
+        finally:
+            service.conn.close()
+        return jsonify(ok=True, data=result)
+
+    @bp.route("/bulk-operations/employee/apply", methods=["POST"])
+    def bulk_operations_employee_apply():
+        from services.employee import EmployeeServiceError, ensure_bulk_operations_workspace_schema
+
+        guarded = _bulk_operations_guard(manage=True)
+        if len(guarded) == 4:
+            return guarded[3]
+        _user, actor, tenant_id, service, _permissions = guarded
+        payload = request.get_json(silent=True) or {}
+        try:
+            ensure_bulk_operations_workspace_schema(service.conn)
+            service.conn.commit()
+            service.conn.execute("BEGIN IMMEDIATE")
+            result, status_code = service.apply(
+                actor,
+                tenant_id=tenant_id,
+                preview_token=payload.get("preview_token"),
+                idempotency_key=request.headers.get("Idempotency-Key")
+                or payload.get("idempotency_key"),
+            )
+            service.conn.commit()
+        except EmployeeServiceError as exc:
+            service.conn.rollback()
+            return _bulk_operations_error_response(exc)
+        except Exception:
+            service.conn.rollback()
+            current_app.logger.exception("Bulk Operations apply failed")
+            error = {
+                "code": "bulk_apply_failed",
+                "message": "Apply dibatalkan dan seluruh perubahan di-rollback.",
+                "details": {},
+            }
+            return jsonify(ok=False, error=error, **error), 500
+        finally:
+            service.conn.close()
+        ok = bool(result.get("ok"))
+        error = None if ok else {
+            "code": result.get("code"),
+            "message": result.get("message"),
+            "details": {key: value for key, value in result.items() if key not in {"ok", "code", "message"}},
+        }
+        return jsonify(
+            ok=ok,
+            data=result if ok else None,
+            error=error,
+            code=result.get("code"),
+            message=result.get("message"),
+        ), status_code
+
+    @bp.route("/bulk-operations/batches/<int:batch_id>", methods=["GET"])
+    def bulk_operations_batch_detail(batch_id: int):
+        from services.employee import EmployeeServiceError
+
+        guarded = _bulk_operations_guard()
+        if len(guarded) == 4:
+            return guarded[3]
+        _user, actor, tenant_id, service, _permissions = guarded
+        try:
+            result = service.batch_detail(actor, tenant_id=tenant_id, batch_id=batch_id)
+        except EmployeeServiceError as exc:
+            return _bulk_operations_error_response(exc)
+        finally:
+            service.conn.close()
+        return jsonify(ok=True, data=result)
 
     @bp.route("/employees/bulk/preview", methods=["POST"])
     def employees_bulk_preview():

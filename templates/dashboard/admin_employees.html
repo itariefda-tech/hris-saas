@@ -764,6 +764,7 @@
             </button>
           </form>
           <div class="employee-export-actions" aria-label="Employee export actions">
+            <a class="btn secondary" href="{{ url_for('admin.bulk_operations', q=request.args.get('q') or None, status=request.args.get('status') or None, site_id=request.args.get('site_id') or None, department_id=request.args.get('department_id') or None, position_id=request.args.get('position_id') or None, job_level_id=request.args.get('job_level_id') or None, certificate_type_id=request.args.get('certificate_type_id') or None, assignment_id=request.args.get('assignment_id') or None, join_from=request.args.get('join_from') or None, join_to=request.args.get('join_to') or None, profile_completeness=request.args.get('profile_completeness') or None, account_registration=request.args.get('account_registration') or None, sort=request.args.get('sort') or None, direction=request.args.get('direction') or None) }}">Bulk Operations</a>
             <button class="btn secondary" type="button" data-employee-export-open aria-haspopup="dialog" aria-controls="employee-export-modal">Export</button>
           </div>
           {% if employee_bulk_capabilities and (employee_bulk_capabilities.movement or employee_bulk_capabilities.resign or employee_bulk_capabilities.archive or employee_bulk_capabilities.account_provision) %}

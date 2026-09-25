@@ -1,0 +1,145 @@
+{% extends "dashboard/base.html" %}
+{% set active = "employees" %}
+{% set heading = "Bulk Operations" %}
+{% set subtitle = "Edit data berulang secara terkontrol melalui staging, preview, dan apply atomik." %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/bulk_operations_workspace.css') }}?v={{ boot_id|default('') }}" />
+{% endblock %}
+
+{% block body %}
+<main class="bulk-workspace" data-bulk-workspace>
+  <script type="application/json" data-bulk-config>{{ {
+    "urls": bulk_urls,
+    "filters": bulk_filters,
+    "limits": bulk_limits,
+    "canManage": bulk_can_manage,
+  }|tojson }}</script>
+
+  <header class="bulk-header">
+    <div>
+      <span class="bulk-eyebrow">HR MANAGEMENT · CONTROLLED WORKSPACE</span>
+      <h2>Bulk Operations</h2>
+      <p>Edit di tabel ini hanya disimpan sebagai staging di memori browser sampai Anda menjalankan Preview dan Apply.</p>
+    </div>
+    <div class="bulk-header__actions">
+      <a class="btn secondary" href="{{ bulk_urls.employee_list }}">Kembali ke List Employee</a>
+      <button class="btn secondary" type="button" data-bulk-refresh>Refresh</button>
+    </div>
+  </header>
+
+  <nav class="bulk-domain-tabs" aria-label="Domain Bulk Operations">
+    <button type="button" class="active" aria-current="page">Employee</button>
+    <button type="button" disabled title="Belum termasuk Batch 1">Assignment</button>
+    <button type="button" disabled title="Belum termasuk Batch 1">Position</button>
+    <button type="button" disabled title="Belum termasuk Batch 1">Roster</button>
+  </nav>
+
+  <section class="project-kpis bulk-kpis" aria-label="Ringkasan workspace">
+    <article class="project-kpi"><span>Total hasil filter</span><strong data-kpi-total>0</strong><span>Employee dalam scope tenant</span></article>
+    <article class="project-kpi"><span>Baris dipilih</span><strong data-kpi-selected>0</strong><span>Batas {{ bulk_limits.selection }} employee</span></article>
+    <article class="project-kpi"><span>Baris berubah</span><strong data-kpi-dirty>0</strong><span>Belum menulis ke database</span></article>
+    <article class="project-kpi"><span>Sel berubah</span><strong data-kpi-cells>0</strong><span>Batas {{ bulk_limits.cells }} sel</span></article>
+  </section>
+
+  <form class="project-filter bulk-filter" data-bulk-filter>
+    <label class="form-row">
+      <span>Pencarian</span>
+      <input class="input" type="search" name="q" value="{{ bulk_filters.get('q', '') }}" placeholder="NIP atau nama Employee" />
+    </label>
+    <label class="form-row">
+      <span>Status</span>
+      <select class="input" name="status">
+        <option value="">Semua status</option>
+        {% for value, label in [('active','Active'),('probation','Probation'),('contract','Contract'),('permanent','Permanent'),('inactive','Inactive'),('resigned','Resigned')] %}
+        <option value="{{ value }}"{% if bulk_filters.get('status') == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="form-row">
+      <span>Urutkan</span>
+      <select class="input" name="sort">
+        <option value="name"{% if bulk_filters.get('sort') == 'name' %} selected{% endif %}>Nama</option>
+        <option value="employee_number"{% if bulk_filters.get('sort') == 'employee_number' %} selected{% endif %}>NIP</option>
+        <option value="status"{% if bulk_filters.get('sort') == 'status' %} selected{% endif %}>Status</option>
+        <option value="created_at"{% if bulk_filters.get('sort') == 'created_at' %} selected{% endif %}>Tanggal dibuat</option>
+      </select>
+    </label>
+    <label class="form-row">
+      <span>Arah</span>
+      <select class="input" name="direction">
+        <option value="asc"{% if bulk_filters.get('direction', 'asc') == 'asc' %} selected{% endif %}>A–Z / Lama–Baru</option>
+        <option value="desc"{% if bulk_filters.get('direction') == 'desc' %} selected{% endif %}>Z–A / Baru–Lama</option>
+      </select>
+    </label>
+    {% for key, value in bulk_filters.items() if key not in ['q', 'status', 'sort', 'direction'] %}
+    <input type="hidden" name="{{ key }}" value="{{ value }}" />
+    {% endfor %}
+    <button class="btn bulk-primary" type="submit">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 6 7v5l4 2v-7l6-7H4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      Terapkan
+    </button>
+  </form>
+
+  <section class="bulk-stage-panel">
+    {% if not bulk_can_manage %}
+    <div class="alert info" role="status">Workspace dibuka dalam mode baca. Permission kelola Employee diperlukan untuk staging, preview, dan apply.</div>
+    {% endif %}
+    <div class="project-context-header__actions bulk-section-header">
+      <div>
+        <h3>Ukuran perlengkapan Employee</h3>
+        <p>Field yang diizinkan: baju, celana, jaket, sepatu, dan helm.</p>
+      </div>
+      <div class="project-actions">
+        <button class="btn secondary" type="button" data-bulk-discard disabled>Buang perubahan</button>
+        <button class="btn bulk-primary" type="button" data-bulk-review disabled>Review perubahan</button>
+      </div>
+    </div>
+
+    <div class="bulk-selection-bar">
+      <label class="bulk-check"><input type="checkbox" data-select-page{% if not bulk_can_manage %} disabled{% endif %} /> Pilih halaman ini</label>
+      <label class="bulk-check bulk-check--all"><input type="checkbox" data-select-filtered{% if not bulk_can_manage %} disabled{% endif %} /> Pilih seluruh hasil filter <span data-filtered-count></span></label>
+      <div class="bulk-fill-controls">
+        <label class="form-row"><span>Kolom</span>
+          <select class="input" data-fill-field>
+            <option value="shirt_size">Baju</option><option value="pants_size">Celana</option>
+            <option value="jacket_size">Jaket</option><option value="shoe_size">Sepatu</option>
+            <option value="helmet_size">Helm</option>
+          </select>
+        </label>
+        <label class="form-row"><span>Nilai</span><input class="input" type="text" maxlength="50" data-fill-value placeholder="Contoh: L atau 42" /></label>
+        <button class="btn secondary" type="button" data-fill-apply{% if not bulk_can_manage %} disabled{% endif %}>Isi ke pilihan</button>
+        <button class="btn secondary" type="button" data-fill-clear{% if not bulk_can_manage %} disabled{% endif %}>Kosongkan pilihan</button>
+      </div>
+    </div>
+
+    <div class="bulk-state" data-bulk-state role="status" aria-live="polite">Memuat data Employee…</div>
+    <div class="project-table-wrap bulk-table-wrap">
+      <table class="bulk-table">
+        <thead><tr>
+          <th scope="col"><span class="sr-only">Pilih</span></th>
+          <th scope="col">NIP</th><th scope="col">Employee</th><th scope="col">Status</th><th scope="col">Penempatan</th>
+          <th scope="col">Baju</th><th scope="col">Celana</th><th scope="col">Jaket</th><th scope="col">Sepatu</th><th scope="col">Helm</th>
+        </tr></thead>
+        <tbody data-bulk-rows></tbody>
+      </table>
+    </div>
+    <div class="bulk-pagination" aria-label="Pagination">
+      <button class="btn secondary" type="button" data-page-prev disabled>Sebelumnya</button>
+      <span data-page-label>Halaman 1 dari 1</span>
+      <button class="btn secondary" type="button" data-page-next disabled>Berikutnya</button>
+    </div>
+  </section>
+
+  <div class="bulk-modal" data-review-modal hidden>
+    <section class="bulk-modal__card" role="dialog" aria-modal="true" aria-labelledby="bulk-review-title">
+      <header><div><span class="bulk-eyebrow">PREVIEW WAJIB</span><h3 id="bulk-review-title">Review perubahan</h3></div><button class="btn secondary" type="button" data-review-close>Tutup</button></header>
+      <div class="bulk-review-summary" data-review-summary></div>
+      <div class="project-table-wrap"><table class="bulk-table"><thead><tr><th>Employee</th><th>Hasil</th><th>Perubahan</th></tr></thead><tbody data-review-rows></tbody></table></div>
+      <div class="bulk-review-message" data-review-message role="status" aria-live="polite"></div>
+      <footer><a class="btn secondary" data-batch-detail hidden target="_blank" rel="noopener">Buka receipt batch</a><button class="btn bulk-primary" type="button" data-bulk-apply disabled>Apply atomik</button></footer>
+    </section>
+  </div>
+</main>
+<script src="{{ url_for('static', filename='js/bulk_operations_workspace.js') }}?v={{ boot_id|default('') }}"></script>
+{% endblock %}

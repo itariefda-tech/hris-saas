@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-09-16
+last_verified: 2026-09-26
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -25,12 +25,14 @@ code_references:
   - services/employee/bulk_movement.py
   - services/employee/lifecycle_service.py
   - services/employee/bulk_lifecycle.py
+  - services/employee/bulk_operations_workspace.py
   - services/account_provisioning.py
   - services/employee/validation.py
   - services/employee/permissions.py
   - templates/dashboard/admin_employee_create.html
   - templates/dashboard/partials/employee_import_workspace.html
   - static/js/employee_import_modal.js
+  - static/js/bulk_operations_workspace.js
   - migrations/20260710_employee_core7_phase2.sql
   - migrations/20260822_employee_import_review_buffer.sql
   - migrations/20260824_employee_import_phase15.sql
@@ -38,6 +40,7 @@ code_references:
   - migrations/20260825_employee_bulk_phase_i.sql
   - migrations/20260825_employee_bulk_phase_j.sql
   - migrations/20260909_certificate_master.sql
+  - migrations/20260925_bulk_operations_workspace.sql
   - tests/test_employee_core7_phase13.py
   - tests/test_employee_import_phase2_secure_parser.py
   - tests/test_employee_import_phase3_template_generator.py
@@ -54,6 +57,7 @@ code_references:
   - tests/test_employee_bulk_phase_j.py
   - tests/test_employee_bulk_phase_h.py
   - tests/test_employee_bulk_phase_i.py
+  - tests/test_bulk_operations_workspace_batch1.py
   - tests/test_employee_dashboard_v2.py
   - tests/test_admin_employee_v2_connectivity.py
   - scripts/employee_child_fk_recovery.py
@@ -755,3 +759,27 @@ Employee Capability intentionally has no `shift_id` dimension.
 The production cutover was accepted by operator UAT without a reported Android
 Dashboard Employee V2/legacy regression. Each tenant remains governed by its own
 `employee_capability_cutovers` marker.
+
+### Bulk Operations workspace — Employee Batch 1
+
+`/dashboard/admin/bulk-operations` is a permission-aware orchestration workspace linked
+from List Employee and HR Management. List Employee remains the canonical directory and
+retains its existing display modes and actions. The Batch 1 workspace exposes Employee
+only; Assignment, Position, Employment, Roster, Attendance, Timesheet, Overtime, and
+Payroll are not generic editable domains.
+
+The supported operation is `employee.uniform.update` over `shirt_size`, `pants_size`,
+`jacket_size`, `shoe_size`, and `helmet_size`. Grid edits, multi-cell paste, fill-down,
+selection, and discard live only in browser memory. Preview stores control/evidence but
+does not write the Employee profile. Explicit `null` clears a permitted field; an absent
+key leaves it unchanged.
+
+Apply rechecks the actor, explicit tenant, signed 30-minute selection, current filter
+scope, preview expiry, and a content fingerprint covering the complete additional
+profile. The server loads the raw profile, merges only the permitted patch, and calls
+`AdditionalInfoService.update_profile`, preserving physical values and restricted notes
+without returning those values to the browser. At most 1,000 Employee IDs and 5,000
+changed cells are accepted. All Employee writes, batch receipt, and PII-safe
+`source=bulk_workspace` audit events commit atomically; stale data or any writer failure
+prevents partial success. Workspace batch tables are orchestration evidence and do not
+become a second Employee owner.

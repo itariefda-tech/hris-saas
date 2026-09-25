@@ -3,7 +3,7 @@ title: Active Execution Index
 document_type: execution
 status: ACTIVE
 module: repository
-last_verified: 2026-09-25
+last_verified: 2026-09-26
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -59,8 +59,9 @@ prove otherwise.
 - [Outsource Site Operations Workspace](active-roadmaps/site-operations-workspace-outsource.md)
   — **DRAFT** proposal; no runtime availability claim.
 - [Bulk Operations Workspace](active-roadmaps/bulk-operations-workspace.md)
-  — **DRAFT** cross-domain orchestration blueprint; Phase 0 audit/contract freeze complete,
-  Batch 1 pending; no runtime availability claim.
+  — **ACTIVE** cross-domain orchestration roadmap; Phase 0 and Employee Batch 1
+  (workspace, memory staging, uniform-size preview/apply) are locally verified.
+  Assignment/Position/Employment/Roster phases remain planned.
 - [Roster Matrix PDF Export](active-roadmaps/roster-pdf-export.md) — **DRAFT** proposal;
   endpoint, renderer, and UI button are not implemented.
 

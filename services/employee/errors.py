@@ -54,6 +54,16 @@ class EmployeeBulkConflict(EmployeeServiceError):
     code = "employee_bulk_conflict"
 
 
+class EmployeeBulkRequestError(EmployeeServiceError):
+    status_code = 400
+    code = "employee_bulk_request_invalid"
+
+
+class EmployeeBulkLimitError(EmployeeServiceError):
+    status_code = 413
+    code = "employee_bulk_limit_exceeded"
+
+
 class EmployeeCreateInvariantError(EmployeeServiceError):
     status_code = 500
     code = "employee_create_invariant_error"

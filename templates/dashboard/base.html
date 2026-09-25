@@ -119,6 +119,7 @@
           {% if active == 'employees' %}
           <div class="nav-children" aria-label="Employee submenu">
             <a class="nav-child-link{% if employee_endpoint == 'admin.employees' %} active{% endif %}" href="{{ url_for('admin.employees') }}"{% if employee_endpoint == 'admin.employees' %} aria-current="page"{% endif %}>List Employee</a>
+            <a class="nav-child-link{% if employee_endpoint in ['admin.bulk_operations', 'admin.bulk_operations_employee_rows', 'admin.bulk_operations_employee_selection', 'admin.bulk_operations_employee_preview', 'admin.bulk_operations_employee_apply', 'admin.bulk_operations_batch_detail'] %} active{% endif %}" href="{{ url_for('admin.bulk_operations') }}"{% if employee_endpoint == 'admin.bulk_operations' %} aria-current="page"{% endif %}>Bulk Operations</a>
             <a class="nav-child-link{% if employee_endpoint in ['admin.recruitment_applications', 'admin.recruitment_application_detail'] %} active{% endif %}" href="{{ url_for('admin.recruitment_applications') }}"{% if employee_endpoint in ['admin.recruitment_applications', 'admin.recruitment_application_detail'] %} aria-current="page"{% endif %}>Daftar Pelamar</a>
             {% if permissions.get("manage_employees_add") %}
             <a class="nav-child-link{% if employee_endpoint == 'admin.employees_create_form' %} active{% endif %}" href="{{ url_for('admin.employees_create_form') }}"{% if employee_endpoint == 'admin.employees_create_form' %} aria-current="page"{% endif %}>Add Employee</a>

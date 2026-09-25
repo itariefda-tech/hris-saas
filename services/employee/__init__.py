@@ -72,6 +72,15 @@ from .bulk_lifecycle import (
     EmployeeBulkLifecycleCoordinator,
     ensure_employee_bulk_phase_j_schema,
 )
+from .bulk_operations_workspace import (
+    BULK_CELL_LIMIT,
+    BULK_OPERATION,
+    BULK_PREVIEW_TTL_SECONDS,
+    BULK_SELECTION_LIMIT,
+    UNIFORM_FIELDS,
+    EmployeeUniformBulkOperationsService,
+    ensure_bulk_operations_workspace_schema,
+)
 from .lifecycle_service import EmployeeArchiveService, ResignationService
 
 from .core_service import (
@@ -96,6 +105,8 @@ from .errors import (
     EmployeeCreateConflict,
     EmployeeCreateInvariantError,
     EmployeeBulkConflict,
+    EmployeeBulkLimitError,
+    EmployeeBulkRequestError,
     EmployeeImportBufferConflict,
     EmployeeReadinessConflict,
     EmployeeServiceError,
@@ -106,6 +117,10 @@ from .errors import (
 
 __all__ = [
     "AdditionalInfoService",
+    "BULK_CELL_LIMIT",
+    "BULK_OPERATION",
+    "BULK_PREVIEW_TTL_SECONDS",
+    "BULK_SELECTION_LIMIT",
     "AddressService",
     "DraftEmployeeCreateCommand",
     "DraftEmployeeCreateResult",
@@ -116,6 +131,7 @@ __all__ = [
     "EmploymentService",
     "EmployeeSummaryService",
     "EmployeeDirectoryService",
+    "EmployeeUniformBulkOperationsService",
     "EmployeeCreateCoordinator",
     "EmployeeImportManifest",
     "EmployeeImportParserError",
@@ -181,10 +197,14 @@ __all__ = [
     "verify_employee_import_manifest",
     "EmployeeCreateConflict",
     "EmployeeCreateInvariantError",
+    "EmployeeBulkLimitError",
+    "EmployeeBulkRequestError",
     "EmployeeImportBufferConflict",
     "EmployeeReadinessConflict",
     "EmployeeServiceError",
     "EmployeeServiceForbidden",
     "EmployeeServiceNotFound",
     "EmployeeValidationError",
+    "UNIFORM_FIELDS",
+    "ensure_bulk_operations_workspace_schema",
 ]

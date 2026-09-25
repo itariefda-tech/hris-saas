@@ -1,19 +1,22 @@
 ---
 title: Bulk Operations Workspace Blueprint and Active Roadmap
 document_type: execution
-status: DRAFT
+status: ACTIVE
 module: cross-domain-operations
 concern: bulk-operations-workspace
 owner: platform-operations
-last_verified: 2026-09-25
+last_verified: 2026-09-26
 verified_against_commit: worktree
 supersedes: []
 code_references:
   - app.py
   - services/employee/
+  - services/employee/bulk_operations_workspace.py
   - services/assignment.py
   - services/organization.py
   - templates/dashboard/admin_employees.html
+  - templates/dashboard/admin_bulk_operations.html
+  - static/js/bulk_operations_workspace.js
   - static/js/employee_bulk_phase_h.js
   - migrations/
   - tests/
@@ -21,8 +24,10 @@ code_references:
 
 # Bulk Operations Workspace — Blueprint and Active Roadmap
 
-Status: **DRAFT — planning authority only**. No route, schema, permission, or runtime
-feature is available until the relevant phase is implemented and verified.
+Status: **ACTIVE — Batch 1 locally implemented and verified; Batches 2–3 remain planned.**
+The Employee uniform-size slice is available locally through the guarded workspace.
+Assignment, Position, Employment, and Roster remain unavailable in this workspace until
+their later phases are implemented and verified.
 
 This document translates the approved product direction into a repository-aware design.
 It is an orchestration workspace, not a new business-domain owner. Runtime code, schema,
@@ -306,7 +311,10 @@ owner; field and permission matrix documented within existing authority; disposa
 
 ### Phase 1 — Workspace foundation
 
-**Status: PLANNED.**
+**Status: COMPLETE — 2026-09-26 (local).**
+
+[Batch 1 evidence](../../07-EVIDENCE/bulk-operations/20260926-batch1-core-engine.md)
+records route, scope, UI, and regression verification.
 
 - Add the permission-aware workspace route and navigation/link from List Employee.
 - Build the shell, domain binder, scope summary, filter handoff, load/refresh/discard
@@ -321,7 +329,7 @@ not returned, List Employee has no regression, and the workspace has no write pa
 
 ### Phase 2 — Spreadsheet and staging engine
 
-**Status: PLANNED.**
+**Status: COMPLETE — 2026-09-26 (local).**
 
 - Implement a client staging model separate from canonical row data.
 - Add dirty-cell state, keyboard navigation, copy/paste parsing, multi-cell paste,
@@ -338,7 +346,7 @@ not reach a domain writer.
 
 ### Phase 3 — Employee basic bulk vertical slice
 
-**Status: PLANNED.**
+**Status: COMPLETE — 2026-09-26 (local).**
 
 - Implement one narrow Employee field set through the canonical Employee service.
 - Add Employee preview with valid/warning/invalid outcomes and before/after diff.
@@ -530,7 +538,7 @@ name, employee_number, status, created_at; use Employee ID as deterministic tie-
 Unknown domain/filter/sort input is rejected or explicitly normalized, never interpreted
 as SQL. Page default 25/max 100; handoff does not inherit the directory page number.
 
-### Proposed route/API names (reserved design; not registered)
+### Implemented Batch 1 route/API names
 
 All paths below are under `/dashboard/admin` and use admin blueprint guards, session
 CSRF on POST, and JSON error responses for APIs:
@@ -544,7 +552,8 @@ CSRF on POST, and JSON error responses for APIs:
 | POST `/bulk-operations/employee/apply` | `admin.bulk_operations_employee_apply` | Token + idempotency key; atomic service apply |
 | GET `/bulk-operations/batches/<batch_id>` | `admin.bulk_operations_batch_detail` | Actor/tenant/domain-scoped receipt/history |
 
-Navigation insertion points: `templates/dashboard/base.html` HR Management children
+Navigation insertion points: `templates/dashboard/base.html` Employee children,
+`templates/dashboard/_hr_management_sidebar_children.html`,
 and `templates/dashboard/admin_employees.html` toolbar. Preserve existing Employee
 links in the header/shared create form, pagination/export and post-action redirects.
 Register endpoint permission and module guards explicitly; shell visibility is not API
@@ -630,3 +639,24 @@ unknown fields, retry, rollback including audit failure, hard reload and clipboa
 Use tmp_path/in-memory SQLite fixtures with seed/demo/external jobs disabled; never use
 operational DB credentials. Run focused domain/API/browser checks per batch, not repeated
 full-suite runs. Position/Assignment/Roster dependency tests run when their adapters change.
+
+## 15. Batch 1 implementation checkpoint
+
+Phases 1–3 implement only `employee.uniform.update` for `shirt_size`, `pants_size`,
+`jacket_size`, `shoe_size`, and `helmet_size`. The workspace uses the existing Employee
+Directory repository for normalized filters and pagination, returns a server-generated
+content fingerprint per row, and keeps edits only in browser memory until preview.
+
+`bulk_operation_batches`, `bulk_operation_items`, and `bulk_operation_events` contain
+control and evidence state. Apply runs under caller-owned `BEGIN IMMEDIATE`, rechecks
+actor, tenant, selection scope, expiry, and every row fingerprint, merges the five-field
+patch into the full raw additional profile on the server, then calls
+`AdditionalInfoService.update_profile`. Batch completion and the sanitized
+`source=bulk_workspace` audit are written in the same transaction. Any unexpected
+writer failure rolls back every Employee and audit write.
+
+Initial role scope is deliberately limited to `hr_superadmin`, `manager_operational`,
+and `admin_asistent` with effective Employee permissions and explicit tenant context.
+Supervisor and other scoped roles fail closed until their Employee/Site resolver is
+proven against pre-pagination scope. Existing List Employee, Import, Movement,
+Lifecycle, Assignment, Position, Roster, and downstream owners remain unchanged.
