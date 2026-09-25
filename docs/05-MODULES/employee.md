@@ -656,7 +656,10 @@ acceptance remain operator-owned UAT gates.
 ### Employee Capability admin builder (Phase 3)
 
 `/dashboard/admin/employee-capabilities` is the HR Superadmin authoring surface for
-the additive Employee Capability model. Pilihan authoring yang ditampilkan adalah
+the Employee Capability model and is presented as the Employee Capability parent tab
+inside Work Rules, not as a separate HR Management sidebar child. On a cutover tenant,
+the visible binder order is Shift (01), Break Time (02), Holiday (03), and Employee
+Capability (04). Pilihan authoring yang ditampilkan adalah
 Semua (`TENANT`), canonical Project/Site, Jabatan (`positions.id`), atau Employee;
 scope `CLIENT` tetap dipertahankan sebagai compatibility contract backend tetapi tidak
 ditawarkan pada builder Superadmin. Scope Jabatan berlaku bagi Employee dengan
@@ -672,15 +675,23 @@ sedangkan Project kosong menghasilkan `TENANT`. Panel Project memiliki boundary 
 sendiri agar dapat dilepas ketika builder dipakai dari Project Workspace. Jabatan tetap
 tenant-wide sesuai kontrak `POSITION`; Project mempersempit pilihan Employee untuk
 scope `EMPLOYEE`. Saat panel Project dilepas, konteks Site dapat diinjeksi melalui
-`data-project-site-id` pada root builder tanpa mengubah payload API.
+`data-project-site-id` pada root builder tanpa membuat writer baru.
+
+Project Workspace exposes the same builder at
+`/dashboard/admin/projects/<site_id>/scheduling/employee-capabilities` as the third
+Scheduling parent tab beside Roster and Work Rules. The Project selector panel is not
+rendered there: canonical `sites.id` comes from the guarded URL context, Employee
+options are server-filtered to that Site, and API requests carry `project_site_id` so
+SITE/EMPLOYEE payloads cannot escape the selected Project. Scope Jabatan remains
+tenant-wide by the existing `POSITION` contract and is labelled as such; no unsupported
+Site+Position owner is invented.
 
 This builder owns facility availability only. Attendance Policy, Leave Policy, and
-Break Schedule remain regulation owners and their existing screens/writers remain
-available. The UI does not migrate legacy records and does not enable
-`EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED`; Attendance operations therefore remain on
-the existing compatibility path until a separately approved cutover. Tier-gated
-facilities expose requested and effective states separately because package
-entitlement remains the final boundary.
+Break Schedule remain regulation owners. Before cutover, compatibility screens and
+writers remain available; after a tenant marker is active, legacy availability UI is
+hidden and server enforcement follows Employee Capability. Tier-gated facilities
+expose requested and effective states separately because package entitlement remains
+the final boundary.
 
 Phase 4 menambahkan observability khusus jalur konfigurasi ke `audit_logs`, laporan
 deprecation fail-closed, rollback fingerprint tanpa PII, dan rehearsal savepoint yang
@@ -733,14 +744,14 @@ projected from Employee Capability, preserving the existing Android contract.
 After a tenant cutover, the combined Policies/Leave Policy authoring surface is hidden
 and its legacy URL redirects to the Shift workspace. The old tables and endpoints remain
 available only as backend compatibility/regulation surfaces; facility availability is
-authored exclusively from Employee Capability. Break Time, Shift, and Holiday remain
-available in Work Rules.
+authored exclusively from Employee Capability. Break Time, Shift, Holiday, and Employee
+Capability remain grouped in Work Rules.
 
 Apply is checksum- and backup-gated. The transaction fingerprints `attendance`,
 `attendance_events`, and `attendance_calculations` before and after backfill and rolls
 back on any difference. Conflicting Shift-specific availability blocks migration because
 Employee Capability intentionally has no `shift_id` dimension.
 
-This follow-up uses focused syntax/render checks by user request. Manual device/UAT
-acceptance of the new panels and Leave draft/submit flow is pending; previous broad
-verification results do not certify this follow-up.
+The production cutover was accepted by operator UAT without a reported Android
+Dashboard Employee V2/legacy regression. Each tenant remains governed by its own
+`employee_capability_cutovers` marker.

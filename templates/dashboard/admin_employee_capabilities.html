@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% set active = "employee_capabilities" %}
+{% set active = "projects" if project_context else "policies" %}
 {% set heading = "Employee Capability" %}
 {% set subtitle = "Pengaturan fasilitas Employee yang additive dan tetap menjaga regulasi legacy." %}
 
@@ -9,6 +9,15 @@
 {% endblock %}
 
 {% block body %}
+{% if project_context %}
+{% include "dashboard/projects/_operational_header.html" %}
+{% else %}
+<div class="hr-settings-shell">
+<div class="card hr-binder">
+  {% set work_rules_active_tab = 'employee-capability' %}
+  {% include "dashboard/_work_rules_parent_tabs.html" %}
+  <div class="hr-binder-panel">
+{% endif %}
 <div class="employee-capability-shell" data-employee-capability-page
      data-effective-url="{{ url_for('admin_employee_capabilities_effective') }}"
      data-save-url="{{ url_for('admin_employee_capabilities_settings_save') }}"
@@ -37,6 +46,7 @@
     </div>
   </section>
 
+  {% if not project_context %}
   <section class="card employee-capability-project-panel" aria-label="Filter Project" data-capability-project-panel>
     <div class="employee-capability-project-filter">
       <label for="capability-site-id">Project</label>
@@ -46,6 +56,7 @@
       </select>
     </div>
   </section>
+  {% endif %}
 
   <section class="card employee-capability-panel" aria-label="Pengaturan scope capability">
     <div class="section-heading">
@@ -143,4 +154,9 @@
     </div>
   </section>
 </div>
+{% if not project_context %}
+  </div>
+</div>
+</div>
+{% endif %}
 {% endblock %}

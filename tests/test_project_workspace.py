@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 import sqlite3
+import re
 from pathlib import Path
 
 import pytest
@@ -787,10 +788,13 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
     app.config.update(TESTING=True)
     with app.test_client() as client:
         _login(client)
+        with client.session_transaction() as session:
+            session["csrf_token"] = "project-capability-csrf"
         assignment = client.get("/dashboard/admin/projects/901/assignments?scope=all&site_id=902")
         pkwt = client.get("/dashboard/admin/projects/901/pkwt")
         shift = client.get("/dashboard/admin/projects/901/scheduling/shift-setup?tab=policies")
-        assert assignment.status_code == pkwt.status_code == shift.status_code == 200
+        capability = client.get("/dashboard/admin/projects/901/scheduling/employee-capabilities")
+        assert assignment.status_code == pkwt.status_code == shift.status_code == capability.status_code == 200
         assert b'aria-label="Project Navigation"' in assignment.data
         assert b'Project Workforce Navigation' in assignment.data
         assert b'project-parent-tabs' in assignment.data
@@ -811,8 +815,42 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
         assert b'project-parent-tabs' in shift.data
         assert b'project_site_id=901' in shift.data
         assert b'data-shift-owner-site' not in shift.data.split(b'<script>')[0]
+        assert b'aria-label="Project Scheduling Navigation"' in capability.data
+        assert b'data-project-site-id="901"' in capability.data
+        assert b'data-capability-project-panel' not in capability.data
+        assert b'id="capability-site-id"' not in capability.data
+        assert b'project.employee@example.test' in capability.data
+        assert re.search(
+            rb'<a class="[^"]*project-parent-tab active"[^>]*aria-current="page">\s*'
+            rb'<span class="hr-binder-tab__index">03</span>\s*'
+            rb'<span class="hr-binder-tab__label">Employee Capability</span>',
+            capability.data,
+        )
         assert client.get("/dashboard/admin/projects/902/assignments").status_code == 404
         assert client.get("/dashboard/admin/projects/902/scheduling/shift-setup").status_code == 404
+        assert client.get("/dashboard/admin/projects/902/scheduling/employee-capabilities").status_code == 404
+        assert client.get(
+            "/api/admin/employee-capabilities/effective"
+            "?scope_type=TENANT&project_site_id=901&date=2026-09-25"
+        ).status_code == 422
+        project_effective = client.get(
+            "/api/admin/employee-capabilities/effective"
+            "?scope_type=SITE&site_id=901&project_site_id=901&date=2026-09-25"
+        )
+        assert project_effective.status_code == 200
+        project_saved = client.post(
+            "/api/admin/employee-capabilities/settings",
+            json={
+                "scope_type": "SITE",
+                "site_id": 901,
+                "project_site_id": 901,
+                "effective_from": "2026-09-25",
+                "capabilities": {"attendance.break_time": False},
+            },
+            headers={"X-CSRF-Token": "project-capability-csrf"},
+        )
+        assert project_saved.status_code == 200
+        assert project_saved.get_json()["data"]["setting"]["site_id"] == 901
         global_assignment = client.get("/dashboard/admin/assignments")
         assert global_assignment.status_code == 200
         assert b'project-workforce-workspace' not in global_assignment.data

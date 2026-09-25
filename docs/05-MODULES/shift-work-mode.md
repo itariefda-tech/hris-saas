@@ -94,16 +94,18 @@ termasuk Shift off-day dan overnight. Fixture Duty Coverage dan R1B memakai `SIT
 dengan `sites.id` tenant terkait; Shift global R1B tetap tanpa tenant/owner.
 
 HR Management exposes `Work Rules` and `Work Schedule` as permission-aware sidebar
-children. Policies (01), Shift (02), Break Time (03), dan Holiday (04) adalah parent
-binder tabs Work Rules. Policies menampilkan bagian Presensi & operasional dan
+children. Employee Capability is not a separate sidebar child. For a cutover tenant,
+Shift (01), Break Time (02), Holiday (03), and Employee Capability (04) are the visible
+Work Rules parent binder tabs. Before cutover, Policies remains a compatibility tab at
+the front and the following indices shift by one. Policies menampilkan bagian Presensi & operasional dan
 Izin & cuti pada satu workspace dengan form Simpan yang terpisah. Tabel
 `attendance_policies` dan `leave_policies`, resolver, serta lifecycle masing-masing
 tetap dimiliki domain asal. URL `policy_child_tab=leave-policy` tetap membuka
 workspace yang sama untuk kompatibilitas. Pratinjau fasilitas efektif membaca
 kedua resolver berdasarkan Project, Employee opsional, dan tanggal; hasil policy
 bukan pengganti gate paket, permission, Assignment, atau Roster.
-Tepat di bawah keempat binder tab
-Work Rules, terdapat dedicated Project Filter panel (`.work-rules-project-filter-panel`)
+Tepat di bawah binder tab pada entrypoint global Work Rules, terdapat dedicated Project
+Filter panel (`.work-rules-project-filter-panel`)
 yang memfilter data tampilan berdasarkan Project (`site_id`) tanpa month picker.
 Pada antarmuka keempat tab Work Rules, scope Client telah dihilangkan sepenuhnya dari UI
 dan input form: hanya scope Project (`SITE`) dan Employee (`EMPLOYEE`, difilter sesuai
@@ -129,6 +131,11 @@ tersebut dalam bentuk daftar operasional.
 Pada entrypoint Project Workspace, Project sudah dikunci oleh context URL canonical
 `sites.id`; form Roster Harian tidak meminta pemilihan Site/Project kedua dan langsung
 memuat Employee Assignment serta Shift yang berada dalam Project tersebut.
+Scheduling Project Workspace juga menyediakan Employee Capability sebagai parent tab
+ketiga setelah Roster dan Work Rules. Builder memakai `sites.id` dari URL, tidak
+menampilkan filter Project kedua, dan tetap mendelegasikan read/write ke API capability
+canonical. Employee dibatasi ke Project terpilih; Jabatan tetap tenant-wide sesuai
+kontrak `POSITION` yang sudah ada.
 Salin adalah aksi metode Harian yang membutuhkan roster Harian sumber. Group memakai
 Project/bulan dari filter yang sama, tanpa selector Client. Form **Buat Roster Group** memakai
 satu panel tanpa tiga wrapper/judul langkah; susunan field memakai style Roster Harian
@@ -527,3 +534,11 @@ Client/Employee scope mutation through this entrypoint. Create/edit/delete retur
 to the same Project and use the existing canonical writers, audit and validation.
 Global Work Rules retains all supported scopes. This entrypoint does not alter
 roster authority or Employee/Site/Client precedence. Manual visual UAT is pending.
+
+### Project Employee Capability entrypoint
+
+`/dashboard/admin/projects/<site_id>/scheduling/employee-capabilities` renders the
+canonical Employee Capability builder with an immutable Project context. It does not
+render a Project selector and does not create a Project-specific capability writer.
+The canonical APIs receive `project_site_id` as a containment guard: SITE and EMPLOYEE
+scope must match the URL Site, while POSITION remains explicitly tenant-wide.

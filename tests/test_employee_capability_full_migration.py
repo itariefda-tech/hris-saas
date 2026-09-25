@@ -1,4 +1,5 @@
 import shutil
+import re
 
 import app as presensi
 from tests.test_employee_capability_phase3 import _authenticated_client
@@ -91,6 +92,11 @@ def test_full_migration_preserves_attendance_and_retires_legacy_availability(tmp
     capability_page = client.get("/dashboard/admin/employee-capabilities")
     assert capability_page.status_code == 200
     assert b"Cutover aktif" in capability_page.data
+    assert re.search(
+        rb'<span class="hr-binder-tab__index">04</span>\s*'
+        rb'<span class="hr-binder-tab__label">Employee Capability</span>',
+        capability_page.data,
+    )
 
     conn = presensi._db_connect()
     try:

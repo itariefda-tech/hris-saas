@@ -5882,6 +5882,11 @@ def create_app() -> Flask:
                     "employee_id": request.args.get("employee_id"),
                 },
             )
+            _validate_employee_capability_project_context(
+                user,
+                {"project_site_id": request.args.get("project_site_id")},
+                scope,
+            )
             data = _employee_capability_effective_for_context(
                 user,
                 **scope,
@@ -5901,6 +5906,7 @@ def create_app() -> Flask:
         payload = _get_json()
         try:
             scope = _employee_capability_scope_for_actor(user, payload)
+            _validate_employee_capability_project_context(user, payload, scope)
             setting_id = int(payload.get("setting_id") or 0) or None
             expected_revision = payload.get("expected_revision")
             if expected_revision not in (None, ""):
@@ -14142,6 +14148,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.project_assignments": "manage_assignments",
         "admin.project_pkwt": "pkwt_view",
         "admin.project_shift_setup": "manage_policies",
+        "admin.project_employee_capabilities": "manage_policies",
         "admin.assignments_create": "manage_project",
         "admin.assignments_update": "manage_project",
         "admin.assignments_end": "manage_project",
@@ -16932,7 +16939,10 @@ def _dashboard_menu_visibility_for_user(user: "User | None") -> dict[str, object
 
 
 def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
-    endpoint = {"admin.project_assignments": "admin.assignments", "admin.project_shift_setup": "admin.policies"}.get(endpoint, endpoint)
+    endpoint = {
+        "admin.project_assignments": "admin.assignments",
+        "admin.project_shift_setup": "admin.policies",
+    }.get(endpoint, endpoint)
     if not endpoint:
         return None
     endpoint = _ORGANIZATION_ADMIN_ENDPOINT_ALIASES.get(endpoint, endpoint)
@@ -16943,6 +16953,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.project_workforce": "projects",
         "admin.project_workforce_view": "projects",
         "admin.project_scheduling": "projects",
+        "admin.project_employee_capabilities": "projects",
         "admin.project_attendance": "projects",
         "admin.project_work_time": "projects",
         "admin.project_payroll": "projects",
@@ -39473,6 +39484,10 @@ EMPLOYEE_CAPABILITY_PHASE4_OBSERVED_ROUTES = {
         "contract_kind": "canonical",
         "contract_owner": "employee_capability_ui",
     },
+    "admin.project_employee_capabilities": {
+        "contract_kind": "canonical",
+        "contract_owner": "employee_capability_ui",
+    },
     # Compatibility configuration surfaces. Operational Android/Attendance routes
     # are deliberately absent to keep today's attendance traffic unchanged.
     "client_policies_create": {
@@ -40346,6 +40361,38 @@ def _employee_capability_scope_for_actor(user: User, payload: dict) -> dict:
         "position_id": position_id,
         "employee_id": employee_id,
     }
+
+
+def _validate_employee_capability_project_context(
+    user: User,
+    payload: dict,
+    scope: dict,
+) -> None:
+    """Keep a Project Workspace adapter locked to its canonical Site context."""
+    project_site_id = int(payload.get("project_site_id") or 0) or None
+    if not project_site_id:
+        return
+    if user.role not in ({"hr_superadmin"} | OWNER_ROLES):
+        raise PermissionError("capability_project_scope_denied")
+    project_site = _get_site_by_id(project_site_id)
+    if (
+        not project_site
+        or int(_row_get(project_site, "tenant_id") or 0) != int(scope["tenant_id"])
+        or not _tenant_scope_allows_site(user, project_site_id)
+    ):
+        raise PermissionError("capability_project_scope_denied")
+
+    scope_type = str(scope.get("scope_type") or "").upper()
+    if scope_type in {"SITE", "EMPLOYEE"}:
+        if int(scope.get("site_id") or 0) != project_site_id:
+            raise PermissionError("capability_project_scope_denied")
+        return
+    if scope_type == "POSITION":
+        # POSITION is deliberately tenant-wide in the canonical precedence model.
+        # The Project builder states this explicitly instead of inventing a
+        # Site+Position owner that the capability contract does not support.
+        return
+    raise ValueError("Project Workspace hanya mendukung scope Project, Jabatan, atau Employee.")
 
 
 def _employee_capability_tier_entitlements(tenant_id: int | None) -> dict[str, bool]:
@@ -87178,21 +87225,22 @@ def admin_bp() -> Blueprint:
             flash(str(err))
         return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))
 
-    @bp.route("/employee-capabilities", methods=["GET"])
-    def employee_capabilities():
-        """Render the additive Employee Capability admin builder.
-
-        This surface only writes the new capability model through its API. Legacy
-        Attendance/Leave/Break tables and their existing screens remain unchanged.
-        """
+    def _render_employee_capabilities(*, project_context=None):
+        """Render one canonical builder in global or Project Workspace context."""
         user = _current_user()
         _require_hr_superadmin(user)
-        tenant_id = _resolve_tenant_id_for_user(user)
-        policy_context = _admin_policy_context_for_user(user)
-        sites = policy_context.get("sites", [])
+        tenant_id = (
+            int(project_context.tenant_id)
+            if project_context is not None
+            else _resolve_tenant_id_for_user(user)
+        )
+        sites = []
+        if project_context is None:
+            sites = _admin_policy_context_for_user(user).get("sites", [])
         positions = _employee_capability_position_options(tenant_id)
         employees = _list_roster_employee_options(
             tenant_id=tenant_id,
+            site_id=project_context.site_id if project_context is not None else None,
         )
         capability_catalog = [
             {
@@ -87207,20 +87255,60 @@ def admin_bp() -> Blueprint:
             for key, label, domain, commercial_mode, tenant_control, default_enabled, regulation_owner
             in EMPLOYEE_CAPABILITY_CATALOG
         ]
+        capability_cutover_active = _employee_capability_cutover_active(tenant_id)
         return render_template(
             "dashboard/admin_employee_capabilities.html",
             user=user,
-            active="employee_capabilities",
+            active="projects" if project_context is not None else "policies",
             heading="Employee Capability",
             subtitle="Atur fasilitas Employee tanpa mengganti regulasi Attendance, Leave, atau Break yang sedang berjalan.",
+            project_context=project_context,
+            project_presence=(
+                _project_header_presence(project_context)
+                if project_context is not None else None
+            ),
+            project_sites=(
+                _project_workspace_sites_for_user(user, include_inactive=False)
+                if project_context is not None else None
+            ),
+            project_view="scheduling" if project_context is not None else None,
+            project_payroll_available=bool(
+                project_context is not None
+                and "payroll" in project_context.allowed_modules
+                and _is_pro(user)
+                and _payroll_enabled(user)
+            ),
             capability_catalog=capability_catalog,
             capability_sites=sites,
             capability_positions=positions,
             capability_employees=employees,
             capability_tenant_id=tenant_id,
+            capability_project_site_id=(
+                project_context.site_id if project_context is not None else None
+            ),
             capability_today=_today_key(),
-            capability_cutover_active=_employee_capability_cutover_active(tenant_id),
+            capability_cutover_active=capability_cutover_active,
+            employee_capability_cutover_active=capability_cutover_active,
         )
+
+    @bp.route("/employee-capabilities", methods=["GET"])
+    def employee_capabilities():
+        """Render Employee Capability as a Work Rules parent binder tab."""
+        return _render_employee_capabilities()
+
+    @bp.route(
+        "/projects/<int:site_id>/scheduling/employee-capabilities",
+        methods=["GET"],
+        endpoint="project_employee_capabilities",
+    )
+    def project_employee_capabilities(site_id: int):
+        """Render the canonical capability writer with an immutable Project context."""
+        user = _current_user()
+        project_context = _resolve_project_workspace_context(user, site_id)
+        if "scheduling" not in project_context.allowed_modules:
+            abort(403)
+        _require_hr_superadmin(user)
+        return _render_employee_capabilities(project_context=project_context)
 
     @bp.route("/projects/<int:site_id>/scheduling/shift-setup", methods=["GET"], endpoint="project_shift_setup")
     @bp.route("/policies", methods=["GET"])

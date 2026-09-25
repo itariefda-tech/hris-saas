@@ -40,6 +40,8 @@ def test_employee_capability_admin_page_renders_builder_without_legacy_cutover(t
     assert 'id="capability-position-id"' in html
     assert 'data-capability-load>Apply</button>' in html
     assert 'id="capability-effective-from"' in html
+    assert 'aria-label="Work Rules Workspace Tabs"' in html
+    assert '<span class="hr-binder-tab__label">Employee Capability</span>' in html
 
 
 def test_employee_capability_ui_uses_vertical_fields_and_canonical_api_only():
@@ -66,12 +68,13 @@ def test_employee_capability_ui_uses_vertical_fields_and_canonical_api_only():
     assert "EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED" not in script
 
 
-def test_employee_capability_sidebar_entry_is_hr_superadmin_only():
+def test_employee_capability_is_reached_from_work_rules_not_a_duplicate_sidebar_entry():
     root = Path(__file__).resolve().parents[1]
     sidebar = (root / "templates/dashboard/_hr_management_sidebar_children.html").read_text(encoding="utf-8")
 
-    assert "user.role == 'hr_superadmin'" in sidebar
-    assert "url_for('admin.employee_capabilities')" in sidebar
+    assert ">Work Rules</a>" in sidebar
+    assert "['admin.policies', 'admin.employee_capabilities']" in sidebar
+    assert ">Employee Capability</a>" not in sidebar
 
 
 def test_tier_gated_ui_contract_keeps_requested_state_separate_from_effective(tmp_path, monkeypatch):

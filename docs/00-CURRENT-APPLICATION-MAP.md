@@ -210,6 +210,7 @@ Shift master + Work Mode policy ── authoring input                   │
 | Work Rules | Holiday | Tenant/Client/Site CRUD | ACTIVE | Work Rules → Holiday Calendar | `holidays` |
 | Work Rules | Leave policy | Policy type enablement and scope | ACTIVE | Work Rules → Policies → Izin & cuti | `leave_policies` |
 | Work Rules | Break time | Scoped CRUD/archive | ACTIVE | Work Rules → Break Time | `break_schedules` |
+| Work Rules | Employee Capability | Tenant/Site/Position/Employee facility availability | ACTIVE | Work Rules → Employee Capability | `employee_capability_settings`, `employee_capability_values` |
 | Work Schedule | Roster Harian | Per-Employee/bulk preview and apply | ACTIVE | Work Schedule → Roster Harian | `employee_rosters` |
 | Work Schedule | Roster Group | Site pattern, Shift setup, Crew/Membership | ACTIVE-PARTIAL | Work Schedule → Roster Group | roster/rotation services and tables |
 | Work Schedule | Daftar Roster | List/edit/delete/copy/import/bulk | ACTIVE | Work Schedule → Daftar Roster | roster handlers → `employee_rosters` |
@@ -356,7 +357,7 @@ Admin sidebar [permission/module/add-on conditional]
 │   └── Company | Clients | Sites | Structure
 ├── HR Management
 │   ├── Assignment: Assignment | PKWT
-│   ├── Work Rules: Policies (Presensi + Izin & cuti) | Shift | Break Time | Holiday
+│   ├── Work Rules: Shift | Break Time | Holiday | Employee Capability (Policies compatibility before cutover)
 │   ├── Work Schedule: Roster Harian | Roster Group | Daftar Roster | Penggantian*
 │   └── Work Time: Timesheet | Overtime | Perlu Ditangani | Rekonsiliasi
 ├── Employee
@@ -423,6 +424,7 @@ This table lists operator-visible screens and groups data-only GET endpoints sep
 | Movement & Status | `/dashboard/admin/employees/movement-status` | movement page | `dashboard/employees/movement_status.html` | Employee workflow permissions | ACTIVE |
 | Employee Import URL | `/dashboard/admin/employees/import` | import workspace | compatibility redirect/template | Import entitlement | COMPATIBILITY |
 | Work Rules | `/dashboard/admin/policies` | `admin.policies` | `dashboard/admin_policies.html` | `manage_policies` | ACTIVE |
+| Employee Capability | `/dashboard/admin/employee-capabilities` | `admin.employee_capabilities` | `dashboard/admin_employee_capabilities.html` | `manage_policies` + HR Superadmin | ACTIVE; Work Rules binder |
 | Work Schedule | `/dashboard/admin/rosters` | `admin.rosters` | `dashboard/admin_rosters.html` | `manage_assignments` | ACTIVE |
 | Publication Detail | `/dashboard/admin/rosters/publications/<key>` | publication detail | `dashboard/roster_publication_detail.html` | Scoped roster permission | ACTIVE |
 | Attendance | `/dashboard/admin/attendance` | `admin.attendance` | `dashboard/admin_attendance.html` | `view_attendance` | ACTIVE |
@@ -536,6 +538,7 @@ concrete action/detail rules registered in `app.url_map`, not an invented wildca
 | GET/POST/PATCH | `/api/employment-contracts...`, `/api/employees/<id>/employment-contracts...` | PKWT handlers | PKWT | explicit PKWT permissions | PKWT binder; ACTIVE-PARTIAL |
 | POST | `/dashboard/admin/employees/<id>/employment/contracts` | generic Employee `EmploymentService.create_contract` | Employee/Employment | Employee action permissions | ACTIVE for generic history; rejects `contract_type=PKWT` so PKWT remains service-owned |
 | GET/POST | `/dashboard/admin/policies...` | policy/shift/leave policy handlers | Work Rules | `manage_policies` | Work Rules; ACTIVE |
+| GET/POST | `/dashboard/admin/employee-capabilities`, `/api/admin/employee-capabilities/...` | capability builder/read/write | Work Rules / Employee Capability | HR Superadmin or API actor scope + tenant/resource guard | ACTIVE |
 | GET/POST/PUT/PATCH/DELETE | `/api/{break-schedules,holidays}...` | master CRUD | Work Rules | admin role/permission/scope | Work Rules; ACTIVE |
 | GET/POST | `/dashboard/admin/rosters...` | roster, group, rotation, coverage handlers | Work Schedule | assignment/coverage permissions + scope | Work Schedule; ACTIVE-PARTIAL |
 | GET/POST | `/api/attendance...`, `/dashboard/{admin/,}manual_attendance...` | Attendance handlers | Attendance | Employee self or admin approval/scope | Employee/Admin UI; ACTIVE-PARTIAL |

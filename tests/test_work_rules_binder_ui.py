@@ -9,18 +9,20 @@ def test_work_rules_is_an_hr_management_sidebar_child():
 
     assert '>Work Rules</a>' in sidebar
     assert sidebar.count('href="{{ url_for(\'admin.policies\'') == 1
-    assert "hr_management_endpoint == 'admin.policies'" in sidebar
+    assert "['admin.policies', 'admin.employee_capabilities']" in sidebar
 
 
 def test_work_rules_parent_tabs_keep_combined_policies_and_schedule_setup_together():
     template = (ROOT / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
+    tabs = (ROOT / "templates/dashboard/_work_rules_parent_tabs.html").read_text(encoding="utf-8")
 
-    for label in ("Policies", "Shift", "Break Time", "Holiday"):
-        assert f">{label}</span>" in template
-    assert template.index('>Policies</span>') < template.index('>Shift</span>') < template.index('>Break Time</span>') < template.index('>Holiday</span>')
+    for label in ("Policies", "Shift", "Break Time", "Holiday", "Employee Capability"):
+        assert f">{label}</span>" in tabs
+    assert tabs.index('>Policies</span>') < tabs.index('>Shift</span>') < tabs.index('>Break Time</span>') < tabs.index('>Holiday</span>') < tabs.index('>Employee Capability</span>')
     assert '>Leave Policy</span>' not in template
-    assert 'aria-label="Work Rules Workspace Tabs"' in template
-    assert template.count('class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %}') == 4
+    assert 'aria-label="Work Rules Workspace Tabs"' in tabs
+    assert '{% if not employee_capability_cutover_active %}' in tabs
+    assert '{% include "dashboard/_work_rules_parent_tabs.html" %}' in template
     assert ">Break Management</span>" not in template
     assert ">Shift Setup</span>" not in template
     assert ">Work Mode Setup</span>" not in template

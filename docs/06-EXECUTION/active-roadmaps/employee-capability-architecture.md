@@ -3,6 +3,7 @@ title: Employee Capability architecture and migration design
 document_type: execution
 status: ACTIVE
 module: employee/work-rules
+concern: employee-capability-architecture
 last_verified: 2026-09-25
 verified_against_commit: worktree
 supersedes: []
@@ -18,16 +19,17 @@ code_references:
 
 # Employee Capability — rancangan arsitektur
 
-Status eksekusi saat ini: **Phase 0–4 sudah dipromosikan dan dideploy pada release
-`c7b3d70dd0c7`. Phase 5 full-migration tooling sudah selesai dan dibuktikan pada
-snapshot disposable, tetapi belum dijalankan pada production. Tenant yang sudah
-memiliki marker cutover memakai Employee Capability sebagai authority availability;
-tenant lain tetap memakai fallback default-OFF yang lama.** Evidence awal berada di
+Status eksekusi saat ini: **Phase 0–5 sudah tersedia pada runtime production. Tenant
+operasional 2 sudah menjalani checksum-gated full cutover dan operator UAT tanpa
+regresi Dashboard Android yang dilaporkan. Tenant yang memiliki marker cutover memakai
+Employee Capability sebagai authority availability; tenant lain tetap memakai
+compatibility behavior lama.** Evidence awal berada di
 [EMPLOYEE_CAPABILITY_PHASE0_CONTRACT_AUDIT.md](../../08-REFERENCE/employee/EMPLOYEE_CAPABILITY_PHASE0_CONTRACT_AUDIT.md).
 
-Slice lanjutan pada worktree menyederhanakan builder Superadmin menjadi scope
-`Semua`, `Project`, `Jabatan`, dan `Employee`. Scope backend `CLIENT` tetap tersedia
-untuk compatibility writer tetapi tidak lagi ditawarkan di UI.
+Builder Superadmin menyediakan scope `Semua`, `Project`, `Jabatan`, dan `Employee`.
+Scope backend `CLIENT` tetap tersedia untuk compatibility writer tetapi tidak lagi
+ditawarkan di UI. Builder global sekarang menjadi parent binder Work Rules; adapter
+Project Workspace memakai Project dari URL dan melepas panel selector Project.
 
 ## 1. Tujuan
 
@@ -422,8 +424,9 @@ Phase 3 admin write adapter tidak otomatis dimulai oleh penyelesaian Phase 2.
 
 ### Phase 3 — Admin write adapter
 
-Status: **RELEASED — backend dan additive Admin UI sudah dipromosikan serta dideploy;
-penyederhanaan scope dan scope Jabatan berada pada worktree**.
+Status: **RELEASED — backend, Admin UI, penyederhanaan scope, dan scope Jabatan sudah
+dipromosikan serta dideploy; grouping Work Rules dan Project adapter berada pada
+worktree saat ini**.
 
 Implementation evidence in release `c7b3d70dd0c7`:
 
@@ -457,6 +460,9 @@ Additive Admin UI slice:
   `positions.id` dan berada tepat di bawah override Employee pada precedence resolver;
 - saat scope Jabatan dipilih, field Employee disembunyikan dan tombol pemuat keputusan
   effective menggunakan label `Apply`;
+- entrypoint global menjadi parent binder Work Rules, sedangkan entrypoint Project
+  Workspace menjadi tab Scheduling ketiga tanpa selector Project kedua dan memakai
+  guard `project_site_id` pada API canonical;
 - UI tidak menulis `attendance_policies`, `leave_policies`, atau `break_schedules`, tidak
   menjalankan migrasi data, dan tidak mengaktifkan
   `EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED`; Attendance hari berjalan tetap memakai
@@ -497,7 +503,7 @@ Tidak ada penghapusan otomatis pada fase ini.
 
 ### Phase 5 — Full migration and legacy availability retirement
 
-Status: **COMPLETE-LOCAL — disposable full cutover passed; production apply pending**.
+Status: **PRODUCTION APPLIED FOR TENANT 2 — tenant lain tetap marker-scoped**.
 
 - preflight menghasilkan checksum source per tenant, memblokir ownership yang tidak
   dapat dipetakan, dan memblokir perbedaan availability antar-Shift karena capability
@@ -530,7 +536,7 @@ employee-capability-migration-apply --tenant-id <id> \
   --confirm-cutover --json-output
 ```
 
-Production apply tetap merupakan langkah deployment/data-operation terpisah dan harus
+Setiap apply tenant berikutnya tetap merupakan data-operation terpisah dan harus
 menggunakan backup serta checksum yang dihasilkan langsung pada target production.
 
 ## 11. Validation and acceptance gates

@@ -12,9 +12,10 @@
   {{ project_parent_tab(3, 'PKWT', url_for('admin.project_pkwt', site_id=project_context.site_id), project_view == 'workforce-pkwt') }}
   {{ project_parent_tab(4, 'Position', url_for('admin.project_workforce_view', site_id=project_context.site_id, view_name='positions'), project_view == 'workforce-positions') }}
 </nav>
-{% elif project_view == 'scheduling' or request.endpoint == 'admin.project_shift_setup' %}
+{% elif project_view == 'scheduling' or request.endpoint in ['admin.project_shift_setup', 'admin.project_employee_capabilities'] %}
 <nav class="tabs hr-binder-tabs project-parent-tabs" aria-label="Project Scheduling Navigation">
   {{ project_parent_tab(1, 'Roster', url_for('admin.project_scheduling', site_id=project_context.site_id), request.endpoint == 'admin.project_scheduling') }}
   {{ project_parent_tab(2, 'Work Rules', url_for('admin.project_shift_setup', site_id=project_context.site_id), request.endpoint == 'admin.project_shift_setup') }}
+  {{ project_parent_tab(3, 'Employee Capability', url_for('admin.project_employee_capabilities', site_id=project_context.site_id), request.endpoint == 'admin.project_employee_capabilities') }}
 </nav>
 {% endif %}

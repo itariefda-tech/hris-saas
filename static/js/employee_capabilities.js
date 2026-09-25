@@ -91,9 +91,11 @@
 
   function contextPayload() {
     var scope = scopeInput.value;
+    var projectSiteId = selectedNumber({ value: root.dataset.projectSiteId });
     var payload = {
       scope_type: scope,
       tenant_id: selectedNumber({ value: root.dataset.tenantId }),
+      project_site_id: projectSiteId,
       client_id: null,
       site_id: selectedSiteId(),
       position_id: selectedNumber(positionInput),
