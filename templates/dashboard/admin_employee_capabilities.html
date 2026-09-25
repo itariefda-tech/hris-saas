@@ -13,64 +13,67 @@
      data-effective-url="{{ url_for('admin_employee_capabilities_effective') }}"
      data-save-url="{{ url_for('admin_employee_capabilities_settings_save') }}"
      data-csrf-token="{{ csrf_token }}"
-     data-tenant-id="{{ capability_tenant_id or '' }}">
+     data-tenant-id="{{ capability_tenant_id or '' }}"
+     data-project-site-id="{{ capability_project_site_id|default('', true) }}">
   <section class="card employee-capability-hero">
     <div>
-      <div class="eyebrow">TOOL BUILDER · PHASE 3</div>
+      <div class="eyebrow">EMPLOYEE FACILITY BUILDER</div>
       <h2>Employee Capability</h2>
-      <p class="muted">Atur fasilitas untuk Semua, Project, Jabatan, atau Employee. Pengaturan ini menjadi pemilik availability baru tanpa menghapus atau memigrasikan regulasi lama.</p>
+      <p class="muted">Atur availability fasilitas berdasarkan Project, Jabatan, atau Employee tanpa mengubah pemilik regulasi Attendance, Leave, dan Break.</p>
     </div>
-    <div class="employee-capability-hero-badge"><span class="status-dot"></span> Legacy tetap aktif</div>
+    <div class="employee-capability-hero-badge"><span class="status-dot"></span> {{ "Cutover aktif" if capability_cutover_active else "Compatibility mode" }}</div>
   </section>
 
   <section class="card employee-capability-notice" role="note">
     <div class="notice-icon" aria-hidden="true">i</div>
     <div>
-      <strong>Tidak ada migrasi pada slice ini</strong>
-      <p>Attendance hari ini tetap menggunakan flow legacy yang sudah berjalan. Save di halaman ini hanya menulis <code>employee_capability_settings</code> melalui canonical API dan belum mengubah switch enforcement.</p>
+      {% if capability_cutover_active %}
+      <strong>Employee Capability menjadi authority fasilitas</strong>
+      <p>Perubahan ON/OFF dipakai oleh flow Employee. Regulasi Attendance, Leave, dan Break tetap dikelola oleh domain masing-masing.</p>
+      {% else %}
+      <strong>Tenant masih dalam compatibility mode</strong>
+      <p>Save menulis pengaturan canonical, tetapi flow Employee tetap mengikuti compatibility fallback sampai cutover tenant dijalankan.</p>
+      {% endif %}
     </div>
   </section>
 
-  <section class="card employee-capability-panel" aria-labelledby="capability-scope-heading">
+  <section class="card employee-capability-project-panel" aria-label="Filter Project" data-capability-project-panel>
+    <div class="employee-capability-project-filter">
+      <label for="capability-site-id">Project</label>
+      <select class="input" id="capability-site-id" data-capability-site>
+        <option value="">Pilih Project (Semua)</option>
+        {% for site in capability_sites %}<option value="{{ site.id }}">{{ site.name }}</option>{% endfor %}
+      </select>
+    </div>
+  </section>
+
+  <section class="card employee-capability-panel" aria-label="Pengaturan scope capability">
     <div class="section-heading">
-      <div>
-        <h3 id="capability-scope-heading">Konteks pengaturan</h3>
-        <p class="muted">Pilih pemilik aturan, tanggal berlaku, lalu muat keputusan effective sebelum mengubah toggle.</p>
-      </div>
       <span class="capability-revision" data-capability-revision>Belum dimuat</span>
     </div>
 
     <div class="capability-form-grid capability-scope-grid">
       <div class="form-row">
-        <label class="field-label" for="capability-scope-type">Pemilik aturan</label>
-        <select class="input" id="capability-scope-type" data-capability-scope>
-          <option value="TENANT">Semua</option>
-          <option value="SITE">Project</option>
+        <label class="field-label" for="capability-target-type">Scoupe</label>
+        <select class="input" id="capability-target-type" data-capability-target>
+          <option value="CONTEXT">Semua</option>
           <option value="POSITION">Jabatan</option>
           <option value="EMPLOYEE">Employee</option>
         </select>
-        <span class="field-help">Employee mengalahkan Jabatan, Project, dan pengaturan Semua.</span>
+        <input type="hidden" value="TENANT" data-capability-scope />
+        <span class="field-help" data-capability-target-help>Gunakan pengaturan Semua Project.</span>
       </div>
 
-      <div class="form-row" data-capability-site-row>
-        <label class="field-label" for="capability-site-id">Project / Site</label>
-        <select class="input" id="capability-site-id" data-capability-site>
-          <option value="">Pilih Project / Site</option>
-          {% for site in capability_sites %}<option value="{{ site.id }}">{{ site.name }}</option>{% endfor %}
-        </select>
-        <span class="field-help">Site adalah lokasi operasional canonical.</span>
-      </div>
-
-      <div class="form-row" data-capability-position-row>
+      <div class="form-row" data-capability-position-row hidden>
         <label class="field-label" for="capability-position-id">Jabatan</label>
         <select class="input" id="capability-position-id" data-capability-position>
           <option value="">Pilih Jabatan</option>
           {% for position in capability_positions %}<option value="{{ position.id }}">{{ position.name }}{% if position.position_code %} · {{ position.position_code }}{% endif %}</option>{% endfor %}
         </select>
-        <span class="field-help">Berlaku bagi Employee yang memiliki Jabatan canonical ini.</span>
+        <span class="field-help">Jabatan berlaku pada tenant dan tidak dibatasi oleh Project yang dipilih.</span>
       </div>
 
-      <div class="form-row" data-capability-employee-row>
+      <div class="form-row" data-capability-employee-row hidden>
         <label class="field-label" for="capability-employee-id">Employee</label>
         <select class="input" id="capability-employee-id" data-capability-employee>
           <option value="">Pilih Employee</option>
@@ -94,7 +97,7 @@
 
     <div class="capability-actions">
       <button class="btn secondary" type="button" data-capability-load>Apply</button>
-      <span class="capability-load-state muted" data-capability-load-state>Pilih konteks lalu Apply untuk memuat status effective.</span>
+      <span class="capability-load-state muted" data-capability-load-state></span>
     </div>
   </section>
 

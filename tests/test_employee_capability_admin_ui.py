@@ -20,16 +20,19 @@ def test_employee_capability_admin_page_renders_builder_without_legacy_cutover(t
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert "Employee Capability" in html
-    assert "Tidak ada migrasi pada slice ini" in html
-    assert "Attendance hari ini tetap menggunakan flow legacy" in html
+    assert "Tenant masih dalam compatibility mode" in html
     assert 'data-effective-url="/api/admin/employee-capabilities/effective"' in html
     assert 'data-save-url="/api/admin/employee-capabilities/settings"' in html
     assert 'data-capability-key="attendance.break_time"' in html
     assert 'data-capability-key="leave.request"' in html
     assert 'data-capability-key="patrol.ops"' in html
-    assert 'id="capability-scope-type"' in html
-    assert '<option value="TENANT">Semua</option>' in html
-    assert '<option value="SITE">Project</option>' in html
+    assert 'data-capability-project-panel' in html
+    assert 'data-project-site-id=""' in html
+    assert 'id="capability-site-id"' in html
+    assert '<option value="">Pilih Project (Semua)</option>' in html
+    assert 'id="capability-target-type"' in html
+    assert '<label class="field-label" for="capability-target-type">Scoupe</label>' in html
+    assert '<option value="CONTEXT">Semua</option>' in html
     assert '<option value="POSITION">Jabatan</option>' in html
     assert '<option value="EMPLOYEE">Employee</option>' in html
     assert 'option value="CLIENT"' not in html
@@ -47,11 +50,15 @@ def test_employee_capability_ui_uses_vertical_fields_and_canonical_api_only():
 
     assert ".employee-capability-shell .form-row" in styles
     assert "flex-direction: column" in styles
+    assert ".employee-capability-project-panel" in styles
+    assert ".employee-capability-project-filter" in styles
     assert template.index('class="field-label" for="capability-position-id"') < template.index('id="capability-position-id"')
     assert 'data-capability-client' not in template
-    assert 'scope === "POSITION"' in script
-    assert 'positionRow.hidden = scope !== "POSITION"' in script
-    assert 'employeeRow.hidden = scope !== "EMPLOYEE"' in script
+    assert 'target === "POSITION"' in script
+    assert 'positionRow.hidden = target !== "POSITION"' in script
+    assert 'employeeRow.hidden = target !== "EMPLOYEE"' in script
+    assert "root.dataset.projectSiteId" in script
+    assert "if (siteInput) siteInput.addEventListener" in script
     assert "root.dataset.effectiveUrl" in script
     assert "root.dataset.saveUrl" in script
     assert "/dashboard/admin/policies/create" not in script
@@ -112,10 +119,11 @@ def test_employee_capability_browser_layout_has_vertical_fields_and_responsive_c
             )
 
             assert page.get_by_role("heading", name="Employee Capability", exact=True).is_visible()
-            assert page.get_by_text("Legacy tetap aktif", exact=True).is_visible()
+            assert page.get_by_text("Compatibility mode", exact=True).is_visible()
             assert page.locator("[data-capability-card]").count() == len(presensi.EMPLOYEE_CAPABILITY_CATALOG)
             assert page.locator("[data-capability-key='attendance.break_time']").is_visible()
-            page.locator("[data-capability-scope]").select_option("POSITION")
+            assert page.locator("[data-capability-project-panel]").is_visible()
+            page.locator("[data-capability-target]").select_option("POSITION")
             assert page.locator("[data-capability-position-row]").is_visible()
             assert page.locator("[data-capability-employee-row]").is_hidden()
             field_direction = page.locator(".employee-capability-shell .form-row").first.evaluate(

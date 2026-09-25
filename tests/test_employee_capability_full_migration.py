@@ -88,6 +88,9 @@ def test_full_migration_preserves_attendance_and_retires_legacy_availability(tmp
     assert b"<span>Policies</span>" not in shift_rules.data
     assert b'id="policy-gps"' not in shift_rules.data
     assert b'id="leave-policy-enabled"' not in shift_rules.data
+    capability_page = client.get("/dashboard/admin/employee-capabilities")
+    assert capability_page.status_code == 200
+    assert b"Cutover aktif" in capability_page.data
 
     conn = presensi._db_connect()
     try:

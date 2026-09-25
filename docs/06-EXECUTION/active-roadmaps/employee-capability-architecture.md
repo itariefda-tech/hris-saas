@@ -449,6 +449,9 @@ Additive Admin UI slice:
   revision-safe yang sama; setting hasil compatibility writer tidak ditimpa langsung;
 - requested state capability tier-gated ditampilkan terpisah dari effective state agar
   entitlement paket tetap menjadi batas akhir;
+- konteks builder dipisah menjadi panel Project yang dapat dilepas dan panel target
+  Jabatan/Employee, sehingga komponen dapat dipakai ulang di Project Workspace tanpa
+  membuat owner atau identity Project baru;
 - builder Superadmin menampilkan hanya Semua, Project, Jabatan, dan Employee; scope
   Client tetap menjadi compatibility backend, sedangkan Position canonical memakai
   `positions.id` dan berada tepat di bawah override Employee pada precedence resolver;

@@ -666,6 +666,14 @@ revision-checked settings melalui `/api/admin/employee-capabilities/settings`. T
 pemuat status memakai label `Apply`; field lain tetap memakai label di atas input dan
 toggle dikelompokkan menurut domain Attendance, Leave, dan Patrol.
 
+Konteks authoring dipisahkan menjadi panel Project yang mandiri dan panel target
+Jabatan/Employee. Tanpa target khusus, Project terpilih menghasilkan scope `SITE`,
+sedangkan Project kosong menghasilkan `TENANT`. Panel Project memiliki boundary markup
+sendiri agar dapat dilepas ketika builder dipakai dari Project Workspace. Jabatan tetap
+tenant-wide sesuai kontrak `POSITION`; Project mempersempit pilihan Employee untuk
+scope `EMPLOYEE`. Saat panel Project dilepas, konteks Site dapat diinjeksi melalui
+`data-project-site-id` pada root builder tanpa mengubah payload API.
+
 This builder owns facility availability only. Attendance Policy, Leave Policy, and
 Break Schedule remain regulation owners and their existing screens/writers remain
 available. The UI does not migrate legacy records and does not enable

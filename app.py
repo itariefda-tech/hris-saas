@@ -87219,6 +87219,7 @@ def admin_bp() -> Blueprint:
             capability_employees=employees,
             capability_tenant_id=tenant_id,
             capability_today=_today_key(),
+            capability_cutover_active=_employee_capability_cutover_active(tenant_id),
         )
 
     @bp.route("/projects/<int:site_id>/scheduling/shift-setup", methods=["GET"], endpoint="project_shift_setup")

@@ -102,6 +102,33 @@
   padding: 20px;
 }
 
+.employee-capability-project-panel {
+  padding: 12px 14px;
+  border-color: color-mix(in srgb, #3b82f6 34%, var(--border)) !important;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--panel) 86%, #dbeafe 14%) 0%,
+    color-mix(in srgb, var(--panel) 88%, #fef3c7 12%) 100%
+  ) !important;
+}
+
+.employee-capability-project-filter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.employee-capability-project-filter label {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.employee-capability-project-filter .input {
+  width: min(100%, 430px);
+}
+
 .section-heading {
   display: flex;
   justify-content: space-between;
@@ -411,8 +438,19 @@ html[data-theme="light"] .capability-card.is-enabled {
   }
 
   .employee-capability-panel,
+  .employee-capability-project-panel,
   .employee-capability-hero {
     padding: 17px;
+  }
+
+  .employee-capability-project-filter {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .employee-capability-project-filter .input {
+    width: 100%;
   }
 
   .capability-card {

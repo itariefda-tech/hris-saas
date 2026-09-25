@@ -5,9 +5,11 @@
   if (!root) return;
 
   var scopeInput = root.querySelector("[data-capability-scope]");
+  var targetInput = root.querySelector("[data-capability-target]");
   var siteInput = root.querySelector("[data-capability-site]");
   var positionInput = root.querySelector("[data-capability-position]");
   var employeeInput = root.querySelector("[data-capability-employee]");
+  var targetHelp = root.querySelector("[data-capability-target-help]");
   var effectiveFromInput = root.querySelector("[data-capability-effective-from]");
   var effectiveToInput = root.querySelector("[data-capability-effective-to]");
   var loadButton = root.querySelector("[data-capability-load]");
@@ -29,6 +31,10 @@
     return value && /^\d+$/.test(value) ? Number(value) : null;
   }
 
+  function selectedSiteId() {
+    return selectedNumber(siteInput) || selectedNumber({ value: root.dataset.projectSiteId });
+  }
+
   function optionMatches(option, attribute, expected) {
     if (!expected) return true;
     return Number(option.getAttribute(attribute) || 0) === Number(expected);
@@ -46,17 +52,28 @@
   }
 
   function syncScopeFields() {
-    var scope = scopeInput.value;
-    var siteId = selectedNumber(siteInput);
-    var siteRow = root.querySelector("[data-capability-site-row]");
+    var target = targetInput.value;
+    var siteId = selectedSiteId();
     var positionRow = root.querySelector("[data-capability-position-row]");
     var employeeRow = root.querySelector("[data-capability-employee-row]");
 
-    siteRow.hidden = scope !== "SITE" && scope !== "EMPLOYEE";
-    positionRow.hidden = scope !== "POSITION";
-    employeeRow.hidden = scope !== "EMPLOYEE";
+    scopeInput.value = target === "POSITION"
+      ? "POSITION"
+      : target === "EMPLOYEE"
+        ? "EMPLOYEE"
+        : siteId
+          ? "SITE"
+          : "TENANT";
+    positionRow.hidden = target !== "POSITION";
+    employeeRow.hidden = target !== "EMPLOYEE";
+    positionInput.disabled = target !== "POSITION";
+    employeeInput.disabled = target !== "EMPLOYEE";
+    targetHelp.textContent = target === "POSITION"
+      ? "Jabatan menjadi scope khusus dan tidak dibatasi Project."
+      : target === "EMPLOYEE"
+        ? (siteId ? "Daftar Employee difilter berdasarkan Project." : "Daftar Employee mencakup seluruh tenant.")
+        : (siteId ? "Berlaku untuk seluruh Employee pada Project terpilih." : "Berlaku untuk seluruh Employee pada tenant.");
 
-    siteId = selectedNumber(siteInput);
     filterOptions(employeeInput, function (option) {
       return optionMatches(option, "data-site-id", siteId);
     });
@@ -65,7 +82,6 @@
 
   function validateContext() {
     var scope = scopeInput.value;
-    if (scope === "SITE" && !selectedNumber(siteInput)) return "Pilih Project / Site terlebih dahulu.";
     if (scope === "POSITION" && !selectedNumber(positionInput)) return "Pilih Jabatan terlebih dahulu.";
     if (scope === "EMPLOYEE" && !selectedNumber(employeeInput)) return "Pilih Employee terlebih dahulu.";
     if (!effectiveFromInput.value) return "Tanggal berlaku mulai wajib diisi.";
@@ -79,7 +95,7 @@
       scope_type: scope,
       tenant_id: selectedNumber({ value: root.dataset.tenantId }),
       client_id: null,
-      site_id: selectedNumber(siteInput),
+      site_id: selectedSiteId(),
       position_id: selectedNumber(positionInput),
       employee_id: selectedNumber(employeeInput)
     };
@@ -245,8 +261,8 @@
     }
   }
 
-  scopeInput.addEventListener("change", syncScopeFields);
-  siteInput.addEventListener("change", syncScopeFields);
+  targetInput.addEventListener("change", syncScopeFields);
+  if (siteInput) siteInput.addEventListener("change", syncScopeFields);
   positionInput.addEventListener("change", invalidateLoadedState);
   employeeInput.addEventListener("change", invalidateLoadedState);
   effectiveFromInput.addEventListener("change", invalidateLoadedState);
