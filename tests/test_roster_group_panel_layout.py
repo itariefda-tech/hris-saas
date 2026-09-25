@@ -38,9 +38,11 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 assert fields.count() == 1
                 assert fields.locator('legend').count() == 0
                 assert fields.evaluate("el => getComputedStyle(el).borderTopWidth") == '0px'
-                grid = setup.locator('.roster-daily-form-grid')
+                grid = setup.locator('.rotation-setup-meta-grid')
                 if width > 760:
-                    assert grid.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 5
+                    columns = grid.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ')")
+                    assert len(columns) == 3
+                    assert columns[0] == '156px'
                 filter_panel = panel.locator('.work-rules-project-filter-panel')
                 project_box = filter_panel.locator('#roster-daily-project-filter').bounding_box()
                 assert filter_panel.locator('select, input:not([type="hidden"])').count() == 1
@@ -69,10 +71,14 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 assert sb['x'] >= pb['x'] + 10
                 assert sb['x'] + sb['width'] <= pb['x'] + pb['width'] - 10
                 assert page.get_by_text('Susun pola berulang, anggota regu efektif', exact=False).count() == 0
+                assert page.get_by_text('Anggota mengikuti Assignment pada Site dan periode terpilih.', exact=False).count() == 0
+                list_header = panel.locator('.roster-list-head').last
                 for label in ('Perubahan Terjadwal', 'Log History'):
-                    button = setup.get_by_role('button', name=label, exact=True)
+                    assert setup.get_by_role('button', name=label, exact=True).count() == 0
+                    button = list_header.get_by_role('button', name=label, exact=True)
                     box = button.bounding_box()
-                    assert box['x'] >= sb['x'] and box['x'] + box['width'] <= sb['x'] + sb['width']
+                    header_box = list_header.bounding_box()
+                    assert box['x'] >= header_box['x'] and box['x'] + box['width'] <= header_box['x'] + header_box['width']
                     button.click()
                     dialog = page.get_by_role('dialog', name=label, exact=True)
                     dialog.wait_for(state='visible')

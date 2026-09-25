@@ -146,9 +146,10 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   dipertahankan.
 - Setup dimulai dengan satu baris Setup Shift ringkas; tidak ada field Jumlah Shift.
   Pada Roster Group panel ini default tertutup dan dibuka melalui tombol ikon kalender-plus
-  `Create Shift` yang sama dengan Roster Harian. Field Tanggal Mulai memakai ukuran kolom
-  tanggal Roster Harian; field tersebut bersama Work Mode dan Jumlah regu berada setelah
-  panel Create Shift.
+  `Create Shift` yang sama dengan Roster Harian. Metadata Roster Group memakai grid CSS
+  mandiri agar tidak terikat pada grid Roster Harian; pada desktop kolom Tanggal Mulai
+  selebar 156 px dan berada rata kiri bersama Work Mode serta Jumlah regu setelah panel
+  Create Shift.
   Aksi `Tambah Shift` menambahkan baris berikutnya sampai batas kompatibilitas 20 baris.
   Setiap baris mengikuti kontrak Roster Harian: toggle Work/Off, Nama Shift, Mulai,
   Selesai, Grace, Minimum Work, serta Durasi (hari). Urutan baris Setup Shift adalah
@@ -208,12 +209,13 @@ seluruh baris sudah mengikuti Project filter utama. Kolom pilihan sebelum Aksi m
 berisi Generate Roster serta Hapus; Edit tetap hanya tersedia per Crew. Generate bulk
 mewajibkan Crew aktif dengan snapshot pola yang sama. Hapus bulk bersifat atomik dan
 tetap mengikuti guard zero-use existing.
-Tombol Perubahan Terjadwal dan Log History berada di header kartu Buat Roster Group,
+Tombol Perubahan Terjadwal dan Log History berada bersama kumpulan aksi pada header
+Daftar Hasil Roster ketika metode Roster Group aktif,
 berjajar di desktop dan membungkus di layar sempit tanpa label pengantar.
 Generate Roster ditempelkan sebagai aksi pada setiap Crew aktif. Modal tidak meminta
 Crew atau Work Mode ulang: Crew berasal dari baris aksi dan Work Mode mengikuti pola
 tersimpan; operator hanya menentukan batas batch maksimal 31 hari.
-Log History merupakan modal dari header Roster Group, berisi tabel `Riwayat Generate
+Log History merupakan modal dari header Daftar Hasil Roster, berisi tabel `Riwayat Generate
 Roster` untuk riwayat Preview/Apply, bukan finalisasi Lock Roster. Identifier batch
 dan checksum tetap internal untuk audit/idempotensi dan tidak ditampilkan sebagai
 kolom pengguna. `rotation_view=history` membuka modal riwayat tersebut;
@@ -504,6 +506,13 @@ gembok: terbuka untuk roster belum Final, tertutup untuk publication aktif, dan 
 peringatan untuk locked roster yang belum memiliki publication aktif atau mengalami
 drift. Klik status membuka modal Lock Roster atau detail publication; tidak tersedia
 aksi unlock langsung.
+
+Matriks Work Schedule menyediakan Export PDF read-only untuk Project dan periode aktif.
+PDF memakai read model matriks yang sama tanpa mengubah konten atau authority
+`employee_rosters`, dalam format A3 landscape dengan logo perusahaan, Project/periode,
+Employee dan jabatan, kode Shift per tanggal, H.K/OFF, legenda Shift, serta pengesahan
+operasional. Endpoint export mempertahankan tenant dan Site scope pengguna serta tidak
+melakukan persistence.
 
 ### Project Setup Shift entrypoint
 

@@ -103,6 +103,13 @@ def test_roster_operational_signatures_routes_and_ui(r1b_db):
     _sources()
     _enable_http_actor()
 
+    conn = presensi._db_connect()
+    try:
+        conn.execute("UPDATE assignments SET job_title = 'Security Officer' WHERE id = 91600")
+        conn.commit()
+    finally:
+        conn.close()
+
     site_id = 91200
     month_key = "2026-09"
 
@@ -134,8 +141,16 @@ def test_roster_operational_signatures_routes_and_ui(r1b_db):
 
         # Modal exists
         assert 'id="rosterSignaturesModal"' in html
+        assert 'class="modal roster-signatures-modal-layer" id="rosterSignaturesModal"' in html
         assert 'id="rosterSignaturesForm"' in html
         assert html.count('data-modal-open="rosterSignaturesModal"') == 1
+
+        # The dropdown displays only the Employee name while retaining job data
+        # for the existing automatic Jabatan / Dept. field population.
+        select_html = html.split('id="sig-select-rev1"', 1)[1].split("</select>", 1)[0]
+        assert 'data-name="Alice" data-job="Security Officer"' in select_html
+        assert ">Alice</option>" in select_html
+        assert "Alice (Security Officer)" not in select_html
 
         # Signatures rendered in HTML matrix table
         assert "Maya HRD" in html

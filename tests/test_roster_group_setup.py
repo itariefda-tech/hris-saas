@@ -159,9 +159,16 @@ def test_setup_http_permission_csrf_and_reload(r1b_db):
         assert 'aria-controls="groupShiftSetupContent" aria-expanded="false"' in html
         assert 'id="groupShiftSetupContent" data-group-shift-setup-content hidden' in html
         assert html.index('data-group-shift-setup-content') < html.index('id="setup-start"')
-        assert 'class="roster-form-grid roster-daily-form-grid rotation-setup-meta-grid"' in html
+        assert 'class="rotation-setup-meta-grid"' in html
+        assert 'class="roster-form-grid roster-daily-form-grid rotation-setup-meta-grid"' not in html
         assert 'class="form-row roster-create-date-row"><label class="label" for="setup-start">Tanggal Mulai</label>' in html
         assert 'Tanggal mulai berlaku' not in html
+        assert 'Anggota mengikuti Assignment pada Site dan periode terpilih.' not in html
+        setup_header = html.split('id="rotationSetupTitle"', 1)[1].split("</div>", 2)[0]
+        assert 'data-modal-open="scheduledChangeModal"' not in setup_header
+        list_header = html.split('class="roster-list-head"', 1)[1].split("</header>", 1)[0]
+        assert 'data-modal-open="scheduledChangeModal"' in list_header
+        assert 'data-modal-open="rotationHistoryModal"' in list_header
         assert 'data-setup-preview-modal' in html
         assert 'class="btn-row full rotation-setup-actions"' in html
         assert 'data-setup-preview>Preview</button>' in html

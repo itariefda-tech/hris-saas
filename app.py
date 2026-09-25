@@ -48,6 +48,7 @@ from payroll_engine import (
 )
 from services.approval_routing.registry import APPROVAL_PERMISSION_LABELS
 from services.roster_matrix_service import build_roster_matrix
+from services.roster_matrix_pdf import render_roster_matrix_pdf
 
 
 def _load_local_env() -> None:
@@ -14092,6 +14093,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.assignments_end": "manage_project",
         "admin.assignments_delete": "manage_project",
         "admin.rosters": "manage_schedule",
+        "admin.rosters_matrix_export": "manage_schedule",
         "admin.roster_publication_detail": "manage_schedule",
         "admin.roster_publication_export": "manage_schedule",
         "admin.rosters_save": "manage_project",
@@ -16925,6 +16927,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.assignments_end": "assignments",
         "admin.assignments_delete": "assignments",
         "admin.rosters": "rosters",
+        "admin.rosters_matrix_export": "rosters",
         "admin.roster_publication_detail": "rosters",
         "admin.roster_publication_export": "rosters",
         "admin.rosters_save": "rosters",
@@ -85360,6 +85363,101 @@ def admin_bp() -> Blueprint:
     @bp.route("/rosters", methods=["GET"])
     def rosters():
         return _render_rosters_workspace()
+
+    @bp.route("/rosters/matrix/export.pdf", methods=["GET"])
+    def rosters_matrix_export():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        tenant_id = _resolve_tenant_id_for_user(user)
+        site_raw = (request.args.get("site_id") or "").strip()
+        if not site_raw.isdigit() or int(site_raw) <= 0:
+            return Response("Project wajib dipilih sebelum export PDF.", status=400, mimetype="text/plain")
+        site_id = int(site_raw)
+        client_scope = _client_admin_client_id(user)
+        site = next(
+            (
+                dict(item)
+                for item in _list_sites_for_user_scope(user, client_scope=client_scope)
+                if int(item.get("id") or 0) == site_id
+            ),
+            None,
+        )
+        if not site:
+            abort(404)
+        if user.role == "client_admin":
+            _require_client_admin_site(user, site_id)
+
+        raw_period_start = (request.args.get("period_start") or "").strip()
+        requested_period_start = _normalize_date_input(raw_period_start)
+        if raw_period_start and not requested_period_start:
+            return Response("Tanggal mulai periode tidak valid.", status=400, mimetype="text/plain")
+        month_key, date_from, date_to = _roster_month_bounds(
+            requested_period_start[:7] if requested_period_start else request.args.get("month")
+        )
+        period_start = requested_period_start or date_from
+        matrix_date_from = max(date_from, period_start)
+        try:
+            period_start_date = date.fromisoformat(period_start)
+            next_month_first = (period_start_date.replace(day=28) + timedelta(days=4)).replace(day=1)
+            next_month_day = min(
+                period_start_date.day,
+                calendar.monthrange(next_month_first.year, next_month_first.month)[1],
+            )
+            matrix_date_to = (next_month_first.replace(day=next_month_day) - timedelta(days=1)).isoformat()
+        except (TypeError, ValueError):
+            matrix_date_to = date_to
+
+        assignments = _list_roster_assignment_options(
+            tenant_id=tenant_id,
+            client_id=client_scope,
+            site_id=site_id,
+            date_from=matrix_date_from,
+            date_to=matrix_date_to,
+            include_without_account=True,
+        )
+        matrix = build_roster_matrix(
+            _list_employee_rosters(
+                tenant_id=tenant_id,
+                site_id=site_id,
+                date_from=matrix_date_from,
+                date_to=matrix_date_to,
+            ),
+            assignments,
+            month_key=month_key,
+            date_from=matrix_date_from,
+            date_to=matrix_date_to,
+            shift_options=_list_shifts(tenant_id, include_global=True, active_only=True),
+            project_name=site.get("name"),
+            signatures=_get_roster_operational_signatures(site_id, month_key, tenant_id=tenant_id),
+        )
+        if not matrix.get("rows"):
+            return Response("Belum ada data matriks untuk Project dan periode ini.", status=404, mimetype="text/plain")
+
+        identity = _tenant_document_identity(tenant_id, site_id=site_id)
+        configured_logo = _uploaded_file_path(
+            str(identity.get("logo_url") or "").split("?", 1)[0]
+        )
+        logo_path = (
+            Path(configured_logo)
+            if configured_logo and Path(configured_logo).is_file()
+            else Path(current_app.root_path) / "static" / "img" / "00gmi_logo.gif"
+        )
+        company_name = identity.get("display_name")
+        if not company_name or company_name == "-":
+            company_name = "PT. Grup Mitra Indonesia"
+        pdf_bytes = render_roster_matrix_pdf(
+            matrix,
+            company_name=company_name,
+            logo_path=logo_path,
+        )
+        filename = secure_filename(
+            f"Jadwal_Tugas_{site.get('name') or 'Project'}_{matrix_date_from}_{matrix_date_to}.pdf"
+        ) or "Jadwal_Tugas_Security.pdf"
+        return Response(
+            pdf_bytes,
+            mimetype="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     @bp.route("/rosters/publications/<publication_key>", methods=["GET"])
     def roster_publication_detail(publication_key: str):
