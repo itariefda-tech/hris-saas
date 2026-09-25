@@ -609,8 +609,15 @@
     scrollbar-color: color-mix(in srgb, var(--accent) 80%, var(--border)) color-mix(in srgb, var(--panel) 80%, var(--border));
   }
   .roster-matrix-container.is-dragging {
-    cursor: grabbing;
-    user-select: none;
+    cursor: grabbing !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+  }
+  body.is-table-dragging,
+  body.is-table-dragging * {
+    cursor: grabbing !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
   }
   .roster-matrix-container::-webkit-scrollbar {
     height: 30px;
@@ -2732,28 +2739,51 @@
       let isDown = false;
       let startX = 0;
       let scrollLeft = 0;
+      let hasDragged = false;
+      let lastX = 0;
 
       container.addEventListener("mousedown", (e) => {
-        if (e.target.closest("button, a, input, select, textarea")) return;
+        if (e.button !== 0) return;
+        if (e.target.closest("button, a, input, select, textarea, label")) return;
+        if (container.scrollWidth <= container.clientWidth) return;
         isDown = true;
+        hasDragged = false;
         container.classList.add("is-dragging");
+        document.body.classList.add("is-table-dragging");
         startX = e.pageX - container.offsetLeft;
         scrollLeft = container.scrollLeft;
+        lastX = e.pageX;
       });
 
-      window.addEventListener("mouseup", () => {
+      const endDrag = () => {
         if (!isDown) return;
         isDown = false;
         container.classList.remove("is-dragging");
-      });
+        document.body.classList.remove("is-table-dragging");
+      };
 
-      container.addEventListener("mousemove", (e) => {
+      window.addEventListener("mouseup", endDrag);
+      window.addEventListener("mouseleave", endDrag);
+      window.addEventListener("blur", endDrag);
+
+      window.addEventListener("mousemove", (e) => {
         if (!isDown) return;
-        e.preventDefault();
         const x = e.pageX - container.offsetLeft;
-        const walk = (x - startX) * 1.5;
-        container.scrollLeft = scrollLeft - walk;
-      });
+        const walk = (x - startX) * 1.35;
+        if (Math.abs(e.pageX - lastX) > 2 || Math.abs(x - startX) > 4) {
+          hasDragged = true;
+          e.preventDefault();
+          container.scrollLeft = scrollLeft - walk;
+        }
+      }, { passive: false });
+
+      container.addEventListener("click", (e) => {
+        if (hasDragged) {
+          e.preventDefault();
+          e.stopPropagation();
+          hasDragged = false;
+        }
+      }, true);
     }
 
     document.querySelectorAll(".roster-matrix-container").forEach(setupContainer);

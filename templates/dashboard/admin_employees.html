@@ -161,6 +161,28 @@
     overscroll-behavior-x: contain;
     scrollbar-width: thin;
     -webkit-overflow-scrolling: touch;
+    cursor: grab;
+  }
+  .employee-table-wrap.is-dragging,
+  .employee-table-wrap[data-view-mode="straight"].is-dragging {
+    cursor: grabbing !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+    scroll-behavior: auto !important;
+  }
+  body.is-table-dragging,
+  body.is-table-dragging * {
+    cursor: grabbing !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+  }
+  .employee-table-wrap button,
+  .employee-table-wrap a,
+  .employee-table-wrap select,
+  .employee-table-wrap input,
+  .employee-table-wrap label,
+  .employee-table-wrap .btn {
+    cursor: pointer;
   }
   .employee-table-wrap table { min-width: 1080px; table-layout: fixed; }
   .employee-list-table .employee-view-straight { display: none; }
@@ -552,20 +574,67 @@
   @keyframes employee-inline-spin { to { transform: rotate(360deg); } }
   .employee-actions { display: flex; justify-content: flex-end; }
   .employee-row-action { position: relative; display: inline-flex; }
-  .employee-action-trigger { width: 34px; min-width: 34px; height: 34px; min-height: 34px; justify-content: center; padding: 0; color: var(--accent); }
-  .employee-action-icon { display: inline-flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 900; line-height: 1; transform: translateY(-1px); }
-  .employee-action-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 35; display: grid; min-width: 146px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 16px 36px rgba(0,0,0,.24); }
-  .employee-action-menu.is-floating { position: fixed; top: 0; right: auto; z-index: 80; }
-  .employee-action-menu[hidden] { display: none; }
+  .employee-action-trigger { width: 34px; min-width: 34px; height: 34px; min-height: 34px; justify-content: center; padding: 0; color: var(--accent); cursor: pointer; }
+  .employee-action-icon { display: inline-flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 900; line-height: 1; transform: translateY(-1px); pointer-events: none; }
+  .employee-action-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 35;
+    display: grid;
+    min-width: 175px;
+    white-space: nowrap;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel, #101a30);
+    box-shadow: 0 16px 40px rgba(0,0,0,.35), 0 2px 8px rgba(0,0,0,.15);
+  }
+  .employee-action-menu.is-floating {
+    position: fixed !important;
+    top: 0;
+    right: auto;
+    z-index: 99999 !important;
+    margin: 0;
+  }
+  .employee-action-menu[hidden] { display: none !important; }
   .employee-action-menu a,
-  .employee-action-menu button { display: flex; align-items: center; width: 100%; min-height: 34px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 700; text-align: left; text-decoration: none; cursor: pointer; }
+  .employee-action-menu button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 36px;
+    padding: 9px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    text-align: left;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+  }
   .employee-action-menu form:last-child button,
   .employee-action-menu > *:last-child { border-bottom: 0; }
   .employee-action-menu a:hover,
   .employee-action-menu a:focus-visible,
   .employee-action-menu button:hover,
-  .employee-action-menu button:focus-visible { background: rgba(56,189,248,.12); outline: none; }
+  .employee-action-menu button:focus-visible {
+    background: color-mix(in srgb, var(--accent, #38bdf8) 15%, transparent);
+    outline: none;
+  }
   .employee-action-menu .employee-action-delete { color: #ef4444; }
+
+  /* Active row elevation when action menu is open - elevates active cell & row over all subsequent sticky columns */
+  .employee-list-table tbody tr.is-action-active,
+  .employee-list-table tbody tr.is-action-active td,
+  .employee-list-table tbody tr.is-action-active td.col-freeze-action,
+  .employee-list-table tbody td.col-freeze-action.is-action-active {
+    z-index: 60 !important;
+  }
   .employee-table-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
   .employee-list-summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .employee-pagination { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
@@ -607,8 +676,22 @@
   html[data-theme="light"] .employee-month-overview { background: var(--card-light); box-shadow: 0 12px 28px rgba(15,23,42,.08); }
   html[data-theme="light"] .employee-month-kpi strong { color: var(--ink); }
   html[data-theme="light"] .employee-month-kpi--warning { background: rgba(245,158,11,.10); }
-  html[data-theme="light"] .employee-action-menu { background: var(--card-light); box-shadow: 0 16px 36px rgba(15,23,42,.14); }
-  html[data-theme="light"] .employee-action-menu a, html[data-theme="light"] .employee-action-menu button { color: var(--ink); }
+  html[data-theme="light"] .employee-action-menu {
+    background: #ffffff !important;
+    border: 1px solid rgba(226, 232, 240, 0.95) !important;
+    box-shadow: 0 16px 40px rgba(15,23,42,.18), 0 2px 8px rgba(15,23,42,.08) !important;
+  }
+  html[data-theme="light"] .employee-action-menu a,
+  html[data-theme="light"] .employee-action-menu button {
+    color: var(--ink);
+    border-bottom-color: rgba(226, 232, 240, 0.9);
+  }
+  html[data-theme="light"] .employee-action-menu a:hover,
+  html[data-theme="light"] .employee-action-menu a:focus-visible,
+  html[data-theme="light"] .employee-action-menu button:hover,
+  html[data-theme="light"] .employee-action-menu button:focus-visible {
+    background: #f1f5f9 !important;
+  }
   html[data-theme="light"] .employee-action-menu .employee-action-delete { color: #dc2626; }
   html[data-theme="light"] .employee-modal-card { background: var(--card-light); box-shadow: 0 28px 80px rgba(15,23,42,.24); }
   html[data-theme="light"] .employee-modal-header h3 { color: var(--ink); }
@@ -1644,6 +1727,77 @@
       scrollRightBtn?.addEventListener('click', () => {
         employeeTableScroll?.scrollBy({ left: 320, behavior: 'smooth' });
       });
+
+      function initTableDragScroll(container) {
+        if (!container || container.dataset.dragScrollInit) return;
+        container.dataset.dragScrollInit = 'true';
+
+        let isDown = false;
+        let startX = 0;
+        let scrollStart = 0;
+        let hasDragged = false;
+        let lastX = 0;
+
+        const isInteractive = (target) => {
+          return Boolean(
+            target.closest(
+              'button, a, input, select, textarea, label, [role="button"], [role="menuitem"], [data-employee-row-action], [data-employee-action-menu]'
+            )
+          );
+        };
+
+        container.addEventListener('mousedown', (e) => {
+          if (e.button !== 0) return;
+          if (isInteractive(e.target)) return;
+          if (container.scrollWidth <= container.clientWidth) return;
+
+          isDown = true;
+          hasDragged = false;
+          startX = e.pageX - container.offsetLeft;
+          scrollStart = container.scrollLeft;
+          lastX = e.pageX;
+
+          container.classList.add('is-dragging');
+          document.body.classList.add('is-table-dragging');
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (!isDown) return;
+          const x = e.pageX - container.offsetLeft;
+          const walk = (x - startX) * 1.25;
+
+          if (Math.abs(e.pageX - lastX) > 2 || Math.abs(x - startX) > 4) {
+            hasDragged = true;
+            e.preventDefault();
+            container.scrollLeft = scrollStart - walk;
+          }
+        }, { passive: false });
+
+        const endDrag = () => {
+          if (!isDown) return;
+          isDown = false;
+          container.classList.remove('is-dragging');
+          document.body.classList.remove('is-table-dragging');
+        };
+
+        window.addEventListener('mouseup', endDrag);
+        window.addEventListener('mouseleave', endDrag);
+        window.addEventListener('blur', endDrag);
+
+        container.addEventListener(
+          'click',
+          (e) => {
+            if (hasDragged) {
+              e.preventDefault();
+              e.stopPropagation();
+              hasDragged = false;
+            }
+          },
+          true
+        );
+      }
+
+      initTableDragScroll(employeeTableScroll);
     }
 
     const columnSelector = document.querySelector('[data-component="ColumnSelector"]');
@@ -1735,6 +1889,8 @@
         if (row === exceptRow) return;
         const menu = row.querySelector('[data-employee-action-menu]');
         const trigger = row.querySelector('[data-employee-action-toggle]');
+        const cell = row.closest('td');
+        const tr = row.closest('tr');
         if (menu) {
           menu.hidden = true;
           menu.classList.remove('is-floating');
@@ -1742,14 +1898,23 @@
           menu.style.left = '';
         }
         trigger?.setAttribute('aria-expanded', 'false');
+        row.classList.remove('is-action-active');
+        cell?.classList.remove('is-action-active');
+        tr?.classList.remove('is-action-active');
       });
     };
-    const positionActionMenu = (trigger, menu) => {
-      const rect = trigger.getBoundingClientRect();
+    const positionActionMenu = (trigger, menu, row) => {
+      const cell = row?.closest('td');
+      const tr = row?.closest('tr');
+      row?.classList.add('is-action-active');
+      cell?.classList.add('is-action-active');
+      tr?.classList.add('is-action-active');
+
       menu.classList.add('is-floating');
       menu.hidden = false;
-      const menuWidth = menu.offsetWidth || 146;
-      const menuHeight = menu.offsetHeight || 150;
+      const rect = trigger.getBoundingClientRect();
+      const menuWidth = Math.max(menu.offsetWidth || 0, 175);
+      const menuHeight = Math.max(menu.offsetHeight || 0, 150);
       const margin = 8;
       let left = rect.right - menuWidth;
       let top = rect.bottom + 6;
@@ -1770,16 +1935,28 @@
         const willOpen = menu.hidden;
         closeActionMenus(row);
         if (willOpen) {
-          positionActionMenu(trigger, menu);
+          positionActionMenu(trigger, menu, row);
         } else {
           menu.hidden = true;
           menu.classList.remove('is-floating');
           menu.style.top = '';
           menu.style.left = '';
+          row.classList.remove('is-action-active');
+          row.closest('td')?.classList.remove('is-action-active');
+          row.closest('tr')?.classList.remove('is-action-active');
         }
         trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
       });
+
+      menu?.addEventListener('click', (event) => {
+        if (event.target.closest('a, button')) {
+          setTimeout(() => closeActionMenus(), 100);
+        }
+      });
     });
+
+    window.addEventListener('resize', () => closeActionMenus(), { passive: true });
+    window.addEventListener('scroll', () => closeActionMenus(), { passive: true });
 
     const resignConfirmModal = document.querySelector('[data-resign-confirm-modal]');
     const resignFormModal = document.querySelector('[data-resign-form-modal]');
