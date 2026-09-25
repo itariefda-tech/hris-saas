@@ -5,8 +5,8 @@
   if (!root) return;
 
   var scopeInput = root.querySelector("[data-capability-scope]");
-  var clientInput = root.querySelector("[data-capability-client]");
   var siteInput = root.querySelector("[data-capability-site]");
+  var positionInput = root.querySelector("[data-capability-position]");
   var employeeInput = root.querySelector("[data-capability-employee]");
   var effectiveFromInput = root.querySelector("[data-capability-effective-from]");
   var effectiveToInput = root.querySelector("[data-capability-effective-to]");
@@ -47,31 +47,26 @@
 
   function syncScopeFields() {
     var scope = scopeInput.value;
-    var clientId = selectedNumber(clientInput);
     var siteId = selectedNumber(siteInput);
-    var clientRow = root.querySelector("[data-capability-client-row]");
     var siteRow = root.querySelector("[data-capability-site-row]");
+    var positionRow = root.querySelector("[data-capability-position-row]");
     var employeeRow = root.querySelector("[data-capability-employee-row]");
 
-    clientRow.hidden = scope === "TENANT";
-    siteRow.hidden = scope === "TENANT" || scope === "CLIENT";
+    siteRow.hidden = scope !== "SITE" && scope !== "EMPLOYEE";
+    positionRow.hidden = scope !== "POSITION";
     employeeRow.hidden = scope !== "EMPLOYEE";
 
-    filterOptions(siteInput, function (option) {
-      return optionMatches(option, "data-client-id", clientId);
-    });
     siteId = selectedNumber(siteInput);
     filterOptions(employeeInput, function (option) {
-      return optionMatches(option, "data-client-id", clientId)
-        && optionMatches(option, "data-site-id", siteId);
+      return optionMatches(option, "data-site-id", siteId);
     });
     invalidateLoadedState();
   }
 
   function validateContext() {
     var scope = scopeInput.value;
-    if (scope === "CLIENT" && !selectedNumber(clientInput)) return "Pilih Client terlebih dahulu.";
     if (scope === "SITE" && !selectedNumber(siteInput)) return "Pilih Project / Site terlebih dahulu.";
+    if (scope === "POSITION" && !selectedNumber(positionInput)) return "Pilih Jabatan terlebih dahulu.";
     if (scope === "EMPLOYEE" && !selectedNumber(employeeInput)) return "Pilih Employee terlebih dahulu.";
     if (!effectiveFromInput.value) return "Tanggal berlaku mulai wajib diisi.";
     if (effectiveToInput.value && effectiveToInput.value < effectiveFromInput.value) return "Tanggal selesai tidak boleh sebelum tanggal mulai.";
@@ -83,13 +78,15 @@
     var payload = {
       scope_type: scope,
       tenant_id: selectedNumber({ value: root.dataset.tenantId }),
-      client_id: selectedNumber(clientInput),
+      client_id: null,
       site_id: selectedNumber(siteInput),
+      position_id: selectedNumber(positionInput),
       employee_id: selectedNumber(employeeInput)
     };
-    if (scope === "TENANT") payload.client_id = payload.site_id = payload.employee_id = null;
-    if (scope === "CLIENT") payload.site_id = payload.employee_id = null;
-    if (scope === "SITE") payload.employee_id = null;
+    if (scope === "TENANT") payload.site_id = payload.position_id = payload.employee_id = null;
+    if (scope === "SITE") payload.position_id = payload.employee_id = null;
+    if (scope === "POSITION") payload.site_id = payload.employee_id = null;
+    if (scope === "EMPLOYEE") payload.position_id = null;
     return payload;
   }
 
@@ -127,7 +124,7 @@
   function updateDirtyState() {
     if (!state.loaded) {
       saveButton.disabled = true;
-      saveSummary.textContent = "Muat status sebelum mengubah capability.";
+      saveSummary.textContent = "Apply sebelum mengubah capability.";
       return;
     }
     var current = collectValues();
@@ -207,7 +204,7 @@
       return;
     }
     if (!state.loaded) {
-      setMessage("Muat status sebelum menyimpan.", "error");
+      setMessage("Apply sebelum menyimpan.", "error");
       return;
     }
     var payload = contextPayload();
@@ -249,8 +246,8 @@
   }
 
   scopeInput.addEventListener("change", syncScopeFields);
-  clientInput.addEventListener("change", syncScopeFields);
   siteInput.addEventListener("change", syncScopeFields);
+  positionInput.addEventListener("change", invalidateLoadedState);
   employeeInput.addEventListener("change", invalidateLoadedState);
   effectiveFromInput.addEventListener("change", invalidateLoadedState);
   effectiveToInput.addEventListener("change", updateDirtyState);

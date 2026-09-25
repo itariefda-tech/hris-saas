@@ -28,6 +28,14 @@ def test_employee_capability_admin_page_renders_builder_without_legacy_cutover(t
     assert 'data-capability-key="leave.request"' in html
     assert 'data-capability-key="patrol.ops"' in html
     assert 'id="capability-scope-type"' in html
+    assert '<option value="TENANT">Semua</option>' in html
+    assert '<option value="SITE">Project</option>' in html
+    assert '<option value="POSITION">Jabatan</option>' in html
+    assert '<option value="EMPLOYEE">Employee</option>' in html
+    assert 'option value="CLIENT"' not in html
+    assert 'id="capability-client-id"' not in html
+    assert 'id="capability-position-id"' in html
+    assert 'data-capability-load>Apply</button>' in html
     assert 'id="capability-effective-from"' in html
 
 
@@ -39,7 +47,11 @@ def test_employee_capability_ui_uses_vertical_fields_and_canonical_api_only():
 
     assert ".employee-capability-shell .form-row" in styles
     assert "flex-direction: column" in styles
-    assert template.index('class="field-label" for="capability-client-id"') < template.index('id="capability-client-id"')
+    assert template.index('class="field-label" for="capability-position-id"') < template.index('id="capability-position-id"')
+    assert 'data-capability-client' not in template
+    assert 'scope === "POSITION"' in script
+    assert 'positionRow.hidden = scope !== "POSITION"' in script
+    assert 'employeeRow.hidden = scope !== "EMPLOYEE"' in script
     assert "root.dataset.effectiveUrl" in script
     assert "root.dataset.saveUrl" in script
     assert "/dashboard/admin/policies/create" not in script
@@ -103,6 +115,9 @@ def test_employee_capability_browser_layout_has_vertical_fields_and_responsive_c
             assert page.get_by_text("Legacy tetap aktif", exact=True).is_visible()
             assert page.locator("[data-capability-card]").count() == len(presensi.EMPLOYEE_CAPABILITY_CATALOG)
             assert page.locator("[data-capability-key='attendance.break_time']").is_visible()
+            page.locator("[data-capability-scope]").select_option("POSITION")
+            assert page.locator("[data-capability-position-row]").is_visible()
+            assert page.locator("[data-capability-employee-row]").is_hidden()
             field_direction = page.locator(".employee-capability-shell .form-row").first.evaluate(
                 "element => getComputedStyle(element).flexDirection"
             )

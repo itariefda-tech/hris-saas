@@ -100,6 +100,69 @@ def test_phase3_canonical_writer_rejects_foreign_tenant_scope(tmp_path, monkeypa
     assert response.status_code == 403
 
 
+def test_phase3_position_scope_persists_and_applies_to_employee_position(tmp_path, monkeypatch):
+    actor, _employee, _current_user, client = _authenticated_client(tmp_path, monkeypatch)
+    conn = presensi._db_connect()
+    try:
+        position_id = conn.execute(
+            """
+            INSERT INTO positions (
+                tenant_id, position_code, name, status, is_active, sort_order, created_at
+            ) VALUES (?, 'SECURITY-OFFICER', 'Security Officer', 'ACTIVE', 1, 1, ?)
+            """,
+            (actor.tenant_id, presensi._now_ts()),
+        ).lastrowid
+        conn.execute(
+            "UPDATE assignments SET position_id = ? WHERE employee_id = 50500",
+            (position_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    created = client.post(
+        "/api/admin/employee-capabilities/settings",
+        json={
+            "scope_type": "POSITION",
+            "position_id": position_id,
+            "effective_from": "2026-01-01",
+            "capabilities": {"attendance.break_time": False},
+        },
+        headers={"X-CSRF-Token": "csrf-test"},
+    )
+    assert created.status_code == 200
+    setting = created.get_json()["data"]["setting"]
+    assert setting["scope_type"] == "POSITION"
+    assert setting["position_id"] == position_id
+    assert setting["employee_id"] is None
+
+    effective = client.get(
+        "/api/admin/employee-capabilities/effective"
+        f"?scope_type=POSITION&position_id={position_id}&date=2026-07-18"
+    )
+    assert effective.status_code == 200
+    decision = effective.get_json()["data"]["capabilities"]["attendance.break_time"]
+    assert decision["source"] == "position_setting"
+    assert decision["enabled"] is False
+
+    conn = presensi._db_connect()
+    try:
+        employee_result = presensi._resolve_employee_capabilities_shadow(
+            conn,
+            tenant_id=actor.tenant_id,
+            client_id=50200,
+            site_id=50300,
+            employee_id=50500,
+            as_of_date="2026-07-18",
+            compatibility_values={"attendance.break_time": True},
+        )
+    finally:
+        conn.close()
+    inherited = employee_result["capabilities"]["attendance.break_time"]
+    assert inherited["source"] == "position_setting"
+    assert inherited["enabled"] is False
+
+
 def test_phase3_legacy_leave_writer_delegates_availability_and_keeps_regulation_owner(tmp_path, monkeypatch):
     actor, _employee, _current_user, client = _authenticated_client(tmp_path, monkeypatch)
     response = client.post(

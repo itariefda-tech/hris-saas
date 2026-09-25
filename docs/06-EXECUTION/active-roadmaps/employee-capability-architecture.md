@@ -4,7 +4,7 @@ document_type: execution
 status: ACTIVE
 module: employee/work-rules
 last_verified: 2026-09-25
-verified_against_commit: c7b3d70dd0c7c7e1fac026009e4449eea42ff005
+verified_against_commit: worktree
 supersedes: []
 code_references:
   - app.py
@@ -23,6 +23,10 @@ Status eksekusi saat ini: **Phase 0–4 sudah dipromosikan dan dideploy pada rel
 menyiapkan observability, fail-closed deprecation gate, snapshot, dan disposable
 rehearsal; production zero-use serta cutover belum dinyatakan.** Evidence awal berada di
 [EMPLOYEE_CAPABILITY_PHASE0_CONTRACT_AUDIT.md](../../08-REFERENCE/employee/EMPLOYEE_CAPABILITY_PHASE0_CONTRACT_AUDIT.md).
+
+Slice lanjutan pada worktree menyederhanakan builder Superadmin menjadi scope
+`Semua`, `Project`, `Jabatan`, dan `Employee`. Scope backend `CLIENT` tetap tersedia
+untuk compatibility writer tetapi tidak lagi ditawarkan di UI.
 
 ## 1. Tujuan
 
@@ -144,9 +148,10 @@ employee_capability_values
 ```text
 id
 tenant_id
-scope_type       TENANT | CLIENT | SITE | EMPLOYEE
+scope_type       TENANT | CLIENT | SITE | POSITION | EMPLOYEE
 client_id
 site_id
+position_id
 employee_id
 effective_from
 effective_to
@@ -202,7 +207,7 @@ resolver regulasi Attendance/Break setelah capability dinyatakan tersedia.
 Precedence scope:
 
 ```text
-EMPLOYEE > SITE > CLIENT > TENANT > compatibility default
+EMPLOYEE > POSITION > SITE > CLIENT > TENANT > compatibility default
 ```
 
 Keputusan setiap capability:
@@ -416,7 +421,8 @@ Phase 3 admin write adapter tidak otomatis dimulai oleh penyelesaian Phase 2.
 
 ### Phase 3 — Admin write adapter
 
-Status: **RELEASED — backend dan additive Admin UI sudah dipromosikan serta dideploy**.
+Status: **RELEASED — backend dan additive Admin UI sudah dipromosikan serta dideploy;
+penyederhanaan scope dan scope Jabatan berada pada worktree**.
 
 Implementation evidence in release `c7b3d70dd0c7`:
 
@@ -442,6 +448,11 @@ Additive Admin UI slice:
   revision-safe yang sama; setting hasil compatibility writer tidak ditimpa langsung;
 - requested state capability tier-gated ditampilkan terpisah dari effective state agar
   entitlement paket tetap menjadi batas akhir;
+- builder Superadmin menampilkan hanya Semua, Project, Jabatan, dan Employee; scope
+  Client tetap menjadi compatibility backend, sedangkan Position canonical memakai
+  `positions.id` dan berada tepat di bawah override Employee pada precedence resolver;
+- saat scope Jabatan dipilih, field Employee disembunyikan dan tombol pemuat keputusan
+  effective menggunakan label `Apply`;
 - UI tidak menulis `attendance_policies`, `leave_policies`, atau `break_schedules`, tidak
   menjalankan migrasi data, dan tidak mengaktifkan
   `EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED`; Attendance hari berjalan tetap memakai

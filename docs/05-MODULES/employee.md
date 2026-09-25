@@ -656,10 +656,15 @@ acceptance remain operator-owned UAT gates.
 ### Employee Capability admin builder (Phase 3)
 
 `/dashboard/admin/employee-capabilities` is the HR Superadmin authoring surface for
-the additive Employee Capability model. It selects Tenant, Client, canonical Site, or
-Employee scope, reads the effective projection, and writes revision-checked settings
-through `/api/admin/employee-capabilities/settings`. The interface keeps labels above
-their fields and groups toggles by Attendance, Leave, and Patrol domain.
+the additive Employee Capability model. Pilihan authoring yang ditampilkan adalah
+Semua (`TENANT`), canonical Project/Site, Jabatan (`positions.id`), atau Employee;
+scope `CLIENT` tetap dipertahankan sebagai compatibility contract backend tetapi tidak
+ditawarkan pada builder Superadmin. Scope Jabatan berlaku bagi Employee dengan
+Position canonical tersebut, berada di bawah override Employee, dan tidak menampilkan
+field Employee ketika dipilih. Builder membaca effective projection dan menulis
+revision-checked settings melalui `/api/admin/employee-capabilities/settings`. Tombol
+pemuat status memakai label `Apply`; field lain tetap memakai label di atas input dan
+toggle dikelompokkan menurut domain Attendance, Leave, dan Patrol.
 
 This builder owns facility availability only. Attendance Policy, Leave Policy, and
 Break Schedule remain regulation owners and their existing screens/writers remain

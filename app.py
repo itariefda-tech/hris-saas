@@ -5825,6 +5825,7 @@ def create_app() -> Flask:
                     "scope_type": request.args.get("scope_type") or "TENANT",
                     "client_id": request.args.get("client_id"),
                     "site_id": request.args.get("site_id"),
+                    "position_id": request.args.get("position_id"),
                     "employee_id": request.args.get("employee_id"),
                 },
             )
@@ -39503,6 +39504,111 @@ def _employee_capability_break_rejection(shadow: dict, *, action: str) -> dict |
     return None
 
 
+def _employee_capability_upgrade_position_scope_with_conn(
+    conn: sqlite3.Connection,
+) -> None:
+    """Upgrade the additive capability setting table without losing existing values."""
+    if not _table_exists(conn, "employee_capability_settings"):
+        return
+    table_sql_row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'employee_capability_settings'"
+    ).fetchone()
+    table_sql = str(_row_get(table_sql_row, "sql") or "").upper()
+    if (
+        "position_id" in _table_columns(conn, "employee_capability_settings")
+        and "'POSITION'" in table_sql
+    ):
+        return
+
+    values_exist = _table_exists(conn, "employee_capability_values")
+    conn.execute("DROP TABLE IF EXISTS employee_capability_values__position_scope_backup")
+    conn.execute("DROP TABLE IF EXISTS employee_capability_settings__position_scope_new")
+    if values_exist:
+        conn.execute(
+            """
+            CREATE TABLE employee_capability_values__position_scope_backup AS
+            SELECT setting_id, capability_key, enabled, updated_at
+            FROM employee_capability_values
+            """
+        )
+    conn.execute(
+        """
+        CREATE TABLE employee_capability_settings__position_scope_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            scope_type TEXT NOT NULL CHECK (scope_type IN ('TENANT','CLIENT','SITE','POSITION','EMPLOYEE')),
+            client_id INTEGER,
+            site_id INTEGER,
+            position_id INTEGER,
+            employee_id INTEGER,
+            effective_from TEXT NOT NULL,
+            effective_to TEXT,
+            status TEXT NOT NULL DEFAULT 'active',
+            revision INTEGER NOT NULL DEFAULT 1,
+            created_by_user_id INTEGER,
+            updated_by_user_id INTEGER,
+            created_at TEXT NOT NULL,
+            updated_at TEXT,
+            source_type TEXT,
+            source_id INTEGER,
+            CHECK ((scope_type = 'TENANT' AND client_id IS NULL AND site_id IS NULL AND position_id IS NULL AND employee_id IS NULL)
+                OR (scope_type = 'CLIENT' AND client_id IS NOT NULL AND site_id IS NULL AND position_id IS NULL AND employee_id IS NULL)
+                OR (scope_type = 'SITE' AND site_id IS NOT NULL AND position_id IS NULL AND employee_id IS NULL)
+                OR (scope_type = 'POSITION' AND client_id IS NULL AND site_id IS NULL AND position_id IS NOT NULL AND employee_id IS NULL)
+                OR (scope_type = 'EMPLOYEE' AND position_id IS NULL AND employee_id IS NOT NULL))
+        )
+        """
+    )
+    source_columns = _table_columns(conn, "employee_capability_settings")
+    copy_columns = [
+        column
+        for column in (
+            "id", "tenant_id", "scope_type", "client_id", "site_id", "employee_id",
+            "effective_from", "effective_to", "status", "revision",
+            "created_by_user_id", "updated_by_user_id", "created_at", "updated_at",
+            "source_type", "source_id",
+        )
+        if column in source_columns
+    ]
+    columns_sql = ", ".join(f'"{column}"' for column in copy_columns)
+    conn.execute(
+        f"""
+        INSERT INTO employee_capability_settings__position_scope_new ({columns_sql})
+        SELECT {columns_sql} FROM employee_capability_settings
+        """
+    )
+    if values_exist:
+        conn.execute("DROP TABLE employee_capability_values")
+    conn.execute("DROP TABLE employee_capability_settings")
+    conn.execute(
+        "ALTER TABLE employee_capability_settings__position_scope_new "
+        "RENAME TO employee_capability_settings"
+    )
+    conn.execute(
+        """
+        CREATE TABLE employee_capability_values (
+            setting_id INTEGER NOT NULL,
+            capability_key TEXT NOT NULL,
+            enabled INTEGER NOT NULL CHECK (enabled IN (0,1)),
+            updated_at TEXT,
+            PRIMARY KEY (setting_id, capability_key),
+            FOREIGN KEY (setting_id) REFERENCES employee_capability_settings(id) ON DELETE CASCADE,
+            FOREIGN KEY (capability_key) REFERENCES capability_catalog(capability_key)
+        )
+        """
+    )
+    if values_exist:
+        conn.execute(
+            """
+            INSERT INTO employee_capability_values
+                (setting_id, capability_key, enabled, updated_at)
+            SELECT setting_id, capability_key, enabled, updated_at
+            FROM employee_capability_values__position_scope_backup
+            """
+        )
+        conn.execute("DROP TABLE employee_capability_values__position_scope_backup")
+
+
 def _ensure_employee_capability_schema(conn: sqlite3.Connection) -> None:
     """Create the additive capability model and compatibility-writer metadata."""
     conn.execute(
@@ -39527,9 +39633,10 @@ def _ensure_employee_capability_schema(conn: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS employee_capability_settings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             tenant_id INTEGER NOT NULL,
-            scope_type TEXT NOT NULL CHECK (scope_type IN ('TENANT','CLIENT','SITE','EMPLOYEE')),
+            scope_type TEXT NOT NULL CHECK (scope_type IN ('TENANT','CLIENT','SITE','POSITION','EMPLOYEE')),
             client_id INTEGER,
             site_id INTEGER,
+            position_id INTEGER,
             employee_id INTEGER,
             effective_from TEXT NOT NULL,
             effective_to TEXT,
@@ -39539,13 +39646,19 @@ def _ensure_employee_capability_schema(conn: sqlite3.Connection) -> None:
             updated_by_user_id INTEGER,
             created_at TEXT NOT NULL,
             updated_at TEXT,
-            CHECK ((scope_type = 'TENANT' AND client_id IS NULL AND site_id IS NULL AND employee_id IS NULL)
-                OR (scope_type = 'CLIENT' AND client_id IS NOT NULL AND site_id IS NULL AND employee_id IS NULL)
-                OR (scope_type = 'SITE' AND site_id IS NOT NULL AND employee_id IS NULL)
-                OR (scope_type = 'EMPLOYEE' AND employee_id IS NOT NULL))
+            source_type TEXT,
+            source_id INTEGER,
+            CHECK ((scope_type = 'TENANT' AND client_id IS NULL AND site_id IS NULL AND position_id IS NULL AND employee_id IS NULL)
+                OR (scope_type = 'CLIENT' AND client_id IS NOT NULL AND site_id IS NULL AND position_id IS NULL AND employee_id IS NULL)
+                OR (scope_type = 'SITE' AND site_id IS NOT NULL AND position_id IS NULL AND employee_id IS NULL)
+                OR (scope_type = 'POSITION' AND client_id IS NULL AND site_id IS NULL AND position_id IS NOT NULL AND employee_id IS NULL)
+                OR (scope_type = 'EMPLOYEE' AND position_id IS NULL AND employee_id IS NOT NULL))
         )
         """
     )
+    _ensure_column(conn, "employee_capability_settings", "source_type", "source_type TEXT")
+    _ensure_column(conn, "employee_capability_settings", "source_id", "source_id INTEGER")
+    _employee_capability_upgrade_position_scope_with_conn(conn)
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS employee_capability_values (
@@ -39559,9 +39672,7 @@ def _ensure_employee_capability_schema(conn: sqlite3.Connection) -> None:
         )
         """
     )
-    _ensure_column(conn, "employee_capability_settings", "source_type", "source_type TEXT")
-    _ensure_column(conn, "employee_capability_settings", "source_id", "source_id INTEGER")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_capability_settings_scope ON employee_capability_settings(tenant_id, scope_type, client_id, site_id, employee_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_capability_settings_scope ON employee_capability_settings(tenant_id, scope_type, client_id, site_id, position_id, employee_id, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_capability_settings_effective ON employee_capability_settings(effective_from, effective_to, status)")
     conn.execute(
         """
@@ -39628,6 +39739,7 @@ def _write_employee_capability_setting_with_conn(
     scope_type: str,
     client_id: int | None,
     site_id: int | None,
+    position_id: int | None,
     employee_id: int | None,
     effective_from: str,
     effective_to: str | None,
@@ -39646,23 +39758,30 @@ def _write_employee_capability_setting_with_conn(
     if tenant_id <= 0:
         raise ValueError("Tenant capability wajib tersedia.")
     scope = str(scope_type or "").strip().upper()
-    if scope not in {"TENANT", "CLIENT", "SITE", "EMPLOYEE"}:
+    if scope not in {"TENANT", "CLIENT", "SITE", "POSITION", "EMPLOYEE"}:
         raise ValueError("Scope capability tidak valid.")
     client_id = int(client_id or 0) or None
     site_id = int(site_id or 0) or None
+    position_id = int(position_id or 0) or None
     employee_id = int(employee_id or 0) or None
     if scope == "TENANT":
-        client_id = site_id = employee_id = None
+        client_id = site_id = position_id = employee_id = None
     elif scope == "CLIENT":
-        site_id = employee_id = None
+        site_id = position_id = employee_id = None
         if not client_id:
             raise ValueError("Client wajib dipilih untuk capability scope CLIENT.")
     elif scope == "SITE":
-        employee_id = None
+        position_id = employee_id = None
         if not site_id:
             raise ValueError("Project wajib dipilih untuk capability scope SITE.")
-    elif not employee_id:
-        raise ValueError("Employee wajib dipilih untuk capability scope EMPLOYEE.")
+    elif scope == "POSITION":
+        client_id = site_id = employee_id = None
+        if not position_id:
+            raise ValueError("Jabatan wajib dipilih untuk capability scope POSITION.")
+    else:
+        position_id = None
+        if not employee_id:
+            raise ValueError("Employee wajib dipilih untuk capability scope EMPLOYEE.")
 
     start_date = _normalize_date_input(effective_from)
     end_date = _normalize_date_input(effective_to) if effective_to else None
@@ -39727,14 +39846,14 @@ def _write_employee_capability_setting_with_conn(
         cursor = conn.execute(
             """
             UPDATE employee_capability_settings
-            SET scope_type = ?, client_id = ?, site_id = ?, employee_id = ?,
+            SET scope_type = ?, client_id = ?, site_id = ?, position_id = ?, employee_id = ?,
                 effective_from = ?, effective_to = ?, status = ?, revision = revision + 1,
                 updated_by_user_id = ?, updated_at = ?,
                 source_type = COALESCE(?, source_type), source_id = COALESCE(?, source_id)
             WHERE id = ? AND tenant_id = ? AND revision = ?
             """,
             (
-                scope, client_id, site_id, employee_id, start_date, end_date,
+                scope, client_id, site_id, position_id, employee_id, start_date, end_date,
                 normalized_status, actor.id if actor else None, now,
                 source_type, source_id, int(existing["id"]), tenant_id,
                 normalized_expected_revision,
@@ -39752,14 +39871,14 @@ def _write_employee_capability_setting_with_conn(
         cursor = conn.execute(
             """
             INSERT INTO employee_capability_settings (
-                tenant_id, scope_type, client_id, site_id, employee_id,
+                tenant_id, scope_type, client_id, site_id, position_id, employee_id,
                 effective_from, effective_to, status, revision,
                 created_by_user_id, updated_by_user_id, created_at, updated_at,
                 source_type, source_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
             """,
             (
-                tenant_id, scope, client_id, site_id, employee_id,
+                tenant_id, scope, client_id, site_id, position_id, employee_id,
                 start_date, end_date, normalized_status,
                 actor.id if actor else None, actor.id if actor else None,
                 now, now, source_type, source_id,
@@ -39797,6 +39916,7 @@ def _write_employee_capability_setting_with_conn(
             "tenant_id": tenant_id,
             "client_id": client_id,
             "site_id": site_id,
+            "position_id": position_id,
             "employee_id": employee_id,
             "write_source": write_source,
             "source_type": source_type,
@@ -39816,6 +39936,7 @@ def _write_employee_capability_setting_with_conn(
             "tenant_id": tenant_id,
             "client_id": client_id,
             "site_id": site_id,
+            "position_id": position_id,
             "employee_id": employee_id,
             "scope_type": scope,
             "contract_kind": (
@@ -39893,6 +40014,7 @@ def _sync_legacy_policy_capabilities_with_conn(
         scope_type=str(payload.get("scope_type") or "CLIENT"),
         client_id=int(payload.get("client_id") or 0) or None,
         site_id=int(payload.get("site_id") or 0) or None,
+        position_id=None,
         employee_id=int(payload.get("employee_id") or 0) or None,
         effective_from=str(payload.get("effective_from") or _today_key()),
         effective_to=payload.get("effective_to"),
@@ -39927,6 +40049,7 @@ def _sync_legacy_break_capability_with_conn(
         scope_type=str(payload.get("scope_type") or "SITE"),
         client_id=int(payload.get("client_id") or 0) or None,
         site_id=int(payload.get("site_id") or 0) or None,
+        position_id=None,
         employee_id=int(payload.get("employee_id") or 0) or None,
         effective_from=str(payload.get("effective_from") or _today_key()),
         effective_to=payload.get("effective_to"),
@@ -39941,9 +40064,36 @@ def _sync_legacy_break_capability_with_conn(
     )
 
 
+def _employee_capability_position_options(tenant_id: int | None) -> list[dict]:
+    tenant_id = int(tenant_id or 0) or None
+    if not tenant_id:
+        return []
+    conn = _db_connect()
+    try:
+        _ensure_organization_structure_schema(conn)
+        return [
+            dict(row)
+            for row in conn.execute(
+                """
+                SELECT id, name, position_code
+                FROM positions
+                WHERE tenant_id = ?
+                  AND deleted_at IS NULL
+                  AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
+                  AND COALESCE(is_active, 1) = 1
+                ORDER BY sort_order, name, id
+                """,
+                (tenant_id,),
+            ).fetchall()
+        ]
+    finally:
+        conn.commit()
+        conn.close()
+
+
 def _employee_capability_scope_for_actor(user: User, payload: dict) -> dict:
     scope = str(payload.get("scope_type") or "TENANT").strip().upper()
-    if scope not in {"TENANT", "CLIENT", "SITE", "EMPLOYEE"}:
+    if scope not in {"TENANT", "CLIENT", "SITE", "POSITION", "EMPLOYEE"}:
         raise ValueError("Scope capability tidak valid.")
     actor_tenant_id = int(_resolve_tenant_id_for_user(user) or 0) or None
     requested_tenant_id = int(payload.get("tenant_id") or 0) or None
@@ -39958,11 +40108,12 @@ def _employee_capability_scope_for_actor(user: User, payload: dict) -> dict:
 
     client_id = int(payload.get("client_id") or 0) or None
     site_id = int(payload.get("site_id") or 0) or None
+    position_id = int(payload.get("position_id") or 0) or None
     employee_id = int(payload.get("employee_id") or 0) or None
     if scope == "TENANT":
         if user.role == "client_admin":
             raise PermissionError("capability_tenant_scope_denied")
-        client_id = site_id = employee_id = None
+        client_id = site_id = position_id = employee_id = None
     elif scope == "CLIENT":
         if not client_id:
             raise ValueError("Client wajib dipilih untuk capability scope CLIENT.")
@@ -39971,7 +40122,7 @@ def _employee_capability_scope_for_actor(user: User, payload: dict) -> dict:
             raise LookupError("Client capability tidak ditemukan pada tenant ini.")
         if not _tenant_scope_allows_client(user, client_id):
             raise PermissionError("capability_client_scope_denied")
-        site_id = employee_id = None
+        site_id = position_id = employee_id = None
     elif scope == "SITE":
         if not site_id:
             raise ValueError("Project wajib dipilih untuk capability scope SITE.")
@@ -39981,8 +40132,32 @@ def _employee_capability_scope_for_actor(user: User, payload: dict) -> dict:
         if not _tenant_scope_allows_site(user, site_id):
             raise PermissionError("capability_site_scope_denied")
         client_id = int(_row_get(site, "client_id") or 0) or None
-        employee_id = None
+        position_id = employee_id = None
+    elif scope == "POSITION":
+        if user.role not in ({"hr_superadmin"} | OWNER_ROLES):
+            raise PermissionError("capability_position_scope_denied")
+        if not position_id:
+            raise ValueError("Jabatan wajib dipilih untuk capability scope POSITION.")
+        conn = _db_connect()
+        try:
+            position = conn.execute(
+                """
+                SELECT id, tenant_id
+                FROM positions
+                WHERE id = ? AND tenant_id = ?
+                  AND deleted_at IS NULL
+                  AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
+                  AND COALESCE(is_active, 1) = 1
+                """,
+                (position_id, tenant_id),
+            ).fetchone()
+        finally:
+            conn.close()
+        if not position:
+            raise LookupError("Jabatan capability tidak ditemukan pada tenant ini.")
+        client_id = site_id = employee_id = None
     else:
+        position_id = None
         if not employee_id:
             raise ValueError("Employee wajib dipilih untuk capability scope EMPLOYEE.")
         employee = _employee_by_id(employee_id)
@@ -40003,6 +40178,7 @@ def _employee_capability_scope_for_actor(user: User, payload: dict) -> dict:
         "scope_type": scope,
         "client_id": client_id,
         "site_id": site_id,
+        "position_id": position_id,
         "employee_id": employee_id,
     }
 
@@ -40014,6 +40190,7 @@ def _employee_capability_effective_for_context(
     scope_type: str,
     client_id: int | None,
     site_id: int | None,
+    position_id: int | None,
     employee_id: int | None,
     date_key: str | None,
 ) -> dict:
@@ -40062,6 +40239,7 @@ def _employee_capability_effective_for_context(
             employee_id=employee_id,
             client_id=client_id,
             site_id=site_id,
+            position_id=position_id,
             as_of_date=target_date,
             compatibility_values=compatibility,
         )
@@ -40072,6 +40250,7 @@ def _employee_capability_effective_for_context(
         "tenant_id": tenant_id,
         "client_id": client_id,
         "site_id": site_id,
+        "position_id": position_id,
         "employee_id": employee_id,
     }
     result["revision"] = max(
@@ -40081,6 +40260,61 @@ def _employee_capability_effective_for_context(
     return result
 
 
+def _employee_capability_position_for_employee_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    employee_id: int | None,
+    as_of_date: str,
+) -> int | None:
+    if not employee_id:
+        return None
+    if (
+        _table_exists(conn, "assignments")
+        and {"employee_id", "position_id"}.issubset(_table_columns(conn, "assignments"))
+    ):
+        assignment = conn.execute(
+            """
+            SELECT position_id
+            FROM assignments
+            WHERE employee_id = ?
+              AND position_id IS NOT NULL
+              AND upper(COALESCE(status, 'ACTIVE')) = 'ACTIVE'
+              AND date(COALESCE(start_date, '1900-01-01')) <= date(?)
+              AND (end_date IS NULL OR date(end_date) >= date(?))
+            ORDER BY date(COALESCE(start_date, '1900-01-01')) DESC, id DESC
+            LIMIT 1
+            """,
+            (int(employee_id), as_of_date, as_of_date),
+        ).fetchone()
+        if assignment and int(_row_get(assignment, "position_id") or 0) > 0:
+            return int(assignment["position_id"])
+    if (
+        _table_exists(conn, "employee_employments")
+        and {"employee_id", "position_id"}.issubset(
+            _table_columns(conn, "employee_employments")
+        )
+    ):
+        deleted_filter = (
+            "AND deleted_at IS NULL"
+            if "deleted_at" in _table_columns(conn, "employee_employments")
+            else ""
+        )
+        employment = conn.execute(
+            f"""
+            SELECT position_id
+            FROM employee_employments
+            WHERE employee_id = ? AND position_id IS NOT NULL
+              {deleted_filter}
+            ORDER BY id DESC
+            LIMIT 1
+            """,
+            (int(employee_id),),
+        ).fetchone()
+        if employment and int(_row_get(employment, "position_id") or 0) > 0:
+            return int(employment["position_id"])
+    return None
+
+
 def _resolve_employee_capabilities_shadow(
     conn: sqlite3.Connection,
     *,
@@ -40088,12 +40322,18 @@ def _resolve_employee_capabilities_shadow(
     employee_id: int | None = None,
     client_id: int | None = None,
     site_id: int | None = None,
+    position_id: int | None = None,
     as_of_date: str | None = None,
     compatibility_values: dict[str, bool] | None = None,
 ) -> dict:
     """Resolve only the new read model; callers must not use it for runtime cutover yet."""
     _ensure_employee_capability_schema(conn)
     effective_date = (as_of_date or datetime.utcnow().date().isoformat())[:10]
+    resolved_position_id = int(position_id or 0) or _employee_capability_position_for_employee_with_conn(
+        conn,
+        employee_id=employee_id,
+        as_of_date=effective_date,
+    )
     rows = conn.execute(
         """
         SELECT s.id, s.scope_type, s.revision, s.effective_from, s.updated_at, s.source_type,
@@ -40105,13 +40345,22 @@ def _resolve_employee_capabilities_shadow(
           AND (s.scope_type = 'TENANT'
                OR (s.scope_type = 'CLIENT' AND s.client_id = ?)
                OR (s.scope_type = 'SITE' AND s.site_id = ?)
+               OR (s.scope_type = 'POSITION' AND s.position_id = ?)
                OR (s.scope_type = 'EMPLOYEE' AND s.employee_id = ?))
-        ORDER BY CASE s.scope_type WHEN 'TENANT' THEN 1 WHEN 'CLIENT' THEN 2 WHEN 'SITE' THEN 3 WHEN 'EMPLOYEE' THEN 4 END,
+        ORDER BY CASE s.scope_type WHEN 'TENANT' THEN 1 WHEN 'CLIENT' THEN 2 WHEN 'SITE' THEN 3 WHEN 'POSITION' THEN 4 WHEN 'EMPLOYEE' THEN 5 END,
                  s.effective_from DESC, s.updated_at DESC, s.revision DESC, s.id DESC
         """,
-        (tenant_id, effective_date, effective_date, client_id, site_id, employee_id),
+        (
+            tenant_id,
+            effective_date,
+            effective_date,
+            client_id,
+            site_id,
+            resolved_position_id,
+            employee_id,
+        ),
     ).fetchall()
-    precedence = {"TENANT": 1, "CLIENT": 2, "SITE": 3, "EMPLOYEE": 4}
+    precedence = {"TENANT": 1, "CLIENT": 2, "SITE": 3, "POSITION": 4, "EMPLOYEE": 5}
     selected: dict[str, dict] = {}
     for row in rows:
         key = str(row["capability_key"])
@@ -86256,22 +86505,11 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_superadmin(user)
         tenant_id = _resolve_tenant_id_for_user(user)
-        client_scope = _client_admin_client_id(user)
         policy_context = _admin_policy_context_for_user(user)
-        client_row = _get_client_by_id(client_scope) if client_scope else None
-        clients = (
-            [dict(client_row)]
-            if client_row
-            else policy_context.get("clients", [])
-        )
-        sites = (
-            _list_sites_by_client(client_scope)
-            if client_scope
-            else policy_context.get("sites", [])
-        )
+        sites = policy_context.get("sites", [])
+        positions = _employee_capability_position_options(tenant_id)
         employees = _list_roster_employee_options(
             tenant_id=tenant_id,
-            client_id=client_scope,
         )
         capability_catalog = [
             {
@@ -86293,10 +86531,9 @@ def admin_bp() -> Blueprint:
             heading="Employee Capability",
             subtitle="Atur fasilitas Employee tanpa mengganti regulasi Attendance, Leave, atau Break yang sedang berjalan.",
             capability_catalog=capability_catalog,
-            capability_clients=clients,
             capability_sites=sites,
+            capability_positions=positions,
             capability_employees=employees,
-            capability_client_scope=client_scope,
             capability_tenant_id=tenant_id,
             capability_today=_today_key(),
         )

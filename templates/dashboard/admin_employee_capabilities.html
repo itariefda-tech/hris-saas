@@ -13,13 +13,12 @@
      data-effective-url="{{ url_for('admin_employee_capabilities_effective') }}"
      data-save-url="{{ url_for('admin_employee_capabilities_settings_save') }}"
      data-csrf-token="{{ csrf_token }}"
-     data-tenant-id="{{ capability_tenant_id or '' }}"
-     data-client-scope="{{ capability_client_scope or '' }}">
+     data-tenant-id="{{ capability_tenant_id or '' }}">
   <section class="card employee-capability-hero">
     <div>
       <div class="eyebrow">TOOL BUILDER · PHASE 3</div>
       <h2>Employee Capability</h2>
-      <p class="muted">Atur fasilitas berdasarkan Tenant, Client, Project, atau Employee. Pengaturan ini menjadi pemilik availability baru tanpa menghapus atau memigrasikan regulasi lama.</p>
+      <p class="muted">Atur fasilitas untuk Semua, Project, Jabatan, atau Employee. Pengaturan ini menjadi pemilik availability baru tanpa menghapus atau memigrasikan regulasi lama.</p>
     </div>
     <div class="employee-capability-hero-badge"><span class="status-dot"></span> Legacy tetap aktif</div>
   </section>
@@ -45,37 +44,37 @@
       <div class="form-row">
         <label class="field-label" for="capability-scope-type">Pemilik aturan</label>
         <select class="input" id="capability-scope-type" data-capability-scope>
-          {% if user.role != 'client_admin' %}<option value="TENANT">Tenant</option>{% endif %}
-          {% if capability_clients %}<option value="CLIENT">Client</option>{% endif %}
-          {% if capability_sites %}<option value="SITE" selected>Project / Site</option>{% endif %}
-          {% if capability_employees %}<option value="EMPLOYEE">Employee</option>{% endif %}
+          <option value="TENANT">Semua</option>
+          <option value="SITE">Project</option>
+          <option value="POSITION">Jabatan</option>
+          <option value="EMPLOYEE">Employee</option>
         </select>
-        <span class="field-help">Scope lebih spesifik mengalahkan scope yang lebih umum.</span>
-      </div>
-
-      <div class="form-row" data-capability-client-row>
-        <label class="field-label" for="capability-client-id">Client</label>
-        <select class="input" id="capability-client-id" data-capability-client>
-          <option value="">Pilih Client</option>
-          {% for client in capability_clients %}<option value="{{ client.id }}"{% if capability_client_scope and client.id == capability_client_scope %} selected{% endif %}>{{ client.name }}</option>{% endfor %}
-        </select>
-        <span class="field-help">Untuk scope Client atau filter Project.</span>
+        <span class="field-help">Employee mengalahkan Jabatan, Project, dan pengaturan Semua.</span>
       </div>
 
       <div class="form-row" data-capability-site-row>
         <label class="field-label" for="capability-site-id">Project / Site</label>
         <select class="input" id="capability-site-id" data-capability-site>
           <option value="">Pilih Project / Site</option>
-          {% for site in capability_sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}">{{ site.name }}</option>{% endfor %}
+          {% for site in capability_sites %}<option value="{{ site.id }}">{{ site.name }}</option>{% endfor %}
         </select>
         <span class="field-help">Site adalah lokasi operasional canonical.</span>
+      </div>
+
+      <div class="form-row" data-capability-position-row>
+        <label class="field-label" for="capability-position-id">Jabatan</label>
+        <select class="input" id="capability-position-id" data-capability-position>
+          <option value="">Pilih Jabatan</option>
+          {% for position in capability_positions %}<option value="{{ position.id }}">{{ position.name }}{% if position.position_code %} · {{ position.position_code }}{% endif %}</option>{% endfor %}
+        </select>
+        <span class="field-help">Berlaku bagi Employee yang memiliki Jabatan canonical ini.</span>
       </div>
 
       <div class="form-row" data-capability-employee-row>
         <label class="field-label" for="capability-employee-id">Employee</label>
         <select class="input" id="capability-employee-id" data-capability-employee>
           <option value="">Pilih Employee</option>
-          {% for employee in capability_employees %}<option value="{{ employee.employee_id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }}{% if employee.email %} · {{ employee.email }}{% endif %}</option>{% endfor %}
+          {% for employee in capability_employees %}<option value="{{ employee.employee_id }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }}{% if employee.email %} · {{ employee.email }}{% endif %}</option>{% endfor %}
         </select>
         <span class="field-help">Employee harus memiliki assignment aktif yang sesuai.</span>
       </div>
@@ -94,8 +93,8 @@
     </div>
 
     <div class="capability-actions">
-      <button class="btn secondary" type="button" data-capability-load> Muat status </button>
-      <span class="capability-load-state muted" data-capability-load-state>Pilih konteks lalu muat status effective.</span>
+      <button class="btn secondary" type="button" data-capability-load>Apply</button>
+      <span class="capability-load-state muted" data-capability-load-state>Pilih konteks lalu Apply untuk memuat status effective.</span>
     </div>
   </section>
 
