@@ -14123,6 +14123,9 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.bulk_operations_movement_preview": "employee_movement.create",
         "admin.bulk_operations_movement_apply": "employee_movement.create",
         "admin.bulk_operations_movement_batch_detail": "employee_movement.create",
+        "admin.bulk_operations_roster_preview": "manage_schedule",
+        "admin.bulk_operations_roster_apply": "manage_schedule",
+        "admin.bulk_operations_roster_batch_detail": "manage_schedule",
         "admin.employees_bulk_preview": "manage_employees_view",
         "admin.employees_bulk_movement_preview": "employee_movement.create",
         "admin.employees_bulk_movement_execute": "employee_movement.create",
@@ -17009,6 +17012,9 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.bulk_operations_movement_preview": "employees",
         "admin.bulk_operations_movement_apply": "employees",
         "admin.bulk_operations_movement_batch_detail": "employees",
+        "admin.bulk_operations_roster_preview": "rosters",
+        "admin.bulk_operations_roster_apply": "rosters",
+        "admin.bulk_operations_roster_batch_detail": "rosters",
         "admin.employees_create": "employees",
         "admin.employees_update": "employees",
         "admin.employees_resign": "employees",
@@ -65803,6 +65809,15 @@ def _insert_shift_rotation_roster_with_conn(
     return int(cur.lastrowid)
 
 
+def _insert_employee_roster_with_conn(
+    conn: sqlite3.Connection,
+    payload: dict,
+    actor: User | None,
+) -> int:
+    """Generic atomic adapter while preserving the Rotation test/compatibility hook."""
+    return _insert_shift_rotation_roster_with_conn(conn, payload, actor)
+
+
 def _log_shift_rotation_roster_create_audits(
     roster_ids: list[int],
     *,
@@ -67212,7 +67227,9 @@ def _shift_r1g_preview(request_payload: dict, actor: User | None) -> dict:
             int(row["id"]): dict(row)
             for row in conn.execute(
                 """
-                SELECT id, tenant_id, name, code, is_active
+                SELECT id, tenant_id, name, code, start_time, end_time,
+                       is_overnight, is_off_day, is_active, scope_type,
+                       client_id, site_id, updated_at
                 FROM shifts
                 WHERE id IN ({})
                 """.format(",".join("?" for _ in pattern_ids)),
@@ -67326,7 +67343,28 @@ def _shift_r1g_preview(request_payload: dict, actor: User | None) -> dict:
                         "existing_shift_id": int(_row_get(existing, "shift_id") or 0) or None,
                         "existing_locked_at": _row_get(existing, "locked_at"),
                         "candidate_shift_id": shift_id,
+                        "candidate_shift_state": (
+                            {
+                                key: shift.get(key)
+                                for key in (
+                                    "name", "code", "start_time", "end_time",
+                                    "is_overnight", "is_off_day", "is_active",
+                                    "scope_type", "client_id", "site_id", "updated_at",
+                                )
+                            }
+                            if shift else None
+                        ),
                         "candidate_action": action,
+                        "candidate_work_mode_policy_id": (
+                            normalized.get("work_mode_policy_id") if normalized else None
+                        ),
+                        "candidate_work_mode_policy_version_id": (
+                            normalized.get("work_mode_policy_version_id") if normalized else None
+                        ),
+                        "candidate_work_mode": normalized.get("work_mode") if normalized else None,
+                        "candidate_work_mode_policy_snapshot": (
+                            normalized.get("work_mode_policy_snapshot") if normalized else None
+                        ),
                         **({"candidate_assignment_id": payload.get("assignment_id"),
                             "candidate_client_id": payload.get("client_id"),
                             "candidate_site_id": payload.get("site_id")}
@@ -67417,6 +67455,8 @@ def _shift_r1g_get_batch(batch_key: str, actor: User | None = None) -> dict | No
         tenant_id = _resolve_tenant_id_for_user(actor) if actor else None
         if tenant_id and int(row["tenant_id"]) != int(tenant_id):
             return None
+        if actor and row["actor_user_id"] and int(row["actor_user_id"]) != int(actor.id):
+            return None
         result = dict(row)
         result["request"] = json.loads(row["request_json"])
         result["preview"] = json.loads(row["preview_json"])
@@ -67439,41 +67479,58 @@ def _shift_r1g_apply_batch(
         return {**batch["result"], "idempotent_replay": True}
     if batch["status"] != "dry_run_completed":
         raise ValueError("Batch preview belum siap diterapkan.")
+    try:
+        created_at = datetime.strptime(str(batch["created_at"]), "%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Timestamp batch preview tidak valid.") from exc
+    if (datetime.now() - created_at).total_seconds() > 1800:
+        raise ValueError("Preview Roster sudah kedaluwarsa. Jalankan Preview kembali.")
     if not expected_source_checksum or expected_source_checksum != batch["source_checksum"]:
         raise ValueError("Checksum preview tidak cocok.")
     current_preview = _shift_r1g_preview(batch["request"], actor)
     if current_preview["source_checksum"] != batch["source_checksum"]:
         raise ValueError("Roster atau scope Employee berubah setelah preview. Buat preview baru.")
-    processed = 0
-    errors: list[str] = []
+    if current_preview["status"] != "dry_run_completed":
+        raise ValueError("Preview Roster memiliki blocker. Jalankan Preview kembali.")
     roster_ids: list[int] = []
-    for row in current_preview["rows"]:
-        if row.get("action") != "would_create":
-            continue
-        payload = dict(row.get("payload") or {})
-        payload["source"] = "bulk_employee_shift"
-        payload["source_reference"] = batch_key
-        try:
-            roster_id = _upsert_employee_roster(payload, actor)
-            roster_ids.append(roster_id)
-            processed += 1
-        except ValueError as err:
-            errors.append(
-                f"Employee {row.get('employee_id')} {row.get('roster_date')}: {err}"
-            )
-    result = {
-        "batch_key": batch_key,
-        "processed": processed,
-        "error_count": len(errors),
-        "errors": errors[:20],
-        "roster_ids": roster_ids,
-        "summary": current_preview["summary"],
-        "source_checksum": current_preview["source_checksum"],
-        "idempotent_replay": False,
-    }
     conn = _db_connect()
     try:
         _ensure_shift_r1g_bulk_schema(conn)
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        locked = conn.execute(
+            "SELECT * FROM shift_r1g_bulk_batches WHERE batch_key=?",
+            (batch_key,),
+        ).fetchone()
+        if not locked:
+            raise ValueError("Batch preview tidak ditemukan.")
+        tenant_id = int(_resolve_tenant_id_for_user(actor) or 0)
+        if int(locked["tenant_id"]) != tenant_id:
+            raise ValueError("Batch preview berada di luar scope tenant.")
+        if actor and locked["actor_user_id"] and int(locked["actor_user_id"]) != int(actor.id):
+            raise ValueError("Batch preview dibuat oleh actor berbeda.")
+        if locked["status"] == "applied" and locked["result_json"]:
+            conn.commit()
+            return {**json.loads(locked["result_json"]), "idempotent_replay": True}
+        if locked["status"] != "dry_run_completed" or locked["source_checksum"] != expected_source_checksum:
+            raise ValueError("Batch preview berubah saat apply. Jalankan Preview kembali.")
+        for row in current_preview["rows"]:
+            if row.get("action") != "would_create":
+                continue
+            payload = dict(row.get("payload") or {})
+            payload["source"] = "bulk_employee_shift"
+            payload["source_reference"] = batch_key
+            roster_ids.append(_insert_employee_roster_with_conn(conn, payload, actor))
+        result = {
+            "batch_key": batch_key,
+            "processed": len(roster_ids),
+            "error_count": 0,
+            "errors": [],
+            "roster_ids": roster_ids,
+            "summary": current_preview["summary"],
+            "source_checksum": current_preview["source_checksum"],
+            "idempotent_replay": False,
+        }
         now = _now_ts()
         conn.execute(
             """
@@ -67482,7 +67539,7 @@ def _shift_r1g_apply_batch(
             WHERE batch_key = ?
             """,
             (
-                "applied" if not errors else "applied_with_errors",
+                "applied",
                 json.dumps(result, ensure_ascii=True, sort_keys=True),
                 now,
                 now,
@@ -67490,6 +67547,9 @@ def _shift_r1g_apply_batch(
             ),
         )
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
     _log_audit_event(
@@ -88931,7 +88991,7 @@ def admin_bp() -> Blueprint:
         }
 
     def _bulk_operations_references(conn: sqlite3.Connection, tenant_id: int) -> dict:
-        """Load each active Batch 2 master once, scoped by the authenticated tenant."""
+        """Load active command masters once, scoped by the authenticated tenant."""
         clients = [
             dict(row)
             for row in conn.execute(
@@ -88973,11 +89033,35 @@ def admin_bp() -> Blueprint:
                 (tenant_id,),
             ).fetchall()
         ]
+        shifts = [
+            dict(row)
+            for row in conn.execute(
+                """SELECT id,name,code,scope_type,client_id,site_id,is_off_day,start_time,end_time
+                   FROM shifts
+                   WHERE tenant_id=? AND COALESCE(is_active,1)=1
+                     AND scope_type IN ('SITE','CLIENT')
+                   ORDER BY name,id""",
+                (tenant_id,),
+            ).fetchall()
+        ]
+        work_modes = [
+            dict(row)
+            for row in conn.execute(
+                """SELECT id,key,name
+                   FROM work_mode_policies
+                   WHERE (tenant_id=? OR tenant_id IS NULL) AND COALESCE(is_active,1)=1
+                     AND key IN ('ONSITE','CLIENT_VISIT','REMOTE')
+                   ORDER BY CASE key WHEN 'ONSITE' THEN 1 WHEN 'CLIENT_VISIT' THEN 2 ELSE 3 END,id""",
+                (tenant_id,),
+            ).fetchall()
+        ]
         return {
             "clients": clients,
             "sites": sites,
             "departments": departments,
             "positions": positions,
+            "shifts": shifts,
+            "work_modes": work_modes,
         }
 
     def _bulk_operations_selection_signer():
@@ -89072,9 +89156,15 @@ def admin_bp() -> Blueprint:
                 "movement_batch_detail_template": url_for(
                     "admin.bulk_operations_movement_batch_detail", batch_id=0
                 ).replace("/0", "/__BATCH_ID__"),
+                "roster_preview": url_for("admin.bulk_operations_roster_preview"),
+                "roster_apply": url_for("admin.bulk_operations_roster_apply"),
+                "roster_batch_detail_template": url_for(
+                    "admin.bulk_operations_roster_batch_detail", batch_key="__BATCH_KEY__"
+                ),
                 "employee_list": url_for("admin.employees"),
                 "assignment_list": url_for("admin.assignments", tab="list"),
                 "movement_list": url_for("admin.employees_movement_status_page", tab="list"),
+                "roster_list": url_for("admin.rosters", roster_tab="list"),
             },
             bulk_limits={"selection": 1000, "cells": 5000},
             bulk_references=references,
@@ -89088,6 +89178,9 @@ def admin_bp() -> Blueprint:
             ),
             bulk_can_assignment=bool(
                 user.role == "hr_superadmin" or permissions.get("manage_assignments")
+            ),
+            bulk_can_roster=bool(
+                user.role == "hr_superadmin" or permissions.get("manage_schedule")
             ),
         )
 
@@ -89497,6 +89590,149 @@ def admin_bp() -> Blueprint:
             )
         except EmployeeServiceError as exc:
             return _bulk_operations_error_response(exc)
+        finally:
+            service.conn.close()
+        return jsonify(ok=True, data=result)
+
+    def _bulk_operations_roster_preview_data(preview: dict) -> dict:
+        action_outcomes = {
+            "would_create": "VALID",
+            "unchanged": "UNCHANGED",
+            "existing_preserved": "WARNING",
+            "error": "INVALID",
+        }
+        items = []
+        for row in preview.get("rows") or []:
+            items.append(
+                {
+                    "employee_id": row.get("employee_id"),
+                    "full_name": row.get("employee_name"),
+                    "roster_date": row.get("roster_date"),
+                    "shift_name": row.get("shift_name"),
+                    "site_name": row.get("site_name"),
+                    "outcome": action_outcomes.get(row.get("action"), "INVALID"),
+                    "message": row.get("message"),
+                }
+            )
+        summary = dict(preview.get("summary") or {})
+        return {
+            "batch_key": preview.get("batch_key"),
+            "preview_digest": preview.get("source_checksum"),
+            "selected_count": summary.get("selected_employee_count", 0),
+            "eligible_count": summary.get("would_create", 0),
+            "warning_count": summary.get("existing_preserved", 0) + summary.get("unchanged", 0),
+            "blocked_count": summary.get("error", 0),
+            "execute_available": preview.get("status") == "dry_run_completed" and summary.get("would_create", 0) > 0,
+            "expires_in_seconds": 1800,
+            "summary": summary,
+            "items": items,
+        }
+
+    @bp.route("/bulk-operations/roster/preview", methods=["POST"])
+    def bulk_operations_roster_preview():
+        from services.employee import EmployeeBulkLimitError, EmployeeServiceError, EmployeeValidationError
+        from werkzeug.datastructures import MultiDict
+
+        guarded = _bulk_operations_guard(manage=True)
+        if len(guarded) == 4:
+            return guarded[3]
+        user, actor, tenant_id, service, _permissions = guarded
+        payload = request.get_json(silent=True) or {}
+        try:
+            selection = _bulk_operations_load_selection(
+                payload.get("selection_token"), actor=actor, tenant_id=tenant_id
+            )
+            employee_ids = [int(value) for value in selection.get("employee_ids") or []]
+            if len(employee_ids) > 100:
+                raise EmployeeBulkLimitError(
+                    "Command Roster dibatasi maksimal 100 Employee. Persempit filter atau selection.",
+                    details={"selected_count": len(employee_ids), "limit": 100},
+                )
+            command = payload.get("command") if isinstance(payload.get("command"), dict) else {}
+            roster_date = _normalize_date_input(command.get("roster_date"))
+            try:
+                site_id = int(command.get("site_id") or 0)
+                shift_id = int(command.get("shift_id") or 0)
+                work_mode_policy_id = int(command.get("work_mode_policy_id") or 0)
+            except (TypeError, ValueError) as exc:
+                raise EmployeeValidationError("Referensi Roster tidak valid.") from exc
+            if not roster_date or min(site_id, shift_id, work_mode_policy_id) <= 0:
+                raise EmployeeValidationError("Tanggal, Site, Shift, dan Work Mode wajib dipilih.")
+            site = service.conn.execute(
+                """SELECT id,client_id FROM sites
+                   WHERE id=? AND tenant_id=? AND COALESCE(is_active,1)=1
+                     AND (deleted_at IS NULL OR trim(deleted_at)='')""",
+                (site_id, tenant_id),
+            ).fetchone()
+            if not site or not int(site["client_id"] or 0):
+                raise EmployeeValidationError("Site tidak aktif, tidak lengkap, atau berada di tenant lain.")
+            form = MultiDict(
+                {
+                    "roster_mode": "bulk",
+                    "month": roster_date[:7],
+                    "roster_date": roster_date,
+                    "site_filter_id": str(site_id),
+                    "client_id": str(site["client_id"]),
+                    "shift_id": str(shift_id),
+                    "work_mode_policy_id": str(work_mode_policy_id),
+                    "notes": str(command.get("notes") or "").strip(),
+                }
+            )
+            form.setlist("employee_ids", [str(value) for value in employee_ids])
+            preview = _roster_bulk_generate_from_form(form, user)
+            result = _bulk_operations_roster_preview_data(preview)
+        except EmployeeServiceError as exc:
+            return _bulk_operations_error_response(exc)
+        except ValueError as exc:
+            return jsonify(ok=False, code="roster_bulk_preview_invalid", message=str(exc), details={}), 422
+        finally:
+            service.conn.close()
+        return jsonify(ok=True, data=result)
+
+    @bp.route("/bulk-operations/roster/apply", methods=["POST"])
+    def bulk_operations_roster_apply():
+        from services.employee import EmployeeServiceError
+
+        guarded = _bulk_operations_guard(manage=True)
+        if len(guarded) == 4:
+            return guarded[3]
+        user, _actor, _tenant_id, service, _permissions = guarded
+        payload = request.get_json(silent=True) or {}
+        try:
+            result = _shift_r1g_apply_batch(
+                str(payload.get("batch_key") or "").strip(),
+                str(payload.get("preview_digest") or "").strip(),
+                user,
+            )
+        except EmployeeServiceError as exc:
+            return _bulk_operations_error_response(exc)
+        except ValueError as exc:
+            return jsonify(ok=False, code="roster_bulk_conflict", message=str(exc), details={}), 409
+        finally:
+            service.conn.close()
+        return jsonify(ok=True, data=result), 200 if result.get("idempotent_replay") else 201
+
+    @bp.route("/bulk-operations/roster/batches/<batch_key>", methods=["GET"])
+    def bulk_operations_roster_batch_detail(batch_key: str):
+        guarded = _bulk_operations_guard()
+        if len(guarded) == 4:
+            return guarded[3]
+        user, _actor, _tenant_id, service, _permissions = guarded
+        try:
+            batch = _shift_r1g_get_batch(batch_key, user)
+            if not batch:
+                return jsonify(ok=False, code="roster_batch_not_found", message="Batch Roster tidak ditemukan.", details={}), 404
+            preview = _bulk_operations_roster_preview_data(
+                {**(batch.get("preview") or {}), "batch_key": batch["batch_key"]}
+            )
+            result = {
+                "batch_key": batch["batch_key"],
+                "status": batch["status"],
+                "created_at": batch["created_at"],
+                "applied_at": batch.get("applied_at"),
+                "preview": preview,
+                "result": batch.get("result"),
+            }
         finally:
             service.conn.close()
         return jsonify(ok=True, data=result)

@@ -16,6 +16,8 @@ code_references:
   - tests/test_roster_group_setup.py
   - tests/test_daily_roster_shift_contract.py
   - tests/test_daily_roster_bulk_mode.py
+  - tests/test_bulk_operations_workspace_batch3.py
+  - static/js/bulk_operations_workspace_batch3.js
   - tests/test_roster_matrix_view.py
   - tests/test_roster_selected_copy.py
   - docs/07-EVIDENCE/regression-reports/20260829-shift-scheduled-change-local-uat.md
@@ -305,6 +307,16 @@ roster existing dipertahankan, dan replay tidak menduplikasi hasil. Tidak ada ta
 form Bulk Shift terpisah. Deep link `roster_tab=bulk` membuka authoring Roster Harian
 dalam mode Bulk; endpoint bulk-generate/bulk-apply serta request legacy rentang
 tanggal/pattern tetap kompatibel.
+
+Bulk Operations menyediakan entry point kedua untuk command Roster satu tanggal dari
+selection Employee yang sudah dibekukan. Command ini tetap memakai preview dan receipt
+R1G yang sama, dibatasi maksimal 100 Employee, menerima `sites.id`, Shift aktif bersama,
+dan Work Mode operasional, lalu menulis hanya ke `employee_rosters`. Apply mengikat actor
+dan tenant, kedaluwarsa setelah 30 menit, merevalidasi checksum serta reference master,
+dan menyimpan seluruh roster beserta completion receipt dalam satu transaksi. Existing
+Roster selalu dipertahankan; command tidak mengubah Assignment, Shift master,
+Rotation/Crew, publication, Attendance, Timesheet, atau Payroll. Hasilnya dapat dibuka
+ulang melalui Daftar Roster dan langsung menjadi input resolver Work Plan Attendance.
 
 Create, Bulk Apply, dan Copy dari metode Harian mempertahankan `roster_tab=daily`
 serta konteks Site/bulan pada redirect. Edit, Delete, dan aksi Bulk dari daftar hasil

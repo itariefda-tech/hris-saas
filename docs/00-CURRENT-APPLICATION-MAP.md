@@ -201,7 +201,7 @@ Shift master + Work Mode policy ── authoring input                   │
 | Employee | Employee Exit | Single/bulk immediate lifecycle with exit classification | ACTIVE | Movement & Status/List bulk | compatibility-named `ResignationService` |
 | Employee | Rehire | Request/approval/apply lifecycle | ACTIVE | Movement & Status → Rehire | Employee lifecycle owner |
 | Employee | Archive | Dependency-safe soft archive | ACTIVE | List bulk | `EmployeeArchiveService` |
-| Employee | Bulk Operations | Memory-only uniform grid plus previewed Assignment, Position, and Employment/Status commands | ACTIVE — BATCH 2 LOCAL VERIFIED | List Employee / HR Management → Bulk Operations | Uniform → `AdditionalInfoService`; Assignment → `AssignmentService`; Position/Employment → Movement Draft coordinator |
+| Employee | Bulk Operations | Memory-only uniform grid plus previewed Assignment, Position, Employment/Status, and Roster commands | ACTIVE — BATCH 3 LOCAL VERIFIED | List Employee / HR Management → Bulk Operations | Uniform → `AdditionalInfoService`; Assignment → `AssignmentService`; Position/Employment → Movement Draft coordinator; Roster → native Roster batch writer → `employee_rosters` |
 | Employee/Auth | Account provisioning | Bulk/single issue/reset temporary credential | ACTIVE-PARTIAL | List Employee actions | `services/account_provisioning.py` |
 | Assignment | Create | Single compatibility + atomic bulk Employee | ACTIVE | HR Management → Assignment | `AssignmentService` |
 | Assignment | List/Edit | Scoped filtering and replacement-history edit | ACTIVE | Assignment → List | `assignments` |

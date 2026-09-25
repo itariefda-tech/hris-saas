@@ -177,7 +177,7 @@
   .roster-daily-form-grid .btn-row > .btn { flex:0 0 auto; width:auto; min-width:140px; }
   .roster-holiday-form-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; align-items:start; }
   .roster-holiday-form-grid .form-row { grid-template-columns:1fr; gap:6px; align-content:start; }
-  .roster-list-panel { display:grid; gap:14px; }
+  .roster-list-panel { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; min-width:0; width:100%; }
   .roster-daily-editor [hidden] { display:none !important; }
   .roster-daily-editor #roster-bulk-field { min-width:0; padding:14px 16px; border:1px solid var(--border); border-radius:12px; gap:10px; }
   .roster-daily-editor #roster-bulk-field > .label { margin:0; font-weight:700; }
@@ -316,7 +316,7 @@
   .roster-month-picker { min-width:172px; cursor:pointer; }
   .roster-month-picker::-webkit-calendar-picker-indicator { cursor:pointer; }
   /* Desktop remains compact; narrow screens keep readable columns through horizontal scrolling. */
-  .roster-list-table { max-width:100%; overflow-x:auto; overscroll-behavior-inline:contain; }
+  .roster-list-table { width:100%; min-width:0; max-width:100%; overflow-x:auto; overscroll-behavior-inline:contain; }
   .roster-list-table table { width:100%; table-layout:fixed; min-width:0; }
   .roster-list-table col:nth-child(1) { width:19%; } /* Tanggal, status, dan lock */
   .roster-list-table col:nth-child(2) { width:31%; } /* Nama employee dan site */
@@ -444,6 +444,17 @@
     .roster-pagination { flex-direction:column; align-items:stretch; gap:10px; }
     .roster-pagination-info { text-align:center; }
     .roster-pagination-nav { justify-content:center; }
+  }
+  @media (max-width: 900px) {
+    main.content .roster-shell,
+    main.content .roster-shell .card,
+    main.content .roster-shell .table-wrap {
+      min-width:0;
+      max-width:100%;
+      box-sizing:border-box;
+    }
+    .roster-shell .table-wrap { overflow-x:auto; }
+    .roster-shell .input { max-width:100%; }
   }
   .roster-pagination { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding-top:14px; border-top:1px solid var(--border); }
   .roster-pagination[hidden] { display:none !important; }

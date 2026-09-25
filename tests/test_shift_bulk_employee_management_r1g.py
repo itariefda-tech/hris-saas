@@ -421,4 +421,4 @@ def test_r1g_http_dry_run_redirects_to_persisted_preview(r1b_db, monkeypatch):
         assert preview_page.status_code == 200
         html = preview_page.get_data(as_text=True)
         assert "Preview Batch r1g-" in html
-        assert "Apply Batch" in html
+        assert "Konfirmasi &amp; Simpan Roster" in html

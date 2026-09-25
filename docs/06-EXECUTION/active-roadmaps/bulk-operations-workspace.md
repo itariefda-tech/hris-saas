@@ -19,17 +19,19 @@ code_references:
   - templates/dashboard/admin_bulk_operations.html
   - static/js/bulk_operations_workspace.js
   - static/js/bulk_operations_workspace_batch2.js
+  - static/js/bulk_operations_workspace_batch3.js
   - static/js/employee_bulk_phase_h.js
   - migrations/
   - tests/
+  - tests/test_bulk_operations_workspace_batch3.py
+  - docs/07-EVIDENCE/bulk-operations/20260926-batch3-scheduling-control.md
 ---
 
 # Bulk Operations Workspace — Blueprint and Active Roadmap
 
-Status: **ACTIVE — Batches 1–2 locally implemented and verified; Batch 3 remains planned.**
+Status: **ACTIVE — Batches 1–3 locally implemented and verified; operator UAT and release remain separate gates.**
 The guarded workspace now provides the Employee uniform-size slice plus contextual
-Assignment, Position, and Employment/Status commands. Roster remains unavailable until
-Batch 3 is implemented and verified.
+Assignment, Position, Employment/Status, and Roster commands.
 
 This document translates the approved product direction into a repository-aware design.
 It is an orchestration workspace, not a new business-domain owner. Runtime code, schema,
@@ -417,7 +419,7 @@ and each operation preserves its existing immediate-correction or Movement workf
 
 ### Phase 7 — Roster bulk workspace
 
-**Status: PLANNED.**
+**Status: COMPLETE — 2026-09-26 (local).**
 
 - Add contextual Roster grid for Employee/date/Shift/work mode within Site scope.
 - Use existing roster preview/apply writers and `employee_rosters` as the final target.
@@ -431,7 +433,7 @@ and each operation preserves its existing immediate-correction or Movement workf
 
 ### Phase 8 — Conflict, permission, and audit hardening
 
-**Status: PLANNED.**
+**Status: COMPLETE — 2026-09-26 (local).**
 
 - Verify domain-specific permissions for HR Admin, Supervisor, Client Admin, and Site
   scope at load, preview, and apply.
@@ -446,7 +448,7 @@ completeness, and recovery behavior pass targeted tests on disposable resources.
 
 ### Phase 9 — UX, performance, and release gate
 
-**Status: PLANNED.**
+**Status: COMPLETE LOCAL — 2026-09-26. Manual HR operator UAT and release remain pending.**
 
 - Tune server-side query, virtualization/incremental loading, reference caching, and
   batch chunking against representative 500–1,000 employee fixtures.
@@ -482,11 +484,11 @@ or canonical-flow failure blocks completion regardless of deadline.
 ## 13. Phase 0 checkpoint and remaining implementation risks
 
 Phase 0 is complete as an audit/design checkpoint; section 14 records the frozen initial
-contract. Batches 1–2 are implemented locally, with their final runtime checkpoints in
-sections 15–16. Next: Batch 3 (Phases 7–9), beginning with the canonical Roster writer.
-The 1,000-row capacity remains unmeasured. Scoped-role access continues to fail closed
-until its query and permission tests pass. Production migration, deployment and
-real-data validation remain separately authorized operations.
+contract. Batches 1–3 are implemented locally, with their final runtime checkpoints in
+sections 15–17. The selection path is measured against a 1,000-Employee disposable
+fixture; the Roster command retains its native 100-Employee safety ceiling. Supervisor,
+Client Admin, and other unresolved scoped roles remain fail closed. Production migration,
+deployment, real-data validation, and manual HR operator UAT remain separate operations.
 
 ## 14. Phase 0 frozen implementation contract
 
@@ -686,6 +688,37 @@ No current Employment, Assignment, Attendance, Timesheet, Overtime, or Payroll v
 changed merely by creating those Movement Drafts.
 
 Initial workspace role scope remains unchanged from Batch 1. Client Admin, Supervisor,
-and other Site-scoped roles remain fail closed until Phase 8 proves their scope resolver.
-Batch 3 Roster work, representative 500–1,000 Employee performance evidence, production
-migration, deployment, and real-data validation remain separate gates.
+and other unresolved Site-scoped roles remain fail closed. Production migration,
+deployment, real-data validation, and manual operator UAT remain separate gates.
+
+## 17. Batch 3 implementation checkpoint
+
+[Batch 3 evidence](../../07-EVIDENCE/bulk-operations/20260926-batch3-scheduling-control.md)
+records the service, API, browser, atomicity, permission, conflict, performance, and
+downstream verification.
+
+Phase 7 adds a Roster command to the existing workspace shell. It consumes the signed,
+actor-bound Employee selection, requires canonical Site, shared active Shift, explicit
+Work Mode, and one roster date, then delegates to the existing Roster preview/apply
+contract. `employee_rosters` remains the dated schedule authority; the workspace links
+the native `shift_r1g_bulk_batches` receipt and creates no second schedule projection.
+
+Apply is all-or-none under one `BEGIN IMMEDIATE` transaction. It rechecks actor, tenant,
+30-minute expiry, preview checksum, Employee/Assignment scope, Shift and Work Mode
+references, and existing Roster state. Domain rows and the native completion receipt
+commit together; any canonical writer failure rolls both back. Replay returns the stored
+result without duplicate Roster creation. Existing rows are preserved rather than
+overwritten, so Final/publication/Attendance-consumed schedules remain untouched.
+
+The receipt projection omits Employee email and tokens. Roster endpoints declare
+`manage_schedule` and the `rosters` module/menu contract in addition to the existing
+workspace guards. Supervisor and Client Admin remain fail closed because no new scoped
+grant was introduced. The browser flow covers desktop preview/apply/reload and a usable
+390-pixel fallback with focus restoration, labels, non-color outcomes, local table
+scroll, and no page errors.
+
+The shared selection path completes a 1,000-Employee disposable-fixture request within
+the five-second test budget. Roster preview rejects cohorts above its canonical limit of
+100 with an explicit 413 response; it does not silently truncate or claim 1,000-row
+Roster execution. Manual HR operator UAT is handed to the **HR Operations product owner**
+and remains pending. Deployment and real-data validation require separate authorization.

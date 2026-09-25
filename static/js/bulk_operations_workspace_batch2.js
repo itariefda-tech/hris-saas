@@ -204,5 +204,5 @@
   const today = new Date().toISOString().slice(0, 10);
   root.querySelectorAll('[name="effective_date"]').forEach((input) => { if (!input.value) input.value = today; });
   const initial = new URL(window.location.href).searchParams.get('domain');
-  switchDomain(['employee', 'assignment', 'position', 'employment'].includes(initial) ? initial : 'employee', false);
+  switchDomain(['employee', 'assignment', 'position', 'employment', 'roster'].includes(initial) ? initial : 'employee', false);
 })();

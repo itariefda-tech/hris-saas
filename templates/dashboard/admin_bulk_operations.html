@@ -16,6 +16,7 @@
     "canManage": bulk_can_manage,
     "canMovement": bulk_can_movement,
     "canAssignment": bulk_can_assignment,
+    "canRoster": bulk_can_roster,
     "references": bulk_references,
   }|tojson }}</script>
 
@@ -36,7 +37,7 @@
     <button type="button" data-bulk-domain="assignment">Assignment</button>
     <button type="button" data-bulk-domain="position">Position</button>
     <button type="button" data-bulk-domain="employment">Employment / Status</button>
-    <button type="button" disabled title="Direncanakan pada Batch 3">Roster</button>
+    <button type="button" data-bulk-domain="roster">Roster</button>
   </nav>
 
   <section class="project-kpis bulk-kpis" aria-label="Ringkasan workspace">
@@ -186,6 +187,24 @@
     <div class="bulk-state" data-employment-state role="status" aria-live="polite"></div>
   </section>
 
+  <section class="bulk-stage-panel bulk-command-panel" data-domain-panel="roster" hidden>
+    <div class="project-context-header__actions bulk-section-header">
+      <div><h3>Roster / Work Schedule</h3><p>Buat roster bertanggal pada Site canonical melalui preview batch Roster existing.</p></div>
+      <a class="btn secondary" href="{{ bulk_urls.roster_list }}">Buka Daftar Roster</a>
+    </div>
+    <div class="alert info">Pilih maksimal 100 Employee pada tab Employee. Existing, Final, publikasi, Attendance, Assignment, dan prioritas Shift diperiksa ulang sebelum apply.</div>
+    {% if not bulk_can_roster %}<div class="alert info">Permission kelola Schedule diperlukan untuk command Roster.</div>{% endif %}
+    <form class="bulk-command-grid" data-roster-command>
+      <label class="form-row"><span>Site / Project</span><select class="input" name="site_id" required><option value="">Pilih Site</option>{% for item in bulk_references.sites %}<option value="{{ item.id }}" data-client-id="{{ item.client_id }}">{{ item.name }}</option>{% endfor %}</select></label>
+      <label class="form-row"><span>Tanggal roster</span><input class="input" type="date" name="roster_date" required /></label>
+      <label class="form-row"><span>Shift</span><select class="input" name="shift_id" required disabled><option value="">Pilih Site terlebih dahulu</option>{% for item in bulk_references.shifts %}<option value="{{ item.id }}" data-scope-type="{{ item.scope_type }}" data-client-id="{{ item.client_id or '' }}" data-site-id="{{ item.site_id or '' }}" hidden disabled>{{ item.name }}{% if item.code %} · {{ item.code }}{% endif %}{% if item.is_off_day %} · Off{% else %} · {{ item.start_time or '-' }}–{{ item.end_time or '-' }}{% endif %}</option>{% endfor %}</select></label>
+      <label class="form-row"><span>Work Mode</span><select class="input" name="work_mode_policy_id" required><option value="">Pilih Work Mode</option>{% for item in bulk_references.work_modes %}<option value="{{ item.id }}">{% if item.key == 'ONSITE' %}Office{% elif item.key == 'CLIENT_VISIT' %}Visit{% elif item.key == 'REMOTE' %}Remote{% else %}{{ item.name }}{% endif %}</option>{% endfor %}</select></label>
+      <label class="form-row bulk-command-wide"><span>Catatan (optional)</span><input class="input" type="text" name="notes" maxlength="500" placeholder="Catatan operasional roster" /></label>
+      <button class="btn bulk-primary" type="submit"{% if not bulk_can_manage or not bulk_can_roster %} disabled{% endif %}>Preview Roster</button>
+    </form>
+    <div class="bulk-state" data-roster-state role="status" aria-live="polite"></div>
+  </section>
+
   <div class="bulk-modal" data-review-modal hidden>
     <section class="bulk-modal__card" role="dialog" aria-modal="true" aria-labelledby="bulk-review-title">
       <header><div><span class="bulk-eyebrow">PREVIEW WAJIB</span><h3 id="bulk-review-title">Review perubahan</h3></div><button class="btn secondary" type="button" data-review-close>Tutup</button></header>
@@ -205,7 +224,18 @@
       <footer><a class="btn secondary" data-command-batch-detail hidden target="_blank" rel="noopener">Buka receipt batch</a><button class="btn bulk-primary" type="button" data-command-apply disabled>Jalankan command</button></footer>
     </section>
   </div>
+
+  <div class="bulk-modal" data-roster-review-modal hidden>
+    <section class="bulk-modal__card" role="dialog" aria-modal="true" aria-labelledby="bulk-roster-review-title" tabindex="-1">
+      <header><div><span class="bulk-eyebrow">PREVIEW ROSTER</span><h3 id="bulk-roster-review-title">Review Roster</h3></div><button class="btn secondary" type="button" data-roster-review-close>Tutup</button></header>
+      <div class="bulk-review-summary" data-roster-review-summary></div>
+      <div class="project-table-wrap"><table class="bulk-table" aria-label="Preview Bulk Roster"><thead><tr><th>Employee</th><th>Tanggal</th><th>Hasil</th><th>Dampak / blocker</th></tr></thead><tbody data-roster-review-rows></tbody></table></div>
+      <div class="bulk-review-message" data-roster-review-message role="status" aria-live="polite"></div>
+      <footer><a class="btn secondary" data-roster-batch-detail hidden target="_blank" rel="noopener">Buka receipt batch</a><button class="btn bulk-primary" type="button" data-roster-apply disabled>Apply Roster atomik</button></footer>
+    </section>
+  </div>
 </main>
 <script src="{{ url_for('static', filename='js/bulk_operations_workspace.js') }}?v={{ boot_id|default('') }}"></script>
 <script src="{{ url_for('static', filename='js/bulk_operations_workspace_batch2.js') }}?v={{ boot_id|default('') }}"></script>
+<script src="{{ url_for('static', filename='js/bulk_operations_workspace_batch3.js') }}?v={{ boot_id|default('') }}"></script>
 {% endblock %}

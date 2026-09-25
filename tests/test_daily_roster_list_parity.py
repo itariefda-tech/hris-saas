@@ -81,7 +81,27 @@ def test_daily_global_table_parity_and_bulk_actions(r1b_db):
             assert page.locator('#rosterImportModal').is_visible()
             page.keyboard.press('Escape')
             page.set_viewport_size({'width': 390, 'height': 844})
-            assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+            layout = page.evaluate("""() => {
+              const shell = document.querySelector('.shell');
+              const roster = document.querySelector('.roster-shell');
+              const matrix = document.querySelector('.roster-matrix-container');
+              window.scrollTo(1000, 0);
+              const viewportScrollX = window.scrollX;
+              window.scrollTo(0, 0);
+              return {
+                viewportWidth: window.innerWidth,
+                shellWidth: shell.getBoundingClientRect().width,
+                rosterClientWidth: roster.clientWidth,
+                rosterScrollWidth: roster.scrollWidth,
+                matrixClientWidth: matrix.clientWidth,
+                matrixScrollWidth: matrix.scrollWidth,
+                viewportScrollX,
+              };
+            }""")
+            assert layout['shellWidth'] <= layout['viewportWidth'], layout
+            assert layout['rosterScrollWidth'] <= layout['rosterClientWidth'], layout
+            assert layout['viewportScrollX'] == 0, layout
+            assert layout['matrixScrollWidth'] > layout['matrixClientWidth'], layout
 
             def select(rid):
                 page.locator('[data-roster-select-toggle]').click()
