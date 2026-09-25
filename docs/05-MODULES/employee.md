@@ -707,6 +707,32 @@ existing guarded detail pages. The common detail-page header includes an explici
 return link to legacy; V2 Home and login routing remain unchanged. Personal HR's
 unconnected bank/address choices and placeholder features are not copied into legacy.
 
+### Employee Capability full migration contract (Phase 5)
+
+Full migration is tenant-scoped and recorded in `employee_capability_cutovers`.
+Before the marker becomes active, runtime behavior remains compatible with the legacy
+policy-derived availability projection. After cutover, Employee Capability becomes the
+only availability authority and server enforcement is automatically active for that
+tenant; the environment rollout switch is no longer required for the migrated tenant.
+
+Migration backfills a tenant baseline and scoped values from Attendance Policy, Leave
+Policy, and Break Schedule. It does not change or delete Attendance facts, Leave
+requests, policy regulations, or break history. `attendance_policies`, `leave_policies`,
+and `break_schedules` remain canonical regulation owners; only their availability flags
+are retired as runtime authority. Compatibility policy fields returned to web/mobile are
+projected from Employee Capability, preserving the existing Android contract.
+
+After a tenant cutover, the combined Policies/Leave Policy authoring surface is hidden
+and its legacy URL redirects to the Shift workspace. The old tables and endpoints remain
+available only as backend compatibility/regulation surfaces; facility availability is
+authored exclusively from Employee Capability. Break Time, Shift, and Holiday remain
+available in Work Rules.
+
+Apply is checksum- and backup-gated. The transaction fingerprints `attendance`,
+`attendance_events`, and `attendance_calculations` before and after backfill and rolls
+back on any difference. Conflicting Shift-specific availability blocks migration because
+Employee Capability intentionally has no `shift_id` dimension.
+
 This follow-up uses focused syntax/render checks by user request. Manual device/UAT
 acceptance of the new panels and Leave draft/submit flow is pending; previous broad
 verification results do not certify this follow-up.

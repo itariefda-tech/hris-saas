@@ -507,6 +507,58 @@ def create_app() -> Flask:
         click.echo(f"Projected compatibility writes: {payload.get('projected_compatibility_writes', 0)}")
         click.echo(f"Rollback verified: {payload.get('rollback_verified', False)}")
 
+    @app.cli.command("employee-capability-migration-preflight")
+    @click.option("--tenant-id", type=int, required=True, help="Tenant yang akan dipindahkan ke authority capability.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def employee_capability_migration_preflight_command(
+        tenant_id: int,
+        json_output: bool,
+    ) -> None:
+        """Prove capability projection and attendance immutability before cutover."""
+        payload = _employee_capability_migration_preflight(tenant_id=tenant_id)
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo("Employee Capability full-migration preflight")
+            click.echo(f"Status: {payload.get('status')}")
+            click.echo(f"Source checksum: {payload.get('source_checksum')}")
+            click.echo(f"Blockers: {payload.get('blocker_count', 0)}")
+        if not payload.get("ready"):
+            raise SystemExit(1)
+
+    @app.cli.command("employee-capability-migration-apply")
+    @click.option("--tenant-id", type=int, required=True, help="Tenant yang sudah lolos preflight.")
+    @click.option("--expected-checksum", required=True, help="Source checksum dari preflight terakhir.")
+    @click.option("--backup-path", required=True, type=click.Path(exists=True, dir_okay=False), help="Backup SQLite yang sudah dibuat sebelum cutover.")
+    @click.option("--confirm-cutover", is_flag=True, help="Konfirmasi full cutover dan retirement authority availability lama.")
+    @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
+    def employee_capability_migration_apply_command(
+        tenant_id: int,
+        expected_checksum: str,
+        backup_path: str,
+        confirm_cutover: bool,
+        json_output: bool,
+    ) -> None:
+        """Backfill settings, activate canonical reads, and retire legacy availability authority."""
+        if not confirm_cutover:
+            raise click.ClickException("Apply ditolak: beri --confirm-cutover setelah preflight dan backup.")
+        target_path = os.path.abspath(DB_PATH)
+        resolved_backup = os.path.abspath(backup_path)
+        if resolved_backup == target_path:
+            raise click.ClickException("Backup harus berbeda dari database target.")
+        payload = _employee_capability_migration_apply(
+            tenant_id=tenant_id,
+            expected_checksum=expected_checksum,
+            backup_path=resolved_backup,
+        )
+        if json_output:
+            click.echo(json.dumps(payload, ensure_ascii=True, indent=2))
+        else:
+            click.echo("Employee Capability full migration")
+            click.echo(f"Status: {payload.get('status')}")
+            click.echo(f"Settings migrated: {payload.get('setting_count', 0)}")
+            click.echo(f"Attendance unchanged: {payload.get('attendance_unchanged', False)}")
+
     @app.cli.command("work-mode-attendance-readiness-report")
     @click.option("--tenant-id", type=int, default=None, help="Batasi pemeriksaan Attendance ke satu tenant.")
     @click.option("--json-output", is_flag=True, help="Cetak payload JSON penuh.")
@@ -6024,6 +6076,7 @@ def create_app() -> Flask:
             date_key=today,
             attendance_policy=policy,
         )
+        policy = _attendance_policy_with_employee_capabilities(policy, capability_shadow)
         capability_rejection = _employee_capability_attendance_rejection(
             capability_shadow,
             action=ATTENDANCE_ACTION_CHECKIN,
@@ -6288,6 +6341,7 @@ def create_app() -> Flask:
             date_key=business_date,
             attendance_policy=policy,
         )
+        policy = _attendance_policy_with_employee_capabilities(policy, capability_shadow)
         capability_rejection = _employee_capability_attendance_rejection(
             capability_shadow,
             action=ATTENDANCE_ACTION_CHECKOUT,
@@ -26576,8 +26630,57 @@ def _attendance_business_date_for_user(user: User | None, date_key: str | None =
     return _attendance_local_now(timezone_name or "Asia/Jakarta").date().isoformat()
 
 
+def _attendance_policy_with_employee_capabilities(
+    policy: dict | None,
+    shadow: dict | None,
+) -> dict:
+    """Keep the legacy response shape while capability owns migrated availability."""
+    resolved = dict(policy or {})
+    if not isinstance(shadow, dict) or not shadow.get("cutover_active"):
+        return resolved
+    capabilities = shadow.get("capabilities") or {}
+    mapping = {
+        "allow_gps": "attendance.gps",
+        "allow_qr": "attendance.qr",
+        "require_selfie": "attendance.selfie",
+        "auto_checkout": "attendance.auto_checkout",
+        "guard_tour_enabled": "patrol.guard_tour",
+        "patrol_ops_enabled": "patrol.ops",
+    }
+    for field, key in mapping.items():
+        decision = capabilities.get(key)
+        if isinstance(decision, dict):
+            resolved[field] = 1 if bool(decision.get("enabled")) else 0
+    resolved["capability_authority"] = "employee_capability"
+    return resolved
+
+
+def _leave_policy_with_employee_capabilities(
+    policy: dict | None,
+    shadow: dict | None,
+) -> dict:
+    resolved = dict(policy or {})
+    if not isinstance(shadow, dict) or not shadow.get("cutover_active"):
+        return resolved
+    capabilities = shadow.get("capabilities") or {}
+    mapping = {
+        "enable_leave_request": "leave.request",
+        "annual_enabled": "leave.annual",
+        "sick_enabled": "leave.sick",
+        "permission_enabled": "leave.permission",
+        "special_enabled": "leave.special",
+        "unpaid_enabled": "leave.unpaid",
+    }
+    for field, key in mapping.items():
+        decision = capabilities.get(key)
+        if isinstance(decision, dict):
+            resolved[field] = 1 if bool(decision.get("enabled")) else 0
+    resolved["capability_authority"] = "employee_capability"
+    return resolved
+
+
 def _attach_employee_capability_read_projection(user: User | None, payload: dict) -> dict:
-    """Add Phase 2 capability read data without changing readiness decisions."""
+    """Attach canonical capability decisions while preserving response compatibility."""
     if not user or not isinstance(payload, dict):
         return payload
     employee = _employee_for_user(user, only_active=False)
@@ -26605,6 +26708,9 @@ def _attach_employee_capability_read_projection(user: User | None, payload: dict
     payload["capabilities"] = shadow["capabilities"]
     payload["capability_revision"] = shadow.get("revision")
     payload["capability_shadow_mismatches"] = shadow.get("mismatch_count", 0)
+    payload["capability_cutover_active"] = bool(shadow.get("cutover_active"))
+    if policy is not None:
+        payload["policy"] = _attendance_policy_with_employee_capabilities(policy, shadow)
     action = _normalize_attendance_action(payload.get("action"))
     if action in {ATTENDANCE_ACTION_BREAK_START, ATTENDANCE_ACTION_BREAK_END}:
         rejection = _employee_capability_break_rejection(shadow, action=action)
@@ -39428,7 +39534,9 @@ EMPLOYEE_CAPABILITY_PHASE4_OBSERVED_ROUTES = {
 }
 
 
-def _employee_capability_enforcement_enabled() -> bool:
+def _employee_capability_enforcement_enabled(shadow: dict | None = None) -> bool:
+    if isinstance(shadow, dict) and bool(shadow.get("cutover_active")):
+        return True
     return (os.environ.get("EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED") or "0").strip().lower() in {
         "1", "true", "yes", "on",
     }
@@ -39441,7 +39549,7 @@ def _employee_capability_attendance_rejection(
     method: str,
 ) -> dict | None:
     """Return a stable rejection only when the default-off enforcement flag is on."""
-    if not _employee_capability_enforcement_enabled():
+    if not _employee_capability_enforcement_enabled(shadow):
         return None
     # Checkout is a recovery/closure path. Disabling Attendance or a method must
     # not strand an already-open attendance instance.
@@ -39471,7 +39579,7 @@ def _employee_capability_attendance_rejection(
 
 def _employee_capability_leave_rejection(shadow: dict, *, leave_type: str) -> dict | None:
     """Return a stable Leave rejection while leaving approval ownership untouched."""
-    if not _employee_capability_enforcement_enabled():
+    if not _employee_capability_enforcement_enabled(shadow):
         return None
     normalized_type = _normalize_leave_type_key(leave_type)
     capabilities = shadow.get("capabilities") if isinstance(shadow, dict) else {}
@@ -39489,7 +39597,7 @@ def _employee_capability_leave_rejection(shadow: dict, *, leave_type: str) -> di
 
 
 def _employee_capability_break_rejection(shadow: dict, *, action: str) -> dict | None:
-    if not _employee_capability_enforcement_enabled():
+    if not _employee_capability_enforcement_enabled(shadow):
         return None
     if _normalize_attendance_action(action) == ATTENDANCE_ACTION_BREAK_END:
         return None
@@ -39682,6 +39790,22 @@ def _ensure_employee_capability_schema(conn: sqlite3.Connection) -> None:
         CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_capability_settings_source
         ON employee_capability_settings(tenant_id, source_type, source_id)
         WHERE source_type IS NOT NULL AND source_id IS NOT NULL
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS employee_capability_cutovers (
+            tenant_id INTEGER PRIMARY KEY,
+            migration_key TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('active','rolled_back')),
+            source_checksum TEXT NOT NULL,
+            attendance_fingerprint TEXT NOT NULL,
+            backup_sha256 TEXT NOT NULL,
+            setting_count INTEGER NOT NULL DEFAULT 0,
+            value_count INTEGER NOT NULL DEFAULT 0,
+            applied_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
         """
     )
     now = _now_ts()
@@ -39977,6 +40101,9 @@ def _legacy_capability_values(source_type: str, payload: dict) -> dict[str, bool
             "attendance.qr": bool(int(payload.get("allow_qr", 0) or 0)),
             "attendance.selfie": bool(int(payload.get("require_selfie", 0) or 0)),
             "attendance.auto_checkout": bool(int(payload.get("auto_checkout", 0) or 0)),
+            "attendance.break_time": bool(
+                str(payload.get("break_type") or "").strip().lower() not in {"", "none"}
+            ),
             "patrol.guard_tour": bool(int(payload.get("guard_tour_enabled", 0) or 0)),
             "patrol.ops": bool(int(payload.get("patrol_ops_enabled", 0) or 0)),
         }
@@ -39990,6 +40117,27 @@ def _legacy_capability_values(source_type: str, payload: dict) -> dict[str, bool
             "leave.unpaid": bool(int(payload.get("unpaid_enabled", 0) or 0)),
         }
     raise ValueError("Legacy capability source tidak dikenal.")
+
+
+def _employee_capability_cutover_active_with_conn(
+    conn: sqlite3.Connection,
+    tenant_id: int | None,
+) -> bool:
+    if not tenant_id or not _table_exists(conn, "employee_capability_cutovers"):
+        return False
+    row = conn.execute(
+        "SELECT status FROM employee_capability_cutovers WHERE tenant_id = ?",
+        (int(tenant_id),),
+    ).fetchone()
+    return bool(row and str(row["status"] or "").lower() == "active")
+
+
+def _employee_capability_cutover_active(tenant_id: int | None) -> bool:
+    conn = _db_connect()
+    try:
+        return _employee_capability_cutover_active_with_conn(conn, tenant_id)
+    finally:
+        conn.close()
 
 
 def _sync_legacy_policy_capabilities_with_conn(
@@ -40011,6 +40159,13 @@ def _sync_legacy_policy_capabilities_with_conn(
             or (_resolve_tenant_id_for_user(actor) if actor else None)
             or 0
         )
+    if _employee_capability_cutover_active_with_conn(conn, tenant_id):
+        return {
+            "tenant_id": tenant_id,
+            "legacy_writer_retired": True,
+            "source_type": source_type,
+            "source_id": int(source_id),
+        }
     return _write_employee_capability_setting_with_conn(
         conn,
         tenant_id=tenant_id,
@@ -40046,6 +40201,13 @@ def _sync_legacy_break_capability_with_conn(
             or (_resolve_tenant_id_for_user(actor) if actor else None)
             or 0
         )
+    if _employee_capability_cutover_active_with_conn(conn, tenant_id):
+        return {
+            "tenant_id": tenant_id,
+            "legacy_writer_retired": True,
+            "source_type": "break_schedule",
+            "source_id": int(schedule_id),
+        }
     return _write_employee_capability_setting_with_conn(
         conn,
         tenant_id=tenant_id,
@@ -40186,6 +40348,20 @@ def _employee_capability_scope_for_actor(user: User, payload: dict) -> dict:
     }
 
 
+def _employee_capability_tier_entitlements(tenant_id: int | None) -> dict[str, bool]:
+    if not tenant_id:
+        return {"patrol.guard_tour": False, "patrol.ops": False}
+    access = _tenant_product_access_context(int(tenant_id))
+    addons = {
+        _normalize_addon_key(item)
+        for item in (access.get("effective_addons") or [])
+    }
+    return {
+        "patrol.guard_tour": ADDON_PATROL in addons,
+        "patrol.ops": ADDON_PATROL_OPS in addons,
+    }
+
+
 def _employee_capability_effective_for_context(
     actor: User,
     *,
@@ -40245,6 +40421,7 @@ def _employee_capability_effective_for_context(
             position_id=position_id,
             as_of_date=target_date,
             compatibility_values=compatibility,
+            entitlement_values=_employee_capability_tier_entitlements(tenant_id),
         )
     finally:
         conn.close()
@@ -40328,9 +40505,11 @@ def _resolve_employee_capabilities_shadow(
     position_id: int | None = None,
     as_of_date: str | None = None,
     compatibility_values: dict[str, bool] | None = None,
+    entitlement_values: dict[str, bool] | None = None,
 ) -> dict:
-    """Resolve only the new read model; callers must not use it for runtime cutover yet."""
+    """Resolve capability settings; migrated tenants no longer depend on legacy defaults."""
     _ensure_employee_capability_schema(conn)
+    cutover_active = _employee_capability_cutover_active_with_conn(conn, tenant_id)
     effective_date = (as_of_date or datetime.utcnow().date().isoformat())[:10]
     resolved_position_id = int(position_id or 0) or _employee_capability_position_for_employee_with_conn(
         conn,
@@ -40350,8 +40529,7 @@ def _resolve_employee_capabilities_shadow(
                OR (s.scope_type = 'SITE' AND s.site_id = ?)
                OR (s.scope_type = 'POSITION' AND s.position_id = ?)
                OR (s.scope_type = 'EMPLOYEE' AND s.employee_id = ?))
-        ORDER BY CASE s.scope_type WHEN 'TENANT' THEN 1 WHEN 'CLIENT' THEN 2 WHEN 'SITE' THEN 3 WHEN 'POSITION' THEN 4 WHEN 'EMPLOYEE' THEN 5 END,
-                 s.effective_from DESC, s.updated_at DESC, s.revision DESC, s.id DESC
+        ORDER BY s.id
         """,
         (
             tenant_id,
@@ -40365,10 +40543,25 @@ def _resolve_employee_capabilities_shadow(
     ).fetchall()
     precedence = {"TENANT": 1, "CLIENT": 2, "SITE": 3, "POSITION": 4, "EMPLOYEE": 5}
     selected: dict[str, dict] = {}
+    selected_rank: dict[str, tuple] = {}
     for row in rows:
         key = str(row["capability_key"])
         scope = str(row["scope_type"])
-        if key not in selected or precedence[scope] > precedence[selected[key]["scope_type"]]:
+        source_type = str(row["source_type"] or "")
+        source_rank = 3 if not source_type else 1
+        if key == "attendance.break_time" and source_type == "break_schedule":
+            source_rank = 2
+        if source_type == "employee_capability_migration_baseline":
+            source_rank = 0
+        candidate_rank = (
+            precedence[scope],
+            source_rank,
+            str(row["effective_from"] or ""),
+            str(row["updated_at"] or ""),
+            int(row["revision"] or 0),
+            int(row["id"] or 0),
+        )
+        if key not in selected or candidate_rank > selected_rank[key]:
             selected[key] = {
                 "enabled": bool(row["enabled"]),
                 "source": f"{scope.lower()}_setting",
@@ -40377,18 +40570,23 @@ def _resolve_employee_capabilities_shadow(
                 "scope_type": scope,
                 "source_type": row["source_type"],
             }
+            selected_rank[key] = candidate_rank
     result: dict[str, dict] = {}
     mismatches: list[dict] = []
     for row in conn.execute("SELECT * FROM capability_catalog WHERE status = 'active' ORDER BY capability_key"):
         key = str(row["capability_key"])
         current = selected.get(key)
         compatibility = (compatibility_values or {}).get(key, bool(row["default_enabled"]))
-        requested = current["enabled"] if current else bool(compatibility)
+        fallback = bool(row["default_enabled"]) if cutover_active else bool(compatibility)
+        requested = current["enabled"] if current else fallback
         tier_gated = str(row["commercial_mode"] or "").upper() == "TIER_GATED"
-        effective = bool(requested and compatibility) if tier_gated else bool(requested)
-        source = current["source"] if current else "compatibility_default"
+        entitlement = (entitlement_values or {}).get(key, bool(compatibility))
+        effective = bool(requested and entitlement) if tier_gated else bool(requested)
+        source = current["source"] if current else (
+            "catalog_default" if cutover_active else "compatibility_default"
+        )
         reason = None
-        if tier_gated and requested and not bool(compatibility):
+        if tier_gated and requested and not bool(entitlement):
             source = "platform_entitlement"
             reason = "tier_not_entitled"
         elif current and not effective:
@@ -40405,9 +40603,15 @@ def _resolve_employee_capabilities_shadow(
             "scope_type": current.get("scope_type") if current else None,
             "setting_source_type": current.get("source_type") if current else None,
         }
-        if current and effective != bool(compatibility):
+        if current and key in (compatibility_values or {}) and effective != bool(compatibility):
             mismatches.append({"capability_key": key, "compatibility_enabled": bool(compatibility), "shadow_enabled": effective, "source": source})
-    return {"as_of_date": effective_date, "capabilities": result, "mismatches": mismatches, "mismatch_count": len(mismatches)}
+    return {
+        "as_of_date": effective_date,
+        "capabilities": result,
+        "mismatches": mismatches,
+        "mismatch_count": len(mismatches),
+        "cutover_active": cutover_active,
+    }
 
 
 def _employee_capability_shadow_report(*, tenant_id: int | None = None) -> dict:
@@ -40419,7 +40623,12 @@ def _employee_capability_shadow_report(*, tenant_id: int | None = None) -> dict:
         settings = conn.execute(f"SELECT COUNT(*) AS n FROM employee_capability_settings {where}", params).fetchone()["n"]
         values = conn.execute("SELECT COUNT(*) AS n FROM employee_capability_values").fetchone()["n"]
         catalog = conn.execute("SELECT COUNT(*) AS n FROM capability_catalog WHERE status = 'active'").fetchone()["n"]
-        return {"status": "READY_FOR_SHADOW", "tenant_id": tenant_id, "catalog_count": int(catalog or 0), "setting_count": int(settings or 0), "value_count": int(values or 0), "mismatch_count": 0, "runtime_cutover": False}
+        runtime_cutover = (
+            _employee_capability_cutover_active_with_conn(conn, tenant_id)
+            if tenant_id
+            else False
+        )
+        return {"status": "READY_FOR_SHADOW", "tenant_id": tenant_id, "catalog_count": int(catalog or 0), "setting_count": int(settings or 0), "value_count": int(values or 0), "mismatch_count": 0, "runtime_cutover": runtime_cutover}
     finally:
         conn.commit()
         conn.close()
@@ -40601,7 +40810,11 @@ def _employee_capability_phase4_report(
             "blockers": blockers,
             "rollback_snapshot": rollback_snapshot,
             "android_attendance_routes_instrumented": False,
-            "runtime_cutover": _employee_capability_enforcement_enabled(),
+            "runtime_cutover": (
+                _employee_capability_cutover_active_with_conn(conn, scoped_tenant_id)
+                if scoped_tenant_id
+                else _employee_capability_enforcement_enabled()
+            ),
         }
     finally:
         conn.commit()
@@ -40700,6 +40913,361 @@ def _employee_capability_phase4_rehearsal(*, tenant_id: int) -> dict:
         }
     finally:
         conn.rollback()
+        conn.close()
+
+
+EMPLOYEE_CAPABILITY_MIGRATION_KEY = "employee-capability-full-cutover-v1"
+EMPLOYEE_CAPABILITY_ATTENDANCE_TABLES = (
+    "attendance",
+    "attendance_events",
+    "attendance_calculations",
+)
+
+
+def _employee_capability_rows_fingerprint(rows: list[dict]) -> dict:
+    normalized = sorted(
+        json.dumps(row, ensure_ascii=True, sort_keys=True, default=str)
+        for row in rows
+    )
+    return {
+        "row_count": len(rows),
+        "sha256": hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest(),
+    }
+
+
+def _employee_capability_table_fingerprint_with_conn(
+    conn: sqlite3.Connection,
+    table: str,
+    *,
+    tenant_id: int,
+) -> dict:
+    if not _table_exists(conn, table):
+        return {"available": False, "row_count": 0, "sha256": None}
+    columns = _table_columns(conn, table)
+    if "tenant_id" not in columns:
+        return {"available": True, **_employee_capability_rows_fingerprint([])}
+    rows = [
+        dict(row)
+        for row in conn.execute(
+            f'SELECT * FROM "{table}" WHERE tenant_id = ? ORDER BY id',
+            (int(tenant_id),),
+        ).fetchall()
+    ]
+    return {"available": True, **_employee_capability_rows_fingerprint(rows)}
+
+
+def _employee_capability_legacy_rows_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    table: str,
+    tenant_id: int,
+) -> tuple[list[dict], list[dict]]:
+    if not _table_exists(conn, table):
+        return [], []
+    site_tenants = {
+        int(row["id"]): int(row["tenant_id"] or 0)
+        for row in conn.execute("SELECT id, tenant_id FROM sites").fetchall()
+    } if _table_exists(conn, "sites") else {}
+    client_tenants = {
+        int(row["id"]): int(row["tenant_id"] or 0)
+        for row in conn.execute("SELECT id, tenant_id FROM clients").fetchall()
+    } if _table_exists(conn, "clients") else {}
+    eligible: list[dict] = []
+    unresolved: list[dict] = []
+    for row in conn.execute(f'SELECT * FROM "{table}" ORDER BY id').fetchall():
+        payload = dict(row)
+        resolved_tenant = int(payload.get("tenant_id") or 0)
+        if not resolved_tenant and int(payload.get("site_id") or 0):
+            resolved_tenant = site_tenants.get(int(payload["site_id"]), 0)
+        if not resolved_tenant and int(payload.get("client_id") or 0):
+            resolved_tenant = client_tenants.get(int(payload["client_id"]), 0)
+        if not resolved_tenant:
+            unresolved.append({"table": table, "id": int(payload.get("id") or 0)})
+            continue
+        if resolved_tenant == int(tenant_id):
+            payload["tenant_id"] = resolved_tenant
+            eligible.append(payload)
+    return eligible, unresolved
+
+
+def _employee_capability_attendance_fingerprint_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+) -> dict:
+    tables = {
+        table: _employee_capability_table_fingerprint_with_conn(
+            conn, table, tenant_id=tenant_id
+        )
+        for table in EMPLOYEE_CAPABILITY_ATTENDANCE_TABLES
+    }
+    digest = hashlib.sha256(
+        json.dumps(tables, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return {"sha256": digest, "tables": tables}
+
+
+def _employee_capability_migration_baseline_values(tenant_id: int) -> dict[str, bool]:
+    policy = _owner_platform_default_attendance_policy()
+    entitlements = _employee_capability_tier_entitlements(tenant_id)
+    return {
+        "attendance": True,
+        "attendance.gps": bool(int(policy.get("allow_gps", 1) or 0)),
+        "attendance.qr": bool(int(policy.get("allow_qr", 1) or 0)),
+        "attendance.selfie": bool(int(policy.get("require_selfie", 0) or 0)),
+        "attendance.auto_checkout": bool(int(policy.get("auto_checkout", 0) or 0)),
+        "attendance.break_time": bool(
+            str(policy.get("break_type") or "").lower() not in {"", "none"}
+        ),
+        "patrol.guard_tour": entitlements["patrol.guard_tour"],
+        "patrol.ops": entitlements["patrol.ops"],
+        "leave.request": True,
+        "leave.annual": True,
+        "leave.sick": True,
+        "leave.permission": True,
+        "leave.special": True,
+        "leave.unpaid": True,
+    }
+
+
+def _employee_capability_migration_preflight_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    baseline_values: dict[str, bool],
+) -> dict:
+    tenant_id = int(tenant_id or 0)
+    if tenant_id <= 0:
+        raise ValueError("Tenant migrasi wajib tersedia.")
+    blockers: list[dict] = []
+    if not _table_exists(conn, "capability_catalog"):
+        blockers.append({"code": "capability_schema_missing"})
+    tenant = conn.execute("SELECT id FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
+    if not tenant:
+        blockers.append({"code": "tenant_not_found", "tenant_id": tenant_id})
+
+    sources: dict[str, list[dict]] = {}
+    unresolved: list[dict] = []
+    for table in ("attendance_policies", "leave_policies", "break_schedules"):
+        rows, missing = _employee_capability_legacy_rows_with_conn(
+            conn, table=table, tenant_id=tenant_id
+        )
+        sources[table] = rows
+        unresolved.extend(missing)
+    if unresolved:
+        blockers.append({"code": "legacy_owner_unresolved", "rows": unresolved})
+
+    shift_groups: dict[tuple, set[str]] = {}
+    for row in sources["attendance_policies"]:
+        if not int(row.get("shift_id") or 0):
+            continue
+        key = (
+            row.get("scope_type"), row.get("client_id"), row.get("site_id"),
+            row.get("employee_id"), row.get("effective_from"), row.get("effective_to"),
+        )
+        values = _legacy_capability_values("attendance_policy", row)
+        shift_groups.setdefault(key, set()).add(
+            json.dumps(values, sort_keys=True, separators=(",", ":"))
+        )
+    conflicts = [list(key) for key, variants in shift_groups.items() if len(variants) > 1]
+    if conflicts:
+        blockers.append({"code": "shift_specific_availability_conflict", "scopes": conflicts})
+
+    attendance = _employee_capability_attendance_fingerprint_with_conn(
+        conn, tenant_id=tenant_id
+    )
+    source_payload = {
+        "migration_key": EMPLOYEE_CAPABILITY_MIGRATION_KEY,
+        "tenant_id": tenant_id,
+        "baseline_values": baseline_values,
+        "legacy_sources": {
+            table: _employee_capability_rows_fingerprint(rows)
+            for table, rows in sources.items()
+        },
+        "capability_settings": _employee_capability_table_fingerprint_with_conn(
+            conn, "employee_capability_settings", tenant_id=tenant_id
+        ),
+        "attendance": attendance,
+    }
+    source_checksum = hashlib.sha256(
+        json.dumps(source_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return {
+        "status": "READY" if not blockers else "BLOCKED",
+        "ready": not blockers,
+        "tenant_id": tenant_id,
+        "migration_key": EMPLOYEE_CAPABILITY_MIGRATION_KEY,
+        "source_checksum": source_checksum,
+        "blocker_count": len(blockers),
+        "blockers": blockers,
+        "source_counts": {table: len(rows) for table, rows in sources.items()},
+        "attendance_fingerprint": attendance,
+        "legacy_sources": sources,
+        "baseline_values": baseline_values,
+    }
+
+
+def _employee_capability_migration_preflight(*, tenant_id: int) -> dict:
+    baseline_values = _employee_capability_migration_baseline_values(tenant_id)
+    conn = _db_connect()
+    try:
+        return _employee_capability_migration_preflight_with_conn(
+            conn, tenant_id=tenant_id, baseline_values=baseline_values
+        )
+    finally:
+        conn.close()
+
+
+def _employee_capability_file_sha256(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _employee_capability_migration_apply(
+    *,
+    tenant_id: int,
+    expected_checksum: str,
+    backup_path: str,
+) -> dict:
+    tenant_id = int(tenant_id or 0)
+    backup_sha256 = _employee_capability_file_sha256(backup_path)
+    baseline_values = _employee_capability_migration_baseline_values(tenant_id)
+    conn = _db_connect()
+    try:
+        existing = conn.execute(
+            "SELECT * FROM employee_capability_cutovers WHERE tenant_id = ? AND status = 'active'",
+            (tenant_id,),
+        ).fetchone() if _table_exists(conn, "employee_capability_cutovers") else None
+        if existing:
+            return {
+                "status": "ALREADY_APPLIED",
+                "tenant_id": tenant_id,
+                "migration_key": existing["migration_key"],
+                "attendance_unchanged": True,
+                "setting_count": int(existing["setting_count"] or 0),
+                "value_count": int(existing["value_count"] or 0),
+            }
+
+        preflight = _employee_capability_migration_preflight_with_conn(
+            conn, tenant_id=tenant_id, baseline_values=baseline_values
+        )
+        if not preflight["ready"]:
+            raise ValueError("Migrasi diblokir oleh preflight.")
+        if str(expected_checksum or "").lower() != str(preflight["source_checksum"]).lower():
+            raise ValueError("Source checksum berubah; jalankan preflight ulang.")
+
+        conn.execute("BEGIN IMMEDIATE")
+        attendance_before = _employee_capability_attendance_fingerprint_with_conn(
+            conn, tenant_id=tenant_id
+        )
+        legacy_before = {
+            table: _employee_capability_rows_fingerprint(rows)
+            for table, rows in preflight["legacy_sources"].items()
+        }
+        _write_employee_capability_setting_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            scope_type="TENANT",
+            client_id=None,
+            site_id=None,
+            position_id=None,
+            employee_id=None,
+            effective_from="1900-01-01",
+            effective_to=None,
+            status="active",
+            capabilities=baseline_values,
+            actor=None,
+            source_type="employee_capability_migration_baseline",
+            source_id=tenant_id,
+            write_source="migration_baseline",
+        )
+        for row in preflight["legacy_sources"]["attendance_policies"]:
+            _sync_legacy_policy_capabilities_with_conn(
+                conn,
+                source_type="attendance_policy",
+                source_id=int(row["id"]),
+                payload=row,
+                actor=None,
+                status=str(row.get("status") or "active"),
+            )
+        for row in preflight["legacy_sources"]["leave_policies"]:
+            _sync_legacy_policy_capabilities_with_conn(
+                conn,
+                source_type="leave_policy",
+                source_id=int(row["id"]),
+                payload=row,
+                actor=None,
+                status=str(row.get("status") or "active"),
+            )
+        for row in preflight["legacy_sources"]["break_schedules"]:
+            _sync_legacy_break_capability_with_conn(
+                conn,
+                schedule_id=int(row["id"]),
+                payload=row,
+                actor=None,
+                status=str(row.get("status") or "active"),
+            )
+
+        attendance_after = _employee_capability_attendance_fingerprint_with_conn(
+            conn, tenant_id=tenant_id
+        )
+        if attendance_before != attendance_after:
+            raise RuntimeError("Fingerprint fakta Attendance berubah; migrasi di-rollback.")
+        legacy_after = {}
+        for table in ("attendance_policies", "leave_policies", "break_schedules"):
+            rows, _missing = _employee_capability_legacy_rows_with_conn(
+                conn, table=table, tenant_id=tenant_id
+            )
+            legacy_after[table] = _employee_capability_rows_fingerprint(rows)
+        if legacy_before != legacy_after:
+            raise RuntimeError("Nilai regulasi legacy berubah; migrasi di-rollback.")
+
+        setting_count = int(conn.execute(
+            "SELECT COUNT(*) AS n FROM employee_capability_settings WHERE tenant_id = ?",
+            (tenant_id,),
+        ).fetchone()["n"] or 0)
+        value_count = int(conn.execute(
+            """SELECT COUNT(*) AS n FROM employee_capability_values
+               WHERE setting_id IN (SELECT id FROM employee_capability_settings WHERE tenant_id = ?)""",
+            (tenant_id,),
+        ).fetchone()["n"] or 0)
+        now = _now_ts()
+        conn.execute(
+            """
+            INSERT INTO employee_capability_cutovers (
+                tenant_id, migration_key, status, source_checksum,
+                attendance_fingerprint, backup_sha256, setting_count,
+                value_count, applied_at, updated_at
+            ) VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                tenant_id, EMPLOYEE_CAPABILITY_MIGRATION_KEY,
+                preflight["source_checksum"], attendance_after["sha256"],
+                backup_sha256, setting_count, value_count, now, now,
+            ),
+        )
+        conn.commit()
+        return {
+            "status": "APPLIED",
+            "tenant_id": tenant_id,
+            "migration_key": EMPLOYEE_CAPABILITY_MIGRATION_KEY,
+            "source_checksum": preflight["source_checksum"],
+            "attendance_fingerprint_before": attendance_before,
+            "attendance_fingerprint_after": attendance_after,
+            "attendance_unchanged": True,
+            "legacy_regulations_unchanged": True,
+            "legacy_availability_authority_retired": True,
+            "android_contract_changed": False,
+            "setting_count": setting_count,
+            "value_count": value_count,
+        }
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
@@ -57282,6 +57850,10 @@ def _employee_capability_shadow_for_user(
             site_id=site_id,
             as_of_date=date_key,
             compatibility_values=compatibility,
+            entitlement_values={
+                "patrol.guard_tour": _employee_vertical_addon_enabled(user, ADDON_PATROL, client_id),
+                "patrol.ops": _employee_vertical_addon_enabled(user, ADDON_PATROL_OPS, client_id),
+            },
         )
     finally:
         conn.close()
@@ -57337,6 +57909,15 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
         attendance_policy=attendance_policy,
         vertical_access=vertical_access,
     )
+    if capability_shadow.get("cutover_active"):
+        vertical_access = dict(vertical_access)
+        vertical_access["guard_tour"] = bool(
+            capability_shadow["capabilities"]["patrol.guard_tour"]["enabled"]
+        )
+        vertical_access["patrol_ops"] = bool(
+            capability_shadow["capabilities"]["patrol.ops"]["enabled"]
+        )
+        vertical_access["source"] = "employee_capability"
 
     capabilities = {
         "employee_dashboard_enterprise": _employee_dashboard_enterprise_enabled(user, client_id),
@@ -58605,6 +59186,7 @@ def _submit_employee_leave(data, user, *, attachment_file=None, on_created=None)
     )
     if capability_rejection:
         return jsonify(ok=False, message=capability_rejection["message"], data=capability_rejection), 403
+    leave_policy = _leave_policy_with_employee_capabilities(leave_policy, capability_shadow)
     if not _leave_policy_type_enabled(leave_policy, normalized_leave_type):
         label = LEAVE_TYPE_OPTIONS.get(normalized_leave_type, {}).get("label") or normalized_leave_type.replace("_", " ").title()
         return jsonify(ok=False, message=f"{label} tidak aktif pada Leave Policy scope ini."), 400
@@ -81591,6 +82173,7 @@ def mobile_api_bp() -> Blueprint:
             date_key=today,
             attendance_policy=policy,
         )
+        policy = _attendance_policy_with_employee_capabilities(policy, capability_shadow)
         rows = _list_attendance_today(user.email, today, limit=10)
         checkin = next((r for r in rows if _normalize_attendance_action(r.get("action")) == "checkin"), None)
         checkout = next((r for r in rows if _normalize_attendance_action(r.get("action")) == "checkout"), None)
@@ -81726,6 +82309,7 @@ def mobile_api_bp() -> Blueprint:
             date_key=today,
             attendance_policy=policy,
         )
+        policy = _attendance_policy_with_employee_capabilities(policy, capability_shadow)
         capability_rejection = _employee_capability_attendance_rejection(
             capability_shadow,
             action=ATTENDANCE_ACTION_CHECKIN,
@@ -81949,6 +82533,7 @@ def mobile_api_bp() -> Blueprint:
             date_key=today,
             attendance_policy=policy,
         )
+        policy = _attendance_policy_with_employee_capabilities(policy, capability_shadow)
         capability_rejection = _employee_capability_attendance_rejection(
             capability_shadow,
             action=ATTENDANCE_ACTION_CHECKOUT,
@@ -86647,6 +87232,26 @@ def admin_bp() -> Blueprint:
         client_row = _get_client_by_id(client_scope) if client_scope else None
         policy_context = _admin_policy_context_for_user(user)
         tenant_id = _resolve_tenant_id_for_user(user)
+        capability_cutover_active = _employee_capability_cutover_active(tenant_id)
+        requested_policy_tab = request.args.get("tab") or "policies"
+        requested_policy_child_tab = request.args.get("policy_child_tab") or "list"
+        if (
+            capability_cutover_active
+            and requested_policy_tab != "shift"
+            and requested_policy_child_tab in {"create", "list", "leave-policy"}
+        ):
+            if project_context:
+                return redirect(url_for(
+                    "admin.project_shift_setup",
+                    site_id=project_context.site_id,
+                    tab="shift",
+                    shift_tab="shift-setup",
+                ))
+            return redirect(url_for(
+                "admin.policies",
+                tab="shift",
+                shift_tab="shift-setup",
+            ))
         prefill_site_id = site_id if project_context else request.args.get("site_id", type=int)
         prefill_site = next(
             (
@@ -86768,6 +87373,7 @@ def admin_bp() -> Blueprint:
             leave_policy_type_options=LEAVE_TYPE_OPTIONS,
             leave_policy_statuses=["active", "inactive"],
             leave_policy_scopes=list(policy_context["scope_options"]),
+            employee_capability_cutover_active=capability_cutover_active,
             project_prefill_site_id=prefill_site_id,
             project_prefill_client_id=prefill_client_id,
         )

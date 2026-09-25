@@ -257,8 +257,10 @@
   {% macro purl(t, pt, st) %}{{ url_for('admin.project_shift_setup', site_id=project_context.site_id, tab=t, policy_child_tab=pt, shift_tab=st) if project_context else url_for('admin.policies', site_id=project_prefill_site_id or '', tab=t, policy_child_tab=pt, shift_tab=st) }}{% endmacro %}
   <div class="work-rules-tabs-header">
   <nav class="tabs {% if project_context %}hr-management-child-tabs{% else %}hr-binder-tabs work-rules-parent-tabs{% endif %}" aria-label="Work Rules Workspace Tabs" data-legacy-route-label="Schedule Rules">
+    {% if not employee_capability_cutover_active %}
     <a class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %} {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list', 'leave-policy'] %}active{% endif %}" href="{{ purl('policies', 'list', '') }}" {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list', 'leave-policy'] %}aria-current="page"{% endif %}>{% if not project_context %}<span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>{% endif %}<span>Policies</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
+    {% endif %}
     {% if user.role == "hr_superadmin" %}
     <a class="tab-btn {% if project_context %}hr-management-child-tab{% else %}hr-binder-tab{% endif %} {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ purl('shift', '', 'shift-setup') }}" {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}>{% if not project_context %}<span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>{% endif %}<span>Shift</span></a>
     {% set work_rules_tab.index = work_rules_tab.index + 1 %}
@@ -599,6 +601,12 @@
       <label class="label" for="policy-to">Berlaku Sampai (opsional)</label>
       <input class="input" id="policy-to" type="date" name="effective_to" aria-label="Pilih tanggal selesai policy" data-policy-date disabled />
     </div>
+    {% if employee_capability_cutover_active %}
+    <div class="form-row single" style="grid-column: 1 / -1;">
+      <span class="label">Fasilitas Employee</span>
+      <p class="muted">GPS, QR, Selfie, Auto Checkout, Guard Tour, dan Patroli Ops sekarang diatur melalui <a href="{{ url_for('admin.employee_capabilities') }}">Employee Capability</a>.</p>
+    </div>
+    {% else %}
     <div class="form-row">
       <label class="label" for="policy-gps">Allow GPS</label>
       <input id="policy-gps" type="hidden" name="allow_gps" value="1" data-policy-binary-value />
@@ -609,6 +617,7 @@
       <input id="policy-selfie" type="hidden" name="require_selfie" value="0" data-policy-binary-value />
       <button class="policy-binary-toggle" type="button" role="switch" aria-checked="false" data-policy-binary-toggle>Tidak</button>
     </div>
+    {% endif %}
     <div class="form-row">
       <label class="label" for="policy-qr">Allow QR</label>
       <input id="policy-qr" type="hidden" name="allow_qr" value="1" data-policy-binary-value />
@@ -706,6 +715,9 @@
           </div>
         </td>
         <td>
+          {% if employee_capability_cutover_active %}
+          <span class="badge secondary">Availability dipindahkan ke Employee Capability</span>
+          {% else %}
           <div class="attendance-cell-pair">
             <div class="attendance-cell-main">
               <strong>GPS {{ 'Ya' if p.allow_gps else 'Tidak' }} • QR {{ 'Ya' if p.allow_qr else 'Tidak' }} • Selfie {{ 'Ya' if p.require_selfie else 'Tidak' }}</strong>
@@ -714,6 +726,7 @@
               <strong>Guard Tour {{ 'ON' if p.guard_tour_enabled else 'OFF' }} • Patroli Ops {{ 'ON' if p.patrol_ops_enabled else 'OFF' }}</strong>
             </div>
           </div>
+          {% endif %}
         </td>
         <td>
           <details class="dropdown">
@@ -792,6 +805,12 @@
             <label class="label" for="policy-to-{{ p.id }}">Berlaku Sampai (opsional)</label>
             <input class="input" id="policy-to-{{ p.id }}" type="date" name="effective_to" value="{{ p.effective_to or '' }}" aria-label="Pilih tanggal selesai policy" data-policy-date {% if not p.effective_to %}disabled{% endif %} />
         </div>
+        {% if employee_capability_cutover_active %}
+        <div class="form-row single" style="grid-column: 1 / -1;">
+          <span class="label">Fasilitas Employee</span>
+          <p class="muted">Availability policy ini sudah dipensiunkan. Gunakan <a href="{{ url_for('admin.employee_capabilities') }}">Employee Capability</a>.</p>
+        </div>
+        {% else %}
         <div class="form-row">
           <label class="label" for="policy-gps-{{ p.id }}">Allow GPS</label>
           <input id="policy-gps-{{ p.id }}" type="hidden" name="allow_gps" value="{{ '1' if p.allow_gps else '0' }}" data-policy-binary-value />
@@ -822,6 +841,7 @@
           <input id="policy-patrol-ops-{{ p.id }}" type="hidden" name="patrol_ops_enabled" value="{{ '1' if p.patrol_ops_enabled else '0' }}" data-policy-binary-value />
           <button class="policy-binary-toggle" type="button" role="switch" aria-checked="{{ 'true' if p.patrol_ops_enabled else 'false' }}" data-policy-binary-toggle>{{ 'Ya' if p.patrol_ops_enabled else 'Tidak' }}</button>
         </div>
+        {% endif %}
         <div class="btn-row">
           <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
         </div>
@@ -885,6 +905,12 @@
       <label class="label" for="leave-policy-to">Berlaku Sampai</label>
       <input class="input" id="leave-policy-to" type="date" name="effective_to" aria-label="Pilih tanggal selesai leave policy" data-policy-date />
     </div>
+    {% if employee_capability_cutover_active %}
+    <div class="form-row single" style="grid-column: 1 / -1;">
+      <span class="label">Fasilitas Leave</span>
+      <p class="muted">Aktif/nonaktif Leave Request dan jenis Leave sekarang diatur melalui <a href="{{ url_for('admin.employee_capabilities') }}">Employee Capability</a>.</p>
+    </div>
+    {% else %}
     <div class="form-row">
       <label class="label" for="leave-policy-enabled">Leave Request</label>
       <select class="input" id="leave-policy-enabled" name="enable_leave_request">
@@ -892,6 +918,7 @@
         <option value="0">Nonaktif</option>
       </select>
     </div>
+    {% endif %}
     <div class="form-row">
       <label class="label" for="leave-policy-status">Status Policy</label>
       <select class="input" id="leave-policy-status" name="status">
@@ -900,6 +927,7 @@
         {% endfor %}
       </select>
     </div>
+    {% if not employee_capability_cutover_active %}
     {% for key, option in leave_policy_type_options.items() %}
     <div class="form-row">
       <label class="label" for="leave-policy-{{ key }}">{{ option.label }}</label>
@@ -909,6 +937,7 @@
       </select>
     </div>
     {% endfor %}
+    {% endif %}
     <div class="form-row">
       <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
     </div>
@@ -939,9 +968,13 @@
         </td>
         <td>{{ policy.effective_from|ddmmyyyy }}{% if policy.effective_to %} - {{ policy.effective_to|ddmmyyyy }}{% endif %}</td>
         <td>
+          {% if employee_capability_cutover_active %}
+          <span class="badge secondary">Availability dipindahkan ke Employee Capability</span>
+          {% else %}
           {% for key, option in leave_policy_type_options.items() %}
           <span class="badge {% if policy.get(key ~ '_enabled') %}success{% else %}secondary{% endif %}">{{ key|title }} {{ 'ON' if policy.get(key ~ '_enabled') else 'OFF' }}</span>
           {% endfor %}
+          {% endif %}
         </td>
         <td><span class="badge {% if policy.status == 'active' %}success{% else %}secondary{% endif %}">{{ policy.status|title }}</span></td>
         <td><button class="btn secondary" type="button" data-modal-open="leave-policy-edit-{{ policy.id }}">Edit</button></td>
@@ -998,6 +1031,12 @@
           <label class="label" for="leave-policy-to-{{ policy.id }}">Berlaku Sampai</label>
           <input class="input" id="leave-policy-to-{{ policy.id }}" type="date" name="effective_to" value="{{ policy.effective_to or '' }}" aria-label="Pilih tanggal selesai leave policy" data-policy-date />
         </div>
+        {% if employee_capability_cutover_active %}
+        <div class="form-row single" style="grid-column: 1 / -1;">
+          <span class="label">Fasilitas Leave</span>
+          <p class="muted">Availability policy ini sudah dipensiunkan. Gunakan <a href="{{ url_for('admin.employee_capabilities') }}">Employee Capability</a>.</p>
+        </div>
+        {% else %}
         <div class="form-row">
           <label class="label" for="leave-policy-enabled-{{ policy.id }}">Leave Request</label>
           <select class="input" id="leave-policy-enabled-{{ policy.id }}" name="enable_leave_request">
@@ -1005,6 +1044,7 @@
             <option value="0" {% if not policy.enable_leave_request %}selected{% endif %}>Nonaktif</option>
           </select>
         </div>
+        {% endif %}
         <div class="form-row">
           <label class="label" for="leave-policy-status-{{ policy.id }}">Status Policy</label>
           <select class="input" id="leave-policy-status-{{ policy.id }}" name="status">
@@ -1013,6 +1053,7 @@
             {% endfor %}
           </select>
         </div>
+        {% if not employee_capability_cutover_active %}
         {% for key, option in leave_policy_type_options.items() %}
         <div class="form-row">
           <label class="label" for="leave-policy-{{ key }}-{{ policy.id }}">{{ option.label }}</label>
@@ -1022,6 +1063,7 @@
           </select>
         </div>
         {% endfor %}
+        {% endif %}
         <div class="btn-row">
           <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
         </div>

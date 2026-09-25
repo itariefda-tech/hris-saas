@@ -19,9 +19,10 @@ code_references:
 # Employee Capability — rancangan arsitektur
 
 Status eksekusi saat ini: **Phase 0–4 sudah dipromosikan dan dideploy pada release
-`c7b3d70dd0c7`. Enforcement tetap di balik rollout switch default-OFF. Phase 4 hanya
-menyiapkan observability, fail-closed deprecation gate, snapshot, dan disposable
-rehearsal; production zero-use serta cutover belum dinyatakan.** Evidence awal berada di
+`c7b3d70dd0c7`. Phase 5 full-migration tooling sudah selesai dan dibuktikan pada
+snapshot disposable, tetapi belum dijalankan pada production. Tenant yang sudah
+memiliki marker cutover memakai Employee Capability sebagai authority availability;
+tenant lain tetap memakai fallback default-OFF yang lama.** Evidence awal berada di
 [EMPLOYEE_CAPABILITY_PHASE0_CONTRACT_AUDIT.md](../../08-REFERENCE/employee/EMPLOYEE_CAPABILITY_PHASE0_CONTRACT_AUDIT.md).
 
 Slice lanjutan pada worktree menyederhanakan builder Superadmin menjadi scope
@@ -490,6 +491,44 @@ Status: **RELEASED — evidence collection ready; external observation pending**
 Evidence: [Employee Capability Phase 4 deprecation evidence](../../07-EVIDENCE/regression-reports/20260925-employee-capability-phase4-deprecation-evidence.md).
 
 Tidak ada penghapusan otomatis pada fase ini.
+
+### Phase 5 — Full migration and legacy availability retirement
+
+Status: **COMPLETE-LOCAL — disposable full cutover passed; production apply pending**.
+
+- preflight menghasilkan checksum source per tenant, memblokir ownership yang tidak
+  dapat dipetakan, dan memblokir perbedaan availability antar-Shift karena capability
+  tidak memiliki dimensi `shift_id`;
+- apply mewajibkan checksum preflight, backup SQLite terpisah, dan konfirmasi cutover;
+- baseline tenant serta seluruh Attendance Policy, Leave Policy, dan Break Schedule
+  diproyeksikan ke setting capability tanpa mengubah tabel regulasi;
+- fingerprint penuh `attendance`, `attendance_events`, dan
+  `attendance_calculations` dibandingkan di dalam transaksi; perbedaan sekecil apa pun
+  menyebabkan rollback;
+- marker `employee_capability_cutovers` mengaktifkan enforcement dan menghentikan
+  legacy availability writer hanya untuk tenant yang sudah selesai dimigrasikan;
+- setelah marker aktif, tab dan halaman authoring Policies/Leave Policy disembunyikan;
+  URL lamanya diarahkan ke workspace Shift, sedangkan Break Time, Shift, dan Holiday
+  tetap tersedia;
+- endpoint dan bentuk response Android tetap dipertahankan. Field policy lama menjadi
+  projection dari capability agar APK lama tidak perlu diubah;
+- kolom/tabel Attendance, Leave, dan Break tidak dihapus karena tetap merupakan owner
+  regulasi dan fakta. Yang dipensiunkan adalah authority flag availability-nya;
+- rehearsal penuh pada snapshot database lokal: 3 tenant migrated, 9 settings,
+  86 values, SQLite integrity `ok`, foreign-key check kosong, dan seluruh fingerprint
+  fakta Attendance identik.
+
+CLI operasional:
+
+```text
+employee-capability-migration-preflight --tenant-id <id> --json-output
+employee-capability-migration-apply --tenant-id <id> \
+  --expected-checksum <checksum> --backup-path <sqlite-backup> \
+  --confirm-cutover --json-output
+```
+
+Production apply tetap merupakan langkah deployment/data-operation terpisah dan harus
+menggunakan backup serta checksum yang dihasilkan langsung pada target production.
 
 ## 11. Validation and acceptance gates
 
