@@ -4,6 +4,7 @@
   {% endif %}
   {% if permissions.get("manage_policies") and menu_visibility.get("policies", true) %}
   <a class="nav-child-link{% if hr_management_endpoint == 'admin.policies' %} active{% endif %}" href="{{ url_for('admin.policies', tab='policies', policy_child_tab='list') }}"{% if hr_management_endpoint == 'admin.policies' %} aria-current="page"{% endif %}>Work Rules</a>
+  {% if user.role == 'hr_superadmin' %}<a class="nav-child-link{% if hr_management_endpoint == 'admin.employee_capabilities' %} active{% endif %}" href="{{ url_for('admin.employee_capabilities') }}"{% if hr_management_endpoint == 'admin.employee_capabilities' %} aria-current="page"{% endif %}>Employee Capability</a>{% endif %}
   {% endif %}
   {% if permissions.get("manage_assignments") and menu_visibility.get("assignments", true) %}
   <a class="nav-child-link{% if hr_management_endpoint == 'admin.rosters' %} active{% endif %}" href="{{ url_for('admin.rosters') }}"{% if hr_management_endpoint == 'admin.rosters' %} aria-current="page"{% endif %}>Work Schedule</a>

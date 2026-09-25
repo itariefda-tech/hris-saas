@@ -653,6 +653,29 @@ failure keeps actions disabled until a successful reload, and that an active ses
 hides revoked vertical capability. Real GPS/camera/QR, native Android, and production
 acceptance remain operator-owned UAT gates.
 
+### Employee Capability admin builder (Phase 3)
+
+`/dashboard/admin/employee-capabilities` is the HR Superadmin authoring surface for
+the additive Employee Capability model. It selects Tenant, Client, canonical Site, or
+Employee scope, reads the effective projection, and writes revision-checked settings
+through `/api/admin/employee-capabilities/settings`. The interface keeps labels above
+their fields and groups toggles by Attendance, Leave, and Patrol domain.
+
+This builder owns facility availability only. Attendance Policy, Leave Policy, and
+Break Schedule remain regulation owners and their existing screens/writers remain
+available. The UI does not migrate legacy records and does not enable
+`EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED`; Attendance operations therefore remain on
+the existing compatibility path until a separately approved cutover. Tier-gated
+facilities expose requested and effective states separately because package
+entitlement remains the final boundary.
+
+Phase 4 menambahkan observability khusus jalur konfigurasi ke `audit_logs`, laporan
+deprecation fail-closed, rollback fingerprint tanpa PII, dan rehearsal savepoint yang
+hanya boleh dijalankan pada database disposable. Endpoint Android Attendance,
+check-in/out, dan response mobile tidak dimasukkan ke route telemetry synchronous.
+Nol event lokal hanya merupakan kandidat zero-use; penghapusan legacy tetap dilarang
+tanpa access-log eksternal dan keputusan cutover terpisah.
+
 
 ### Legacy functional parity (2026-09-15)
 
