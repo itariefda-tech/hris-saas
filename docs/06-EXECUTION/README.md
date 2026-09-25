@@ -3,8 +3,8 @@ title: Active Execution Index
 document_type: execution
 status: ACTIVE
 module: repository
-last_verified: 2026-09-09
-verified_against_commit: 5e3724f
+last_verified: 2026-09-25
+verified_against_commit: worktree
 supersedes: []
 code_references:
   - app.py
@@ -58,6 +58,8 @@ prove otherwise.
   optional layered adapter; canonical Roster/Duty Coverage contracts remain.
 - [Outsource Site Operations Workspace](active-roadmaps/site-operations-workspace-outsource.md)
   — **DRAFT** proposal; no runtime availability claim.
+- [Bulk Operations Workspace](active-roadmaps/bulk-operations-workspace.md)
+  — **DRAFT** cross-domain orchestration blueprint; no runtime availability claim.
 - [Roster Matrix PDF Export](active-roadmaps/roster-pdf-export.md) — **DRAFT** proposal;
   endpoint, renderer, and UI button are not implemented.
 
