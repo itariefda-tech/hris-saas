@@ -230,7 +230,7 @@
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      openEditor(button.closest("[data-inline-placement-row]"));
+      openEditor(button.closest("[data-inline-placement-row]") || button._sourceRow);
     });
   });
 
@@ -238,7 +238,7 @@
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      activateEmployee(button.closest("[data-inline-placement-row]"));
+      activateEmployee(button.closest("[data-inline-placement-row]") || button._sourceRow);
     });
   });
 

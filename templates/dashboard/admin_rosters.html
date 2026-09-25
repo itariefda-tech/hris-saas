@@ -2750,7 +2750,7 @@
         hasDragged = false;
         container.classList.add("is-dragging");
         document.body.classList.add("is-table-dragging");
-        startX = e.pageX - container.offsetLeft;
+        startX = e.pageX;
         scrollLeft = container.scrollLeft;
         lastX = e.pageX;
       });
@@ -2768,9 +2768,8 @@
 
       window.addEventListener("mousemove", (e) => {
         if (!isDown) return;
-        const x = e.pageX - container.offsetLeft;
-        const walk = (x - startX) * 1.35;
-        if (Math.abs(e.pageX - lastX) > 2 || Math.abs(x - startX) > 4) {
+        const walk = (e.pageX - startX) * 1.35;
+        if (Math.abs(e.pageX - lastX) > 2 || Math.abs(e.pageX - startX) > 4) {
           hasDragged = true;
           e.preventDefault();
           container.scrollLeft = scrollLeft - walk;

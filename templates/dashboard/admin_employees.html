@@ -1749,11 +1749,12 @@
         container.addEventListener('mousedown', (e) => {
           if (e.button !== 0) return;
           if (isInteractive(e.target)) return;
-          if (container.scrollWidth <= container.clientWidth) return;
+          const canScroll = container.scrollWidth > container.clientWidth || container.dataset.viewMode === 'straight';
+          if (!canScroll) return;
 
           isDown = true;
           hasDragged = false;
-          startX = e.pageX - container.offsetLeft;
+          startX = e.pageX;
           scrollStart = container.scrollLeft;
           lastX = e.pageX;
 
@@ -1763,10 +1764,9 @@
 
         window.addEventListener('mousemove', (e) => {
           if (!isDown) return;
-          const x = e.pageX - container.offsetLeft;
-          const walk = (x - startX) * 1.25;
+          const walk = (e.pageX - startX) * 1.25;
 
-          if (Math.abs(e.pageX - lastX) > 2 || Math.abs(x - startX) > 4) {
+          if (Math.abs(e.pageX - lastX) > 2 || Math.abs(e.pageX - startX) > 4) {
             hasDragged = true;
             e.preventDefault();
             container.scrollLeft = scrollStart - walk;
@@ -1884,46 +1884,95 @@
     }
 
     const actionRows = Array.from(document.querySelectorAll('[data-employee-row-action]'));
+    let activeFloatingMenu = null;
+    let activeTrigger = null;
+    let activeRow = null;
+
     const closeActionMenus = (exceptRow = null) => {
+      if (activeFloatingMenu) {
+        activeFloatingMenu.hidden = true;
+        activeFloatingMenu.classList.remove('is-floating');
+        activeFloatingMenu.style.top = '';
+        activeFloatingMenu.style.left = '';
+        if (activeFloatingMenu._originalParent) {
+          activeFloatingMenu._originalParent.appendChild(activeFloatingMenu);
+        }
+        activeFloatingMenu = null;
+      }
+      if (activeTrigger) {
+        activeTrigger.setAttribute('aria-expanded', 'false');
+        activeTrigger = null;
+      }
+      if (activeRow) {
+        activeRow.classList.remove('is-action-active');
+        activeRow.closest('td')?.classList.remove('is-action-active');
+        activeRow.closest('tr')?.classList.remove('is-action-active');
+        activeRow = null;
+      }
+
       actionRows.forEach((row) => {
         if (row === exceptRow) return;
         const menu = row.querySelector('[data-employee-action-menu]');
         const trigger = row.querySelector('[data-employee-action-toggle]');
-        const cell = row.closest('td');
-        const tr = row.closest('tr');
         if (menu) {
           menu.hidden = true;
           menu.classList.remove('is-floating');
           menu.style.top = '';
           menu.style.left = '';
+          if (menu._originalParent && menu.parentElement !== menu._originalParent) {
+            menu._originalParent.appendChild(menu);
+          }
         }
         trigger?.setAttribute('aria-expanded', 'false');
         row.classList.remove('is-action-active');
-        cell?.classList.remove('is-action-active');
-        tr?.classList.remove('is-action-active');
+        row.closest('td')?.classList.remove('is-action-active');
+        row.closest('tr')?.classList.remove('is-action-active');
       });
     };
+
     const positionActionMenu = (trigger, menu, row) => {
+      closeActionMenus(row);
+
       const cell = row?.closest('td');
       const tr = row?.closest('tr');
       row?.classList.add('is-action-active');
       cell?.classList.add('is-action-active');
       tr?.classList.add('is-action-active');
 
+      if (!menu._originalParent) {
+        menu._originalParent = menu.parentElement;
+      }
+
+      // Link tr reference to buttons/links in menu
+      menu.querySelectorAll('button, a, form').forEach((el) => {
+        el._sourceRow = tr;
+      });
+
+      // Portal to document.body to guarantee menu floats above all table cells & sticky columns
+      document.body.appendChild(menu);
+
       menu.classList.add('is-floating');
       menu.hidden = false;
+
+      activeFloatingMenu = menu;
+      activeTrigger = trigger;
+      activeRow = row;
+
       const rect = trigger.getBoundingClientRect();
-      const menuWidth = Math.max(menu.offsetWidth || 0, 175);
-      const menuHeight = Math.max(menu.offsetHeight || 0, 150);
+      const menuWidth = Math.max(menu.offsetWidth || 0, 180);
+      const menuHeight = Math.max(menu.offsetHeight || 0, 160);
       const margin = 8;
       let left = rect.right - menuWidth;
       let top = rect.bottom + 6;
+
       if (left < margin) left = margin;
       if (left + menuWidth > window.innerWidth - margin) left = window.innerWidth - menuWidth - margin;
       if (top + menuHeight > window.innerHeight - margin) top = rect.top - menuHeight - 6;
       if (top < margin) top = margin;
+
       menu.style.left = `${Math.round(left)}px`;
       menu.style.top = `${Math.round(top)}px`;
+      trigger.setAttribute('aria-expanded', 'true');
     };
 
     actionRows.forEach((row) => {
@@ -1932,25 +1981,17 @@
       trigger?.addEventListener('click', (event) => {
         event.stopPropagation();
         if (!menu) return;
-        const willOpen = menu.hidden;
-        closeActionMenus(row);
+        const willOpen = (activeFloatingMenu !== menu);
         if (willOpen) {
           positionActionMenu(trigger, menu, row);
         } else {
-          menu.hidden = true;
-          menu.classList.remove('is-floating');
-          menu.style.top = '';
-          menu.style.left = '';
-          row.classList.remove('is-action-active');
-          row.closest('td')?.classList.remove('is-action-active');
-          row.closest('tr')?.classList.remove('is-action-active');
+          closeActionMenus();
         }
-        trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
       });
 
       menu?.addEventListener('click', (event) => {
         if (event.target.closest('a, button')) {
-          setTimeout(() => closeActionMenus(), 100);
+          setTimeout(() => closeActionMenus(), 120);
         }
       });
     });
@@ -2163,7 +2204,7 @@
     });
 
     document.addEventListener('click', (event) => {
-      if (event.target.closest('[data-employee-row-action]')) return;
+      if (event.target.closest('[data-employee-row-action], [data-employee-action-menu]')) return;
       closeActionMenus();
     });
 
