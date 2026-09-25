@@ -5319,6 +5319,7 @@ def create_app() -> Flask:
             auto_checkout=auto_checkout,
             cutoff_time=None,
             tenant_id=_resolve_tenant_id_for_user(user),
+            actor=user,
             **policy_controls,
         )
         _log_audit_event(
@@ -5382,6 +5383,7 @@ def create_app() -> Flask:
             payroll_scheme=legacy_payroll_scheme,
             payroll_schedule=legacy_payroll_schedule,
             tenant_id=_resolve_tenant_id_for_user(user),
+            actor=user,
             **policy_controls,
         )
         _log_audit_event(
@@ -5406,7 +5408,7 @@ def create_app() -> Flask:
         if not before or int(before.get("site_id") or 0) != site_id:
             flash("Policy tidak ditemukan.")
             return redirect(url_for("dashboard_client", _anchor="policies"))
-        _end_policy(policy_id)
+        _end_policy(policy_id, actor=user)
         _log_audit_event(
             entity_type="policy",
             entity_id=policy_id,
@@ -31583,6 +31585,13 @@ def _create_break_schedule(payload: dict, actor: User | None) -> dict:
             ),
         )
         schedule_id = int(cur.lastrowid)
+        if actor:
+            _sync_legacy_break_capability_with_conn(
+                conn,
+                schedule_id=schedule_id,
+                payload=normalized,
+                actor=actor,
+            )
         conn.commit()
         row = _get_break_schedule(schedule_id, actor)
         _log_audit_event("break_schedule", schedule_id, "CREATE", actor, "Break schedule dibuat.", {"after_json": row, **(row or {})})
@@ -31636,6 +31645,13 @@ def _update_break_schedule(schedule_id: int, payload: dict, actor: User | None) 
                 int(schedule_id),
             ),
         )
+        if actor:
+            _sync_legacy_break_capability_with_conn(
+                conn,
+                schedule_id=int(schedule_id),
+                payload=normalized,
+                actor=actor,
+            )
         conn.commit()
         row = _get_break_schedule(schedule_id, actor)
         _log_audit_event("break_schedule", schedule_id, "UPDATE", actor, "Break schedule diperbarui.", {"before_json": before, "after_json": row, **(row or {})})
@@ -31662,6 +31678,14 @@ def _archive_break_schedule(schedule_id: int, actor: User | None) -> dict:
             """,
             (actor.id if actor else None, _now_ts(), int(schedule_id)),
         )
+        if actor:
+            _sync_legacy_break_capability_with_conn(
+                conn,
+                schedule_id=int(schedule_id),
+                payload=before,
+                actor=actor,
+                status="archived",
+            )
         conn.commit()
         row = _get_break_schedule(schedule_id, actor)
         _log_audit_event("break_schedule", schedule_id, "ARCHIVE", actor, "Break schedule di-archive.", {"before_json": before, "after_json": row, **(row or {})})
@@ -31877,6 +31901,15 @@ def _upsert_leave_policy(payload: dict, actor: User | None, policy_id: int | Non
                 ),
             )
             leave_policy_id = int(cur.lastrowid)
+        if actor:
+            _sync_legacy_policy_capabilities_with_conn(
+                conn,
+                source_type="leave_policy",
+                source_id=leave_policy_id,
+                payload=normalized,
+                actor=actor,
+                status=normalized["status"],
+            )
         conn.commit()
         rows = [row for row in _list_leave_policies(actor) if int(row.get("id") or 0) == leave_policy_id]
         return rows[0] if rows else {}
@@ -33454,6 +33487,7 @@ def _create_policy(
     patrol_ops_enabled: int = 0,
     tenant_id: int | None = None,
     employee_id: int | None = None,
+    actor: User | None = None,
 ) -> int:
     # Grace/late threshold authority was retired from Attendance Policy.
     # Keep parameters for call compatibility only; Shift is the sole runtime owner.
@@ -33548,9 +33582,35 @@ def _create_policy(
             ),
         )
         policy_id = int(cur.lastrowid)
-        return policy_id
-    finally:
+        if actor:
+            _sync_legacy_policy_capabilities_with_conn(
+                conn,
+                source_type="attendance_policy",
+                source_id=policy_id,
+                payload={
+                    "tenant_id": tenant_id,
+                    "scope_type": scope,
+                    "client_id": client_id,
+                    "site_id": site_id,
+                    "employee_id": employee_id,
+                    "effective_from": effective_from,
+                    "effective_to": effective_to,
+                    "status": "active",
+                    "allow_gps": allow_gps,
+                    "require_selfie": require_selfie,
+                    "allow_qr": allow_qr,
+                    "auto_checkout": auto_checkout,
+                    "guard_tour_enabled": guard_tour_enabled,
+                    "patrol_ops_enabled": patrol_ops_enabled,
+                },
+                actor=actor,
+            )
         conn.commit()
+        return policy_id
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
@@ -33582,6 +33642,7 @@ def _update_policy(
     patrol_ops_enabled: int = 0,
     tenant_id: int | None = None,
     employee_id: int | None = None,
+    actor: User | None = None,
 ) -> None:
     # Grace/late threshold authority was retired from Attendance Policy.
     # Existing values are archived by schema initialization before being cleared.
@@ -33631,7 +33692,7 @@ def _update_policy(
             policy_columns.add("employee_id")
         tenant_assignment = "tenant_id = ?, " if "tenant_id" in policy_columns else ""
         tenant_values = (tenant_id,) if "tenant_id" in policy_columns else ()
-        conn.execute(
+        cursor = conn.execute(
             f"""
             UPDATE attendance_policies
             SET {tenant_assignment}scope_type = ?, client_id = ?, site_id = ?, employee_id = ?, shift_id = ?, effective_from = ?, effective_to = ?,
@@ -33675,8 +33736,36 @@ def _update_policy(
                 policy_id,
             ),
         )
-    finally:
+        if int(cursor.rowcount or 0) != 1:
+            raise LookupError("Attendance Policy tidak ditemukan.")
+        if actor:
+            _sync_legacy_policy_capabilities_with_conn(
+                conn,
+                source_type="attendance_policy",
+                source_id=policy_id,
+                payload={
+                    "tenant_id": tenant_id,
+                    "scope_type": scope,
+                    "client_id": client_id,
+                    "site_id": site_id,
+                    "employee_id": employee_id,
+                    "effective_from": effective_from,
+                    "effective_to": effective_to,
+                    "status": "active",
+                    "allow_gps": allow_gps,
+                    "require_selfie": require_selfie,
+                    "allow_qr": allow_qr,
+                    "auto_checkout": auto_checkout,
+                    "guard_tour_enabled": guard_tour_enabled,
+                    "patrol_ops_enabled": patrol_ops_enabled,
+                },
+                actor=actor,
+            )
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
@@ -35147,12 +35236,16 @@ def _update_site(
         conn.close()
 
 
-def _end_policy(policy_id: int) -> None:
-    if _is_internal_ho_policy_record(_get_policy_by_id(policy_id)):
+def _end_policy(policy_id: int, *, actor: User | None = None) -> None:
+    before = _get_policy_by_id(policy_id)
+    if _is_internal_ho_policy_record(before):
         raise ValueError("Policy Head Office internal tidak dapat ditutup. Nonaktifkan Internal HO Attendance dari Settings jika tidak digunakan.")
+    if not before:
+        raise LookupError("Attendance Policy tidak ditemukan.")
     conn = _db_connect()
     try:
-        conn.execute(
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.execute(
             """
             UPDATE attendance_policies
             SET effective_to = ?, updated_at = ?
@@ -35160,8 +35253,21 @@ def _end_policy(policy_id: int) -> None:
             """,
             (_today_key(), _now_ts(), policy_id),
         )
-    finally:
+        if int(cursor.rowcount or 0) != 1:
+            raise LookupError("Attendance Policy tidak ditemukan.")
+        if actor:
+            _sync_legacy_policy_capabilities_with_conn(
+                conn,
+                source_type="attendance_policy",
+                source_id=policy_id,
+                payload={**before, "effective_to": _today_key()},
+                actor=actor,
+            )
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
@@ -35177,14 +35283,32 @@ def _toggle_site(site_id: int, is_active: int) -> None:
         conn.close()
 
 
-def _delete_policy(policy_id: int) -> None:
-    if _is_internal_ho_policy_record(_get_policy_by_id(policy_id)):
+def _delete_policy(policy_id: int, *, actor: User | None = None) -> None:
+    before = _get_policy_by_id(policy_id)
+    if _is_internal_ho_policy_record(before):
         raise ValueError("Policy Head Office internal tidak dapat dihapus. Nonaktifkan Internal HO Attendance dari Settings jika tidak digunakan.")
+    if not before:
+        raise LookupError("Attendance Policy tidak ditemukan.")
     conn = _db_connect()
     try:
-        conn.execute("DELETE FROM attendance_policies WHERE id = ?", (policy_id,))
-    finally:
+        conn.execute("BEGIN IMMEDIATE")
+        if actor:
+            _sync_legacy_policy_capabilities_with_conn(
+                conn,
+                source_type="attendance_policy",
+                source_id=policy_id,
+                payload=before,
+                actor=actor,
+                status="archived",
+            )
+        cursor = conn.execute("DELETE FROM attendance_policies WHERE id = ?", (policy_id,))
+        if int(cursor.rowcount or 0) != 1:
+            raise LookupError("Attendance Policy tidak ditemukan.")
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
@@ -39105,7 +39229,7 @@ def _employee_capability_break_rejection(shadow: dict, *, action: str) -> dict |
 
 
 def _ensure_employee_capability_schema(conn: sqlite3.Connection) -> None:
-    """Create the Phase 1 additive read model; never alters legacy writers."""
+    """Create the additive capability model and compatibility-writer metadata."""
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS capability_catalog (
@@ -39160,8 +39284,17 @@ def _ensure_employee_capability_schema(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    _ensure_column(conn, "employee_capability_settings", "source_type", "source_type TEXT")
+    _ensure_column(conn, "employee_capability_settings", "source_id", "source_id INTEGER")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_capability_settings_scope ON employee_capability_settings(tenant_id, scope_type, client_id, site_id, employee_id, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_capability_settings_effective ON employee_capability_settings(effective_from, effective_to, status)")
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_capability_settings_source
+        ON employee_capability_settings(tenant_id, source_type, source_id)
+        WHERE source_type IS NOT NULL AND source_id IS NOT NULL
+        """
+    )
     now = _now_ts()
     for key, label, domain, commercial_mode, tenant_control, default_enabled, regulation_owner in EMPLOYEE_CAPABILITY_CATALOG:
         conn.execute(
@@ -39176,6 +39309,479 @@ def _ensure_employee_capability_schema(conn: sqlite3.Connection) -> None:
             """,
             (key, label, domain, commercial_mode, tenant_control, default_enabled, regulation_owner, now, now),
         )
+
+
+class EmployeeCapabilityRevisionConflict(ValueError):
+    def __init__(self, current_revision: int | None):
+        super().__init__("Capability setting telah berubah. Muat ulang sebelum menyimpan.")
+        self.current_revision = current_revision
+
+
+def _employee_capability_setting_with_conn(
+    conn: sqlite3.Connection,
+    setting_id: int,
+    *,
+    tenant_id: int,
+) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM employee_capability_settings WHERE id = ? AND tenant_id = ?",
+        (int(setting_id), int(tenant_id)),
+    ).fetchone()
+    if not row:
+        return None
+    payload = dict(row)
+    values = conn.execute(
+        """
+        SELECT capability_key, enabled, updated_at
+        FROM employee_capability_values
+        WHERE setting_id = ?
+        ORDER BY capability_key
+        """,
+        (int(setting_id),),
+    ).fetchall()
+    payload["capabilities"] = {
+        str(item["capability_key"]): bool(item["enabled"])
+        for item in values
+    }
+    return payload
+
+
+def _write_employee_capability_setting_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    scope_type: str,
+    client_id: int | None,
+    site_id: int | None,
+    employee_id: int | None,
+    effective_from: str,
+    effective_to: str | None,
+    status: str,
+    capabilities: dict[str, bool],
+    actor: User | None,
+    setting_id: int | None = None,
+    expected_revision: int | None = None,
+    source_type: str | None = None,
+    source_id: int | None = None,
+    write_source: str = "canonical_api",
+) -> dict:
+    """Canonical Phase 3 writer. Caller owns the transaction."""
+    _ensure_employee_capability_schema(conn)
+    tenant_id = int(tenant_id or 0)
+    if tenant_id <= 0:
+        raise ValueError("Tenant capability wajib tersedia.")
+    scope = str(scope_type or "").strip().upper()
+    if scope not in {"TENANT", "CLIENT", "SITE", "EMPLOYEE"}:
+        raise ValueError("Scope capability tidak valid.")
+    client_id = int(client_id or 0) or None
+    site_id = int(site_id or 0) or None
+    employee_id = int(employee_id or 0) or None
+    if scope == "TENANT":
+        client_id = site_id = employee_id = None
+    elif scope == "CLIENT":
+        site_id = employee_id = None
+        if not client_id:
+            raise ValueError("Client wajib dipilih untuk capability scope CLIENT.")
+    elif scope == "SITE":
+        employee_id = None
+        if not site_id:
+            raise ValueError("Project wajib dipilih untuk capability scope SITE.")
+    elif not employee_id:
+        raise ValueError("Employee wajib dipilih untuk capability scope EMPLOYEE.")
+
+    start_date = _normalize_date_input(effective_from)
+    end_date = _normalize_date_input(effective_to) if effective_to else None
+    if not start_date:
+        raise ValueError("Tanggal mulai capability tidak valid.")
+    if effective_to and not end_date:
+        raise ValueError("Tanggal selesai capability tidak valid.")
+    if end_date and end_date < start_date:
+        raise ValueError("Tanggal selesai capability tidak boleh sebelum tanggal mulai.")
+    normalized_status = str(status or "active").strip().lower()
+    if normalized_status not in {"active", "inactive", "archived"}:
+        raise ValueError("Status capability tidak valid.")
+    if not isinstance(capabilities, dict) or not capabilities:
+        raise ValueError("Minimal satu nilai capability wajib dikirim.")
+
+    catalog_rows = conn.execute(
+        "SELECT capability_key FROM capability_catalog WHERE status = 'active'"
+    ).fetchall()
+    allowed_keys = {str(row["capability_key"]) for row in catalog_rows}
+    normalized_values: dict[str, bool] = {}
+    for raw_key, raw_enabled in capabilities.items():
+        key = str(raw_key or "").strip()
+        if key not in allowed_keys:
+            raise ValueError(f"Capability key tidak dikenal: {key or '-'}.")
+        if not isinstance(raw_enabled, bool):
+            raise ValueError(f"Nilai capability {key} wajib boolean.")
+        normalized_values[key] = raw_enabled
+
+    source_type = str(source_type or "").strip().lower() or None
+    source_id = int(source_id or 0) or None
+    existing = None
+    if setting_id:
+        existing = conn.execute(
+            "SELECT * FROM employee_capability_settings WHERE id = ? AND tenant_id = ?",
+            (int(setting_id), tenant_id),
+        ).fetchone()
+        if not existing:
+            raise LookupError("Capability setting tidak ditemukan.")
+    elif source_type and source_id:
+        existing = conn.execute(
+            """
+            SELECT * FROM employee_capability_settings
+            WHERE tenant_id = ? AND source_type = ? AND source_id = ?
+            """,
+            (tenant_id, source_type, source_id),
+        ).fetchone()
+
+    now = _now_ts()
+    before = dict(existing) if existing else None
+    if existing:
+        current_revision = int(existing["revision"] or 0)
+        if expected_revision is None:
+            if write_source == "canonical_api":
+                raise ValueError("expected_revision wajib untuk memperbarui capability setting.")
+            expected_revision = current_revision
+        try:
+            normalized_expected_revision = int(expected_revision)
+        except (TypeError, ValueError):
+            raise ValueError("expected_revision tidak valid.") from None
+        if normalized_expected_revision != current_revision:
+            raise EmployeeCapabilityRevisionConflict(current_revision)
+        cursor = conn.execute(
+            """
+            UPDATE employee_capability_settings
+            SET scope_type = ?, client_id = ?, site_id = ?, employee_id = ?,
+                effective_from = ?, effective_to = ?, status = ?, revision = revision + 1,
+                updated_by_user_id = ?, updated_at = ?,
+                source_type = COALESCE(?, source_type), source_id = COALESCE(?, source_id)
+            WHERE id = ? AND tenant_id = ? AND revision = ?
+            """,
+            (
+                scope, client_id, site_id, employee_id, start_date, end_date,
+                normalized_status, actor.id if actor else None, now,
+                source_type, source_id, int(existing["id"]), tenant_id,
+                normalized_expected_revision,
+            ),
+        )
+        if int(cursor.rowcount or 0) != 1:
+            latest = conn.execute(
+                "SELECT revision FROM employee_capability_settings WHERE id = ? AND tenant_id = ?",
+                (int(existing["id"]), tenant_id),
+            ).fetchone()
+            raise EmployeeCapabilityRevisionConflict(int(latest["revision"]) if latest else None)
+        resolved_setting_id = int(existing["id"])
+        action = "COMPATIBILITY_WRITE" if write_source.startswith("legacy_") else "UPDATE"
+    else:
+        cursor = conn.execute(
+            """
+            INSERT INTO employee_capability_settings (
+                tenant_id, scope_type, client_id, site_id, employee_id,
+                effective_from, effective_to, status, revision,
+                created_by_user_id, updated_by_user_id, created_at, updated_at,
+                source_type, source_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                tenant_id, scope, client_id, site_id, employee_id,
+                start_date, end_date, normalized_status,
+                actor.id if actor else None, actor.id if actor else None,
+                now, now, source_type, source_id,
+            ),
+        )
+        resolved_setting_id = int(cursor.lastrowid)
+        action = "COMPATIBILITY_WRITE" if write_source.startswith("legacy_") else "CREATE"
+
+    for key, enabled in normalized_values.items():
+        cursor = conn.execute(
+            """
+            INSERT INTO employee_capability_values (setting_id, capability_key, enabled, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(setting_id, capability_key) DO UPDATE SET
+                enabled = excluded.enabled, updated_at = excluded.updated_at
+            """,
+            (resolved_setting_id, key, 1 if enabled else 0, now),
+        )
+    result = _employee_capability_setting_with_conn(
+        conn, resolved_setting_id, tenant_id=tenant_id
+    )
+    if not result:
+        raise RuntimeError("Capability setting gagal dibaca setelah penyimpanan.")
+    _log_audit_event(
+        entity_type="employee_capability_setting",
+        entity_id=resolved_setting_id,
+        action=action,
+        actor=actor,
+        summary=(
+            "Legacy policy mendelegasikan availability ke Employee Capability."
+            if action == "COMPATIBILITY_WRITE"
+            else "Employee Capability berhasil disimpan melalui canonical writer."
+        ),
+        details={
+            "tenant_id": tenant_id,
+            "client_id": client_id,
+            "site_id": site_id,
+            "employee_id": employee_id,
+            "write_source": write_source,
+            "source_type": source_type,
+            "source_id": source_id,
+            "before_json": before,
+            "after_json": result,
+        },
+        _conn=conn,
+    )
+    return result
+
+
+def _write_employee_capability_setting(**kwargs) -> dict:
+    conn = _db_connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        result = _write_employee_capability_setting_with_conn(conn, **kwargs)
+        conn.commit()
+        return result
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _legacy_capability_values(source_type: str, payload: dict) -> dict[str, bool]:
+    if source_type == "attendance_policy":
+        return {
+            "attendance": True,
+            "attendance.gps": bool(int(payload.get("allow_gps", 0) or 0)),
+            "attendance.qr": bool(int(payload.get("allow_qr", 0) or 0)),
+            "attendance.selfie": bool(int(payload.get("require_selfie", 0) or 0)),
+            "attendance.auto_checkout": bool(int(payload.get("auto_checkout", 0) or 0)),
+            "patrol.guard_tour": bool(int(payload.get("guard_tour_enabled", 0) or 0)),
+            "patrol.ops": bool(int(payload.get("patrol_ops_enabled", 0) or 0)),
+        }
+    if source_type == "leave_policy":
+        return {
+            "leave.request": bool(int(payload.get("enable_leave_request", 0) or 0)),
+            "leave.annual": bool(int(payload.get("annual_enabled", 0) or 0)),
+            "leave.sick": bool(int(payload.get("sick_enabled", 0) or 0)),
+            "leave.permission": bool(int(payload.get("permission_enabled", 0) or 0)),
+            "leave.special": bool(int(payload.get("special_enabled", 0) or 0)),
+            "leave.unpaid": bool(int(payload.get("unpaid_enabled", 0) or 0)),
+        }
+    raise ValueError("Legacy capability source tidak dikenal.")
+
+
+def _sync_legacy_policy_capabilities_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    source_type: str,
+    source_id: int,
+    payload: dict,
+    actor: User | None,
+    status: str | None = None,
+) -> dict:
+    tenant_id = int(payload.get("tenant_id") or 0)
+    if not tenant_id:
+        site_id = int(payload.get("site_id") or 0) or None
+        client_id = int(payload.get("client_id") or 0) or None
+        tenant_id = int(
+            (_resolve_tenant_id_for_site(site_id) if site_id else None)
+            or (_resolve_tenant_id_for_client(client_id) if client_id else None)
+            or (_resolve_tenant_id_for_user(actor) if actor else None)
+            or 0
+        )
+    return _write_employee_capability_setting_with_conn(
+        conn,
+        tenant_id=tenant_id,
+        scope_type=str(payload.get("scope_type") or "CLIENT"),
+        client_id=int(payload.get("client_id") or 0) or None,
+        site_id=int(payload.get("site_id") or 0) or None,
+        employee_id=int(payload.get("employee_id") or 0) or None,
+        effective_from=str(payload.get("effective_from") or _today_key()),
+        effective_to=payload.get("effective_to"),
+        status=status or str(payload.get("status") or "active"),
+        capabilities=_legacy_capability_values(source_type, payload),
+        actor=actor,
+        source_type=source_type,
+        source_id=int(source_id),
+        write_source=f"legacy_{source_type}",
+    )
+
+
+def _sync_legacy_break_capability_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    schedule_id: int,
+    payload: dict,
+    actor: User | None,
+    status: str | None = None,
+) -> dict:
+    tenant_id = int(payload.get("tenant_id") or 0)
+    if not tenant_id:
+        tenant_id = int(
+            (_resolve_tenant_id_for_site(payload.get("site_id")) if payload.get("site_id") else None)
+            or (_resolve_tenant_id_for_client(payload.get("client_id")) if payload.get("client_id") else None)
+            or (_resolve_tenant_id_for_user(actor) if actor else None)
+            or 0
+        )
+    return _write_employee_capability_setting_with_conn(
+        conn,
+        tenant_id=tenant_id,
+        scope_type=str(payload.get("scope_type") or "SITE"),
+        client_id=int(payload.get("client_id") or 0) or None,
+        site_id=int(payload.get("site_id") or 0) or None,
+        employee_id=int(payload.get("employee_id") or 0) or None,
+        effective_from=str(payload.get("effective_from") or _today_key()),
+        effective_to=payload.get("effective_to"),
+        status=status or str(payload.get("status") or "active"),
+        capabilities={"attendance.break_time": bool(
+            str(payload.get("break_type") or "").strip().lower() not in {"", "none"}
+        ) and (status or str(payload.get("status") or "active")) == "active"},
+        actor=actor,
+        source_type="break_schedule",
+        source_id=int(schedule_id),
+        write_source="legacy_break_schedule",
+    )
+
+
+def _employee_capability_scope_for_actor(user: User, payload: dict) -> dict:
+    scope = str(payload.get("scope_type") or "TENANT").strip().upper()
+    if scope not in {"TENANT", "CLIENT", "SITE", "EMPLOYEE"}:
+        raise ValueError("Scope capability tidak valid.")
+    actor_tenant_id = int(_resolve_tenant_id_for_user(user) or 0) or None
+    requested_tenant_id = int(payload.get("tenant_id") or 0) or None
+    if user.role in OWNER_ROLES:
+        tenant_id = requested_tenant_id or actor_tenant_id
+    else:
+        tenant_id = actor_tenant_id
+        if requested_tenant_id and requested_tenant_id != tenant_id:
+            raise PermissionError("capability_tenant_scope_denied")
+    if not tenant_id:
+        raise ValueError("Tenant capability wajib tersedia.")
+
+    client_id = int(payload.get("client_id") or 0) or None
+    site_id = int(payload.get("site_id") or 0) or None
+    employee_id = int(payload.get("employee_id") or 0) or None
+    if scope == "TENANT":
+        if user.role == "client_admin":
+            raise PermissionError("capability_tenant_scope_denied")
+        client_id = site_id = employee_id = None
+    elif scope == "CLIENT":
+        if not client_id:
+            raise ValueError("Client wajib dipilih untuk capability scope CLIENT.")
+        client = _get_client_by_id(client_id)
+        if not client or int(_row_get(client, "tenant_id") or 0) != tenant_id:
+            raise LookupError("Client capability tidak ditemukan pada tenant ini.")
+        if not _tenant_scope_allows_client(user, client_id):
+            raise PermissionError("capability_client_scope_denied")
+        site_id = employee_id = None
+    elif scope == "SITE":
+        if not site_id:
+            raise ValueError("Project wajib dipilih untuk capability scope SITE.")
+        site = _get_site_by_id(site_id)
+        if not site or int(_row_get(site, "tenant_id") or 0) != tenant_id:
+            raise LookupError("Project capability tidak ditemukan pada tenant ini.")
+        if not _tenant_scope_allows_site(user, site_id):
+            raise PermissionError("capability_site_scope_denied")
+        client_id = int(_row_get(site, "client_id") or 0) or None
+        employee_id = None
+    else:
+        if not employee_id:
+            raise ValueError("Employee wajib dipilih untuk capability scope EMPLOYEE.")
+        employee = _employee_by_id(employee_id)
+        if not employee or int(_row_get(employee, "tenant_id") or 0) != tenant_id:
+            raise LookupError("Employee capability tidak ditemukan pada tenant ini.")
+        if not _tenant_scope_allows_employee(user, employee_id):
+            raise PermissionError("capability_employee_scope_denied")
+        if site_id:
+            site = _get_site_by_id(site_id)
+            if not site or int(_row_get(site, "tenant_id") or 0) != tenant_id:
+                raise LookupError("Project capability tidak ditemukan pada tenant ini.")
+            if not _employee_matches_policy_site(employee_id, site_id):
+                raise ValueError("Employee tidak aktif pada Project capability yang dipilih.")
+            client_id = int(_row_get(site, "client_id") or 0) or None
+
+    return {
+        "tenant_id": tenant_id,
+        "scope_type": scope,
+        "client_id": client_id,
+        "site_id": site_id,
+        "employee_id": employee_id,
+    }
+
+
+def _employee_capability_effective_for_context(
+    actor: User,
+    *,
+    tenant_id: int,
+    scope_type: str,
+    client_id: int | None,
+    site_id: int | None,
+    employee_id: int | None,
+    date_key: str | None,
+) -> dict:
+    target_date = _normalize_date_input(date_key) or _today_key()
+    attendance_policy = _resolve_attendance_policy(
+        site_id=site_id,
+        client_id=client_id,
+        shift_id=None,
+        as_of_date=target_date,
+        employee_id=employee_id,
+    )
+    leave_policy = _resolve_leave_policy_for_context(
+        employee_id=employee_id,
+        client_id=client_id,
+        site_id=site_id,
+        tenant_id=tenant_id,
+        date_key=target_date,
+    )
+    compatibility = {
+        "attendance": True,
+        "attendance.gps": bool(int(attendance_policy.get("allow_gps", 1) or 0)),
+        "attendance.qr": bool(int(attendance_policy.get("allow_qr", 1) or 0)),
+        "attendance.selfie": bool(int(attendance_policy.get("require_selfie", 0) or 0)),
+        "attendance.auto_checkout": bool(int(attendance_policy.get("auto_checkout_enabled", 0) or 0)),
+        "attendance.break_time": bool(attendance_policy.get("break_type") not in {None, "", "none"}),
+        "patrol.guard_tour": bool(
+            int(attendance_policy.get("guard_tour_enabled", 0) or 0)
+            and _client_feature_enabled(actor, ADDON_PATROL, client_id)
+        ),
+        "patrol.ops": bool(
+            int(attendance_policy.get("patrol_ops_enabled", 0) or 0)
+            and _client_feature_enabled(actor, ADDON_PATROL_OPS, client_id)
+        ),
+        "leave.request": bool(int(leave_policy.get("enable_leave_request", 1) or 0)),
+        "leave.annual": bool(int(leave_policy.get("annual_enabled", 1) or 0)),
+        "leave.sick": bool(int(leave_policy.get("sick_enabled", 1) or 0)),
+        "leave.permission": bool(int(leave_policy.get("permission_enabled", 1) or 0)),
+        "leave.special": bool(int(leave_policy.get("special_enabled", 1) or 0)),
+        "leave.unpaid": bool(int(leave_policy.get("unpaid_enabled", 1) or 0)),
+    }
+    conn = _db_connect()
+    try:
+        result = _resolve_employee_capabilities_shadow(
+            conn,
+            tenant_id=tenant_id,
+            employee_id=employee_id,
+            client_id=client_id,
+            site_id=site_id,
+            as_of_date=target_date,
+            compatibility_values=compatibility,
+        )
+    finally:
+        conn.close()
+    result["scope"] = {
+        "scope_type": scope_type,
+        "tenant_id": tenant_id,
+        "client_id": client_id,
+        "site_id": site_id,
+        "employee_id": employee_id,
+    }
+    result["revision"] = max(
+        (int(item.get("revision") or 0) for item in result.get("capabilities", {}).values()),
+        default=0,
+    ) or None
+    return result
 
 
 def _resolve_employee_capabilities_shadow(
@@ -39193,7 +39799,8 @@ def _resolve_employee_capabilities_shadow(
     effective_date = (as_of_date or datetime.utcnow().date().isoformat())[:10]
     rows = conn.execute(
         """
-        SELECT s.id, s.scope_type, s.revision, v.capability_key, v.enabled
+        SELECT s.id, s.scope_type, s.revision, s.effective_from, s.updated_at,
+               v.capability_key, v.enabled
         FROM employee_capability_settings s
         JOIN employee_capability_values v ON v.setting_id = s.id
         WHERE s.tenant_id = ? AND s.status = 'active'
@@ -39203,7 +39810,7 @@ def _resolve_employee_capabilities_shadow(
                OR (s.scope_type = 'SITE' AND s.site_id = ?)
                OR (s.scope_type = 'EMPLOYEE' AND s.employee_id = ?))
         ORDER BY CASE s.scope_type WHEN 'TENANT' THEN 1 WHEN 'CLIENT' THEN 2 WHEN 'SITE' THEN 3 WHEN 'EMPLOYEE' THEN 4 END,
-                 s.revision DESC, s.id DESC
+                 s.effective_from DESC, s.updated_at DESC, s.revision DESC, s.id DESC
         """,
         (tenant_id, effective_date, effective_date, client_id, site_id, employee_id),
     ).fetchall()
@@ -39220,12 +39827,20 @@ def _resolve_employee_capabilities_shadow(
         key = str(row["capability_key"])
         current = selected.get(key)
         compatibility = (compatibility_values or {}).get(key, bool(row["default_enabled"]))
-        effective = current["enabled"] if current else bool(compatibility)
+        requested = current["enabled"] if current else bool(compatibility)
+        tier_gated = str(row["commercial_mode"] or "").upper() == "TIER_GATED"
+        effective = bool(requested and compatibility) if tier_gated else bool(requested)
         source = current["source"] if current else "compatibility_default"
+        reason = None
+        if tier_gated and requested and not bool(compatibility):
+            source = "platform_entitlement"
+            reason = "tier_not_entitled"
+        elif current and not effective:
+            reason = "disabled_by_tenant"
         result[key] = {
             "enabled": effective,
             "source": source,
-            "reason": "disabled_by_tenant" if current and not effective else None,
+            "reason": reason,
             "commercial_mode": row["commercial_mode"],
             "tenant_control": row["tenant_control"],
             "setting_id": current.get("setting_id") if current else None,
@@ -85830,6 +86445,7 @@ def admin_bp() -> Blueprint:
                 cutoff_time=None,
                 tenant_id=_resolve_tenant_id_for_user(user),
                 employee_id=employee_id if scope_type == "EMPLOYEE" else None,
+                actor=user,
                 **policy_controls,
             )
         except ValueError as exc:
@@ -85973,6 +86589,7 @@ def admin_bp() -> Blueprint:
                 payroll_schedule=legacy_payroll_schedule,
                 tenant_id=_resolve_tenant_id_for_user(user),
                 employee_id=employee_id if scope_type == "EMPLOYEE" else None,
+                actor=user,
                 **policy_controls,
             )
         except ValueError as exc:
@@ -86022,7 +86639,7 @@ def admin_bp() -> Blueprint:
             elif before and before.get("scope_type") == "SITE":
                 _require_client_admin_site(user, before.get("site_id"))
         try:
-            _end_policy(policy_id)
+            _end_policy(policy_id, actor=user)
         except ValueError as exc:
             flash(str(exc))
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))
@@ -86057,7 +86674,7 @@ def admin_bp() -> Blueprint:
             elif scope == "SITE":
                 _require_client_admin_site(user, before.get("site_id"))
         try:
-            _delete_policy(policy_id)
+            _delete_policy(policy_id, actor=user)
         except ValueError as exc:
             flash(str(exc))
             return redirect(url_for("admin.policies", tab="policies", policy_child_tab="list"))

@@ -21,7 +21,8 @@ kontrak awal untuk implementation dan migration berikutnya; tidak boleh dianggap
 sebagai endpoint atau schema yang sudah aktif.
 
 Status eksekusi saat ini: **Phase 0, Phase 1, dan Phase 2 selesai secara lokal.
-Enforcement tersedia di balik rollout switch default-OFF; Phase 3 belum dimulai.** Evidence berada di
+Enforcement tersedia di balik rollout switch default-OFF; Phase 3 kini implemented-local
+dengan rollout dan promotion masih pending.** Evidence berada di
 [EMPLOYEE_CAPABILITY_PHASE0_CONTRACT_AUDIT.md](../../08-REFERENCE/employee/EMPLOYEE_CAPABILITY_PHASE0_CONTRACT_AUDIT.md).
 
 ## 1. Tujuan
@@ -415,6 +416,22 @@ enforcement test. Rollout tetap default OFF sampai activation decision terpisah;
 Phase 3 admin write adapter tidak otomatis dimulai oleh penyelesaian Phase 2.
 
 ### Phase 3 — Admin write adapter
+
+Status: **IMPLEMENTED-LOCAL — focused regression passed; rollout and promotion pending**.
+
+Implementation evidence in the current worktree:
+
+- `POST /api/admin/employee-capabilities/settings` is the canonical transactional writer;
+- `GET /api/admin/employee-capabilities/effective` and `GET /api/employee/capabilities`
+  expose the same resolved read contract;
+- legacy Attendance Policy, Leave Policy, and Break Schedule writers delegate
+  availability values to the capability setting while retaining their own regulation
+  tables and runtime owners;
+- optimistic locking rejects stale `revision` with `CAPABILITY_STALE_REVISION`;
+- capability writes record `employee_capability_setting` audit events and preserve
+  tenant/resource scope guards.
+
+Focused evidence: `tests/test_employee_capability_phase3.py` — 5 passed.
 
 - endpoint capability baru menjadi canonical writer;
 - endpoint lama mendelegasikan toggle dan memberi audit compatibility;
