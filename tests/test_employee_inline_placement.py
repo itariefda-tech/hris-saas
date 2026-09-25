@@ -305,20 +305,60 @@ def test_employee_list_view_toggle_persists_and_keeps_straight_editor_available(
 
         table = page.locator("[data-column-selector-table]")
         compact_header = table.locator('th.employee-view-compact[data-column-key="nip"]')
-        straight_number_header = table.locator('th[data-field-key="employee-number"]')
+        straight_no_header = table.locator('th.employee-view-straight[data-field-key="row-number"]')
+        straight_name_header = table.locator('th.employee-view-straight[data-field-key="employee-name"]')
+        straight_nip_header = table.locator('th.employee-view-straight[data-field-key="employee-number"]')
+        action_header = table.locator('th.col-freeze-action')
+        table_wrap = page.locator("#employee-list-table")
+
         assert table.get_attribute("data-view-mode") == "compact"
         assert compact_header.is_visible()
-        assert straight_number_header.is_hidden()
+        assert straight_no_header.is_hidden()
 
         page.get_by_role("button", name="Satu Baris", exact=True).click()
         assert table.get_attribute("data-view-mode") == "straight"
         assert compact_header.is_hidden()
-        assert straight_number_header.is_visible()
+        assert straight_no_header.is_visible()
+        assert straight_name_header.is_visible()
+        assert straight_nip_header.is_visible()
         assert table.locator('th[data-field-key="join-date"]').is_visible()
         assert table.locator('th[data-field-key="work-email"]').is_visible()
+
+        # Verify column ordering: No -> Employee -> NIP
+        headers_order = table.locator('thead tr th.employee-view-straight:visible').evaluate_all(
+            "elements => elements.map(el => el.getAttribute('data-field-key') || el.className)"
+        )
+        assert headers_order.index("row-number") < headers_order.index("employee-name")
+        assert headers_order.index("employee-name") < headers_order.index("employee-number")
+
+        # Verify frozen classes: No and Employee are frozen, NIP is not frozen
+        assert "col-freeze-no" in (straight_no_header.get_attribute("class") or "")
+        assert "col-freeze-name" in (straight_name_header.get_attribute("class") or "")
+        assert "col-freeze" not in (straight_nip_header.get_attribute("class") or "")
+
+        # Verify unified font size across table cells (email + 2px = 14.5px)
         first_email_cell = table.locator('tbody td[data-field-key="work-email"]').first
+        first_nip_cell = table.locator('tbody td[data-field-key="employee-number"]').first
+        first_name_cell = table.locator('tbody td[data-field-key="employee-name"]').first
         assert first_email_cell.evaluate("element => getComputedStyle(element).whiteSpace") == "nowrap"
+        assert first_email_cell.evaluate("element => getComputedStyle(element).fontSize") == "14.5px"
+        assert first_nip_cell.evaluate("element => getComputedStyle(element).fontSize") == "14.5px"
+        assert first_name_cell.evaluate("element => getComputedStyle(element).fontSize") == "14.5px"
         assert page.evaluate("localStorage.getItem('hris.employeeList.ViewMode.v1')") == "straight"
+
+        # Verify desktop viewport (1366px standard width): table wrap has slider and window doesn't overflow
+        action_box = action_header.bounding_box()
+        assert action_box is not None
+        assert action_box["x"] + action_box["width"] <= 1366
+        assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth")
+
+        # Verify horizontal scroll buttons in notice bar
+        scroll_right_btn = page.locator('[data-straight-scroll-btn="right"]')
+        assert scroll_right_btn.is_visible()
+        initial_scroll = table_wrap.evaluate("el => el.scrollLeft")
+        scroll_right_btn.click()
+        page.wait_for_timeout(400)
+        assert table_wrap.evaluate("el => el.scrollLeft") >= initial_scroll
 
         draft_row = page.locator("[data-inline-placement-row]").filter(has_text="Bulk Draft")
         draft_row.locator("[data-employee-action-toggle]").click()
