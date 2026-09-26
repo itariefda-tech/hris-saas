@@ -399,7 +399,7 @@ def test_hr_management_navigation_defaults_to_assignment_form_and_exposes_worksp
     assert "url_for('admin.assignments', tab='assignment')" in binder
     assert "url_for('admin.rosters')" in binder
     assert 'aria-label="HR Management submenu"' in binder
-    assert binder.count('class="nav-child-link') == 4
+    assert binder.count('class="nav-child-link') == 5
     assert '_hr_management_sidebar_children.html' not in employees
 
 

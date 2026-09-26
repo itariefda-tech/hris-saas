@@ -94,9 +94,9 @@ def test_employee_list_declares_compact_and_single_row_view_contracts():
     script = (root / "static/js/employee_inline_placement.js").read_text(encoding="utf-8")
 
     assert 'data-employee-view-mode="compact"' in template
-    assert '>Ringkas</button>' in template
+    assert 'aria-label="Ringkas"' in template
     assert 'data-employee-view-mode="straight"' in template
-    assert '>Satu Baris</button>' in template
+    assert 'aria-label="Satu Baris"' in template
     assert "hris.employeeList.ViewMode.v1" in template
     assert 'data-view-mode="compact"' in template
     for field_key in (
