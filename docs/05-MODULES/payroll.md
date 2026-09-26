@@ -26,12 +26,14 @@ Software status is `FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING`: represen
 
 ## Panduan membaca dokumen Payroll
 
-Fokus harian: **roadmap aktif** untuk keputusan/blocker/pekerjaan berikutnya,
+Untuk diskusi pengesahan gunakan **register keputusan**; **roadmap aktif** untuk
+status/blocker/pekerjaan berikutnya,
 **dokumen ini** untuk kontrak runtime, dan **evidence Batch 3** untuk hasil verifikasi
 terbaru. Evidence mencatat keadaan pada checkpoint, bukan instruksi implementasi baru.
 
 | Dokumen | Fungsi dan prioritas baca |
 |---|---|
+| [Register pengesahan Payroll](../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md) | Utama untuk owner/operator: semua pertanyaan, keputusan yang sudah diterima, jawaban terbuka, bukti dan form pengesahan. |
 | [Real GMI Payroll](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md) | Utama: status batch, keputusan owner, pertanyaan operator, formula dan reconciliation gate. |
 | Payroll (dokumen ini) | Utama: batas domain dan implementasi yang benar-benar tersedia. |
 | [Batch 3](../07-EVIDENCE/payroll-gmi-batch3-2026-09-27.md) | Utama: verifikasi G1 terbaru, termasuk follow-up contextual navigation dan stored snapshots. |

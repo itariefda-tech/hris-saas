@@ -50,6 +50,7 @@ Formula Gate tetap BLOCKED. Bagian checkpoint sebelumnya adalah history.
 
 Navigasi utama:
 
+- **[Register seluruh pertanyaan dan pengesahan Payroll](../../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md)** — satu lembar diskusi: keputusan diterima, detail operator, bukti dan pengesahan tersisa.
 - [Keputusan owner yang sudah diterima](#owner-direction-decisions--pol-01pol-11-2026-09-27).
 - [Jawaban operator dan empat gate yang belum selesai](#batch-3--operator-answer-sheet-and-implementation-boundary).
 - [Sepuluh kasus rekonsiliasi](#batch-3--i-reconciliation-case-register).
@@ -1664,6 +1665,10 @@ serta golden reconciliation cases. Tidak ada real net-pay activation sebelum For
 Gate dan source/policy acceptance lulus.
 
 ## Batch 3 — operator answer sheet and implementation boundary
+
+Daftar lengkap dengan ID pertanyaan, keputusan terdahulu dan form jawaban ada pada
+[register pengesahan Payroll](../../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md).
+Tabel di bawah tetap ringkasan empat gate, bukan daftar pertanyaan lengkap.
 
 Empat gate berikut **BELUM SELESAI**. Jawaban operator merupakan evidence bisnis;
 validation engineering dan otorisasi deployment tetap harus dipenuhi masing-masing.
