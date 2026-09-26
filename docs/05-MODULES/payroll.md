@@ -204,15 +204,16 @@ selection tetap menunggu gate. Tidak ada live DB mutation atau deployment.
 Payroll workspace includes a read-only Matrix backed by
 `GET /api/payroll/readiness/matrix`. It reuses `PayrollReadinessService` under the
 existing Payroll permission/module/tier and tenant guards, with query-only reads.
-It accepts explicit earning dates/run type, name/ID search, canonical Site and a
+It accepts explicit earning dates/run type, name/ID search, canonical Site/Position from dated Assignment and a
 bounded cursor. Site is resolved through dated Assignment; cross-scope slices are
 not exposed as a partial Employee result. At most 25 candidates are evaluated per
 page; the status selector filters that page, not the entire tenant.
 
 Simple view shows source statuses; Detailed exposes reasons, policy/source revision
 and permission-filtered workspace links. Work Time links preserve period dates; Employee/Finance links select the canonical
-Employee detail and owning tab. Work Time Employee prefill and G2 calculation
-snapshot projections remain pending.
+Employee detail and owning tab. Work Time consumes Employee and period filters server-side before its list limit.
+Assignment consumes Employee plus an explicit date range, preserving them through
+pagination/reload. G2 calculation/run/variance projections remain pending.
 Input changes clear prior results, reload restores URL filters, and errors offer
 retry without showing stale readiness. Diagnostic results never authorize GMI
 calculation or rate approval. No new persistence owner or schema is introduced.
@@ -221,3 +222,18 @@ Independent synthetic formula examples live under `scripts/payroll/` and are nev
 imported by the production calculation engine. They are reference arithmetic, not
 workbook reconciliation or accepted statutory policy. Operator questions and formula
 freeze gates remain in the existing active GMI roadmap.
+
+
+### G1 contextual navigation and stored results
+
+Payroll parent tabs separate Readiness, Records and Setup; URL preserves the selected
+tab, and keyboard arrows/Home/End navigate tabs. Create/profile/cutoff controls belong
+to Setup; record filters stay with Records. No backend action or permission is added.
+
+Matrix responses include a separate `snapshots` projection for REGULAR queries only:
+up to ten existing Payroll rows with exact Employee and earning interval, respecting
+Employee tenant and stored Client/Site scope. Gross/net are persisted values, never
+recalculated from current profile. Snapshot identity/status/source/engine are shown
+read-only. Empty or non-REGULAR queries do not synthesize a result. This is not a new
+GMI run, component engine or statutory certification; the original per-Employee
+readiness response remains free of monetary amounts.

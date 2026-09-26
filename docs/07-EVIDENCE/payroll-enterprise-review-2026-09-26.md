@@ -508,3 +508,9 @@ nyata. Sepuluh kasus referensi sintetis tidak menggantikan sign-off reconciliati
 [Batch 3 engineering checkpoint](payroll-gmi-batch3-2026-09-27.md) now records
 Matrix/API, draft specification and synthetic references with local verification.
 This is partial Batch 3 delivery, not full formula/reconciliation acceptance.
+
+
+Follow-up G1 telah menyambungkan Employee/periode ke Work Time dan Assignment,
+menambahkan binder Payroll dan projection snapshot tersimpan. G1 engineering lokal
+tersedia; H/I acceptance dan empat gate operator di atas tetap belum selesai.
+Lihat follow-up pada [evidence Batch 3](payroll-gmi-batch3-2026-09-27.md#follow-up-g1-contextual-navigation-and-stored-snapshot-checkpoint).

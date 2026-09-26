@@ -94,3 +94,52 @@ P1 next action: operator completes the
 [answer sheet](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#batch-3--operator-answer-sheet-and-implementation-boundary)
 with synthetic examples and approved source references. Safe to review locally;
 production activation requires separate explicit authorization and acceptance gates.
+
+## Follow-up G1 contextual navigation and stored snapshot checkpoint
+
+Baseline `f88a06b`. User authorized the next Batch 3 checkpoint. This follow-up closes
+local G1 contextual navigation/snapshot delivery; it does not close H/I or full Phase G
+(which includes G2 in Batch 4).
+
+Changes:
+
+- Parent tabs Readiness / Records / Setup separate diagnostic filters, persisted
+  records and create/configuration controls; keyboard navigation and URL restoration.
+- Position filtering uses dated Assignment joined to same-tenant Position. No inferred
+  current Employee position, Pay Group owner or parallel selector identity is introduced.
+- Separate read-only snapshot projection exposes stored gross/net, record identity,
+  status, official source and engine version for exact Employee/earning interval,
+  REGULAR queries only. Tenant and stored Client/Site restrictions apply. Current
+  profile changes do not recalculate these amounts. No synthetic zero for missing rows.
+- Work Time consumes canonical Employee/period filters in SQL before list limits;
+  switching Timesheet/Overtime preserves these query fields.
+- Assignment accepts Employee plus explicit date-range filters before pagination,
+  retaining them on filter submit/reload. Reset clears context. Its Create form remains
+  independent. Existing tenant/Client/Site guards remain; these inputs only narrow reads.
+
+Verification uses the same disposable synthetic DB fixtures as the earlier checkpoint.
+Initial targeted run: **5 PASS, 1 FAIL, 0 SKIP** (82.63s). The browser test assumed
+its first summary was Technical Trace; the new snapshot summary precedes it. Selector
+now targets the explicit Technical Trace label; the assertion still requires a visible
+source revision. No application assertion or permission control was weakened.
+
+Rerun Matrix domain/API plus browser: **5 PASS, 0 FAIL, 0 SKIP** (68.67s).
+Additional Position/cursor query test: **1 PASS, 0 FAIL, 0 SKIP** (2.70s).
+Final browser rerun including Timesheet-to-Overtime context retention:
+**1 PASS, 0 FAIL, 0 SKIP** (40.42s). Counts overlap and are not summed as unique cases.
+Browser navigated real local source pages/API, verified Employee filtering and Assignment
+reload, expanded persisted snapshots, and exercised tabs with keyboard controls.
+Python AST, JS syntax and scoped documentation validation pass. Global documentation
+still has the 14 pre-existing violations recorded above.
+
+Full Batch 3 remains conditional on operator answers and acceptance of H/I:
+production formula, target-year statutory validation, component reconciliation and
+real net-pay evidence are not supplied by these read-only UI checks. Live migration
+and activation are separate, unapproved operations. No real data was used or mutated.
+
+Final dependency regression:
+`.venv/bin/python -m pytest tests/test_canonical_timesheet_ds3.py tests/test_assignment_ui_phase_d.py tests/test_payroll_batch2.py tests/test_payroll_source_ds5.py -q`
+→ **38 PASS, 0 FAIL, 0 SKIP** (270.69s). This covers Timesheet lifecycle/authority,
+Assignment UI/domain regressions, Batch 2 source gates and downstream Payroll source
+locks. All scoped failures explained above have a passing rerun. No migration or
+new write endpoint was introduced by this follow-up.

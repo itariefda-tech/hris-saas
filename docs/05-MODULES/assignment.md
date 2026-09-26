@@ -227,3 +227,13 @@ operasional lain: header konteks, panel form dengan field seragam, kartu readine
 toolbar filter, dan tabel dalam container horizontal. Project mengunci `site_id`
 sehingga selector Site tidak dirender pada entry point ini; perubahan ini hanya
 menata presentasi dan tidak mengubah Assignment service, scope, atau endpoint.
+
+
+## Payroll diagnostic list context
+
+Assignment list accepts an optional canonical `employee_id` and `date_mode=range`
+with explicit `period_start`/`period_end`. These narrow the existing actor/tenant/
+Client/Site query before pagination. Invalid new context parameters return 400.
+Pagination and filter submission retain the Employee; Reset explicitly clears the
+context. The Create form is independent of list context. Payroll navigation does
+not write Assignment, infer current placement, or introduce another Site identity.

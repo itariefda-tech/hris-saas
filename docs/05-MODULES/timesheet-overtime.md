@@ -108,3 +108,13 @@ capture dan exactly-once CAS delivery intent, duplicate suppression, retry/recov
 native SQLite backup/restore, operational SLA CLI, serta synthetic operator pilot.
 External owner sign-off, hosted scheduler ownership, dan target non-production pilot
 tetap diperlukan sebelum rollout.
+
+
+## Payroll diagnostic navigation
+
+Payroll Matrix links pass canonical `employee_id`, `period_start`, and `period_end`
+to Work Time. The list API applies the optional Employee constraint in SQL before
+its existing limit and in addition to actor/tenant/Client/Site restrictions. Invalid
+Employee identifiers return 400; an out-of-scope Employee never broadens the list.
+Timesheet/Overtime binder links retain this context. The parameter only filters the
+list, never authorizes generate or source mutation.

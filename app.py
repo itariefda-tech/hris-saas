@@ -7121,6 +7121,7 @@ def create_app() -> Flask:
                 period_start=request.args.get("period_start"),
                 period_end=request.args.get("period_end"),
                 limit=limit,
+                employee_id=request.args.get("employee_id"),
             )
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
@@ -9386,6 +9387,9 @@ def create_app() -> Flask:
                         links[owner] = url_for(endpoint)
             if matrix_request:
                 from services.payroll_matrix import readiness_matrix
+                selected_position = request.args.get("position_id", type=int)
+                if request.args.get("position_id") and selected_position is None:
+                    raise ValueError("invalid_position")
                 selected_site = request.args.get("site_id", type=int)
                 if request.args.get("site_id") and (selected_site is None or selected_site <= 0):
                     raise ValueError("invalid_site")
@@ -9396,6 +9400,7 @@ def create_app() -> Flask:
                     period_end=request.args.get("period_end", ""),
                     run_type=request.args.get("run_type", ""),
                     client_id=client_scope, site_id=site_scope or selected_site,
+                    position_id=selected_position,
                     search=request.args.get("search", "").strip(),
                     after=int(request.args.get("after", "0")), owner_links=links)
             else:
@@ -31400,6 +31405,7 @@ def _list_assignments(
     status: str | None = None,
     period_start: str | None = None,
     period_end: str | None = None,
+    employee_id: int | None = None,
 ) -> list[dict]:
     start = time.perf_counter()
     if limit is None and ADMIN_LIST_LIMIT > 0:
@@ -31450,6 +31456,9 @@ def _list_assignments(
         """
         clauses = []
         params: list = []
+        if employee_id is not None:
+            clauses.append("a.employee_id = ?")
+            params.append(employee_id)
         if employee_email:
             clauses.append("lower(COALESCE(NULLIF(ee.work_email, ''), NULLIF(e.email, ''), u.email, '')) LIKE ?")
             params.append(f"%{employee_email.strip().lower()}%")
@@ -43449,6 +43458,7 @@ def _list_timesheets(
     period_start: str | None = None,
     period_end: str | None = None,
     limit: int = 100,
+    employee_id: str | int | None = None,
 ) -> list[dict]:
     conn = _db_connect()
     try:
@@ -43473,6 +43483,15 @@ def _list_timesheets(
         elif actor.role in {"supervisor", "manager_operational"} and actor.site_id:
             clauses.append("site_id = ?")
             params.append(actor.site_id)
+        if employee_id is not None:
+            try:
+                selected_employee = int(employee_id)
+                if not 0 < selected_employee <= 9223372036854775807:
+                    raise ValueError()
+            except (TypeError, ValueError):
+                raise ValueError("invalid_timesheet_employee")
+            clauses.append("employee_id = ?")
+            params.append(selected_employee)
         status_key = str(status or "").strip().lower()
         if status_key:
             if status_key not in {"draft", "submitted", "approved", "rejected"}:
@@ -84618,8 +84637,16 @@ def admin_bp() -> Blueprint:
             sites = [site for site in sites if int(site["id"]) == selected_site_id]
             clients = [client for client in clients if int(client["id"]) == selected_client_id]
 
+        selected_employee_id = None
+        if request.args.get("employee_id"):
+            try:
+                selected_employee_id = int(request.args["employee_id"])
+                if not 0 < selected_employee_id <= 9223372036854775807:
+                    abort(400)
+            except ValueError:
+                abort(400)
         date_mode = (request.args.get("date_mode") or "date").strip().lower()
-        if date_mode not in {"date", "month", "year"}:
+        if date_mode not in {"date", "month", "year", "range"}:
             date_mode = "date"
         period_start = None
         period_end = None
@@ -84646,6 +84673,15 @@ def admin_bp() -> Blueprint:
             period_start = None
             period_end = None
 
+        if date_mode == "range":
+            try:
+                period_start = date.fromisoformat(request.args.get("period_start", "")).isoformat()
+                period_end = date.fromisoformat(request.args.get("period_end", "")).isoformat()
+                if period_end < period_start:
+                    abort(400)
+            except ValueError:
+                abort(400)
+
         can_list_assignments = bool(
             tenant_id is not None
             and (
@@ -84655,6 +84691,7 @@ def admin_bp() -> Blueprint:
         )
         assignment_page = max(1, request.args.get("page", 1, type=int))
         assignments = _list_assignments(
+            employee_id=selected_employee_id,
             limit=11,
             offset=(assignment_page - 1) * 10,
             client_id=selected_client_id,
@@ -84667,6 +84704,7 @@ def admin_bp() -> Blueprint:
         assignments = assignments[:10]
         page_args = {
             "tab": "list", "scope": list_scope,
+            "employee_id": selected_employee_id, "period_start": period_start, "period_end": period_end,
             "client_id": selected_client_id, "site_id": selected_site_id,
             "date_mode": date_mode, "filter_date": filter_date,
             "filter_month": filter_month, "filter_year": filter_year,
@@ -84736,6 +84774,7 @@ def admin_bp() -> Blueprint:
             pkwt_assignments=pkwt_assignments,
             pkwt_project_snapshot=pkwt_project_snapshot,
             assignment_filters={
+                "employee_id": selected_employee_id, "period_start": period_start, "period_end": period_end,
                 "scope": list_scope,
                 "client_id": selected_client_id,
                 "site_id": selected_site_id,
@@ -94635,6 +94674,7 @@ def admin_bp() -> Blueprint:
             "dashboard/admin_payroll.html",
             user=user,
             payroll_matrix_sites=list(_admin_policy_context_for_user(user).get("sites") or []),
+            payroll_matrix_positions=_assignment_structure_positions(user, tenant_id=tenant_id),
             payroll_enabled=_payroll_enabled(user),
             workflow_readiness=_admin_workflow_page_readiness(user),
             payroll_cycle_cutoff=_payroll_cycle_cutoff_config(tenant_id),

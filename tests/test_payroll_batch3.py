@@ -38,6 +38,8 @@ def test_matrix_http_permission_validation(payroll, monkeypatch):
     checks=get().get_json()['data']['items'][0]['readiness']['checks']
     assert next(c for c in checks if c['key']=='tax')['resolution_url'].endswith('/employees/50500?tab=payroll-finance')
     assert get('&site_id=bad').status_code == 400
+    assert get('&position_id=bad').status_code == 400
+    assert get('&position_id=-1').status_code == 400
     assert get('&after=bad').status_code == 400
     assert get('&after=999999999999999999999999').status_code == 400
     assert get('&site_id=999999999999999999999999').status_code == 400
@@ -70,4 +72,39 @@ def test_matrix_cursor_and_mixed_scope_no_partial_leak(monkeypatch):
     last=readiness_matrix(conn,**params,after=first['next_after'])
     assert [r['employee_id'] for r in last['items']]==[26,27]
     assert last['next_after'] is None
+    conn.executescript('''
+        ALTER TABLE assignments ADD COLUMN position_id INTEGER;
+        CREATE TABLE positions(id INTEGER PRIMARY KEY,tenant_id INTEGER);
+        INSERT INTO positions VALUES(5,1),(6,2);
+        UPDATE assignments SET position_id=5 WHERE employee_id=1;
+        UPDATE assignments SET position_id=6 WHERE employee_id=2;
+    ''')
+    assert [r['employee_id'] for r in readiness_matrix(conn,**params,position_id=5)['items']]==[1]
+    assert readiness_matrix(conn,**params,position_id=6)['items']==[]
+    assert readiness_matrix(conn,**params,position_id=999)['items']==[]
     conn.close()
+
+
+def test_context_filters_and_persisted_snapshots(payroll):
+    application, actor, pid, sheet = payroll
+    conn=p._db_connect()
+    params=dict(tenant_id=50100,period_start='2026-07-18',period_end='2026-07-18',run_type='REGULAR')
+    try:
+        conn.execute('PRAGMA query_only=ON')
+        record=next(i for i in readiness_matrix(conn,**params)['items'] if i['employee_id']==50500)
+        assert record['snapshots'][0]['id']==pid
+        stored=conn.execute('SELECT total_gaji FROM payroll WHERE id=?',(pid,)).fetchone()[0]
+        assert record['snapshots'][0]['total_gaji']==stored
+        assert readiness_matrix(conn,**(params | {'run_type':'THR'}))['items'][0]['snapshots']==[]
+        assert readiness_matrix(conn,**(params | {'period_end':'2026-07-19'}))['items'][0]['snapshots']==[]
+    finally:
+        conn.close()
+    assert [s['id'] for s in p._list_timesheets(actor,employee_id=50500)]==[sheet['id']]
+    assert p._list_timesheets(actor,employee_id=99999)==[]
+    foreign=p.User(id=59901,email='foreign@test.local',role='hr_superadmin',name='Foreign',tier='enterprise',tenant_id=50999)
+    assert p._list_timesheets(foreign,employee_id=50500)==[]
+    for value in ['bad','0','-1','999999999999999999999']:
+        with pytest.raises(ValueError): p._list_timesheets(actor,employee_id=value)
+    assert all(a['employee_id']==50500 for a in p._list_assignments(tenant_id=50100,employee_id=50500))
+    assert p._list_assignments(tenant_id=50100,employee_id=99999)==[]
+    assert p._list_assignments(tenant_id=50999,employee_id=50500)==[]

@@ -84,8 +84,8 @@
 <div class="hr-settings-shell">
   <div class="card hr-binder">
     <nav class="tabs hr-binder-tabs" aria-label="Work Time Workspace Tabs">
-      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'timesheet' %}active{% endif %}" href="{{ url_for('admin.timesheets') }}" {% if workspace_mode == 'timesheet' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Timesheet</span></a>
-      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'overtime' %}active{% endif %}" href="{{ url_for('admin.overtime') }}" {% if workspace_mode == 'overtime' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">Overtime</span></a>
+      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'timesheet' %}active{% endif %}" href="{{ url_for('admin.timesheets', employee_id=request.args.get('employee_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'timesheet' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Timesheet</span></a>
+      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'overtime' %}active{% endif %}" href="{{ url_for('admin.overtime', employee_id=request.args.get('employee_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'overtime' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">Overtime</span></a>
       <a class="tab-btn hr-binder-tab {% if workspace_mode == 'exceptions' %}active{% endif %}" href="{{ url_for('admin.work_time_review') }}" {% if workspace_mode == 'exceptions' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">03</span><span class="hr-binder-tab__label">Perlu Ditangani</span></a>
       <a class="tab-btn hr-binder-tab {% if workspace_mode == 'reconciliation' %}active{% endif %}" href="{{ url_for('admin.work_time_reconciliation') }}" {% if workspace_mode == 'reconciliation' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">04</span><span class="hr-binder-tab__label">Rekonsiliasi</span></a>
     </nav>
@@ -334,6 +334,7 @@
   async function loadTimesheets() {
     setStatus('Memuat Timesheet...');
     const params = new URLSearchParams({limit: '200'});
+    if (initialScope.has('employee_id')) params.set('employee_id', initialScope.get('employee_id'));
     if (initialScope.get('period_start')) params.set('period_start', initialScope.get('period_start'));
     if (initialScope.get('period_end')) params.set('period_end', initialScope.get('period_end'));
     try { timesheets = await api(`/api/timesheets?${params}`); const clientId=Number(initialScope.get('client_id') || 0); const siteId=Number(initialScope.get('site_id') || 0); if(clientId) timesheets=timesheets.filter((item)=>Number(item.client_id)===clientId); if(siteId) timesheets=timesheets.filter((item)=>Number(item.site_id)===siteId); updateKpis(); renderList(); setStatus(`${timesheets.length} Timesheet dimuat.`, true); if(selectedId) await loadDetail(selectedId); }

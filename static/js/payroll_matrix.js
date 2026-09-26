@@ -2,6 +2,37 @@
   const root = document.getElementById('gmiReadiness');
   if (!root || root.dataset.initialized) return;
   root.dataset.initialized = 'true';
+  const tabs = [...document.querySelectorAll('[data-gmi-tab]')];
+  function selectTab(id) {
+    for (const tab of tabs) {
+      const selected = tab.dataset.gmiTab === id;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      tab.classList.toggle('primary',selected);
+      const panel = document.getElementById(tab.dataset.gmiTab);
+      panel.setAttribute('role','tabpanel');
+      panel.setAttribute('aria-labelledby',tab.id);
+      panel.hidden = !selected;
+    }
+    const url = new URL(location.href); url.searchParams.set('payroll_tab',id);
+    history.replaceState(null,'',url);
+  }
+  if (tabs.length) {
+    document.getElementById('gmiTabs').hidden=false;
+    for (const [index,tab] of tabs.entries()) {
+      tab.addEventListener('click', () => selectTab(tab.dataset.gmiTab));
+      tab.addEventListener('keydown', event => {
+        let target;
+        if (event.key==='ArrowRight') target=(index+1)%tabs.length;
+        if (event.key==='ArrowLeft') target=(index+tabs.length-1)%tabs.length;
+        if (event.key==='Home') target=0;
+        if (event.key==='End') target=tabs.length-1;
+        if (target!==undefined) {event.preventDefault();tabs[target].click();tabs[target].focus();}
+      });
+    }
+    const requested = new URLSearchParams(location.search).get('payroll_tab');
+    selectTab(tabs.some(t=>t.dataset.gmiTab===requested) ? requested : 'gmiReadiness');
+  }
   const form = document.getElementById('gmiFilter');
   const rows = document.getElementById('gmiRows');
   const details = document.getElementById('gmiDetails');
@@ -18,6 +49,19 @@
   function show(item) {
     details.replaceChildren(node('h4', `Sumber ${item.name}`));
     details.append(node('p', `Periode ${item.readiness.period_start} – ${item.readiness.period_end}. Diperiksa ${item.readiness.evaluated_at}.`));
+    const snapshots = node('section', '', 'gmi-check');
+    snapshots.append(node('h4', 'Snapshot Payroll tersimpan'));
+    snapshots.append(node('p', 'Hasil existing untuk periode persis ini; bukan hasil kalkulasi GMI baru.'));
+    if (!item.snapshots?.length) snapshots.append(node('p', 'Belum ada snapshot yang cocok untuk periode dan jenis run ini.'));
+    for (const snapshot of item.snapshots || []) {
+      const money = value => value === null ? '—' : new Intl.NumberFormat('id-ID', {style:'currency',currency:'IDR'}).format(value);
+      const box = node('details', '');
+      box.append(node('summary', `Payroll #${snapshot.id} · ${snapshot.status} · ${snapshot.period}`));
+      box.append(node('p', `Gross tersimpan: ${money(snapshot.gross_salary)} · Net tersimpan: ${money(snapshot.total_gaji)}`));
+      box.append(node('p', `Sumber: ${snapshot.official_calculation_source || 'Tidak tercatat'} · Versi engine: ${snapshot.engine_version || 'Tidak tercatat'}`));
+      snapshots.append(box);
+    }
+    details.append(snapshots);
     for (const check of item.readiness.checks) {
       const box = node('div', '', 'gmi-check');
       box.append(node('strong', `${check.status} · ${check.message}`));
@@ -30,10 +74,12 @@
       if (check.resolution_url) {
         const url = new URL(check.resolution_url, location.origin);
         if (url.origin === location.origin) {
-          if (['timesheet','overtime'].includes(check.owner)) {
+          if (['timesheet','overtime','assignment'].includes(check.owner)) {
+            url.searchParams.set('employee_id',String(item.employee_id));
             url.searchParams.set('period_start',item.readiness.period_start);
             url.searchParams.set('period_end',item.readiness.period_end);
           }
+          if (check.owner==='assignment') {url.searchParams.set('tab','list');url.searchParams.set('date_mode','range');}
           const a = node('a', 'Buka workspace sumber'); a.href = url.href;
           box.append(a);
         }

@@ -7,6 +7,7 @@
     <label>Jenis run<select name="run_type"><option>REGULAR</option><option>THR</option><option>BONUS</option><option>OFF_CYCLE</option><option>FINAL_PAY</option><option>ADJUSTMENT</option><option>CORRECTION</option></select></label>
     <label>Employee<input name="search" maxlength="100" placeholder="Nama atau ID"></label>
     <label>Site<select name="site_id"><option value="">Semua Site</option>{% for site in payroll_matrix_sites %}<option value="{{ site.id }}">{{ site.name }}</option>{% endfor %}</select></label>
+    <label>Position<select name="position_id"><option value="">Semua Position</option>{% for position in payroll_matrix_positions %}<option value="{{ position.id }}">{{ position.name }}</option>{% endfor %}</select></label>
     <button class="btn primary" type="submit">Periksa sumber</button>
   </form>
   <div class="gmi-filter">
@@ -20,6 +21,7 @@
   <div id="gmiDetails" aria-live="polite"></div>
 </section>
 <style>
+.gmi-filter[hidden],#gmiSetup[hidden],#gmiRecords[hidden],#gmiReadiness[hidden]{display:none}
 .gmi-panel{margin-bottom:20px;padding:20px;border-radius:16px;border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border));background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%);box-shadow:0 4px 16px rgba(0,0,0,.04);min-width:0}
 .gmi-filter{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:16px 20px;border-radius:16px;border:1px solid var(--border);background:var(--panel);margin-bottom:12px}
 .gmi-filter label{display:flex;flex-direction:column;gap:6px;font-size:11px;font-weight:750;text-transform:uppercase;color:var(--muted);letter-spacing:.05em}

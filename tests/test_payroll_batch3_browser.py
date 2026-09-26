@@ -28,7 +28,7 @@ def test_matrix_browser_desktop_mobile_retry_reload(payroll, monkeypatch):
             query()
             page.locator('#gmiView').select_option('detailed')
             page.locator('#gmiRows button').first.click()
-            page.locator('#gmiDetails summary').first.click()
+            page.locator('#gmiDetails summary').filter(has_text='Technical trace').first.click()
             assert 'source revision:' in page.locator('#gmiDetails').inner_text()
             assert 'BLOCKED' in page.locator('#gmiRows').inner_text()
             assert page.locator('#gmiDetails a[href*=payroll-finance]').count() > 0
@@ -41,6 +41,32 @@ def test_matrix_browser_desktop_mobile_retry_reload(payroll, monkeypatch):
             page.locator('#gmiRows button').first.click()
             assert page.locator('#gmiDetails').inner_text()!=old_trace
             assert 'Gaji belum tersedia' in page.locator('#gmiDetails').inner_text()
+            assert page.locator('#gmiDetails').get_by_text('Snapshot Payroll tersimpan',exact=True).is_visible()
+            page.locator('#gmiDetails summary').filter(has_text='Payroll #').first.click()
+            assert 'Net tersimpan:' in page.locator('#gmiDetails').inner_text()
+            source=context.new_page()
+            work_url=page.locator('#gmiDetails a[href*=timesheets]').first.get_attribute('href')
+            with source.expect_response(lambda r: '/api/timesheets?' in r.url and 'employee_id=50500' in r.url) as listing:
+                source.goto(work_url,wait_until='networkidle')
+            assert listing.value.status==200
+            assert all(row['employee_id']==50500 for row in listing.value.json()['data'])
+            with source.expect_response(lambda r: '/api/timesheets?' in r.url and 'employee_id=50500' in r.url) as ot_listing:
+                source.locator('a.hr-binder-tab[href*=overtime]').click()
+            assert ot_listing.value.status==200
+            assert all(row['employee_id']==50500 for row in ot_listing.value.json()['data'])
+            assignment_url=page.locator('#gmiDetails a[href*=assignments]').first.get_attribute('href')
+            assert source.goto(assignment_url,wait_until='networkidle').status==200
+            assert source.locator('[name=employee_id][type=hidden]').input_value()=='50500'
+            assert source.locator('[name=period_start]').input_value()=='2026-07-18'
+            source.reload(wait_until='networkidle')
+            assert source.locator('[name=employee_id][type=hidden]').input_value()=='50500'
+            source.close()
+            page.locator('#gmiTabRecords').click()
+            assert page.locator('#gmiRecords').is_visible() and not page.locator('#gmiReadiness').is_visible()
+            page.locator('#gmiTabRecords').press('ArrowRight')
+            assert page.locator('#gmiSetup').is_visible()
+            page.locator('#gmiTabReadiness').click()
+
             page.locator('#gmiStatus').select_option('READY')
             assert 'Tidak ada hasil' in page.locator('#gmiRows').inner_text()
             page.locator('#gmiStatus').select_option('')

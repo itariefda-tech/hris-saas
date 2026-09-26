@@ -4,7 +4,13 @@
 {% set subtitle = "Generate and manage employee payroll" %}
 
 {% block body %}
+<nav class="gmi-filter" role="tablist" aria-label="Payroll workspace" id="gmiTabs" hidden>
+  <button class="btn" id="gmiTabReadiness" role="tab" aria-controls="gmiReadiness" data-gmi-tab="gmiReadiness" type="button">Readiness</button>
+  <button class="btn" id="gmiTabRecords" role="tab" aria-controls="gmiRecords" data-gmi-tab="gmiRecords" type="button">Records</button>
+  <button class="btn" id="gmiTabSetup" role="tab" aria-controls="gmiSetup" data-gmi-tab="gmiSetup" type="button">Setup</button>
+</nav>
 {% include "dashboard/_payroll_matrix.html" %}
+<section id="gmiSetup" aria-labelledby="gmiTabSetup">
 {# Payroll Readiness - Hidden
 {% if workflow_readiness %}
 <div class="card" data-admin-workflow-readiness style="margin-bottom:16px;">
@@ -223,6 +229,8 @@
   </div>
 </div>
 
+</section>
+<section id="gmiRecords" aria-labelledby="gmiTabRecords">
 <div class="card payroll-output-card">
   <div class="card-header">
     <div class="card-header-actions">
@@ -347,6 +355,7 @@
   </div>
 </div>
 
+</section>
 <!-- Payroll Detail Modal -->
 <div class="modal" id="payrollDetailModal" aria-hidden="true">
   <div class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="payrollDetailTitle">

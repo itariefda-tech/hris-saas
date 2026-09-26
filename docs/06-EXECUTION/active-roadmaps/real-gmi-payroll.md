@@ -344,8 +344,9 @@ Workspace WIP owner Payroll atau menambahkan library UI baru.
 Simple → Detailed → Trace, blocker correction/reload, viewport dan status akses.
 
 **Progress:**
-- [ ] **G1 / Batch 3:** blueprint lengkap, readiness/deep links dan read-only projection
-  snapshot existing bila tersedia; tanpa fake amounts atau calculate action palsu.
+- [x] **G1 / Batch 3 — local engineering:** blueprint, readiness/deep links dan
+  read-only snapshot existing tersedia; lihat follow-up G1 pada evidence Batch 3.
+  Ini bukan acceptance penuh H/I atau G2; tanpa fake amounts atau calculate action palsu.
 - [ ] **G2 / Batch 4:** sambungkan Employee Matrix/Trace/Run Summary/Gross-to-Net ke
   J/K serta variance ke L; G baru selesai setelah seluruh tujuh deliverables verified.
 
@@ -1780,3 +1781,16 @@ records collection failure, correction, reruns and actual coverage. Full G1/H/I
 remain open: contextual destination coverage, formula acceptance and real
 Workbook/Normalized/Statutory reconciliation have not passed the Formula Gate.
 The operator answer sheet above records the four requested outstanding gates.
+
+
+## G1 local engineering checkpoint — contextual sources and snapshots
+
+G1 delivered: parent tabs, canonical Site/Position/search filters, source checks,
+Simple/Detailed/Technical Trace, explicit Employee/period navigation to Work Time
+and Assignment, and stored Payroll snapshot projection. Local evidence and failure/
+rerun history are in the [Batch 3 follow-up](../../07-EVIDENCE/payroll-gmi-batch3-2026-09-27.md#follow-up-g1-contextual-navigation-and-stored-snapshot-checkpoint).
+
+This supersedes the earlier G1 contextual-gap note. Phase G still requires G2 at
+Batch 4; H formula acceptance and I real reconciliation remain blocked by the recorded
+operator gates. Full-phase progress remains 1/15; no production activation or formula
+freeze is implied by local UI completion.
