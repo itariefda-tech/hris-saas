@@ -9,7 +9,11 @@ supersedes: []
 code_references: []
 ---
 
-> Reference only. Canonical module documentation and accepted ADRs take precedence.
+> Reference only. Dokumen ini menjelaskan cutoff runtime existing
+> (`_payroll_cycle_cutoff_config`, `_canonical_payroll_authority` di `app.py`).
+> Arah pay-cycle GMI per Site dan tanggal settlement mengikuti
+> [roadmap GMI](../../06-EXECUTION/active-roadmaps/real-gmi-payroll.md); persetujuan
+> desain tersebut belum mengubah konfigurasi tenant-wide existing.
 
 # Flow Penutupan Absensi dan Payroll Cutoff
 

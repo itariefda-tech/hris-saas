@@ -16,6 +16,12 @@ code_references:
 
 # Real GMI Payroll — Batch 2 checkpoint
 
+> Checkpoint awal, dipertahankan untuk evidence 18 test cases dan batas saat itu.
+> Status berikutnya ada pada [Batch 2 completion](payroll-gmi-batch2-completion-2026-09-26.md);
+> keputusan owner dan pekerjaan saat ini mengikuti
+> [roadmap aktif](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md).
+> Pernyataan “belum ada jawaban owner/migration/UI” di bawah adalah historical.
+
 Baseline dev `eb11c6c`; existing uncommitted Batch 1 work preserved. User request
 “lanjut batch 2” authorizes D/E/F implementation within unresolved policy gates.
 This evidence records local checks, not production acceptance or canonical policy.

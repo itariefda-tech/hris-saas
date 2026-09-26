@@ -5,7 +5,7 @@ status: ACTIVE
 module: payroll
 concern: real-gmi-payroll
 owner: payroll
-last_verified: 2026-09-26
+last_verified: 2026-09-27
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -44,9 +44,17 @@ atau nilai payroll individual ke dokumen repository. Audit tidak diulang pada ta
 **Progress implementasi: 1/15 fase selesai = 6,7%. Total: 15 fase, 5 batch.**
 
 Checkpoint terbaru: Batch 2 ditutup sebagai arah policy/desain. Batch 3 memiliki
-Matrix diagnostik, draft formula dan reference cases sintetis; full G1/H/I serta
-Formula Gate belum dinyatakan complete. Lihat operator answer sheet dan evidence
-Batch 3 di akhir dokumen. Bagian checkpoint sebelumnya dipertahankan sebagai history.
+G1 Matrix diagnostik yang selesai lokal, draft formula dan reference cases sintetis.
+H formula acceptance dan I rekonsiliasi nyata masih terbuka; G2 mengikuti Batch 4.
+Formula Gate tetap BLOCKED. Bagian checkpoint sebelumnya adalah history.
+
+Navigasi utama:
+
+- [Keputusan owner yang sudah diterima](#owner-direction-decisions--pol-01pol-11-2026-09-27).
+- [Jawaban operator dan empat gate yang belum selesai](#batch-3--operator-answer-sheet-and-implementation-boundary).
+- [Sepuluh kasus rekonsiliasi](#batch-3--i-reconciliation-case-register).
+- [Checkpoint G1 terbaru](#g1-local-engineering-checkpoint--contextual-sources-and-snapshots).
+- [Panduan seluruh dokumen Payroll](../../05-MODULES/payroll.md#panduan-membaca-dokumen-payroll).
 
 Phase A COMPLETE LOCALLY. B source inventory dan C design checkpoint tersedia;
 full exit B/C masih menunggu policy/authority. [Batch 1 evidence](../../07-EVIDENCE/payroll-gmi-batch1-2026-09-26.md).

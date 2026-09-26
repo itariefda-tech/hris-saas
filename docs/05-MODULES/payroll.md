@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-09-26
+last_verified: 2026-09-27
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md
@@ -24,6 +24,30 @@ Payroll owns payroll records, employee payroll profiles as calculation inputs, g
 
 Software status is `FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING`: representative normal, Leave, and Overtime cycles use only approved/locked canonical upstream authority. Production cutover, target-policy approval, and operational rollback evidence remain separate.
 
+## Panduan membaca dokumen Payroll
+
+Fokus harian: **roadmap aktif** untuk keputusan/blocker/pekerjaan berikutnya,
+**dokumen ini** untuk kontrak runtime, dan **evidence Batch 3** untuk hasil verifikasi
+terbaru. Evidence mencatat keadaan pada checkpoint, bukan instruksi implementasi baru.
+
+| Dokumen | Fungsi dan prioritas baca |
+|---|---|
+| [Real GMI Payroll](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md) | Utama: status batch, keputusan owner, pertanyaan operator, formula dan reconciliation gate. |
+| Payroll (dokumen ini) | Utama: batas domain dan implementasi yang benar-benar tersedia. |
+| [Batch 3](../07-EVIDENCE/payroll-gmi-batch3-2026-09-27.md) | Utama: verifikasi G1 terbaru, termasuk follow-up contextual navigation dan stored snapshots. |
+| [Batch 2 completion](../07-EVIDENCE/payroll-gmi-batch2-completion-2026-09-26.md) | Pendukung: foundation compensation, approval, migration rehearsal dan batasnya. |
+| [ADR-005](../04-DECISIONS/ADR-005-attendance-payroll-authority.md) | Wajib saat mengubah authority Attendance → Timesheet/Overtime → Payroll. |
+| [Cutoff flow](../08-REFERENCE/attendance-payroll/PAYROLL_ATTENDANCE_CUTOFF_FLOW.md) | Referensi cutoff runtime existing; bukan pengesahan pay-cycle GMI per Site. |
+| [Employee Finance](../08-REFERENCE/employee/EMPLOYEE_PHASE7_PAYROLL_FINANCE_PROFILE.md) | Referensi sumber bank, identitas pajak dan BPJS; bukan sumber formula gaji. |
+| [Foundation review](../07-EVIDENCE/payroll-enterprise-review-2026-09-26.md) | Historical: temuan aplikasi dan evidence workbook yang mendasari keputusan. |
+| [Batch 1](../07-EVIDENCE/payroll-gmi-batch1-2026-09-26.md) | Historical: perbaikan safety dan regression evidence. |
+| [Batch 2 initial checkpoint](../07-EVIDENCE/payroll-gmi-batch2-2026-09-26.md) | Historical: readiness awal sebelum completion; jangan gunakan sebagai status terbaru. |
+
+Dependency khusus kompensasi Penggantian tetap mengikuti
+[deferred Payroll decisions pada Duty Coverage](../06-EXECUTION/active-roadmaps/duty-coverage-compensation.md#deferred-pr--audit-dan-keputusan-payroll).
+Lima roadmap/kontrak legacy telah dihapus atas permintaan owner; daftar, pengganti,
+dan recovery Git berada pada [catatan pembersihan arsip](../90-ARCHIVE/README.md#payroll-documentation-cleanup-2026-09-27).
+
 ## Active GMI execution concern
 
 Active execution untuk enterprise GMI berada pada
@@ -31,9 +55,11 @@ Active execution untuk enterprise GMI berada pada
 berdasarkan [foundation audit 2026-09-26](../07-EVIDENCE/payroll-enterprise-review-2026-09-26.md).
 Batch 1 menutup safety findings F01/F02/F03/F06 pada code lokal; hasil verification
 dan batasnya berada pada [Batch 1 evidence](../07-EVIDENCE/payroll-gmi-batch1-2026-09-26.md).
-Source inventory dan effective-dated compensation contract tersedia sebagai design
-checkpoint. Final salary/tax/BPJS/deduction authority serta precedence tetap memerlukan
-policy resolution; formula GMI belum dibekukan dan belum siap produksi.
+Batch 2 sudah ditutup sebagai policy-direction/design checkpoint dan foundation
+compensation diimplementasikan lokal, default-off. Precedence dan governance
+approval sudah ditetapkan. Batch 3 G1 diagnostik selesai lokal; H formula acceptance
+dan I rekonsiliasi nyata masih menunggu jawaban operator. Formula GMI belum
+dibekukan dan belum siap produksi.
 
 ## Payroll access dan adjustment contract
 
@@ -127,26 +153,28 @@ memberikan business approval. Tidak ada formula/rate GMI yang diaktifkan.
 Readiness saat ini **DIAGNOSTIC_ONLY**, can_calculate_real_gmi=false dan tidak
 menjadi approval token atau gate baru pada existing payroll generation. Policy
 freeze/critical deduction authority masih BLOCKED. Source hash bukan persistent
-snapshot; runtime revalidation dalam calculation/approval transaction, readiness
-UI, accepted effective compensation dan statutory run-specific eligibility masih
-menunggu gate roadmap. Tidak ada owner/writer domain kedua.
+snapshot; runtime revalidation dalam GMI calculation/approval transaction,
+accepted effective compensation dan statutory run-specific eligibility masih
+menunggu gate roadmap. UI readiness G1 sudah tersedia lokal. Tidak ada owner/writer domain kedua.
 
 Decision packets, unresolved owner decisions dan final exit criteria ada pada
-[roadmap aktif](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#batch-2--evidence-led-decision-packets-d).
+[decision log terbaru](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#owner-direction-decisions--pol-01pol-11-2026-09-27).
 Owner telah menerima skema cutoff 16–15 (contoh September dibayar 30 September),
 skema kalender (September dibayar 10 Oktober), pemisahan earning/payment/tax period,
 serta arah rate effective-dated Site + Position dengan approved Employee exception.
-Keputusan dan fallback yang masih TERBUKA dicatat pada
-[keputusan POL-01/02](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#keputusan-owner-pol-0102--2026-09-26).
-Ini accepted design direction, belum perubahan resolver atau formula runtime.
+Detail yang masih memerlukan pengesahan berada pada
+[operator answer sheet](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#batch-3--operator-answer-sheet-and-implementation-boundary).
+Arah policy telah diterima; ini belum formula freeze atau aktivasi production.
 Precedence dan approver selanjutnya ditetapkan melalui
 [finalisasi POL-02](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#finalisasi-pol-02--precedence-dan-approver):
 approved Employee exception per komponen mengungguli approved Site + Position
 baseline yang sesuai; konflik satu tingkat diblokir. Pembuat memakai manage_payroll;
 approver HR/Payroll yang ditunjuk tenant memakai approve_requests dengan scope
-dan pemisahan aktor, tanpa self-approval. Ini kontrak compensation mendatang,
-bukan klaim bahwa existing Payroll run approval sudah menerapkan kontrol baru.
-Fallback/prorata tetap terbuka; nama akun approver belum ditetapkan.
+dan pemisahan aktor, tanpa self-approval. Kontrol compensation telah diimplementasikan
+lokal pada foundation Batch 2; ini tidak mengubah existing Payroll run approval.
+Hari kalender eligible dan manual override dengan approval telah diterima sebagai
+arah. Detail denominator/rounding dan kontrak override saat baseline hilang masih
+terbuka; nama akun approver belum ditetapkan.
 Target input/output, source manifest, adapter commands, atomic domain/routing
 transition, idempotency dan acceptance plan dijelaskan pada
 [kontrak resolver dan adapter P1](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#kontrak-resolver-dan-adapter-approval-pol-02--p1).
@@ -159,7 +187,7 @@ Rancangan persistence berada pada
 revision, explicit supersession dan transaction-scoped durable command receipts.
 Schema tersebut kini memiliki additive migration dan disposable rehearsal; belum
 diterapkan pada operational DB dan tidak melakukan backfill approved salary.
-Verification checkpoint ada pada [Batch 2 evidence](../07-EVIDENCE/payroll-gmi-batch2-2026-09-26.md).
+Verification foundation ada pada [Batch 2 completion](../07-EVIDENCE/payroll-gmi-batch2-completion-2026-09-26.md).
 
 
 ## Compensation foundation — Batch 2 implemented locally
@@ -195,7 +223,8 @@ menyetujui policy atau menyuntikkan metadata approval. IDR MONTHLY positive-rate
 synthetic cases membuktikan foundation; unsupported treatment tetap diblokir.
 
 Evidence dan batas verification: [Batch 2 completion](../07-EVIDENCE/payroll-gmi-batch2-completion-2026-09-26.md).
-UI Matrix/authoring berikutnya berada pada Batch 3; API tests bukan browser UAT.
+UI Matrix diagnostik G1 sudah tersedia pada Batch 3; compensation authoring dan
+G2 calculation/run projections belum tercakup. API tests bukan browser UAT.
 Cutover existing generation, prorata/fallback, statutory metadata dan real component
 selection tetap menunggu gate. Tidak ada live DB mutation atau deployment.
 

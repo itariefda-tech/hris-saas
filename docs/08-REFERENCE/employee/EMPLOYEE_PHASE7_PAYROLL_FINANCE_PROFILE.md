@@ -9,7 +9,11 @@ supersedes: []
 code_references: []
 ---
 
-> Reference only. Canonical module documentation and accepted ADRs take precedence.
+> Reference only. Kontrak data Finance masih memiliki implementation di
+> `services/employee/core_service.py::PayrollFinanceService`. Bagian perubahan UI
+> dan hasil test di bawah mencatat checkpoint Phase 7, bukan UI/status terbaru.
+> Acuan saat ini: [Employee](../../05-MODULES/employee.md) dan
+> [Payroll](../../05-MODULES/payroll.md).
 
 # Employee Data Tab 6 - Phase 7 Payroll and Finance Profile
 
@@ -93,4 +97,6 @@ Covered:
 
 ## Next Step
 
-Proceed to Phase 8 - Legal and Compliance after reviewing Phase 7. Keep Phase 8 limited to compliance records and expiry/status support; do not build schedulers or notification delivery yet.
+Instruksi melanjutkan Phase 8 adalah urutan implementasi historis dan tidak berlaku
+sebagai next step saat ini. Untuk pekerjaan Payroll GMI, gunakan
+[roadmap aktif](../../06-EXECUTION/active-roadmaps/real-gmi-payroll.md).
