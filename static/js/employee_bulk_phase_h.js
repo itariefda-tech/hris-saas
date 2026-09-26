@@ -103,8 +103,8 @@
     selecting = enabled;
     toolbar.classList.toggle('is-selecting', enabled);
     toggle.innerHTML = enabled
-      ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>'
-      : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="6" height="6" rx="1"></rect><path d="m3 17 2 2 4-4"></path><path d="M13 6h8"></path><path d="M13 12h8"></path><path d="M13 18h8"></path></svg>';
+      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2"></rect><line x1="8" y1="8" x2="16" y2="16" stroke="#ef4444" stroke-width="2.5"></line><line x1="16" y1="8" x2="8" y2="16" stroke="#ef4444" stroke-width="2.5"></line></svg>'
+      : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2"></rect><polyline points="7.5 12 10.5 15.5 16.5 8.5" stroke="#10b981" stroke-width="2.5"></polyline></svg>';
     toggle.title = enabled ? 'Batal pilih' : 'Pilih banyak (Bulk select)';
     toggle.setAttribute('aria-label', enabled ? 'Batal pilih' : 'Pilih banyak');
     toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
