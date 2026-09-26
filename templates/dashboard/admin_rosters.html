@@ -2294,8 +2294,16 @@
       boxes.forEach(box => { box.hidden = !selecting; if (!selecting) box.checked = false; });
       actions.forEach(action => { action.hidden = selecting; });
       if (toggleLabel) toggleLabel.textContent = selecting ? 'Bulk aktif' : 'Bulk';
-      if (bulkIconOff) bulkIconOff.hidden = selecting;
-      if (bulkIconOn) bulkIconOn.hidden = !selecting;
+      if (bulkIconOff) {
+        bulkIconOff.hidden = selecting;
+        bulkIconOff.style.display = selecting ? 'none' : '';
+        if (selecting) bulkIconOff.setAttribute('hidden', ''); else bulkIconOff.removeAttribute('hidden');
+      }
+      if (bulkIconOn) {
+        bulkIconOn.hidden = !selecting;
+        bulkIconOn.style.display = selecting ? '' : 'none';
+        if (selecting) bulkIconOn.removeAttribute('hidden'); else bulkIconOn.setAttribute('hidden', '');
+      }
       toggle.setAttribute('aria-pressed', String(selecting));
       toggle.title = selecting ? 'Batal pilih' : (toggle.disabled ? 'Terapkan filter Site untuk mengaktifkan pilihan bulk' : 'Pilih banyak (Bulk select)');
       toggle.setAttribute('aria-label', selecting ? 'Batal pilih' : 'Pilih banyak');

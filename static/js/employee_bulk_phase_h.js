@@ -105,14 +105,7 @@
   const applyMode = (enabled) => {
     selecting = enabled;
     toolbar.classList.toggle('is-selecting', enabled);
-    const bulkIconOff = toggle.querySelector('[data-employee-bulk-icon="off"]');
-    const bulkIconOn = toggle.querySelector('[data-employee-bulk-icon="on"]');
-    if (bulkIconOff && bulkIconOn) {
-      bulkIconOff.hidden = enabled;
-      bulkIconOn.hidden = !enabled;
-    } else {
-      toggle.innerHTML = enabled ? BULK_CANCEL_ICON : BULK_SELECT_ICON;
-    }
+    toggle.innerHTML = enabled ? BULK_CANCEL_ICON : BULK_SELECT_ICON;
     toggle.title = enabled ? 'Batal pilih' : 'Pilih banyak (Bulk select)';
     toggle.setAttribute('aria-label', enabled ? 'Batal pilih' : 'Pilih banyak');
     toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
