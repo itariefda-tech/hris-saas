@@ -1,4 +1,5 @@
 """Payroll component contract and proposed GMI mapping; no rates or calculation."""
+from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import date
 from typing import Literal

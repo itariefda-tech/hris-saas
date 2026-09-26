@@ -479,3 +479,32 @@ Foundation kompensasi, resolver, approval adapter dan guarded API/readiness kini
 tersedia lokal. [Completion evidence](payroll-gmi-batch2-completion-2026-09-26.md)
 mencatat migration rehearsal disposable, regression results dan batas default-off.
 Temuan workbook tetap evidence; belum import atau pengesahan formula GMI nyata.
+
+## Owner direction decisions, 2026-09-27
+
+Owner menyetujui arah POL-01 sampai POL-11 berdasarkan evidence workbook dan standar
+HRIS enterprise bila workbook tidak cukup menentukan makna. Keputusan terperinci dan
+batas yang masih terbuka dicatat pada [active roadmap](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#owner-direction-decisions--pol-01pol-11-2026-09-27).
+Status ini menutup ambiguity desain awal; belum merupakan formula freeze, statutory
+validation, production activation, atau approval migration.
+
+## Batch 2 closure, 2026-09-27
+
+Atas persetujuan owner terhadap seluruh rekomendasi direction dan golden-case scope,
+Batch 2 ditutup sebagai **policy-direction/design checkpoint**. Closure ini bukan
+klaim bahwa formula production, tax/BPJS statutory validation, real calculation,
+migration, atau production activation sudah selesai. Next delivery adalah Batch 3:
+G1 Matrix/readiness blueprint, H formula specification, dan I golden reconciliation.
+
+## Operator follow-up and Batch 3 checkpoint
+
+Empat hal tetap belum selesai: **formula production**, **validasi statutory tax/BPJS**,
+**real net-pay calculation**, serta **migration dan production activation**.
+Pertanyaan, evidence yang diminta, dan status jawaban tersedia pada
+[operator answer sheet](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#batch-3--operator-answer-sheet-and-implementation-boundary).
+Standar HRIS tidak dapat memilih akun approver aktual atau mengesahkan hasil payroll
+nyata. Sepuluh kasus referensi sintetis tidak menggantikan sign-off reconciliation.
+
+[Batch 3 engineering checkpoint](payroll-gmi-batch3-2026-09-27.md) now records
+Matrix/API, draft specification and synthetic references with local verification.
+This is partial Batch 3 delivery, not full formula/reconciliation acceptance.

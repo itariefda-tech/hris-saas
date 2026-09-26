@@ -1,4 +1,5 @@
 """Read-only Payroll source diagnostics. Never authorizes or calculates a GMI run."""
+from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 import hashlib
 import json

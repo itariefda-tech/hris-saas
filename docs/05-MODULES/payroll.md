@@ -198,3 +198,26 @@ Evidence dan batas verification: [Batch 2 completion](../07-EVIDENCE/payroll-gmi
 UI Matrix/authoring berikutnya berada pada Batch 3; API tests bukan browser UAT.
 Cutover existing generation, prorata/fallback, statutory metadata dan real component
 selection tetap menunggu gate. Tidak ada live DB mutation atau deployment.
+
+## GMI readiness Matrix projection
+
+Payroll workspace includes a read-only Matrix backed by
+`GET /api/payroll/readiness/matrix`. It reuses `PayrollReadinessService` under the
+existing Payroll permission/module/tier and tenant guards, with query-only reads.
+It accepts explicit earning dates/run type, name/ID search, canonical Site and a
+bounded cursor. Site is resolved through dated Assignment; cross-scope slices are
+not exposed as a partial Employee result. At most 25 candidates are evaluated per
+page; the status selector filters that page, not the entire tenant.
+
+Simple view shows source statuses; Detailed exposes reasons, policy/source revision
+and permission-filtered workspace links. Work Time links preserve period dates; Employee/Finance links select the canonical
+Employee detail and owning tab. Work Time Employee prefill and G2 calculation
+snapshot projections remain pending.
+Input changes clear prior results, reload restores URL filters, and errors offer
+retry without showing stale readiness. Diagnostic results never authorize GMI
+calculation or rate approval. No new persistence owner or schema is introduced.
+
+Independent synthetic formula examples live under `scripts/payroll/` and are never
+imported by the production calculation engine. They are reference arithmetic, not
+workbook reconciliation or accepted statutory policy. Operator questions and formula
+freeze gates remain in the existing active GMI roadmap.

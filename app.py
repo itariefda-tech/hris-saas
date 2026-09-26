@@ -9332,6 +9332,7 @@ def create_app() -> Flask:
             conn.rollback()
             conn.close()
 
+    @app.route("/api/payroll/readiness/matrix", methods=["GET"])
     @app.route("/api/payroll/readiness", methods=["GET"])
     def payroll_readiness():
         """Read-only source diagnostics; never a calculation authorization token."""
@@ -9354,8 +9355,9 @@ def create_app() -> Flask:
             return _json_forbidden()
         if not _payroll_enabled(user, client_scope):
             return _payroll_required_response()
+        matrix_request = request.path.endswith("/matrix")
         try:
-            employee_id = int(request.args.get("employee_id", ""))
+            employee_id = 1 if matrix_request else int(request.args.get("employee_id", ""))
             if employee_id <= 0:
                 raise ValueError()
         except ValueError:
@@ -9365,6 +9367,8 @@ def create_app() -> Flask:
         try:
             conn.execute("PRAGMA query_only=ON")
             conn.execute("BEGIN")
+            if matrix_request and not tenant_id:
+                return _json_forbidden()
             if user.role in OWNER_ROLES and not tenant_id:
                 row = conn.execute("SELECT tenant_id FROM employees WHERE id=?", (employee_id,)).fetchone()
                 tenant_id = row[0] if row else None
@@ -9380,13 +9384,35 @@ def create_app() -> Flask:
                 ):
                     if endpoint in app.view_functions and _tenant_user_has_permission(user, permission):
                         links[owner] = url_for(endpoint)
-            result = PayrollReadinessService(conn).evaluate(
-                tenant_id=tenant_id, employee_id=employee_id,
-                period_start=request.args.get("period_start", ""),
-                period_end=request.args.get("period_end", ""),
-                run_type=request.args.get("run_type", ""),
-                client_id=client_scope, site_id=site_scope, owner_links=links,
-            )
+            if matrix_request:
+                from services.payroll_matrix import readiness_matrix
+                selected_site = request.args.get("site_id", type=int)
+                if request.args.get("site_id") and (selected_site is None or selected_site <= 0):
+                    raise ValueError("invalid_site")
+                if site_scope and selected_site and site_scope != selected_site:
+                    return _json_forbidden()
+                result = readiness_matrix(conn, tenant_id=tenant_id,
+                    period_start=request.args.get("period_start", ""),
+                    period_end=request.args.get("period_end", ""),
+                    run_type=request.args.get("run_type", ""),
+                    client_id=client_scope, site_id=site_scope or selected_site,
+                    search=request.args.get("search", "").strip(),
+                    after=int(request.args.get("after", "0")), owner_links=links)
+            else:
+                result = PayrollReadinessService(conn).evaluate(
+                    tenant_id=tenant_id, employee_id=employee_id,
+                    period_start=request.args.get("period_start", ""),
+                    period_end=request.args.get("period_end", ""),
+                    run_type=request.args.get("run_type", ""),
+                    client_id=client_scope, site_id=site_scope, owner_links=links,
+                )
+            projections = [item["readiness"] for item in result["items"]] if matrix_request else [result]
+            for projection in projections:
+                for check in projection["checks"]:
+                    if check["resolution_url"] and check["owner"] in {"employee", "finance"}:
+                        check["resolution_url"] = url_for(
+                            "admin.employees_detail", employee_id=projection["employee_id"],
+                            tab="payroll-finance" if check["owner"] == "finance" else "employment")
             response = jsonify(ok=True, data=result)
             response.headers["Cache-Control"] = "no-store"
             return response
@@ -94608,6 +94634,7 @@ def admin_bp() -> Blueprint:
         return render_template(
             "dashboard/admin_payroll.html",
             user=user,
+            payroll_matrix_sites=list(_admin_policy_context_for_user(user).get("sites") or []),
             payroll_enabled=_payroll_enabled(user),
             workflow_readiness=_admin_workflow_page_readiness(user),
             payroll_cycle_cutoff=_payroll_cycle_cutoff_config(tenant_id),

@@ -27,7 +27,9 @@ prove otherwise.
   compensation foundation, immutable revisions/idempotency, resolver, existing-routing
   adapters dan guarded API/readiness. Default-off; migration hanya di disposable DB.
   POL-01/02 basic decisions accepted; metadata/fallback/prorata dan real activation
-  tetap blocked. Full accepted phases tetap 1/15 (6,7%); next paket **Batch 3**.
+  tetap memiliki gate activation. Batch 3 sedang mengirim Matrix diagnostik, draft
+  formula dan synthetic reference cases; operator answer sheet tersedia di roadmap.
+  Full accepted phases tetap 1/15 (6,7%); Formula Gate belum PASS.
 
 - [Employee Capability](active-roadmaps/employee-capability-architecture.md) — **DRAFT**
   architecture for tier entitlement, tenant-controlled Employee facilities,

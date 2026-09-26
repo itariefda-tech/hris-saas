@@ -4,6 +4,7 @@
 {% set subtitle = "Generate and manage employee payroll" %}
 
 {% block body %}
+{% include "dashboard/_payroll_matrix.html" %}
 {# Payroll Readiness - Hidden
 {% if workflow_readiness %}
 <div class="card" data-admin-workflow-readiness style="margin-bottom:16px;">

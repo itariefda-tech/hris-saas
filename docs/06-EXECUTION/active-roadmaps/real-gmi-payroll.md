@@ -42,6 +42,12 @@ Gunakan locator dan fingerprint pada evidence; jangan menyalin identitas, rekeni
 atau nilai payroll individual ke dokumen repository. Audit tidak diulang pada task ini.
 
 **Progress implementasi: 1/15 fase selesai = 6,7%. Total: 15 fase, 5 batch.**
+
+Checkpoint terbaru: Batch 2 ditutup sebagai arah policy/desain. Batch 3 memiliki
+Matrix diagnostik, draft formula dan reference cases sintetis; full G1/H/I serta
+Formula Gate belum dinyatakan complete. Lihat operator answer sheet dan evidence
+Batch 3 di akhir dokumen. Bagian checkpoint sebelumnya dipertahankan sebagai history.
+
 Phase A COMPLETE LOCALLY. B source inventory dan C design checkpoint tersedia;
 full exit B/C masih menunggu policy/authority. [Batch 1 evidence](../../07-EVIDENCE/payroll-gmi-batch1-2026-09-26.md).
 Batch 2 diizinkan pengguna; paket penyelesaian teknis mencakup decision packets,
@@ -1589,3 +1595,188 @@ Verification, failure/fix dan rerun terdapat pada
 Full-phase progress tidak dinaikkan dari 1/15 hanya karena engineering checkpoint
 tersedia: metadata policy/business acceptance yang belum lengkap tetap dicatat.
 Next delivery memakai label **Batch 3**, bukan P1 desain tambahan.
+
+## Owner direction decisions — POL-01..POL-11, 2026-09-27
+
+Pengguna menyetujui arah berikut berdasarkan evidence workbook `PAYROLL 16 - 15
+(1).xlsx` dan standar HRIS enterprise ketika workbook tidak cukup menentukan makna.
+Ini adalah **direction decision** untuk menutup ambiguity desain; bukan formula
+freeze, statutory validation, production activation, atau persetujuan migration.
+
+- **POL-01 — Period/pay cycle:** default skema payroll per canonical Site. Prorata
+  memakai hari kalender eligible dalam earning interval. Bila payday jatuh pada
+  weekend/libur, pembayaran dijadwalkan pada hari kerja sebelumnya. Tax recognition
+  mengikuti tanggal pembayaran/settlement, dengan validasi Tax terhadap aturan yang
+  berlaku. Scheduled date dan actual settlement date disimpan terpisah.
+- **POL-02 — Compensation authority:** baseline approved Site + Position dan
+  approved Employee exception tetap mengikuti precedence yang sudah difinalkan.
+  Rate change/mid-period memakai effective-date slices. Missing/conflict rate dapat
+  memakai manual override terpisah yang wajib memiliki reason, source, effective
+  date, audit dan independent approval; profile payroll lama tidak menjadi fallback
+  otomatis. Nilai disimpan decimal dan dibulatkan pada boundary komponen/statutory.
+- **POL-03 — FIX OT:** fixed allowance terpisah dari actual approved Overtime.
+- **POL-04 — Unit/divisor:** unit AE dipertahankan; divisor/multiplier harus berasal
+  dari policy eksplisit dan tidak dikonversi otomatis.
+- **POL-05 — Absence:** SK/I/C/A mengikuti Leave/Timesheet policy; status tidak
+  dikenal memblokir deduction.
+- **POL-06 — THR:** THR dipisahkan sebagai run/payment dengan settlement reference;
+  offset tidak menghapus earning atau membayar dua kali.
+- **POL-07 — Adjustment:** `Less Salary`/`Lain Lain` menjadi typed one-time
+  adjustment dengan sign, tax treatment, source dan approval eksplisit.
+- **POL-08 — Deduction:** Loan/Kasbon/Wagely/REG membutuhkan ledger, consent,
+  installment schedule, settlement dan reversal evidence.
+- **POL-09 — BPJS:** program dan employer/employee share dipisahkan dengan base,
+  rate, cap, risk class dan effective policy yang dapat ditelusuri.
+- **POL-10 — Tax authority:** Employee Finance menjadi authority identity/PTKP;
+  Payroll menyimpan snapshot versi. Conflict tidak dipilih diam-diam.
+- **POL-11 — Source integrity:** duplicate Employee-period/source masuk quarantine
+  dan memerlukan run identity eksplisit; tidak ada latest-wins atau dedup otomatis.
+
+Remaining gates sebelum policy acceptance/formula freeze: tahun dan perubahan skema,
+aturan joiner/leaver/rehire, denominator detail per treatment, tax-year/TER/YTD/final
+validation, BPJS rates/caps yang berlaku, owner/account approver aktual, serta 5–10
+golden reconciliation cases. Implementasi harus tetap default-off sampai gate tersebut
+dan evidence acceptance tersedia.
+
+## Batch 2 closure — 2026-09-27
+
+Batch 2 **CLOSED AS POLICY-DIRECTION / DESIGN CHECKPOINT** setelah owner menyetujui
+rekomendasi POL-01..POL-11, lifecycle joiner/leaver/rehire, tax-year/TER/YTD/final
+direction, BPJS policy-table direction, approver governance, dan golden-case scope.
+Closure ini tidak menaikkan full-phase progress menjadi complete: statutory source
+validation, policy-table versioning, golden-case execution, formula freeze, real
+calculation, migration, dan production activation tetap menjadi gate berikutnya.
+
+## Next delivery — Batch 3
+
+Batch 3 mengerjakan G1 + H/I sesuai dependency: read-only Payroll Matrix/readiness
+blueprint dan deep links, formula specification versioned, policy-table validation,
+serta golden reconciliation cases. Tidak ada real net-pay activation sebelum Formula
+Gate dan source/policy acceptance lulus.
+
+## Batch 3 — operator answer sheet and implementation boundary
+
+Empat gate berikut **BELUM SELESAI**. Jawaban operator merupakan evidence bisnis;
+validation engineering dan otorisasi deployment tetap harus dipenuhi masing-masing.
+Jangan menyertakan nama, rekening, NPWP atau nominal payroll individu dalam repository.
+Gunakan contoh sintetis dan simpan sumber nyata di penyimpanan berizin.
+
+| Gate | Pertanyaan yang perlu dijawab operator | Evidence penerimaan | Status |
+|---|---|---|---|
+| Formula production | Komponen apa masuk release pertama? Untuk setiap komponen: sumber, unit, formula, sign, eligibility, rounding dan tanggal berlaku? Apa arti REG, Less Salary dan Other? | Kamus komponen dan contoh hasil per komponen, disetujui owner | MENUNGGU |
+| Statutory tax/BPJS | Tahun/masa mana yang menjadi target? Metode gross/net/gross-up? Riwayat YTD dan masa terakhir? Program, wage base, kelas risiko, cap dan pengecualian BPJS aktual? | Referensi resmi berlaku untuk periode target, bukti konfigurasi program, review Tax/Finance | MENUNGGU |
+| Real net-pay calculation | Apakah hasil per komponen, gross cash, taxable gross, employer cost, deductions, tax dan net pada golden cases sudah sesuai? Bagaimana selisih Excel dijelaskan? | Tabel Workbook / Normalized / Statutory / Difference / Reason dengan sign-off | MENUNGGU |
+| Migration dan production activation | Tenant/Site/periode rollout mana, saldo awal apa, siapa approver independen dan pemilik rollback? | Mapping approved source, rehearsal disposable, backup/recovery, UAT dan izin deployment eksplisit | BELUM DIOTORISASI |
+
+### Pertanyaan terarah yang belum dapat digantikan oleh standar umum
+
+1. **Prorata:** untuk periode 31 hari dan eligible 15 hari, apakah base bulanan
+   sintetis Rp3.100.000 menghasilkan Rp1.500.000 (`rate × 15 / 31`)? Hari eligible
+   adalah numerator; denominator yang diusulkan seluruh hari kalender earning period.
+   Keputusan "hari kalender eligible" sebelumnya belum membekukan detail formula ini.
+   Pastikan potongan unpaid tidak dikenakan dua kali setelah eligibility exclusion.
+2. **Override:** apakah rate yang hilang diperbaiki dengan approved baseline baru,
+   atau standalone override pengganti baseline? Runtime Batch 2 masih mensyaratkan
+   baseline. Sampai kontrak alternatif disahkan dan diuji, manual override yang
+   disetujui sebagai arah bisnis tidak melewati guard baseline/conflict/tenant.
+3. **Payday:** Februari tanpa tanggal 30 memakai tanggal berapa? Kalender libur
+   pembayaran mengikuti kalender bank mana? Tanggal 31 tetap tanggal 30 sesuai
+   skema awal atau akhir bulan? Jangan mengasumsikan jawaban dari nama workbook.
+4. **Tax recognition:** tanggal settlement disetujui sebagai arah; validasi saat
+   terutang/diterima/diperoleh wajib dilakukan untuk kasus accrued/late payment.
+   Jadwal bank tidak otomatis menjadi satu-satunya penentu masa pajak.
+5. **Approver:** berikan account internal dan scope untuk maker dan approver independen
+   melalui setup berizin. Standar HRIS tidak dapat memilih akun aktual.
+
+## Batch 3 — G1 workspace blueprint
+
+Binder tujuan: Overview → Readiness Matrix → Payroll Runs → Payroll Matrix →
+Review & Approval → Payment & Payslip → Reports → Setup. Binder masa depan tidak
+menampilkan tombol aktif sebelum backend tersedia. G1 membaca readiness canonical;
+G2 baru menyambungkan component amounts, trace kalkulasi, run summary, variance dan
+Gross-to-Net dari approved calculation snapshots setelah J/K/L.
+
+Readiness menggunakan employee identity canonical dan tanggal eksplisit. Filter Site
+menggunakan Assignment historis `sites.id`, bukan current Employee placement. Query
+maksimum 25 kandidat per halaman; next cursor bukan total Employee tenant. Status
+filter pada UI berlaku untuk halaman yang telah diperiksa. Semua check menampilkan
+status dan alasan; Detailed membuka source revision/policy/reason untuk pembaca
+Payroll yang diizinkan. Link sumber hanya workspace yang actor boleh akses; jangan
+mengklaim employee/period prefill jika destination belum mengonsumsi kontraknya.
+Tidak ada net sintetis atau calculate action pada readiness.
+
+## Batch 3 — H draft formula specification v0.1
+
+Semua formula berikut **DRAFT / NOT FROZEN**. Decimal exact untuk nilai masukan;
+precision, quantization dan rounding mode wajib metadata versioned per komponen.
+Jangan memakai rounding contoh sebagai aturan production. Effective date dan tahun
+harus explicit, tidak memakai tanggal sistem atau label Excel untuk menebaknya.
+
+| Formula ID | Business name / inputs / authority | Draft formula / edge case | Gate |
+|---|---|---|---|
+| GMI-PAY-BASE-001 | Base, approved Site/Position + exception; Employment/Assignment dated | Sum(rate slice × eligible calendar days / full earning-period calendar days); boundaries inclusive; no double-paid day | Operator denominator/eligibility acceptance |
+| GMI-PAY-ALLOW-001 | FIX OT/title/daily/shift/transport; approved component contract | Fixed amount or approved quantity × rate per component; FIX OT separate from actual OT | Fixed/variable, prorata, tax/BPJS treatment per component |
+| GMI-PAY-OT-001 | Actual OT, approved/locked upstream Overtime | Consume locked amount and revision, never recalculate minutes/rate from raw Attendance | POL-04 unit/divisor reconciliation |
+| GMI-PAY-ABS-001 | Unpaid eligibility, approved Leave/Timesheet | Approved unpaid units × accepted component rate; unknown status blocks; no duplicate reduction | Mapping SK/I/C/A and rate/rounding |
+| GMI-PAY-THR-001 | THR obligation, Employment episode, approved run | Separate earning and linked settlement allocation; never erase tax earning solely due to prior payment | Tenure/base/statutory validation |
+| GMI-PAY-ADJ-001 | Typed backpay/Other, reason/source/approval | Signed explicit amount; earning period and settlement period distinct; recurring treatment explicit | Label meaning and tax treatment |
+| GMI-PAY-DED-001 | Kasbon/REG/Wagely obligation and consent | Authorized installment within outstanding balance; reversals refer original entry; missing ledger is not zero | Opening balances, REG meaning, consent |
+| GMI-PAY-BPJS-001 | Program membership, wage base, rate/cap, risk class | Per-program base × applicable rate, cap/floor only where rule requires; split employer/employee | Official effective policy + actual participation |
+| GMI-PAY-TAX-TER-001 | Finance PTKP + tax identity, taxable gross, applicable tax rules | TER applicable to subject/period; final-period reconciliation uses YTD and applicable statutory method | Year, subject, method, rule table, rounding |
+| GMI-PAY-NET-001 | Cash earnings, deductions, employee contributions, withholding | Cash gross − deductions − employee contributions − tax; employer cost separate | No partial result; negative net requires operator treatment |
+
+Each implementation/reference case must bind Formula ID, input authority/version,
+policy version, effective interval, money rounding, example and expected result.
+YTD, final tax, THR and BPJS must not be calculated using invented sample regulations.
+Manual override is not a substitute for statutory validation. Corrections reference
+prior immutable snapshots; later master changes cannot rewrite paid results.
+
+### Batch 3 — I reconciliation case register
+
+| Case | Structure to verify | Workbook evidence / limitation | Required independent expectation |
+|---|---|---|---|
+| I01 | Cutoff 16–15, normal salary | REPORT header and Masterdata; mixed year labels | Earning dates, approved rate, component gross/net |
+| I02 | Calendar period | Owner direction; workbook does not establish this scheme | Month boundary, next-month payday, holiday shift |
+| I03 | Joiner | No authoritative employment episode in workbook | Inclusive join date, numerator/denominator, no duplicate absence |
+| I04 | Leaver / rehire | Lifecycle not established by workbook | Final-period tax, separate episodes, retain YTD provenance |
+| I05 | Mid-period rate/Site change | Lookup keys are not dated approvals | Slice coverage, approved source revisions, boundary sum |
+| I06 | THR earning and prior settlement | AA/AL paired values do not prove payment | Separate obligation/payment, no double cash, tax treatment |
+| I07 | BPJS | Aggregate columns and lookup program labels | Program shares, cap/risk/date boundary against official table |
+| I08 | TER / YTD / final | TER lookup not full final reconciliation | Category boundaries and year-end/termination reconciliation |
+| I09 | Kasbon / adjustments | KASBON installments; unclear REG/Other semantics | Opening balance, authorized installment, reversal, typed adjustment |
+| I10 | Duplicate / external source | Duplicate keys and external links from audit | Quarantine unknown origin; explicit run/correction identity |
+
+Comparison columns are Workbook / Normalized GMI / Corrected Statutory / Difference /
+Reason. Unavailable sources remain UNKNOWN. Synthetic arithmetic tests demonstrate
+reference behavior only; they cannot mark these business reconciliation cases MATCH.
+No statutory values from workbook are automatically promoted to accepted policy.
+
+### Component coverage of H draft
+
+| Registry component codes | Draft formula family | Unresolved release treatment |
+|---|---|---|
+| BASE | GMI-PAY-BASE-001 | Eligibility denominator, overrides, rounding |
+| FIX_OT, POSITION_ALLOWANCE, DAILY_ALLOWANCE, SHIFT_ALLOWANCE, TRANSPORT | GMI-PAY-ALLOW-001 | Per-component fixed/variable, eligibility, tax and BPJS base |
+| OTHER, MEDICAL, BACKPAY_CANDIDATE | GMI-PAY-ADJ-001 | Business classification, sign, reimbursement evidence, tax treatment |
+| JKK_EMPLOYER, JKM_EMPLOYER, JHT_EMPLOYER, JP_EMPLOYER, HEALTH_EMPLOYER | GMI-PAY-BPJS-001 | Program base/rate/cap/risk/date; employer cost distinct from cash |
+| JHT_EMPLOYEE, JP_EMPLOYEE, HEALTH_EMPLOYEE | GMI-PAY-BPJS-001 | Employee share and program exemptions |
+| THR | GMI-PAY-THR-001 | Tenure, wage base, tax and settlement evidence |
+| THR_OFFSET | GMI-PAY-THR-001 | Linked allocation only; never assume proof of payment |
+| ACTUAL_OT | GMI-PAY-OT-001 | Approved locked source, workbook unit reconciliation |
+| LOAN, REG, WAGELY, OTHER_DEDUCTION | GMI-PAY-DED-001 | Authorized obligation/balance, installment/reversal provenance |
+| UNPAID_ABSENCE | GMI-PAY-ABS-001 | Paid/unpaid policy and no duplicate prorata reduction |
+| PPH21 | GMI-PAY-TAX-TER-001 | Applicable statutory method/YTD/final and recognition |
+| WORKBOOK_TOTALS | Reference to GMI-PAY-NET-001 | INFORMATION_ONLY; no extra earnings or deductions |
+
+The 27 proposed registry entries remain unactivated. This mapping is specification
+coverage, not proof that all formulas or policy fields have accepted values.
+
+## Batch 3 verification checkpoint — 2026-09-27
+
+Diagnostic Matrix/API and independent reference examples delivered locally; combined
+regression **46 PASS**, final changed-scope rerun **4 PASS**, no FAIL/SKIP.
+[Verification evidence](../../07-EVIDENCE/payroll-gmi-batch3-2026-09-27.md)
+records collection failure, correction, reruns and actual coverage. Full G1/H/I
+remain open: contextual destination coverage, formula acceptance and real
+Workbook/Normalized/Statutory reconciliation have not passed the Formula Gate.
+The operator answer sheet above records the four requested outstanding gates.
