@@ -256,6 +256,15 @@ class EmployeeUniformBulkOperationsService:
             page=page,
             per_page=per_page,
         )
+        # A cohort may shrink between pages; return the last available page rather
+        # than an empty page beyond the current directory bounds.
+        if directory["page"] > directory["pages"]:
+            directory = EmployeeCore7Repository(self.conn).search_directory(
+                tenant_id=int(tenant_id),
+                filters=normalized,
+                page=directory["pages"],
+                per_page=per_page,
+            )
         states = self._states_for_ids([int(row["id"]) for row in directory["items"]], tenant_id)
         items = []
         for row in directory["items"]:
@@ -269,6 +278,8 @@ class EmployeeUniformBulkOperationsService:
                     "employee_number": row.get("directory_employee_number") or "-",
                     "full_name": row.get("directory_full_name") or "-",
                     "employment_status": row.get("directory_status") or "-",
+                    "department_name": row.get("directory_department_name") or "-",
+                    "position_name": row.get("directory_position_name") or "-",
                     "assignment_label": row.get("directory_assignment_label") or "-",
                     "uniform": {field: state["profile"].get(field) for field in UNIFORM_FIELDS},
                     "row_version": state["version"],

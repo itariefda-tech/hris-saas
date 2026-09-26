@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-09-26
+last_verified: 2026-09-27
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -62,6 +62,7 @@ code_references:
   - tests/test_employee_bulk_phase_i.py
   - tests/test_bulk_operations_workspace_batch1.py
   - tests/test_bulk_operations_workspace_batch2.py
+  - tests/test_bulk_operations_workspace_matrix.py
   - tests/test_employee_dashboard_v2.py
   - tests/test_admin_employee_v2_connectivity.py
   - scripts/employee_child_fk_recovery.py
@@ -787,6 +788,33 @@ changed cells are accepted. All Employee writes, batch receipt, and PII-safe
 `source=bulk_workspace` audit events commit atomically; stale data or any writer failure
 prevents partial success. Workspace batch tables are orchestration evidence and do not
 become a second Employee owner.
+
+The current workspace uses a shared compact Employee matrix across all five domain
+tabs. Checkbox, NIP, and Employee name remain frozen horizontally on desktop; on
+screens up to 600px, checkbox and NIP remain frozen while the full name scrolls so
+the remaining columns stay reachable. Every matrix cell is a single non-wrapping
+line, with content-sized columns, 36px rows, sticky headers, and local horizontal
+scrolling. Department and Position labels are read-only projections from the existing
+Employee directory, alongside its effective Assignment label. No placement is read
+from legacy Employee Site fields.
+
+Site, Department, and Position filters are visible. Inherited filters appear as
+removable scope chips; filter changes persist in the URL for reload. Pagination offers
+25/50/100 rows. Selection remains visible while configuring Assignment, Position,
+Employment/Status, or Roster; only the active command panel appears. Uniform editing
+controls and columns appear only on the Employee tab.
+
+Deselection discards that Employee's staged patch after confirmation. All-filtered
+selection captures the checkbox value before resetting local state. A staged fill
+over all filtered Employees remains a bulk command: individual inputs become read-only
+until it is discarded, preventing silent loss of off-page edits. Multi-cell paste is
+atomic in browser staging and rejects ranges that exceed the current page, editable
+columns, or 50 characters per cell. Unsaved patches retain their original row version
+across pagination, allowing the server to detect concurrent changes. Domain commands
+require pending uniform edits to be applied or discarded first. Preview/apply guard
+against duplicate clicks and retain the same idempotency key when retrying a lost
+response. Loading failure disables selection until refresh succeeds; interrupted older
+loads cannot overwrite a newer filter response.
 
 ### Bulk Operations workspace — Outsourcing Operations Batch 2
 

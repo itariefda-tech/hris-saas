@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "employees" %}
 {% set heading = "Bulk Operations" %}
-{% set subtitle = "Edit data berulang secara terkontrol melalui staging, preview, dan apply atomik." %}
+{% set subtitle = "Pilih Employee dalam matriks, review perubahan, lalu jalankan operasi massal." %}
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/bulk_operations_workspace.css') }}?v={{ boot_id|default('') }}" />
@@ -22,9 +22,9 @@
 
   <header class="bulk-header">
     <div>
-      <span class="bulk-eyebrow">HR MANAGEMENT · CONTROLLED WORKSPACE</span>
+      <span class="bulk-eyebrow">HR MANAGEMENT · OPERASI MASSAL</span>
       <h2>Bulk Operations</h2>
-      <p>Edit di tabel ini hanya disimpan sebagai staging di memori browser sampai Anda menjalankan Preview dan Apply.</p>
+      <p>Pilih Employee → atur perubahan → review dampak → terapkan. Perubahan sel belum tersimpan sebelum Apply.</p>
     </div>
     <div class="bulk-header__actions">
       <a class="btn secondary" href="{{ bulk_urls.employee_list }}">Kembali ke List Employee</a>
@@ -56,11 +56,23 @@
       <span>Status</span>
       <select class="input" name="status">
         <option value="">Semua status</option>
-        {% for value, label in [('active','Active'),('probation','Probation'),('contract','Contract'),('permanent','Permanent'),('inactive','Inactive'),('resigned','Resigned')] %}
+        {% for value, label in [('draft','Draft'),('active','Active'),('probation','Probation'),('contract','Contract'),('permanent','Permanent'),('suspended','Suspended'),('inactive','Inactive'),('resigned','Resigned'),('terminated','Terminated'),('blacklisted','Blacklisted')] %}
         <option value="{{ value }}"{% if bulk_filters.get('status') == value %} selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
     </label>
+    {% for key, label, reference in [('site_id', 'Site / Penempatan', 'sites'), ('department_id', 'Department', 'departments'), ('position_id', 'Position', 'positions')] %}
+    <label class="form-row"><span>{{ label }}</span>
+      <select class="input" name="{{ key }}">
+        <option value="">Semua {{ label }}</option>
+        {% set selected = bulk_filters.get(key, '')|string %}
+        {% if selected and selected not in bulk_references[reference]|map(attribute='id')|map('string')|list %}
+        <option value="{{ selected }}" selected>Referensi #{{ selected }} (filter bawaan)</option>
+        {% endif %}
+        {% for item in bulk_references[reference] %}<option value="{{ item.id }}"{% if selected == item.id|string %} selected{% endif %}>{{ item.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endfor %}
     <label class="form-row">
       <span>Urutkan</span>
       <select class="input" name="sort">
@@ -77,34 +89,37 @@
         <option value="desc"{% if bulk_filters.get('direction') == 'desc' %} selected{% endif %}>Z–A / Baru–Lama</option>
       </select>
     </label>
-    {% for key, value in bulk_filters.items() if key not in ['q', 'status', 'sort', 'direction'] %}
+    {% for key, value in bulk_filters.items() if key not in ['q', 'status', 'sort', 'direction', 'site_id', 'department_id', 'position_id'] %}
     <input type="hidden" name="{{ key }}" value="{{ value }}" />
     {% endfor %}
     <button class="btn bulk-primary" type="submit">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 6 7v5l4 2v-7l6-7H4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       Terapkan
     </button>
+    <button class="btn secondary" type="button" data-filter-reset>Reset filter</button>
+    <div class="bulk-scope-summary" data-scope-summary aria-live="polite"></div>
   </form>
 
-  <section class="bulk-stage-panel" data-domain-panel="employee">
+  <section class="bulk-stage-panel" data-employee-matrix aria-label="Matriks pilihan Employee">
     {% if not bulk_can_manage %}
     <div class="alert info" role="status">Workspace dibuka dalam mode baca. Permission kelola Employee diperlukan untuk staging, preview, dan apply.</div>
     {% endif %}
     <div class="project-context-header__actions bulk-section-header">
       <div>
-        <h3>Ukuran perlengkapan Employee</h3>
-        <p>Field yang diizinkan: baju, celana, jaket, sepatu, dan helm.</p>
+        <h3>Matriks Employee <span class="bulk-matrix-tag">1 Employee · 1 baris</span></h3>
+        <p data-matrix-hint>Ukuran perlengkapan Employee: edit sel atau tempel dari spreadsheet, lalu review perubahan.</p>
       </div>
-      <div class="project-actions">
+      <div class="project-actions" data-uniform-controls>
         <button class="btn secondary" type="button" data-bulk-discard disabled>Buang perubahan</button>
         <button class="btn bulk-primary" type="button" data-bulk-review disabled>Review perubahan</button>
       </div>
     </div>
 
     <div class="bulk-selection-bar">
-      <label class="bulk-check"><input type="checkbox" data-select-page{% if not bulk_can_manage %} disabled{% endif %} /> Pilih halaman ini</label>
-      <label class="bulk-check bulk-check--all"><input type="checkbox" data-select-filtered{% if not bulk_can_manage %} disabled{% endif %} /> Pilih seluruh hasil filter <span data-filtered-count></span></label>
-      <div class="bulk-fill-controls">
+      <label class="bulk-check"><input type="checkbox" data-select-page{% if not bulk_can_manage and not bulk_can_movement %} disabled{% endif %} /> Pilih halaman ini</label>
+      <label class="bulk-check bulk-check--all"><input type="checkbox" data-select-filtered{% if not bulk_can_manage and not bulk_can_movement %} disabled{% endif %} /> Pilih seluruh hasil filter <span data-filtered-count></span></label>
+      <span class="bulk-selection-count" data-selection-label>0 Employee dipilih</span>
+      <div class="bulk-fill-controls" data-uniform-controls>
         <label class="form-row"><span>Kolom</span>
           <select class="input" data-fill-field>
             <option value="shirt_size">Baju</option><option value="pants_size">Celana</option>
@@ -119,17 +134,20 @@
     </div>
 
     <div class="bulk-state" data-bulk-state role="status" aria-live="polite">Memuat data Employee…</div>
-    <div class="project-table-wrap bulk-table-wrap">
-      <table class="bulk-table">
+    <div class="bulk-matrix-help">Geser horizontal untuk melihat seluruh kolom. <span class="bulk-freeze-help">Pilihan, NIP, dan nama tetap terlihat.</span> Kolom konteks hanya baca.</div>
+    <div class="project-table-wrap bulk-table-wrap" tabindex="0" role="region" aria-label="Matriks Employee, dapat digeser horizontal" data-matrix-scroll>
+      <table class="bulk-table bulk-matrix" aria-label="Employee dalam hasil filter">
         <thead><tr>
-          <th scope="col"><span class="sr-only">Pilih</span></th>
-          <th scope="col">NIP</th><th scope="col">Employee</th><th scope="col">Status</th><th scope="col">Penempatan</th>
-          <th scope="col">Baju</th><th scope="col">Celana</th><th scope="col">Jaket</th><th scope="col">Sepatu</th><th scope="col">Helm</th>
+          <th scope="col" class="bulk-freeze bulk-freeze-select">Pilih</th>
+          <th scope="col" class="bulk-freeze bulk-freeze-number">NIP</th><th scope="col" class="bulk-freeze bulk-freeze-name">Employee</th>
+          <th scope="col">Status</th><th scope="col">Department</th><th scope="col">Position</th><th scope="col">Site / Penempatan</th>
+          <th scope="col" data-uniform-column>Baju</th><th scope="col" data-uniform-column>Celana</th><th scope="col" data-uniform-column>Jaket</th><th scope="col" data-uniform-column>Sepatu</th><th scope="col" data-uniform-column>Helm</th>
         </tr></thead>
         <tbody data-bulk-rows></tbody>
       </table>
     </div>
     <div class="bulk-pagination" aria-label="Pagination">
+      <label>Baris per halaman <select class="input" data-page-size aria-label="Baris per halaman"><option value="25">25</option><option value="50" selected>50</option><option value="100">100</option></select></label>
       <button class="btn secondary" type="button" data-page-prev disabled>Sebelumnya</button>
       <span data-page-label>Halaman 1 dari 1</span>
       <button class="btn secondary" type="button" data-page-next disabled>Berikutnya</button>
@@ -138,10 +156,10 @@
 
   <section class="bulk-stage-panel bulk-command-panel" data-domain-panel="assignment" hidden>
     <div class="project-context-header__actions bulk-section-header">
-      <div><h3>Assignment / Penempatan</h3><p>Site adalah identity lokasi operasional. Client harus sesuai dengan pemilik Site.</p></div>
+      <div><h3>Assignment / Penempatan</h3><p>Pilih Client, Site penempatan, dan periode berlaku untuk Employee yang dipilih.</p></div>
       <a class="btn secondary" href="{{ bulk_urls.assignment_list }}">Buka Daftar Assignment</a>
     </div>
-    <div class="alert info">Pilih Employee pada tab Employee, lalu jalankan satu command untuk cohort tersebut. Preview tidak menulis Assignment.</div>
+    <div class="alert info">Pilih Employee pada matriks di atas. Review penempatan setiap Employee sebelum Apply; preview belum menyimpan Assignment.</div>
     {% if not bulk_can_assignment %}<div class="alert info">Permission kelola Assignment diperlukan untuk command penempatan.</div>{% endif %}
     <form class="bulk-command-grid" data-assignment-command>
       <label class="form-row"><span>Client</span><select class="input" name="client_id" required><option value="">Pilih Client</option>{% for item in bulk_references.clients %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></label>
@@ -192,7 +210,7 @@
       <div><h3>Roster / Work Schedule</h3><p>Buat roster bertanggal pada Site canonical melalui preview batch Roster existing.</p></div>
       <a class="btn secondary" href="{{ bulk_urls.roster_list }}">Buka Daftar Roster</a>
     </div>
-    <div class="alert info">Pilih maksimal 100 Employee pada tab Employee. Existing, Final, publikasi, Attendance, Assignment, dan prioritas Shift diperiksa ulang sebelum apply.</div>
+    <div class="alert info">Pilih maksimal 100 Employee pada matriks di atas. Roster yang sudah ada dipertahankan; jadwal final, publikasi, presensi, penempatan, dan aturan Shift diperiksa sebelum Apply.</div>
     {% if not bulk_can_roster %}<div class="alert info">Permission kelola Schedule diperlukan untuk command Roster.</div>{% endif %}
     <form class="bulk-command-grid" data-roster-command>
       <label class="form-row"><span>Site / Project</span><select class="input" name="site_id" required><option value="">Pilih Site</option>{% for item in bulk_references.sites %}<option value="{{ item.id }}" data-client-id="{{ item.client_id }}">{{ item.name }}</option>{% endfor %}</select></label>
@@ -206,7 +224,7 @@
   </section>
 
   <div class="bulk-modal" data-review-modal hidden>
-    <section class="bulk-modal__card" role="dialog" aria-modal="true" aria-labelledby="bulk-review-title">
+    <section class="bulk-modal__card" role="dialog" aria-modal="true" aria-labelledby="bulk-review-title" tabindex="-1">
       <header><div><span class="bulk-eyebrow">PREVIEW WAJIB</span><h3 id="bulk-review-title">Review perubahan</h3></div><button class="btn secondary" type="button" data-review-close>Tutup</button></header>
       <div class="bulk-review-summary" data-review-summary></div>
       <div class="project-table-wrap"><table class="bulk-table"><thead><tr><th>Employee</th><th>Hasil</th><th>Perubahan</th></tr></thead><tbody data-review-rows></tbody></table></div>
@@ -216,7 +234,7 @@
   </div>
 
   <div class="bulk-modal" data-command-review-modal hidden>
-    <section class="bulk-modal__card" role="dialog" aria-modal="true" aria-labelledby="bulk-command-review-title">
+    <section class="bulk-modal__card" role="dialog" aria-modal="true" aria-labelledby="bulk-command-review-title" tabindex="-1">
       <header><div><span class="bulk-eyebrow">PREVIEW DOMAIN COMMAND</span><h3 id="bulk-command-review-title" data-command-review-title>Review command</h3></div><button class="btn secondary" type="button" data-command-review-close>Tutup</button></header>
       <div class="bulk-review-summary" data-command-review-summary></div>
       <div class="project-table-wrap"><table class="bulk-table"><thead><tr><th>Employee</th><th>Hasil</th><th>Dampak / blocker</th></tr></thead><tbody data-command-review-rows></tbody></table></div>

@@ -5,7 +5,7 @@ status: ACTIVE
 module: cross-domain-operations
 concern: bulk-operations-workspace
 owner: platform-operations
-last_verified: 2026-09-26
+last_verified: 2026-09-27
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -121,6 +121,14 @@ only new canonical location identity. Legacy names are labels or compatibility a
 
 The workspace uses one shell and contextual grids. It does not render one mega-grid with
 all domains and all fields editable at once.
+
+The current implementation keeps the Employee selection matrix visible across domain
+tabs, with compact non-wrapping rows and frozen identity columns. Uniform columns are
+editable only on Employee; other tabs expose read-only context plus their own command
+form. The current behavior is documented in the
+[canonical Employee module](../../05-MODULES/employee.md#bulk-operations-workspace--employee-batch-1).
+The compact matrix and workflow regression results are recorded in the
+[2026-09-27 evidence](../../07-EVIDENCE/bulk-operations/20260927-compact-matrix.md).
 
 ```text
 Bulk Operations

@@ -3,14 +3,14 @@
 
   const root = document.querySelector('[data-bulk-workspace]');
   const workspace = window.BulkOperationsWorkspace;
-  if (!root || !workspace) return;
+  if (!root || !workspace || root.dataset.rosterInitialized) return;
+  root.dataset.rosterInitialized = 'true';
 
   const config = JSON.parse(root.querySelector('[data-bulk-config]')?.textContent || '{}');
   const urls = config.urls || {};
   const form = root.querySelector('[data-roster-command]');
   const stateNode = root.querySelector('[data-roster-state]');
   const modal = root.querySelector('[data-roster-review-modal]');
-  const modalCard = modal?.querySelector('[role="dialog"]');
   const summaryNode = root.querySelector('[data-roster-review-summary]');
   const rowsNode = root.querySelector('[data-roster-review-rows]');
   const messageNode = root.querySelector('[data-roster-review-message]');
@@ -58,15 +58,12 @@
   }
 
   function openModal() {
-    modal.hidden = false;
-    document.body.style.overflow = 'hidden';
-    modalCard?.focus();
+    workspace.openDialog(modal);
   }
 
   function closeModal() {
     if (busy) return;
-    modal.hidden = true;
-    document.body.style.overflow = '';
+    workspace.closeDialog(modal);
     submitButton?.focus();
   }
 
@@ -111,7 +108,7 @@
     if (busy || !form.reportValidity()) return;
     const selectedCount = workspace.selectedCount();
     if (!selectedCount) {
-      setStatus('Pilih minimal satu Employee pada tab Employee.', true);
+      setStatus('Pilih minimal satu Employee pada matriks.', true);
       return;
     }
     if (selectedCount > 100) {
@@ -164,6 +161,7 @@
       detailLink.href = urls.roster_batch_detail_template.replace('__BATCH_KEY__', encodeURIComponent(result.batch_key));
       detailLink.hidden = false;
       applyButton.disabled = true;
+      preview.execute_available = false;
       setStatus(`Batch Roster ${result.batch_key} selesai.`);
       await workspace.reload();
     } catch (error) {
@@ -185,7 +183,8 @@
   });
 
   if (form?.elements.roster_date && !form.elements.roster_date.value) {
-    form.elements.roster_date.value = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    form.elements.roster_date.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   }
   syncShiftOptions();
   if (new URL(window.location.href).searchParams.get('domain') === 'roster') {

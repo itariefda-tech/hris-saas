@@ -3,7 +3,8 @@
 
   const root = document.querySelector('[data-bulk-workspace]');
   const workspace = window.BulkOperationsWorkspace;
-  if (!root || !workspace) return;
+  if (!root || !workspace || root.dataset.commandsInitialized) return;
+  root.dataset.commandsInitialized = 'true';
 
   const config = JSON.parse(root.querySelector('[data-bulk-config]')?.textContent || '{}');
   const urls = config.urls || {};
@@ -15,6 +16,7 @@
   const applyButton = root.querySelector('[data-command-apply]');
   const detailLink = root.querySelector('[data-command-batch-detail]');
   const commandState = { domain: null, preview: null };
+  let busy = false;
 
   function node(tag, text, className) {
     const element = document.createElement(tag);
@@ -24,6 +26,7 @@
   }
 
   function switchDomain(domain, updateUrl) {
+    workspace.setDomain(domain);
     root.querySelectorAll('[data-bulk-domain]').forEach((button) => {
       const active = button.dataset.bulkDomain === domain;
       button.classList.toggle('active', active);
@@ -69,6 +72,7 @@
   function showPreview(domain, preview) {
     commandState.domain = domain;
     commandState.preview = preview;
+    commandState.idempotencyKey = window.crypto?.randomUUID?.() || `command-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const assignment = domain === 'assignment';
     const eligible = Number(preview.eligible_count || 0);
     const blocked = Number(preview.blocked_count || 0);
@@ -100,12 +104,13 @@
         : 'Execute hanya membuat Movement Draft. Submit, approval, effective-date apply, dan downstream tetap terpisah.')
       : `${blocked} Employee terblokir. Perbaiki blocker lalu buat preview baru.`;
     detailLink.hidden = true;
-    modal.hidden = false;
-    document.body.style.overflow = 'hidden';
+    workspace.openDialog(modal);
   }
 
   async function previewAssignment(event) {
     event.preventDefault();
+    if (busy) return;
+    busy = true;
     const form = event.currentTarget;
     const command = formObject(form);
     command.replace_existing = form.elements.replace_existing.checked;
@@ -120,11 +125,13 @@
       setCommandStatus('assignment', `Preview batch ${preview.batch_id} siap direview.`);
     } catch (error) {
       setCommandStatus('assignment', error.message, true);
-    }
+    } finally { busy = false; }
   }
 
   async function previewMovement(event, domain) {
     event.preventDefault();
+    if (busy) return;
+    busy = true;
     const values = formObject(event.currentTarget);
     const items = [];
     let movementType = 'EMPLOYMENT_STATUS_CHANGE';
@@ -156,20 +163,20 @@
       setCommandStatus(domain, `Preview batch ${preview.batch_id} siap direview.`);
     } catch (error) {
       setCommandStatus(domain, error.message, true);
-    }
+    } finally { busy = false; }
   }
 
   async function applyCommand() {
     const preview = commandState.preview;
-    if (!preview?.execute_available) return;
+    if (busy || !preview?.execute_available) return;
     const assignment = commandState.domain === 'assignment';
     const message = assignment
       ? `Buat atau ganti ${preview.eligible_count} Assignment secara atomik?`
       : `Buat ${preview.eligible_count} Movement Draft? Workflow belum akan disubmit atau diaplikasikan.`;
     if (!window.confirm(message)) return;
-    applyButton.disabled = true;
+    busy = true; applyButton.disabled = true;
     modalMessage.textContent = assignment ? 'Menerapkan Assignment…' : 'Membuat Movement Draft…';
-    const idempotencyKey = window.crypto?.randomUUID?.() || `batch2-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const idempotencyKey = commandState.idempotencyKey;
     try {
       const result = await workspace.requestJson(assignment ? urls.assignment_apply : urls.movement_apply, {
         method: 'POST',
@@ -179,7 +186,8 @@
           preview_digest: preview.preview_digest,
         }),
       });
-      const count = assignment ? result.created_count : result.created_count;
+      const count = result.created_count;
+      preview.execute_available = false;
       modalMessage.textContent = assignment
         ? `${count} Assignment tersimpan. Projection Employee akan dimuat ulang.`
         : `${count} Movement Draft dibuat. Lanjutkan review, Submit, dan Approval di Movement & Status.`;
@@ -190,18 +198,36 @@
     } catch (error) {
       modalMessage.textContent = error.message;
       applyButton.disabled = false;
-    }
+    } finally { busy = false; }
   }
+
+  function closeModal() { if (!busy) workspace.closeDialog(modal); }
+
+  function dependentOptions(form, parentName, childName, dataKey) {
+    const parent = form.elements[parentName], child = form.elements[childName];
+    const sync = () => {
+      [...child.options].slice(1).forEach((option) => {
+        const matches = !parent.value || option.dataset[dataKey] === parent.value;
+        option.hidden = !matches; option.disabled = !matches;
+      });
+      if (child.selectedOptions[0]?.disabled) child.value = '';
+    };
+    parent.addEventListener('change', sync); sync();
+  }
+  dependentOptions(root.querySelector('[data-assignment-command]'), 'client_id', 'site_id', 'clientId');
+  dependentOptions(root.querySelector('[data-position-command]'), 'department_id', 'position_id', 'departmentId');
 
   root.querySelectorAll('[data-bulk-domain]').forEach((button) => button.addEventListener('click', () => switchDomain(button.dataset.bulkDomain, true)));
   root.querySelector('[data-assignment-command]')?.addEventListener('submit', previewAssignment);
   root.querySelector('[data-position-command]')?.addEventListener('submit', (event) => previewMovement(event, 'position'));
   root.querySelector('[data-employment-command]')?.addEventListener('submit', (event) => previewMovement(event, 'employment'));
   applyButton?.addEventListener('click', applyCommand);
-  root.querySelector('[data-command-review-close]')?.addEventListener('click', () => { modal.hidden = true; document.body.style.overflow = ''; });
-  modal?.addEventListener('click', (event) => { if (event.target === modal) { modal.hidden = true; document.body.style.overflow = ''; } });
+  root.querySelector('[data-command-review-close]')?.addEventListener('click', closeModal);
+  modal?.addEventListener('click', (event) => { if (event.target === modal) closeModal(); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !modal.hidden) closeModal(); });
 
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   root.querySelectorAll('[name="effective_date"]').forEach((input) => { if (!input.value) input.value = today; });
   const initial = new URL(window.location.href).searchParams.get('domain');
   switchDomain(['employee', 'assignment', 'position', 'employment', 'roster'].includes(initial) ? initial : 'employee', false);

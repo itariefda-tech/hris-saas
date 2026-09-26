@@ -2,13 +2,15 @@
   'use strict';
 
   const root = document.querySelector('[data-bulk-workspace]');
-  if (!root) return;
+  if (!root || root.dataset.initialized) return;
+  root.dataset.initialized = 'true';
 
   const configNode = root.querySelector('[data-bulk-config]');
   const config = JSON.parse(configNode?.textContent || '{}');
   const urls = config.urls || {};
   const limits = config.limits || { selection: 1000, cells: 5000 };
   const canManage = config.canManage !== false;
+  const canSelect = canManage || Boolean(config.canMovement);
   const fields = ['shirt_size', 'pants_size', 'jacket_size', 'shoe_size', 'helmet_size'];
   const labels = { shirt_size: 'Baju', pants_size: 'Celana', jacket_size: 'Jaket', shoe_size: 'Sepatu', helmet_size: 'Helm' };
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
@@ -22,11 +24,16 @@
     allFiltered: false,
     bulkCommand: null,
     page: 1,
+    perPage: 50,
+    domain: 'employee',
     pages: 1,
     total: 0,
     loading: false,
     preview: null,
+    busy: false,
+    loadError: false,
   };
+  let loadController = null;
 
   const rowsNode = root.querySelector('[data-bulk-rows]');
   const statusNode = root.querySelector('[data-bulk-state]');
@@ -37,7 +44,7 @@
 
   function setStatus(message, isError) {
     statusNode.textContent = message || '';
-    statusNode.style.color = isError ? '#ef4444' : '';
+    statusNode.classList.toggle('is-error', Boolean(isError));
   }
 
   function isDirty() {
@@ -58,16 +65,25 @@
     root.querySelector('[data-kpi-dirty]').textContent = String(state.bulkCommand ? selectionCount : state.edits.size);
     root.querySelector('[data-kpi-cells]').textContent = String(cellCount());
     root.querySelector('[data-filtered-count]').textContent = `(${state.total})`;
-    reviewButton.disabled = !canManage || !isDirty() || selectionCount === 0 || cellCount() > Number(limits.cells || 5000);
-    discardButton.disabled = !isDirty();
+    root.querySelector('[data-selection-label]').textContent = `${selectionCount} Employee dipilih${state.allFiltered ? ' · seluruh hasil filter' : ''}`;
+    reviewButton.disabled = state.loading || state.busy || state.loadError || !canManage || !isDirty() || selectionCount === 0 || cellCount() > Number(limits.cells || 5000);
+    discardButton.disabled = state.busy || !isDirty();
     const pageCheckbox = root.querySelector('[data-select-page]');
     const loadedIds = state.rows.map((row) => row.employee_id);
-    pageCheckbox.checked = loadedIds.length > 0 && loadedIds.every((id) => state.selected.has(id));
+    pageCheckbox.checked = loadedIds.length > 0 && (state.allFiltered || loadedIds.every((id) => state.selected.has(id)));
     pageCheckbox.indeterminate = !pageCheckbox.checked && loadedIds.some((id) => state.selected.has(id));
     root.querySelector('[data-select-filtered]').checked = state.allFiltered;
-    root.querySelector('[data-page-label]').textContent = `Halaman ${state.page} dari ${state.pages}`;
-    root.querySelector('[data-page-prev]').disabled = state.loading || state.page <= 1;
-    root.querySelector('[data-page-next]').disabled = state.loading || state.page >= state.pages;
+    pageCheckbox.disabled = !canSelect || state.loading || state.busy || state.loadError || !loadedIds.length;
+    root.querySelector('[data-select-filtered]').disabled = !canSelect || state.loading || state.busy || state.loadError || !state.total;
+    root.querySelectorAll('[data-bulk-domain], [data-bulk-refresh], [data-page-size], [data-bulk-filter] input, [data-bulk-filter] select, [data-bulk-filter] button').forEach((control) => { control.disabled = state.busy; });
+    root.querySelectorAll('[data-fill-apply], [data-fill-clear]').forEach((button) => {
+      button.disabled = !canManage || state.loading || state.busy || state.loadError || !selectionCount;
+    });
+    root.querySelector('[data-matrix-scroll]').setAttribute('aria-busy', String(state.loading));
+    const start = state.total ? (state.page - 1) * state.perPage + 1 : 0;
+    root.querySelector('[data-page-label]').textContent = `${start}–${Math.min(state.page * state.perPage, state.total)} dari ${state.total} · Halaman ${state.page} dari ${state.pages}`;
+    root.querySelector('[data-page-prev]').disabled = state.loading || state.busy || state.page <= 1;
+    root.querySelector('[data-page-next]').disabled = state.loading || state.busy || state.page >= state.pages;
   }
 
   async function requestJson(url, options) {
@@ -97,7 +113,7 @@
       if (value !== '' && value != null) params.set(key, String(value));
     });
     params.set('page', String(state.page));
-    params.set('per_page', '50');
+    params.set('per_page', String(state.perPage));
     return params.toString();
   }
 
@@ -109,7 +125,12 @@
     return row.uniform[field];
   }
 
-  function setEdit(employeeId, field, rawValue) {
+  function setEdit(employeeId, field, rawValue, deferRender) {
+    if (!canManage || state.loading || state.busy || state.domain !== 'employee') return;
+    if (state.allFiltered && state.bulkCommand) {
+      setStatus('Gunakan Isi ke pilihan untuk seluruh hasil filter, atau buang perubahan sebelum mengedit satu sel.', true);
+      return;
+    }
     const wasAllFiltered = state.allFiltered;
     if (state.allFiltered) {
       state.allFiltered = false;
@@ -118,7 +139,7 @@
     }
     const row = state.rowCache.get(employeeId);
     if (!row) return;
-    const value = rawValue === '' ? null : String(rawValue).trim();
+    const value = String(rawValue).trim() || null;
     const original = row.uniform[field] == null ? null : String(row.uniform[field]);
     const changes = { ...(state.edits.get(employeeId) || {}) };
     if (value === original) delete changes[field]; else changes[field] = value;
@@ -128,12 +149,15 @@
     } else {
       state.edits.delete(employeeId);
     }
+    state.preview = null;
+    if (deferRender) return;
     if (wasAllFiltered) {
       renderRows();
       return;
     }
     const rowNode = rowsNode.querySelector(`tr[data-employee-id="${employeeId}"]`);
     const inputNode = rowNode?.querySelector(`[data-field="${field}"]`);
+    if (inputNode) inputNode.size = Math.max(8, inputNode.value.length + 1);
     inputNode?.classList.toggle(
       'is-dirty',
       Boolean(state.edits.get(employeeId)?.hasOwnProperty(field)),
@@ -156,8 +180,8 @@
     rowsNode.replaceChildren();
     if (!state.rows.length && !state.loading) {
       const row = document.createElement('tr');
-      const cell = createCell('td', 'Tidak ada Employee dalam hasil filter.', 'bulk-empty');
-      cell.colSpan = 10;
+      const cell = createCell('td', state.loadError ? 'Data belum tersedia. Gunakan Refresh untuk mencoba kembali.' : 'Tidak ada Employee dalam hasil filter.', 'bulk-empty');
+      cell.colSpan = state.domain === 'employee' ? 12 : 7;
       row.appendChild(cell);
       rowsNode.appendChild(row);
       updateSummary();
@@ -169,35 +193,47 @@
       if (state.edits.has(row.employee_id) || (state.bulkCommand && (state.allFiltered || state.selected.has(row.employee_id)))) tr.classList.add('is-dirty');
       if (state.allFiltered || state.selected.has(row.employee_id)) tr.classList.add('is-selected');
 
-      const selectCell = document.createElement('td');
+      const selectCell = createCell('td', '', 'bulk-freeze bulk-freeze-select');
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.checked = state.allFiltered || state.selected.has(row.employee_id);
-      checkbox.disabled = !canManage || state.allFiltered;
+      checkbox.disabled = !canSelect || state.allFiltered || state.loading || state.busy;
       checkbox.setAttribute('aria-label', `Pilih ${row.full_name}`);
       checkbox.addEventListener('change', () => {
-        if (checkbox.checked) state.selected.add(row.employee_id); else state.selected.delete(row.employee_id);
+        if (checkbox.checked) state.selected.add(row.employee_id);
+        else {
+          if (state.edits.has(row.employee_id) && !window.confirm('Lepas pilihan dan buang perubahan Employee ini?')) { checkbox.checked = true; return; }
+          state.selected.delete(row.employee_id);
+          state.edits.delete(row.employee_id);
+        }
+        state.preview = null;
         renderRows();
       });
       selectCell.appendChild(checkbox);
       tr.appendChild(selectCell);
-      tr.appendChild(createCell('td', row.employee_number));
-      const identityCell = document.createElement('td');
+      tr.appendChild(createCell('td', row.employee_number, 'bulk-freeze bulk-freeze-number'));
+      const identityCell = createCell('td', '', 'bulk-freeze bulk-freeze-name');
       const identity = document.createElement('div'); identity.className = 'bulk-identity';
       identity.appendChild(createCell('strong', row.full_name));
-      identity.appendChild(createCell('small', `ID ${row.employee_id}`));
       identityCell.appendChild(identity); tr.appendChild(identityCell);
-      const statusCell = document.createElement('td'); statusCell.appendChild(createCell('span', row.employment_status, 'bulk-status')); tr.appendChild(statusCell);
+      const statusClass = ['inactive', 'resigned', 'terminated', 'blacklisted'].includes(row.employment_status) ? ' is-inactive' : ['suspended', 'probation'].includes(row.employment_status) ? ' is-warning' : '';
+      const statusCell = document.createElement('td'); statusCell.appendChild(createCell('span', row.employment_status, `bulk-status${statusClass}`)); tr.appendChild(statusCell);
+      tr.appendChild(createCell('td', row.department_name || '-'));
+      tr.appendChild(createCell('td', row.position_name || '-'));
       tr.appendChild(createCell('td', row.assignment_label));
       fields.forEach((field) => {
         const td = document.createElement('td');
+        td.dataset.uniformColumn = '';
+        td.hidden = state.domain !== 'employee';
         const input = document.createElement('input');
         input.type = 'text'; input.maxLength = 50; input.className = 'bulk-cell';
-        input.readOnly = !canManage;
+        input.readOnly = !canManage || state.loading || state.busy || Boolean(state.allFiltered && state.bulkCommand);
         input.dataset.employeeId = String(row.employee_id); input.dataset.field = field;
         input.value = currentValue(row, field) == null ? '' : String(currentValue(row, field));
+        input.size = Math.max(8, input.value.length + 1);
         input.setAttribute('aria-label', `${labels[field]} untuk ${row.full_name}`);
-        if (state.edits.get(row.employee_id)?.hasOwnProperty(field)) input.classList.add('is-dirty');
+        if (state.edits.get(row.employee_id)?.hasOwnProperty(field) || (state.bulkCommand?.hasOwnProperty(field) && (state.allFiltered || state.selected.has(row.employee_id)))) input.classList.add('is-dirty');
+        input.addEventListener('input', () => setEdit(row.employee_id, field, input.value));
         input.addEventListener('change', () => setEdit(row.employee_id, field, input.value));
         input.addEventListener('keydown', handleCellKeydown);
         input.addEventListener('paste', handlePaste);
@@ -206,25 +242,40 @@
       rowsNode.appendChild(tr);
     });
     updateSummary();
+    syncFrozenColumns();
   }
+
+  function syncFrozenColumns() {
+    const table = root.querySelector('.bulk-matrix');
+    table.style.setProperty('--bulk-select-width', `${table.querySelector('th.bulk-freeze-select').getBoundingClientRect().width}px`);
+    table.style.setProperty('--bulk-number-width', `${table.querySelector('th.bulk-freeze-number').getBoundingClientRect().width}px`);
+  }
+  if (window.ResizeObserver) new ResizeObserver(syncFrozenColumns).observe(root.querySelector('.bulk-matrix'));
 
   async function loadRows(options) {
     const force = Boolean(options?.force);
     const preserve = Boolean(options?.preserve);
+    if (state.busy && !force) return false;
     if (!force && !preserve && isDirty() && !window.confirm('Perubahan staging akan dibuang sebelum memuat data lain. Lanjutkan?')) return false;
-    if (force || (!preserve && isDirty())) resetStaging(false);
-    state.loading = true; updateSummary(); setStatus('Memuat data Employee…');
+    if (!preserve) { resetStaging(false); state.rowCache.clear(); }
+    loadController?.abort();
+    const controller = new AbortController(); loadController = controller;
+    state.loading = true; state.loadError = false; renderRows(); setStatus('Memuat data Employee…');
     try {
-      const data = await requestJson(`${urls.rows}?${filtersQuery()}`, { method: 'GET', headers: { 'Content-Type': 'application/json' } });
+      const data = await requestJson(`${urls.rows}?${filtersQuery()}`, { method: 'GET', signal: controller.signal });
+      if (loadController !== controller) return false;
       state.rows = data.items || [];
-      state.rows.forEach((row) => state.rowCache.set(row.employee_id, row));
+      // Preserve the version against which an unsaved edit was made across pages.
+      state.rows.forEach((row) => { if (!state.edits.has(row.employee_id)) state.rowCache.set(row.employee_id, row); });
       state.page = data.pagination.page; state.pages = data.pagination.pages; state.total = data.pagination.total;
-      setStatus(`${state.rows.length} baris dimuat. Edit sel atau gunakan Isi ke pilihan.`);
+      setStatus(`${state.rows.length} baris dimuat. ${state.domain === 'employee' ? 'Edit sel atau gunakan Isi ke pilihan.' : 'Pilih Employee lalu atur command di bawah matriks.'}`);
     } catch (error) {
+      if (controller.signal.aborted) return false;
       state.rows = [];
+      state.loadError = true;
       setStatus(error.message, true);
     } finally {
-      state.loading = false; renderRows();
+      if (loadController === controller) { state.loading = false; renderRows(); }
     }
     return true;
   }
@@ -239,20 +290,26 @@
   }
 
   function handlePaste(event) {
+    if (!canManage || state.loading || state.busy || event.target.readOnly) { event.preventDefault(); return; }
     const text = event.clipboardData?.getData('text/plain');
     if (!text || (!text.includes('\t') && !text.includes('\n'))) return;
     event.preventDefault();
     const matrix = text.replace(/\r/g, '').split('\n').filter((line, index, all) => line !== '' || index < all.length - 1).map((line) => line.split('\t'));
     const startRow = state.rows.findIndex((row) => row.employee_id === Number(event.target.dataset.employeeId));
     const startCol = fields.indexOf(event.target.dataset.field);
+    if (matrix.length + startRow > state.rows.length || matrix.some((values) => values.length + startCol > fields.length || values.some((value) => value.trim().length > 50))) {
+      setStatus('Paste dibatalkan: data melewati baris halaman, kolom ukuran, atau batas 50 karakter per sel. Sesuaikan rentang lalu ulangi.', true);
+      return;
+    }
     matrix.forEach((values, rowOffset) => {
       const targetRow = state.rows[startRow + rowOffset];
       if (!targetRow) return;
       values.forEach((value, colOffset) => {
         const field = fields[startCol + colOffset];
-        if (field) setEdit(targetRow.employee_id, field, value);
+        if (field) setEdit(targetRow.employee_id, field, value, true);
       });
     });
+    renderRows();
     setStatus(`${matrix.length} baris hasil paste masuk ke staging. Sorting atau filter akan meminta konfirmasi sebelum staging dibuang.`);
   }
 
@@ -262,6 +319,7 @@
   }
 
   function fillSelection(clear) {
+    if (!canManage || state.loading || state.busy || state.loadError) return;
     const field = root.querySelector('[data-fill-field]').value;
     const raw = root.querySelector('[data-fill-value]').value.trim();
     const value = clear ? null : (raw || null);
@@ -277,18 +335,19 @@
         if (state.rowCache.has(employeeId)) setEdit(employeeId, field, value == null ? '' : value);
       });
     }
-    renderRows(); setStatus(`${labels[field]} distaging untuk ${count} Employee.`);
+    renderRows(); setStatus(`${labels[field]} distaging untuk ${count} Employee.${state.allFiltered ? ' Gunakan Isi ke pilihan untuk kolom lain, atau buang perubahan untuk kembali mengedit per sel.' : ''}`);
   }
 
   async function createPreview() {
+    if (state.busy || state.loading || state.loadError || !canManage) return;
     const selectionMode = state.allFiltered ? 'all_filtered' : 'explicit';
-    const employeeIds = state.allFiltered ? [] : [...state.edits.keys()];
+    const employeeIds = state.allFiltered ? [] : [...state.edits.keys()].filter((id) => state.selected.has(id));
     if (!state.allFiltered && !employeeIds.length) { setStatus('Belum ada perubahan untuk direview.', true); return; }
     const containsClear = state.bulkCommand
       ? Object.values(state.bulkCommand).some((value) => value === null)
       : [...state.edits.values()].some((changes) => Object.values(changes).some((value) => value === null));
     if (containsClear && !window.confirm('Nilai kosong akan menghapus ukuran yang tersimpan. Lanjutkan ke preview?')) return;
-    reviewButton.disabled = true; setStatus('Membuat selection dan preview…');
+    state.busy = true; renderRows(); setStatus('Membuat selection dan preview…');
     try {
       const selection = await requestJson(urls.selection, {
         method: 'POST',
@@ -302,11 +361,12 @@
         changes: state.edits.get(employeeId),
       }));
       state.preview = await requestJson(urls.preview, { method: 'POST', body: JSON.stringify(request) });
-      renderPreview(); modal.hidden = false; document.body.style.overflow = 'hidden';
+      state.preview.idempotencyKey = window.crypto?.randomUUID?.() || `bulk-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      renderPreview(); openDialog(modal);
       setStatus(`Preview batch ${state.preview.batch_id} siap direview.`);
     } catch (error) {
       setStatus(error.message, true);
-    } finally { updateSummary(); }
+    } finally { state.busy = false; renderRows(); }
   }
 
   function renderPreview() {
@@ -336,11 +396,11 @@
   }
 
   async function applyPreview() {
-    if (!state.preview?.can_apply) return;
+    if (state.busy || !state.preview?.can_apply) return;
     if (!window.confirm(`Terapkan ${state.preview.summary.changed_cell_count} perubahan secara atomik?`)) return;
-    applyButton.disabled = true;
+    state.busy = true; applyButton.disabled = true;
     root.querySelector('[data-review-message]').textContent = 'Menerapkan perubahan…';
-    const idempotencyKey = (window.crypto?.randomUUID?.() || `bulk-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+    const idempotencyKey = state.preview.idempotencyKey;
     try {
       const result = await requestJson(urls.apply, {
         method: 'POST',
@@ -356,14 +416,26 @@
     } catch (error) {
       root.querySelector('[data-review-message]').textContent = error.message;
       applyButton.disabled = false;
-    }
+    } finally { state.busy = false; renderRows(); }
   }
 
-  function closeModal() { modal.hidden = true; document.body.style.overflow = ''; }
+  let dialogTrigger = null;
+  function openDialog(dialog) {
+    dialogTrigger = document.activeElement;
+    dialog.hidden = false; document.body.style.overflow = 'hidden';
+    dialog.querySelector('[role="dialog"]')?.focus();
+  }
+  function closeDialog(dialog) {
+    dialog.hidden = true; document.body.style.overflow = '';
+    dialogTrigger?.focus();
+  }
+  function closeModal() { if (!state.busy) closeDialog(modal); }
 
   async function freezeCommandSelection() {
+    if (state.loading || state.loadError) throw new Error('Muat ulang matriks Employee sebelum menjalankan command.');
+    if (isDirty()) throw new Error('Review dan Apply atau buang perubahan ukuran pada tab Employee sebelum menjalankan command lain.');
     const count = state.allFiltered ? state.total : state.selected.size;
-    if (!count) throw new Error('Pilih minimal satu Employee pada tab Employee.');
+    if (!count) throw new Error('Pilih minimal satu Employee pada matriks.');
     const selection = await requestJson(urls.selection, {
       method: 'POST',
       body: JSON.stringify({
@@ -381,24 +453,72 @@
     selectedCount: () => (state.allFiltered ? state.total : state.selected.size),
     reload: () => loadRows({ force: true }),
     setStatus,
+    openDialog,
+    closeDialog,
+    setDomain(domain) {
+      state.domain = domain;
+      root.querySelectorAll('[data-uniform-controls], [data-uniform-column]').forEach((node) => { node.hidden = domain !== 'employee'; });
+      const limit = { assignment: 100, position: 50, employment: 50, roster: 100 }[domain];
+      root.querySelector('[data-matrix-hint]').textContent = domain === 'employee'
+        ? 'Ukuran perlengkapan Employee: edit sel atau tempel dari spreadsheet, lalu review perubahan.'
+        : `Pilih Employee untuk ${domain === 'employment' ? 'Employment / Status' : domain}. Maksimal ${limit} Employee per command. Atur perubahan di bawah matriks.`;
+      if (!state.loading && !state.loadError) setStatus(`${state.rows.length} baris dimuat. ${domain === 'employee' ? 'Edit sel atau gunakan Isi ke pilihan.' : 'Pilih Employee lalu atur command di bawah matriks.'}`);
+      renderRows();
+    },
   };
 
-  root.querySelector('[data-bulk-filter]').addEventListener('submit', (event) => {
-    event.preventDefault();
+  const filterForm = root.querySelector('[data-bulk-filter]');
+  function applyFilters(filters) {
+    if (state.busy) return;
     if (isDirty() && !window.confirm('Filter baru akan membuang perubahan staging. Lanjutkan?')) return;
-    const form = new FormData(event.currentTarget); state.filters = {};
-    form.forEach((value, key) => { if (String(value).trim()) state.filters[key] = String(value).trim(); });
-    state.page = 1; resetStaging(false); loadRows({ force: true });
+    state.filters = filters; state.page = 1;
+    [...filterForm.elements].forEach((input) => {
+      if (input.name) input.value = filters[input.name] ?? (input.name === 'sort' ? 'name' : input.name === 'direction' ? 'asc' : '');
+    });
+    const location = new URL(window.location.href);
+    location.search = '';
+    location.searchParams.set('domain', state.domain);
+    Object.entries(filters).forEach(([key, value]) => location.searchParams.set(key, value));
+    window.history.replaceState({}, '', location);
+    renderScope(); loadRows({ force: true });
+  }
+  function renderScope() {
+    const summary = root.querySelector('[data-scope-summary]');
+    summary.replaceChildren();
+    const names = { q: 'Pencarian', status: 'Status', site_id: 'Site', department_id: 'Department', position_id: 'Position', job_level_id: 'Level', certificate_type_id: 'Sertifikasi', assignment_id: 'Assignment', join_from: 'Bergabung sejak', join_to: 'Bergabung sampai', profile_completeness: 'Kelengkapan profil', account_registration: 'Akun', contract_expiry_days: 'Kontrak berakhir (hari)', compliance_expiry_days: 'Kepatuhan berakhir (hari)' };
+    Object.entries(state.filters).filter(([key, value]) => value !== '' && !['sort', 'direction'].includes(key)).forEach(([key, value]) => {
+      const control = filterForm.elements.namedItem(key);
+      const display = control?.tagName === 'SELECT' ? control.selectedOptions[0]?.textContent || value : value;
+      const button = createCell('button', `${names[key] || key}: ${display} ×`);
+      button.type = 'button'; button.setAttribute('aria-label', `Hapus filter ${names[key] || key}`);
+      button.addEventListener('click', () => { const filters = { ...state.filters }; delete filters[key]; applyFilters(filters); });
+      summary.appendChild(button);
+    });
+    if (!summary.children.length) summary.textContent = 'Scope: seluruh Employee dalam tenant yang dapat Anda akses.';
+  }
+  filterForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const filters = {};
+    new FormData(filterForm).forEach((value, key) => { if (String(value).trim()) filters[key] = String(value).trim(); });
+    applyFilters(filters);
   });
+  root.querySelector('[data-filter-reset]').addEventListener('click', () => applyFilters({ sort: 'name', direction: 'asc' }));
   root.querySelector('[data-bulk-refresh]').addEventListener('click', () => loadRows());
   root.querySelector('[data-select-page]').addEventListener('change', (event) => {
+    const checked = event.target.checked;
+    if (isDirty() && (state.allFiltered || !checked) && !window.confirm('Perubahan pada pilihan yang dilepas akan dibuang. Lanjutkan?')) { updateSummary(); return; }
     state.allFiltered = false; state.bulkCommand = null;
-    state.rows.forEach((row) => event.target.checked ? state.selected.add(row.employee_id) : state.selected.delete(row.employee_id)); renderRows();
+    state.rows.forEach((row) => {
+      if (checked) state.selected.add(row.employee_id);
+      else { state.selected.delete(row.employee_id); state.edits.delete(row.employee_id); }
+    });
+    state.preview = null; renderRows();
   });
   root.querySelector('[data-select-filtered]').addEventListener('change', (event) => {
+    const checked = event.target.checked;
     if (state.total > Number(limits.selection || 1000)) { event.target.checked = false; setStatus(`Hasil filter ${state.total} melewati batas ${limits.selection}. Persempit filter.`, true); return; }
-    if (isDirty() && !window.confirm('Memilih seluruh hasil filter akan mengganti staging per baris. Lanjutkan?')) { event.target.checked = false; return; }
-    resetStaging(false); state.allFiltered = event.target.checked; renderRows();
+    if (isDirty() && !window.confirm('Mengubah pilihan seluruh hasil filter akan mengganti staging. Lanjutkan?')) { updateSummary(); return; }
+    resetStaging(false); state.allFiltered = checked; renderRows();
   });
   root.querySelector('[data-fill-apply]').addEventListener('click', () => fillSelection(false));
   root.querySelector('[data-fill-clear]').addEventListener('click', () => fillSelection(true));
@@ -409,8 +529,18 @@
   modal.addEventListener('click', (event) => { if (event.target === modal) closeModal(); });
   root.querySelector('[data-page-prev]').addEventListener('click', () => { state.page -= 1; loadRows({ preserve: true }); });
   root.querySelector('[data-page-next]').addEventListener('click', () => { state.page += 1; loadRows({ preserve: true }); });
+  root.querySelector('[data-page-size]').addEventListener('change', (event) => { state.perPage = Number(event.target.value); state.page = 1; loadRows({ preserve: true }); });
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !modal.hidden) closeModal(); });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Tab') return;
+    const dialog = root.querySelector('.bulk-modal:not([hidden])');
+    if (!dialog) return;
+    const focusable = [...dialog.querySelectorAll('button:not(:disabled), a[href], input, select, [tabindex="0"]')].filter((node) => node.getClientRects().length);
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement.matches('[role="dialog"]'))) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+  });
   window.addEventListener('beforeunload', (event) => { if (isDirty()) { event.preventDefault(); event.returnValue = ''; } });
 
-  loadRows({ force: true });
+  renderScope(); loadRows({ force: true });
 })();

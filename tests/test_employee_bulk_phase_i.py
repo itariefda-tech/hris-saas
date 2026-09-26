@@ -493,13 +493,13 @@ def test_phase_i_browser_creates_drafts_without_applying_employee(employee_bulk_
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.on("dialog", lambda dialog: dialog.accept())
         page.goto(f"{base_url}/dashboard/admin/employees", wait_until="networkidle")
-        page.get_by_role("button", name="Pilih", exact=True).click()
+        page.locator("[data-employee-bulk-toggle]").click()
         for name in ("Bulk Active", "Bulk Registered"):
             page.locator("[data-employee-bulk-row]").filter(has_text=name).locator(
                 "[data-employee-bulk-checkbox]"
             ).check()
         page.locator("[data-employee-bulk-menu-toggle]").click()
-        page.get_by_role("menuitem", name="Preview Movement", exact=True).click()
+        page.locator('[data-employee-bulk-action="movement"]').click()
         movement_form = page.locator("[data-employee-bulk-movement-form]")
         movement_form.locator('[name="movement_type"]').select_option("PROMOTION")
         movement_form.locator('[name="effective_date"]').fill(date.today().isoformat())
