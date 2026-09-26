@@ -619,6 +619,23 @@
     user-select: none !important;
     -webkit-user-select: none !important;
   }
+  .roster-matrix-container.is-text-selection,
+  .roster-matrix-container.is-text-selection td,
+  .roster-matrix-container.is-text-selection th,
+  .roster-matrix-container.is-text-selection span,
+  .roster-matrix-container.is-text-selection strong {
+    cursor: text !important;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+  }
+  .roster-matrix-container.is-text-selection button,
+  .roster-matrix-container.is-text-selection a,
+  .roster-matrix-container.is-text-selection select,
+  .roster-matrix-container.is-text-selection input,
+  .roster-matrix-container.is-text-selection label,
+  .roster-matrix-container.is-text-selection .btn {
+    cursor: pointer !important;
+  }
   .roster-matrix-container::-webkit-scrollbar {
     height: 30px;
   }
@@ -2742,8 +2759,41 @@
       let hasDragged = false;
       let lastX = 0;
 
+      const isModifierActive = (e) => Boolean(e.shiftKey || e.ctrlKey || e.altKey);
+
+      const updateSelectionMode = (active) => {
+        container.classList.toggle('is-text-selection', active);
+      };
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt') {
+          updateSelectionMode(true);
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (!isModifierActive(e)) {
+          updateSelectionMode(false);
+        }
+      });
+
+      container.addEventListener('mouseenter', (e) => {
+        updateSelectionMode(isModifierActive(e));
+      });
+
+      container.addEventListener('mousemove', (e) => {
+        if (!isDown) {
+          updateSelectionMode(isModifierActive(e));
+        }
+      });
+
+      container.addEventListener('mouseleave', () => {
+        updateSelectionMode(false);
+      });
+
       container.addEventListener("mousedown", (e) => {
         if (e.button !== 0) return;
+        if (isModifierActive(e)) return;
         if (e.target.closest("button, a, input, select, textarea, label")) return;
         if (container.scrollWidth <= container.clientWidth) return;
         isDown = true;

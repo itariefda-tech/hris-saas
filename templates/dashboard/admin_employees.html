@@ -176,6 +176,15 @@
     user-select: none !important;
     -webkit-user-select: none !important;
   }
+  .employee-table-wrap.is-text-selection,
+  .employee-table-wrap.is-text-selection td,
+  .employee-table-wrap.is-text-selection th,
+  .employee-table-wrap.is-text-selection span,
+  .employee-table-wrap.is-text-selection strong {
+    cursor: text !important;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+  }
   .employee-table-wrap button,
   .employee-table-wrap a,
   .employee-table-wrap select,
@@ -183,6 +192,14 @@
   .employee-table-wrap label,
   .employee-table-wrap .btn {
     cursor: pointer;
+  }
+  .employee-table-wrap.is-text-selection button,
+  .employee-table-wrap.is-text-selection a,
+  .employee-table-wrap.is-text-selection select,
+  .employee-table-wrap.is-text-selection input,
+  .employee-table-wrap.is-text-selection label,
+  .employee-table-wrap.is-text-selection .btn {
+    cursor: pointer !important;
   }
   .employee-table-wrap table { min-width: 1080px; table-layout: fixed; }
   .employee-list-table .employee-view-straight { display: none; }
@@ -1746,8 +1763,42 @@
           );
         };
 
+        const isModifierActive = (e) => Boolean(e.shiftKey || e.ctrlKey || e.altKey);
+
+        const updateSelectionMode = (active) => {
+          container.classList.toggle('is-text-selection', active);
+        };
+
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt') {
+            updateSelectionMode(true);
+          }
+        });
+
+        window.addEventListener('keyup', (e) => {
+          if (!isModifierActive(e)) {
+            updateSelectionMode(false);
+          }
+        });
+
+        container.addEventListener('mouseenter', (e) => {
+          updateSelectionMode(isModifierActive(e));
+        });
+
+        container.addEventListener('mousemove', (e) => {
+          if (!isDown) {
+            updateSelectionMode(isModifierActive(e));
+          }
+        });
+
+        container.addEventListener('mouseleave', () => {
+          updateSelectionMode(false);
+        });
+
         container.addEventListener('mousedown', (e) => {
           if (e.button !== 0) return;
+          // When Shift, Ctrl, or Alt is held down, allow standard text selection & copy!
+          if (isModifierActive(e)) return;
           if (isInteractive(e.target)) return;
           const canScroll = container.scrollWidth > container.clientWidth || container.dataset.viewMode === 'straight';
           if (!canScroll) return;
