@@ -96,37 +96,275 @@
   .employee-bulk-execute-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
   .employee-search-input { min-width: 260px; min-height: 34px; padding: 7px 10px; font-size: 13px; }
   .employee-search-trigger { min-width: 38px; min-height: 34px; justify-content: center; padding: 7px 10px; font-size: 15px; line-height: 1; }
+  /* ===== FILTER SHELL & TRIGGER ===== */
   .employee-filter-shell { position: relative; }
   .employee-filter-trigger { min-width: 0; min-height: 34px; justify-content: center; gap: 8px; padding: 7px 11px; }
   .employee-filter-trigger.has-active-filters { border-color: rgba(56,189,248,.58); background: rgba(56,189,248,.12); color: var(--text); }
   .employee-filter-count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 900; line-height: 1; }
   .employee-filter-count[hidden] { display: none; }
-  .employee-filter-chevron { font-size: 15px; line-height: 1; }
-  .employee-filter-panel { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; display: grid; grid-template-columns: minmax(200px, .8fr) minmax(280px, 1fr); width: min(640px, calc(100vw - 48px)); overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 18px 42px rgba(0,0,0,.34); }
+
+  /* ===== FILTER PANEL — MODERN REDESIGN ===== */
+  .employee-filter-panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    width: min(720px, calc(100vw - 32px));
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
+    border-radius: 16px;
+    background: var(--panel);
+    box-shadow: 0 4px 6px rgba(0,0,0,0.04), 0 10px 30px rgba(0,0,0,0.14), 0 24px 56px rgba(0,0,0,0.12);
+    transform-origin: top right;
+    animation: efp-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes efp-in {
+    from { opacity: 0; transform: scale(0.94) translateY(-6px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
   .employee-filter-panel[hidden] { display: none; }
-  .employee-filter-categories { display: grid; align-content: start; padding: 5px; border-right: 1px solid var(--border); }
-  .employee-filter-category { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 34px; padding: 7px 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-  .employee-filter-category:hover, .employee-filter-category:focus-visible, .employee-filter-category.is-active { border-color: rgba(56,189,248,.35); background: rgba(56,189,248,.12); outline: none; }
-  .employee-filter-category.has-value { color: var(--accent); font-weight: 800; }
-  .employee-filter-category-meta { display: inline-flex; align-items: center; gap: 7px; }
-  .employee-filter-category-mark { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: rgba(34,197,94,.16); color: #22c55e; font-size: 11px; font-weight: 900; line-height: 1; }
+
+  /* Panel Header */
+  .employee-filter-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px 12px;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--panel) 92%, var(--accent) 8%) 0%, color-mix(in srgb, var(--panel) 98%, var(--accent) 2%) 100%);
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, var(--accent) 12%);
+  }
+  .employee-filter-panel-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+  }
+  .employee-filter-panel-title svg {
+    width: 16px; height: 16px;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .employee-filter-panel-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 900;
+    line-height: 1;
+    box-shadow: 0 2px 6px rgba(37,99,235,0.4);
+  }
+  .employee-filter-panel-badge[hidden] { display: none; }
+  .employee-filter-panel-close {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px;
+    border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+    cursor: pointer; transition: background 0.15s, color 0.15s; font: inherit;
+  }
+  .employee-filter-panel-close:hover, .employee-filter-panel-close:focus-visible {
+    background: color-mix(in srgb, var(--border) 60%, transparent); color: var(--text); outline: none;
+  }
+  .employee-filter-panel-close svg { width: 15px; height: 15px; stroke: currentColor; flex-shrink: 0; }
+
+  /* Panel Body — flat grid showing all filters at once */
+  .employee-filter-panel-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 16px 18px;
+    overflow-y: auto;
+    max-height: 72vh;
+  }
+
+  /* Each filter field block */
+  .employee-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--panel) 80%, var(--border) 20%);
+    transition: border-color 0.15s, box-shadow 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+  .employee-filter-field::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2.5px;
+    border-radius: 12px 12px 0 0;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .employee-filter-field:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  .employee-filter-field:focus-within::before { opacity: 1; }
+  .employee-filter-field.has-value {
+    border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+    background: color-mix(in srgb, var(--panel) 88%, var(--accent) 4%);
+  }
+  .employee-filter-field.has-value::before { opacity: 1; }
+
+  /* Field accent top-strip colors */
+  .employee-filter-field--status::before    { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+  .employee-filter-field--account::before   { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+  .employee-filter-field--project::before   { background: linear-gradient(90deg, #10b981, #34d399); }
+  .employee-filter-field--position::before  { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .employee-filter-field--level::before     { background: linear-gradient(90deg, #f43f5e, #fb7185); }
+  .employee-filter-field--certificate::before { background: linear-gradient(90deg, #06b6d4, #22d3ee); }
+  .employee-filter-field--join::before      { background: linear-gradient(90deg, #6366f1, #818cf8); }
+  .employee-filter-field--completeness::before { background: linear-gradient(90deg, #d97706, #f59e0b); }
+
+  .employee-filter-field__label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    line-height: 1;
+  }
+  .employee-filter-field__label svg { width: 12px; height: 12px; stroke: currentColor; flex-shrink: 0; opacity: 0.75; }
+  .employee-filter-field__label .efp-active-dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 2px rgba(16,185,129,0.22);
+    margin-left: auto;
+    opacity: 0;
+    transition: opacity 0.15s;
+    flex-shrink: 0;
+  }
+  .employee-filter-field.has-value .efp-active-dot { opacity: 1; }
+
+  .employee-filter-field .input {
+    height: 36px; min-height: 36px;
+    padding: 7px 10px;
+    font-size: 13px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: color-mix(in srgb, var(--panel) 90%, transparent);
+    color: var(--text);
+    transition: border-color 0.15s;
+  }
+  .employee-filter-field .input:focus { border-color: var(--accent); outline: none; }
+
+  /* Join date: spans 2 cols as date range */
+  .employee-filter-field--join-wide { grid-column: 1 / -1; }
+  .employee-filter-field--join-wide .efp-date-range {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .efp-date-item { display: flex; flex-direction: column; gap: 5px; }
+  .efp-date-item__sublabel {
+    font-size: 10px; font-weight: 700; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+
+  /* Hide original sidebar structures (kept for JS compat) */
+  .employee-filter-categories { display: none; }
+  .employee-filter-panels      { display: none; }
+  .employee-filter-section     { display: none; }
+  .employee-filter-arrow       { display: none; }
   .employee-filter-category-mark[hidden] { display: none; }
-  .employee-filter-arrow { color: var(--muted); font-size: 18px; line-height: 1; }
-  .employee-filter-panels { display: grid; min-width: 0; padding: 8px; }
-  .employee-filter-section { display: grid; gap: 8px; align-content: start; }
-  .employee-filter-section[hidden] { display: none; }
-  .employee-filter-section .form-row { grid-template-columns: 1fr; gap: 5px; min-height: 34px; padding: 7px 10px; border: 1px solid transparent; border-radius: 7px; background: rgba(255,255,255,.025); color: var(--text); font-size: 13px; font-weight: 700; }
-  .employee-filter-section .input { min-height: 34px; padding: 7px 34px 7px 10px; font-size: 13px; }
-  .employee-filter-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 8px; border-top: 1px solid var(--border); grid-column: 1 / -1; }
-  .employee-filter-actions .btn { min-height: 34px; padding: 7px 11px; font-size: 13px; }
-  .employee-active-filter-summary { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .employee-filter-category-mark { display: none; }
+  .employee-filter-actions     { display: none; }
+
+  /* Panel footer actions */
+  .employee-filter-panel-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 18px;
+    border-top: 1px solid color-mix(in srgb, var(--border) 70%, var(--accent) 8%);
+    background: color-mix(in srgb, var(--panel) 95%, var(--border));
+  }
+  .employee-filter-panel-actions .efp-active-count { color: var(--muted); font-size: 12px; font-weight: 700; }
+  .employee-filter-panel-actions .efp-active-count strong { color: var(--accent); font-weight: 900; }
+  .employee-filter-panel-actions-btns { display: flex; align-items: center; gap: 8px; }
+  .employee-filter-panel-actions .btn { height: 36px; min-height: 36px; padding: 7px 16px; font-size: 13px; border-radius: 10px; }
+  .employee-filter-panel-actions .btn-apply {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #fff; border: none; font-weight: 800;
+    box-shadow: 0 2px 8px rgba(37,99,235,0.35);
+    cursor: pointer; transition: box-shadow 0.15s, transform 0.12s;
+    display: inline-flex; align-items: center; gap: 7px;
+  }
+  .employee-filter-panel-actions .btn-apply:hover, .employee-filter-panel-actions .btn-apply:focus-visible {
+    box-shadow: 0 4px 14px rgba(37,99,235,0.45); transform: translateY(-1px); outline: none;
+  }
+  .employee-filter-panel-actions .btn-apply svg { width: 14px; height: 14px; stroke: currentColor; flex-shrink: 0; }
+
+  /* Active filter summary chips (below toolbar) */
+  .employee-active-filter-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    margin-top: 10px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--border) 60%, var(--accent) 15%);
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  }
   .employee-active-filter-summary[hidden] { display: none; }
-  .employee-active-filter-label { flex: 0 0 auto; color: var(--muted); font-size: 12px; font-weight: 800; }
-  .employee-active-filter-chips { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
-  .employee-active-filter-chip { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-height: 28px; padding: 5px 8px; border: 1px solid rgba(56,189,248,.34); border-radius: 999px; background: rgba(56,189,248,.10); color: var(--text); font-size: 12px; font-weight: 700; line-height: 1.2; text-decoration: none; }
-  .employee-active-filter-chip:hover, .employee-active-filter-chip:focus-visible { border-color: var(--accent); background: rgba(56,189,248,.18); outline: none; }
-  .employee-active-filter-chip strong { color: var(--accent); font-size: 14px; line-height: 1; }
-  .employee-active-filter-reset { flex: 0 0 auto; color: var(--accent); font-size: 12px; font-weight: 800; text-decoration: none; }
+  .employee-active-filter-label {
+    flex: 0 0 auto;
+    display: flex; align-items: center; gap: 6px;
+    color: var(--muted); font-size: 11px; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap;
+  }
+  .employee-active-filter-label svg { width: 12px; height: 12px; stroke: currentColor; flex-shrink: 0; }
+  .employee-active-filter-chips {
+    display: flex; align-items: center; gap: 6px;
+    flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none;
+  }
+  .employee-active-filter-chips::-webkit-scrollbar { display: none; }
+  .employee-active-filter-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    flex: 0 0 auto; height: 26px; padding: 4px 9px;
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+    color: var(--text); font-size: 12px; font-weight: 700; line-height: 1.2; text-decoration: none;
+    transition: background 0.12s, border-color 0.12s, transform 0.1s;
+  }
+  .employee-active-filter-chip:hover, .employee-active-filter-chip:focus-visible {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+    transform: translateY(-1px); outline: none;
+  }
+  .employee-active-filter-chip strong { color: var(--accent); font-size: 13px; line-height: 1; }
+  .employee-active-filter-reset {
+    flex: 0 0 auto;
+    display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 4px 10px;
+    border-radius: 999px; border: 1px solid rgba(239,68,68,0.28); background: rgba(239,68,68,0.08);
+    color: #ef4444; font-size: 12px; font-weight: 800; text-decoration: none;
+    transition: background 0.12s, border-color 0.12s; white-space: nowrap;
+  }
+  .employee-active-filter-reset:hover, .employee-active-filter-reset:focus-visible {
+    background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.5); outline: none;
+  }
   .employee-column-selector { position: relative; }
   .employee-column-trigger { min-width: 38px; min-height: 34px; justify-content: center; padding: 7px 10px; font-size: 16px; line-height: 1; }
   .employee-column-selector-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; display: grid; gap: 8px; min-width: 220px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 16px 36px rgba(0,0,0,.24); }
@@ -1041,124 +1279,192 @@
             </button>
             <form class="employee-filter-panel" id="employee-filter-panel" method="get" aria-label="Filter pegawai" hidden data-employee-filter-panel>
               <input type="hidden" name="q" value="{{ request.args.get('q', '') }}" />
+
+              <!-- Sidebar category tabs — hidden by CSS, kept for JS syncFilterSelectionIndicators() compat -->
               <div class="employee-filter-categories" role="tablist" aria-label="Employee filter categories">
-                <button class="employee-filter-category is-active{% if request.args.get('status') %} has-value{% endif %}" type="button" role="tab" aria-selected="true" data-employee-filter-category="status" aria-controls="employee-filter-section-status">
-                  <span>Status</span>
-                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('status') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
-                </button>
-                <button class="employee-filter-category{% if request.args.get('account_registration') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="account-registration" aria-controls="employee-filter-section-account-registration">
-                  <span>Status Akun</span>
-                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('account_registration') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
-                </button>
-                <button class="employee-filter-category{% if request.args.get('site_id') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="assignment" aria-controls="employee-filter-section-assignment">
-                  <span>Project</span>
-                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('site_id') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
-                </button>
-                <button class="employee-filter-category{% if request.args.get('position_id') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="job-position" aria-controls="employee-filter-section-job-position">
-                  <span>Job position</span>
-                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('position_id') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
-                </button>
-                <button class="employee-filter-category{% if request.args.get('job_level_id') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="job-level" aria-controls="employee-filter-section-job-level">
-                  <span>Job level</span>
-                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('job_level_id') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
-                </button>
-                <button class="employee-filter-category{% if request.args.get('certificate_type_id') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="certificate" aria-controls="employee-filter-section-certificate">
-                  <span>Sertifikat</span>
-                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('certificate_type_id') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
-                </button>
-                <button class="employee-filter-category{% if request.args.get('join_from') or request.args.get('join_to') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="join-date" aria-controls="employee-filter-section-join-date">
-                  <span>Join date</span>
-                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not (request.args.get('join_from') or request.args.get('join_to')) %} hidden{% endif %}>{% if request.args.get('join_from') and request.args.get('join_to') %}2{% else %}✓{% endif %}</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
-                </button>
-                <button class="employee-filter-category{% if request.args.get('profile_completeness') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="completeness" aria-controls="employee-filter-section-completeness">
-                  <span>Kelengkapan data</span>
-                  <span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('profile_completeness') %} hidden{% endif %}>✓</span><span class="employee-filter-arrow" aria-hidden="true">›</span></span>
-                </button>
+                <button class="employee-filter-category is-active{% if request.args.get('status') %} has-value{% endif %}" type="button" role="tab" aria-selected="true" data-employee-filter-category="status" aria-controls="employee-filter-section-status"><span>Status</span><span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('status') %} hidden{% endif %}>&#x2713;</span></span></button>
+                <button class="employee-filter-category{% if request.args.get('account_registration') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="account-registration" aria-controls="employee-filter-section-account-registration"><span>Status Akun</span><span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('account_registration') %} hidden{% endif %}>&#x2713;</span></span></button>
+                <button class="employee-filter-category{% if request.args.get('site_id') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="assignment" aria-controls="employee-filter-section-assignment"><span>Project</span><span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('site_id') %} hidden{% endif %}>&#x2713;</span></span></button>
+                <button class="employee-filter-category{% if request.args.get('position_id') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="job-position" aria-controls="employee-filter-section-job-position"><span>Job position</span><span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('position_id') %} hidden{% endif %}>&#x2713;</span></span></button>
+                <button class="employee-filter-category{% if request.args.get('job_level_id') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="job-level" aria-controls="employee-filter-section-job-level"><span>Job level</span><span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('job_level_id') %} hidden{% endif %}>&#x2713;</span></span></button>
+                <button class="employee-filter-category{% if request.args.get('certificate_type_id') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="certificate" aria-controls="employee-filter-section-certificate"><span>Sertifikat</span><span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('certificate_type_id') %} hidden{% endif %}>&#x2713;</span></span></button>
+                <button class="employee-filter-category{% if request.args.get('join_from') or request.args.get('join_to') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="join-date" aria-controls="employee-filter-section-join-date"><span>Join date</span><span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not (request.args.get('join_from') or request.args.get('join_to')) %} hidden{% endif %}>{% if request.args.get('join_from') and request.args.get('join_to') %}2{% else %}&#x2713;{% endif %}</span></span></button>
+                <button class="employee-filter-category{% if request.args.get('profile_completeness') %} has-value{% endif %}" type="button" role="tab" aria-selected="false" data-employee-filter-category="completeness" aria-controls="employee-filter-section-completeness"><span>Kelengkapan data</span><span class="employee-filter-category-meta"><span class="employee-filter-category-mark" data-employee-filter-category-mark aria-hidden="true"{% if not request.args.get('profile_completeness') %} hidden{% endif %}>&#x2713;</span></span></button>
               </div>
+              <!-- Hidden filter sections — kept for JS sync compat -->
               <div class="employee-filter-panels">
-                <section class="employee-filter-section is-active" id="employee-filter-section-status" role="tabpanel" data-employee-filter-section="status">
-                  <label class="form-row">Status
-                    <select class="input" name="status">
-                      <option value="">All Status</option>
-                      {% for status in ["active", "inactive", "probation", "contract", "permanent", "resigned", "terminated"] %}
-                      <option value="{{ status }}" {% if request.args.get('status') == status %}selected{% endif %}>{{ status|replace('_', ' ')|title }}</option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                </section>
-                <section class="employee-filter-section" id="employee-filter-section-account-registration" role="tabpanel" data-employee-filter-section="account-registration" hidden>
-                  <label class="form-row">Status Akun
-                    <select class="input" name="account_registration">
-                      <option value="">Semua status akun</option>
-                      <option value="registered" {% if request.args.get('account_registration') == 'registered' %}selected{% endif %}>Registered</option>
-                      <option value="unregistered" {% if request.args.get('account_registration') == 'unregistered' %}selected{% endif %}>Unregistered</option>
-                      <option value="registered_setup_pending" {% if request.args.get('account_registration') == 'registered_setup_pending' %}selected{% endif %}>Registered - Setup pending</option>
-                      <option value="registered_ready" {% if request.args.get('account_registration') == 'registered_ready' %}selected{% endif %}>Registered - Ready</option>
-                      <option value="registered_disabled" {% if request.args.get('account_registration') == 'registered_disabled' %}selected{% endif %}>Registered - Disabled</option>
-                    </select>
-                  </label>
-                </section>
-                <section class="employee-filter-section" id="employee-filter-section-assignment" role="tabpanel" data-employee-filter-section="assignment" hidden>
-                  <label class="form-row">Project
-                    <select class="input" name="site_id">
-                      <option value="">Semua Project</option>
-                      {% for assignment in assignment_options %}
-                      <option value="{{ assignment.id }}" {% if request.args.get('site_id') == assignment.id|string %}selected{% endif %}>{{ assignment.site_name }}</option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                </section>
-                <section class="employee-filter-section" id="employee-filter-section-job-position" role="tabpanel" data-employee-filter-section="job-position" hidden>
-                  <label class="form-row">Job position
-                    <select class="input" name="position_id">
-                      <option value="">All Job Positions</option>
-                      {% for position in positions %}
-                      <option value="{{ position.id }}" {% if request.args.get('position_id') == position.id|string %}selected{% endif %}>{{ position.name }}</option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                </section>
-                <section class="employee-filter-section" id="employee-filter-section-job-level" role="tabpanel" data-employee-filter-section="job-level" hidden>
-                  <label class="form-row">Job level
-                    <select class="input" name="job_level_id">
-                      <option value="">All Job Levels</option>
-                      {% for job_level in job_levels %}
-                      <option value="{{ job_level.id }}" {% if request.args.get('job_level_id') == job_level.id|string %}selected{% endif %}>{{ job_level.name }}</option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                </section>
-                <section class="employee-filter-section" id="employee-filter-section-certificate" role="tabpanel" data-employee-filter-section="certificate" hidden>
-                  <label class="form-row">Sertifikat
-                    <select class="input" name="certificate_type_id">
-                      <option value="">Semua sertifikat</option>
-                      {% for certificate in certificate_types %}
-                      <option value="{{ certificate.id }}" {% if request.args.get('certificate_type_id') == certificate.id|string %}selected{% endif %}>{{ certificate.certificate_code }} - {{ certificate.certificate_name }}</option>
-                      {% endfor %}
-                    </select>
-                  </label>
-                </section>
-                <section class="employee-filter-section" id="employee-filter-section-join-date" role="tabpanel" data-employee-filter-section="join-date" hidden>
-                  <label class="form-row">Join From
-                    <input class="input" type="date" name="join_from" value="{{ request.args.get('join_from', '') }}" />
-                  </label>
-                  <label class="form-row">Join To
-                    <input class="input" type="date" name="join_to" value="{{ request.args.get('join_to', '') }}" />
-                  </label>
-                </section>
-                <section class="employee-filter-section" id="employee-filter-section-completeness" role="tabpanel" data-employee-filter-section="completeness" hidden>
-                  <label class="form-row">Kelengkapan data
-                    <select class="input" name="profile_completeness">
-                      <option value="">Semua employee</option>
-                      <option value="incomplete" {% if request.args.get('profile_completeness') == 'incomplete' %}selected{% endif %}>Perlu dilengkapi</option>
-                    </select>
-                  </label>
-                </section>
+                <section class="employee-filter-section is-active" id="employee-filter-section-status" role="tabpanel" data-employee-filter-section="status"><select data-compat-name="status" style="display:none"><option value="">All Status</option>{% for status in ["active", "inactive", "probation", "contract", "permanent", "resigned", "terminated"] %}<option value="{{ status }}" {% if request.args.get('status') == status %}selected{% endif %}>{{ status }}</option>{% endfor %}</select></section>
+                <section class="employee-filter-section" id="employee-filter-section-account-registration" role="tabpanel" data-employee-filter-section="account-registration" hidden><select data-compat-name="account_registration" style="display:none"><option value="">All</option><option value="registered" {% if request.args.get('account_registration') == 'registered' %}selected{% endif %}>registered</option><option value="unregistered" {% if request.args.get('account_registration') == 'unregistered' %}selected{% endif %}>unregistered</option><option value="registered_setup_pending" {% if request.args.get('account_registration') == 'registered_setup_pending' %}selected{% endif %}>registered_setup_pending</option><option value="registered_ready" {% if request.args.get('account_registration') == 'registered_ready' %}selected{% endif %}>registered_ready</option><option value="registered_disabled" {% if request.args.get('account_registration') == 'registered_disabled' %}selected{% endif %}>registered_disabled</option></select></section>
+                <section class="employee-filter-section" id="employee-filter-section-assignment" role="tabpanel" data-employee-filter-section="assignment" hidden><select data-compat-name="site_id" style="display:none"><option value="">All</option>{% for assignment in assignment_options %}<option value="{{ assignment.id }}" {% if request.args.get('site_id') == assignment.id|string %}selected{% endif %}>{{ assignment.site_name }}</option>{% endfor %}</select></section>
+                <section class="employee-filter-section" id="employee-filter-section-job-position" role="tabpanel" data-employee-filter-section="job-position" hidden><select data-compat-name="position_id" style="display:none"><option value="">All</option>{% for position in positions %}<option value="{{ position.id }}" {% if request.args.get('position_id') == position.id|string %}selected{% endif %}>{{ position.name }}</option>{% endfor %}</select></section>
+                <section class="employee-filter-section" id="employee-filter-section-job-level" role="tabpanel" data-employee-filter-section="job-level" hidden><select data-compat-name="job_level_id" style="display:none"><option value="">All</option>{% for job_level in job_levels %}<option value="{{ job_level.id }}" {% if request.args.get('job_level_id') == job_level.id|string %}selected{% endif %}>{{ job_level.name }}</option>{% endfor %}</select></section>
+                <section class="employee-filter-section" id="employee-filter-section-certificate" role="tabpanel" data-employee-filter-section="certificate" hidden><select data-compat-name="certificate_type_id" style="display:none"><option value="">All</option>{% for certificate in certificate_types %}<option value="{{ certificate.id }}" {% if request.args.get('certificate_type_id') == certificate.id|string %}selected{% endif %}>{{ certificate.certificate_code }}</option>{% endfor %}</select></section>
+                <section class="employee-filter-section" id="employee-filter-section-join-date" role="tabpanel" data-employee-filter-section="join-date" hidden><input type="date" data-compat-name="join_from" value="{{ request.args.get('join_from', '') }}" style="display:none" /><input type="date" data-compat-name="join_to" value="{{ request.args.get('join_to', '') }}" style="display:none" /></section>
+                <section class="employee-filter-section" id="employee-filter-section-completeness" role="tabpanel" data-employee-filter-section="completeness" hidden><select data-compat-name="profile_completeness" style="display:none"><option value="">All</option><option value="incomplete" {% if request.args.get('profile_completeness') == 'incomplete' %}selected{% endif %}>incomplete</option></select></section>
               </div>
-              <div class="employee-filter-actions">
+              <!-- OLD filter-actions hidden for JS compat -->
+              <div class="employee-filter-actions" style="display:none">
                 <a class="btn secondary" href="{{ url_for('admin.employees') }}">Reset</a>
                 <button class="btn" type="submit">Apply</button>
               </div>
+
+              <!-- MODERN FILTER PANEL UI -->
+
+              <!-- Header -->
+              <div class="employee-filter-panel-header">
+                <span class="employee-filter-panel-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                  Filter Employee
+                  <span class="employee-filter-panel-badge" data-efp-badge{% if not employee_active_filters.count %} hidden{% endif %}>{{ employee_active_filters.count }}</span>
+                </span>
+                <button type="button" class="employee-filter-panel-close" data-employee-filter-close aria-label="Tutup filter panel">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+              </div>
+
+              <!-- Body: 2-column grid — all filters visible at once -->
+              <div class="employee-filter-panel-body">
+
+                <!-- Status Employee -->
+                <div class="employee-filter-field employee-filter-field--status{% if request.args.get('status') %} has-value{% endif %}">
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                    Status Employee
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" name="status" data-efp-control>
+                    <option value="">Semua Status</option>
+                    {% for status in ["active", "inactive", "probation", "contract", "permanent", "resigned", "terminated"] %}
+                    <option value="{{ status }}" {% if request.args.get('status') == status %}selected{% endif %}>{{ status|replace('_', ' ')|title }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <!-- Status Akun -->
+                <div class="employee-filter-field employee-filter-field--account{% if request.args.get('account_registration') %} has-value{% endif %}">
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                    Status Akun
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" name="account_registration" data-efp-control>
+                    <option value="">Semua Status Akun</option>
+                    <option value="registered" {% if request.args.get('account_registration') == 'registered' %}selected{% endif %}>Registered</option>
+                    <option value="unregistered" {% if request.args.get('account_registration') == 'unregistered' %}selected{% endif %}>Unregistered</option>
+                    <option value="registered_setup_pending" {% if request.args.get('account_registration') == 'registered_setup_pending' %}selected{% endif %}>Registered &#8211; Setup Pending</option>
+                    <option value="registered_ready" {% if request.args.get('account_registration') == 'registered_ready' %}selected{% endif %}>Registered &#8211; Ready</option>
+                    <option value="registered_disabled" {% if request.args.get('account_registration') == 'registered_disabled' %}selected{% endif %}>Registered &#8211; Disabled</option>
+                  </select>
+                </div>
+
+                <!-- Project / Site -->
+                <div class="employee-filter-field employee-filter-field--project{% if request.args.get('site_id') %} has-value{% endif %}">
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"></path></svg>
+                    Project / Site
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" name="site_id" data-efp-control>
+                    <option value="">Semua Project</option>
+                    {% for assignment in assignment_options %}
+                    <option value="{{ assignment.id }}" {% if request.args.get('site_id') == assignment.id|string %}selected{% endif %}>{{ assignment.site_name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <!-- Job Position -->
+                <div class="employee-filter-field employee-filter-field--position{% if request.args.get('position_id') %} has-value{% endif %}">
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                    Job Position
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" name="position_id" data-efp-control>
+                    <option value="">Semua Jabatan</option>
+                    {% for position in positions %}
+                    <option value="{{ position.id }}" {% if request.args.get('position_id') == position.id|string %}selected{% endif %}>{{ position.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <!-- Job Level -->
+                <div class="employee-filter-field employee-filter-field--level{% if request.args.get('job_level_id') %} has-value{% endif %}">
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+                    Job Level
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" name="job_level_id" data-efp-control>
+                    <option value="">Semua Level</option>
+                    {% for job_level in job_levels %}
+                    <option value="{{ job_level.id }}" {% if request.args.get('job_level_id') == job_level.id|string %}selected{% endif %}>{{ job_level.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <!-- Sertifikat -->
+                <div class="employee-filter-field employee-filter-field--certificate{% if request.args.get('certificate_type_id') %} has-value{% endif %}">
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
+                    Sertifikat
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" name="certificate_type_id" data-efp-control>
+                    <option value="">Semua Sertifikat</option>
+                    {% for certificate in certificate_types %}
+                    <option value="{{ certificate.id }}" {% if request.args.get('certificate_type_id') == certificate.id|string %}selected{% endif %}>{{ certificate.certificate_code }} &#8211; {{ certificate.certificate_name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+
+                <!-- Tanggal Bergabung - spans 2 columns -->
+                <div class="employee-filter-field employee-filter-field--join employee-filter-field--join-wide{% if request.args.get('join_from') or request.args.get('join_to') %} has-value{% endif %}">
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    Tanggal Bergabung
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <div class="efp-date-range">
+                    <div class="efp-date-item">
+                      <span class="efp-date-item__sublabel">Dari</span>
+                      <input class="input" type="date" name="join_from" value="{{ request.args.get('join_from', '') }}" data-efp-control />
+                    </div>
+                    <div class="efp-date-item">
+                      <span class="efp-date-item__sublabel">Sampai</span>
+                      <input class="input" type="date" name="join_to" value="{{ request.args.get('join_to', '') }}" data-efp-control />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Kelengkapan Data -->
+                <div class="employee-filter-field employee-filter-field--completeness{% if request.args.get('profile_completeness') %} has-value{% endif %}">
+                  <span class="employee-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                    Kelengkapan Data
+                    <span class="efp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select class="input" name="profile_completeness" data-efp-control>
+                    <option value="">Semua Employee</option>
+                    <option value="incomplete" {% if request.args.get('profile_completeness') == 'incomplete' %}selected{% endif %}>Perlu dilengkapi</option>
+                  </select>
+                </div>
+
+              </div><!-- /.employee-filter-panel-body -->
+
+              <!-- Footer Actions -->
+              <div class="employee-filter-panel-actions">
+                <span class="efp-active-count" data-efp-active-count aria-live="polite">
+                  {% if employee_active_filters.count %}<strong>{{ employee_active_filters.count }}</strong> filter aktif{% else %}Belum ada filter aktif{% endif %}
+                </span>
+                <div class="employee-filter-panel-actions-btns">
+                  <a class="btn secondary" href="{{ url_for('admin.employees') }}">Reset</a>
+                  <button class="btn btn-apply" type="submit">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    Terapkan Filter
+                  </button>
+                </div>
+              </div>
+
             </form>
           </div>
           <div class="employee-view-toggle" data-employee-view-toggle role="group" aria-label="Mode tampilan daftar Employee">
@@ -1257,9 +1563,15 @@
           {% endif %}
         </div>
         <div class="employee-active-filter-summary" data-employee-active-filter-summary{% if not employee_active_filters.count %} hidden{% endif %} aria-label="Ringkasan filter aktif">
-          <span class="employee-active-filter-label">Filter aktif:</span>
+          <span class="employee-active-filter-label">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+            Filter aktif:
+          </span>
           <div class="employee-active-filter-chips" data-employee-active-filter-chips></div>
-          <a class="employee-active-filter-reset" href="{{ url_for('admin.employees', q=request.args.get('q') or None) }}">Hapus semua</a>
+          <a class="employee-active-filter-reset" href="{{ url_for('admin.employees', q=request.args.get('q') or None) }}" title="Hapus semua filter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14H6L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4h6v2"></path></svg>
+            Hapus semua
+          </a>
         </div>
       </div>
 
@@ -1940,7 +2252,8 @@
     const toggle = filterRoot?.querySelector('[data-employee-filter-toggle]');
     if (filterRoot && panel && toggle) {
       const countBadge = toggle.querySelector('[data-employee-filter-count]');
-      const filterControls = Array.from(panel.querySelectorAll('[data-employee-filter-section] select[name], [data-employee-filter-section] input[name]'));
+      // filterControls: the real visible filter inputs (hidden compat selects now use data-compat-name, not name)
+      const filterControls = Array.from(panel.querySelectorAll('[data-efp-control][name]'));
       const summary = document.querySelector('[data-employee-active-filter-summary]');
       const summaryChips = summary?.querySelector('[data-employee-active-filter-chips]');
       const filterLabels = {
@@ -1955,20 +2268,33 @@
         profile_completeness: 'Kelengkapan data',
       };
       const controlHasValue = (control) => Boolean(String(control.value || '').trim());
+
+      // Category key → the set of control names that belong to it
+      const categoryControlMap = {
+        'status': ['status'],
+        'account-registration': ['account_registration'],
+        'assignment': ['site_id'],
+        'job-position': ['position_id'],
+        'job-level': ['job_level_id'],
+        'certificate': ['certificate_type_id'],
+        'join-date': ['join_from', 'join_to'],
+        'completeness': ['profile_completeness'],
+      };
+
       const syncFilterSelectionIndicators = () => {
         let selectedCount = 0;
         filterRoot.querySelectorAll('[data-employee-filter-category]').forEach((category) => {
           const key = category.getAttribute('data-employee-filter-category');
-          const section = filterRoot.querySelector(`[data-employee-filter-section="${key}"]`);
-          const categoryCount = section
-            ? Array.from(section.querySelectorAll('select[name], input[name]')).filter(controlHasValue).length
-            : 0;
+          const controlNames = new Set(categoryControlMap[key] || []);
+          const categoryCount = filterControls.filter(
+            (ctrl) => controlNames.has(ctrl.name) && controlHasValue(ctrl)
+          ).length;
           const mark = category.querySelector('[data-employee-filter-category-mark]');
           selectedCount += categoryCount;
           category.classList.toggle('has-value', categoryCount > 0);
           if (mark) {
             mark.hidden = categoryCount === 0;
-            mark.textContent = categoryCount > 1 ? String(categoryCount) : '✓';
+            mark.textContent = categoryCount > 1 ? String(categoryCount) : '\u2713';
           }
         });
         toggle.classList.toggle('has-active-filters', selectedCount > 0);
@@ -2046,6 +2372,50 @@
       });
       syncFilterSelectionIndicators();
       renderAppliedFilterSummary();
+
+      // === NEW MODERN FILTER PANEL ENHANCEMENTS ===
+
+      // Close button in panel header
+      panel.querySelector('[data-employee-filter-close]')?.addEventListener('click', () => {
+        closeFilter();
+        toggle.focus();
+      });
+
+      // Sync has-value class + header badge + footer count for visible [data-efp-control] inputs
+      const efpControls = Array.from(panel.querySelectorAll('[data-efp-control]'));
+      const efpBadge = panel.querySelector('[data-efp-badge]');
+      const efpActiveCount = panel.querySelector('[data-efp-active-count]');
+
+      const syncEfpControls = () => {
+        let activeCount = 0;
+        efpControls.forEach((control) => {
+          const hasVal = Boolean(String(control.value || '').trim());
+          if (hasVal) activeCount++;
+          const field = control.closest('.employee-filter-field');
+          if (field) field.classList.toggle('has-value', hasVal);
+        });
+        // Header badge
+        if (efpBadge) {
+          efpBadge.hidden = activeCount === 0;
+          efpBadge.textContent = String(activeCount);
+        }
+        // Footer count label
+        if (efpActiveCount) {
+          if (activeCount > 0) {
+            efpActiveCount.innerHTML = `<strong>${activeCount}</strong> filter aktif`;
+          } else {
+            efpActiveCount.textContent = 'Belum ada filter aktif';
+          }
+        }
+        // Also trigger legacy sync for the toolbar badge
+        syncFilterSelectionIndicators();
+      };
+      efpControls.forEach((control) => {
+        control.addEventListener('change', syncEfpControls);
+        control.addEventListener('input', syncEfpControls);
+      });
+      // Run once on load to reflect server-rendered values
+      syncEfpControls();
 
       document.addEventListener('click', (event) => {
         if (panel.hidden || filterRoot.contains(event.target)) return;
@@ -2637,5 +3007,5 @@
   })();
 </script>
 <script src="{{ url_for('static', filename='js/employee_inline_placement.js') }}"></script>
-<script src="{{ url_for('static', filename='js/employee_bulk_phase_h.js') }}?v=20260926e"></script>
+<script src="{{ url_for('static', filename='js/employee_bulk_phase_h.js') }}?v=20260926g"></script>
 {% endblock %}
