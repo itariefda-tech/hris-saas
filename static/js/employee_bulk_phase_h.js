@@ -99,12 +99,20 @@
     if (selected === 0) closeMenu();
   };
 
+  const BULK_SELECT_ICON = '<svg data-employee-bulk-icon="off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2"></rect><polyline points="7.5 12 10.5 15.5 16.5 8.5" stroke="#10b981" style="stroke: #10b981 !important;" stroke-width="2.5"></polyline></svg>';
+  const BULK_CANCEL_ICON = '<svg data-employee-bulk-icon="on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2"></rect><line x1="8" y1="8" x2="16" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line><line x1="16" y1="8" x2="8" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line></svg>';
+
   const applyMode = (enabled) => {
     selecting = enabled;
     toolbar.classList.toggle('is-selecting', enabled);
-    toggle.innerHTML = enabled
-      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2"></rect><line x1="8" y1="8" x2="16" y2="16" stroke="#ef4444" stroke-width="2.5"></line><line x1="16" y1="8" x2="8" y2="16" stroke="#ef4444" stroke-width="2.5"></line></svg>'
-      : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2"></rect><polyline points="7.5 12 10.5 15.5 16.5 8.5" stroke="#10b981" stroke-width="2.5"></polyline></svg>';
+    const bulkIconOff = toggle.querySelector('[data-employee-bulk-icon="off"]');
+    const bulkIconOn = toggle.querySelector('[data-employee-bulk-icon="on"]');
+    if (bulkIconOff && bulkIconOn) {
+      bulkIconOff.hidden = enabled;
+      bulkIconOn.hidden = !enabled;
+    } else {
+      toggle.innerHTML = enabled ? BULK_CANCEL_ICON : BULK_SELECT_ICON;
+    }
     toggle.title = enabled ? 'Batal pilih' : 'Pilih banyak (Bulk select)';
     toggle.setAttribute('aria-label', enabled ? 'Batal pilih' : 'Pilih banyak');
     toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');

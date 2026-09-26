@@ -38,7 +38,7 @@
   .employee-bulk-count { display: inline-flex; align-items: center; min-height: 34px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: rgba(56,189,248,.10); color: var(--text); font-size: 13px; font-weight: 800; }
   .employee-bulk-menu-shell { position: relative; display: inline-flex; }
   .employee-bulk-menu { position: absolute; top: calc(100% + 7px); right: 0; z-index: 70; display: grid; min-width: 230px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: 0 16px 36px rgba(0,0,0,.28); }
-  .employee-bulk-menu[hidden], [data-employee-bulk-hidden][hidden], [data-employee-bulk-normal][hidden] { display: none !important; }
+  .employee-bulk-menu[hidden], [data-employee-bulk-hidden][hidden], [data-employee-bulk-normal][hidden], [data-employee-bulk-icon][hidden] { display: none !important; }
   .employee-bulk-menu button { display: flex; align-items: center; width: 100%; min-height: 38px; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 750; text-align: left; cursor: pointer; }
   .employee-bulk-menu button:last-child { border-bottom: 0; }
   .employee-bulk-menu button:hover, .employee-bulk-menu button:focus-visible { background: rgba(56,189,248,.12); outline: none; }
@@ -1209,9 +1209,14 @@
           {% if employee_bulk_capabilities and (employee_bulk_capabilities.movement or employee_bulk_capabilities.resign or employee_bulk_capabilities.archive or employee_bulk_capabilities.account_provision) %}
           <div class="employee-bulk-toolbar" data-employee-bulk-toolbar aria-label="Aksi kolektif Employee">
             <button class="btn secondary employee-icon-btn" type="button" data-employee-bulk-toggle title="Pilih banyak (Bulk select)" aria-label="Pilih banyak">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg data-employee-bulk-icon="off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2"></rect>
-                <polyline points="7.5 12 10.5 15.5 16.5 8.5" stroke="#10b981" stroke-width="2.5"></polyline>
+                <polyline points="7.5 12 10.5 15.5 16.5 8.5" stroke="#10b981" style="stroke: #10b981 !important;" stroke-width="2.5"></polyline>
+              </svg>
+              <svg data-employee-bulk-icon="on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                <rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2"></rect>
+                <line x1="8" y1="8" x2="16" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line>
+                <line x1="16" y1="8" x2="8" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line>
               </svg>
             </button>
             <span class="employee-bulk-count" data-employee-bulk-count data-employee-bulk-hidden hidden aria-live="polite">0 dipilih</span>
@@ -2611,5 +2616,5 @@
   })();
 </script>
 <script src="{{ url_for('static', filename='js/employee_inline_placement.js') }}"></script>
-<script src="{{ url_for('static', filename='js/employee_bulk_phase_h.js') }}"></script>
+<script src="{{ url_for('static', filename='js/employee_bulk_phase_h.js') }}?v=20260926c"></script>
 {% endblock %}
