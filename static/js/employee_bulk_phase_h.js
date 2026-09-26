@@ -99,8 +99,8 @@
     if (selected === 0) closeMenu();
   };
 
-  const BULK_SELECT_ICON = '<svg data-employee-bulk-icon="off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2"></rect><polyline points="7.5 12 10.5 15.5 16.5 8.5" stroke="#10b981" style="stroke: #10b981 !important;" stroke-width="2.5"></polyline></svg>';
-  const BULK_CANCEL_ICON = '<svg data-employee-bulk-icon="on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2"></rect><line x1="8" y1="8" x2="16" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line><line x1="16" y1="8" x2="8" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line></svg>';
+  const BULK_SELECT_ICON = '<svg data-employee-bulk-icon="off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="#10b981" stroke-width="2" fill="rgba(16, 185, 129, 0.15)"></rect><polyline points="7 12.5 10.5 16 17 8.5" stroke="#10b981" stroke-width="2.5"></polyline></svg>';
+  const BULK_CANCEL_ICON = '<svg data-employee-bulk-icon="on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="#ef4444" stroke-width="2" fill="rgba(239, 68, 68, 0.15)"></rect><line x1="8" y1="8" x2="16" y2="16" stroke="#ef4444" stroke-width="2.5"></line><line x1="16" y1="8" x2="8" y2="16" stroke="#ef4444" stroke-width="2.5"></line></svg>';
 
   const applyMode = (enabled) => {
     selecting = enabled;

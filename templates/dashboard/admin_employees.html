@@ -167,6 +167,24 @@
     stroke: currentColor;
     flex-shrink: 0;
   }
+  .employee-icon-btn [data-employee-bulk-icon] {
+    width: 18px !important;
+    height: 18px !important;
+  }
+  .employee-icon-btn [data-employee-bulk-icon="off"] rect {
+    stroke: #10b981 !important;
+    fill: rgba(16, 185, 129, 0.15) !important;
+  }
+  .employee-icon-btn [data-employee-bulk-icon="off"] polyline {
+    stroke: #10b981 !important;
+  }
+  .employee-icon-btn [data-employee-bulk-icon="on"] rect {
+    stroke: #ef4444 !important;
+    fill: rgba(239, 68, 68, 0.15) !important;
+  }
+  .employee-icon-btn [data-employee-bulk-icon="on"] line {
+    stroke: #ef4444 !important;
+  }
   .employee-icon-btn .employee-filter-count {
     position: absolute;
     top: -5px;
@@ -2616,5 +2634,5 @@
   })();
 </script>
 <script src="{{ url_for('static', filename='js/employee_inline_placement.js') }}"></script>
-<script src="{{ url_for('static', filename='js/employee_bulk_phase_h.js') }}?v=20260926c"></script>
+<script src="{{ url_for('static', filename='js/employee_bulk_phase_h.js') }}?v=20260926d"></script>
 {% endblock %}
