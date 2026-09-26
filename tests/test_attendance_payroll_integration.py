@@ -1463,6 +1463,7 @@ def test_payroll_profile_save_and_generate_refreshes_defaults(payroll_db, monkey
                 "id": 0,
                 "email": "admin@test.local",
                 "role": "hr_superadmin",
+                "tenant_id": TEST_TENANT_ID,
                 "name": "Admin",
                 "tier": "pro",
             }
@@ -1663,6 +1664,7 @@ def test_admin_can_filter_payroll_by_client(payroll_db, monkeypatch):
                 "id": 0,
                 "email": "admin@test.local",
                 "role": "hr_superadmin",
+                "tenant_id": TEST_TENANT_ID,
                 "name": "Admin",
                 "tier": "pro",
             }

@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-09-09
+last_verified: 2026-09-26
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md
@@ -29,11 +29,37 @@ Software status is `FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING`: represen
 Active execution untuk enterprise GMI berada pada
 [Real GMI Payroll Roadmap](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md),
 berdasarkan [foundation audit 2026-09-26](../07-EVIDENCE/payroll-enterprise-review-2026-09-26.md).
-Roadmap belum diimplementasikan (0/15 fase); authority/policy resolution diperlukan
-sebelum formula freeze. Temuan safety/integrity audit tetap terbuka. Roadmap tidak
-mengubah kontrak runtime atau menyatakan Payroll GMI siap produksi.
+Batch 1 menutup safety findings F01/F02/F03/F06 pada code lokal; hasil verification
+dan batasnya berada pada [Batch 1 evidence](../07-EVIDENCE/payroll-gmi-batch1-2026-09-26.md).
+Source inventory dan effective-dated compensation contract tersedia sebagai design
+checkpoint. Final salary/tax/BPJS/deduction authority serta precedence tetap memerlukan
+policy resolution; formula GMI belum dibekukan dan belum siap produksi.
+
+## Payroll access dan adjustment contract
+
+API Payroll menggunakan tenant context untuk aktor non-Owner, Employee resource
+scope dan Client/Site scope. Platform Owner mengikuti existing owner permissions.
+Read memakai `view_payroll`; generate/profile write/adjustment memakai
+`manage_payroll`; approval memakai `approve_requests`. Manage tidak mengimplikasikan
+approve; role grant harus explicit. UI mengikuti permission yang sama, dan approved
+record read-only. Retired Work Plan Review tetap ditolak, tidak menjadi writer kedua.
+
+Engine result baru menyimpan server-owned calculation inputs dalam breakdown JSON.
+Adjustment mengganti total allowance/deduction periode lalu menjalankan full engine
+dari stored inputs, memvalidasi official source locks/revisions, dan menyimpan semua
+component projections/net secara atomik pada draft. Adjustment tidak mengubah
+recurring Employee Payroll Profile. Approved snapshot tidak dapat diubah. Draft
+historical tanpa input snapshot harus diregenerate melalui canonical flow sebelum
+adjustment; current mutable profile tidak dipakai sebagai silent reconstruction.
+
+Ini consistency fix pada formula existing, bukan implementasi formula statutory/GMI
+baru atau effective-dated compensation master. Final tax/BPJS policy tetap gate roadmap.
 
 ## Mobile payslip publication contract
+
+Employee web (`/api/payroll/my` dan personal dashboard payload) kini menggunakan
+publication facts yang sama melalui persisted Employee/account identity dan tenant.
+Contact email tidak memberi authority membaca payroll; draft tidak ditampilkan.
 
 For the accelerated Android A9 scope, a Payroll record is published to its owning
 Employee only when all of these existing facts are true: `status = approved`,
@@ -78,3 +104,97 @@ klasifikasi sakit/izin/no-show dan potongannya, rate/multiplier/rounding/pajak/
 tunjangan, pencegahan double counting, serta correction cycle setelah Payroll draft
 atau approved. Daftar PR authoritative berada pada
 [Duty Coverage Compensation Roadmap](../06-EXECUTION/active-roadmaps/duty-coverage-compensation.md#deferred-pr--audit-dan-keputusan-payroll).
+
+## GMI readiness diagnostic contract (Batch 2 local)
+
+`GET /api/payroll/readiness` memerlukan exact Employee ID, explicit period_start /
+period_end dan run_type. `services/payroll_readiness.py` membaca canonical sources
+pada query-only read transaction; tidak menjalankan ensure schema, calculation,
+profile write atau migration. Existing Payroll role/module/tier/view_payroll guards,
+exact Employee tenant dan seluruh dated Assignment Client/Site slices berlaku.
+
+Response berisi READY/WARNING/BLOCKED per source dan per CALCULATION/PAYMENT,
+reason_code, owner/workspace link sesuai permission, source record references,
+source_revision serta evaluated_at. Bank hanya gate PAYMENT. Attendance harus
+sesuai seluruh hari/versi Timesheet approved locked; Overtime memerlukan explicit
+period lock sekalipun nihil. Historical employment menggunakan dated episode,
+bukan current active flag. Nominal dan identitas sensitif tidak dikembalikan.
+
+`services/payroll_components.py` menyimpan 27 proposed component mappings berlokator
+Masterdata dan policy references. Treatment unknown tetap None; validation tidak
+memberikan business approval. Tidak ada formula/rate GMI yang diaktifkan.
+
+Readiness saat ini **DIAGNOSTIC_ONLY**, can_calculate_real_gmi=false dan tidak
+menjadi approval token atau gate baru pada existing payroll generation. Policy
+freeze/critical deduction authority masih BLOCKED. Source hash bukan persistent
+snapshot; runtime revalidation dalam calculation/approval transaction, readiness
+UI, accepted effective compensation dan statutory run-specific eligibility masih
+menunggu gate roadmap. Tidak ada owner/writer domain kedua.
+
+Decision packets, unresolved owner decisions dan final exit criteria ada pada
+[roadmap aktif](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#batch-2--evidence-led-decision-packets-d).
+Owner telah menerima skema cutoff 16–15 (contoh September dibayar 30 September),
+skema kalender (September dibayar 10 Oktober), pemisahan earning/payment/tax period,
+serta arah rate effective-dated Site + Position dengan approved Employee exception.
+Keputusan dan fallback yang masih TERBUKA dicatat pada
+[keputusan POL-01/02](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#keputusan-owner-pol-0102--2026-09-26).
+Ini accepted design direction, belum perubahan resolver atau formula runtime.
+Precedence dan approver selanjutnya ditetapkan melalui
+[finalisasi POL-02](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#finalisasi-pol-02--precedence-dan-approver):
+approved Employee exception per komponen mengungguli approved Site + Position
+baseline yang sesuai; konflik satu tingkat diblokir. Pembuat memakai manage_payroll;
+approver HR/Payroll yang ditunjuk tenant memakai approve_requests dengan scope
+dan pemisahan aktor, tanpa self-approval. Ini kontrak compensation mendatang,
+bukan klaim bahwa existing Payroll run approval sudah menerapkan kontrol baru.
+Fallback/prorata tetap terbuka; nama akun approver belum ditetapkan.
+Target input/output, source manifest, adapter commands, atomic domain/routing
+transition, idempotency dan acceptance plan dijelaskan pada
+[kontrak resolver dan adapter P1](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#kontrak-resolver-dan-adapter-approval-pol-02--p1).
+Integration harus mempertahankan prerequisite `approval.routine.decide` existing
+dan menolak `routed=false/legacy_current` untuk compensation, tanpa grant otomatis.
+Kontrak ini menjadi dasar implementation checkpoint Batch 2 di bawah.
+Rancangan persistence berada pada
+[schema/versioning/idempotency P1](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#desain-schema-versioning-dan-idempotency-pol-02--p1):
+7 tabel domain compensation, immutable material version terpisah dari workflow
+revision, explicit supersession dan transaction-scoped durable command receipts.
+Schema tersebut kini memiliki additive migration dan disposable rehearsal; belum
+diterapkan pada operational DB dan tidak melakukan backfill approved salary.
+Verification checkpoint ada pada [Batch 2 evidence](../07-EVIDENCE/payroll-gmi-batch2-2026-09-26.md).
+
+
+## Compensation foundation — Batch 2 implemented locally
+
+Current implementation: `services/payroll_compensation.py`,
+`services/approval_routing/compensation.py` dan additive migration
+`migrations/20260926_payroll_compensation_batch2.sql`. Kontrak desain di atas kini
+mempunyai implementasi backend default-off; belum aktivasi kebijakan/data nyata.
+Compensation tetap Payroll-owned; 7 tabel menyimpan records, material revisions,
+lines, contributors, supersession, commands dan audit events. Routing tetap owner
+task/step/assignment; adapter tidak membuat approval engine kedua.
+
+`PAYROLL_COMPENSATION_ENABLED` default 0. API `/api/payroll/compensation` GET/POST,
+`/<revision_id>` GET dan `/<revision_id>/<action>` POST mendukung revise, cancel,
+submit, approve, reject. Mutation memerlukan Idempotency-Key; expected_domain_revision
+untuk existing record dan expected_routing_revision untuk decision. Tenant/module/
+tier, view_payroll/manage_payroll/approve_requests dan routine routing gate berlaku.
+Detail authorized memakai no-store; GET tidak memasang schema. Missing schema 503.
+
+Explicit `install_schema` hanya untuk migration target yang diotorisasi, bukan
+request handler/startup auto-migration. Existing current payroll profile tidak
+menjadi approved compensation backfill. Commands memakai BEGIN IMMEDIATE, immutable
+material hash, CAS state revision, replay receipt serta atomic domain/routing audit.
+Approver tidak boleh creator/editor/submitter/beneficiary; assignment dan policy
+harus tetap valid. Legacy routing fallback dan implicit takeover tidak dipakai.
+
+Resolver memvalidasi dated Employee/Assignment/Position dan employment episode,
+baseline/exception/supersession per komponen serta approval provenance; hasil berupa
+source rates dan diagnostic issues, bukan net pay. Readiness mengambil sanitized
+source fingerprint atau schema-required blocker. `positions.is_active` adalah
+status Position canonical. API catalogue tetap PROPOSED: request tidak dapat
+menyetujui policy atau menyuntikkan metadata approval. IDR MONTHLY positive-rate
+synthetic cases membuktikan foundation; unsupported treatment tetap diblokir.
+
+Evidence dan batas verification: [Batch 2 completion](../07-EVIDENCE/payroll-gmi-batch2-completion-2026-09-26.md).
+UI Matrix/authoring berikutnya berada pada Batch 3; API tests bukan browser UAT.
+Cutover existing generation, prorata/fallback, statutory metadata dan real component
+selection tetap menunggu gate. Tidak ada live DB mutation atau deployment.

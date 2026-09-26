@@ -9123,11 +9123,11 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
-        denied = _require_enterprise_route_guard(
+        denied = _require_payroll_route_guard(
             user,
             allowed_roles=ADMIN_ROLES | {"client_admin"},
             module_key=MODULE_PAYROLL,
-            permission_keys=["manage_payroll", "view_payroll"],
+            permission_keys="manage_payroll",
         )
         if denied:
             return denied
@@ -9169,6 +9169,8 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Period wajib diisi (format: YYYY-MM)."), 400
         if not employee_email:
             return jsonify(ok=False, message="Employee email wajib diisi."), 400
+        if not _payroll_employee_access_allowed(user, employee_email):
+            return _json_forbidden()
 
         try:
             salary_base = float(salary_base)
@@ -9240,12 +9242,170 @@ def create_app() -> Flask:
         except Exception:
             return jsonify(ok=False, message="Gagal membuat payroll."), 500
 
+    @app.route("/api/payroll/compensation", methods=["GET", "POST"])
+    @app.route("/api/payroll/compensation/<int:revision_id>", methods=["GET"])
+    @app.route("/api/payroll/compensation/<int:revision_id>/<action>", methods=["POST"])
+    def payroll_compensation(revision_id=None, action=None):
+        from services.payroll_compensation import CompensationService, CompensationError
+        from services.approval_routing.foundation import ApprovalRoutingError
+        from services.approval_routing.compensation import CompensationRateApprovalAdapter, CompensationExceptionApprovalAdapter
+
+        if str(app.config.get("PAYROLL_COMPENSATION_ENABLED", os.getenv("PAYROLL_COMPENSATION_ENABLED", "0"))).lower() not in {"1", "true"}:
+            return jsonify(ok=False, reason="COMPENSATION_FEATURE_DISABLED"), 404
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        permission = "view_payroll" if request.method == "GET" else "approve_requests" if action in {"approve", "reject"} else "manage_payroll"
+        denied = _require_payroll_route_guard(user, allowed_roles=ADMIN_ROLES,
+            module_key=MODULE_PAYROLL, permission_keys=permission)
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id or not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, None):
+            return _payroll_required_response()
+        actor = {"user_id": user.id, "tenant_id": tenant_id, "role": user.role,
+            "permissions": {key for key in ("view_payroll", "manage_payroll", "approve_requests", "approval.routine.decide") if _tenant_user_has_permission(user, key)},
+            "client_id": getattr(user, "client_id", None), "site_id": getattr(user, "site_id", None)}
+        conn = _db_connect()
+        try:
+            routing_enabled = str(app.config.get("APPROVAL_ROUTING_ENABLED", "0")).lower() in {"1", "true"}
+            service = CompensationService(conn, tenant_id, enabled=True, routing_enabled=routing_enabled)
+            service._actor(actor, permission)
+            if request.method == "GET":
+                conn.execute("PRAGMA query_only=ON")
+                conn.execute("BEGIN")
+                if revision_id is None:
+                    rows = conn.execute("SELECT id FROM payroll_compensation_revisions WHERE tenant_id=? ORDER BY id DESC LIMIT 100", (tenant_id,)).fetchall()
+                    data = []
+                    for item in rows:
+                        row = service.load(item["id"])
+                        try:
+                            service._scope(actor, row)
+                        except CompensationError:
+                            continue
+                        data.append(service._result(row))
+                else:
+                    row = service.load(revision_id)
+                    service._scope(actor, row)
+                    data = {**service._result(row), "record_type": row["record_type"], "site_id": row["site_id"],
+                        "position_id": row["position_id"], "employee_id": row["employee_id"],
+                        "effective_from": row["effective_from"], "effective_to": row["effective_to"],
+                        "lines": service.lines(revision_id)}
+            else:
+                body = request.get_json(silent=True)
+                if not isinstance(body, dict):
+                    raise CompensationError("COMPENSATION_INVALID_PAYLOAD", 422)
+                key = request.headers.get("Idempotency-Key", "")
+                if revision_id is None:
+                    data = service.create(actor, body, key)
+                else:
+                    expected = int(body["expected_domain_revision"])
+                    row = service.load(revision_id)
+                    adapter_type = CompensationRateApprovalAdapter if row["record_type"] == "SITE_POSITION_RATE" else CompensationExceptionApprovalAdapter
+                    adapter = adapter_type(conn, tenant_id, feature_enabled=True, routing_enabled=routing_enabled)
+                    if action == "revise":
+                        data = service.create(actor, body["replacement"], key, previous_id=revision_id, expected_revision=expected)
+                    elif action == "cancel":
+                        data = service.cancel(actor, revision_id, expected, key)
+                    elif action == "submit":
+                        data = adapter.start(revision_id, actor=actor, expected_domain_revision=expected, request_key=key)
+                    elif action in {"approve", "reject"}:
+                        data = adapter.decide(revision_id, actor=actor, expected_domain_revision=expected,
+                            expected_routing_revision=int(body["expected_routing_revision"]), decision=action.upper(),
+                            request_key=key, reason_code=body.get("reason_code"))
+                    else:
+                        raise CompensationError("COMPENSATION_INVALID_ACTION", 404)
+            response = jsonify(ok=True, data=data)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        except (CompensationError, ApprovalRoutingError) as exc:
+            return jsonify(ok=False, reason=exc.code), exc.http_status
+        except (KeyError, TypeError, ValueError):
+            return jsonify(ok=False, reason="COMPENSATION_INVALID_PAYLOAD"), 422
+        except sqlite3.IntegrityError:
+            return jsonify(ok=False, reason="COMPENSATION_INTEGRITY_CONFLICT"), 409
+        except sqlite3.OperationalError:
+            return jsonify(ok=False, reason="COMPENSATION_SOURCE_UNAVAILABLE"), 503
+        finally:
+            conn.rollback()
+            conn.close()
+
+    @app.route("/api/payroll/readiness", methods=["GET"])
+    def payroll_readiness():
+        """Read-only source diagnostics; never a calculation authorization token."""
+        from services.payroll_readiness import PayrollReadinessService
+
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(
+            user, allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_PAYROLL, permission_keys="view_payroll",
+        )
+        if denied:
+            return denied
+        client_scope = _client_user_client_id(user) if user.role in CLIENT_ROLES else None
+        site_scope = _client_user_site_id(user) if user.role in CLIENT_ROLES else None
+        if user.role in CLIENT_ROLES and not client_scope:
+            return _json_forbidden()
+        if user.role in ADMIN_ROLES and not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope):
+            return _payroll_required_response()
+        try:
+            employee_id = int(request.args.get("employee_id", ""))
+            if employee_id <= 0:
+                raise ValueError()
+        except ValueError:
+            return jsonify(ok=False, reason="invalid_employee_id"), 400
+        tenant_id = _resolve_tenant_id_for_user(user)
+        conn = _db_connect()
+        try:
+            conn.execute("PRAGMA query_only=ON")
+            conn.execute("BEGIN")
+            if user.role in OWNER_ROLES and not tenant_id:
+                row = conn.execute("SELECT tenant_id FROM employees WHERE id=?", (employee_id,)).fetchone()
+                tenant_id = row[0] if row else None
+            links = {}
+            if user.role in ADMIN_ROLES:
+                for owner, endpoint, permission in (
+                    ("employee", "admin.employees", "manage_employees"),
+                    ("finance", "admin.employees", "manage_employees"),
+                    ("assignment", "admin.assignments", "manage_assignments"),
+                    ("timesheet", "admin.timesheets", "view_attendance"),
+                    ("overtime", "admin.overtime", "view_attendance"),
+                    ("payroll", "admin.payroll", "view_payroll"),
+                ):
+                    if endpoint in app.view_functions and _tenant_user_has_permission(user, permission):
+                        links[owner] = url_for(endpoint)
+            result = PayrollReadinessService(conn).evaluate(
+                tenant_id=tenant_id, employee_id=employee_id,
+                period_start=request.args.get("period_start", ""),
+                period_end=request.args.get("period_end", ""),
+                run_type=request.args.get("run_type", ""),
+                client_id=client_scope, site_id=site_scope, owner_links=links,
+            )
+            response = jsonify(ok=True, data=result)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        except PermissionError:
+            return _json_forbidden()
+        except ValueError:
+            return jsonify(ok=False, reason="invalid_readiness_period_or_run_type"), 400
+        except sqlite3.OperationalError:
+            return jsonify(ok=False, reason="payroll_readiness_source_unavailable"), 503
+        finally:
+            conn.rollback()
+            conn.close()
+
     @app.route("/api/payroll/list", methods=["GET"])
     def payroll_list():
         user = _current_user()
         if not user:
             return _json_forbidden()
-        denied = _require_enterprise_route_guard(
+        denied = _require_payroll_route_guard(
             user,
             allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
             module_key=MODULE_PAYROLL,
@@ -9393,11 +9553,11 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
-        denied = _require_enterprise_route_guard(
+        denied = _require_payroll_route_guard(
             user,
             allowed_roles=ADMIN_ROLES | {"client_admin"},
             module_key=MODULE_PAYROLL,
-            permission_keys=["manage_payroll", "view_payroll"],
+            permission_keys="view_payroll" if request.method == "GET" else "manage_payroll",
         )
         if denied:
             return denied
@@ -9426,6 +9586,8 @@ def create_app() -> Flask:
         employee_email = (source.get("employee_email") or "").strip()
         if not employee_email:
             return jsonify(ok=False, message="Employee email wajib diisi."), 400
+        if not _payroll_employee_access_allowed(user, employee_email):
+            return _json_forbidden()
         if client_scope is not None and not _employee_email_in_payroll_scope(
             employee_email,
             client_id=client_scope,
@@ -9521,7 +9683,7 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
-        denied = _require_enterprise_route_guard(
+        denied = _require_payroll_route_guard(
             user,
             allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
             module_key=MODULE_PAYROLL,
@@ -9552,6 +9714,8 @@ def create_app() -> Flask:
         employee_email = (request.args.get("employee_email") or "").strip()
         if not employee_email:
             return jsonify(ok=False, message="Employee email wajib diisi."), 400
+        if not _payroll_employee_access_allowed(user, employee_email):
+            return _json_forbidden()
         if user.role in CLIENT_ROLES and not _employee_email_in_payroll_scope(
             employee_email,
             client_id=client_scope,
@@ -9585,7 +9749,7 @@ def create_app() -> Flask:
             now = datetime.now()
             period = f"{now.year:04d}-{now.month:02d}"
 
-        payroll_record = _get_payroll_by_employee_period(user.email, period)
+        payroll_record = _get_published_payroll_for_user(user, period)
         if payroll_record:
             payroll_record = dict(payroll_record)
             payroll_record["report_contract_version"] = REPORT_CONTRACT_VERSION
@@ -9734,7 +9898,7 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
-        denied = _require_enterprise_route_guard(
+        denied = _require_payroll_route_guard(
             user,
             allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
             module_key=MODULE_PAYROLL,
@@ -9759,6 +9923,8 @@ def create_app() -> Flask:
         record = _get_payroll_by_id(payroll_id)
         if not record:
             return jsonify(ok=False, message="Payroll tidak ditemukan."), 404
+        if not _tenant_scope_allows_employee(user, record.get("employee_id")):
+            return _json_forbidden()
         if user.role in CLIENT_ROLES and not _payroll_record_in_scope(
             record,
             client_id=client_scope,
@@ -9786,11 +9952,11 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
-        denied = _require_enterprise_route_guard(
+        denied = _require_payroll_route_guard(
             user,
             allowed_roles=ADMIN_ROLES | {"client_admin"},
             module_key=MODULE_PAYROLL,
-            permission_keys=["manage_payroll", "view_payroll"],
+            permission_keys="manage_payroll",
         )
         if denied:
             return denied
@@ -9814,11 +9980,13 @@ def create_app() -> Flask:
             tunjangan = float(data.get("tunjangan", 0) or 0)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="Nominal update payroll tidak valid."), 400
-        if potongan_lain < 0 or tunjangan < 0:
+        if not all(math.isfinite(v) and v >= 0 for v in (potongan_lain, tunjangan)):
             return jsonify(ok=False, message="Nominal payroll tidak boleh minus."), 400
         record = _get_payroll_by_id(payroll_id)
         if not record:
             return jsonify(ok=False, message="Payroll tidak ditemukan."), 404
+        if not _tenant_scope_allows_employee(user, record.get("employee_id")):
+            return _json_forbidden()
         if user.role == "client_admin" and not _payroll_record_in_scope(
             record,
             client_id=client_scope,
@@ -9827,7 +9995,14 @@ def create_app() -> Flask:
             return _json_forbidden()
         if (record.get("status") or "").lower() == "approved":
             return jsonify(ok=False, message="Payroll approved tidak dapat diubah."), 400
-        updated = _update_payroll_adjustments(payroll_id, potongan_lain, tunjangan)
+        try:
+            updated = _update_payroll_adjustments(payroll_id, potongan_lain, tunjangan)
+        except ValueError as exc:
+            return jsonify(
+                ok=False,
+                message="Draft perlu dihitung ulang sebelum adjustment. Periksa profil serta approval/lock Timesheet dan Overtime, lalu Generate ulang draft.",
+                reason=str(exc),
+            ), 409
         if updated:
             _log_audit_event(
                 entity_type="payroll",
@@ -9854,11 +10029,11 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
-        denied = _require_enterprise_route_guard(
+        denied = _require_payroll_route_guard(
             user,
             allowed_roles=ADMIN_ROLES | {"client_admin"},
             module_key=MODULE_PAYROLL,
-            permission_keys=["manage_payroll", "approve_requests", "view_payroll"],
+            permission_keys="approve_requests",
         )
         if denied:
             return denied
@@ -9879,6 +10054,8 @@ def create_app() -> Flask:
         record = _get_payroll_by_id(payroll_id)
         if not record:
             return jsonify(ok=False, message="Payroll tidak ditemukan."), 404
+        if not _tenant_scope_allows_employee(user, record.get("employee_id")):
+            return _json_forbidden()
         if user.role == "client_admin" and not _payroll_record_in_scope(
             record,
             client_id=client_scope,
@@ -9908,11 +10085,11 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
-        denied = _require_enterprise_route_guard(
+        denied = _require_payroll_route_guard(
             user,
             allowed_roles=ADMIN_ROLES | {"client_admin"},
             module_key=MODULE_PAYROLL,
-            permission_keys=["manage_payroll", "approve_requests", "view_payroll"],
+            permission_keys="approve_requests",
         )
         if denied:
             return denied
@@ -9933,6 +10110,8 @@ def create_app() -> Flask:
         record = _get_payroll_by_id(payroll_id)
         if not record:
             return jsonify(ok=False, message="Payroll tidak ditemukan."), 404
+        if not _tenant_scope_allows_employee(user, record.get("employee_id")):
+            return _json_forbidden()
         if user.role == "client_admin" and not _payroll_record_in_scope(
             record,
             client_id=client_scope,
@@ -9943,7 +10122,10 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Work Plan Review masih punya critical diff."), 400
         data = request.get_json(silent=True) or {}
         note = (data.get("note") or "").strip()
-        approved = _approve_payroll_work_plan_review(payroll_id, user, note)
+        try:
+            approved = _approve_payroll_work_plan_review(payroll_id, user, note)
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
         _audit_sensitive_route_event(
             "payroll_update",
             user,
@@ -9961,11 +10143,11 @@ def create_app() -> Flask:
         user = _current_user()
         if not user:
             return _json_forbidden()
-        denied = _require_enterprise_route_guard(
+        denied = _require_payroll_route_guard(
             user,
             allowed_roles=ADMIN_ROLES | {"client_admin"},
             module_key=MODULE_PAYROLL,
-            permission_keys=["manage_payroll", "approve_requests", "view_payroll"],
+            permission_keys="approve_requests",
         )
         if denied:
             return denied
@@ -9989,14 +10171,17 @@ def create_app() -> Flask:
             return _json_forbidden()
         if not _payroll_enabled(user, client_scope if user.role == "client_admin" else None):
             return _payroll_required_response()
-        result = _bulk_approve_payroll_work_plan_reviews(
-            tenant_id=tenant_id,
-            period=period,
-            actor=user,
-            site_id=site_scope,
-            client_id=client_scope,
-            note=(data.get("note") or "").strip() or None,
-        )
+        try:
+            result = _bulk_approve_payroll_work_plan_reviews(
+                tenant_id=tenant_id,
+                period=period,
+                actor=user,
+                site_id=site_scope,
+                client_id=client_scope,
+                note=(data.get("note") or "").strip() or None,
+            )
+        except ValueError as exc:
+            return jsonify(ok=False, message=str(exc), reason=str(exc)), 409
         _audit_sensitive_route_event(
             "payroll_update",
             user,
@@ -58297,7 +58482,7 @@ def _employee_dashboard_v2_personal_payload(user: User, dashboard: dict | None =
     leave_rows = _list_leave_requests_by_email(user.email)
     payroll_record = {}
     if dashboard["capabilities"].get("payroll"):
-        payroll_record = _get_payroll_by_employee_period(user.email, attendance_summary.get("period") or _today_key()[:7]) or {}
+        payroll_record = _get_published_payroll_for_user(user, attendance_summary.get("period") or _today_key()[:7]) or {}
     payroll_work_plan = {
         "scheduled_work_days": int(payroll_record.get("scheduled_work_days") or attendance_summary.get("working_days") or 0) if payroll_record else int(attendance_summary.get("working_days") or 0),
         "roster_source_days": int(payroll_record.get("roster_source_days") or 0) if payroll_record else 0,
@@ -71178,6 +71363,18 @@ def _payroll_period_info(period: str, payroll_schedule: object) -> dict:
     }
 
 
+def _require_payroll_route_guard(user: User, **kwargs):
+    # Payroll cannot inherit the generic legacy Admin/no-tenant compatibility bypass.
+    if user.role not in OWNER_ROLES and not _resolve_tenant_id_for_user(user):
+        return _json_forbidden()
+    return _require_enterprise_route_guard(user, **kwargs)
+
+
+def _payroll_employee_access_allowed(user: User, employee_email: str) -> bool:
+    employee = _employee_by_email(employee_email, only_active=False)
+    return bool(employee and _tenant_scope_allows_employee(user, employee.get("id")))
+
+
 def _employee_email_in_payroll_scope(
     employee_email: str,
     *,
@@ -71213,13 +71410,8 @@ def _payroll_record_in_scope(
         return False
     record_client_id = int(record.get("client_id") or 0)
     record_site_id = int(record.get("site_id") or record.get("branch_id") or 0)
-    if record_client_id == int(client_id) and (site_id is None or record_site_id == int(site_id)):
-        return True
-    return _employee_email_in_payroll_scope(
-        record.get("employee_email") or "",
-        client_id=client_id,
-        site_id=site_id,
-    )
+    # Current Employee placement is not authority for historical Payroll access.
+    return record_client_id == int(client_id) and (site_id is None or record_site_id == int(site_id))
 
 
 def _create_payroll_record(
@@ -71489,46 +71681,14 @@ def _list_payroll_by_period(
         clauses = ["p.period = ?"]
         params: list[object] = [period]
         if client_id is not None:
-            clauses.append("(p.client_id = ? OR e.client_id = ? OR s.client_id = ?)")
-            params.extend([client_id, client_id, client_id])
+            clauses.append("p.client_id = ?")
+            params.append(client_id)
         if site_id is not None:
-            clauses.append(
-                """
-                (
-                  p.branch_id = ?
-                  OR p.site_id = ?
-                  OR e.site_id = ?
-                  OR EXISTS (
-                    SELECT 1 FROM assignments a
-                    JOIN users u ON u.id = a.employee_user_id
-                    WHERE lower(u.email) = lower(p.employee_email)
-                      AND a.site_id = ?
-                      AND (a.status IS NULL OR upper(a.status) = 'ACTIVE')
-                  )
-                )
-                """
-            )
-            params.extend([site_id, site_id, site_id, site_id])
+            clauses.append("COALESCE(p.site_id, p.branch_id) = ?")
+            params.append(site_id)
         if tenant_id is not None:
-            clauses.append(
-                """
-                (
-                  c.tenant_id = ?
-                  OR s.tenant_id = ?
-                  OR e.tenant_id = ?
-                  OR EXISTS (
-                    SELECT 1 FROM assignments a
-                    JOIN users u ON u.id = a.employee_user_id
-                    WHERE lower(u.email) = lower(p.employee_email)
-                      AND (a.tenant_id = ? OR EXISTS (
-                        SELECT 1 FROM sites ast
-                        WHERE ast.id = a.site_id AND ast.tenant_id = ?
-                      ))
-                  )
-                )
-                """
-            )
-            params.extend([tenant_id, tenant_id, tenant_id, tenant_id, tenant_id])
+            clauses.append("e.tenant_id = ?")
+            params.append(tenant_id)
         schedule = _normalize_payroll_schedule(payroll_schedule) if payroll_schedule else None
         if schedule:
             clauses.append("COALESCE(p.payroll_schedule, 'MONTH_END') = ?")
@@ -71543,7 +71703,7 @@ def _list_payroll_by_period(
             SELECT p.*, e.name as employee_name, s.name AS site_name, COALESCE(c.name, s.client_name) AS client_name
             FROM payroll p
             LEFT JOIN employees e ON p.employee_id = e.id
-            LEFT JOIN sites s ON s.id = e.site_id
+            LEFT JOIN sites s ON s.id = COALESCE(p.site_id, p.branch_id)
             LEFT JOIN clients c ON c.id = COALESCE(p.client_id, e.client_id, s.client_id)
             WHERE {' AND '.join(clauses)}
             ORDER BY e.name
@@ -71714,6 +71874,28 @@ def _recent_roster_audit_logs_for_tenant(tenant_id: int | None, limit: int = 8) 
             tuple(params),
         ).fetchall()
         return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def _get_published_payroll_for_user(user: User, period: str) -> dict | None:
+    """Employee-self projection; same publication facts as the mobile API."""
+    employee = _employee_for_user(user, only_active=False)
+    tenant_id = _resolve_tenant_id_for_user(user)
+    if not employee or not tenant_id or int(employee.get("tenant_id") or 0) != int(tenant_id):
+        return None
+    conn = _db_connect()
+    try:
+        row = conn.execute(
+            """SELECT p.*, e.name AS employee_name FROM payroll p
+               JOIN employees e ON e.id = p.employee_id
+               WHERE p.employee_id = ? AND e.tenant_id = ? AND p.period = ?
+                 AND lower(p.status) = 'approved' AND p.approved_at IS NOT NULL
+                 AND p.official_calculation_source = 'approved_timesheet_and_overtime'
+               ORDER BY p.id DESC LIMIT 1""",
+            (employee["id"], tenant_id, period),
+        ).fetchone()
+        return _payroll_record_payload(dict(row)) if row else None
     finally:
         conn.close()
 
@@ -72053,94 +72235,96 @@ def _update_payroll_adjustments(
     potongan_lain: float,
     tunjangan: float,
 ) -> dict | None:
-    record = _get_payroll_by_id(payroll_id)
-    if not record:
-        return None
-    if record.get("official_calculation_source") != "approved_timesheet_and_overtime":
-        raise ValueError("legacy_payroll_write_retired")
-    base_total = (
-        float(record.get("total_gaji") or 0)
-        + float(record.get("potongan_lain") or 0)
-        - float(record.get("tunjangan") or 0)
-    )
-    total_gaji = max(0, base_total - potongan_lain + tunjangan)
-    breakdown = update_payroll_breakdown_adjustments(
-        loads_breakdown(record.get("breakdown_json") or record.get("breakdown")),
-        potongan_lain,
-        tunjangan,
-    )
     conn = _db_connect()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        record = conn.execute("SELECT * FROM payroll WHERE id = ?", (payroll_id,)).fetchone()
+        if not record:
+            return None
+        if str(record["status"] or "").lower() != "draft":
+            raise ValueError("payroll_not_editable")
+        _validate_payroll_snapshot_authority(conn, record)
+        breakdown = update_payroll_breakdown_adjustments(
+            loads_breakdown(record["breakdown_json"]), potongan_lain, tunjangan,
+        )
+        # Persist all projections atomically so detail, reports and mobile agree.
         conn.execute(
-            """
-            UPDATE payroll
-            SET potongan_lain = ?, tunjangan = ?, total_gaji = ?, breakdown_json = ?, updated_at = ?
-            WHERE id = ?
-            """,
-            (potongan_lain, tunjangan, total_gaji, dumps_breakdown(breakdown), _now_ts(), payroll_id),
+            """UPDATE payroll SET potongan_lain = ?, tunjangan = ?, total_gaji = ?,
+               allowance_json = ?, deduction_json = ?, bpjs_json = ?, tax_json = ?,
+               thr_json = ?, overtime_json = ?, breakdown_json = ?, updated_at = ?
+               WHERE id = ? AND status = 'draft'""",
+            (potongan_lain, tunjangan, breakdown["net"],
+             dumps_breakdown({"period_adjustment": tunjangan}),
+             dumps_breakdown({"period_adjustment": potongan_lain}),
+             dumps_breakdown(breakdown["bpjs"]), dumps_breakdown(breakdown["tax"]),
+             dumps_breakdown(breakdown["thr"]), dumps_breakdown(breakdown["overtime"]),
+             dumps_breakdown(breakdown), _now_ts(), payroll_id),
         )
-    finally:
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
-    if record.get("employee_email"):
-        _upsert_payroll_profile_for_employee(
-            record.get("employee_email") or "",
-            potongan_lain=potongan_lain,
-            tunjangan=tunjangan,
-        )
+    # A period adjustment is not an edit to the Employee's recurring profile.
     return _get_payroll_by_id(payroll_id)
+
+
+def _validate_payroll_snapshot_authority(conn: sqlite3.Connection, row) -> None:
+    if str(row["official_calculation_source"] or "") != "approved_timesheet_and_overtime":
+        raise ValueError("canonical_payroll_authority_required")
+    authority = loads_breakdown(row["payroll_authority_json"])
+    if not authority or not authority.get("timesheet_locked_at") or not authority.get("overtime_period_locked_at"):
+        raise ValueError("canonical_payroll_authority_invalid")
+    timesheet = conn.execute(
+        """
+        SELECT id FROM timesheets
+        WHERE id = ? AND is_active = 1 AND status = 'approved'
+          AND locked_at IS NOT NULL AND timesheet_version = ?
+        """,
+        (authority.get("timesheet_id"), authority.get("timesheet_version")),
+    ).fetchone()
+    period_lock = conn.execute(
+        """
+        SELECT id FROM overtime_period_locks
+        WHERE id = ? AND timesheet_id = ? AND lock_version = ?
+          AND is_active = 1 AND status = 'locked' AND locked_at IS NOT NULL
+        """,
+        (
+            authority.get("overtime_period_lock_id"),
+            authority.get("timesheet_id"),
+            authority.get("overtime_period_lock_version"),
+        ),
+    ).fetchone()
+    if not timesheet or not period_lock:
+        raise ValueError("canonical_payroll_authority_stale")
+    calculation_ids = [int(value) for value in authority.get("overtime_calculation_ids") or []]
+    if calculation_ids:
+        placeholders = ",".join("?" for _ in calculation_ids)
+        active_count = int(
+            conn.execute(
+                f"""
+                SELECT COUNT(*) AS total FROM overtime_calculations
+                WHERE id IN ({placeholders}) AND timesheet_id = ?
+                  AND is_active = 1 AND lifecycle_status = 'approved'
+                  AND locked_at IS NOT NULL
+                """,
+                (*calculation_ids, authority.get("timesheet_id")),
+            ).fetchone()["total"]
+            or 0
+        )
+        if active_count != len(calculation_ids):
+            raise ValueError("canonical_payroll_authority_stale")
 
 
 def _approve_payroll_record(payroll_id: int, actor: User) -> dict | None:
     conn = _db_connect()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM payroll WHERE id = ?", (payroll_id,)).fetchone()
         if not row:
             return None
-        if str(row["official_calculation_source"] or "") != "approved_timesheet_and_overtime":
-            raise ValueError("canonical_payroll_authority_required")
-        authority = loads_breakdown(row["payroll_authority_json"])
-        if not authority or not authority.get("timesheet_locked_at") or not authority.get("overtime_period_locked_at"):
-            raise ValueError("canonical_payroll_authority_invalid")
-        timesheet = conn.execute(
-            """
-            SELECT id FROM timesheets
-            WHERE id = ? AND is_active = 1 AND status = 'approved'
-              AND locked_at IS NOT NULL AND timesheet_version = ?
-            """,
-            (authority.get("timesheet_id"), authority.get("timesheet_version")),
-        ).fetchone()
-        period_lock = conn.execute(
-            """
-            SELECT id FROM overtime_period_locks
-            WHERE id = ? AND timesheet_id = ? AND lock_version = ?
-              AND is_active = 1 AND status = 'locked' AND locked_at IS NOT NULL
-            """,
-            (
-                authority.get("overtime_period_lock_id"),
-                authority.get("timesheet_id"),
-                authority.get("overtime_period_lock_version"),
-            ),
-        ).fetchone()
-        if not timesheet or not period_lock:
-            raise ValueError("canonical_payroll_authority_stale")
-        calculation_ids = [int(value) for value in authority.get("overtime_calculation_ids") or []]
-        if calculation_ids:
-            placeholders = ",".join("?" for _ in calculation_ids)
-            active_count = int(
-                conn.execute(
-                    f"""
-                    SELECT COUNT(*) AS total FROM overtime_calculations
-                    WHERE id IN ({placeholders}) AND timesheet_id = ?
-                      AND is_active = 1 AND lifecycle_status = 'approved'
-                      AND locked_at IS NOT NULL
-                    """,
-                    (*calculation_ids, authority.get("timesheet_id")),
-                ).fetchone()["total"]
-                or 0
-            )
-            if active_count != len(calculation_ids):
-                raise ValueError("canonical_payroll_authority_stale")
+        _validate_payroll_snapshot_authority(conn, row)
         cur = conn.execute(
             """
             UPDATE payroll
@@ -72154,8 +72338,11 @@ def _approve_payroll_record(payroll_id: int, actor: User) -> dict | None:
         )
         if cur.rowcount != 1:
             raise ValueError("payroll_not_approvable")
-    finally:
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
     _log_audit_event(
         entity_type="payroll",
@@ -94424,6 +94611,8 @@ def admin_bp() -> Blueprint:
             payroll_enabled=_payroll_enabled(user),
             workflow_readiness=_admin_workflow_page_readiness(user),
             payroll_cycle_cutoff=_payroll_cycle_cutoff_config(tenant_id),
+            payroll_can_manage=user.role in OWNER_ROLES or _tenant_user_has_permission(user, "manage_payroll"),
+            payroll_can_approve=user.role in OWNER_ROLES or _tenant_user_has_permission(user, "approve_requests"),
         )
 
     @bp.route("/payroll/settings/pay-cycle-cutoff", methods=["POST"])

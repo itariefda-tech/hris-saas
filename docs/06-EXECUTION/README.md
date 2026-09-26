@@ -22,10 +22,12 @@ prove otherwise.
 
 ## Baseline-related concerns
 
-- [Real GMI Payroll](active-roadmaps/real-gmi-payroll.md) — **ACTIVE**, roadmap
-  15 fase / 5 batch; foundation audit complete, implementasi roadmap 0/15.
-  Authority dan policy resolution wajib sebelum Formula Freeze; menunggu review
-  pengguna sebelum Batch 1. Payroll Matrix dan golden reconciliation termasuk gate.
+- [Real GMI Payroll](active-roadmaps/real-gmi-payroll.md) — **ACTIVE**, 15 fase / 5 batch.
+  Batch 1 safety verified; penyelesaian teknis Batch 2 menambahkan 7-table additive
+  compensation foundation, immutable revisions/idempotency, resolver, existing-routing
+  adapters dan guarded API/readiness. Default-off; migration hanya di disposable DB.
+  POL-01/02 basic decisions accepted; metadata/fallback/prorata dan real activation
+  tetap blocked. Full accepted phases tetap 1/15 (6,7%); next paket **Batch 3**.
 
 - [Employee Capability](active-roadmaps/employee-capability-architecture.md) — **DRAFT**
   architecture for tier entitlement, tenant-controlled Employee facilities,

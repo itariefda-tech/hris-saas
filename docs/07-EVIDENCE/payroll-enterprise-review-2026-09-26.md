@@ -26,7 +26,8 @@ Pembaruan brainstorming berbasis workbook GMI tersedia pada [Payroll Foundation 
 
 Tindak lanjut aktif: [Real GMI Payroll Execution Roadmap](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md).
 Roadmap memuat 15 fase / 5 batch dan gate policy/formula/Matrix/reconciliation;
-implementasi 0/15 dan belum diizinkan berjalan. Laporan ini tetap baseline evidence,
+hasil implementasi Batch 1 tersedia pada [Batch 1 local evidence](payroll-gmi-batch1-2026-09-26.md).
+F01/F02/F03/F06 ditutup lokal di follow-up tersebut. Laporan ini tetap baseline evidence,
 bukan checklist eksekusi atau bukti bahwa findings telah diperbaiki.
 
 Payroll memiliki fondasi perhitungan berbasis sumber waktu resmi, tetapi belum lengkap sebagai operasi penggajian enterprise dari persiapan sampai pembayaran dan rekonsiliasi. Ditemukan defect kontrol akses dan integritas perhitungan yang perlu didahulukan sebelum penambahan fitur atau perapian tampilan.
@@ -462,3 +463,19 @@ Rancangan state dari prompt DRAFT/CALCULATED/REVIEWED/APPROVED/LOCKED/PAID tetap
 **Validasi pembaruan MD:** workbook dibaca read-only untuk formula/labels/cache/dependencies; tidak ada edit/save/recalculate Excel, external-link refresh, test aplikasi ulang, atau perubahan source engine. Seluruh 1.822 pasangan cached numeric AH/AV/AW memenuhi `AW=AH-AV` dalam toleransi 0,01. Ini arithmetic consistency atas cache, **bukan native Excel recalculation, statutory correctness, atau bukti pembayaran**. Hasil 33 PASS pada audit awal tetap evidence sebelumnya, tidak dihitung sebagai test engine GMI. Workbook source tetap utuh; pemeriksaan MD memakai metadata/link governance dan reference validation terarah.
 
 Checkpoint berikutnya: owner Payroll menjawab GMI-POL-01–11 dan menyediakan kebijakan/source penentu seperlunya, lalu kita membekukan component/authority mapping serta 5–10 golden cases. Belum ada perubahan business rule, formula production, table, migration, atau endpoint yang diotorisasi melalui pembaruan dokumen ini.
+
+## Follow-up Batch 2, 2026-09-26
+
+Pengguna mengizinkan Batch 2. Decision packets POL-01..11, proposed component
+contract dan read-only readiness endpoint tersedia lokal. Temuan workbook pada
+audit ini tetap evidence; tidak otomatis menjadi policy accepted. Lihat
+[active roadmap](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#batch-2--evidence-led-decision-packets-d)
+dan [verification evidence](payroll-gmi-batch2-2026-09-26.md). Final D/E/F masih
+menunggu policy; formula freeze, import payroll nyata dan deployment belum dilakukan.
+
+## Follow-up Penyelesaian teknis Batch 2
+
+Foundation kompensasi, resolver, approval adapter dan guarded API/readiness kini
+tersedia lokal. [Completion evidence](payroll-gmi-batch2-completion-2026-09-26.md)
+mencatat migration rehearsal disposable, regression results dan batas default-off.
+Temuan workbook tetap evidence; belum import atau pengesahan formula GMI nyata.

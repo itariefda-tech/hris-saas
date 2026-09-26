@@ -121,6 +121,18 @@ def _spec(
 
 APPROVAL_TYPE_REGISTRY = MappingProxyType(
     {
+        "payroll_compensation_rate": _spec(
+            "payroll_compensation_rate", "high_risk_initial_adapter", "payroll",
+            "CompensationRateApprovalAdapter", "payroll_compensation_revisions",
+            ("PENDING_APPROVAL",), "Rate Kompensasi", ("admin_direct",),
+            "approve_requests", "payroll", redaction_policy="restricted",
+        ),
+        "payroll_compensation_exception": _spec(
+            "payroll_compensation_exception", "high_risk_initial_adapter", "payroll",
+            "CompensationExceptionApprovalAdapter", "payroll_compensation_revisions",
+            ("PENDING_APPROVAL",), "Exception Kompensasi", ("admin_direct",),
+            "approve_requests", "payroll", redaction_policy="restricted",
+        ),
         "leave_absence": _spec(
             "leave_absence",
             "routine",
@@ -294,7 +306,7 @@ def validate_registry() -> None:
         adapter_keys.add(spec.adapter_key)
         if not spec.owner or not spec.domain_table or not spec.actionable_statuses:
             raise RuntimeError(f"incomplete approval type: {key}")
-        if spec.decision_permission not in APPROVAL_PERMISSION_LABELS and not spec.decision_permission.startswith(
+        if spec.decision_permission != "approve_requests" and spec.decision_permission not in APPROVAL_PERMISSION_LABELS and not spec.decision_permission.startswith(
             ("duty_coverage.", "employee_movement.")
         ):
             raise RuntimeError(f"unregistered approval permission: {key}")

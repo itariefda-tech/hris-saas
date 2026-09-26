@@ -1190,6 +1190,8 @@ html[data-theme="light"] .payroll-kpi__meta {
   const payrollCsrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
   const payrollInitialScope = new URLSearchParams(window.location.search);
   const payrollEnabled = true;
+  const payrollCanManage = {{ payroll_can_manage|default(false)|tojson }};
+  const payrollCanApprove = {{ payroll_can_approve|default(false)|tojson }};
   let currentPayrollId = null;
 
   function setPayrollSetupOpen(open) {
@@ -1832,10 +1834,15 @@ html[data-theme="light"] .payroll-kpi__meta {
     }
     renderPayrollBreakdown(record);
     renderPayrollDryRun(record);
+    const editable = payrollCanManage && String(record.status || '').toLowerCase() === 'draft';
+    ['btnSavePayroll', 'editOtherDeductions', 'editAllowances'].forEach(id => {
+      const control = document.getElementById(id);
+      if (control) control.disabled = !editable;
+    });
     const approveBtn = document.getElementById('btnApprovePayroll');
     if (approveBtn) {
       const approved = String(record.status || '').toLowerCase() === 'approved';
-      approveBtn.disabled = approved;
+      approveBtn.disabled = approved || !payrollCanApprove;
       approveBtn.textContent = approved ? 'Approved' : 'Approve';
     }
     const reviewApproveBtn = document.getElementById('btnApproveWorkPlanReview');
@@ -1843,7 +1850,8 @@ html[data-theme="light"] .payroll-kpi__meta {
       const review = record.work_plan_review || {};
       const approved = Boolean(review.review_approved);
       const critical = Array.isArray(review.critical_diff_keys) && review.critical_diff_keys.length > 0;
-      reviewApproveBtn.disabled = approved || critical;
+      reviewApproveBtn.disabled = true;
+      reviewApproveBtn.title = 'Legacy Work Plan Review telah dihentikan; gunakan approval Payroll canonical.';
       reviewApproveBtn.textContent = approved ? 'Work Plan Review Approved' : 'Approve Work Plan Review';
     }
   }
@@ -2089,6 +2097,12 @@ html[data-theme="light"] .payroll-kpi__meta {
   
   // Event listeners
   document.addEventListener('DOMContentLoaded', () => {
+    if (!payrollCanManage) {
+      document.querySelectorAll('#payrollGenerateForm input, #payrollGenerateForm select, #payrollGenerateForm button, [data-payroll-cycle-cutoff-form] input, [data-payroll-cycle-cutoff-form] select, [data-payroll-cycle-cutoff-form] button')
+        .forEach(control => { control.disabled = true; });
+    }
+    document.getElementById('btnBulkApproveWorkPlanReview').disabled = true;
+    document.getElementById('btnBulkApproveWorkPlanReview').title = 'Legacy Work Plan Review telah dihentikan.';
     initializePeriodOptions();
     loadEmployees();
     loadClients();

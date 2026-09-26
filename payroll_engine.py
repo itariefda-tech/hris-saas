@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import math
+from copy import deepcopy
 from typing import Any
 
 
@@ -246,6 +248,12 @@ def run_payroll_engine(employee: dict[str, Any], attendance_summary: dict[str, A
     )
     breakdown = {
         "version": PAYROLL_ENGINE_VERSION,
+        "calculation_inputs": deepcopy({
+            "employee": {"email": employee.get("email") or employee.get("employee_email") or "",
+                         "name": employee.get("name") or employee.get("employee_name") or ""},
+            "attendance_summary": attendance_summary,
+            "config": config,
+        }),
         "mode": mode,
         "employee": {
             "email": employee.get("email") or employee.get("employee_email") or "",
@@ -300,28 +308,17 @@ def run_payroll_engine(employee: dict[str, Any], attendance_summary: dict[str, A
 
 
 def update_payroll_breakdown_adjustments(breakdown: dict[str, Any] | None, potongan_lain: float, tunjangan: float) -> dict[str, Any]:
-    updated = dict(breakdown or {})
-    allowances = dict(updated.get("allowances") or {})
-    deductions = dict(updated.get("deductions") or {})
-    custom = dict(deductions.get("custom") or {})
-    custom["total"] = max(0.0, _number(potongan_lain))
-    allowances["total"] = max(0.0, _number(tunjangan))
-    deductions["custom"] = custom
-    attendance_total = (
-        _number(deductions.get("potongan_telat"))
-        + _number(deductions.get("potongan_absen"))
-        + _number(deductions.get("potongan_under_minimum_work"))
-    )
-    deductions["total"] = attendance_total + custom["total"]
-    gross = _number(updated.get("gross"))
-    bpjs_employee = _number((updated.get("bpjs") or {}).get("employee_total") if isinstance(updated.get("bpjs"), dict) else 0)
-    tax = _number((updated.get("tax") or {}).get("monthly_tax") if isinstance(updated.get("tax"), dict) else 0)
-    thr = _number((updated.get("thr") or {}).get("amount") if isinstance(updated.get("thr"), dict) else 0)
-    overtime = _number((updated.get("overtime") or {}).get("amount") if isinstance(updated.get("overtime"), dict) else 0)
-    updated["allowances"] = allowances
-    updated["deductions"] = deductions
-    updated["total_deductions"] = deductions["total"] + bpjs_employee + tax
-    updated["net"] = calculate_net_salary(gross, allowances["total"], deductions["total"], bpjs_employee, tax, thr, overtime)
+    """Recalculate all dependent amounts using the original, server-owned inputs."""
+    if any(not math.isfinite(float(v)) or float(v) < 0 for v in (potongan_lain, tunjangan)):
+        raise ValueError("invalid_payroll_adjustment")
+    inputs = deepcopy((breakdown or {}).get("calculation_inputs"))
+    if not isinstance(inputs, dict) or not all(isinstance(inputs.get(k), dict) for k in ("employee", "attendance_summary", "config")):
+        raise ValueError("payroll_input_snapshot_required_regenerate_draft")
+    config = inputs["config"]
+    # Existing detail fields replace totals, not individual profile components.
+    config.update(allowances={}, deductions={}, tunjangan=float(tunjangan), potongan_lain=float(potongan_lain))
+    updated = run_payroll_engine(inputs["employee"], inputs["attendance_summary"], config)["breakdown"]
+    updated["adjustment"] = {"kind": "period_total_override", "tunjangan": float(tunjangan), "potongan_lain": float(potongan_lain)}
     return updated
 
 

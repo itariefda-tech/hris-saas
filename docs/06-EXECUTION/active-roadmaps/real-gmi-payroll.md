@@ -6,7 +6,7 @@ module: payroll
 concern: real-gmi-payroll
 owner: payroll
 last_verified: 2026-09-26
-verified_against_commit: 2d27af4
+verified_against_commit: worktree
 supersedes: []
 code_references:
   - app.py
@@ -30,7 +30,7 @@ BEFORE FORMULA FREEZE
 Roadmap aktif utama untuk concern Payroll GMI. Dokumen ini mengatur pekerjaan
 mendatang; tidak mengganti [kontrak Payroll](../../05-MODULES/payroll.md) atau
 [ADR-005](../../04-DECISIONS/ADR-005-attendance-payroll-authority.md).
-Inventaris active-roadmaps belum memiliki roadmap khusus Payroll GMI; tidak ada
+Pada saat dokumen ini dibuat, belum ada roadmap khusus Payroll GMI; tidak ada
 roadmap yang disupersede. [Duty Coverage Compensation](duty-coverage-compensation.md#deferred-pr--audit-dan-keputusan-payroll)
 tetap memiliki deferred PR coverage. Keputusan yang menyentuh coverage harus
 direferensikan bersama, tanpa writer atau backlog implementasi coverage kedua.
@@ -41,19 +41,29 @@ formula, cached value, external link, dan label kolom bukan otomatis kebijakan s
 Gunakan locator dan fingerprint pada evidence; jangan menyalin identitas, rekening,
 atau nilai payroll individual ke dokumen repository. Audit tidak diulang pada task ini.
 
-**Progress implementasi: 0/15 fase selesai = 0%. Total: 15 fase, 5 batch.**
+**Progress implementasi: 1/15 fase selesai = 6,7%. Total: 15 fase, 5 batch.**
+Phase A COMPLETE LOCALLY. B source inventory dan C design checkpoint tersedia;
+full exit B/C masih menunggu policy/authority. [Batch 1 evidence](../../07-EVIDENCE/payroll-gmi-batch1-2026-09-26.md).
+Batch 2 diizinkan pengguna; paket penyelesaian teknis mencakup decision packets,
+component contract, additive compensation schema, resolver, approval adapters,
+command API dan read-only readiness. Lihat implementation checkpoint di akhir.
+Migration hanya direhearsal pada disposable database; deployment belum dilakukan.
+Final policy acceptance dan runtime enforcement belum selesai; checkpoint tidak
+dihitung sebagai fase selesai. [Batch 2 evidence](../../07-EVIDENCE/payroll-gmi-batch2-2026-09-26.md).
 Perhitungan menggunakan fase yang seluruh exit criteria-nya terpenuhi; checkpoint
 desain parsial dan foundation audit tidak menaikkan angka penyelesaian implementasi.
 
 - [x] Foundation audit tersedia sebagai baseline evidence.
 - [x] Roadmap, dependency, gate, dan urutan Matrix didokumentasikan.
-- [ ] Review roadmap oleh pengguna dan izin batch implementasi.
+- [x] Review roadmap dan izin implementasi Batch 1 oleh pengguna pada 2026-09-26.
 - [-] Formula Freeze: menunggu authority, policy, dan reconciliation gate.
 
 Legenda: `[ ]` pending; `[x]` completed dengan evidence; `[-]` blocked/waiting policy.
 Status ACTIVE berarti concern aktif, bukan izin menjalankan seluruh roadmap.
-Task penyusunan roadmap ini hanya mengubah dokumentasi. Tidak menjalankan batch,
-formula, migration, table, engine, endpoint, Matrix UI, database, deployment, atau push.
+Task awal penyusunan roadmap hanya mengubah dokumentasi. Pada 2026-09-26 pengguna
+mengizinkan Batch 1: safety implementation A, source checkpoint B dan design checkpoint
+C. Batch 2–5, formula GMI, migration compensation, deployment dan push belum dijalankan
+dalam scope implementasi Batch 1.
 
 ## Kontrak yang harus tetap dipertahankan
 
@@ -74,7 +84,8 @@ Client tetap owner komersial. Tidak boleh ada selector lokasi atau writer kedua.
 Employment, Position, Assignment, schedule, dan Compensation tetap punya batas jelas.
 
 Existing software certification hanya membuktikan flow representatif. Audit terbaru
-menemukan F01–F15 dan gap workbook yang belum tertutup; status functional lama tidak
+menemukan F01–F15 dan gap workbook; F01/F02/F03/F06 ditutup lokal pada Batch 1,
+sedangkan temuan lain tetap terbuka; status functional lama tidak
 berarti enterprise GMI siap produksi. Evidence 33 PASS pada audit adalah historical,
 bukan hasil pengujian roadmap atau bukti defect tersebut telah diperbaiki.
 
@@ -119,12 +130,13 @@ permission policy existing sebagai dasar, perubahan policy material diputuskan o
 **Exit Criteria:** foreign-tenant read/write ditolak, view-only tidak mutate/approve,
 adjustment setara fresh full calculation, draft tidak terlihat oleh Employee.
 
-**Evidence:** focused authorization negative tests, adjustment integration dan
-publication tests pada disposable fixtures; catat PASS/FAIL/SKIP serta path/revision.
+**Evidence:** [Batch 1 local verification](../../07-EVIDENCE/payroll-gmi-batch1-2026-09-26.md):
+26 unique cases covered across targeted regression/reruns, termasuk browser. Initial
+2 fixture failures resolved; final affected-scope rerun 5 PASS / 0 FAIL / 0 SKIP.
 
 **Progress:**
-- [ ] Tutup F01/F02 dan buktikan resource serta action isolation.
-- [ ] Tutup F03/F06 dan buktikan recalculation serta publication gate.
+- [x] Tutup F01/F02; tenant/resource/list scope, permission dan browser actions verified.
+- [x] Tutup F03/F06; full recalculation/projection parity, profile unchanged, immutable approved dan publication identity verified.
 
 ## PHASE B — Canonical Payroll Source
 
@@ -152,7 +164,7 @@ resolution owner dan blocking rule; seluruh authority yang diperlukan formula di
 gunakan schema/disposable fixtures, akses database nyata memerlukan scope izin sendiri.
 
 **Progress:**
-- [ ] Susun source matrix dan kontrak grain konseptual tanpa duplicate writer.
+- [x] Susun source matrix dan kontrak grain konseptual tanpa duplicate writer; lihat checkpoint B di bawah.
 - [-] Tutup ambiguity salary/tax/BPJS/deduction authority melalui decision packet D.
 
 ## PHASE C — Effective-Dated Compensation
@@ -177,7 +189,7 @@ eksplisit, historical snapshot tetap sama setelah current compensation berubah.
 rehearsal disposable bila implementasi persistence kemudian diperlukan.
 
 **Progress:**
-- [ ] Rancang interval, version, history, reason dan approver contract.
+- [x] Rancang interval, version, history, reason dan approver contract; lihat checkpoint C di bawah (DESIGN PROPOSAL).
 - [-] Finalisasi dan implementasikan resolver setelah POL-02 serta component gate.
 
 ## PHASE D — GMI Policy Resolution
@@ -219,7 +231,7 @@ yang dikecualikan punya scope exclusion eksplisit serta blocker, bukan silent de
 tanpa data individual dalam repository atau refresh external workbook otomatis.
 
 **Progress:**
-- [ ] Buat evidence-led interpretation untuk sebelas policy dan tandai confidence.
+- [x] Evidence-led interpretation untuk sebelas policy dan confidence tersedia.
 - [-] Resolusi owner untuk business decision yang tidak dapat ditentukan dari evidence.
 
 ## PHASE E — Payroll Component Model
@@ -245,7 +257,7 @@ eksplisit dan traceable; unknown component memblokir calculation yang terkait.
 **Evidence:** versioned component dictionary, policy references dan synthetic mapping cases.
 
 **Progress:**
-- [ ] Rancang taxonomy/metadata dan mapping workbook ke component dictionary.
+- [x] Taxonomy/metadata dan mapping 27 proposed components tersedia dan diuji.
 - [-] Sahkan treatment yang masih bergantung pada keputusan D.
 
 ## PHASE F — Payroll Readiness Engine
@@ -272,8 +284,9 @@ warning tidak menyembunyikan mandatory blocker; tidak menghasilkan nilai net pal
 dan fixture final-pay/no-OT; schema persisten hanya bila disetujui dan diperlukan.
 
 **Progress:**
-- [ ] Definisikan readiness policy dan response contract per stage/run type.
-- [ ] Implementasi resolver readiness serta focused checks tanpa net calculation.
+- [x] Response contract diagnostic per stage/run type dan unresolved policy blockers tersedia.
+- [x] Implementasi readiness + compensation source resolver/API dan focused checks tanpa net calculation.
+- [-] Activation metadata/eligibility dan transactional run gate J/K menunggu policy terkait.
 
 ## PHASE G — Payroll Matrix UI
 
@@ -574,12 +587,1005 @@ benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpe
 
 ## NEXT EXECUTABLE BATCH
 
-**Batch 1 — A + B + C (checkpoint desain C). Prioritas P0.** Alasannya: F01/F02
-menyangkut isolation/authorization dan F03/F06 integritas/publikasi; B/C menghindari
-formula dibangun di atas sumber mutable atau owner yang salah. C final tetap blocked
-oleh POL-02/E; tidak ada salary precedence yang diasumsikan.
+**Batch 3 — G1 + H/I sesuai scope yang sudah siap.** Paket penyelesaian teknis
+Batch 2 sudah diimplementasikan lokal: additive foundation, domain commands,
+resolver, approval adapters dan readiness/API. Hasil gate test dicatat pada
+implementation checkpoint/evidence; jangan menjalankan migration pada data nyata
+hanya karena file tersedia.
 
-**Belum dijalankan. Menunggu pengguna review roadmap dan memberi izin implementasi.**
-Saat disetujui, mulai dari Git/worktree preflight non-destructive dan trace targeted
-findings A; preserve pekerjaan existing, gunakan disposable fixtures. Tidak ada push,
-deployment, atau real-data mutation yang tersirat dari persetujuan batch lokal.
+Kembali ke urutan batch, tanpa rangkaian persetujuan P1 desain tambahan. Batch 3
+berikutnya dapat mengerjakan blueprint/read-only Matrix dan synthetic case pack.
+Formula yang bergantung pada policy belum accepted tetap blocked. Fallback/prorata,
+metadata tax/BPJS/THR/deductions dan akun approver nyata tetap TERBUKA; activation
+compensation default-off, real GMI calculation tidak diotorisasi. Final acceptance
+D/E dan full B/C/F bergantung pada exclusions/policy, bukan tambahan dokumen P1.
+
+## Batch 1 — Source Authority Matrix (checkpoint B)
+
+Snapshot code setelah baseline `eb11c6c`, diperiksa 2026-09-26. Kategori berlaku
+per sumber/surface, bukan klaim seluruh domain sudah selesai. `MISSING` berarti
+kontrak enterprise yang disebut belum tersedia pada jalur yang diperiksa. Semua
+tenant-scoped source harus resolve melalui `employees.id` dan tenant yang sama;
+email adalah compatibility input API Admin, bukan identity snapshot/payslip.
+
+1. **Employee identity — CANONICAL.** Owner Employee; `employees.id`, `tenant_id`,
+   business key `employee_number`. Writer Employee service; account bridge
+   `employee_account_provisionings` atau explicit Assignment user bridge melalui
+   `app.py:_employee_for_user`. Payroll API Admin masih ADAPTER email melalui
+   `_employee_by_email`; resource guard memeriksa Employee tenant sebelum akses.
+   Consumer: run participant dan employee-self payslip. Missing/ambiguous identity
+   harus BLOCKED; email yang sama tidak memberi akses ke payroll orang lain.
+2. **Employment — CANONICAL.** Owner Employee; `employee_employments` untuk current
+   work information, `employee_employment_periods` untuk episode start/end/rehire,
+   history/movement untuk perubahan. Writer `EmploymentService` dan `MovementService`
+   di `services/employee/core_service.py`.
+   Consumer mendatang: eligibility, joiner/leaver/final-pay. Tidak memakai current
+   `is_active` saja untuk historis; period eligibility Payroll masih MISSING/POL-01/05.
+3. **Position — CANONICAL / ADAPTER.** `positions.id` dimiliki Organization;
+   Employment dan active Assignment memakai coordinator existing, labels hanya
+   projection. Bukti `docs/05-MODULES/organization.md` dan
+   `services/organization.py`; `core_service.py:update_employment` adalah consumer.
+   Payroll tidak menulis Position atau mengasumsikan Position mempunyai salary.
+   Dated salary mapping Position masih MISSING/POL-02.
+4. **Assignment — CANONICAL.** `assignments`, exact Employee/user bridge dan effective
+   start/end, `site_id`, Client serta Position; owner Assignment, writer
+   `app.py:_create_assignment` dan canonical update/movement adapter. Payroll
+   memperoleh operational scope melalui owner; bukan membuat placement master.
+   Consumer: period eligibility/cost allocation. Missing/overlap period harus
+   diselesaikan pada Assignment; historical multi-Site allocation masih POL-01/11.
+5. **Site/Project — CANONICAL; legacy location metadata — LEGACY.** `sites.id`
+   satu operational identity; `clients.id` commercial owner. Alias branch/project
+   bukan numeric mapping otomatis. Consumer: scope/cost/filter. Snapshot Payroll
+   Site tidak boleh berganti akses karena Employee pindah Site saat ini.
+6. **Base Salary — ADAPTER / MISSING enterprise authority.** Current generation
+   `POST /api/payroll/generate` menerima salary_base, `_calculate_payroll` memakai
+   argumen itu dan `_upsert_payroll_profile_for_employee` menyimpan default. Profile
+   `payroll_employee_profiles.salary_base` mutable satu row/Employee; bukan dated
+   contractual authority. Consumer engine/snapshot. Final salary owner/precedence
+   harus POL-02; tidak otomatis diambil dari workbook J, Position, atau Site.
+7. **Compensation — CANONICAL current calculation-input profile; MISSING dated
+   compensation contract.** `GET/POST /api/payroll/profile` → profile helpers →
+   `payroll_employee_profiles` default allowance/deduction JSON, scheme, OT/THR/BPJS
+   switches. `updated_at` adalah audit timestamp, bukan effective interval/version.
+   Consumer `_calculate_payroll`. Batas C merancang versioning; belum ada writer baru.
+8. **Attendance — CANONICAL / DERIVED.** `attendance_events` factual owner;
+   `attendance_calculations` processed/final results. Payroll hanya consumer melalui
+   Timesheet, tidak membaca raw attendance sebagai official authority. Legacy
+   `attendance`/dry-run summary adalah LEGACY preview, tidak dapat authorize payment.
+9. **Leave — CANONICAL / ADAPTER.** Leave request, approval dan leave policy milik
+   Leave; processed Attendance/Timesheet membawa paid/unpaid classification melalui
+   `request_kind`. Consumer Payroll payability; jangan menulis classification baru
+   dari singkatan workbook. Ambiguity SK/I/C/A → POL-05; preserve coverage deferred PR.
+10. **Timesheet — CANONICAL / DERIVED locked source.** `timesheets`, entries dan
+    `timesheet_version`, active approved state + locked_at; writer Timesheet service
+    di `app.py`, adapter `_canonical_payroll_authority`. Reopen membatalkan draft
+    authority. Missing/unapproved/unlocked/stale → BLOCKED, tidak ada raw fallback.
+11. **Overtime — CANONICAL / DERIVED locked source.** Approved `overtime_calculations`
+    dan `overtime_period_locks` dengan lock_version; Overtime owner menghitung amount.
+    Payroll source snapshot mencatat IDs, versions, approved minutes/amount. Manual
+    Payroll rate/amount tidak boleh menggantikan authority. Lock wajib termasuk zero
+    approved OT menurut current contract; FIX OT AE/divisor masih POL-03/04.
+12. **Tax Profile — CANONICAL Employee Finance facts / ADAPTER Payroll config /
+    MISSING convergence.** `PayrollFinanceService.update_profile` menulis
+    `employee_payroll_finance_profiles.tax_number/tax_status/ptkp_status`; Payroll
+    saat ini membaca `payroll_employee_profiles.tax_status` dan tenant tax settings
+    melalui `_payroll_tax_config`. Tidak ada bridge yang membuktikan kedua nilai sama.
+    Final source, effective tax status, YTD/final tax → POL-10; freeze BLOCKED.
+13. **BPJS — CANONICAL Employee Finance membership / ADAPTER calculation config /
+    MISSING program policy agreement.** Finance menyimpan nomor/status membership;
+    Payroll profile menyimpan flags, `_payroll_bpjs_rates/_payroll_bpjs_caps` settings.
+    Snapshot menyimpan calculated program amounts. Base, cap, risk class dan split
+    employee/employer harus POL-09; status membership bukan rate authority.
+14. **Bank — CANONICAL.** `PayrollFinanceService.upsert_bank_account/archive_bank_account`
+    → `employee_bank_accounts`, Employee FK, primary unique active index,
+    verification_status, audit timestamps/soft deletion. Consumer payment M masih
+    MISSING; payroll CSV bukan settlement. Missing primary/verification merupakan
+    payment-stage check sesuai accepted payment method, bukan semua calculation gagal.
+15. **Deduction — ADAPTER / MISSING ledger authority.** Profile default_deduction_json
+    dan scalar potongan_lain adalah current calculation inputs; period adjustment
+    kini hanya menulis draft Payroll, tidak mengubah default recurring profile.
+    Loan/REG/Wagely ledger, consent, balances, settlement/reversal belum authoritative
+    pada jalur ini; POL-08 harus resolve sebelum komponen tersebut difinalkan.
+16. **Payroll result — CANONICAL / DERIVED.** `_create_payroll_record` → `payroll`
+    menyimpan Employee ID, period, source authority/revisions, breakdown dan JSON
+    projections. Batch 1 menambah server-owned `breakdown.calculation_inputs` tanpa
+    table baru. Adjustment full engine dari snapshot; approved history read-only.
+    Current uniqueness Employee+period belum menggantikan kebutuhan Run/revision K.
+
+Keputusan B: physical owner existing di atas teridentifikasi; final business authority
+salary/tax/BPJS/deductions masih unresolved. **Checkpoint source inventory selesai,
+Phase B belum full exit.** Source inventory ini berasal dari checkpoint awal.
+Penyelesaian teknis Batch 2 kini menambah compensation resolver dan approval
+foundation; aktivasi metadata/policy real tetap belum tersedia.
+
+## Batch 1 — Effective-Dated Compensation Contract (checkpoint C)
+
+**DESIGN PROPOSAL; belum schema atau kebijakan aktif.** Owner yang diusulkan adalah
+Compensation dalam domain Payroll, memanfaatkan profile/input boundary existing;
+Employee, Organization, Assignment dan Overtime tetap owner masing-masing. POL-02
+menentukan apakah proposal ownership dan precedence diterima.
+
+Record konseptual: tenant_id, employee_id atau typed scope reference yang disetujui,
+salary_version, component_version, effective_from/effective_to, currency, component
+code/amount/unit, source_document_reference, reason, created_by/at, reviewed_by/at,
+approved_by/at, supersedes_version, policy_version. Jangan memakai satu opaque
+scope_id untuk mencampur Position, Employee dan Site. Component contract final di E.
+
+Lifecycle rancangan: draft → review → approved version → effective/superseded;
+rejected/cancelled punya audit reason. Effective adalah applicability by business
+date, bukan cron yang menimpa current row tanpa history. Approval sebelum future
+effective date tidak membuat salary berlaku lebih awal. Approved input versions
+immutable; koreksi membuat version/supersession eksplisit. Approver dan larangan
+self-approval difinalisasi pada kontrak POL-02 di akhir dokumen; belum ada
+permission key, assignment approver atau runtime approval kompensasi baru.
+
+Resolver contract rancangan:
+
+- Input: tenant, exact Employee, employment episode, earning period, component,
+  applicable policy version dan authorized exception references.
+- Gather candidate Employee exception / Position / Site / Rate Card beserta source
+  version dan interval. Precedence mengikuti finalisasi POL-02 di akhir dokumen:
+  approved Employee exception per komponen mendahului approved Site + Position
+  rate. Konflik satu tingkat tidak dipilih otomatis; fallback tetap TERBUKA.
+- Output: RESOLVED dengan source/version/effective slice/reason, MISSING, AMBIGUOUS,
+  atau POLICY_REQUIRED. Missing/gap/overlap yang belum punya approved rule memblokir
+  komponen terkait; tidak memilih latest updated_at atau zero salary secara diam-diam.
+- Interval boundary diusulkan inclusive tanggal bisnis pada UI dan normalized
+  half-open internal interval saat desain schema; pilihan final harus konsisten
+  dengan earning period POL-01 dan tidak menimbulkan satu hari double-paid.
+- Mid-period changes membagi earning period pada setiap perubahan salary/component/
+  employment/assignment yang relevan. Denominator kalender/working day/scheduled day,
+  paid/unpaid eligibility, rounding per slice/final harus POL-01/02/05, bukan diputuskan
+  oleh algoritma split. Overtime tetap mengambil approved amount upstream.
+- Future salary tidak mengubah earlier slices. Historical payroll menyimpan resolved
+  versions, original source values dan policy, bukan melakukan current-master join.
+- Validation scenarios: tepat effective_from/to, overlap, gap, future approval,
+  joiner/leaver/rehire, dua perubahan dalam cutoff, Site movement, correction setelah
+  draft/approval, same-day version collision dan actor tenant mismatch.
+
+**Yang sudah diimplementasikan pada A:** snapshot input untuk deterministic adjustment
+serta immutable approved result. **Yang belum:** compensation history table, effective
+resolver, source precedence, mid-period prorata dan migration. C design checkpoint
+selesai; final C tetap menunggu POL-02 dan E.
+
+## Batch 1 — Conceptual Run Grain untuk gate B/H/K
+
+Proposal untuk review: satu Run mempunyai tenant, type, earning interval, payment date,
+tax period, participant set; satu participant beridentity Employee + employment episode
+yang relevan, dengan calculation revisions eksplisit. Correction merujuk approved
+revision lama, tidak overwrite. Site allocations menjadi child breakdown dalam satu
+result yang direkonsiliasi, bukan duplicate Employee payroll tanpa run identity.
+
+POL-01/11 harus menyelesaikan workbook month/year dan duplicate keys; suatu duplicate
+bisa salah input atau legitimate run berbeda dan tidak dapat dibuktikan hanya dari
+Employee+bulan. Tax period tidak otomatis identik dengan cutoff 16–15 atau label month.
+No schema/migration sampai grain, tax recognition, multi-run uniqueness dan correction
+semantics diterima. Kontrak ini adalah prerequisite design, bukan K implementation.
+
+## Batch 2 — Evidence-led decision packets D
+
+Status 2026-09-26: **PARTIALLY CONFIRMED / OWNER DECISION REQUIRED**. Pengguna telah
+mengonfirmasi sebagian POL-01/02; keputusan terperinci dicatat di bawah. Fallback
+tetap TERBUKA atas instruksi pengguna; sebelas policy belum seluruhnya accepted.
+Seluruh locator di bawah merujuk
+hasil audit Masterdata pada evidence baseline, bukan pembacaan ulang data personal.
+`CONFIRMED` berlaku pada observasi evidence/runtime yang disebut eksplisit;
+`REGULATED` adalah batas regulasi, bukan pengesahan penerapannya ke tahun workbook.
+Tidak ada rate, tahun, salary precedence atau zero fallback baru yang diaktifkan.
+
+- **GMI-POL-01 — periode.** Evidence CONFIRMED: label bulan BA dan nama workbook
+  16–15 belum menetapkan tahun, earning interval, payday atau masa pajak.
+  Runtime `_resolve_pay_cycle` adalah resolver existing, bukan bukti periode GMI.
+  OWNER CONFIRMED: September = 16 Agustus–15 September, dibayar 30 September;
+  skema kedua 1–30 September dibayar 10 Oktober. Earning period, payment date dan
+  tax period dicatat terpisah. Tahun workbook, eligibility/prorata, aturan tax
+  recognition dan fallback tetap TERBUKA. F masih meminta tanggal eksplisit;
+  keputusan dokumentasi ini belum mengaktifkan resolver periode baru.
+- **GMI-POL-02 — compensation.** Evidence CONFIRMED: AZ menggabungkan Project AX,
+  bulan BA, Position E; lookup mengisi J/O:S/N, bercampur formula dan manual.
+  Runtime profil Payroll memiliki salary_base current tanpa effective history;
+  Employee Employment/Assignment tetap owner jabatan/penempatan, bukan rate card.
+  OWNER CONFIRMED (arah desain): rate per canonical Site + Position dengan periode
+  efektif dan exception Employee yang disetujui. Precedence dan approver kini
+  FINALIZED FOR DESIGN sesuai finalisasi POL-02 di akhir dokumen. Mid-period
+  denominator dan fallback tetap TERBUKA. C belum menjadi resolver runtime.
+- **GMI-POL-03 — FIX OT.** Evidence CONFIRMED: O terpisah dari lembur aktual AE:AG
+  dan ikut basis AF. Runtime approved Overtime adalah satu-satunya sumber lembur
+  aktual Payroll menurut ADR-005. PROPOSED (medium): komponen FIX_OT terpisah,
+  tanpa menganggapnya actual overtime atau pengganti kewajiban lembur. Definisi
+  guaranteed pay/allowance, eligibility dan tax treatment memerlukan dokumen kerja
+  serta keputusan HR/Payroll. Dependency POL-02/04 dan deferred coverage PR.
+- **GMI-POL-04 — unit/divisor.** Evidence CONFIRMED: AE berlabel hari; AF umumnya
+  (J+O)/N, sebagian berbeda/eksternal; AG mengalikan AF dan AE. Runtime Overtime
+  menyimpan approved minutes/amount. PROPOSED (low untuk makna unit): preserve
+  reference unit, pisahkan company calculation dari statutory computation dan
+  rekonsiliasi terhadap approved upstream. Owner perlu mengesahkan unit, divisor,
+  multiplier, rounding dan dasar kontraktual; jangan mengubah hari menjadi jam
+  secara otomatis. REGULATED: formula upah sejam PP 35/2021 menggunakan 1/173
+  upah sebulan; bukan pembenaran divisor harian workbook.
+- **GMI-POL-05 — absence.** Evidence CONFIRMED: M/AN menyimpan ketidakhadiran dan
+  potongannya, label SK/I/C/A tidak cukup membuktikan payability. Runtime Leave
+  policy dan approved Timesheet tetap sumber status, bukan interpretasi Payroll
+  terhadap label Excel. PROPOSED (medium): paid/unpaid eligibility eksplisit per
+  sumber/policy version, dengan unit dan rounding yang disahkan. Owner HR/Payroll
+  perlu menetapkan mapping serta joiner/leaver/partial-period treatment. Tidak
+  mengasumsikan semua izin/sakit dipotong atau semua nilai kosong berarti nihil.
+- **GMI-POL-06 — THR.** Evidence CONFIRMED: AA/AL mempunyai 258 pasangan nonzero
+  sama besar; kesamaan tidak membuktikan pembayaran. Runtime belum menyediakan
+  settlement allocation GMI untuk menjelaskan offset tersebut. PROPOSED (medium):
+  THR obligation terpisah dari linked payment allocation; cegah double cash dan
+  jangan menghapus taxable earning hanya karena sudah dibayar. Owner Finance/Payroll
+  perlu bukti settlement, run/payment date dan masa pajak. AL kategori information
+  hanya proposal sampai makna diterima, bukan instruksi menghapus potongan existing.
+- **GMI-POL-07 — adjustment.** Evidence CONFIRMED: AB berlabel Less Salary tetapi
+  ditambahkan pada AC; T Other juga memengaruhi beberapa formula basis pajak.
+  Runtime allowance/deduction dictionaries belum membuktikan adjustment provenance.
+  PROPOSED (medium): AB menjadi BACKPAY_CANDIDATE, bukan keputusan backpay final;
+  setiap jenis memiliki sign, earning period, recurring flag, taxable treatment,
+  reason dan approval reference. Owner Payroll perlu dokumen sumber dan klasifikasi.
+- **GMI-POL-08 — deductions.** Evidence CONFIRMED: AI/ AJ/ AK/ AM adalah scalar
+  Loan/REG/Wagely/Other, bukan bukti ledger atau consent. Runtime profile deductions
+  bukan installment ledger. PROPOSED (high untuk kebutuhan kontrol, low untuk makna
+  REG): obligation, outstanding balance, authorized installment, settlement,
+  reversal dan explicit nil declaration. Owner Finance/Payroll perlu mendefinisikan
+  REG serta sumber saldo/otorisasi. Readiness BLOCKED tanpa authority; tidak
+  menginterpretasikan absennya ledger sebagai saldo nol.
+- **GMI-POL-09 — BPJS.** Evidence CONFIRMED: U menggabungkan JKK/JKM dan AP
+  aggregate Employee tidak menjelaskan split program; tahun dan rate/cap applicability
+  belum diketahui. Runtime Payroll config dan Employee finance membership merupakan
+  sumber berbeda yang belum menjadi program policy GMI. PROPOSED (medium): split
+  JKK/JKM/JHT/JP/Kesehatan, employee/employer, effective base/rate/cap dan exemption.
+  REGULATED: PP 46/2015 Pasal 17 mendefinisikan basis JHT dari upah pokok dan
+  tunjangan tetap. Owner perlu tahun, kelas risiko, program, kepesertaan dan basis
+  aktual; referensi ini tidak membekukan seluruh rate/cap program untuk workbook.
+- **GMI-POL-10 — tax.** Evidence CONFIRMED: G→H/TER dan AS:AU memuat taxable-base
+  logic serta fallback; perlakuan employer JP/JHT perlu rekonsiliasi. Runtime
+  payroll_employee_profiles.tax_status dan Employee finance PTKP dapat berbeda.
+  PROPOSED (medium): pilih satu tax authority dengan effective PTKP/identity,
+  program/component treatment, tax method dan final-period reconciliation. F
+  mendeteksi conflict PTKP antar sumber tanpa memilih salah satu secara diam-diam.
+  REGULATED: PMK 168/2023 membedakan TER masa selain terakhir dan rekonsiliasi masa
+  terakhir; employer JKK/JKM/kesehatan termasuk penghasilan, sedangkan perlakuan
+  iuran pensiun/hari tua mengikuti ketentuan tersendiri. Owner Payroll/Tax perlu
+  menetapkan data, metode, tahun, YTD dan last-period facts sebelum acceptance.
+- **GMI-POL-11 — source integrity/run grain.** Evidence CONFIRMED: duplicate
+  Employee-month/lookup keys, 16 external links, manual AW dan error reference pada
+  summary/transfer ditemukan audit. Runtime current payroll grain belum membuktikan
+  distinct GMI runs. PROPOSED (high): quarantine reference errors/external values,
+  classify duplicate versus legitimate multi-run, lalu reconcile totals. Owner
+  Payroll/Finance perlu source-of-record dan alasan duplicate. Tidak deduplicate,
+  overwrite manual values, atau import workbook ke operational tables pada Batch 2.
+
+Referensi resmi untuk regulatory constraints (ditelusuri 2026-09-26):
+[PMK 168/2023, DJP](https://www.pajak.go.id/id/peraturan/petunjuk-pelaksanaan-pemotongan-pajak-atas-penghasilan-sehubungan-dengan-pekerjaan-jasa-1),
+[PP 46/2015, BPJS Ketenagakerjaan](https://www.bpjsketenagakerjaan.go.id/assets/uploads/peraturan/15122015_104556_PP%2046%20Tahun%202015.pdf),
+[PP 35/2021, JDIH Kemenko Infrastruktur](https://jdih.kemenkoinfra.go.id/cfind/source/files/pp/2021/salinan-pp-nomor-35-tahun-2021.pdf).
+Applicability, amendments dan rate/cap pada tahun run harus diverifikasi kembali
+ketika policy difinalisasi. Regulasi tidak membuktikan semantik internal workbook.
+
+## Batch 2 — Component contract E
+
+`services/payroll_components.py` menyediakan 27 **proposed** component definitions,
+version `payroll.components.v1`, dengan category EARNING / DEDUCTION /
+EMPLOYER_CONTRIBUTION / TAX / INFORMATION_ONLY. Setiap definition memuat code,
+name, owner/source, workbook locator, policy references, cash payable, PPh21,
+BPJS TK/Health base, fixed/variable, regular/irregular, employee/employer,
+calculation method, effective interval, policy version dan state.
+
+Unknown memakai `None`, tidak diubah menjadi False atau zero. Contract menolak
+invalid classification/boolean/date/policy reference dan noncash category yang
+berusaha menjadi Employee cash. `activation_errors()` hanya structural validation;
+**bukan approval workflow, policy signature, database activation atau tax engine**.
+Semua 27 definitions tetap PROPOSED dan gagal activation validation. Category
+proposal dapat berubah setelah keputusan; tidak dipakai menghitung existing payroll.
+
+Subtotal workbook adalah INFORMATION_ONLY; program BPJS dipecah secara konseptual
+meski locator aggregate sama. Pemecahan bukan bukti nominal masing-masing. AA/AL,
+FIX OT dan AB diberi nama yang mempertahankan ambiguity. Tidak ada tabel per kolom,
+rate hardcoded, formula execution, real data import atau compensation migration.
+E final exit menunggu metadata policy accepted dan integration G/J/K.
+
+## Batch 2 — Read-only readiness F checkpoint
+
+`GET /api/payroll/readiness?employee_id=<id>&period_start=YYYY-MM-DD&period_end=YYYY-MM-DD&run_type=REGULAR`
+memerlukan explicit dates (maksimum 366 hari inklusif) dan run type REGULAR, THR,
+BONUS, OFF_CYCLE, FINAL_PAY, ADJUSTMENT atau CORRECTION. Ini diagnostic source API,
+bukan endpoint calculate, payroll preview nominal atau authority token.
+
+Guard memakai existing Payroll module/tier dan view_payroll. Tenant berasal actor;
+Employee harus exact ID dalam tenant. Client/Site dari session actor memeriksa
+seluruh dated Assignment slices; foreign slice memblokir seluruh response.
+Client tidak dapat mengirim tenant/site override untuk memperluas scope.
+Connection menggunakan query_only + read transaction, tanpa schema ensure,
+commit, auto-seed, recalculation atau operational mutation. Missing table/source
+menghasilkan blocker; schema/query unavailable menghasilkan HTTP 503 tanpa SQL/PII.
+
+Checks: Employee, employment episode, dated Assignment, Position, salary, approved
+locked Timesheet, final/locked Attendance beserta linked versions dan kelengkapan
+setiap hari, Overtime period lock termasuk nihil, Tax source conflict, BPJS, Bank,
+deduction authority dan policy/component freeze. Employment memakai tanggal
+ACTIVE/ENDED, bukan current is_active sebagai pengganti historical eligibility.
+Salary current masih WARNING walau positif karena effective authority belum final.
+
+Response menyimpan reason_code, status READY/WARNING/BLOCKED, owner, policy IDs,
+source record references, evaluated_at dan deterministic source_revision hash.
+CALCULATION/PAYMENT terpisah; Bank hanya PAYMENT. Hash source berubah ketika fakta
+berubah, bukan proof approval. Nominal gaji, rekening, NPWP, nama/email Employee
+serta raw source snapshots tidak dikirim. Response Cache-Control no-store.
+Link menuju owning workspace existing jika permission tersedia; link bukan grant
+akses atau klaim filter Employee otomatis diterapkan. Client resolution_url dapat
+null; owner/reason tetap tersedia untuk tindak lanjut sesuai scope.
+
+**DIAGNOSTIC_ONLY**, can_calculate_real_gmi=false, approval_token=false dan
+requires_revalidation=true selalu eksplisit. POL-01..11 dan deduction authority
+memblokir real GMI. Readiness belum menjadi gate generation/approval existing:
+full F/J/K harus revalidate source revisions dalam transaksi eksekusi saat policy
+accepted, dengan per-run eligibility dan exception handling yang sudah disahkan.
+Tidak ada UI baru pada checkpoint ini; browser UAT readiness belum merupakan
+coverage yang diklaim. F final exit serta full B/C/D/E tetap belum complete.
+
+## Keputusan owner POL-01/02 — 2026-09-26
+
+Authority: jawaban langsung pengguna setelah checkpoint Batch 2. Jawaban terbaru
+mengoreksi rentang pembayaran skema kalender sebelumnya menjadi **tanggal 10**,
+bukan rentang 10–15. Ini acceptance keputusan bisnis yang disebut eksplisit,
+bukan bukti bahwa runtime, schema atau formula sudah mengimplementasikannya.
+
+### POL-01 — CONFIRMED untuk skema dasar; fallback TERBUKA
+
+- Skema cutoff: tanggal 16 bulan sebelumnya sampai tanggal 15 bulan payroll.
+  Contoh payroll September: **16 Agustus–15 September, gajian 30 September**.
+- Skema kalender: tanggal 1 sampai akhir bulan payroll.
+  Contoh payroll September: **1–30 September, gajian 10 Oktober**; tanggal bayar
+  skema ini adalah tanggal 10 bulan berikutnya, bukan pilihan dalam rentang 10–15.
+- Earning period, tanggal pembayaran dan masa pajak dicatat terpisah.
+  Persetujuan pemisahan field tidak menetapkan aturan tax recognition otomatis.
+
+**TERBUKA:** tahun workbook; pemetaan skema ke Employee/Site dan perubahan skema;
+perlakuan tanggal 30 pada Februari serta apakah bulan 31 hari tetap tanggal 30;
+pergeseran payday saat libur/weekend; tanggal pembayaran terjadwal versus aktual;
+joiner/leaver, rehire, prorata dan rounding; tax recognition; fallback bila
+konfigurasi/periode/sumber belum tersedia. Jangan mengasumsikan akhir bulan,
+hari kerja sebelumnya/berikutnya atau skema default untuk kasus belum diputuskan.
+
+### POL-02 — CONFIRMED untuk arah sumber gaji; fallback TERBUKA
+
+Owner menerima rekomendasi **rate berdasarkan canonical Site + Position dengan
+tanggal berlaku, serta pengecualian per Employee yang disetujui**. `sites.id`
+tetap identity lokasi; Position/Assignment/Employee tidak menjadi rate writer baru.
+Acceptance ini tidak mengaktifkan rate numerik dari workbook atau current profile.
+
+Precedence, penanganan konflik satu tingkat, approver dan larangan self-approval
+sudah difinalisasi melalui instruksi lanjutan pengguna; lihat kontrak di bawah.
+**TERBUKA:** perubahan mid-period dan denominator/rounding; fallback saat rate,
+Position, Assignment atau approval tidak tersedia, gap/overlap yang memerlukan
+perbaikan sumber, serta penggunaan legacy profile. Tidak ada fallback otomatis.
+
+Dampak gate: POL-01/02 **partially confirmed**, bukan selesai seluruhnya. B/C/D/E/F
+final exit dan Formula Gate tetap terbuka/blocked sesuai dependency. Readiness
+masih DIAGNOSTIC_ONLY; tidak ada perubahan code, migration atau perhitungan payroll
+pada pencatatan keputusan ini. Progress full phase tetap 1/15 (6,7%).
+
+
+## Finalisasi POL-02 — precedence dan approver
+
+**Status: FINALIZED FOR DESIGN, 2026-09-26.** Dasar otorisasi: pengguna menerima
+arah Site + Position/Employee exception, lalu meminta “finalisasi precedence dan
+approver POL-02”. Aturan berikut ditetapkan dalam mandat tersebut; bukan klaim
+bahwa pengguna menyebut nama approver atau bahwa implementasi sudah tersedia.
+Bagian ini menggantikan usulan precedence/approver sebelumnya. POL-02 keseluruhan
+masih parsial karena fallback dan prorata tetap TERBUKA.
+
+### Precedence yang ditetapkan
+
+1. Resolve exact tenant, Employee, canonical Site (`sites.id`), Position dan tanggal
+   earning berdasarkan sumber Assignment/Employment canonical. Jangan memakai
+   email, label Site, tanggal pembayaran atau current placement sebagai pengganti
+   identity/tanggal historis. Ambiguitas sumber harus diselesaikan upstream.
+2. Untuk setiap komponen dan effective-date slice, ambil **satu approved rate
+   Site + Position** sebagai baseline yang berlaku. Draft, rejected, cancelled,
+   superseded pada tanggal tersebut, atau future-effective tidak menjadi sumber.
+3. **Approved Employee exception mengungguli baseline hanya untuk komponen yang
+   disebut eksplisit**, selama tenant, Employee, Site + Position, currency/unit
+   dan effective interval cocok. Exception mereferensikan baseline version dan
+   reason/approval. Komponen lain tetap berasal dari baseline; jangan mengganti
+   seluruh paket gaji hanya karena satu allowance mempunyai exception.
+4. Tidak adanya exception yang applicable berarti baseline tetap digunakan;
+   ini urutan sumber normal, bukan fallback karena data rusak. Exception scope
+   tidak otomatis dibawa setelah perpindahan Site/Position. Perubahan baseline
+   memerlukan peninjauan/reapproval exception yang terikat versi sebelumnya;
+   jangan menggabungkan exception lama dengan baseline baru secara diam-diam.
+5. Ada lebih dari satu approved candidate pada tingkat yang sama untuk komponen
+   dan tanggal yang sama: **AMBIGUOUS / BLOCKED**, sekalipun nominal identik.
+   Supersession harus eksplisit dan bebas overlap setelah tanggal applicability
+   diterapkan. Tidak ada tie-break berdasarkan latest updated_at, ID terbesar,
+   nominal tertinggi atau urutan import. Pending/draft bukan approved candidate.
+6. Baseline tidak ada/invalid, exception mengacu baseline yang tidak cocok, atau
+   sumber canonical tidak dapat diresolve: laporkan **MISSING / AMBIGUOUS /
+   POLICY_REQUIRED** dan blokir komponen/run terkait sampai diperbaiki. Jangan
+   menghitung partial net seolah payroll lengkap. Pengganti bisnis untuk kasus
+   ini tetap TERBUKA; exception tidak menjadi jalan untuk melewati baseline hilang.
+
+Effective slicing mempertahankan source version per potongan tanggal. Kontrak ini
+menetapkan **sumber rate**, bukan formula prorata, denominator, rounding, jumlah
+hari berbayar, tax/BPJS treatment atau rate nominal. Semua itu tetap mengikuti
+gate policy terkait. Payroll approved historis tetap memakai original snapshot;
+perubahan master/exception tidak menghitung ulang hasil approved secara otomatis.
+
+### Approver yang ditetapkan
+
+- **Pembuat/pengaju:** operator HR/Payroll tenant terkait dengan akses modul,
+  `view_payroll` dan `manage_payroll`, dalam scope Site/Employee yang diizinkan.
+  Bisa membuat draft/revisi dan submit; akses manage tidak memberi hak approve.
+- **Approver final:** penanggung jawab HR/Payroll yang ditunjuk tenant secara
+  eksplisit untuk approval compensation (baik rate Site + Position maupun Employee
+  exception), memiliki akses modul, `view_payroll` dan `approve_requests`, serta
+  scope yang mencakup seluruh objek pengajuan. Ini tanggung jawab bisnis, bukan
+  nama role/permission baru. Nama/account ID harus ditetapkan tenant saat setup;
+  tidak memilih user hanya karena nama jabatannya “Manager” atau role Admin.
+- **Satu tahap approval final wajib** oleh aktor independen. Review Finance/HR
+  dapat menjadi supporting evidence; approval tambahan/threshold nominal tidak
+  diwajibkan oleh kontrak ini dan tidak diasumsikan ada. Approval master kompensasi
+  tidak sekaligus mengapprove payroll run atau mengizinkan pembayaran.
+- **Self-approval dilarang:** creator, submitter dan setiap editor material dalam
+  revision yang diajukan tidak boleh menjadi approver revision tersebut. Aktor
+  juga tidak boleh menyetujui perubahan yang memengaruhi kompensasi dirinya
+  sendiri, termasuk rate Site + Position yang berlaku untuk dirinya. Memiliki
+  kedua permission tidak menghapus pemisahan ini; Owner/Admin tidak mendapat
+  pengecualian otomatis pada workflow compensation baru.
+- Approver tidak boleh mengedit nominal/effective date/komponen saat approve.
+  Perubahan material memerlukan revision baru dan resubmit. Approval mengikat
+  exact revision/hash, scope, baseline/exception references dan effective dates;
+  recheck permission, penugasan dan konflik pada transaksi keputusan.
+- Approver tidak tersedia, benturan kepentingan, assignment kedaluwarsa/revoked,
+  atau scope tidak mencukupi: status **BLOCKED / APPROVER_REQUIRED**. Penggantian
+  harus penugasan eksplisit yang memenuhi syarat yang sama, tercatat dalam audit.
+  Tidak ada auto-approve, self-takeover atau fallback ke Platform Owner/client PIC.
+
+### Lifecycle, audit dan batas implementasi
+
+Flow desain: draft → submitted/pending approval → approved atau rejected;
+perubahan material saat pending menginvalidasi pengajuan lama dan perlu resubmit.
+Approved version immutable; effective date menentukan kapan berlaku. Koreksi
+menggunakan version/supersession eksplisit dengan alasan, bukan overwrite history.
+Audit minimal menyimpan tenant/scope, creator/editor/submitter/approver actor IDs,
+revision/hash, before/after reference, reason, source document, effective interval,
+decision timestamp dan approval assignment reference. Bukti exception harus dapat
+ditelusuri dari resolved component hingga approval dan baseline version.
+
+Runtime yang diperiksa: Payroll route memisahkan `manage_payroll` dan
+`approve_requests`; `services/approval_routing/foundation.py` mempunyai tenant-scoped
+approver assignments dan penolakan requester self-approval. Itu supporting pattern,
+**belum implementasi compensation approval** atau seluruh conflict-of-interest
+rules di atas. Implementasi berikutnya harus memakai approval routing existing
+melalui adapter domain yang sesuai, bukan approval engine paralel. Tidak mengubah
+permission model global atau existing Payroll run approval pada task dokumentasi ini.
+
+Acceptance cases untuk implementasi nanti: baseline saja; exception satu komponen;
+exception kedaluwarsa/future; Site/Position movement; baseline revision berubah;
+dua candidates approved overlap; gap; foreign tenant/scope; creator/editor/beneficiary
+self-approval; approver revoked setelah submit; approval stale revision; re-submit;
+retry keputusan tanpa duplicate activation; approved historical snapshot tetap utuh.
+Ini test plan, bukan hasil test yang telah dijalankan.
+
+**Follow-up:** kontrak resolver dan approval adapter sudah disusun pada bagian P1
+berikut. Prorata/mid-period, fallback, metadata komponen E dan penugasan akun approver
+aktual tetap perlu penyelesaian sebelum activation/cutover. Tidak ada migration,
+perubahan runtime, user-role grant, real data mutation atau deployment pada finalisasi
+ini. Progress implementasi fase tetap 1/15 (6,7%).
+
+## Kontrak resolver dan adapter approval POL-02 — P1
+
+**Status: DESIGN CONTRACT v1, 2026-09-26; belum runtime/migration.** Disusun atas
+instruksi pengguna “P1: susun kontrak resolver dan adapter approval”. Kontrak ini
+mengoperasionalkan precedence/approver yang sudah ditetapkan, tanpa menutup
+fallback, prorata, metadata E atau penugasan akun nyata. Identifiers/interface di
+bagian ini adalah target implementasi, bukan endpoint/class/table yang sudah ada.
+
+### Ownership dan persistence boundary
+
+Payroll Compensation adalah owner rate/exception/revision dan satu-satunya writer
+status kompensasi. Employee/Employment memiliki identitas dan episode kerja;
+Assignment memiliki dated Site/Position; registry komponen memiliki metadata E.
+Resolver adalah pembaca sumber-sumber tersebut, bukan pemilih jabatan baru.
+Approval Routing memiliki policy, approver assignment, task/step, keputusan routing
+serta audit routing. Adapter menghubungkan keduanya; tidak menyimpan saldo, rate,
+atau status approval kompensasi alternatif dalam modul Employee/Assignment.
+
+Logical entities yang diperlukan: compensation revision bertipe SITE_POSITION_RATE
+atau EMPLOYEE_EXCEPTION; component lines; material revision contributors; approval
+reference; explicit supersession references. Tenant, scope, interval, component
+metadata version, baseline version, nominal/unit/currency, reason/source references
+harus queryable/terikat revision. Physical table names, constraints dan migration
+belum dibuat; tidak memakai payroll_employee_profiles current sebagai history
+palsu atau tabel payroll hasil kalkulasi sebagai rate master.
+
+### Resolver interface dan input
+
+Target interface `resolve_compensation(conn, *, actor_scope, employee_id,
+earning_start, earning_end, component_codes, policy_version,
+expected_source_revision=None) -> CompensationResolutionV1`.
+
+- `actor_scope` dibuat server dari authenticated actor, module/permission dan
+  tenant/Client/Site scope; jangan menerima tenant/role/approved flag dari payload
+  sebagai authority. Semua Employee dan source records harus exact tenant.
+- `employee_id` canonical, interval earning eksplisit ISO business dates inklusif,
+  component_codes unik dari registry E, policy_version yang diterima. Jangan memakai
+  payday/tax period untuk memilih salary version. Batas rentang perlu konsisten
+  dengan readiness v1 (maksimum 366 hari inklusif).
+- Resolver membuka pembacaan melalui connection/transaction milik caller, tanpa
+  commit, ensure schema, approval side effect atau perubahan master. Boundary hari
+  menggunakan canonical business date; tidak menggeser berdasarkan timezone mesin.
+- `expected_source_revision` opsional untuk stale detection; nilainya bukan token
+  approval. Client tidak boleh menyuplai resolved amount, source snapshots atau
+  Assignment slices sebagai fakta pengganti database.
+
+### Resolver algorithm dan output
+
+1. Validasi scope terlebih dahulu. Ambil employment episodes dan dated Assignment
+   canonical dalam interval; validasi Site/Position tenant dan source versions.
+   Foreign atau slice di luar scope menolak seluruh response, tanpa partial leak.
+2. Split interval pada perubahan episode, Site/Position, applicable rate/exception,
+   supersession dan component-policy version. Simpan date_from/date_to inklusif
+   pada hasil; setiap applicable hari tercakup tepat satu slice, tanpa overlap.
+   Slicing tidak menghasilkan prorata atau asumsi eligibility joiner/leaver.
+3. Ambil approved baseline tunggal per Site/Position/component/slice. Terapkan
+   approved Employee exception yang compatible dan terikat baseline version sesuai
+   precedence POL-02. Tidak ada exception applicable berarti baseline normal.
+   Data approved yang ambigu/invalid tidak disamarkan sebagai “tidak ada exception”.
+4. Validasi interval, approval reference, source status dan metadata required.
+   Decimal exact (serialized string), currency dan unit harus konsisten; tidak
+   melakukan implicit float rounding/currency conversion. Nilai nol yang eksplisit
+   bukan missing; izin nilai nol/negatif mengikuti metadata accepted, tidak diasumsikan.
+5. Hasil semua komponen/slices wajib tersedia untuk menyebut resolution complete.
+   Konflik/missing boleh ditampilkan sebagai diagnostik tersanitasi, tetapi tidak
+   menghasilkan net/subtotal payable atau result payroll parsial yang tampak sah.
+
+Output `CompensationResolutionV1` memuat contract_version, tenant_id, employee_id,
+earning_start/end, policy_version, `resolution_status`, issues, slices,
+source_revision dan evaluated_at. `resolution_status`:
+
+- RESOLVED: sumber rate seluruh komponen/slice terbukti tunggal dan applicable.
+- MISSING: source wajib tidak tersedia.
+- AMBIGUOUS: konflik source yang tidak boleh dipilih otomatis.
+- POLICY_REQUIRED: diperlukan keputusan eligibility/treatment/fallback.
+- STALE: expected revision berbeda dari fakta terbaru.
+
+Setiap slice memuat employment/Assignment references, canonical Site/Position,
+component_code, baseline reference, optional exception reference, resolved source
+kind/version, rate_value decimal string, currency/unit, component/policy version,
+approval reference dan selection_reason. `issues` memuat reason_code, component,
+interval, owner dan scoped resolution link; hindari nominal/identitas sensitif pada
+log umum. Output detail rate hanya untuk pembaca kompensasi yang berwenang, bukan
+payload readiness yang sebelumnya tidak mengirim nominal.
+
+Fingerprint dihitung dari manifest source IDs, revisions/checksums, scope, interval,
+policy/component versions dan selection result yang diurutkan deterministik;
+exclude evaluated_at. Missing/ambiguous candidate set ikut manifest agar sumber
+baru/koreksi mengubah fingerprint. Hash tidak dipakai menggantikan approval record.
+Reason codes minimum: COMPENSATION_BASELINE_MISSING, COMPENSATION_SOURCE_AMBIGUOUS,
+COMPENSATION_EXCEPTION_BASELINE_MISMATCH, COMPENSATION_METADATA_REQUIRED,
+COMPENSATION_ELIGIBILITY_POLICY_REQUIRED, COMPENSATION_SOURCE_STALE.
+Foreign-resource request memakai scope-denied response tanpa daftar candidates.
+
+`RESOLVED` hanya berarti rate authority resolved. Output tetap
+`calculation_authorized=false` untuk kontrak ini: Timesheet/OT, prorata, tax/BPJS,
+deductions, component freeze dan run gates dinilai terpisah sebelum money engine.
+Periode di luar episode atau sebagian employment tetap POLICY_REQUIRED sampai
+aturan eligibility disahkan; jangan otomatis membayar satu periode penuh.
+
+### Target adapter dan registry integration
+
+Target adapter `CompensationApprovalAdapter(conn, tenant_id, feature_enabled=...)`
+mengikuti pola load/material/start/decide pada
+`services/approval_routing/employee_movement.py`. Gunakan dua proposed approval types:
+`payroll_compensation_rate` dan `payroll_compensation_exception`, owner Payroll,
+module payroll, actionable status PENDING_APPROVAL, restricted redaction dan route
+`admin_direct` (satu tahap). Domain table/reference menunjuk compensation revision
+setelah schema disetujui. Tidak memakai `payroll_final`: registry existing tersebut
+mereferensikan hasil payroll, bukan kompensasi master.
+
+Permission contract: maker memerlukan view_payroll + manage_payroll; final approver
+memerlukan view_payroll + approve_requests serta explicit valid assignment.
+`ApprovalRoutingService.decide` existing juga memerlukan approval.routine.decide.
+Target type memakai decision_permission=approve_requests dan tetap menghormati gate
+approval.routine.decide; ini prerequisite teknis routing, bukan otomatis memberi
+akses atau mengubah role grants. Mapping actor permissions harus berasal server.
+Assignment dipasang oleh administrator routing yang memang berwenang. Tidak ada
+bypass generic routine gate atau penambahan permission kompensasi secara diam-diam.
+
+Penugasan harus mencakup Site/Position/Employee request dalam tenant. Type restricted
+ini tidak dibuka ke supervisor/client PIC hanya karena dapat mengapprove modul lain.
+Daftar editor material dan beneficiary conflict belum dijamin generic routing;
+adapter/domain guard harus menambah pemeriksaan scoped ini untuk compensation.
+Penilaian beneficiary menggunakan identity Employee-account persisted dan seluruh
+slice efektif, bukan email atau current Site saja. Jika konflik tidak dapat dinilai
+karena sumber belum jelas, blokir approval sampai sumbernya diselesaikan.
+
+### Commands, revisions dan transaksi
+
+Target domain commands memakai `expected_domain_revision` dan `request_key`; adapter
+meneruskan `expected_routing_revision` ketika berinteraksi dengan routing.
+
+- **load(reference):** exact tenant/domain type/revision, tidak email lookup.
+- **material(revision):** canonical immutable payload berisi type/scope, component
+  values/units, effective dates, policy/component versions, baseline/supersession,
+  source-document/reason references dan contributor IDs. Gunakan material_checksum
+  existing dengan ordering/decimal normalization; exclude volatile UI fields.
+- **submit/start(reference):** validasi maker, source/effective references, required
+  metadata dan exact domain revision. Caller membuka transaksi write lokal; simpan
+  PENDING_APPROVAL dan panggil create_instance dengan domain_reference opaque,
+  domain_revision, material_payload, requester_user_id, Site/Client scope dari DB.
+  Routing on_date mengikuti tanggal efektif awal, lalu validitas penugasan tetap
+  diperiksa ulang pada waktu keputusan; assignment harus berlaku pada keduanya.
+- **routing unavailable:** create_instance existing bisa mengembalikan routed=false /
+  legacy_current saat feature nonaktif atau policy unavailable. Untuk compensation,
+  hasil ini **tidak** melanjutkan approval legacy. Batalkan transisi submit/task
+  parsial dan kembalikan APPROVER_REQUIRED/ROUTING_REQUIRED dengan aksi perbaikan.
+  Request tetap draft; UI dapat menampilkan blocked readiness. Jangan fake success.
+- **decide(task_key):** load current revision dan task, validasi actor, assignment,
+  scope, contributors/beneficiary, current policy, material checksum serta kedua
+  expected revisions. APPROVE/REJECT diteruskan ke routing.decide dengan
+  domain_command yang wajib memakai connection yang sama. REJECT wajib reason.
+- **terminal domain_command(conn, decision):** re-read authority dalam transaksi,
+  CAS PENDING_APPROVAL pada expected revision; APPROVE memvalidasi overlap/baseline
+  dan menulis approved version/approval reference; REJECT menulis rejected dengan
+  reason. Return domain_status, incremented domain_revision dan material_checksum
+  yang sesuai state terbaru untuk routing. Approval tanggal depan tidak menjadikan
+  rate applicable sebelum effective_from.
+- **edit/resubmit/cancel:** material edit membuat revision baru. Pending instance
+  lama diinvalidasi melalui routing.invalidate dengan expected routing revision dan
+  reason dalam transaksi yang sama; resubmit membuat task terikat revision baru.
+  Compensation cancellation bukan APPROVE/REJECT palsu. Adapter memeriksa permission
+  sebelum invalidate; generic helper tidak dianggap endpoint authorization lengkap.
+
+Transaction owner adalah application/domain command boundary. SQLite implementation
+nanti memakai satu write transaction (BEGIN IMMEDIATE sebelum load/preflight writes),
+routing internal savepoint tetap digunakan. Domain command tidak commit sendiri.
+Commit sekali setelah domain status, routing state, audit dan idempotency record
+konsisten. Exception/failure rollback seluruh perubahan; tidak ada domain approved
+sementara task pending atau sebaliknya. Revalidation tidak boleh hanya terjadi
+sebelum transaksi lalu dilewati ketika source berubah.
+
+Retry request_key yang sama dengan actor/resource/payload/revisions yang sama
+mengembalikan original result tanpa version/task/activation tambahan; key yang sama
+untuk payload berbeda menghasilkan 409. Exact replay harus dikenali sebelum menolak
+terminal status lama, setelah autentikasi/scope/permission saat ini diverifikasi.
+Generic routing menyediakan decision replay; submit/edit/cancel memerlukan domain
+idempotency persistence yang dirancang bersama schema, bukan cache proses.
+Konflik revision/material/overlap menghasilkan 409; invalid input 422; missing scope
+404 tanpa bocor resource; permission 403; source/routing infrastructure unavailable
+503. Reason code business tetap stabil untuk response 409 ketika konfigurasi wajib
+belum siap. Tidak retry otomatis dengan expected revision terbaru.
+
+### Read model, snapshot dan enforcement boundary
+
+UI command → authenticated scope/module/permission → domain command → adapter →
+existing routing → atomic domain transition → response revision/status → reload GET
+persisted state. Target transport mengikuti endpoint conventions repository saat
+implementasi; belum ada endpoint baru yang diregistrasikan dalam task ini.
+
+GET read model menampilkan persisted domain status, routing status/task reference,
+source revision, allowed_actions dan blocking reasons sesuai actor; tidak fake
+success dari state browser. Detail compensation restricted; generic inbox hanya
+metadata minimum dan authorized deep link, bukan salary amount dalam event umum.
+Audit menyimpan references/checksums; dokumen/nominal sensitif tetap di domain owner.
+
+Readiness F mengonsumsi sanitized resolver projection setelah adapter/resolver
+tersedia: status/reasons/owner/revision, tanpa rate nominal. Calculation J/K wajib
+resolve ulang dan membandingkan manifest dalam transaksi pembuatan snapshot; approval
+run wajib memvalidasi authority sesuai kontrak run. Snapshot berisi exact resolved
+source versions/values dan policy versions, bukan join current master pada payslip.
+Perubahan master setelah draft menandai stale dan memerlukan explicit regenerate;
+approved payroll tetap immutable, correction membuat revision/run sesuai gate K.
+Tidak mencampur approval rate dengan approval Timesheet/OT/payroll run/payment.
+
+### Gate implementasi dan acceptance plan
+
+Checkpoint desain ini mendahului implementasi; status terbaru ada pada bagian
+Penyelesaian teknis Batch 2. Urutan yang digunakan: schema/version/idempotency contract + migration review; domain
+resolver/adapter dengan disposable fixtures; integration ke registry/actor mapping;
+readiness/UI; kemudian GMI calculation setelah seluruh policy gate berlaku.
+Synthetic fixtures dapat dibuat untuk kontrak yang sudah disahkan. Fallback,
+prorata, metadata E dan akun approver nyata tetap TERBUKA; jangan aktifkan real run.
+
+Acceptance plan (belum dijalankan sebagai tests):
+
+- Baseline/exception per komponen, boundary effective dates dan deterministic hash;
+  unrelated timestamp tidak mengubah fingerprint, relevant source change mengubahnya.
+- Gap/overlap, stale exception baseline, future/expired/superseded candidate, mid-period
+  Site/Position/episode changes dan unresolved eligibility; tanpa silent default.
+- Tenant/Client/Site denial tanpa data leak; invalid component/decimal/unit/metadata.
+- Assignment revoked, routing nonaktif/missing, permission routine/domain missing,
+  requester/editor/beneficiary self-approval; tidak ada legacy/self takeover fallback.
+- Two simultaneous approval/edit, stale material/revision, double submit/decision,
+  same-key different-payload conflict dan crash rollback setelah domain write.
+- Reject/resubmit/cancel, future approved applicability, reload persisted state,
+  salary redaction, readiness projection, stale payroll draft dan historical snapshot.
+- Migration rehearsal pada DB disposable: version constraints, interval overlap
+  checks, tenant FKs, backfill provenance serta recovery tanpa data loss. No auto
+  conversion current salary/workbook menjadi approved historical version.
+
+Pemeriksaan task ini hanya source inspection, consistency dan documentation
+validation. Tidak mengklaim contract plan sebagai automated runtime certification,
+phase completion, perubahan database atau deployment.
+
+## Desain schema, versioning dan idempotency POL-02 — P1
+
+**Status: IMPLEMENTATION DESIGN v1, 2026-09-26.** Scope adalah rancangan persistence
+untuk kontrak resolver/adapter di atas. Nama tabel/kolom berikut ditetapkan sebagai
+target implementasi; belum ada migration atau tabel yang dibuat. Model ini tidak
+menutup fallback/prorata, mengesahkan metadata E, atau memasukkan data nyata.
+
+### Schema ownership dan grain
+
+Semua tabel baru berikut dimiliki Payroll Compensation; memakai integer primary key,
+tenant_id NOT NULL, foreign keys RESTRICT dan opaque public reference. Internal IDs
+tidak menjadi authorization. Semua timestamps audit UTC; effective dates adalah
+business-date ISO YYYY-MM-DD. JSON hanya untuk manifest/evidence terstruktur, bukan
+pengganti scope, relationship, amount atau kolom yang harus divalidasi/query.
+
+1. **payroll_compensation_records** — identitas stabil satu paket kompensasi.
+   Kolom: id, record_key, tenant_id, record_type (SITE_POSITION_RATE atau
+   EMPLOYEE_EXCEPTION), site_id, position_id, employee_id nullable, created_by_user_id,
+   created_at. record_key UNIQUE global; UNIQUE(tenant_id,id) untuk child composite FK.
+   CHECK mewajibkan employee_id NULL pada rate dan NOT NULL pada exception. Site dan
+   Position wajib pada kedua tipe. Scope/type immutable setelah create. Tidak ada
+   unique natural key yang melarang sejarah beberapa paket pada scope yang sama;
+   collision berlaku pada approved applicability per komponen, bukan nama paket.
+2. **payroll_compensation_revisions** — satu immutable material version dalam record.
+   Kolom: id, revision_key UNIQUE, tenant_id, record_id, version_no >= 1,
+   state_revision >= 1, status (DRAFT/PENDING_APPROVAL/APPROVED/REJECTED/CANCELLED),
+   effective_from, effective_to nullable, policy_version, material_hash, sealed_at,
+   material_schema_version, reason, source_manifest_json, previous_revision_id nullable,
+   created_by_user_id/at, submitted_by_user_id/at, decided_by_user_id/at,
+   decision_reason, approval_instance_id nullable. UNIQUE(record_id,version_no),
+   UNIQUE(tenant_id,id); composite FK ke record. CHECK effective_to >= effective_from.
+   Version approval/reference tidak disimpan di payroll result sebagai owner kedua.
+3. **payroll_compensation_lines** — satu komponen per material revision.
+   Kolom: id, tenant_id, revision_id, component_code, component_version,
+   component_snapshot_json, value_decimal, currency, unit, baseline_line_id nullable.
+   UNIQUE(revision_id,component_code), UNIQUE(tenant_id,id), composite FK ke revision
+   dan baseline line. Rate line: baseline_line_id NULL; exception line: NOT NULL.
+   Snapshot metadata + hash/revision mengikat definisi komponen yang disahkan;
+   registry E saat ini masih proposed, sehingga approval nyata belum boleh lolos.
+   Baseline harus approved, bertipe rate, sama tenant/Site/Position/component,
+   currency/unit, serta mencakup interval exception. Tidak ada exception-of-exception.
+4. **payroll_compensation_revision_actors** — audit contributor per material version.
+   Kolom: id, tenant_id, revision_id, user_id, contribution (CREATE/EDIT),
+   contributed_at. UNIQUE(revision_id,user_id,contribution). Append-only. Material
+   revision baru mewarisi contributor yang isinya tetap dipakai pada lineage draft;
+   creator/editor tidak dapat dihapus untuk melewati self-approval. Submitter dicatat
+   pada submitted_by_user_id revision dan submit event, bukan menambah material
+   contributor setelah sealing. Anti-self-approval memakai kedua sumber tersebut.
+   Beneficiary conflict dihitung dari canonical Employee-account/dated scope,
+   bukan disimpulkan dari tabel contributors saja.
+5. **payroll_compensation_supersessions** — rencana penggantian per component line.
+   Kolom: id, tenant_id, new_line_id, old_line_id, cutover_date, reason.
+   UNIQUE(new_line_id,old_line_id), CHECK new_line_id != old_line_id; composite FKs
+   ke lines. Edge adalah bagian material_hash versi pengganti, disusun sebelum submit
+   dan immutable. Edge berpengaruh hanya ketika revision baru APPROVED. Validasi
+   memastikan type/scope/component/units sama, predecessor sudah APPROVED dan
+   cutover sesuai effective_from versi pengganti. Directed chain harus acyclic.
+6. **payroll_compensation_events** — append-only domain audit, bukan routing steps.
+   Kolom: id, event_key UNIQUE, tenant_id, record_id, revision_id, event_type,
+   actor_user_id, state_revision_before/after, command_id nullable, routing_instance_id
+   nullable, reason_code, evidence_json, created_at. Evidence berisi references/
+   checksums, bukan rekening/NPWP atau dump nominal. UNIQUE(revision_id,
+   state_revision_after,event_type) untuk transition event yang applicable;
+   notification eksternal tidak dilakukan di dalam transaksi domain.
+7. **payroll_compensation_commands** — durable idempotency receipt domain.
+   Kolom: id, tenant_id, actor_user_id, request_key_hash, operation, resource_key,
+   payload_hash, command_schema_version, outcome_code, response_status,
+   result_reference_json, created_at. UNIQUE(tenant_id,request_key_hash),
+   UNIQUE(tenant_id,id). Receipt immutable setelah commit. Actor/op/resource merupakan
+   bagian identity payload; key yang dipakai ulang untuk aktor/operasi lain ditolak,
+   bukan dianggap request baru. Scope response tetap diverifikasi saat replay.
+
+Kolom reference antar tabel domain baru memakai composite FK (tenant_id,id) yang
+parent-nya mempunyai UNIQUE(tenant_id,id). Untuk existing employees/sites/positions/
+users/approval_instances, **jangan mengasumsikan composite unique tersedia**. Gunakan
+existing id FK + tenant/scope validation dalam service serta scoped INSERT/UPDATE
+trigger pada child bila parent tidak memiliki composite unique. Jangan menambah
+unique constraint ke tabel operasional hanya agar migration baru mudah ditulis.
+Actor harus user tenant yang valid; administrative capability global bukan substitusi
+penugasan approver compensation. Parent tenant/scope mutation perlu consumer audit
+sebelum integration; resolver/decision tetap revalidate agar tidak percaya FK ID saja.
+
+### Representation, validation dan indexes
+
+- value_decimal disimpan canonical decimal string (bukan SQLite REAL): finite,
+  tanpa exponent, separator ribuan, NaN/Infinity atau negative zero; parsing memakai
+  Decimal. Normalisasi equivalent input seperti 1000.00 menjadi 1000 untuk hashing.
+  Precision/scale sesuai component metadata accepted; input berlebih ditolak, tidak
+  dibulatkan diam-diam. Approval memvalidasi sign/zero/currency/unit; schema tidak
+  mengasumsikan seluruh komponen positif atau selalu IDR.
+- Timestamp/hash tidak mengubah rate applicability. Date validation di service
+  memakai round-trip kalender; CHECK format dan interval di DB menjadi defense
+  tambahan, bukan validasi kalender satu-satunya. NULL effective_to berarti open end.
+- Material fields/lines/contributors/supersession edges disegel sebelum revision
+  terlihat committed. Builder hanya boleh menulis di transaksi creation revision;
+  material_hash/sealed_at nullable hanya selama assembly dalam transaksi yang sama;
+  service wajib menutup assembly dengan hash/sealed_at sebelum commit. Tidak ada
+  klaim SQLite menyediakan commit trigger: consumer menolak unsealed revision,
+  consistency check melaporkannya sebagai integrity defect, dan integration test
+  membuktikan command tidak mengcommit unsealed row. Trigger menolak material update
+  dan child insert/update/delete pada sealed revision. Perubahan state metadata
+  hanya melalui CAS transition dengan state_revision naik tepat satu.
+- Partial index: maksimal satu revision DRAFT atau PENDING_APPROVAL per record.
+  Index lookup records pada (tenant_id,record_type,site_id,position_id,employee_id);
+  revisions pada (tenant_id,record_id,status,effective_from,effective_to); lines pada
+  (tenant_id,component_code,revision_id), baseline_line_id; supersessions old_line_id;
+  events pada (tenant_id,revision_id,created_at). Index bukan pengganti overlap check.
+- Approved status memerlukan valid approval_instance_id, decision actor/time dan
+  material hash yang cocok dengan terminal routing. Same-transaction validation
+  memeriksa type/domain_reference/tenant/revision, bukan sekadar task ada.
+  Jangan memakai trigger yang menuntut routing sudah COMPLETED sebelum callback
+  selesai: generic routing memperbarui terminal state setelah domain callback.
+  Integrity keduanya dibuktikan sebelum outer commit dan melalui consistency check.
+
+### Versioning, applicability dan supersession
+
+`version_no` adalah nomor material version immutable per record; `state_revision`
+adalah optimistic concurrency counter pada version itu. Keduanya tidak boleh
+tertukar. `approval_instances.revision` tetap routing revision independen.
+
+Draft awal version_no=1/state_revision=1. Submit menaikkan state_revision, material
+version tetap. APPROVE/REJECT menaikkan state_revision lagi. Material edit membuat
+version_no berikutnya, previous_revision_id menunjuk versi asal dan hash baru;
+versi draft/pending lama menjadi CANCELLED dengan event REVISION_REPLACED. Pending
+routing lama diinvalidasi di transaksi yang sama. Approved versi asal tidak dibatalkan
+atau ditulis ulang hanya karena successor disusun. `previous_revision_id` adalah
+lineage authoring; **supersession edges**, bukan nomor versi, menentukan penggantian
+approved rate pada tanggal earning.
+
+Resolver menghitung applicability awal dari interval revision. Untuk setiap approved
+supersession edge, applicability predecessor line dipotong mulai cutover_date sampai
+akhir interval asli predecessor. Successor harus mencakup sisa interval itu pada
+approval v1; open-ended predecessor memerlukan open-ended successor. Jika tidak,
+blokir dengan COMPENSATION_SUPERSESSION_GAP_REQUIRED sampai lifecycle/gap policy
+tersedia. Tidak menghidupkan rate lama otomatis ketika successor kedaluwarsa.
+Penggantian sebagian interval sementara harus dimodelkan lewat revision/continuation
+explicit dengan desain lanjutan; tidak menjadi fallback tersembunyi.
+
+Sebelum APPROVE, dalam write transaction: validasi seluruh effective applicability
+set setelah candidate + edges diterapkan. Untuk type/scope/component yang sama,
+dua approved candidates pada hari yang sama dilarang; berlaku antar record maupun
+antar version. Layer exception dan baseline boleh overlap sesuai precedence, tetapi
+exception wajib terikat baseline version yang masih applicable. Baseline baru yang
+membuat exception lama mismatch menghasilkan blocker resolver; jangan rebase exception
+automatis. Approval master tidak mengubah snapshot payroll approved historis.
+
+SQLite tidak mempunyai exclusion constraint interval; gunakan query overlap scoped
++ BEGIN IMMEDIATE untuk serialize competing approvals. Guard approval-state trigger
+menolak overlap yang tidak diselesaikan explicit edges. Migration test harus
+membuktikan raw SQL tidak dapat melewati constraint utama. Tidak memakai uniqueness
+Employee+bulan sebagai pengganti interval/component/source grain.
+
+### Idempotency dan concurrency protocol
+
+Domain operations v1: CREATE_DRAFT, REVISE_DRAFT, SUBMIT, CANCEL, APPROVE, REJECT.
+Request key opaque dibatasi format/length oleh service; simpan SHA-256, jangan key
+mentah. Payload canonical memasukkan operation, tenant/actor identity, resource,
+expected state/routing revisions, material/reason/document references; exclude
+transport timestamp. Decimal/string/date ordering dinormalisasi sebelum checksum.
+
+1. Authenticate dan authorize actor scope saat ini; BEGIN IMMEDIATE pada connection
+   yang sama untuk command, domain dan routing. Lookup receipt berdasarkan
+   tenant_id + request_key_hash sebelum menilai stale/terminal state.
+2. Receipt ditemukan: actor/op/resource/payload hash harus sama; jika berbeda 409
+   IDEMPOTENCY_KEY_REUSED. Jika sama, return persisted response/reference tanpa
+   mengulangi state transition. Current permission denial tetap menolak replay;
+   receipt tidak memberi grant akses. Result reference tidak diisi raw salary JSON.
+3. Receipt belum ada: load expected revisions, validate invariants, mutate domain
+   dan routing atomik, append domain events; insert completed receipt beserta
+   response reference dan commit sekali. Tidak meninggalkan IN_PROGRESS row lintas
+   commit yang dapat macet ketika proses crash.
+4. Routing decision_request_key diturunkan deterministik dari namespace compensation,
+   tenant dan request_key_hash (format/length mengikuti routing). Jangan meneruskan
+   raw key yang dapat bertabrakan dengan payroll_final atau domain lain; generic
+   approval_steps uniqueness berlaku pada seluruh tenant. Domain receipt menyimpan
+   domain command result; routing tetap owner decision receipt/step, bukan writer
+   kedua compensation. Keduanya commit/rollback bersama.
+5. Crash sebelum commit berarti tidak ada receipt/transition yang bertahan dan retry
+   boleh menjalankan ulang. Crash sesudah commit sebelum HTTP response berarti
+   retry membaca receipt. Database busy/locked diberi retryable response; jangan
+   mengganti key atau refresh expected revision otomatis. Validation/stale/permission
+   failure rollback, tidak mengonsumsi key; client boleh memperbaiki lalu submit
+   request baru. Tidak ada penyimpanan partial failed command yang mengubah domain.
+
+Receipt dipertahankan selama revision/audit terkait dibutuhkan; tidak ada TTL/cleanup
+otomatis. Kebijakan retensi belum disahkan dan tidak mengizinkan delete. DELETE domain
+approved/referenced/receipt/event diblokir; pembatalan adalah status/event, bukan
+hard delete. Result replay adalah original command outcome, sementara GET terpisah
+menampilkan status terbaru jika ada perubahan setelah command tersebut.
+
+### Migration/recovery plan dan readiness implementasi
+
+Pola yang diperiksa: `migrations/20260817_approval_routing_phase2.sql` memakai additive
+schema, CHECK/FK, partial unique indexes dan default-off routing;
+`migrations/20260825_employee_account_provisioning_phase_k.sql` memakai hashed
+idempotency key dan UNIQUE scoped. Desain ini mengikuti pola tersebut; tidak menyalin
+destructive helper/recreation untuk database operasional.
+
+Rencana migration additive berikutnya: buat 7 tabel + indexes/guards, registrasikan
+schema version melalui jalur repository yang diverifikasi saat implementasi, dan
+sediakan bootstrap parity yang identik untuk disposable tests. Jangan memakai
+CREATE TABLE IF NOT EXISTS sebagai satu-satunya proof schema cocok: periksa columns,
+FKs, indexes dan triggers ketika re-run. Tidak ada auto-backfill dari workbook,
+legacy profile atau payroll result menjadi approved compensation. Tabel awal kosong,
+activation default-off; existing Payroll tetap memakai flow existing sampai cutover
+terpisah. Registry types/adapter baru baru diaktifkan setelah readiness configuration.
+
+Rehearsal wajib: disposable empty database dan synthetic pre-existing schema/data;
+apply + reapply; metadata/index/FK checks, foreign_key_check/integrity_check; immutable
+material/approved values; scoped FK/trigger denial; malformed amount/date; collisions
+antar-record dan concurrent approval; atomic routing/domain rollback; receipt retry
+sebelum/sesudah crash; supersession history dan mismatched exception; existing DS5
+Payroll regression. Angka PASS hanya dicatat setelah tests benar-benar dijalankan.
+
+Recovery: sebelum deployment berizin, backup/integrity preflight target terverifikasi.
+Rollback aplikasi menonaktifkan consumer baru dan mempertahankan additive tables serta
+data/audit. Tidak ada DROP/downgrade destructive otomatis atau restore backup yang
+menghapus transaksi baru. Perbaikan schema lewat forward migration setelah review;
+restore hanya lewat keputusan recovery eksplisit dengan rekonsiliasi data.
+
+**Checkpoint desain historical:** migration additive, domain services dan disposable
+database tests kini tersedia pada Penyelesaian teknis Batch 2 di bawah. UI/cutover
+tetap mengikuti batch/gate berikutnya. Component metadata/pro-rata/fallback/akun
+approver tetap TERBUKA; test synthetic boleh membuktikan struktur dan fail-closed
+behavior, tidak membuktikan kebijakan GMI nyata sudah lengkap. Progress tetap 1/15.
+
+
+## Penyelesaian teknis Batch 2 — implementation checkpoint 2026-09-26
+
+**IMPLEMENTED LOCALLY, default-off; bukan production/policy acceptance.** Bagian
+ini mengupdate status “belum implementasi” pada kontrak/desain sebelumnya; desain
+tersebut tetap requirement reference. Paket backend Batch 2 mencakup:
+
+- `migrations/20260926_payroll_compensation_batch2.sql`: 7 tabel additive, tenant
+  relations, immutable/sealed material, state guards, supersession dan overlap guard.
+  `services/payroll_compensation.py::install_schema` explicit transaction/reapply
+  verifier (columns/FKs/indexes/triggers); tidak dipanggil otomatis oleh GET/_init_db.
+- CompensationService: create/revise/cancel/submit/approve/reject, material/state
+  revisions terpisah, command receipts, audit events dan rollback atomik routing/domain.
+  Tidak ada import atau backfill salary current menjadi approved version.
+- Rate/exception adapters di `services/approval_routing/compensation.py`, dua registry
+  types restricted/admin_direct; memakai approval routing existing, permission
+  approve_requests + approval.routine.decide tanpa global role grant baru.
+  Requester/contributor/beneficiary, assignment revoked dan stale revision ditolak.
+- Dated read-only resolver: exact Employee tenant/dated Assignment/episode, approved
+  baseline dan exception per komponen, explicit supersession, source fingerprint,
+  metadata/missing/stale/conflict issues. Tidak menghasilkan net atau prorata.
+- API `/api/payroll/compensation` GET/POST; `/<revision_id>` GET;
+  `/<revision_id>/revise|cancel|submit|approve|reject` POST dengan Idempotency-Key,
+  expected_domain_revision dan expected_routing_revision untuk decision. Admin
+  tenant-scoped/module/tier guarded, restricted detail, no-store response.
+  `PAYROLL_COMPENSATION_ENABLED=1` diperlukan; default 0. Schema belum terpasang
+  menghasilkan 503, tanpa migration dari request. Resource read tidak menulis DB.
+  Submit/decision juga menghormati APPROVAL_ROUTING_ENABLED existing; compensation
+  flag tidak mengaktifkan routing secara implisit.
+- `/api/payroll/readiness` mengonsumsi source revision kompensasi ketika schema
+  terpasang dan melaporkan COMPENSATION_SCHEMA_REQUIRED bila belum. Projection
+  tidak mengekspos rate. Position check diperbaiki mengikuti `positions.is_active`.
+
+Batas implementasi yang eksplisit: katalog default seluruhnya PROPOSED sehingga
+real submit/approval belum dapat lewat metadata gate. Dependency injection catalogue
+untuk synthetic tests adalah server dependency, tidak dapat dikirim melalui API.
+Validasi v1 menerima positive IDR MONTHLY rate yang metadata-nya accepted; nilai
+nol/negatif/currency/unit lain tetap TREATMENT_POLICY_REQUIRED. Ini scope teknis
+tertutup, bukan keputusan bisnis baru tentang zero salary atau statutory treatment.
+Prorata/eligibility/fallback tetap blocked; component resolution tidak pernah menjadi
+calculation authorization. Readiness memakai BASE sebagai checkpoint source, belum
+full-run component selection K. Slice resolver berupa daily slices; belum aggregation
+matrix atau prorata. Full schema-policy validation dan data nyata tetap gate cutover.
+
+Matrix/forms/browser UI baru mengikuti Phase G/Batch 3. API/domain verification tidak
+dinyatakan sebagai UI UAT. Existing Payroll generation/approval/approved snapshots
+mempertahankan authority ADR-005; tidak ada auto cutover atau live migration.
+
+Verification, failure/fix dan rerun terdapat pada
+[completion evidence Batch 2](../../07-EVIDENCE/payroll-gmi-batch2-completion-2026-09-26.md).
+Full-phase progress tidak dinaikkan dari 1/15 hanya karena engineering checkpoint
+tersedia: metadata policy/business acceptance yang belum lengkap tetap dicatat.
+Next delivery memakai label **Batch 3**, bukan P1 desain tambahan.
