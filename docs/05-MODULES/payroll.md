@@ -24,6 +24,15 @@ Payroll owns payroll records, employee payroll profiles as calculation inputs, g
 
 Software status is `FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING`: representative normal, Leave, and Overtime cycles use only approved/locked canonical upstream authority. Production cutover, target-policy approval, and operational rollback evidence remain separate.
 
+## Active GMI execution concern
+
+Active execution untuk enterprise GMI berada pada
+[Real GMI Payroll Roadmap](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md),
+berdasarkan [foundation audit 2026-09-26](../07-EVIDENCE/payroll-enterprise-review-2026-09-26.md).
+Roadmap belum diimplementasikan (0/15 fase); authority/policy resolution diperlukan
+sebelum formula freeze. Temuan safety/integrity audit tetap terbuka. Roadmap tidak
+mengubah kontrak runtime atau menyatakan Payroll GMI siap produksi.
+
 ## Mobile payslip publication contract
 
 For the accelerated Android A9 scope, a Payroll record is published to its owning
