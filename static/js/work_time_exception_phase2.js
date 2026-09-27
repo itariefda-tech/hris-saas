@@ -3,6 +3,8 @@
   if (!root || root.dataset.wtexInitialized === "1") return;
   root.dataset.wtexInitialized = "1";
 
+  const apiUrl = root.dataset.apiUrl || "/api/work-time/exceptions";
+  const projectPeriod = JSON.parse(root.dataset.projectPeriod || "{}");
   const form = root.querySelector("[data-wtex-filter-form]");
   const list = document.querySelector("[data-wtex-list]");
   const detail = document.querySelector("[data-wtex-detail]");
@@ -50,6 +52,7 @@
   }
 
   function populateScope() {
+    if (!clientSelect || !siteSelect) return;
     clientSelect.innerHTML = '<option value="">Semua Client dalam scope</option>' + clients.map(
       (client) => `<option value="${escapeHtml(client.id)}">${escapeHtml(client.name || `Client #${client.id}`)}</option>`,
     ).join("");
@@ -57,6 +60,7 @@
   }
 
   function renderSites() {
+    if (!clientSelect || !siteSelect) return;
     const selected = siteSelect.value;
     const clientId = Number(clientSelect.value || 0);
     const visible = clientId ? sites.filter((site) => Number(site.client_id) === clientId) : sites;
@@ -117,7 +121,18 @@
   }
 
   function safeDeepLink(value) {
-    const link = String(value || "");
+    let link = String(value || "");
+    if (root.dataset.projectSiteId && link.startsWith("/dashboard/admin/")) {
+      const target = new URL(link, location.origin);
+      const modes = {"/dashboard/admin/timesheets": "timesheet", "/dashboard/admin/overtime": "overtime"};
+      if (modes[target.pathname]) {
+        target.pathname = "/dashboard/admin/projects/" + root.dataset.projectSiteId + "/work-time/" + modes[target.pathname];
+        target.searchParams.delete("site_id");
+        target.searchParams.delete("client_id");
+        ["period_start", "period_end"].forEach((key) => target.searchParams.set(key, form.elements[key].value));
+        link = target.pathname + target.search;
+      }
+    }
     return link.startsWith("/dashboard/") ? link : "";
   }
 
@@ -190,7 +205,7 @@
       setStatus("Membaca current state dari owner canonical…");
     }
     try {
-      const response = await fetch(`/api/work-time/exceptions?${query(append ? state.nextCursor : null)}`, {headers: {Accept: "application/json"}});
+      const response = await fetch(`${apiUrl}?${query(append ? state.nextCursor : null)}`, {headers: {Accept: "application/json"}});
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload.ok === false) throw new Error(payload.message || `HTTP ${response.status}`);
       const data = payload.data || {};
@@ -229,7 +244,7 @@
     state.nextCursor = null;
     load();
   });
-  clientSelect.addEventListener("change", () => {
+  clientSelect?.addEventListener("change", () => {
     siteSelect.value = "";
     renderSites();
   });
@@ -241,14 +256,15 @@
   form.elements.period_start.value = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10);
   populateScope();
   const initial = new URLSearchParams(location.search);
+  Object.entries(projectPeriod).forEach(([key, value]) => { if (!initial.get(key)) initial.set(key, value); });
   ["period_start", "period_end", "owner", "severity"].forEach((key) => {
     if (initial.get(key)) form.elements[key].value = initial.get(key);
   });
-  if (initial.get("client_id") && [...clientSelect.options].some((option) => option.value === initial.get("client_id"))) {
+  if (clientSelect && initial.get("client_id") && [...clientSelect.options].some((option) => option.value === initial.get("client_id"))) {
     clientSelect.value = initial.get("client_id");
     renderSites();
   }
-  if (initial.get("site_id") && [...siteSelect.options].some((option) => option.value === initial.get("site_id"))) {
+  if (siteSelect && initial.get("site_id") && [...siteSelect.options].some((option) => option.value === initial.get("site_id"))) {
     siteSelect.value = initial.get("site_id");
   }
   load();

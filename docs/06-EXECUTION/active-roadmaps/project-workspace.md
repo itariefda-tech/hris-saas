@@ -24,6 +24,17 @@ code_references:
 
 # Project Workspace Implementation Roadmap
 
+## Checkpoint Work Time multi-entrypoint 2026-09-28
+
+Instruksi pengguna berikutnya mengotorisasi keempat tab Work Time di dalam Project
+terpilih tanpa selector Client/Site dan tanpa employee lintas penempatan. Halaman
+Project menggunakan komponen dan lifecycle canonical yang sama, dengan adapter
+Site-locked untuk query, detail, export, policy, approval, dan period lock/reopen.
+Snapshot lintas Site tetap dikelola global; tidak dibuat writer atau Timesheet owner baru.
+Status dan hasil pengujian tersimpan di
+[log Work Time multi-entrypoint](../../07-EVIDENCE/regression-reports/20260928-project-work-time-multi-entrypoint.md).
+Checkpoint ini tidak mengotorisasi deployment, migration live, atau Git publication.
+
 ## Checkpoint perbaikan audit 2026-09-28
 
 Pengguna secara eksplisit mengotorisasi perbaikan F01/F02/F03 pada 2026-09-28.

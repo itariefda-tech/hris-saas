@@ -33,6 +33,8 @@ import qrcode
 import click
 
 from flask import Flask, jsonify, render_template, request, session, Blueprint, abort, redirect, url_for, flash, g, Response, has_app_context, has_request_context, send_from_directory, current_app
+from project_workspace import work_time as project_work_time_adapter
+from services.work_time_scope import contained_timesheet_sql, timesheet_is_contained
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.exceptions import HTTPException
@@ -2018,6 +2020,7 @@ def create_app() -> Flask:
         return ""
 
     app.register_blueprint(admin_bp())
+    project_work_time_adapter.register(app, sys.modules[__name__])
     app.register_blueprint(supervisor_bp())
     app.register_blueprint(supervisor_api_bp())
     app.register_blueprint(employee_duty_coverage_bp())
@@ -6958,7 +6961,7 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
         if forbidden:
             return forbidden
-        data = _get_json()
+        data = project_work_time_adapter.request_data(sys.modules[__name__])
         try:
             employee_id = int(data.get("employee_id") or 0)
         except (TypeError, ValueError):
@@ -6974,6 +6977,7 @@ def create_app() -> Flask:
                 period_start=data.get("period_start"),
                 period_end=data.get("period_end"),
                 actor=user,
+                **project_work_time_adapter.scope_kwargs(),
             )
         except PermissionError:
             return _json_forbidden()
@@ -7004,12 +7008,14 @@ def create_app() -> Flask:
             WorkTimeProjectionError,
         )
 
-        actor_client_id = int(user.client_id or 0) or None
-        actor_site_id = int(user.site_id or 0) or None
+        project_scope = project_work_time_adapter.context()
+        actor_client_id = project_scope.client_id if project_scope else int(user.client_id or 0) or None
+        actor_site_id = project_scope.site_id if project_scope else int(user.site_id or 0) or None
         scope = ProjectionScope(
             tenant_id=tenant_id,
             client_id=actor_client_id,
             site_id=actor_site_id,
+            strict_project=bool(project_scope),
             can_view_attendance=bool(permissions.get("view_attendance")),
             can_view_payroll=bool(permissions.get("view_payroll")),
             can_view_coverage=bool(permissions.get("duty_coverage.view")),
@@ -7042,8 +7048,9 @@ def create_app() -> Flask:
 
         return ProjectionScope(
             tenant_id=int(_resolve_tenant_id_for_user(user) or 0),
-            client_id=int(user.client_id or 0) or None,
-            site_id=int(user.site_id or 0) or None,
+            client_id=project_work_time_adapter.context().client_id if project_work_time_adapter.context() else int(user.client_id or 0) or None,
+            site_id=project_work_time_adapter.context().site_id if project_work_time_adapter.context() else int(user.site_id or 0) or None,
+            strict_project=bool(project_work_time_adapter.context()),
             can_view_attendance=bool(permissions.get("view_attendance")),
             can_view_payroll=bool(permissions.get("view_payroll")),
         )
@@ -7153,6 +7160,7 @@ def create_app() -> Flask:
                 period_end=request.args.get("period_end"),
                 limit=limit,
                 employee_id=request.args.get("employee_id"),
+                **project_work_time_adapter.scope_kwargs(),
             )
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
@@ -7339,7 +7347,7 @@ def create_app() -> Flask:
                 ), 409
         finally:
             conn.close()
-        data = _get_json()
+        data = project_work_time_adapter.request_data(sys.modules[__name__])
         try:
             payload = _transition_timesheet(
                 timesheet_id,
@@ -7367,7 +7375,7 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Timesheet tidak ditemukan."), 404
         if not _approver_can_handle(user, existing.get("employee_email") or ""):
             return _json_forbidden()
-        data = _get_json()
+        data = project_work_time_adapter.request_data(sys.modules[__name__])
         reason = str(data.get("reason") or "").strip()
         if not reason:
             return jsonify(ok=False, message="Alasan reopen wajib diisi."), 400
@@ -7378,6 +7386,7 @@ def create_app() -> Flask:
                 period_end=existing["period_end"],
                 actor=user,
                 reopen_reason=reason,
+                **project_work_time_adapter.scope_kwargs(),
             )
         except PermissionError:
             return _json_forbidden()
@@ -7392,9 +7401,9 @@ def create_app() -> Flask:
         if forbidden:
             return forbidden
         if request.method == "GET":
-            return jsonify(ok=True, data=_list_overtime_policies(user)), 200
+            return jsonify(ok=True, data=_list_overtime_policies(user, **project_work_time_adapter.scope_kwargs())), 200
         try:
-            payload = _create_overtime_policy(_get_json(), user)
+            payload = _create_overtime_policy(project_work_time_adapter.request_data(sys.modules[__name__]), user)
         except PermissionError:
             return _json_forbidden()
         except ValueError as exc:
@@ -7410,10 +7419,10 @@ def create_app() -> Flask:
         if request.method == "GET":
             return jsonify(
                 ok=True,
-                data=_list_overtime_coverage_compensation_policies(user),
+                data=_list_overtime_coverage_compensation_policies(user, **project_work_time_adapter.scope_kwargs()),
             ), 200
         try:
-            payload = _create_overtime_coverage_compensation_policy(_get_json(), user)
+            payload = _create_overtime_coverage_compensation_policy(project_work_time_adapter.request_data(sys.modules[__name__]), user)
         except PermissionError:
             return _json_forbidden()
         except (sqlite3.IntegrityError, ValueError) as exc:
@@ -7432,6 +7441,7 @@ def create_app() -> Flask:
                 user,
                 classification_status=request.args.get("status"),
                 limit=int(request.args.get("limit") or 200),
+                **project_work_time_adapter.scope_kwargs(),
             )
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
@@ -7448,6 +7458,7 @@ def create_app() -> Flask:
                 user,
                 classification_status=request.args.get("status"),
                 limit=500,
+                **project_work_time_adapter.scope_kwargs(),
             )
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
@@ -7489,7 +7500,7 @@ def create_app() -> Flask:
         if forbidden:
             return forbidden
         try:
-            evidence_id = int(_get_json().get("evidence_id") or 0)
+            evidence_id = int(project_work_time_adapter.request_data(sys.modules[__name__]).get("evidence_id") or 0)
         except (TypeError, ValueError):
             evidence_id = 0
         if not evidence_id:
@@ -7498,6 +7509,7 @@ def create_app() -> Flask:
             payload = _create_overtime_coverage_candidate(
                 evidence_id=evidence_id,
                 actor=user,
+                **project_work_time_adapter.scope_kwargs(),
             )
         except PermissionError:
             return _json_forbidden()
@@ -7528,6 +7540,7 @@ def create_app() -> Flask:
                 status=request.args.get("status"),
                 timesheet_id=timesheet_id,
                 limit=limit,
+                **project_work_time_adapter.scope_kwargs(),
             )
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
@@ -7539,7 +7552,7 @@ def create_app() -> Flask:
         forbidden = _require_api_role(user, ADMIN_ROLES | EMPLOYEE_ROLES)
         if forbidden:
             return forbidden
-        data = _get_json()
+        data = project_work_time_adapter.request_data(sys.modules[__name__])
         try:
             timesheet_id = int(data.get("timesheet_id") or 0)
             requested_minutes = int(data.get("requested_minutes") or 0)
@@ -7635,7 +7648,7 @@ def create_app() -> Flask:
                 request_id,
                 action=action_key.upper(),
                 actor=user,
-                note=_get_json().get("note"),
+                note=project_work_time_adapter.request_data(sys.modules[__name__]).get("note"),
             )
         except PermissionError:
             return _json_forbidden()
@@ -7692,7 +7705,7 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Timesheet tidak ditemukan."), 404
         if not _approver_can_handle(user, timesheet.get("employee_email") or ""):
             return _json_forbidden()
-        data = _get_json()
+        data = project_work_time_adapter.request_data(sys.modules[__name__])
         try:
             payload = _transition_overtime_period(
                 timesheet_id,
@@ -43585,12 +43598,17 @@ def _list_timesheets(
     period_end: str | None = None,
     limit: int = 100,
     employee_id: str | int | None = None,
+    project_site_id: int | None = None,
 ) -> list[dict]:
     conn = _db_connect()
     try:
         _ensure_timesheet_schema(conn)
         clauses = ["is_active = 1"]
         params: list[object] = []
+        if project_site_id is not None:
+            clauses.append("site_id = ?")
+            params.append(project_site_id)
+            clauses.append(contained_timesheet_sql("timesheets"))
         actor_tenant_id = _timesheet_actor_tenant_id(actor)
         if actor_tenant_id:
             clauses.append("tenant_id = ?")
@@ -43670,6 +43688,7 @@ def _canonical_timesheet_generate(
     period_end: str,
     actor: User | None = None,
     reopen_reason: str | None = None,
+    project_site_id: int | None = None,
 ) -> dict:
     start_key = _normalize_date_input(period_start)
     end_key = _normalize_date_input(period_end)
@@ -43710,6 +43729,8 @@ def _canonical_timesheet_generate(
             (canonical_employee_id, tenant_id, start_key, end_key),
         ).fetchall()
         rows_by_date = {str(row["work_date"]): row for row in calculation_rows}
+        if project_site_id is not None and any(int(row["site_id"] or 0) != project_site_id for row in calculation_rows):
+            raise PermissionError("project_timesheet_mixed_site_period")
         expected_dates = _date_keys_between(start_dt, end_dt)
         missing_dates = [date_key for date_key in expected_dates if date_key not in rows_by_date]
         unready_dates = [
@@ -43755,6 +43776,8 @@ def _canonical_timesheet_generate(
             (timesheet_key,),
         ).fetchone()
         source_ids = [int(rows_by_date[date_key]["id"]) for date_key in expected_dates]
+        if project_site_id is not None and active_row and not timesheet_is_contained(conn, active_row["id"], project_site_id):
+            raise PermissionError("project_timesheet_scope_denied")
         if active_row:
             active_status = str(active_row["status"] or "").lower()
             existing_source_ids = _safe_json_loads(active_row["source_calculation_ids_json"], [])
@@ -44444,12 +44467,15 @@ def _create_overtime_coverage_compensation_policy(payload: dict, actor: User) ->
         conn.close()
 
 
-def _list_overtime_policies(actor: User, *, limit: int = 200) -> list[dict]:
+def _list_overtime_policies(actor: User, *, limit: int = 200, project_site_id: int | None = None) -> list[dict]:
     conn = _db_connect()
     try:
         _ensure_overtime_schema(conn)
         clauses = ["1 = 1"]
         params: list[object] = []
+        if project_site_id is not None:
+            clauses.append("p.site_id = ?")
+            params.append(project_site_id)
         tenant_id = _timesheet_actor_tenant_id(actor)
         if tenant_id:
             clauses.append("p.tenant_id = ?")
@@ -44482,13 +44508,16 @@ def _list_overtime_policies(actor: User, *, limit: int = 200) -> list[dict]:
 
 
 def _list_overtime_coverage_compensation_policies(
-    actor: User, *, limit: int = 200
+    actor: User, *, limit: int = 200, project_site_id: int | None = None
 ) -> list[dict]:
     conn = _db_connect()
     try:
         _ensure_overtime_schema(conn)
         clauses = ["1 = 1"]
         params: list[object] = []
+        if project_site_id is not None:
+            clauses.append("cp.site_id = ?")
+            params.append(project_site_id)
         tenant_id = _timesheet_actor_tenant_id(actor)
         if tenant_id:
             clauses.append("cp.tenant_id = ?")
@@ -44528,6 +44557,7 @@ def _list_overtime_coverage_evidence(
     actor: User,
     *,
     classification_status: str | None = None,
+    project_site_id: int | None = None,
     limit: int = 200,
 ) -> list[dict]:
     conn = _db_connect()
@@ -44535,6 +44565,9 @@ def _list_overtime_coverage_evidence(
         _ensure_overtime_schema(conn)
         clauses = ["1 = 1"]
         params: list[object] = []
+        if project_site_id is not None:
+            clauses.append("dc.site_id = ?")
+            params.append(project_site_id)
         tenant_id = _timesheet_actor_tenant_id(actor)
         if tenant_id:
             clauses.append("e.tenant_id = ?")
@@ -45029,7 +45062,7 @@ def _assert_overtime_coverage_evidence_current_with_conn(
     return {"case": dict(case), "roster": dict(roster), "calculation": dict(calculation[0]), "policy": dict(policy)}
 
 
-def _create_overtime_coverage_candidate(*, evidence_id: int, actor: User) -> dict:
+def _create_overtime_coverage_candidate(*, evidence_id: int, actor: User, project_site_id: int | None = None) -> dict:
     """Create exactly one draft Overtime request from eligible immutable evidence."""
     conn = _db_connect()
     try:
@@ -45074,6 +45107,8 @@ def _create_overtime_coverage_candidate(*, evidence_id: int, actor: User) -> dic
         if len(timesheet) != 1:
             raise ValueError("overtime_coverage_timesheet_missing_or_ambiguous")
         source = timesheet[0]
+        if project_site_id is not None and not timesheet_is_contained(conn, source["id"], project_site_id):
+            raise PermissionError("project_timesheet_scope_denied")
         existing = conn.execute(
             "SELECT * FROM overtime_requests WHERE coverage_evidence_id = ? LIMIT 1",
             (int(evidence["id"]),),
@@ -45535,6 +45570,7 @@ def _list_overtime_requests(
     *,
     status: str | None = None,
     timesheet_id: int | None = None,
+    project_site_id: int | None = None,
     limit: int = 100,
 ) -> list[dict]:
     conn = _db_connect()
@@ -45542,6 +45578,10 @@ def _list_overtime_requests(
         _ensure_overtime_schema(conn)
         clauses = ["1 = 1"]
         params: list[object] = []
+        if project_site_id is not None:
+            clauses.append("site_id = ?")
+            params.append(project_site_id)
+            clauses.append("EXISTS (SELECT 1 FROM timesheets scope_ts WHERE scope_ts.id=overtime_requests.timesheet_id AND scope_ts.tenant_id=overtime_requests.tenant_id AND scope_ts.site_id=overtime_requests.site_id AND " + contained_timesheet_sql("scope_ts") + ")")
         tenant_id = _timesheet_actor_tenant_id(actor)
         if tenant_id:
             clauses.append("tenant_id = ?")
@@ -84632,8 +84672,23 @@ def admin_bp() -> Blueprint:
         return _render_project_workspace(site_id, "attendance")
 
     @bp.route("/projects/<int:site_id>/work-time", methods=["GET"])
-    def project_work_time(site_id: int):
-        return _render_project_workspace(site_id, "work-time")
+    @bp.route("/projects/<int:site_id>/work-time/<workspace_mode>", methods=["GET"])
+    def project_work_time(site_id: int, workspace_mode: str = "timesheet"):
+        if workspace_mode not in {"timesheet", "overtime", "exceptions", "reconciliation"}:
+            abort(404)
+        try:
+            context = project_work_time_adapter.resolve(sys.modules[__name__], site_id)
+        except HTTPException as exc:
+            if exc.code not in {403, 404}:
+                raise
+            return render_template("dashboard/projects/error.html", user=_current_user(),
+                                   project_error_status=exc.code), exc.code
+        project_work_time_adapter.check_scope_values(context, request.args)
+        if workspace_mode == "reconciliation" and not context.permissions.get("view_payroll"):
+            abort(403)
+        response = current_app.make_response(_render_timesheet_overtime_workspace(workspace_mode, project_context=context))
+        response.headers["Cache-Control"] = "no-store, private, max-age=0"
+        return response
 
     @bp.route("/projects/<int:site_id>/payroll", methods=["GET"])
     def project_payroll(site_id: int):
@@ -88050,12 +88105,12 @@ def admin_bp() -> Blueprint:
             site_id=return_site_id, _anchor="leave-policy-section",
         ))
 
-    def _render_timesheet_overtime_workspace(workspace_mode: str):
+    def _render_timesheet_overtime_workspace(workspace_mode: str, *, project_context=None):
         user = _current_user()
         _require_hr_or_client_admin(user)
         tenant_id = _resolve_tenant_id_for_user(user)
         client_scope = _client_admin_client_id(user)
-        work_time_scope = _admin_policy_context_for_user(user)
+        work_time_scope = {} if project_context else _admin_policy_context_for_user(user)
         work_time_clients = list(work_time_scope.get("clients") or [])
         work_time_sites = list(work_time_scope.get("sites") or [])
         if user and user.client_id:
@@ -88072,7 +88127,7 @@ def admin_bp() -> Blueprint:
                 item for item in work_time_sites
                 if int(_row_get(item, "id") or 0) == int(user.site_id)
             ]
-        employees = _list_employees(tenant_id=tenant_id) if tenant_id else _list_employees()
+        employees = [] if project_context else (_list_employees(tenant_id=tenant_id) if tenant_id else _list_employees())
         if client_scope:
             employees = [
                 employee
@@ -88081,9 +88136,25 @@ def admin_bp() -> Blueprint:
                 or _approver_can_handle(user, employee.get("email") or "")
             ]
         employees = [employee for employee in employees if int(employee.get("is_active") or 0) == 1]
+        work_time_period = None
+        work_time_tab_urls = {}
+        if project_context:
+            start, end = project_work_time_adapter.period(sys.modules[__name__], project_context, request.args)
+            work_time_period = {"period_start": start, "period_end": end}
+            employees = project_work_time_adapter.employee_options(sys.modules[__name__], project_context, start, end)
+            work_time_clients, work_time_sites = [], []
+            for mode in ("timesheet", "overtime", "exceptions", "reconciliation"):
+                work_time_tab_urls[mode] = url_for("admin.project_work_time", site_id=project_context.site_id,
+                                                 workspace_mode=mode, **work_time_period)
         return render_template(
             "dashboard/admin_timesheet_overtime.html",
             user=user,
+            project_context=project_context,
+            project_presence=_project_header_presence(project_context),
+            project_view="work-time",
+            project_payroll_available=bool(project_context and "payroll" in project_context.allowed_modules and _is_pro(user) and _payroll_enabled(user)),
+            work_time_tab_urls=work_time_tab_urls,
+            work_time_period=work_time_period,
             employees=employees,
             workspace_mode=workspace_mode,
             work_time_clients=work_time_clients,

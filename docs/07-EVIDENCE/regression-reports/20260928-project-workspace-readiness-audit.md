@@ -29,6 +29,9 @@ dan [F05–F09 beserta register penutupan](20260928-project-workspace-audit-comp
 Kesimpulan di bawah tetap baseline audit; status implementasi dan acceptance terbaru
 berada pada register penutupan, bukan mengubah bukti historis.
 
+Follow-up terpisah yang diminta pengguna:
+[Work Time empat tab dengan entrypoint Project terkunci](20260928-project-work-time-multi-entrypoint.md).
+
 ## Kesimpulan dan batas bukti
 
 **Belum layak dinyatakan siap operasional penuh.** Foundation dan beberapa writer

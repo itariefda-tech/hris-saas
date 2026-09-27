@@ -77,3 +77,4 @@ android-capacitor/
 *-AlarifiPC.*
 presensi-*.db
 .localhttps/
+.tmp-*/

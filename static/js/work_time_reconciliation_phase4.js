@@ -3,6 +3,8 @@
   if (!root || root.dataset.wtrcInitialized === "1") return;
   root.dataset.wtrcInitialized = "1";
 
+  const apiUrl = root.dataset.apiUrl || "/api/work-time/reconciliation";
+  const projectPeriod = JSON.parse(root.dataset.projectPeriod || "{}");
   const form = root.querySelector("[data-wtrc-filter-form]");
   const list = document.querySelector("[data-wtrc-list]");
   const detail = document.querySelector("[data-wtrc-detail]");
@@ -42,6 +44,7 @@
   }
 
   function populateScope() {
+    if (!clientSelect || !siteSelect) return;
     clientSelect.innerHTML = '<option value="">Semua Client dalam scope</option>' + clients.map(
       (item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name || `Client #${item.id}`)}</option>`,
     ).join("");
@@ -49,6 +52,7 @@
   }
 
   function renderSites() {
+    if (!clientSelect || !siteSelect) return;
     const selected = siteSelect.value;
     const clientId = Number(clientSelect.value || 0);
     const visible = clientId ? sites.filter((item) => Number(item.client_id) === clientId) : sites;
@@ -75,7 +79,7 @@
     if (state.selectedKey) url.searchParams.set("chain_key", state.selectedKey);
     else url.searchParams.delete("chain_key");
     history.replaceState({}, "", url);
-    exportLink.href = `/api/work-time/reconciliation/export.csv?${query()}`;
+    exportLink.href = `${apiUrl}/export.csv?${query()}`;
   }
 
   function renderKpis() {
@@ -115,6 +119,7 @@
       return;
     }
     const coverage = item.duty_coverage_reconciliation;
+    const scopeWarning = item.project_scope_blocker ? '<div class="tso-note is-error" role="alert">Payroll periode ini berada di luar konteks Project. Review melalui Payroll canonical; Project tidak menyatakan siap atau membuka data Payroll tersebut.</div>' : '';
     const history = Array.isArray(item.canonical_history) ? item.canonical_history : [];
     const historyHtml = history.length ? `<div class="tso-source-card"><strong>Riwayat canonical terbaru</strong>${history.map((event) =>
       `<span>${escapeHtml(event.created_at)} · ${escapeHtml(event.owner_type)} · ${escapeHtml(event.action)} · ${escapeHtml(event.from_status || "-")} → ${escapeHtml(event.to_status)}</span>`
@@ -128,7 +133,7 @@
         <span><strong>Tidak ada transfer gaji:</strong> salary_transfer=false; kompensasi tetap dimiliki Overtime.</span>
       </div>` : '<div class="tso-source-card"><strong>Duty Coverage</strong><span>Tidak ada evidence Penggantian pada Timesheet ini.</span></div>';
     detail.innerHTML = `
-      <div class="tso-card-head"><div><span class="muted">${escapeHtml(item.contract_version)}</span><h3 id="wtrcDetailTitle">Employee #${escapeHtml(item.employee_id)}</h3></div><span class="tso-status is-${item.authority_state.includes("BLOCKED") || item.authority_state.includes("STALE") ? "blocked" : "approved"}">${escapeHtml(labels[item.authority_state] || item.authority_state)}</span></div>
+      <div class="tso-card-head"><div><span class="muted">${escapeHtml(item.contract_version)}</span><h3 id="wtrcDetailTitle">Employee #${escapeHtml(item.employee_id)}</h3></div><span class="tso-status is-${item.authority_state.includes("BLOCKED") || item.authority_state.includes("STALE") ? "blocked" : "approved"}">${escapeHtml(labels[item.authority_state] || item.authority_state)}</span></div>${scopeWarning}
       <div class="wtex-detail-grid">
         <div><span>Attendance</span><strong>${escapeHtml(item.attendance.state)} · ${escapeHtml(item.attendance.source_count)} source</strong></div>
         <div><span>Attendance IDs / contract</span><strong>${escapeHtml(item.attendance.source_ids.join(", ") || "-")} · ${escapeHtml(item.attendance.contract_version)}</strong></div>
@@ -160,7 +165,7 @@
       setStatus("Membaca authority canonical…");
     }
     try {
-      const response = await fetch(`/api/work-time/reconciliation?${query(append ? state.nextCursor : null)}`, {headers: {Accept: "application/json"}});
+      const response = await fetch(`${apiUrl}?${query(append ? state.nextCursor : null)}`, {headers: {Accept: "application/json"}});
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload.ok === false) throw new Error(payload.message || `HTTP ${response.status}`);
       const data = payload.data || {};
@@ -199,7 +204,7 @@
     state.nextCursor = null;
     load();
   });
-  clientSelect.addEventListener("change", () => { siteSelect.value = ""; renderSites(); });
+  clientSelect?.addEventListener("change", () => { siteSelect.value = ""; renderSites(); });
   refresh.addEventListener("click", () => load());
   more.addEventListener("click", () => load({append: true}));
 
@@ -208,13 +213,14 @@
   form.elements.period_start.value = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0, 10);
   populateScope();
   const initial = new URLSearchParams(location.search);
+  Object.entries(projectPeriod).forEach(([key, value]) => { if (!initial.get(key)) initial.set(key, value); });
   ["period_start", "period_end", "authority_state"].forEach((key) => {
     if (initial.get(key)) form.elements[key].value = initial.get(key);
   });
-  if (initial.get("client_id") && [...clientSelect.options].some((option) => option.value === initial.get("client_id"))) {
+  if (clientSelect && initial.get("client_id") && [...clientSelect.options].some((option) => option.value === initial.get("client_id"))) {
     clientSelect.value = initial.get("client_id");
     renderSites();
   }
-  if (initial.get("site_id") && [...siteSelect.options].some((option) => option.value === initial.get("site_id"))) siteSelect.value = initial.get("site_id");
+  if (siteSelect && initial.get("site_id") && [...siteSelect.options].some((option) => option.value === initial.get("site_id"))) siteSelect.value = initial.get("site_id");
   load();
 })();

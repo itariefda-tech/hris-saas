@@ -240,12 +240,12 @@ def project_workspace_db(tmp_path, monkeypatch):
     conn.execute(
         """
         INSERT INTO attendance_calculations (
-            calculation_key, result_version, calculation_version, tenant_id,
+            id, calculation_key, result_version, calculation_version, tenant_id,
             employee_id, employee_user_id, assignment_id, client_id, site_id,
             work_date, source_system, status, lifecycle_status, result_json,
             is_active, created_at
         ) VALUES (
-            'project-calc-901', 1, 'synthetic.v1', 901, 901, 903, 901, 901, 901,
+            901, 'project-calc-901', 1, 'synthetic.v1', 901, 901, 903, 901, 901, 901,
             '2026-09-07', 'attendance_events', 'approved', 'approved', '{}', 1,
             CURRENT_TIMESTAMP
         )
@@ -334,7 +334,7 @@ def test_project_directory_workspace_and_workforce_are_scoped_read_models(projec
     assert b">1<" in overview.data
     assert b"/dashboard/admin/projects/901/attendance?from=" in overview.data
     assert b"/dashboard/admin/attendance?site_id=901" not in overview.data
-    assert b"/dashboard/admin/projects/901/work-time?period=" in overview.data
+    assert b"/dashboard/admin/projects/901/work-time/exceptions?period=" in overview.data
     assert b"/dashboard/admin/work-time-review?" not in overview.data
     assert b"/dashboard/admin/projects/901/workforce/positions" in overview.data
     assert workforce.status_code == 200
@@ -659,20 +659,26 @@ def test_project_attendance_is_exact_site_read_projection(project_workspace_db):
     assert b"<strong>1</strong>" in response.data
 
 
-def test_project_work_time_projects_versions_locks_and_canonical_deep_links(project_workspace_db):
+def test_project_work_time_projects_versions_locks_and_canonical_deep_links(project_workspace_db, monkeypatch):
+    monkeypatch.setattr(presensi, "_payroll_enabled", lambda *_a, **_k: True)
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
 
     with flask_app.test_client() as client:
         _login(client)
         response = client.get("/dashboard/admin/projects/901/work-time?period=2026-09")
+        reconciliation = client.get("/api/projects/901/work-time/reconciliation?period_start=2026-09-01&period_end=2026-09-30")
 
     assert response.status_code == 200
-    assert b"READY_FOR_PAYROLL" in response.data
-    assert b"v2 / approval r3" in response.data
-    assert b"Locked v4" in response.data
-    assert b"/dashboard/admin/timesheets?period_start=2026-09-01&amp;period_end=2026-09-30&amp;client_id=901&amp;site_id=901" in response.data
-    assert b"/dashboard/admin/work-time-review?period_start=2026-09-01&amp;period_end=2026-09-30&amp;client_id=901&amp;site_id=901" in response.data
+    for mode in ("timesheet", "overtime", "exceptions", "reconciliation"):
+        assert f"/dashboard/admin/projects/901/work-time/{mode}?period_start=2026-09-01&amp;period_end=2026-09-30".encode() in response.data
+    assert b'data-project-api-prefix="/api/projects/901"' in response.data
+    assert reconciliation.status_code == 200
+    chain = reconciliation.get_json()["data"]["items"][0]
+    assert chain["authority_state"] == "READY_FOR_PAYROLL"
+    assert chain["timesheet"]["version"] == 2
+    assert chain["timesheet"]["approval_revision"] == 3
+    assert chain["overtime"]["period_lock_version"] == 4
 
 
 def test_project_payroll_explains_blockers_and_never_exposes_a_project_writer(

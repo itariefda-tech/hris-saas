@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
+from services.work_time_scope import contained_timesheet_sql
 
 
 CONTRACT_VERSION = "work_time_exception.v1"
@@ -262,6 +263,7 @@ class ProjectionScope:
     can_view_payroll: bool = False
     can_view_coverage: bool = False
     can_view_approvals: bool = False
+    strict_project: bool = False
 
 
 class WorkTimeReconciliationProjection:
@@ -333,6 +335,13 @@ class WorkTimeReconciliationProjection:
         if site is not None:
             clauses.append("t.site_id = ?")
             params.append(site)
+        if self.scope.strict_project:
+            clauses.append(contained_timesheet_sql("t"))
+        payroll_scope = "AND pi.site_id=t.site_id" if self.scope.strict_project else ""
+        foreign_payroll = """EXISTS (SELECT 1 FROM payroll scope_payroll
+            WHERE scope_payroll.employee_id=t.employee_id
+              AND scope_payroll.period_start=t.period_start AND scope_payroll.period_end=t.period_end
+              AND COALESCE(scope_payroll.site_id,0)<>COALESCE(t.site_id,0))""" if self.scope.strict_project else "0"
         params.append(bounded_limit + 1)
         rows = self.conn.execute(
             f"""
@@ -341,6 +350,7 @@ class WorkTimeReconciliationProjection:
                    t.timesheet_version, t.approval_revision, t.locked_at AS timesheet_locked_at,
                    t.attendance_calculation_version, t.summary_json,
                    t.source_calculation_ids_json,
+                   {foreign_payroll} AS foreign_payroll_exists,
                    l.id AS overtime_lock_id, l.lock_version AS overtime_lock_version,
                    l.status AS overtime_lock_status, l.locked_at AS overtime_locked_at,
                    p.id AS payroll_id, p.status AS payroll_status,
@@ -366,6 +376,7 @@ class WorkTimeReconciliationProjection:
                 SELECT pi.id FROM payroll pi
                 WHERE pi.employee_id = t.employee_id
                   AND pi.period_start = t.period_start AND pi.period_end = t.period_end
+                  {payroll_scope}
                 ORDER BY pi.id DESC LIMIT 1
               )
             WHERE {' AND '.join(clauses)}
@@ -450,7 +461,9 @@ class WorkTimeReconciliationProjection:
             and int(authority.get("overtime_period_lock_version") or 0) == int(row.get("overtime_lock_version") or 0)
         )
         canonical_payroll = payroll_source == "approved_timesheet_and_overtime"
-        if not timesheet_ready or not overtime_ready:
+        if row.get("foreign_payroll_exists"):
+            state = "BLOCKED"
+        elif not timesheet_ready or not overtime_ready:
             state = "PAYROLL_APPROVED_STALE_IMMUTABLE" if payroll_status == "approved" else "BLOCKED"
         elif payroll_status == "approved":
             state = "PAYROLL_APPROVED_IMMUTABLE" if canonical_payroll and authority_matches else "PAYROLL_APPROVED_STALE_IMMUTABLE"
@@ -464,6 +477,7 @@ class WorkTimeReconciliationProjection:
                 f"{self.scope.tenant_id}|timesheet|{row['id']}".encode("utf-8")
             ).hexdigest()[:32],
             "authority_state": state,
+            "project_scope_blocker": "PAYROLL_OUTSIDE_PROJECT_SCOPE" if row.get("foreign_payroll_exists") else None,
             "employee_id": int(row["employee_id"]),
             "client_id": row.get("client_id"),
             "site_id": row.get("site_id"),
@@ -514,6 +528,8 @@ class WorkTimeReconciliationProjection:
         if not ids or not self._scope_helper._table("overtime_coverage_extra_duty_evidence"):
             return
         placeholders = ",".join("?" for _ in ids)
+        origin_scope = ("AND ot.site_id=c.site_id AND " + contained_timesheet_sql("ot")) if self.scope.strict_project else ""
+        coverage_scope = "AND c.site_id=r.site_id AND e.tenant_id=r.tenant_id" if self.scope.strict_project else ""
         rows = self.conn.execute(
             f"""
             SELECT r.timesheet_id, r.id AS overtime_request_id, r.status AS overtime_status,
@@ -531,7 +547,9 @@ class WorkTimeReconciliationProjection:
             LEFT JOIN timesheets ot
               ON ot.tenant_id = r.tenant_id AND ot.employee_id = c.absent_employee_id
              AND ot.is_active = 1 AND ot.period_start <= e.work_date AND ot.period_end >= e.work_date
+             {origin_scope}
             WHERE r.tenant_id = ? AND r.timesheet_id IN ({placeholders})
+              {coverage_scope}
             ORDER BY r.id
             """,
             (self.scope.tenant_id, *ids),
@@ -1169,6 +1187,10 @@ class WorkTimeExceptionProjection:
 
     def _clauses(self, alias, client, site):
         clauses = [f"{alias}.tenant_id = ?"]
+        if self.scope.strict_project and alias == "t":
+            clauses.append(contained_timesheet_sql(alias))
+        if self.scope.strict_project and alias == "o":
+            clauses.append("EXISTS (SELECT 1 FROM timesheets scope_ts WHERE scope_ts.id=o.timesheet_id AND scope_ts.tenant_id=o.tenant_id AND scope_ts.site_id=o.site_id AND " + contained_timesheet_sql("scope_ts") + ")")
         params: list[object] = [self.scope.tenant_id]
         if client is not None:
             clauses.append(f"{alias}.client_id = ?")

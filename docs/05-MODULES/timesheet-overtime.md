@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: timesheet-overtime
 owner: time-review
-last_verified: 2026-09-09
+last_verified: 2026-09-28
 verified_against_commit: worktree
 supersedes:
   - docs/08-REFERENCE/attendance-payroll/PAYROLL_ATTENDANCE_CUTOFF_FLOW.md
@@ -21,8 +21,40 @@ Timesheet owns reviewed/approved/locked attendance periods and entries. Overtime
 Payroll must not bypass required approvals or locks. Core software status is `FUNCTIONAL`: generation, review, approval, lock, Overtime calculation/period lock, and Payroll consumption passed focused certification. Target-environment operator acceptance remains separate.
 
 HR Management exposes `Work Time` as a permission-aware sidebar child. Within that
-workspace, Timesheet and Overtime are parent binder tabs. Each retains its existing
+workspace, Timesheet, Overtime, Perlu Ditangani, and Rekonsiliasi are parent binder tabs. Each retains its existing
 route, authorization, lifecycle, and domain ownership.
+
+## Project Work Time entrypoint
+
+`/dashboard/admin/projects/<site_id>/work-time[/<workspace_mode>]` renders the same
+canonical binder and action components. `workspace_mode` is `timesheet`, `overtime`,
+`exceptions`, or `reconciliation`. This is an operational entrypoint, not an independent
+Timesheet/Overtime engine or a copied persistence model.
+
+- Project context resolves canonical `sites.id`; both `view_attendance` and existing
+  Work Time `manage_policies` access are required. Rekonsiliasi additionally requires
+  `view_payroll`. Canonical action/approval-routing guards still execute.
+- There are no Client/Site scope form controls. Employee choices come from dated
+  ACTIVE/ENDED Assignments overlapping the selected period, not all tenant Employees.
+- `/api/projects/<site_id>/timesheets`, `/overtime/*`, and `/work-time/*` adapters
+  call the existing canonical handlers. Tenant/Site predicates apply before limits;
+  foreign IDs and query/body scope widening are denied, including exports and writes.
+- Project policy creation forces the selected Client/Site. Coverage parent policies
+  must belong to that Site. Inherited tenant/Client policies still resolve canonically;
+  they are maintained through global Work Time, not edited from this Project.
+- A canonical employee-period Timesheet may span Sites. Such snapshots are excluded
+  from Project lists/projections and rejected for Project detail/export/action access.
+  Generation/candidate creation also reject cross-Site sources. They remain managed
+  through global Work Time: no partial duplicate employee-period snapshot is created.
+- Period and selected Timesheet remain in Project URLs across tab navigation/reload.
+  Native Back/Forward stays in the Project flow, without the global dashboard buffer.
+  Exception links to Timesheet/Overtime retain the same Project; other domain owners
+  remain canonical. Global entrypoints keep their existing behavior.
+- Payroll outside the Project for the same employee-period is not exposed; it blocks
+  scoped reconciliation rather than incorrectly reporting READY_FOR_PAYROLL.
+
+Implementation and verification log:
+[Project Work Time multi-entrypoint](../07-EVIDENCE/regression-reports/20260928-project-work-time-multi-entrypoint.md).
 
 Assignment Phase E membuktikan Timesheet key dan lookup memakai canonical
 `employee_id`; `employee_user_id`/email yang tersimpan hanya snapshot/account
