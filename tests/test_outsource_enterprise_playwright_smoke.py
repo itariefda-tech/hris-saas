@@ -20,17 +20,19 @@ import app as presensi
 
 
 def _free_port() -> int:
-    sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
-    port = sock.getsockname()[1]
-    sock.close()
-    return int(port)
+    while True:
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = int(sock.getsockname()[1])
+        sock.close()
+        if port >= 10000 and port not in {6665, 6666, 6667, 6668, 6669}:
+            return port
 
 
 class _ServerThread(threading.Thread):
     def __init__(self, flask_app, port: int, *, ssl_context=None):
         super().__init__(daemon=True)
-        self.server = make_server("127.0.0.1", port, flask_app, ssl_context=ssl_context)
+        self.server = make_server("127.0.0.1", port, flask_app, ssl_context=ssl_context, threaded=True)
 
     def run(self):
         self.server.serve_forever()
@@ -40,6 +42,9 @@ class _ServerThread(threading.Thread):
 
 
 def _launch_chromium(playwright, *, args=None):
+    cli_args = list(args or [])
+    if not any(arg.startswith("--explicitly-allowed-ports") for arg in cli_args):
+        cli_args.append("--explicitly-allowed-ports=1-65535")
     configured_path = os.getenv("PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH")
     candidates = [
         configured_path,
@@ -52,9 +57,9 @@ def _launch_chromium(playwright, *, args=None):
     ]
     for candidate in candidates:
         if candidate and Path(candidate).is_file():
-            return playwright.chromium.launch(executable_path=str(candidate), args=args or [])
+            return playwright.chromium.launch(executable_path=str(candidate), args=cli_args)
     try:
-        return playwright.chromium.launch(args=args or [])
+        return playwright.chromium.launch(args=cli_args)
     except Exception as exc:
         pytest.skip(f"Chromium browser binary is not available: {exc}")
 

@@ -316,7 +316,7 @@
   .roster-month-picker { min-width:172px; cursor:pointer; }
   .roster-month-picker::-webkit-calendar-picker-indicator { cursor:pointer; }
   /* Desktop remains compact; narrow screens keep readable columns through horizontal scrolling. */
-  .roster-list-table { width:100%; min-width:0; max-width:100%; overflow-x:auto; overscroll-behavior-inline:contain; }
+  .roster-list-table { max-width:100%; overflow-x:auto; width:100%; min-width:0; overscroll-behavior-inline:contain; }
   .roster-list-table table { width:100%; table-layout:fixed; min-width:0; }
   .roster-list-table col:nth-child(1) { width:19%; } /* Tanggal, status, dan lock */
   .roster-list-table col:nth-child(2) { width:31%; } /* Nama employee dan site */
@@ -890,6 +890,34 @@
     font-size: 13px;
     user-select: none;
   }
+  button.matrix-cell-empty--interactive {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    margin: 0 auto;
+    background: transparent;
+    border: 1px dashed color-mix(in srgb, var(--border) 90%, transparent);
+    border-radius: 7px;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  button.matrix-cell-empty--interactive:hover {
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
+    border-color: var(--accent);
+    color: var(--accent);
+    transform: scale(1.1);
+  }
+  button.matrix-cell-empty--interactive:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
 
   /* Footer Summary & Details */
   .matrix-summary-row td {
@@ -1383,7 +1411,7 @@
          <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
          <div class="form-row">
            <label class="label" for="roster-period-start">Tanggal Mulai</label>
-           <input class="input" id="roster-period-start" type="date" name="period_start" value="{{ period_start }}" aria-label="Tanggal mulai periode" required onchange="this.form.submit()" />
+           <input class="input" id="roster-period-start" type="date" name="period_start" value="{{ period_start }}" aria-label="Tanggal mulai periode" required />
          </div>
        </form>
      </div>
@@ -1574,7 +1602,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>
           <span class="sr-only">Log History</span>
         </button>
-        <button class="btn secondary roster-bulk-toggle" type="button" data-roster-select-toggle aria-pressed="false" aria-describedby="rosterBulkStatus" aria-label="Pilih Banyak Roster (Bulk)" title="{{ 'Aktifkan pilihan bulk roster' if filters.site_id else 'Terapkan filter Site untuk mengaktifkan pilihan bulk' }}" {% if not filters.site_id %}disabled{% endif %}>
+        <button class="btn secondary roster-bulk-toggle" type="button" data-roster-select-toggle aria-pressed="false" aria-describedby="rosterBulkStatus" aria-label="Pilih Banyak Roster (Bulk)" title="{{ 'Aktifkan pilihan bulk roster' if (filters.site_id and rosters) else ('Tidak ada roster untuk dipilih' if filters.site_id else 'Terapkan filter Site untuk mengaktifkan pilihan bulk') }}" {% if not filters.site_id or not rosters %}disabled{% endif %}>
           <svg data-roster-bulk-icon="off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="#10b981" stroke-width="2" fill="rgba(16, 185, 129, 0.15)"></rect><polyline points="7.5 12 10.5 15.5 16.5 8.5" stroke="#10b981" style="stroke: #10b981 !important;" stroke-width="2.5"></polyline></svg>
           <svg data-roster-bulk-icon="on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><rect x="3" y="3" width="18" height="18" rx="4" stroke="#ef4444" stroke-width="2" fill="rgba(239, 68, 68, 0.15)"></rect><line x1="8" y1="8" x2="16" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line><line x1="16" y1="8" x2="8" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line></svg>
           <span class="sr-only" data-roster-select-toggle-label>Bulk</span>
@@ -1610,17 +1638,23 @@
       {% if roster_tab == 'daily' %}
       <input type="hidden" name="month" value="{{ month_key }}" />
       {% else %}
-      <div class="form-row"><label class="label" for="list-month-local">Bulan Daftar Roster</label><input class="input" id="list-month-local" type="month" name="list_month" value="{{ list_month_key }}" required /></div>
+      <div class="form-row"><label class="label" for="list-month-local">Bulan Daftar Roster</label><input class="input" id="list-month-local" type="month" name="list_month" value="{{ list_month_key }}" required onchange="this.form.submit()" /></div>
       {% endif %}
       <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
       <div class="form-row">
         <label class="label" for="roster-employee-filter">Employee</label>
-        <select class="input" id="roster-employee-filter" name="employee_user_id">
+        <select class="input" id="roster-employee-filter" name="employee_user_id" onchange="this.form.submit()">
           <option value="">Semua employee</option>
           {% for item in assignments %}
           <option value="{{ item.employee_user_id }}" {% if filters.employee_user_id == item.employee_user_id %}selected{% endif %}>{{ item.employee_name or item.employee_email }}</option>
           {% endfor %}
         </select>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" type="submit">Filter</button>
+        {% if filters.employee_user_id %}
+        <a class="btn secondary" href="{{ roster_workspace_url(roster_tab=roster_tab, month=month_key, site_id=filters.site_id or '', employee_user_id='') }}">Reset</a>
+        {% endif %}
       </div>
     </form>
      <form method="post" action="{{ url_for('admin.rosters_selected_action') }}" data-roster-selected-action-form hidden>
@@ -2275,6 +2309,7 @@
     const modal = document.getElementById('rosterCopyTargetModal');
     if (!toggle || !modal) return;
     const boxes = Array.from(document.querySelectorAll('[data-roster-select-row]'));
+    if (!boxes.length) toggle.disabled = true;
     const actions = document.querySelectorAll('[data-roster-normal-actions]');
     const menuButton = document.querySelector('[data-roster-selection-menu-toggle]');
     const menu = document.getElementById(menuButton.getAttribute('aria-controls'));
@@ -2329,7 +2364,7 @@
     document.addEventListener('click', event => { if (!event.target.closest('.roster-selection-menu-wrap')) closeMenu(); });
     document.querySelector('[data-roster-copy-selected]').addEventListener('click', () => {
       const chosen = selected(); if (!chosen.length) return;
-      const dailySources = new Set(['manual', 'bulk', 'bulk_generate', 'bulk_employee_shift']);
+      const dailySources = new Set(['manual', 'bulk', 'bulk_generate', 'bulk_employee_shift', 'import', 'copy']);
       if (chosen.some(box => !dailySources.has(box.dataset.source))) {
         counter.textContent = 'Salin hanya menerima roster sumber dari metode Harian.';
         closeMenu();
@@ -2353,7 +2388,14 @@
     document.querySelector('[data-roster-delete-selected]')?.addEventListener('click', () => submitSelectedAction('delete', 'Hapus roster yang memenuhi syarat? Roster Final, hasil Penggantian, atau yang sudah dipakai Attendance akan dilewati.'));
     const invalidateSelection = () => { selecting = false; toggle.disabled = true; sync(); };
     document.querySelector('.roster-list-filter-grid')?.addEventListener('change', invalidateSelection);
-    document.querySelector('[data-roster-period-filter]')?.addEventListener('change', invalidateSelection);
+    const periodFilterForm = document.querySelector('[data-roster-period-filter]');
+    if (periodFilterForm) {
+      periodFilterForm.addEventListener('input', invalidateSelection);
+      periodFilterForm.addEventListener('change', () => {
+        invalidateSelection();
+        window.setTimeout(() => { if (periodFilterForm.reportValidity()) periodFilterForm.submit(); }, 150);
+      });
+    }
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape') {
         closeMenu();
@@ -2394,6 +2436,37 @@
     });
     if (modal.dataset.openOnLoad === "true") {
       modal.classList.add("show"); modal.setAttribute("aria-hidden", "false"); card.focus();
+    }
+  })();
+  (function () {
+    const lockModal = document.getElementById("rosterLockModal");
+    const lockForm = document.querySelector('form[data-roster-lock]');
+    if (!lockModal || !lockForm) return;
+    const card = lockModal.querySelector('[role="dialog"]');
+    const close = () => {
+      lockModal.classList.remove("show"); lockModal.setAttribute("aria-hidden", "true");
+    };
+    lockModal.querySelectorAll('[data-modal-close]').forEach(button => button.addEventListener("click", close));
+    lockModal.addEventListener("click", event => { if (event.target === lockModal) close(); });
+    document.querySelectorAll('[data-modal-open="rosterLockModal"]').forEach(trigger => {
+      trigger.addEventListener("click", () => {
+        lockModal.classList.add("show"); lockModal.setAttribute("aria-hidden", "false"); card?.focus();
+      });
+    });
+    lockForm.addEventListener('submit', function (e) {
+      const submitBtn = lockForm.querySelector('button[type="submit"]');
+      if (submitBtn) {
+        if (submitBtn.disabled) {
+          e.preventDefault();
+          return;
+        }
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        submitBtn.textContent = 'Memproses Lock...';
+      }
+    });
+    if (lockModal.dataset.openOnLoad === "true") {
+      lockModal.classList.add("show"); lockModal.setAttribute("aria-hidden", "false"); card?.focus();
     }
   })();
   (function () {
@@ -2654,6 +2727,10 @@
     document.querySelectorAll("[data-roster-edit], [data-matrix-cell-edit]").forEach((button) => {
       button.addEventListener("click", () => {
         form.action = button.dataset.rosterEditUrl || "";
+        const titleEl = document.getElementById("rosterEditModalTitle");
+        if (titleEl) titleEl.textContent = "Edit Roster Harian";
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.textContent = "Simpan Perubahan";
         fields.assignment.value = button.dataset.rosterAssignmentId || "";
         fields.date.value = button.dataset.rosterDate || "";
         syncEditShifts();
@@ -2665,6 +2742,26 @@
         fields.updatedAt.value = button.dataset.rosterUpdatedAt || "";
         modal.setAttribute("aria-hidden", "false");
         modal.classList.add("show");
+      });
+    });
+    document.querySelectorAll("[data-matrix-cell-create]").forEach((button) => {
+      button.addEventListener("click", () => {
+        form.action = "{{ url_for('admin.rosters_save') }}";
+        const titleEl = document.getElementById("rosterEditModalTitle");
+        if (titleEl) titleEl.textContent = "Tambah Roster Harian";
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.textContent = "Simpan Roster";
+        fields.assignment.value = button.dataset.rosterAssignmentId || "";
+        fields.date.value = button.dataset.rosterDate || "";
+        syncEditShifts();
+        fields.shift.value = "";
+        fields.workMode.value = fields.workMode.options[1]?.value || "1";
+        fields.status.value = "scheduled";
+        fields.notes.value = "";
+        fields.updatedAt.value = "";
+        modal.setAttribute("aria-hidden", "false");
+        modal.classList.add("show");
+        fields.shift.focus();
       });
     });
   })();
@@ -3036,7 +3133,9 @@
   "baseUrl": url_for('admin.duty_coverage_cases_list'),
   "overtimeWorkspaceUrl": url_for('admin.overtime')
 }|tojson }}</script>
-<script src="{{ url_for('static', filename='js/duty_coverage_phase6.js') }}?v={{ boot_id|default('') }}" defer>
+<script src="{{ url_for('static', filename='js/duty_coverage_phase6.js') }}?v={{ boot_id|default('') }}" defer></script>
+{% endif %}
+<script>
   (function initMatrixShiftSetupModal() {
     const modal = document.getElementById("matrixShiftSetupModal");
     const form = document.getElementById("matrixShiftSetupForm");
@@ -3334,5 +3433,4 @@
   })();
 
 </script>
-{% endif %}
 {% endblock %}

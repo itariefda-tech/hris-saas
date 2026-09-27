@@ -138,6 +138,38 @@
       ...(names.length ? [elem('span', '· ' + names.join(', '), 'rotation-setup-member-names')] : [])
     );
   }
+  function syncMemberCrossSelection() {
+    const selectedByCrew = new Map();
+    Array.from(crewsBox.children).forEach(c => {
+      const crewName = c.querySelector('[data-crew-name]')?.value || 'Regu lain';
+      c.querySelectorAll('[data-member]:checked').forEach(box => {
+        selectedByCrew.set(box.dataset.employeeId, crewName);
+      });
+    });
+    Array.from(crewsBox.children).forEach(c => {
+      c.querySelectorAll('[data-member]').forEach(box => {
+        const empId = box.dataset.employeeId;
+        const otherCrew = selectedByCrew.get(empId);
+        const row = box.closest('[data-member-row]');
+        let badge = row.querySelector('.member-crew-badge');
+        if (otherCrew && !box.checked) {
+          box.disabled = true;
+          if (!badge) {
+            badge = elem('span', ` (Sudah di ${otherCrew})`, 'muted member-crew-badge');
+            badge.style.fontSize = '11px';
+            badge.style.opacity = '0.8';
+            row.querySelector('.rotation-setup-member-label')?.append(badge);
+          } else {
+            badge.textContent = ` (Sudah di ${otherCrew})`;
+            badge.hidden = false;
+          }
+        } else if (!box.checked) {
+          box.disabled = false;
+          if (badge) badge.hidden = true;
+        }
+      });
+    });
+  }
   function populateMembers(card) {
     const list = card.querySelector('[data-member-list]');
     const kept = new Map(Array.from(list.querySelectorAll('[data-member]:checked')).map(box => [box.value, {start: box.closest('[data-member-row]').querySelector('[data-member-start]').value, end: box.closest('[data-member-row]').querySelector('[data-member-end]').value}]));
@@ -151,10 +183,15 @@
       const from = input('date', kept.get(box.value)?.start); from.dataset.memberStart=''; from.min=start.value;
       const to = input('date', kept.get(box.value)?.end); to.dataset.memberEnd=''; to.min=start.value;
       from.hidden = true; to.hidden = true; row.append(from, to);
-      box.addEventListener('change', () => updateLeader(card)); list.append(row);
+      box.addEventListener('change', () => { updateLeader(card); syncMemberCrossSelection(); }); list.append(row);
     }
-    if (!candidates.length) list.append(elem('p', 'Tidak ada Assignment sesuai Site dan periode terpilih.', 'muted'));
+    if (!start.value) {
+      list.append(elem('p', 'Pilih Tanggal Mulai terlebih dahulu untuk memuat personil regu.', 'muted'));
+    } else if (!candidates.length) {
+      list.append(elem('p', 'Tidak ada Assignment sesuai Site dan periode terpilih.', 'muted'));
+    }
     updateLeader(card);
+    syncMemberCrossSelection();
   }
   function syncCrews() {
     const n = Number(q('#setup-count').value);
@@ -165,6 +202,7 @@
       const i = crewsBox.children.length, card=elem('section', '', 'card rotation-setup-crew');
       const fields=elem('div', '', 'rotation-setup-crew-fields');
       const name=input('text', 'Regu ' + (i<26 ? String.fromCharCode(65+i) : i+1)); name.required=true; name.maxLength=120; name.dataset.crewName=''; field(fields, 'Nama regu', name);
+      name.addEventListener('input', syncMemberCrossSelection);
       const phase=elem('select', '', 'input'); phase.required=true; phase.dataset.phase=''; field(fields, 'Jadwal pada tanggal mulai', phase);
       const search=input('search'); field(fields, 'Cari anggota', search);
       const leader=elem('select', '', 'input'); leader.dataset.leader=''; field(fields, 'Danru / Leader (opsional)', leader);
@@ -174,7 +212,7 @@
       search.addEventListener('input', () => list.querySelectorAll('[data-member-row]').forEach(r => { r.hidden=!r.dataset.search.includes(search.value.toLowerCase()); }));
       crewsBox.append(card); populateMembers(card);
     }
-    updateCycle(); invalidate();
+    updateCycle(); syncMemberCrossSelection(); invalidate();
   }
   function payload() {
     return {request_key: requestKey, site_id:Number(site.value),

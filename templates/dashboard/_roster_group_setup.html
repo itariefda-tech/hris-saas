@@ -10,7 +10,7 @@
   <form data-roster-group-setup data-preview-url="{{ url_for('admin.roster_group_setup_preview') }}" data-save-url="{{ url_for('admin.roster_group_setup_save') }}" data-shift-save-url="{{ url_for('admin.daily_roster_shift_setup_save') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <fieldset class="rotation-setup-fields" aria-labelledby="rotationSetupTitle"{% if not rotation_project %} disabled{% endif %}>
-      <select id="setup-site" required hidden aria-hidden="true">
+      <select id="setup-site" class="sr-only" required>
         {% if rotation_project %}<option value="{{ rotation_project.id }}" data-client-id="{{ rotation_project.client_id }}" selected>{{ rotation_project.name }}</option>{% else %}<option value="">Pilih Project</option>{% endif %}
       </select>
       <div class="rotation-setup-shift-panel" id="groupShiftSetupContent" data-group-shift-setup-content hidden>

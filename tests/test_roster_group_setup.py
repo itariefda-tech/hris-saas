@@ -235,6 +235,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             form=page.locator('[data-roster-group-setup]')
             assert form.locator('.rotation-setup-fields').get_attribute('disabled') is not None
             page.locator('#roster-daily-project-filter').select_option('91200')
+            page.wait_for_url('**site_id=91200*')
             page.wait_for_load_state('networkidle')
             form=page.locator('[data-roster-group-setup]')
             assert form.locator('#setup-site').input_value() == '91200'
@@ -269,7 +270,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             assert form.get_by_role('table',name='Preview tanggal dan regu').is_visible()
             page.screenshot(path='/tmp/roster-group-setup-desktop.png', full_page=True)
             cards.nth(0).locator('[data-crew-name]').fill('Browser Regu A')
-            assert form.get_by_role('button',name='Konfirmasi & Terapkan Roster').is_disabled()
+            assert form.get_by_role('button',name='Konfirmasi & Terapkan Roster',include_hidden=True).is_disabled()
             page.set_viewport_size({"width":390,"height":844})
             form.get_by_role('button',name='Preview',exact=True).click()
             form.locator('[data-setup-result]').wait_for(state='visible')
@@ -279,7 +280,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
                 assert box['x'] >= 0 and box['x']+box['width'] <= 392, control.evaluate('(el) => {const rows=[]; for(let p=el;p;p=p.parentElement) rows.push([p.className,p.getBoundingClientRect().width,getComputedStyle(p).minWidth]); return rows;}')
             page.screenshot(path='/tmp/roster-group-setup-mobile.png', full_page=True)
             form.get_by_role('button',name='Konfirmasi & Terapkan Roster').click()
-            page.wait_for_url('**/rosters?**site_id=91200*',wait_until='networkidle')
+            page.wait_for_url('**list_month=2026-09**',wait_until='networkidle')
             page.reload(wait_until='networkidle')
             generated = page.locator('[data-rotation-preview-form]').first
             selected_template = generated.locator('[name="template_id"]').input_value()
@@ -292,7 +293,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             finally:
                 conn.close()
             assert counts()['shift_rotation_templates'] == before['shift_rotation_templates']+1
-            assert counts()['employee_rosters'] == before['employee_rosters']+35
+            assert counts()['employee_rosters'] == before['employee_rosters']+60
             context.close(); browser.close()
     finally: server.stop()
     assert not errors

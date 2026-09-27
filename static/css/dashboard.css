@@ -5123,6 +5123,7 @@ html[data-theme="light"] .rotation-setup-shift-kind { background:rgba(226,232,24
   .rotation-intro { flex-direction:column; }
   .rotation-intro-actions { justify-content:flex-start; }
   .rotation-setup .rotation-form-grid { grid-template-columns:minmax(0,1fr); }
+  .rotation-setup-shifts .daily-shift-setup-row { grid-template-columns:1fr; min-width:0; width:100%; }
   .rotation-setup-crew-fields { grid-template-columns:1fr; }
   .rotation-setup-member-label span { overflow-wrap:anywhere; }
 }

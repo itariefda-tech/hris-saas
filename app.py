@@ -65295,7 +65295,10 @@ def _add_shift_crew_membership(
             (tenant_id, employee_id, crew["site_id"], end, start),
         ).fetchone()
         if overlap:
-            raise ValueError("Employee sudah memiliki crew membership overlap pada Site ini.")
+            emp_row = conn.execute("SELECT name FROM employees WHERE id = ? AND tenant_id = ?", (employee_id, tenant_id)).fetchone()
+            emp_name = emp_row["name"] if emp_row and "name" in emp_row.keys() else str(employee_id)
+            existing_crew_name = overlap["crew_name"] if overlap and "crew_name" in overlap.keys() else "regu lain"
+            raise ValueError(f"Employee '{emp_name}' sudah memiliki keanggotaan regu overlap pada '{existing_crew_name}' di Site ini.")
         now = _now_ts()
         cur = conn.execute(
             """
@@ -67949,7 +67952,7 @@ def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
         source_rows = [row for row in source_rows if int(row["id"]) in selected_ids]
         if {int(row["id"]) for row in source_rows} != selected_ids:
             raise ValueError("Roster terpilih tidak lagi tersedia dalam scope filter. Muat ulang daftar.")
-        daily_sources = {"manual", "bulk", "bulk_generate", "bulk_employee_shift"}
+        daily_sources = {"manual", "bulk", "bulk_generate", "bulk_employee_shift", "import", "copy"}
         if any(str(row.get("source") or "manual").lower() not in daily_sources for row in source_rows):
             raise ValueError("Salin hanya dapat memakai roster yang dibuat dengan metode Harian.")
         employee_filter = str(form.get("employee_user_id") or "")
@@ -68078,7 +68081,10 @@ def _roster_import_csv_from_file(
         "shift_id",
         "work_mode_policy_id",
     }
-    if not required <= fieldnames:
+    has_employee = "employee_id" in fieldnames or bool({"nip", "employee_nik", "nik", "employee_number"} & fieldnames)
+    has_date = "roster_date" in fieldnames
+    has_shift = "shift_id" in fieldnames or bool({"shift_code", "shift_name"} & fieldnames)
+    if not (required <= fieldnames or (has_employee and has_date and has_shift)):
         raise ValueError(
             "CSV wajib memiliki kolom employee_id, roster_date, shift_id, dan work_mode_policy_id."
         )
@@ -68091,25 +68097,74 @@ def _roster_import_csv_from_file(
     employee_map = {
         int(item["employee_id"]): item for item in employee_options
     }
+    employee_nik_map = {
+        str(item.get("nik") or "").strip().lower(): item
+        for item in employee_options
+        if item.get("nik")
+    }
+
+    all_shifts = _list_shifts(tenant_id, include_global=True, active_only=True)
+    shift_id_map = {int(s["id"]): s for s in all_shifts if s.get("id")}
+    shift_code_map = {str(s.get("code") or "").strip().lower(): s for s in all_shifts if s.get("code")}
+    shift_name_map = {str(s.get("name") or "").strip().lower(): s for s in all_shifts if s.get("name")}
+
+    policies = _list_work_mode_policies(tenant_id)
+    policy_key_map = {str(p.get("key") or "").strip().upper(): p for p in policies if p.get("key")}
+    policy_name_map = {str(p.get("name") or "").strip().lower(): p for p in policies if p.get("name")}
+    default_policy = next((p for p in policies if str(p.get("key") or "").upper() == "ONSITE"), policies[0] if policies else None)
+
     imported = 0
     imported_dates: list[str] = []
     errors: list[str] = []
     for idx, row in enumerate(reader, start=2):
         employee_raw = (row.get("employee_id") or "").strip()
-        if not employee_raw.isdigit():
-            errors.append(f"Baris {idx}: employee_id tidak valid.")
-            continue
-        employee_id = int(employee_raw)
-        employee = employee_map.get(employee_id)
+        employee = None
+        if employee_raw.isdigit():
+            employee = employee_map.get(int(employee_raw))
         if not employee:
-            errors.append(f"Baris {idx}: Employee tidak ditemukan, ambigu, inactive, atau di luar scope.")
+            for nik_col in ("nip", "employee_nik", "nik", "employee_number"):
+                val = (row.get(nik_col) or "").strip().lower()
+                if val and val in employee_nik_map:
+                    employee = employee_nik_map[val]
+                    break
+        if not employee:
+            if not employee_raw and not any(row.get(c) for c in ("nip", "employee_nik", "nik", "employee_number")):
+                errors.append(f"Baris {idx}: employee_id tidak valid.")
+            else:
+                errors.append(f"Baris {idx}: Employee tidak ditemukan, ambigu, inactive, atau di luar scope.")
             continue
+        employee_id = int(employee["employee_id"])
+
         shift_raw = (row.get("shift_id") or "").strip()
-        policy_raw = (row.get("work_mode_policy_id") or "").strip()
-        if not shift_raw.isdigit() or int(shift_raw) <= 0:
+        shift_id_val = None
+        if shift_raw.isdigit() and int(shift_raw) > 0:
+            shift_id_val = int(shift_raw)
+        else:
+            code_val = (row.get("shift_code") or "").strip().lower()
+            name_val = (row.get("shift_name") or "").strip().lower()
+            if code_val and code_val in shift_code_map:
+                shift_id_val = int(shift_code_map[code_val]["id"])
+            elif name_val and name_val in shift_name_map:
+                shift_id_val = int(shift_name_map[name_val]["id"])
+
+        if not shift_id_val:
             errors.append(f"Baris {idx}: shift_id wajib diisi secara eksplisit.")
             continue
-        if not policy_raw.isdigit() or int(policy_raw) <= 0:
+
+        policy_raw = (row.get("work_mode_policy_id") or "").strip()
+        resolved_policy_id = None
+        if policy_raw.isdigit() and int(policy_raw) > 0:
+            resolved_policy_id = int(policy_raw)
+        else:
+            mode_val = (row.get("work_mode") or row.get("work_mode_name") or "").strip()
+            if mode_val.upper() in policy_key_map:
+                resolved_policy_id = int(policy_key_map[mode_val.upper()]["id"])
+            elif mode_val.lower() in policy_name_map:
+                resolved_policy_id = int(policy_name_map[mode_val.lower()]["id"])
+            elif default_policy:
+                resolved_policy_id = int(default_policy["id"])
+
+        if not resolved_policy_id:
             errors.append(f"Baris {idx}: work_mode_policy_id wajib diisi secara eksplisit.")
             continue
         payload, error = _roster_payload_from_values(
@@ -68120,8 +68175,8 @@ def _roster_import_csv_from_file(
             client_id=employee.get("client_id"),
             site_id=employee.get("site_id"),
             roster_date=row.get("roster_date") or "",
-            shift_id=int(shift_raw) if shift_raw.isdigit() else None,
-            work_mode_policy_id=int(policy_raw) if policy_raw.isdigit() else None,
+            shift_id=shift_id_val,
+            work_mode_policy_id=resolved_policy_id,
             status=row.get("status") or "scheduled",
             notes=row.get("notes"),
             source="import",
@@ -87510,7 +87565,7 @@ def admin_bp() -> Blueprint:
             if result.get("target_from"):
                 return redirect(
                     _roster_workspace_return_url(user,
-                        roster_tab="list",
+                        roster_tab="daily",
                         month=result["target_from"][:7],
                     )
                 )
@@ -87518,7 +87573,7 @@ def admin_bp() -> Blueprint:
             flash(str(err))
         return redirect(
             _roster_workspace_return_url(user,
-                roster_tab="list",
+                roster_tab="daily",
                 daily_view="import",
                 month=month_key,
             )

@@ -235,6 +235,38 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
                 {"tenant_id": tenant, "site_id": site_id, "client_id": client_id,
                  "request_digest": signature["digest"], "crew_count": len(crews), "member_count": total_members,
                  "setup_shift_count": len(created_shift_ids), "roster_count": len(roster_ids)}, _conn=conn)
+            if runtime._table_exists(conn, "shift_r1g_bulk_batches") and "operation_type" in runtime._table_columns(conn, "shift_r1g_bulk_batches"):
+                batch_key = f"rcr2-{hashlib.sha256(f'{tenant}:{actor.id}:{request_key}'.encode()).hexdigest()[:24]}"
+                now = runtime._now_ts()
+                batch_result = {
+                    "batch_key": batch_key,
+                    "processed": len(roster_ids),
+                    "roster_ids": roster_ids,
+                    "summary": roster_preview["summary"],
+                    "source_checksum": roster_preview.get("source_checksum") or "",
+                    "idempotent_replay": False,
+                }
+                conn.execute(
+                    """
+                    INSERT INTO shift_r1g_bulk_batches (
+                        batch_key, tenant_id, actor_user_id, operation_type, status,
+                        request_json, preview_json, source_checksum, result_json,
+                        created_at, applied_at, updated_at
+                    ) VALUES (?, ?, ?, 'rotation_generate', 'applied', ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        batch_key,
+                        tenant,
+                        actor.id if actor else None,
+                        json.dumps(rotation_request, ensure_ascii=True, sort_keys=True),
+                        json.dumps(roster_preview, ensure_ascii=True, sort_keys=True),
+                        roster_preview.get("source_checksum") or "",
+                        json.dumps(batch_result, ensure_ascii=True, sort_keys=True),
+                        now,
+                        now,
+                        now,
+                    ),
+                )
             result["roster_ids"] = roster_ids
             result["roster_count"] = len(roster_ids)
             conn.commit()

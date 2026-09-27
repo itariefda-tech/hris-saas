@@ -162,7 +162,7 @@
   {% endif %}
   {% endif %}
 
-  <div class="modal scheduled-change-modal" id="scheduledChangeModal" aria-hidden="{{ 'false' if scheduled_change_modal_open else 'true' }}" data-open-on-load="{{ 'true' if scheduled_change_modal_open else 'false' }}">
+  <div class="modal scheduled-change-modal{% if scheduled_change_modal_open %} show{% endif %}" id="scheduledChangeModal" aria-hidden="{{ 'false' if scheduled_change_modal_open else 'true' }}" data-open-on-load="{{ 'true' if scheduled_change_modal_open else 'false' }}">
     <div class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="scheduledChangeModalTitle" tabindex="-1">
       <div class="modal-head"><h3 id="scheduledChangeModalTitle">Perubahan Terjadwal</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Perubahan Terjadwal">×</button></div>
   <div class="rotation-generate-layout scheduled-change-layout" data-scheduled-change-workspace>
@@ -216,7 +216,7 @@
     </div>
   </div>
 
-  <div class="modal" id="rotationHistoryModal" aria-hidden="{{ 'false' if history_modal_open else 'true' }}" data-open-on-load="{{ 'true' if history_modal_open else 'false' }}">
+  <div class="modal{% if history_modal_open %} show{% endif %}" id="rotationHistoryModal" aria-hidden="{{ 'false' if history_modal_open else 'true' }}" data-open-on-load="{{ 'true' if history_modal_open else 'false' }}">
     <div class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="rotationHistoryTitle" tabindex="-1">
       <div class="modal-head"><h3 id="rotationHistoryTitle">Log History</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Log History">×</button></div>
   <section class="card rotation-card">
