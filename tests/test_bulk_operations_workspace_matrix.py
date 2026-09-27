@@ -100,6 +100,13 @@ def test_matrix_browser_compact_frozen_shared_domains_and_filter_reload(batch1_a
         assert page.locator('[data-uniform-controls]').first.is_hidden()
         page.locator('[data-bulk-domain="employee"]').click()
         row = page.locator('tr[data-employee-id="9101"]')
+        selection = page.locator('[data-selection-label]')
+        field = page.locator('[data-fill-field]')
+        value = page.locator('[data-fill-value]')
+        apply = page.locator('[data-fill-apply]')
+        assert abs(selection.bounding_box()['y'] - field.bounding_box()['y']) < 2
+        assert abs(field.bounding_box()['y'] - value.bounding_box()['y']) < 2
+        assert apply.bounding_box()['y'] > field.bounding_box()['y'] + field.bounding_box()['height']
         assert row.locator('.bulk-identity').inner_text() == long_name
         for theme in ('dark', 'light'):
             page.evaluate('(theme) => document.documentElement.dataset.theme = theme', theme)

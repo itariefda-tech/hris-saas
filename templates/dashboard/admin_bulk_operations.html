@@ -128,16 +128,20 @@
     </div>
 
     <div class="bulk-selection-bar">
-      <span class="bulk-selection-count" data-selection-label>0 Employee dipilih</span>
-      <div class="bulk-fill-controls" data-uniform-controls>
-        <label class="form-row"><span>Kolom</span>
-          <select class="input" data-fill-field>
-            <option value="shirt_size">Baju</option><option value="pants_size">Celana</option>
-            <option value="jacket_size">Jaket</option><option value="shoe_size">Sepatu</option>
-            <option value="helmet_size">Helm</option>
-          </select>
-        </label>
-        <label class="form-row"><span>Nilai</span><input class="input" type="text" maxlength="50" data-fill-value placeholder="Contoh: L atau 42" /></label>
+      <div class="bulk-fill-row" data-uniform-controls>
+        <span class="bulk-selection-count" data-selection-label>0 Employee dipilih</span>
+        <div class="bulk-fill-controls">
+          <label class="form-row"><span>Kolom</span>
+            <select class="input" data-fill-field>
+              <option value="shirt_size">Baju</option><option value="pants_size">Celana</option>
+              <option value="jacket_size">Jaket</option><option value="shoe_size">Sepatu</option>
+              <option value="helmet_size">Helm</option>
+            </select>
+          </label>
+          <label class="form-row"><span>Nilai</span><input class="input" type="text" maxlength="50" data-fill-value placeholder="Contoh: L atau 42" /></label>
+        </div>
+      </div>
+      <div class="bulk-fill-actions" data-uniform-controls>
         <button class="btn secondary" type="button" data-fill-apply{% if not bulk_can_manage %} disabled{% endif %}>Isi ke pilihan</button>
         <button class="btn secondary" type="button" data-fill-clear{% if not bulk_can_manage %} disabled{% endif %}>Kosongkan pilihan</button>
       </div>
