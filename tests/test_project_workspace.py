@@ -842,8 +842,11 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
         assignment = client.get("/dashboard/admin/projects/901/assignments?scope=all&site_id=902")
         pkwt = client.get("/dashboard/admin/projects/901/pkwt")
         shift = client.get("/dashboard/admin/projects/901/scheduling/shift-setup?tab=policies")
-        capability = client.get("/dashboard/admin/projects/901/scheduling/employee-capabilities")
-        assert assignment.status_code == pkwt.status_code == shift.status_code == capability.status_code == 200
+        capability = client.get("/dashboard/admin/projects/901/workforce/employee-capabilities")
+        sched_capability = client.get("/dashboard/admin/projects/901/scheduling/employee-capabilities")
+        break_time = client.get("/dashboard/admin/projects/901/scheduling/break-time")
+        holiday = client.get("/dashboard/admin/projects/901/scheduling/holiday")
+        assert assignment.status_code == pkwt.status_code == shift.status_code == capability.status_code == sched_capability.status_code == break_time.status_code == holiday.status_code == 200
         assert b'aria-label="Project Navigation"' in assignment.data
         assert b'Project Workforce Navigation' in assignment.data
         assert b'project-parent-tabs' in assignment.data
@@ -864,19 +867,38 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
         assert b'project-parent-tabs' in shift.data
         assert b'project_site_id=901' in shift.data
         assert b'data-shift-owner-site' not in shift.data.split(b'<script>')[0]
-        assert b'aria-label="Project Scheduling Navigation"' in capability.data
+        assert re.search(
+            rb'<a class="[^"]*project-parent-tab active"[^>]*aria-current="page">\s*'
+            rb'<span class="hr-binder-tab__index">01</span>\s*'
+            rb'<span class="hr-binder-tab__label">Shift</span>',
+            shift.data,
+        )
+        assert re.search(
+            rb'<a class="[^"]*project-parent-tab active"[^>]*aria-current="page">\s*'
+            rb'<span class="hr-binder-tab__index">03</span>\s*'
+            rb'<span class="hr-binder-tab__label">Break Time</span>',
+            break_time.data,
+        )
+        assert re.search(
+            rb'<a class="[^"]*project-parent-tab active"[^>]*aria-current="page">\s*'
+            rb'<span class="hr-binder-tab__index">04</span>\s*'
+            rb'<span class="hr-binder-tab__label">Holiday</span>',
+            holiday.data,
+        )
+        assert b'aria-label="Project Workforce Navigation"' in capability.data
         assert b'data-project-site-id="901"' in capability.data
         assert b'data-capability-project-panel' not in capability.data
         assert b'id="capability-site-id"' not in capability.data
         assert b'project.employee@example.test' in capability.data
         assert re.search(
             rb'<a class="[^"]*project-parent-tab active"[^>]*aria-current="page">\s*'
-            rb'<span class="hr-binder-tab__index">03</span>\s*'
+            rb'<span class="hr-binder-tab__index">05</span>\s*'
             rb'<span class="hr-binder-tab__label">Employee Capability</span>',
             capability.data,
         )
         assert client.get("/dashboard/admin/projects/902/assignments").status_code == 404
         assert client.get("/dashboard/admin/projects/902/scheduling/shift-setup").status_code == 404
+        assert client.get("/dashboard/admin/projects/902/workforce/employee-capabilities").status_code == 404
         assert client.get("/dashboard/admin/projects/902/scheduling/employee-capabilities").status_code == 404
         assert client.get(
             "/api/admin/employee-capabilities/effective"

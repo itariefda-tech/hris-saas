@@ -5,17 +5,23 @@
   </a>
 {%- endmacro %}
 
-{% if project_view.startswith('workforce') %}
+{% if project_view.startswith('workforce') or request.endpoint == 'admin.project_employee_capabilities' %}
 <nav class="tabs hr-binder-tabs project-parent-tabs" aria-label="Project Workforce Navigation">
   {{ project_parent_tab(1, 'Employees', url_for('admin.project_workforce_view', site_id=project_context.site_id, view_name='employees'), project_view in ['workforce', 'workforce-employees']) }}
   {{ project_parent_tab(2, 'Assignment', url_for('admin.project_assignments', site_id=project_context.site_id), project_view == 'workforce-assignments') }}
   {{ project_parent_tab(3, 'PKWT', url_for('admin.project_pkwt', site_id=project_context.site_id), project_view == 'workforce-pkwt') }}
   {{ project_parent_tab(4, 'Position', url_for('admin.project_workforce_view', site_id=project_context.site_id, view_name='positions'), project_view == 'workforce-positions') }}
+  {{ project_parent_tab(5, 'Employee Capability', url_for('admin.project_employee_capabilities', site_id=project_context.site_id), project_view in ['workforce-capabilities', 'workforce-employee-capabilities'] or request.endpoint == 'admin.project_employee_capabilities') }}
 </nav>
-{% elif project_view == 'scheduling' or request.endpoint in ['admin.project_shift_setup', 'admin.project_employee_capabilities'] %}
+{% elif project_view == 'scheduling' or request.endpoint in ['admin.project_scheduling', 'admin.project_shift_setup', 'admin.project_shift', 'admin.project_break_time', 'admin.project_holiday'] or (project_context and request.endpoint == 'admin.policies') %}
+{% set is_break_time = (request.endpoint == 'admin.project_break_time') or (request.args.get('policy_child_tab') == 'break-management') %}
+{% set is_holiday = (request.endpoint == 'admin.project_holiday') or (request.args.get('shift_tab') == 'holiday-calendar') %}
+{% set is_roster = request.endpoint == 'admin.project_scheduling' or (project_view == 'scheduling' and not is_break_time and not is_holiday and request.endpoint not in ['admin.project_shift_setup', 'admin.project_shift', 'admin.policies']) %}
+{% set is_shift = not is_roster and not is_break_time and not is_holiday %}
 <nav class="tabs hr-binder-tabs project-parent-tabs" aria-label="Project Scheduling Navigation">
-  {{ project_parent_tab(1, 'Roster', url_for('admin.project_scheduling', site_id=project_context.site_id), request.endpoint == 'admin.project_scheduling') }}
-  {{ project_parent_tab(2, 'Work Rules', url_for('admin.project_shift_setup', site_id=project_context.site_id), request.endpoint == 'admin.project_shift_setup') }}
-  {{ project_parent_tab(3, 'Employee Capability', url_for('admin.project_employee_capabilities', site_id=project_context.site_id), request.endpoint == 'admin.project_employee_capabilities') }}
+  {{ project_parent_tab(1, 'Shift', url_for('admin.project_shift_setup', site_id=project_context.site_id), is_shift) }}
+  {{ project_parent_tab(2, 'Roster', url_for('admin.project_scheduling', site_id=project_context.site_id), is_roster) }}
+  {{ project_parent_tab(3, 'Break Time', url_for('admin.project_break_time', site_id=project_context.site_id), is_break_time) }}
+  {{ project_parent_tab(4, 'Holiday', url_for('admin.project_holiday', site_id=project_context.site_id), is_holiday) }}
 </nav>
 {% endif %}

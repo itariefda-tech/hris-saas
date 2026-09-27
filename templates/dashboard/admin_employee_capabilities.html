@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "projects" if project_context else "policies" %}
-{% set heading = "Employee Capability" %}
-{% set subtitle = "Pengaturan fasilitas Employee yang additive dan tetap menjaga regulasi legacy." %}
+{% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else "HR Management" %}
+{% set subtitle = "" if project_context else "Pengaturan fasilitas Employee yang additive dan tetap menjaga regulasi legacy." %}
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_capabilities.css') }}?v={{ boot_id|default('') }}" />
@@ -18,7 +18,7 @@
   {% include "dashboard/_work_rules_parent_tabs.html" %}
   <div class="hr-binder-panel">
 {% endif %}
-<div class="employee-capability-shell" data-employee-capability-page
+<div class="employee-capability-shell{% if project_context %} project-workspace project-workforce-workspace{% endif %}" data-employee-capability-page
      data-effective-url="{{ url_for('admin_employee_capabilities_effective') }}"
      data-save-url="{{ url_for('admin_employee_capabilities_settings_save') }}"
      data-csrf-token="{{ csrf_token }}"

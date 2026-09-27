@@ -27,9 +27,29 @@
 
 {% block body %}
 {% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
-{% set policy_tab = 'shift' if project_context else (request.args.get('tab') or 'policies') %}
-{% set policy_child_tab = request.args.get('policy_child_tab') or 'list' %}
-{% set shift_child_tab = request.args.get('shift_tab') or 'shift-setup' %}
+{% if project_context %}
+  {% if request.endpoint in ['admin.project_shift_setup', 'admin.project_shift'] %}
+    {% set policy_tab = 'shift' %}
+    {% set policy_child_tab = request.args.get('policy_child_tab') or 'list' %}
+    {% set shift_child_tab = 'shift-setup' %}
+  {% elif request.endpoint == 'admin.project_break_time' or request.args.get('policy_child_tab') == 'break-management' %}
+    {% set policy_tab = 'policies' %}
+    {% set policy_child_tab = 'break-management' %}
+    {% set shift_child_tab = request.args.get('shift_tab') or 'shift-setup' %}
+  {% elif request.endpoint == 'admin.project_holiday' or request.args.get('shift_tab') == 'holiday-calendar' %}
+    {% set policy_tab = 'shift' %}
+    {% set policy_child_tab = request.args.get('policy_child_tab') or 'list' %}
+    {% set shift_child_tab = 'holiday-calendar' %}
+  {% else %}
+    {% set policy_tab = active_policy_tab or 'shift' %}
+    {% set policy_child_tab = active_policy_child_tab or request.args.get('policy_child_tab') or 'list' %}
+    {% set shift_child_tab = active_shift_tab or request.args.get('shift_tab') or 'shift-setup' %}
+  {% endif %}
+{% else %}
+  {% set policy_tab = active_policy_tab or request.args.get('tab') or 'policies' %}
+  {% set policy_child_tab = active_policy_child_tab or request.args.get('policy_child_tab') or 'list' %}
+  {% set shift_child_tab = active_shift_tab or request.args.get('shift_tab') or 'shift-setup' %}
+{% endif %}
 <style>
   .work-rules-tabs-header { display:flex; align-items:center; gap:16px; padding-right:16px; }
   .work-rules-tabs-header .work-rules-parent-tabs { flex:1; min-width:0; }
@@ -254,28 +274,22 @@
 <div class="hr-settings-shell">
 <div class="card hr-binder">
   {% macro purl(t, pt, st) %}{{ url_for('admin.project_shift_setup', site_id=project_context.site_id, tab=t, policy_child_tab=pt, shift_tab=st) if project_context else url_for('admin.policies', site_id=project_prefill_site_id or '', tab=t, policy_child_tab=pt, shift_tab=st) }}{% endmacro %}
-  <div class="work-rules-tabs-header">
   {% if project_context %}
-  <nav class="tabs hr-management-child-tabs" aria-label="Work Rules Workspace Tabs" data-legacy-route-label="Schedule Rules">
-    {% if not employee_capability_cutover_active %}
-    <a class="tab-btn hr-management-child-tab {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list', 'leave-policy'] %}active{% endif %}" href="{{ purl('policies', 'list', '') }}" {% if policy_tab != 'shift' and policy_child_tab in ['create', 'list', 'leave-policy'] %}aria-current="page"{% endif %}><span>Policies</span></a>
+    {# In project workspace, Work Rules is eliminated. Shift, Roster, Break Time, and Holiday are top-level parent binder tabs in _subnav.html #}
+    {% if user.role == "hr_superadmin" and policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}
+    <div style="display:flex; justify-content:flex-end; padding:8px 0;">
+      <button type="button" class="btn secondary work-mode-info-button" aria-label="Informasi Work Mode" title="Informasi Work Mode" aria-haspopup="dialog" data-work-mode-info-open>!</button>
+    </div>
     {% endif %}
-    {% if user.role == "hr_superadmin" %}
-    <a class="tab-btn hr-management-child-tab {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}active{% endif %}" href="{{ purl('shift', '', 'shift-setup') }}" {% if policy_tab == 'shift' and shift_child_tab == 'shift-setup' %}aria-current="page"{% endif %}><span>Shift</span></a>
-    {% endif %}
-    <a class="tab-btn hr-management-child-tab {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}active{% endif %}" href="{{ purl('policies', 'break-management', '') }}" {% if policy_tab != 'shift' and policy_child_tab == 'break-management' %}aria-current="page"{% endif %}><span>Break Time</span></a>
-    {% if user.role == "hr_superadmin" %}
-    <a class="tab-btn hr-management-child-tab {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}active{% endif %}" href="{{ purl('shift', '', 'holiday-calendar') }}" {% if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' %}aria-current="page"{% endif %}><span>Holiday</span></a>
-    {% endif %}
-  </nav>
   {% else %}
+  <div class="work-rules-tabs-header">
     {% set work_rules_active_tab = 'shift' if policy_tab == 'shift' and shift_child_tab == 'shift-setup' else ('holiday' if policy_tab == 'shift' and shift_child_tab == 'holiday-calendar' else ('break' if policy_child_tab == 'break-management' else 'policies')) %}
     {% include "dashboard/_work_rules_parent_tabs.html" %}
-  {% endif %}
-  {% if user.role == "hr_superadmin" %}
-  <button type="button" class="btn secondary work-mode-info-button" aria-label="Informasi Work Mode" title="Informasi Work Mode" aria-haspopup="dialog" data-work-mode-info-open>!</button>
-  {% endif %}
+    {% if user.role == "hr_superadmin" %}
+    <button type="button" class="btn secondary work-mode-info-button" aria-label="Informasi Work Mode" title="Informasi Work Mode" aria-haspopup="dialog" data-work-mode-info-open>!</button>
+    {% endif %}
   </div>
+  {% endif %}
   <div class="hr-binder-panel">
   {% if not project_context %}
   <section class="card work-rules-project-filter-panel" aria-label="Filter Project Work Rules">

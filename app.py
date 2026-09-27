@@ -12407,7 +12407,12 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.project_workforce",
     "admin.project_workforce_view",
     "admin.project_pkwt",
+    "admin.project_employee_capabilities",
     "admin.project_scheduling",
+    "admin.project_shift",
+    "admin.project_shift_setup",
+    "admin.project_break_time",
+    "admin.project_holiday",
     "admin.project_attendance",
     "admin.project_work_time",
     "admin.project_payroll",
@@ -14382,7 +14387,10 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.assignments": "manage_assignments",
         "admin.project_assignments": "manage_assignments",
         "admin.project_pkwt": "pkwt_view",
+        "admin.project_shift": "manage_policies",
         "admin.project_shift_setup": "manage_policies",
+        "admin.project_break_time": "manage_policies",
+        "admin.project_holiday": "manage_policies",
         "admin.project_employee_capabilities": "manage_policies",
         "admin.assignments_create": "manage_project",
         "admin.assignments_update": "manage_project",
@@ -17176,7 +17184,6 @@ def _dashboard_menu_visibility_for_user(user: "User | None") -> dict[str, object
 def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
     endpoint = {
         "admin.project_assignments": "admin.assignments",
-        "admin.project_shift_setup": "admin.policies",
     }.get(endpoint, endpoint)
     if not endpoint:
         return None
@@ -17188,6 +17195,10 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.project_workforce": "projects",
         "admin.project_workforce_view": "projects",
         "admin.project_scheduling": "projects",
+        "admin.project_shift": "projects",
+        "admin.project_shift_setup": "projects",
+        "admin.project_break_time": "projects",
+        "admin.project_holiday": "projects",
         "admin.project_employee_capabilities": "projects",
         "admin.project_attendance": "projects",
         "admin.project_work_time": "projects",
@@ -84366,24 +84377,21 @@ def admin_bp() -> Blueprint:
             "assignments": url_for("admin.project_assignments", site_id=context.site_id),
             "pkwt": url_for("admin.project_pkwt", site_id=context.site_id),
             "positions": f"{url_for('organization.structure')}#org-positions",
+            "employee_capabilities": url_for("admin.project_employee_capabilities", site_id=context.site_id),
             "sites": url_for("organization.locations"),
+            "shift": url_for("admin.project_shift_setup", site_id=context.site_id),
+            "roster": url_for("admin.project_scheduling", site_id=context.site_id),
+            "break_time": url_for("admin.project_break_time", site_id=context.site_id),
+            "holiday": url_for("admin.project_holiday", site_id=context.site_id),
             "work_rules": url_for("admin.project_shift_setup", site_id=context.site_id),
             "attendance_policy": url_for(
                 "admin.policies", tab="policies", policy_child_tab="list",
-                client_id=context.client_id, site_id=context.site_id,
-            ),
-            "holiday": url_for(
-                "admin.policies", tab="shift", shift_tab="holiday-calendar",
                 client_id=context.client_id, site_id=context.site_id,
             ),
             "leave_policy": url_for(
                 "admin.policies", tab="policies", policy_child_tab="list",
                 client_id=context.client_id, site_id=context.site_id,
                 _anchor="leave-policy-section",
-            ),
-            "break_time": url_for(
-                "admin.policies", tab="policies", policy_child_tab="break-management",
-                client_id=context.client_id, site_id=context.site_id,
             ),
             "attendance": url_for(
                 "admin.attendance", site_id=context.site_id,
@@ -84461,12 +84469,21 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/projects/<int:site_id>/workforce/<view_name>", methods=["GET"])
     def project_workforce_view(site_id: int, view_name: str):
-        if view_name not in {"employees", "assignments", "pkwt", "positions"}:
+        if view_name not in {
+            "employees",
+            "assignments",
+            "pkwt",
+            "positions",
+            "capabilities",
+            "employee-capabilities",
+        }:
             abort(404)
         if view_name == "assignments":
             return redirect(url_for("admin.project_assignments", site_id=site_id))
         if view_name == "pkwt":
             return project_pkwt(site_id)
+        if view_name in {"capabilities", "employee-capabilities"}:
+            return redirect(url_for("admin.project_employee_capabilities", site_id=site_id))
         return _render_project_workspace(site_id, f"workforce-{view_name}")
 
     @bp.route("/projects/<int:site_id>/scheduling", methods=["GET"])
@@ -87614,7 +87631,7 @@ def admin_bp() -> Blueprint:
                 _project_workspace_sites_for_user(user, include_inactive=False)
                 if project_context is not None else None
             ),
-            project_view="scheduling" if project_context is not None else None,
+            project_view="workforce-capabilities" if project_context is not None else None,
             project_payroll_available=bool(
                 project_context is not None
                 and "payroll" in project_context.allowed_modules
@@ -87640,20 +87657,30 @@ def admin_bp() -> Blueprint:
         return _render_employee_capabilities()
 
     @bp.route(
-        "/projects/<int:site_id>/scheduling/employee-capabilities",
+        "/projects/<int:site_id>/workforce/employee-capabilities",
         methods=["GET"],
         endpoint="project_employee_capabilities",
+    )
+    @bp.route(
+        "/projects/<int:site_id>/scheduling/employee-capabilities",
+        methods=["GET"],
     )
     def project_employee_capabilities(site_id: int):
         """Render the canonical capability writer with an immutable Project context."""
         user = _current_user()
         project_context = _resolve_project_workspace_context(user, site_id)
-        if "scheduling" not in project_context.allowed_modules:
+        if (
+            "workforce" not in project_context.allowed_modules
+            and "scheduling" not in project_context.allowed_modules
+        ):
             abort(403)
         _require_hr_superadmin(user)
         return _render_employee_capabilities(project_context=project_context)
 
+    @bp.route("/projects/<int:site_id>/scheduling/shift", methods=["GET"], endpoint="project_shift")
     @bp.route("/projects/<int:site_id>/scheduling/shift-setup", methods=["GET"], endpoint="project_shift_setup")
+    @bp.route("/projects/<int:site_id>/scheduling/break-time", methods=["GET"], endpoint="project_break_time")
+    @bp.route("/projects/<int:site_id>/scheduling/holiday", methods=["GET"], endpoint="project_holiday")
     @bp.route("/policies", methods=["GET"])
     def policies(site_id=None):
         user = _current_user()
@@ -87665,8 +87692,22 @@ def admin_bp() -> Blueprint:
         policy_context = _admin_policy_context_for_user(user)
         tenant_id = _resolve_tenant_id_for_user(user)
         capability_cutover_active = _employee_capability_cutover_active(tenant_id)
-        requested_policy_tab = request.args.get("tab") or "policies"
-        requested_policy_child_tab = request.args.get("policy_child_tab") or "list"
+        if request.endpoint in {"admin.project_shift", "admin.project_shift_setup"}:
+            requested_policy_tab = "shift"
+            requested_policy_child_tab = request.args.get("policy_child_tab") or "list"
+            requested_shift_tab = "shift-setup"
+        elif request.endpoint == "admin.project_break_time":
+            requested_policy_tab = "policies"
+            requested_policy_child_tab = "break-management"
+            requested_shift_tab = request.args.get("shift_tab") or "shift-setup"
+        elif request.endpoint == "admin.project_holiday":
+            requested_policy_tab = "shift"
+            requested_policy_child_tab = request.args.get("policy_child_tab") or "list"
+            requested_shift_tab = "holiday-calendar"
+        else:
+            requested_policy_tab = request.args.get("tab") or ("shift" if project_context else "policies")
+            requested_policy_child_tab = request.args.get("policy_child_tab") or "list"
+            requested_shift_tab = request.args.get("shift_tab") or "shift-setup"
         if (
             capability_cutover_active
             and requested_policy_tab != "shift"
@@ -87775,6 +87816,9 @@ def admin_bp() -> Blueprint:
             project_presence=_project_header_presence(project_context),
             project_payroll_available=bool(project_context and "payroll" in project_context.allowed_modules and _is_pro(user) and _payroll_enabled(user)),
             project_view="scheduling",
+            active_policy_tab=requested_policy_tab,
+            active_policy_child_tab=requested_policy_child_tab,
+            active_shift_tab=requested_shift_tab,
             clients=policy_context["clients"] if not client_scope else [dict(client_row)] if client_row else [],
             sites=policy_context["sites"] if not client_scope else _list_sites_by_client(client_scope),
             policies=policy_context["policies"] if not client_scope else _annotate_policy_statuses(_list_policies_by_client(client_scope)),

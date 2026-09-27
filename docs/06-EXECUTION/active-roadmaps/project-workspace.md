@@ -822,3 +822,11 @@ BLOCKED — NOT COMMITTED/PUSHED**.
   kosong saat awal; ia muncul setelah pengguna memilih detail kontrak. Kartu selector
   Project pada Roster juga tidak dirender dalam Project Workspace karena `sites.id`
   sudah dikunci oleh route; kartu tersebut tetap tersedia di entrypoint global.
+- Navigasi & parent tabs standar Project Workspace 2026-09-27:
+  Workforce memiliki parent tabs urutan 01 Employees, 02 Assignment, 03 PKWT, 04 Position,
+  dan 05 Employee Capability (`/workforce/employee-capabilities`).
+  Scheduling memiliki parent tabs urutan 01 Shift (`/scheduling/shift-setup`), 02 Roster
+  (`/scheduling`), 03 Break Time (`/scheduling/break-time`), dan 04 Holiday (`/scheduling/holiday`).
+  Work Rules ditiadakan dari anak binder di dalam Project Workspace karena Shift, Break Time,
+  dan Holiday telah menjadi top-level parent binder tabs selevel dengan Roster. Standalone
+  global module `/policies` tetap mempertahankan Work Rules parent tabs.

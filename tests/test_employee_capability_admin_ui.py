@@ -124,7 +124,7 @@ def test_employee_capability_browser_layout_has_vertical_fields_and_responsive_c
             assert page.get_by_role("heading", name="Employee Capability", exact=True).is_visible()
             assert page.get_by_text("Compatibility mode", exact=True).is_visible()
             assert page.locator("[data-capability-card]").count() == len(presensi.EMPLOYEE_CAPABILITY_CATALOG)
-            assert page.locator("[data-capability-key='attendance.break_time']").is_visible()
+            assert page.locator("[data-capability-card][data-capability-key='attendance.break_time']").is_visible()
             assert page.locator("[data-capability-project-panel]").is_visible()
             page.locator("[data-capability-target]").select_option("POSITION")
             assert page.locator("[data-capability-position-row]").is_visible()
