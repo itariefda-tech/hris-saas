@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-09-27
+last_verified: 2026-09-28
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md
@@ -23,6 +23,21 @@ Payroll owns payroll records, employee payroll profiles as calculation inputs, g
 `official_calculation_source` is `approved_timesheet_and_overtime`. Legacy attendance rows, raw events alone, or employee payroll-profile placeholders cannot authorize final calculation.
 
 Software status is `FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING`: representative normal, Leave, and Overtime cycles use only approved/locked canonical upstream authority. Production cutover, target-policy approval, and operational rollback evidence remain separate.
+
+## Project operational source projection
+
+Project readiness adalah read model, bukan engine/otorisasi Payroll baru.
+Cohort memakai canonical employee dari Assignment ACTIVE/ENDED yang efektif
+pada periode terpilih, termasuk leaver historis, bukan hanya headcount hari ini.
+READY tidak boleh disimpulkan dari kesamaan jumlah row: setiap employee cohort
+memerlukan roster dan calculation final sesuai tanggal roster, tepat satu Timesheet
+aktif approved+locked, serta satu Overtime period lock yang sesuai tenant, employee,
+Timesheet, dan tanggal periode. Missing/duplicate/unexpected employee memblokir
+readiness. Field count tetap display-only; employee coverage menentukan kelengkapan.
+
+Projection tersebut tidak menyatakan policy GMI disahkan, sumber kompensasi lengkap,
+atau payment siap. Guard dan snapshot authority Payroll canonical serta diagnostic
+GMI readiness tetap terpisah dan wajib dipenuhi.
 
 ## Panduan membaca dokumen Payroll
 

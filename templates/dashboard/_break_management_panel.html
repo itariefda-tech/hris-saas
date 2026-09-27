@@ -1,13 +1,14 @@
-<div data-break-root class="break-management-workspace">
+<div data-break-root class="break-management-workspace" data-project-site-id="{{ project_context.site_id if project_context else '' }}">
+{% if project_context %}<p class="muted">Scope terkunci: {{ project_context.site_name }}. Daftar hanya memuat konfigurasi milik Project ini; aturan Client/Tenant dikelola di workspace global.</p>{% endif %}
 <section class="card">
   <form class="form-grid" data-break-form>
     <input type="hidden" name="id" />
     <input type="hidden" name="client_id" id="breakClient" value="{{ project_prefill_client_id or '' }}" />
     <div class="policy-scope-header">
       <div class="field-group policy-scope-field break-scope-field">
-        <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend>{% for option in break_schedule_scopes %}<label><input type="radio" name="break_scope_ui" value="{{ option.value }}" {% if (project_prefill_site_id and option.value == 'SITE') or (not project_prefill_site_id and loop.first) %}checked{% endif %} data-break-scope-radio> {{ option.label }}</label>{% endfor %}</fieldset>
+        <fieldset class="assignment-filter-toggle policy-scope-toggle"><legend class="label">Scope</legend>{% for option in break_schedule_scopes if not project_context or option.value in ['SITE', 'EMPLOYEE'] %}<label><input type="radio" name="break_scope_ui" value="{{ option.value }}" {% if (project_prefill_site_id and option.value == 'SITE') or (not project_prefill_site_id and loop.first) %}checked{% endif %} data-break-scope-radio> {{ option.label }}</label>{% endfor %}</fieldset>
         <select class="input policy-scope-source" id="breakScope" name="scope_type" required aria-hidden="true" tabindex="-1">
-          {% for option in break_schedule_scopes %}
+          {% for option in break_schedule_scopes if not project_context or option.value in ['SITE', 'EMPLOYEE'] %}
           <option value="{{ option.value }}" {% if project_prefill_site_id and option.value == 'SITE' %}selected{% endif %}>{{ option.label }}</option>
           {% endfor %}
         </select>
@@ -20,8 +21,8 @@
     <div class="field-group policy-scope-site-row" style="display:none;">
       <label class="label" for="breakSite">{{ policy_site_label }}</label>
       <select class="input" id="breakSite" name="site_id">
-        <option value="">Pilih {{ policy_site_label|lower }}</option>
-        {% for site in sites %}
+        {% if not project_context %}<option value="">Pilih {{ policy_site_label|lower }}</option>{% endif %}
+        {% for site in sites if not project_context or site.id == project_context.site_id %}
         <option value="{{ site.id }}" data-client-id="{{ site.client_id or '' }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>
         {% endfor %}
       </select>
@@ -140,6 +141,7 @@
 (() => {
   const root = document.querySelector('[data-break-root]');
   if (!root) return;
+  const projectSiteId = root.dataset.projectSiteId || '';
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
   const form = root.querySelector('[data-break-form]');
   const body = root.querySelector('[data-break-body]');
@@ -164,6 +166,7 @@
     return data;
   };
   async function api(url, options = {}) {
+    if (projectSiteId) url = url.replace('/api/', `/api/projects/${projectSiteId}/`);
     const headers = {...(options.headers || {}), Accept: 'application/json'};
     if (options.method && options.method !== 'GET') headers['X-CSRF-Token'] = csrf;
     if (options.body && !(options.body instanceof FormData)) headers['Content-Type'] = 'application/json';
@@ -197,7 +200,7 @@
   }
   async function load() {
     const urlParams = new URLSearchParams(window.location.search);
-    const siteFilter = urlParams.get('site_id');
+    const siteFilter = projectSiteId || urlParams.get('site_id');
     const params = new URLSearchParams();
     if (filter.value) params.set('status', filter.value);
     if (siteFilter) params.set('site_id', siteFilter);
@@ -213,6 +216,10 @@
     }
   }
   function syncScope() {
+    if (projectSiteId) {
+      siteSelect.value = projectSiteId;
+      if (!['SITE', 'EMPLOYEE'].includes(scopeSelect.value)) scopeSelect.value = 'SITE';
+    }
     const scope = scopeSelect.value;
     root.querySelectorAll('[data-break-scope-radio]').forEach((radio) => { radio.checked = radio.value === scope; });
     const projectFilter = document.querySelector('[data-project-filter]');
@@ -256,6 +263,7 @@
   }
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    syncScope();
     const data = jsonForm();
     if ((scopeSelect.value === 'SITE' || scopeSelect.value === 'EMPLOYEE') && !data.site_id) {
       setStatus('Pilih Project pada filter di atas terlebih dahulu.');

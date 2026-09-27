@@ -57,3 +57,41 @@ def test_header_coordinates_accept_zero_and_omit_address():
     context.site = {"latitude": None, "longitude": None}
     html = template.render(project_context=context, project_presence=None)
     assert "Belum diatur" in html and "data-project-presence-url" not in html
+
+
+def test_operational_header_renders_complete_presence_contract_only_when_authorized():
+    from types import SimpleNamespace
+    from jinja2 import Environment, FileSystemLoader, select_autoescape
+    from html.parser import HTMLParser
+
+    class PresenceNodes(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.nodes = []
+
+        def handle_starttag(self, tag, attrs):
+            self.nodes.append(dict(attrs))
+
+    env = Environment(loader=FileSystemLoader("templates"), autoescape=select_autoescape(["html"]))
+    env.globals["url_for"] = lambda endpoint, **kwargs: (
+        f"/dashboard/admin/projects/{kwargs.get('site_id', 10)}/presence"
+        if endpoint == "admin.project_presence" else "/" + kwargs.get("filename", endpoint)
+    )
+    template = env.get_template("dashboard/projects/_operational_header.html")
+    context = SimpleNamespace(site_id=10, site_name="Synthetic Project", allowed_modules=(),
+                              site={"id": 10, "name": "Synthetic Project", "is_active": 1})
+    args = dict(project_context=context, project_view="overview",
+                request=SimpleNamespace(endpoint="admin.project_overview", args={}))
+    for presence in ({"present": 0, "not_arrived": 0, "updated_at": "28-09-2026 10:00"}, None):
+        html = template.render(**args, project_presence=presence)
+        parsed = PresenceNodes()
+        parsed.feed(html)
+        for marker in ("data-project-presence-url", "data-project-present",
+                       "data-project-not-arrived", "data-project-presence-updated"):
+            assert sum(marker in node for node in parsed.nodes) == (1 if presence else 0)
+        scripts = [node.get("src", "") for node in parsed.nodes if "src" in node]
+        assert any("js/project_presence.js" in src for src in scripts) == bool(presence)
+        if presence:
+            status = next(node for node in parsed.nodes if "data-project-presence-updated" in node)
+            assert status["role"] == "status" and status["aria-live"] == "polite"
+            assert "Diperbarui 28-09-2026 10:00" in html

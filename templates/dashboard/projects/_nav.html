@@ -11,5 +11,6 @@
   {% if 'attendance' in project_context.allowed_modules %}{{ project_tab('Attendance', 'admin.project_attendance', project_view == 'attendance', 'M9 3H5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4 M9 2h6v4H9z M8 13l3 3 5-6') }}{% endif %}
   {% if 'work_time' in project_context.allowed_modules %}{{ project_tab('Work Time', 'admin.project_work_time', project_view == 'work-time', 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v5l3 2') }}{% endif %}
   {% if project_payroll_available %}{{ project_tab('Payroll', 'admin.project_payroll', project_view == 'payroll', 'M4 5h15v4 M4 5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16V9H4a2 2 0 0 1 0-4 M20 13h-5v4h5 M16 15h.01') }}{% endif %}
+  {% if 'reports' in project_context.allowed_modules %}{{ project_tab('Reports', 'admin.project_reports', project_view == 'reports', 'M4 3h12l4 4v14H4z M8 11h8 M8 15h8 M8 18h5') }}{% endif %}
   {{ project_tab('Project Setup', 'admin.project_setup', project_view == 'setup', 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6') }}
 </nav>

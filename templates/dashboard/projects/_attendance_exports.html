@@ -1,0 +1,10 @@
+{% if project_attendance_exports %}
+<div>
+  <p class="muted">Ekspor {{ project_attendance.event_count }} event · {{ project_attendance_exports|length }} bagian · maksimal 5.000 baris/CSV. Unduh seluruh bagian untuk hasil lengkap (batas ID {{ project_attendance.snapshot_id }}).</p>
+  <div class="project-actions">
+    {% for export in project_attendance_exports %}
+    <a class="btn secondary" href="{{ export.url }}">Export Attendance CSV{% if export.total_parts > 1 %} · bagian {{ export.part }}/{{ export.total_parts }}{% endif %}</a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}

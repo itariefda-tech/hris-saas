@@ -6766,12 +6766,14 @@ def create_app() -> Flask:
             try: os.remove(temp_path)
             except OSError: pass
 
+    @app.route("/api/projects/<int:project_site_id>/holidays", methods=["GET"])
     @app.route("/api/holidays", methods=["GET"])
-    def holiday_list_api():
+    def holiday_list_api(project_site_id: int | None = None):
         user = _current_user()
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
         if forbidden:
             return forbidden
+        project_context = _project_rule_api_context(user, project_site_id)
         status = (request.args.get("status") or "").strip().lower() or None
         if status and status not in HOLIDAY_STATUSES:
             return jsonify(ok=False, message="Status holiday tidak valid."), 400
@@ -6780,47 +6782,57 @@ def create_app() -> Flask:
         except (TypeError, ValueError):
             return jsonify(ok=False, message="Limit holiday tidak valid."), 400
         site_id_arg = request.args.get("site_id", type=int)
-        rows = _list_holidays(user, status=status, limit=limit)
+        rows = _list_holidays(user, status=status, limit=limit, project_context=project_context)
         if site_id_arg:
             rows = [h for h in rows if not h.get("site_id") or int(h.get("site_id") or 0) == site_id_arg]
         return jsonify(ok=True, data=rows, total=len(rows)), 200
 
+    @app.route("/api/projects/<int:project_site_id>/holidays", methods=["POST"])
     @app.route("/api/holidays", methods=["POST"])
-    def holiday_create_api():
+    def holiday_create_api(project_site_id: int | None = None):
         user = _current_user()
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
         if forbidden:
             return forbidden
+        project_context = _project_rule_api_context(user, project_site_id)
         try:
-            payload = _create_holiday(_get_json(), user)
+            data = _project_rule_api_payload(project_context, _get_json(), kind="holiday")
+            payload = _create_holiday(data, user)
         except PermissionError:
             return _json_forbidden()
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
         return jsonify(ok=True, data=payload), 201
 
+    @app.route("/api/projects/<int:project_site_id>/holidays/<int:holiday_id>", methods=["GET"])
     @app.route("/api/holidays/<int:holiday_id>", methods=["GET"])
-    def holiday_detail_api(holiday_id: int):
+    def holiday_detail_api(holiday_id: int, project_site_id: int | None = None):
         user = _current_user()
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
         if forbidden:
             return forbidden
+        project_context = _project_rule_api_context(user, project_site_id)
         try:
             payload = _get_holiday(holiday_id, user)
+            _assert_project_rule_resource(project_context, payload)
         except PermissionError:
             return _json_forbidden()
         if not payload:
             return jsonify(ok=False, message="Holiday tidak ditemukan."), 404
         return jsonify(ok=True, data=payload), 200
 
+    @app.route("/api/projects/<int:project_site_id>/holidays/<int:holiday_id>", methods=["PUT", "PATCH"])
     @app.route("/api/holidays/<int:holiday_id>", methods=["PUT", "PATCH"])
-    def holiday_update_api(holiday_id: int):
+    def holiday_update_api(holiday_id: int, project_site_id: int | None = None):
         user = _current_user()
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
         if forbidden:
             return forbidden
+        project_context = _project_rule_api_context(user, project_site_id)
         try:
-            payload = _update_holiday(holiday_id, _get_json(), user)
+            _assert_project_rule_resource(project_context, _get_holiday(holiday_id, user))
+            data = _project_rule_api_payload(project_context, _get_json(), kind="holiday")
+            payload = _update_holiday(holiday_id, data, user)
         except PermissionError:
             return _json_forbidden()
         except LookupError as exc:
@@ -6829,13 +6841,16 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
         return jsonify(ok=True, data=payload), 200
 
+    @app.route("/api/projects/<int:project_site_id>/holidays/<int:holiday_id>/archive", methods=["POST", "DELETE"])
     @app.route("/api/holidays/<int:holiday_id>/archive", methods=["POST", "DELETE"])
-    def holiday_archive_api(holiday_id: int):
+    def holiday_archive_api(holiday_id: int, project_site_id: int | None = None):
         user = _current_user()
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
         if forbidden:
             return forbidden
+        project_context = _project_rule_api_context(user, project_site_id)
         try:
+            _assert_project_rule_resource(project_context, _get_holiday(holiday_id, user))
             payload = _archive_holiday(holiday_id, user)
         except PermissionError:
             return _json_forbidden()
@@ -6845,12 +6860,14 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
         return jsonify(ok=True, data=payload), 200
 
+    @app.route("/api/projects/<int:project_site_id>/break-schedules", methods=["GET"])
     @app.route("/api/break-schedules", methods=["GET"])
-    def break_schedule_list_api():
+    def break_schedule_list_api(project_site_id: int | None = None):
         user = _current_user()
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
         if forbidden:
             return forbidden
+        project_context = _project_rule_api_context(user, project_site_id)
         status = (request.args.get("status") or "").strip().lower() or None
         if status and status not in BREAK_SCHEDULE_STATUSES:
             return jsonify(ok=False, message="Status break schedule tidak valid."), 400
@@ -6859,47 +6876,57 @@ def create_app() -> Flask:
         except (TypeError, ValueError):
             return jsonify(ok=False, message="Limit break schedule tidak valid."), 400
         site_id_arg = request.args.get("site_id", type=int)
-        rows = _list_break_schedules(user, status=status, limit=limit)
+        rows = _list_break_schedules(user, status=status, limit=limit, project_context=project_context)
         if site_id_arg:
             rows = [b for b in rows if not b.get("site_id") or int(b.get("site_id") or 0) == site_id_arg]
         return jsonify(ok=True, data=rows, total=len(rows)), 200
 
+    @app.route("/api/projects/<int:project_site_id>/break-schedules", methods=["POST"])
     @app.route("/api/break-schedules", methods=["POST"])
-    def break_schedule_create_api():
+    def break_schedule_create_api(project_site_id: int | None = None):
         user = _current_user()
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
         if forbidden:
             return forbidden
+        project_context = _project_rule_api_context(user, project_site_id)
         try:
-            payload = _create_break_schedule(_get_json(), user)
+            data = _project_rule_api_payload(project_context, _get_json(), kind="break_schedule")
+            payload = _create_break_schedule(data, user)
         except PermissionError:
             return _json_forbidden()
         except ValueError as exc:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
         return jsonify(ok=True, data=payload), 201
 
+    @app.route("/api/projects/<int:project_site_id>/break-schedules/<int:schedule_id>", methods=["GET"])
     @app.route("/api/break-schedules/<int:schedule_id>", methods=["GET"])
-    def break_schedule_detail_api(schedule_id: int):
+    def break_schedule_detail_api(schedule_id: int, project_site_id: int | None = None):
         user = _current_user()
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
         if forbidden:
             return forbidden
+        project_context = _project_rule_api_context(user, project_site_id)
         try:
             payload = _get_break_schedule(schedule_id, user)
+            _assert_project_rule_resource(project_context, payload)
         except PermissionError:
             return _json_forbidden()
         if not payload:
             return jsonify(ok=False, message="Break schedule tidak ditemukan."), 404
         return jsonify(ok=True, data=payload), 200
 
+    @app.route("/api/projects/<int:project_site_id>/break-schedules/<int:schedule_id>", methods=["PUT", "PATCH"])
     @app.route("/api/break-schedules/<int:schedule_id>", methods=["PUT", "PATCH"])
-    def break_schedule_update_api(schedule_id: int):
+    def break_schedule_update_api(schedule_id: int, project_site_id: int | None = None):
         user = _current_user()
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
         if forbidden:
             return forbidden
+        project_context = _project_rule_api_context(user, project_site_id)
         try:
-            payload = _update_break_schedule(schedule_id, _get_json(), user)
+            _assert_project_rule_resource(project_context, _get_break_schedule(schedule_id, user))
+            data = _project_rule_api_payload(project_context, _get_json(), kind="break_schedule")
+            payload = _update_break_schedule(schedule_id, data, user)
         except PermissionError:
             return _json_forbidden()
         except LookupError as exc:
@@ -6908,13 +6935,16 @@ def create_app() -> Flask:
             return jsonify(ok=False, message=str(exc), reason=str(exc)), 400
         return jsonify(ok=True, data=payload), 200
 
+    @app.route("/api/projects/<int:project_site_id>/break-schedules/<int:schedule_id>/archive", methods=["POST", "DELETE"])
     @app.route("/api/break-schedules/<int:schedule_id>/archive", methods=["POST", "DELETE"])
-    def break_schedule_archive_api(schedule_id: int):
+    def break_schedule_archive_api(schedule_id: int, project_site_id: int | None = None):
         user = _current_user()
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})
         if forbidden:
             return forbidden
+        project_context = _project_rule_api_context(user, project_site_id)
         try:
+            _assert_project_rule_resource(project_context, _get_break_schedule(schedule_id, user))
             payload = _archive_break_schedule(schedule_id, user)
         except PermissionError:
             return _json_forbidden()
@@ -31751,7 +31781,7 @@ def _normalize_holiday_payload(payload: dict, actor: User | None, *, partial: bo
     return normalized
 
 
-def _list_holidays(actor: User | None, *, status: str | None = None, limit: int = 200) -> list[dict]:
+def _list_holidays(actor: User | None, *, status: str | None = None, limit: int = 200, project_context=None) -> list[dict]:
     conn = _db_connect()
     try:
         _ensure_attendance_rule_schema(conn)
@@ -31767,6 +31797,9 @@ def _list_holidays(actor: User | None, *, status: str | None = None, limit: int 
         if actor and actor.role in CLIENT_ROLES and actor.client_id:
             clauses.append("(h.client_id = ? OR s.client_id = ?)")
             params.extend([actor.client_id, actor.client_id])
+        if project_context is not None:
+            clauses.append("h.tenant_id = ? AND h.site_id = ?")
+            params.extend([project_context.tenant_id, project_context.site_id])
         params.append(max(1, min(int(limit or 200), 500)))
         rows = conn.execute(
             f"""
@@ -32054,7 +32087,7 @@ def _normalize_break_schedule_payload(payload: dict, actor: User | None, *, part
     return normalized
 
 
-def _list_break_schedules(actor: User | None, *, status: str | None = None, limit: int = 200) -> list[dict]:
+def _list_break_schedules(actor: User | None, *, status: str | None = None, limit: int = 200, project_context=None) -> list[dict]:
     conn = _db_connect()
     try:
         _ensure_attendance_rule_schema(conn)
@@ -32070,6 +32103,9 @@ def _list_break_schedules(actor: User | None, *, status: str | None = None, limi
         if actor and actor.role in CLIENT_ROLES and actor.client_id:
             clauses.append("(b.client_id = ? OR s.client_id = ?)")
             params.extend([actor.client_id, actor.client_id])
+        if project_context is not None:
+            clauses.append("b.tenant_id = ? AND b.site_id = ? AND b.scope_type IN ('SITE', 'EMPLOYEE')")
+            params.extend([project_context.tenant_id, project_context.site_id])
         params.append(max(1, min(int(limit or 200), 500)))
         rows = conn.execute(
             f"""
@@ -32670,58 +32706,127 @@ def _default_project_site_for_user(user: User | None) -> dict | None:
     return sites[0]
 
 
-def _project_header_presence(context):
+def _project_header_presence(context, *, now=None):
     if context is None or not context.permissions.get("view_attendance"):
         return None
     from project_workspace.queries import live_presence_projection
 
-    now = _attendance_local_now(context.site.get("timezone") or "Asia/Jakarta")
+    now = now or _attendance_local_now(context.site.get("timezone") or "Asia/Jakarta")
     conn = _db_connect()
     try:
         result = live_presence_projection(
             conn, tenant_id=context.tenant_id, site_id=context.site_id,
             work_date=now.date().isoformat(),
         )
+    except sqlite3.Error as exc:
+        logging.getLogger(__name__).warning("project_presence_unavailable error_type=%s", type(exc).__name__)
+        result = {"present": "—", "not_arrived": "—", "work_date": now.date().isoformat(), "unavailable": True}
     finally:
         conn.close()
     result["updated_at"] = now.strftime("%d-%m-%Y %H:%M:%S")
     return result
 
 
-def _project_workspace_projection(context) -> tuple[list[dict], list[dict], dict]:
+def _project_rule_api_context(user, site_id):
+    """Project adapter scope; global rule APIs retain their existing authority."""
+    if site_id is None:
+        return None
+    context = _resolve_project_workspace_context(user, site_id)
+    if "scheduling" not in context.allowed_modules:
+        abort(403)
+    # The shared legacy CSRF hook covers POST/PUT/DELETE, not PATCH.
+    # Keep the new Project adapter protected for every supported mutation method.
+    if request.method == "PATCH":
+        token = session.get("csrf_token")
+        supplied = request.headers.get("X-CSRF-Token") or request.headers.get("X-CSRFToken") or ""
+        if not token or not secrets.compare_digest(str(token), supplied):
+            abort(403)
+    if "site_id" in request.args and request.args.get("site_id") != str(context.site_id):
+        abort(403)
+    return context
+
+
+def _assert_project_rule_resource(context, resource):
+    if context is None or resource is None:
+        return
+    if (
+        int(resource.get("tenant_id") or 0) != context.tenant_id
+        or int(resource.get("site_id") or 0) != context.site_id
+        or resource.get("scope_type", "SITE") not in {"SITE", "EMPLOYEE"}
+    ):
+        abort(403)
+
+
+def _project_rule_api_payload(context, payload, *, kind):
+    if context is None:
+        return payload
+    data = dict(payload)
+    for key, expected in (("site_id", context.site_id), ("tenant_id", context.tenant_id),
+                          ("client_id", context.client_id)):
+        if key in data and str(data[key] or "") != str(expected or ""):
+            abort(403)
+        data[key] = expected
+    allowed_scopes = {"SITE", "EMPLOYEE"} if kind == "break_schedule" else {"SITE"}
+    if "scope_type" in data and data["scope_type"] not in allowed_scopes:
+        abort(403)
+    if kind == "holiday":
+        data["scope_type"] = "SITE"
+    if kind == "break_schedule" and data.get("shift_id"):
+        conn = _db_connect()
+        try:
+            shift = conn.execute(
+                "SELECT 1 FROM shifts WHERE id = ? AND tenant_id = ? AND site_id = ? AND scope_type = 'SITE'",
+                (data["shift_id"], context.tenant_id, context.site_id),
+            ).fetchone()
+            if not shift:
+                abort(403)
+        finally:
+            conn.close()
+    return data
+
+
+def _project_workspace_projection(context, *, on_date=None) -> tuple[list[dict], list[dict], dict]:
     from project_workspace.queries import overview_projection, position_projection, workforce_projection
 
+    on_date = on_date or _attendance_local_now(context.site.get("timezone") or "Asia/Jakarta").date().isoformat()
     conn = _db_connect()
     try:
-        workforce = workforce_projection(
-            conn,
-            tenant_id=context.tenant_id,
-            site_id=context.site_id,
-            on_date=_today_key(),
-        )
-        overview = overview_projection(context, workforce, conn=conn, on_date=_today_key())
+        workforce_unavailable = False
+        try:
+            workforce = workforce_projection(
+                conn, tenant_id=context.tenant_id, site_id=context.site_id, on_date=on_date,
+            ) if "workforce" in context.allowed_modules else []
+        except sqlite3.Error as exc:
+            logging.getLogger(__name__).warning("project_workforce_unavailable error_type=%s", type(exc).__name__)
+            workforce, workforce_unavailable = [], True
+        overview = overview_projection(context, workforce, conn=conn, on_date=on_date)
+        if workforce_unavailable:
+            overview["unavailable_metrics"].extend(["workforce", "turnover", "alerts"])
+            overview.update(active_manpower=None, active_pkwt=None, pkwt_expiring_count=None,
+                            turnover_rate=None, turnover_rate_display=None, operational_alerts=[], status="UNAVAILABLE")
     finally:
         conn.close()
     return workforce, position_projection(workforce), overview
 
 
-def _project_workspace_month_bounds(raw_value: str | None) -> tuple[str, str, str]:
+def _project_workspace_month_bounds(raw_value: str | None, *, today=None) -> tuple[str, str, str]:
+    today = today or _today_key()
     month_key = (raw_value or "").strip()
     if not re.fullmatch(r"\d{4}-\d{2}", month_key):
-        month_key = _today_key()[:7]
+        month_key = today[:7]
     try:
         year_value, month_value = (int(value) for value in month_key.split("-"))
         date_from = date(year_value, month_value, 1)
     except ValueError:
-        month_key = _today_key()[:7]
+        month_key = today[:7]
         year_value, month_value = (int(value) for value in month_key.split("-"))
         date_from = date(year_value, month_value, 1)
     date_to = date(year_value, month_value, calendar.monthrange(year_value, month_value)[1])
     return month_key, date_from.isoformat(), date_to.isoformat()
 
 
-def _project_workspace_date_bounds() -> tuple[str, str]:
-    date_from = _normalize_date_input(request.args.get("from")) or _today_key()
+def _project_workspace_date_bounds(*, today=None) -> tuple[str, str]:
+    date_from = _normalize_date_input(request.args.get("from")) or today or _today_key()
     date_to = _normalize_date_input(request.args.get("to")) or date_from
     if date_to < date_from:
         date_from, date_to = date_to, date_from
@@ -32730,6 +32835,15 @@ def _project_workspace_date_bounds() -> tuple[str, str]:
     if (end - start).days > 30:
         date_to = (start + timedelta(days=30)).isoformat()
     return date_from, date_to
+
+
+def _project_report_integer(name, default=None, *, minimum=1):
+    raw = request.args.get(name)
+    if raw is None:
+        return default
+    if not re.fullmatch(r"[0-9]{1,18}", raw) or int(raw) < minimum:
+        abort(400, description=f"Parameter {name} tidak valid.")
+    return int(raw)
 
 
 def _default_assignment_site_for_user(user: User | None) -> dict | None:
@@ -84271,14 +84385,23 @@ def admin_bp() -> Blueprint:
         )
         if view_name == "scheduling":
             return _render_rosters_workspace(project_context=context)
-        workforce, positions, overview = _project_workspace_projection(context)
+        project_now = _attendance_local_now(context.site.get("timezone") or "Asia/Jakarta")
+        project_today = project_now.date().isoformat()
+        workforce, positions, overview = _project_workspace_projection(context, on_date=project_today) \
+            if view_name == "overview" or view_name.startswith("workforce") else ([], [], {})
+        if view_name.startswith("workforce") and "workforce" in overview.get("unavailable_metrics", ()):
+            abort(503, description="Data Workforce tidak tersedia. Silakan coba lagi.")
+        attendance_page, attendance_snapshot = 1, None
+        if view_name in {"attendance", "reports"}:
+            attendance_page = _project_report_integer("page", 1)
+            attendance_snapshot = _project_report_integer("snapshot", minimum=0)
         scheduling = None
         attendance = None
         work_time = None
         payroll_readiness = None
-        month_key, month_from, month_to = _project_workspace_month_bounds(request.args.get("month"))
-        period_key, period_from, period_to = _project_workspace_month_bounds(request.args.get("period"))
-        attendance_from, attendance_to = _project_workspace_date_bounds()
+        month_key, month_from, month_to = _project_workspace_month_bounds(request.args.get("month"), today=project_today)
+        period_key, period_from, period_to = _project_workspace_month_bounds(request.args.get("period"), today=project_today)
+        attendance_from, attendance_to = _project_workspace_date_bounds(today=project_today)
         if view_name == "attendance":
             from project_workspace.queries import attendance_projection
 
@@ -84290,6 +84413,8 @@ def admin_bp() -> Blueprint:
                     site_id=context.site_id,
                     date_from=attendance_from,
                     date_to=attendance_to,
+                    page=attendance_page,
+                    snapshot_id=attendance_snapshot,
                 )
             finally:
                 conn.close()
@@ -84322,10 +84447,9 @@ def admin_bp() -> Blueprint:
                 )
             finally:
                 conn.close()
-        elif view_name in ("overview", "reports"):
+        elif view_name == "reports":
             from project_workspace.queries import (
                 attendance_projection,
-                overview_projection,
                 payroll_readiness_projection,
                 position_projection,
                 workforce_projection,
@@ -84339,28 +84463,24 @@ def admin_bp() -> Blueprint:
                     tenant_id=context.tenant_id,
                     site_id=context.site_id,
                     on_date=attendance_to,
-                )
+                ) if "workforce" in context.allowed_modules else []
                 positions = position_projection(workforce)
-                overview = overview_projection(
-                    context,
-                    workforce,
-                    conn=conn,
-                    on_date=attendance_to,
-                )
                 attendance = attendance_projection(
                     conn,
                     tenant_id=context.tenant_id,
                     site_id=context.site_id,
                     date_from=attendance_from,
                     date_to=attendance_to,
-                )
+                    page=attendance_page,
+                    snapshot_id=attendance_snapshot,
+                ) if "attendance" in context.allowed_modules else None
                 work_time = work_time_projection(
                     conn,
                     tenant_id=context.tenant_id,
                     site_id=context.site_id,
                     period_start=period_from,
                     period_end=period_to,
-                )
+                ) if "work_time" in context.allowed_modules else None
                 if project_payroll_available:
                     payroll_readiness = payroll_readiness_projection(
                         conn,
@@ -84372,6 +84492,25 @@ def admin_bp() -> Blueprint:
                     )
             finally:
                 conn.close()
+        attendance_navigation = {}
+        attendance_exports = []
+        if attendance is not None:
+            common = {"site_id": context.site_id, "from": attendance_from, "to": attendance_to,
+                      "period": period_key, "snapshot": attendance["snapshot_id"]}
+            endpoint = "admin.project_reports" if view_name == "reports" else "admin.project_attendance"
+            if attendance["page"] > 1:
+                attendance_navigation["previous"] = url_for(endpoint, page=attendance["page"] - 1, **common)
+            if attendance["page"] < attendance["total_pages"]:
+                attendance_navigation["next"] = url_for(endpoint, page=attendance["page"] + 1, **common)
+            if "reports" in context.allowed_modules and "attendance" in context.allowed_modules:
+                parts = max(1, (attendance["event_count"] + REPORT_EXPORT_MAX_ROWS - 1) // REPORT_EXPORT_MAX_ROWS)
+                attendance_exports = [
+                    {"part": part, "total_parts": parts,
+                     "url": url_for("admin.project_reports_attendance_export", **common, part=part)}
+                    for part in range(1, parts + 1)
+                ]
+        detail_from = project_today if view_name == "overview" else attendance_from
+        detail_to = project_today if view_name == "overview" else attendance_to
         canonical_urls = {
             "employees": url_for("admin.project_workforce_view", site_id=context.site_id, view_name="employees"),
             "assignments": url_for("admin.project_assignments", site_id=context.site_id),
@@ -84388,7 +84527,7 @@ def admin_bp() -> Blueprint:
             "leave_policy": url_for("admin.project_break_time", site_id=context.site_id),
             "attendance": url_for(
                 "admin.project_attendance", site_id=context.site_id,
-                **{"from": attendance_from, "to": attendance_to},
+                **{"from": detail_from, "to": detail_to},
             ),
             "attendance_correction": url_for(
                 "admin.project_attendance", site_id=context.site_id,
@@ -84436,9 +84575,12 @@ def admin_bp() -> Blueprint:
             "dashboard/projects/workspace.html",
             user=user,
             project_context=context,
-            project_presence=_project_header_presence(context),
+            project_presence=_project_header_presence(context, now=project_now),
             project_sites=user_sites,
             project_view=view_name,
+            project_today=project_today,
+            project_attendance_navigation=attendance_navigation,
+            project_attendance_exports=attendance_exports,
             project_workforce=workforce,
             project_positions=positions,
             project_overview=overview,
@@ -84508,11 +84650,16 @@ def admin_bp() -> Blueprint:
             context = _resolve_project_workspace_context(user, site_id)
         except HTTPException:
             raise
-        if "reports" not in context.allowed_modules:
+        if "reports" not in context.allowed_modules or "attendance" not in context.allowed_modules:
             abort(403)
         from project_workspace.queries import attendance_projection
 
-        date_from, date_to = _project_workspace_date_bounds()
+        today = _attendance_local_now(context.site.get("timezone") or "Asia/Jakarta").date().isoformat()
+        date_from, date_to = _project_workspace_date_bounds(today=today)
+        part = _project_report_integer("part", 1)
+        snapshot_id = _project_report_integer("snapshot", minimum=0)
+        if part > 1 and snapshot_id is None:
+            abort(400, description="Gunakan tautan bagian ekspor dari Reports agar batas ID tetap sama.")
         conn = _db_connect()
         try:
             projection = attendance_projection(
@@ -84522,9 +84669,22 @@ def admin_bp() -> Blueprint:
                 date_from=date_from,
                 date_to=date_to,
                 limit=REPORT_EXPORT_MAX_ROWS,
+                page=part,
+                snapshot_id=snapshot_id,
             )
         finally:
             conn.close()
+        if part != projection["page"]:
+            abort(400, description="Bagian ekspor tidak tersedia.")
+        if projection["total_pages"] > 1 and "part" not in request.args:
+            return jsonify({
+                "error": "export_requires_parts",
+                "message": "Data melebihi batas 5000 baris per CSV. Unduh seluruh bagian melalui Reports.",
+                "total_rows": projection["event_count"],
+                "total_parts": projection["total_pages"],
+                "reports_url": url_for("admin.project_reports", site_id=context.site_id,
+                                       **{"from": date_from, "to": date_to, "snapshot": projection["snapshot_id"]}),
+            }), 400
         def report_cell(value):
             text = "" if value is None else str(value)
             return f"'{text}" if text.startswith(("=", "+", "-", "@")) else text
@@ -84538,6 +84698,7 @@ def admin_bp() -> Blueprint:
                 "event_status": report_cell(item.get("event_status")),
                 "tenant_id": context.tenant_id,
                 "site_id": context.site_id,
+                "event_id": item["id"],
             }
             for item in projection["rows"]
         ]
@@ -84549,14 +84710,26 @@ def admin_bp() -> Blueprint:
             entity_type="report",
             client_id=context.client_id,
             site_id=context.site_id,
-            extra={"from": date_from, "to": date_to},
+            extra={"from": date_from, "to": date_to, "part": part,
+                   "total_parts": projection["total_pages"], "total_rows": projection["event_count"],
+                   "exported_rows": len(rows), "snapshot_id": projection["snapshot_id"]},
         )
-        return _csv_response(
-            f"project-{context.site_id}-attendance-{date_from}-{date_to}.csv",
+        suffix = f"-part-{part}-of-{projection['total_pages']}" if projection["total_pages"] > 1 else ""
+        response = _csv_response(
+            f"project-{context.site_id}-attendance-{date_from}-{date_to}{suffix}.csv",
             rows,
             identity=_tenant_document_identity(context.tenant_id, site_id=context.site_id),
-            title="Project Attendance Report",
+            title=(f"Project Attendance Report | {date_from} - {date_to} | "
+                   f"part {part}/{projection['total_pages']} | rows {len(rows)}/{projection['event_count']} | "
+                   f"event ID cutoff {projection['snapshot_id']}"),
         )
+        response.headers.update({
+            "X-Report-Total-Rows": str(projection["event_count"]),
+            "X-Report-Exported-Rows": str(len(rows)),
+            "X-Report-Part": str(part), "X-Report-Total-Parts": str(projection["total_pages"]),
+            "X-Report-Snapshot-ID": str(projection["snapshot_id"]), "Cache-Control": "no-store",
+        })
+        return response
 
     @bp.route("/projects/<int:site_id>/setup", methods=["GET"])
     def project_setup(site_id: int):
@@ -84567,7 +84740,10 @@ def admin_bp() -> Blueprint:
         context = _resolve_project_workspace_context(_current_user(), site_id)
         if not context.permissions.get("view_attendance"):
             abort(403)
-        response = jsonify(_project_header_presence(context))
+        presence = _project_header_presence(context)
+        response = jsonify(presence)
+        if presence.get("unavailable"):
+            response.status_code = 503
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -87831,12 +88007,12 @@ def admin_bp() -> Blueprint:
                 else []
             ),
             work_mode_master=_list_operational_work_mode_policies(tenant_id, include_global=True) if tenant_id and user and user.role == "hr_superadmin" else [],
-            holidays=_list_holidays(user),
+            holidays=_list_holidays(user, project_context=project_context),
             holiday_types=sorted(HOLIDAY_TYPES),
             holiday_pay_statuses=sorted(HOLIDAY_PAY_STATUSES),
             holiday_statuses=["active", "inactive"],
             holiday_recurrence_types=sorted(HOLIDAY_RECURRENCE_TYPES),
-            break_schedules=_list_break_schedules(user),
+            break_schedules=_list_break_schedules(user, project_context=project_context),
             break_schedule_types=sorted(BREAK_SCHEDULE_TYPES),
             break_schedule_statuses=["active", "inactive"],
             break_schedule_scopes=list(policy_context["scope_options"]),

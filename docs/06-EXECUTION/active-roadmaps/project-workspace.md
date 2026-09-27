@@ -5,7 +5,7 @@ status: ACTIVE
 module: cross-domain
 concern: project-workspace
 owner: architecture-ui
-last_verified: 2026-09-27
+last_verified: 2026-09-28
 verified_against_commit: worktree
 supersedes: []
 execution_mode: BATCHED_CONTINUOUS_DELIVERY
@@ -23,6 +23,28 @@ code_references:
 ---
 
 # Project Workspace Implementation Roadmap
+
+## Checkpoint perbaikan audit 2026-09-28
+
+Pengguna secara eksplisit mengotorisasi perbaikan F01/F02/F03 pada 2026-09-28.
+Otorisasi ini khusus tiga temuan tersebut, bukan membuka seluruh backlog roadmap
+atau memberi izin deployment. Gate awal START PROJECT WORKSPACE di bawah adalah
+riwayat perencanaan dan tidak membatalkan instruksi perbaikan eksplisit ini.
+
+Scope: permission projection Overview/Reports, adapter Break/Holiday dengan Site
+terkunci, dan readiness Payroll berbasis kelengkapan employee periode.
+Audit navigasi 2026-09-27 tidak membuktikan containment API; F02 menunjukkan gap
+yang diperbaiki pada checkpoint ini.
+Temuan dan seluruh log hasil ada di
+[evidence perbaikan prioritas tinggi](../../07-EVIDENCE/regression-reports/20260928-project-workspace-priority-fixes.md).
+Follow-up pengguna mengotorisasi P2 F04 live refresh secara terpisah:
+[log implementasi dan pengujian F04](../../07-EVIDENCE/regression-reports/20260928-project-workspace-f04-live-refresh.md).
+Follow-up berikutnya mengotorisasi implementasi F05–F09 sebagai satu batch:
+makna Belum Hadir, Reports terpisah, pagination/ekspor lengkap, unavailable state,
+dan tanggal aktual zona Site. Perubahan dan hasil verifikasi tercatat di
+[log penyelesaian F05–F09](../../07-EVIDENCE/regression-reports/20260928-project-workspace-audit-completion.md).
+Tidak ada izin deployment/production mutation yang disimpulkan dari otorisasi ini.
+Acceptance browser tetap gate terpisah; lihat status faktual pada log tersebut.
 
 ## 1. Status dan tujuan
 

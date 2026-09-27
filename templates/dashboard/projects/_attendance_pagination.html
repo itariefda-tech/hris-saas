@@ -1,0 +1,10 @@
+{% if project_attendance %}
+<nav class="project-context-header__actions" aria-label="Halaman Attendance">
+  <p class="muted">Baris {{ project_attendance.row_start }}–{{ project_attendance.row_end }} dari {{ project_attendance.event_count }} · Halaman {{ project_attendance.page }}/{{ project_attendance.total_pages }} · urutan ID terbaru</p>
+  <div class="project-actions">
+    {% if project_attendance_navigation.previous %}<a class="btn secondary" rel="prev" href="{{ project_attendance_navigation.previous }}">Sebelumnya</a>{% endif %}
+    {% if project_attendance_navigation.next %}<a class="btn secondary" rel="next" href="{{ project_attendance_navigation.next }}">Berikutnya</a>{% endif %}
+  </div>
+</nav>
+<p class="muted">Batas ID event {{ project_attendance.snapshot_id }}. Event baru tidak masuk saat berpindah halaman; terapkan filter kembali untuk memuatnya. Koreksi data lama tetap mengikuti sumber canonical.</p>
+{% endif %}

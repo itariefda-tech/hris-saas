@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: attendance
 owner: attendance
-last_verified: 2026-09-16
+last_verified: 2026-09-28
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/ATTENDANCE_ARCHITECTURE.md
@@ -21,6 +21,38 @@ code_references:
 # Attendance
 
 Attendance owns proof/readiness, check-in/out and breaks, immutable `attendance_events`, derived `attendance_calculations`, policies/devices, correction/manual-request history, auto-checkout processing, and audit evidence.
+
+## Project read permission dan konfigurasi scoped
+
+Overview dan Reports Project tidak memberi izin pembacaan Attendance tambahan:
+query, KPI, activity feed, dan Work Time mengikuti permission domain yang sama dengan
+halaman detail. Attendance CSV Project membutuhkan `view_reports` dan
+`view_attendance`.
+
+Header Hadir Live memakai read-only Site-scoped presence dengan refresh 60 detik
+dan timeout 15 detik. Kegagalan menampilkan unavailable dan retry, bukan angka nol.
+Polling tidak bergantung pada keberadaan elemen teks status; late response setelah
+pagehide tidak boleh menimpa hasil halaman yang dipulihkan. Header tanpa izin
+Attendance tidak memasang URL/script polling. Ini tidak mengubah makna not_arrived
+menjadi keputusan absence/Alpa.
+
+Overview menamai metrik tersebut **Belum Hadir**: Employee terjadwal yang belum
+check-in, bukan keputusan Alpa final dan bukan input pemotongan Payroll.
+Tanggal ringkasan mengikuti tanggal aktual zona Site, terpisah dari filter Reports.
+Kesalahan query pada ringkasan ditandai unavailable, bukan nol; API presence
+mengembalikan HTTP 503 agar poller menampilkan error dan mencoba lagi.
+Pagination/ekspor Attendance Project mengikuti
+[kontrak Reporting](reporting.md#project-reporting-contract).
+
+Break/Holiday pada Project memakai adapter API
+`/api/projects/<site_id>/break-schedules` dan `/api/projects/<site_id>/holidays`,
+tetap melalui writer canonical yang sama dengan editor global.
+Scope list/detail/create/update/archive terkunci pada exact tenant dan `sites.id`.
+Project tidak boleh memindahkan resource atau menulis aturan Client/Tenant-wide.
+Break EMPLOYEE tetap memerlukan employee aktif pada Site tersebut; pilihan Shift
+Project adalah SITE-owned. Daftar Project hanya konfigurasi milik Site, bukan
+inventaris seluruh effective rules inherited. Editor global dan precedence rule
+tidak berubah.
 
 ## Pengajuan presensi susulan beberapa hari
 

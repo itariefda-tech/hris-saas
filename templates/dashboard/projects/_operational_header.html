@@ -88,6 +88,10 @@
 
     </div>
 
+    {% if project_presence %}
+    <div class="proj-stat__label" data-project-presence-updated role="status" aria-live="polite">{% if project_presence.unavailable %}Data presensi tidak tersedia · mencoba lagi otomatis{% else %}Diperbarui {{ project_presence.updated_at }} · otomatis setiap 60 detik{% endif %}</div>
+    {% endif %}
+
     {# ── DIVIDER ── #}
     <div class="proj-topbar__divider"></div>
 

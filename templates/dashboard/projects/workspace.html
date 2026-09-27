@@ -9,65 +9,93 @@
 
 {% block body %}
 <section class="project-workspace">
-  <div class="project-breadcrumb"><a href="{{ default_project_url or url_for('admin.projects') }}">Projects</a><span>/</span><span>{{ project_context.site_name }}</span>{% if project_view not in ['overview', 'reports'] %}<span>/</span><span>{% if project_view == 'setup' %}Project Setup{% elif project_view == 'scheduling' %}Scheduling{% elif project_view == 'attendance' %}Attendance{% elif project_view == 'work-time' %}Work Time{% elif project_view == 'payroll' %}Payroll{% else %}Workforce{% endif %}</span>{% endif %}</div>
+  <div class="project-breadcrumb"><a href="{{ default_project_url or url_for('admin.projects') }}">Projects</a><span>/</span><span>{{ project_context.site_name }}</span>{% if project_view != 'overview' %}<span>/</span><span>{% if project_view == 'reports' %}Reports{% elif project_view == 'setup' %}Project Setup{% elif project_view == 'scheduling' %}Scheduling{% elif project_view == 'attendance' %}Attendance{% elif project_view == 'work-time' %}Work Time{% elif project_view == 'payroll' %}Payroll{% else %}Workforce{% endif %}</span>{% endif %}</div>
   {% include "dashboard/projects/_operational_header.html" %}
 
 
-  {% if project_view in ['overview', 'reports'] %}
+  {% if project_view == 'overview' %}
+  <div class="project-context-header__actions">
+    <p class="muted">Ringkasan hari ini: {{ project_today|ddmmyyyy }} · {{ project_context.site.timezone or 'Asia/Jakarta' }}. Filter historis berada di Reports.</p>
+    {% if 'reports' in project_context.allowed_modules %}<a class="btn secondary" href="{{ project_urls.reports }}">Buka Reports</a>{% endif %}
+  </div>
+  {% if project_overview.unavailable_metrics %}
+  <div class="card" role="alert">
+    <strong>Sebagian data tidak tersedia.</strong>
+    <p>Metrik bertanda — gagal dimuat, bukan bernilai nol. Ringkasan ini tidak dapat digunakan sebagai konfirmasi operasional lengkap.</p>
+    <a class="btn secondary" href="{{ url_for('admin.project_overview', site_id=project_context.site_id) }}">Coba lagi</a>
+  </div>
+  {% endif %}
   <!-- 8 Real Operational KPI Cards -->
   <div class="project-dashboard-kpis">
+    {% if 'workforce' in project_context.allowed_modules %}
     <article class="project-kpi-card">
       <span>Active Manpower</span>
-      <strong>{{ project_overview.active_manpower|default(0) }}</strong>
+      <strong>{{ project_overview.active_manpower if project_overview.active_manpower is not none else '—' }}</strong>
       <small>Karyawan ditugaskan</small>
       <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
     </article>
+    {% endif %}
+    {% if 'attendance' in project_context.allowed_modules %}
     <article class="project-kpi-card">
       <span>Hadir Hari Ini</span>
-      <strong>{{ project_overview.present_today|default(0) }}</strong>
+      <strong>{{ project_overview.present_today if project_overview.present_today is not none else '—' }}</strong>
       <small>Presensi masuk hari ini</small>
       <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
     </article>
+    {% endif %}
+    {% if 'attendance' in project_context.allowed_modules %}
     <article class="project-kpi-card">
       <span>Terlambat</span>
-      <strong>{{ project_overview.late_today|default(0) }}</strong>
+      <strong>{{ project_overview.late_today if project_overview.late_today is not none else '—' }}</strong>
       <small>Keterlambatan hari ini</small>
       <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
     </article>
+    {% endif %}
+    {% if 'attendance' in project_context.allowed_modules %}
     <article class="project-kpi-card">
-      <span>Mangkir / Alpa</span>
-      <strong>{{ project_overview.alpa_today|default(0) }}</strong>
-      <small>Tanpa keterangan hari ini</small>
+      <span>Belum Hadir</span>
+      <strong>{{ project_overview.not_arrived_today if project_overview.not_arrived_today is not none else '—' }}</strong>
+      <small>Terjadwal, belum check-in; bukan keputusan Alpa</small>
       <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
     </article>
+    {% endif %}
+    {% if 'attendance' in project_context.allowed_modules %}
     <article class="project-kpi-card">
       <span>Cuti / Izin</span>
-      <strong>{{ project_overview.leave_today|default(0) }}</strong>
+      <strong>{{ project_overview.leave_today if project_overview.leave_today is not none else '—' }}</strong>
       <small>Sedang cuti approved</small>
       <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
     </article>
+    {% endif %}
+    {% if 'workforce' in project_context.allowed_modules %}
     <article class="project-kpi-card">
       <span>PKWT Expiring</span>
-      <strong>{{ project_overview.pkwt_expiring_count|default(0) }}</strong>
+      <strong>{{ project_overview.pkwt_expiring_count if project_overview.pkwt_expiring_count is not none else '—' }}</strong>
       <small>Dalam 30 hari ke depan</small>
       <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
     </article>
+    {% endif %}
+    {% if 'work_time' in project_context.allowed_modules %}
     <article class="project-kpi-card">
       <span>Total Lembur</span>
-      <strong>{{ project_overview.overtime_display|default('0h') }}</strong>
+      <strong>{{ project_overview.overtime_display if project_overview.overtime_display is not none else '—' }}</strong>
       <small>Akumulasi bulan ini</small>
       <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
     </article>
+    {% endif %}
+    {% if 'workforce' in project_context.allowed_modules %}
     <article class="project-kpi-card">
       <span>Turnover Rate</span>
-      <strong>{{ project_overview.turnover_rate_display|default('0.0%') }}</strong>
+      <strong>{{ project_overview.turnover_rate_display if project_overview.turnover_rate_display is not none else '—' }}</strong>
       <small>Bulan berjalan</small>
       <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"></path><path d="M4 20L21 3"></path><path d="M21 16v5h-5"></path><path d="M15 15l6 6"></path><path d="M4 4l5 5"></path></svg>
     </article>
+    {% endif %}
   </div>
 
   <!-- 2 Graphics Panels -->
   <div class="project-dashboard-charts">
+    {% if 'attendance' in project_context.allowed_modules %}
     <article class="card project-chart-card">
       <div class="project-panel-header">
         <h3>
@@ -118,11 +146,13 @@
         </div>
         {% else %}
         <div style="height:100%; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:13px;">
-          Belum ada data kehadiran pada 7 hari terakhir
+          {{ 'Tren kehadiran tidak tersedia.' if 'trend' in project_overview.unavailable_metrics else 'Belum ada data kehadiran pada 7 hari terakhir' }}
         </div>
         {% endif %}
       </div>
     </article>
+    {% endif %}
+    {% if 'workforce' in project_context.allowed_modules %}
 
     <article class="card project-chart-card">
       <div class="project-panel-header">
@@ -161,15 +191,17 @@
           </div>
         {% else %}
           <div style="height:100%; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:13px;">
-            Belum ada Position dari Assignment aktif
+            {{ 'Data posisi tidak tersedia.' if 'workforce' in project_overview.unavailable_metrics else 'Belum ada Position dari Assignment aktif' }}
           </div>
         {% endif %}
       </div>
     </article>
+    {% endif %}
   </div>
 
   <!-- 2 Live Report Panels -->
   <div class="project-dashboard-reports">
+    {% if 'attendance' in project_context.allowed_modules %}
     <article class="card project-report-card">
       <div class="project-panel-header">
         <h3>
@@ -196,11 +228,12 @@
           {% endfor %}
         {% else %}
           <div style="padding:28px 12px; text-align:center; color:var(--muted); font-size:13px;">
-            Belum ada event presensi tercatat hari ini.
+            {{ 'Aktivitas tidak tersedia.' if 'activities' in project_overview.unavailable_metrics else 'Belum ada event presensi tercatat.' }}
           </div>
         {% endif %}
       </div>
     </article>
+    {% endif %}
 
     <article class="card project-report-card">
       <div class="project-panel-header">
@@ -208,13 +241,17 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
           Exception &amp; Alerts
         </h3>
+        {% if 'work_time' in project_context.allowed_modules %}
         <a href="{{ url_for('admin.project_work_time', site_id=project_context.site_id, period=project_period) }}">
           Review Exceptions
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
         </a>
+        {% endif %}
       </div>
       <div class="proj-alerts-list">
-        {% if project_overview.operational_alerts %}
+        {% if 'alerts' in project_overview.unavailable_metrics %}
+          <div class="proj-alert-item proj-alert-item--warning"><span>Alert tidak tersedia. Coba muat ulang; kondisi operasional belum dapat dipastikan.</span></div>
+        {% elif project_overview.operational_alerts %}
           {% for alert in project_overview.operational_alerts %}
             <div class="proj-alert-item proj-alert-item--{{ alert.severity|default('warning') }}">
               <div>
@@ -226,8 +263,8 @@
         {% else %}
           <div class="proj-alert-item proj-alert-item--success">
             <div>
-              <span class="proj-alert-title" style="color:#10b981;">Operational All Clear</span>
-              <span class="proj-alert-desc">Semua operasional presensi, roster, dan kontrak berjalan normal.</span>
+              <span class="proj-alert-title" style="color:#10b981;">Tidak ada alert pada domain yang dapat diakses</span>
+              <span class="proj-alert-desc">Ringkasan ini mengikuti hak akses Anda; bukan sertifikasi seluruh operasional.</span>
             </div>
           </div>
         {% endif %}
@@ -235,7 +272,8 @@
     </article>
   </div>
 
-  <!-- Consolidated Project Operational Report (Merged from Reports tab) -->
+  {% elif project_view == 'reports' %}
+  <!-- Filtered reporting is separate from the live Overview. -->
   <div class="proj-op-report-section">
     <article class="card">
       <div class="project-context-header__actions">
@@ -244,16 +282,12 @@
           <p class="muted" style="margin:3px 0 0; font-size:13px;">Projection langsung dari owner canonical dalam exact tenant, Client, Site, dan periode.</p>
         </div>
         <div class="project-actions">
-          <a class="btn primary" href="{{ project_urls.attendance_export }}">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-            Export Attendance CSV
-          </a>
-          <a class="btn secondary" href="{{ project_urls.reports }}">Advanced Reports</a>
+          {% include "dashboard/projects/_attendance_exports.html" %}
         </div>
       </div>
     </article>
 
-    <form class="card proj-op-filter-bar" method="get" action="{{ url_for('admin.project_overview', site_id=project_context.site_id) if project_view == 'overview' else url_for('admin.project_reports', site_id=project_context.site_id) }}">
+    <form class="card proj-op-filter-bar" method="get" action="{{ url_for('admin.project_reports', site_id=project_context.site_id) }}">
       <div class="form-row"><label class="label" for="project-report-from">Dari</label><input class="input" id="project-report-from" name="from" type="date" value="{{ project_attendance_from }}" required /></div>
       <div class="form-row"><label class="label" for="project-report-to">Sampai</label><input class="input" id="project-report-to" name="to" type="date" value="{{ project_attendance_to }}" required /></div>
       <div class="form-row"><label class="label" for="project-report-period">Payroll period</label><input class="input" id="project-report-period" name="period" type="month" value="{{ project_period }}" required /></div>
@@ -263,12 +297,22 @@
       </button>
     </form>
 
+    <p class="muted">Attendance: {{ project_attendance_from|ddmmyyyy }} – {{ project_attendance_to|ddmmyyyy }} (maksimal 31 hari). Workforce efektif {{ project_attendance_to|ddmmyyyy }}; Work Time / Payroll periode {{ project_period }}. Header presensi tetap live hari ini.</p>
     <div class="project-kpis">
+    {% if 'workforce' in project_context.allowed_modules %}
       <article class="card project-kpi"><span>Active Workforce</span><strong>{{ project_workforce|length }}</strong><span>Assignment efektif</span></article>
+    {% endif %}
+    {% if 'attendance' in project_context.allowed_modules %}
       <article class="card project-kpi"><span>Attendance Events</span><strong>{{ project_attendance.event_count if project_attendance else 0 }}</strong><span>{{ project_attendance.finalized_calculation_count if project_attendance else 0 }} calculation final</span></article>
+    {% endif %}
+    {% if 'work_time' in project_context.allowed_modules %}
       <article class="card project-kpi"><span>Timesheet</span><strong>{{ project_work_time.approved_locked_count if project_work_time else 0 }}/{{ project_work_time.timesheet_count if project_work_time else 0 }}</strong><span>approved + locked</span></article>
+    {% endif %}
+    {% if project_payroll_available %}
       <article class="card project-kpi"><span>Payroll</span><strong>{% if project_payroll %}{{ project_payroll.status }}{% else %}NOT AVAILABLE{% endif %}</strong><span>{{ project_period }}</span></article>
+    {% endif %}
     </div>
+    {% if 'workforce' in project_context.allowed_modules %}
 
     <article class="card">
       <h3>Workforce &amp; Assignment</h3>
@@ -292,9 +336,12 @@
       <p class="muted">Belum ada workforce aktif dalam Project dan periode ini.</p>
       {% endif %}
     </article>
+    {% endif %}
+    {% if 'attendance' in project_context.allowed_modules %}
 
     <article class="card">
       <h3>Attendance</h3>
+      {% include "dashboard/projects/_attendance_pagination.html" %}
       {% if project_attendance and project_attendance.rows %}
       <div class="project-table-wrap">
         <table class="table project-table">
@@ -315,6 +362,8 @@
       <p class="muted">Tidak ada Attendance event pada filter ini.</p>
       {% endif %}
     </article>
+    {% endif %}
+    {% if 'work_time' in project_context.allowed_modules %}
 
     <article class="card">
       <h3>Work Time &amp; Payroll Authority</h3>
@@ -326,6 +375,7 @@
       </div>
       <p class="muted" style="margin-top:14px; font-size:12.5px; border-top:1px solid var(--border); padding-top:10px;">Report ini read-only. Koreksi dan mutation tetap dilakukan pada module pemilik data.</p>
     </article>
+    {% endif %}
   </div>
 
   {% elif project_view.startswith('workforce') %}
@@ -403,10 +453,7 @@
         <p class="muted" style="margin:3px 0 0; font-size:13px;">Capture Employee tetap berada di flow Employee. Rekap kehadiran dan ekspor CSV langsung pada Project ini.</p>
       </div>
       <div class="project-actions">
-        <a class="btn primary" href="{{ project_urls.attendance_export }}">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-          Export Attendance CSV
-        </a>
+        {% include "dashboard/projects/_attendance_exports.html" %}
       </div>
     </div>
   </article>
@@ -418,7 +465,8 @@
     </div>
   </article>
   <article class="card">
-    <h3>Recent Attendance Events</h3>
+    <h3>Attendance Events</h3>
+    {% include "dashboard/projects/_attendance_pagination.html" %}
     {% if project_attendance.rows %}
     <div class="project-table-wrap">
       <table class="table project-table">
@@ -545,7 +593,7 @@
       <div><span>Official calculation source</span><strong>{{ project_payroll.official_calculation_source }}</strong></div>
       <div><span>Payroll records</span><strong>{{ project_payroll.counts.payroll_records }}</strong></div>
     </div>
-    <p class="muted" style="margin:14px 0 0; font-size:12.5px; border-top:1px solid var(--border); padding-top:10px;">Project tidak menghitung atau menulis Payroll. Generate, review, approve, export, dan profile tetap dimiliki Payroll canonical; approved record tetap immutable.</p>
+    <p class="muted" style="margin:14px 0 0; font-size:12.5px; border-top:1px solid var(--border); padding-top:10px;">Project tidak menghitung atau menulis Payroll. READY hanya menunjukkan kelengkapan sumber operasional per Employee periode ini, termasuk Assignment yang sudah berakhir; bukan persetujuan kebijakan, payroll GMI real, atau payment. Generate, review, approve, export, dan profile tetap dimiliki Payroll canonical; approved record tetap immutable.</p>
   </article>
   {% if project_payroll.records %}
   <article class="card">
