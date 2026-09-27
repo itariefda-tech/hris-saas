@@ -106,7 +106,8 @@ def test_matrix_browser_compact_frozen_shared_domains_and_filter_reload(batch1_a
         apply = page.locator('[data-fill-apply]')
         assert abs(selection.bounding_box()['y'] - field.bounding_box()['y']) < 2
         assert abs(field.bounding_box()['y'] - value.bounding_box()['y']) < 2
-        assert apply.bounding_box()['y'] > field.bounding_box()['y'] + field.bounding_box()['height']
+        assert abs((apply.bounding_box()['y'] + apply.bounding_box()['height']) - (field.bounding_box()['y'] + field.bounding_box()['height'])) < 2
+        assert value.bounding_box()['width'] < selection.bounding_box()['width']
         assert row.locator('.bulk-identity').inner_text() == long_name
         for theme in ('dark', 'light'):
             page.evaluate('(theme) => document.documentElement.dataset.theme = theme', theme)
