@@ -240,6 +240,63 @@ def test_matrix_side_filter_stages_reset_apply_and_independent_search(batch1_app
 
 
 @pytest.mark.skipif(sync_playwright is None, reason='Playwright is not installed')
+@pytest.mark.parametrize('viewport', [{'width': 1440, 'height': 700}, {'width': 390, 'height': 844}])
+def test_matrix_side_filter_spacing_stays_fixed_during_page_scroll(batch1_app, viewport):
+    application, path = batch1_app
+    with browser_workspace(application) as (page, errors):
+        page.set_viewport_size(viewport)
+        page.goto('/dashboard/admin/bulk-operations', wait_until='networkidle')
+        wait_rows(page)
+        panel = page.locator('[data-bulk-filter]')
+        page.locator('[data-bulk-filter-toggle]').click()
+        body = panel.locator('.employee-filter-panel-body')
+
+        def field_geometry():
+            return body.evaluate('''node => [...node.querySelectorAll('.employee-filter-field')].map(field => {
+                const label = field.querySelector('span').getBoundingClientRect();
+                const input = field.querySelector('.input').getBoundingClientRect();
+                const box = field.getBoundingClientRect();
+                return [box.height, label.top - box.top, input.top - label.bottom, box.bottom - input.bottom];
+            }).flat()''')
+
+        before = field_geometry()
+        panel_height = panel.bounding_box()['height']
+        page_scroll = page.evaluate('window.scrollY')
+        panel_top = panel.bounding_box()['y']
+        page.mouse.move(viewport['width'] - 2, viewport['height'] - 10)
+        page.mouse.wheel(0, 260)
+        page.wait_for_function('(previous) => window.scrollY > previous', arg=page_scroll)
+        page.wait_for_function('(previous) => document.querySelector("[data-bulk-filter]").getBoundingClientRect().top < previous', arg=panel_top)
+        assert panel.bounding_box()['height'] == pytest.approx(panel_height, abs=1)
+        assert field_geometry() == pytest.approx(before, abs=1)
+
+        # Scroll the panel itself without moving the page or resizing its contents.
+        page_scroll_after = page.evaluate('window.scrollY')
+        body.hover()
+        page.mouse.wheel(0, 180)
+        page.wait_for_function('document.querySelector(".bulk-side-filter .employee-filter-panel-body").scrollTop > 0')
+        assert page.evaluate('window.scrollY') == page_scroll_after
+        assert panel.bounding_box()['height'] == pytest.approx(panel_height, abs=1)
+        assert field_geometry() == pytest.approx(before, abs=1)
+
+        # Returning upward preserves the opening height and keeps the panel in view.
+        page.evaluate('(top) => window.scrollTo({top, behavior: "instant"})', page_scroll)
+        page.wait_for_function('(top) => window.scrollY === top', arg=page_scroll)
+        page.wait_for_function('''() => {
+            const box = document.querySelector('[data-bulk-filter]').getBoundingClientRect();
+            return box.top >= 12 && box.bottom <= innerHeight - 11;
+        }''')
+        assert panel.bounding_box()['height'] == pytest.approx(panel_height, abs=1)
+        assert field_geometry() == pytest.approx(before, abs=1)
+        page.set_viewport_size({**viewport, 'height': 560})
+        page.wait_for_function('document.querySelector("[data-bulk-filter]").getBoundingClientRect().bottom <= 549')
+        assert field_geometry() == pytest.approx(before, abs=1)
+        page.screenshot(path=str(path.parent / 'bulk-filter-scroll-stable.png'), full_page=True)
+        assert panel.is_visible()
+        assert errors == []
+
+
+@pytest.mark.skipif(sync_playwright is None, reason='Playwright is not installed')
 def test_matrix_browser_paste_selection_scope_atomic_apply_retry_and_reload(batch1_app):
     application, path = batch1_app
     with browser_workspace(application) as (page, errors):

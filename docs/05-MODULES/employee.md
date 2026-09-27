@@ -804,8 +804,9 @@ and tooltips distinguish their scope; these controls are not duplicated above th
 The matrix uses [Side Filter Panel V1](../08-REFERENCE/ui-ux/SIDE_FILTER_PANEL_V1.md)
 (`ui.side-filter-panel.v1.bulk-operations`), with search beside an icon-only filter
 trigger. Status, Site, Department, Position, and ordering controls share a compact,
-scrollable panel: left of the trigger on desktop, below it on mobile. Panel edits and
-Reset remain local until Apply; Reset also clears inherited filters without closing
+scrollable panel: left of the trigger on desktop, below it on mobile. Page scrolling
+preserves panel height and field spacing; opening or viewport resize adapts its height.
+Panel edits and Reset remain local until Apply; Reset also clears inherited filters without closing
 the panel or discarding staged Employee edits. Apply preserves the existing confirmation
 before discarding unsaved Employee changes. Search uses the applied filter scope and
 does not submit pending panel edits. Applied filters appear as removable scope chips

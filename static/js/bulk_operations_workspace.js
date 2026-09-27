@@ -500,16 +500,21 @@
     inherited.hidden = !inherited.children.length;
   }
 
-  function positionFilterPanel() {
+  function positionFilterPanel(resize = false) {
     if (filterForm.hidden) return;
     const trigger = filterToggle.getBoundingClientRect();
-    const width = filterForm.getBoundingClientRect().width;
     const mobile = window.matchMedia('(max-width: 760px)').matches;
-    const top = Math.max(12, Math.min(mobile ? trigger.bottom + 8 : trigger.top, window.innerHeight - 180));
+    const anchorTop = mobile ? trigger.bottom + 8 : trigger.top;
+    // Keep the opening height while scrolling; only opening/viewport resize resizes the body.
+    if (resize) {
+      const availableTop = Math.max(12, Math.min(anchorTop, window.innerHeight - 180));
+      filterForm.style.maxHeight = `${Math.max(0, window.innerHeight - availableTop - 12)}px`;
+    }
+    const { width, height } = filterForm.getBoundingClientRect();
+    const top = Math.max(12, Math.min(anchorTop, window.innerHeight - height - 12));
     const left = Math.max(12, Math.min(mobile ? trigger.right - width : trigger.left - width - 10, window.innerWidth - width - 12));
     filterForm.style.left = `${left}px`;
     filterForm.style.top = `${top}px`;
-    filterForm.style.maxHeight = `${Math.max(0, window.innerHeight - top - 12)}px`;
   }
   function closeFilterPanel(restoreFocus) {
     filterForm.hidden = true; filterToggle.setAttribute('aria-expanded', 'false');
@@ -520,7 +525,7 @@
     filterToggle.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (window.innerHeight - filterToggle.getBoundingClientRect().bottom < 280) filterToggle.scrollIntoView({ block: 'center', inline: 'nearest' });
     filterForm.hidden = false; filterToggle.setAttribute('aria-expanded', 'true');
-    positionFilterPanel(); filterForm.focus({ preventScroll: true });
+    positionFilterPanel(true); filterForm.focus({ preventScroll: true });
   });
   filterForm.querySelector('[data-employee-filter-close]').addEventListener('click', () => closeFilterPanel(true));
   filterForm.querySelector('[data-employee-filter-reset]').addEventListener('click', () => {
@@ -535,8 +540,8 @@
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !filterForm.hidden) { event.preventDefault(); closeFilterPanel(true); }
   });
-  window.addEventListener('resize', positionFilterPanel);
-  window.addEventListener('scroll', positionFilterPanel, true);
+  window.addEventListener('resize', () => positionFilterPanel(true));
+  window.addEventListener('scroll', () => positionFilterPanel(), true);
 
   function applyFilters(filters, preserveDraft) {
     if (state.busy) return false;

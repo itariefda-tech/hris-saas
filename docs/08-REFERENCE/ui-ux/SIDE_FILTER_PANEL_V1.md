@@ -30,6 +30,9 @@ not HTTP endpoints; the owning module retains its existing page/API route.
 - Mobile panel opens below the trigger to remain inside the viewport.
 - The panel is single-column, compact, vertically scrollable, and has one shared card
   surface rather than one card per field.
+- Page scrolling repositions the panel without changing its height or field spacing.
+  Recalculate the available height on opening or viewport resize; overflow scrolls
+  inside the panel body.
 - Header contains the module title, icon-only Reset, `Apply`, and Close.
 - Reset is local: it restores visible controls and clears selected marks without
   closing or reloading the panel. `Apply` is the only action that submits filters.

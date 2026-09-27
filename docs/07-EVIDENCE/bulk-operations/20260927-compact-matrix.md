@@ -174,3 +174,29 @@ reports the same 14 pre-existing diagnostics, all outside the changed documents.
 No failure occurred in this follow-up's selected tests. Production and real Employee
 data were not used. The next checkpoint is manual HR UAT of the filter workflow
 (P2, usability confirmation; safe in an authorized non-production environment).
+
+## Stable filter panel during page scrolling
+
+The external page scrollbar reproduced a panel height change from 357.98px to 507px
+at a 1440×700 viewport. Field spacing itself stayed constant: the scroll handler
+recomputed `maxHeight` from the trigger's changing viewport position, expanding the
+visible panel body. The new height assertion failed against the previous implementation.
+
+The panel now recalculates its available height only on opening or viewport resize.
+Page scrolling updates position while preserving that height; positioning clamps to
+the actual panel bounds so it remains visible. Internal body scrolling stays independent
+of page scrolling. No filter/query or backend contract changed.
+
+Final focused command:
+`pytest -q tests/test_bulk_operations_workspace_matrix.py -k side_filter --tb=short`
+returned **3 PASS / 0 FAIL / 0 SKIP**, with 4 unrelated cases deselected (73.79s).
+Coverage includes outer scrolling down/up, stable panel/field geometry, inner scrolling,
+viewport resize, desktop/mobile, and the existing Reset/Apply/search/reload regression.
+Desktop/mobile screenshots were inspected. JavaScript and test Python syntax,
+changed-document references, and `git diff --check` passed.
+
+During test construction, two harness cases used a positional argument for Playwright's
+keyword-only `arg`; that call was corrected before reproducing the UI defect. The
+subsequent height-regression failure was fixed by separating resizing from positioning.
+All verification used disposable local fixtures. Manual scroll UAT is the next safe
+checkpoint (P2, to confirm the reported interaction in the operator's browser).
