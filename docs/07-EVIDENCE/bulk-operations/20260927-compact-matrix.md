@@ -120,3 +120,18 @@ business policy, approval bypass, or production mutation is required for that UA
 
 Current behavior is maintained in the [Employee module](../../05-MODULES/employee.md)
 and the [active roadmap](../../06-EXECUTION/active-roadmaps/bulk-operations-workspace.md).
+
+## Header selection follow-up
+
+The first column label is now two checkboxes, `[ ] | [ ]`: left selects the current
+page; right selects all filtered Employees across pages. The duplicate controls above
+the table were removed. Existing selection handlers, permission guards, counts, and
+indeterminate state are preserved. Each checkbox has a descriptive accessible label
+and tooltip, and the frozen-column offsets follow the new header width.
+
+Focused verification:
+`pytest -q tests/test_bulk_operations_workspace_matrix.py -k 'compact_frozen or paste_selection'`
+returned **2 PASS / 0 FAIL / 0 SKIP**, with 2 unrelated cases deselected (65.58s).
+Desktop/mobile freeze and overflow, theme rendering, all-filtered selection, preview,
+apply/retry/reload passed. The generated desktop screenshot was inspected. Jinja parse
+and scoped `git diff --check` also passed. No backend contract changed.

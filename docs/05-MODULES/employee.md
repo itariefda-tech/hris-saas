@@ -797,6 +797,9 @@ line, with content-sized columns, 36px rows, sticky headers, and local horizonta
 scrolling. Department and Position labels are read-only projections from the existing
 Employee directory, alongside its effective Assignment label. No placement is read
 from legacy Employee Site fields.
+The first column header contains two checkboxes separated by `|`: left selects the
+current page, right selects all filtered Employees across pages. Accessible labels
+and tooltips distinguish their scope; these controls are not duplicated above the table.
 
 Site, Department, and Position filters are visible. Inherited filters appear as
 removable scope chips; filter changes persist in the URL for reload. Pagination offers

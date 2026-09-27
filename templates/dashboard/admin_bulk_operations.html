@@ -116,8 +116,6 @@
     </div>
 
     <div class="bulk-selection-bar">
-      <label class="bulk-check"><input type="checkbox" data-select-page{% if not bulk_can_manage and not bulk_can_movement %} disabled{% endif %} /> Pilih halaman ini</label>
-      <label class="bulk-check bulk-check--all"><input type="checkbox" data-select-filtered{% if not bulk_can_manage and not bulk_can_movement %} disabled{% endif %} /> Pilih seluruh hasil filter <span data-filtered-count></span></label>
       <span class="bulk-selection-count" data-selection-label>0 Employee dipilih</span>
       <div class="bulk-fill-controls" data-uniform-controls>
         <label class="form-row"><span>Kolom</span>
@@ -138,7 +136,19 @@
     <div class="project-table-wrap bulk-table-wrap" tabindex="0" role="region" aria-label="Matriks Employee, dapat digeser horizontal" data-matrix-scroll>
       <table class="bulk-table bulk-matrix" aria-label="Employee dalam hasil filter">
         <thead><tr>
-          <th scope="col" class="bulk-freeze bulk-freeze-select">Pilih</th>
+          <th scope="col" class="bulk-freeze bulk-freeze-select">
+            <div class="bulk-header-selection">
+              <label title="Pilih semua baris di halaman ini">
+                <input type="checkbox" data-select-page{% if not bulk_can_manage and not bulk_can_movement %} disabled{% endif %} />
+                <span class="sr-only">Pilih semua baris di halaman ini</span>
+              </label>
+              <span aria-hidden="true">|</span>
+              <label title="Pilih seluruh hasil filter di semua halaman">
+                <input type="checkbox" data-select-filtered{% if not bulk_can_manage and not bulk_can_movement %} disabled{% endif %} />
+                <span class="sr-only">Pilih seluruh hasil filter di semua halaman <span data-filtered-count></span></span>
+              </label>
+            </div>
+          </th>
           <th scope="col" class="bulk-freeze bulk-freeze-number">NIP</th><th scope="col" class="bulk-freeze bulk-freeze-name">Employee</th>
           <th scope="col">Status</th><th scope="col">Department</th><th scope="col">Position</th><th scope="col">Site / Penempatan</th>
           <th scope="col" data-uniform-column>Baju</th><th scope="col" data-uniform-column>Celana</th><th scope="col" data-uniform-column>Jaket</th><th scope="col" data-uniform-column>Sepatu</th><th scope="col" data-uniform-column>Helm</th>
