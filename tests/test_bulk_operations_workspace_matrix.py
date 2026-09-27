@@ -101,12 +101,18 @@ def test_matrix_browser_compact_frozen_shared_domains_and_filter_reload(batch1_a
         page.locator('[data-bulk-domain="employee"]').click()
         row = page.locator('tr[data-employee-id="9101"]')
         assert page.locator('[data-bulk-state]').is_hidden()
-        assert page.locator('[data-scope-summary]').is_hidden()
+        assert page.get_by_text('Scope: seluruh Employee dalam tenant yang dapat Anda akses.', exact=True).count() == 0
         assert page.get_by_text('Geser horizontal untuk melihat seluruh kolom.', exact=False).count() == 0
         selection = page.locator('[data-selection-label]')
         field = page.locator('[data-fill-field]')
         value = page.locator('[data-fill-value]')
         apply = page.locator('[data-fill-apply]')
+        field_label = field.locator('xpath=..').locator('span')
+        value_label = value.locator('xpath=..').locator('span')
+        assert field.locator('xpath=..').evaluate("node => getComputedStyle(node).flexDirection") == 'row'
+        assert field.locator('xpath=..').evaluate("node => getComputedStyle(node).gap") == '5px'
+        assert abs(field.bounding_box()['x'] - field_label.bounding_box()['x'] - field_label.bounding_box()['width'] - 5) < 1
+        assert abs(value.bounding_box()['x'] - value_label.bounding_box()['x'] - value_label.bounding_box()['width'] - 5) < 1
         assert abs(selection.bounding_box()['y'] - field.bounding_box()['y']) < 2
         assert abs(field.bounding_box()['y'] - value.bounding_box()['y']) < 2
         assert abs((apply.bounding_box()['y'] + apply.bounding_box()['height']) - (field.bounding_box()['y'] + field.bounding_box()['height'])) < 2
