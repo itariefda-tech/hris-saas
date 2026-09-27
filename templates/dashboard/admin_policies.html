@@ -619,7 +619,7 @@
     {% if employee_capability_cutover_active %}
     <div class="form-row single" style="grid-column: 1 / -1;">
       <span class="label">Fasilitas Employee</span>
-      <p class="muted">GPS, QR, Selfie, Auto Checkout, Guard Tour, dan Patroli Ops sekarang diatur melalui <a href="{{ url_for('admin.employee_capabilities') }}">Employee Capability</a>.</p>
+      <p class="muted">GPS, QR, Selfie, Auto Checkout, Guard Tour, dan Patroli Ops sekarang diatur melalui <a href="{{ url_for('admin.project_employee_capabilities', site_id=project_context.site_id) if project_context else url_for('admin.employee_capabilities') }}">Employee Capability</a>.</p>
     </div>
     {% else %}
     <div class="form-row">
@@ -823,7 +823,7 @@
         {% if employee_capability_cutover_active %}
         <div class="form-row single" style="grid-column: 1 / -1;">
           <span class="label">Fasilitas Employee</span>
-          <p class="muted">Availability policy ini sudah dipensiunkan. Gunakan <a href="{{ url_for('admin.employee_capabilities') }}">Employee Capability</a>.</p>
+          <p class="muted">Availability policy ini sudah dipensiunkan. Gunakan <a href="{{ url_for('admin.project_employee_capabilities', site_id=project_context.site_id) if project_context else url_for('admin.employee_capabilities') }}">Employee Capability</a>.</p>
         </div>
         {% else %}
         <div class="form-row">
@@ -923,7 +923,7 @@
     {% if employee_capability_cutover_active %}
     <div class="form-row single" style="grid-column: 1 / -1;">
       <span class="label">Fasilitas Leave</span>
-      <p class="muted">Aktif/nonaktif Leave Request dan jenis Leave sekarang diatur melalui <a href="{{ url_for('admin.employee_capabilities') }}">Employee Capability</a>.</p>
+      <p class="muted">Aktif/nonaktif Leave Request dan jenis Leave sekarang diatur melalui <a href="{{ url_for('admin.project_employee_capabilities', site_id=project_context.site_id) if project_context else url_for('admin.employee_capabilities') }}">Employee Capability</a>.</p>
     </div>
     {% else %}
     <div class="form-row">
@@ -1049,7 +1049,7 @@
         {% if employee_capability_cutover_active %}
         <div class="form-row single" style="grid-column: 1 / -1;">
           <span class="label">Fasilitas Leave</span>
-          <p class="muted">Availability policy ini sudah dipensiunkan. Gunakan <a href="{{ url_for('admin.employee_capabilities') }}">Employee Capability</a>.</p>
+          <p class="muted">Availability policy ini sudah dipensiunkan. Gunakan <a href="{{ url_for('admin.project_employee_capabilities', site_id=project_context.site_id) if project_context else url_for('admin.employee_capabilities') }}">Employee Capability</a>.</p>
         </div>
         {% else %}
         <div class="form-row">

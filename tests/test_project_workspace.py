@@ -332,6 +332,11 @@ def test_project_directory_workspace_and_workforce_are_scoped_read_models(projec
     assert overview.status_code == 200
     assert b"Active Manpower" in overview.data
     assert b">1<" in overview.data
+    assert b"/dashboard/admin/projects/901/attendance?from=" in overview.data
+    assert b"/dashboard/admin/attendance?site_id=901" not in overview.data
+    assert b"/dashboard/admin/projects/901/work-time?period=" in overview.data
+    assert b"/dashboard/admin/work-time-review?" not in overview.data
+    assert b"/dashboard/admin/projects/901/workforce/positions" in overview.data
     assert workforce.status_code == 200
     assert b"Project Employee" in workforce.data
     assert b"/dashboard/admin/projects/901/assignments" in workforce.data
@@ -649,8 +654,8 @@ def test_project_attendance_is_exact_site_read_projection(project_workspace_db):
     assert response.status_code == 200
     assert b"EVIDENCE_RECORDED" in response.data
     assert b"Project Employee" in response.data
-    assert b"1 finalized" in response.data
-    assert b"/dashboard/admin/attendance?site_id=901&amp;from=2026-09-07&amp;to=2026-09-07" in response.data
+    assert b"/dashboard/admin/projects/901/reports/attendance.csv?from=2026-09-07&amp;to=2026-09-07" in response.data
+    assert b"/dashboard/admin/attendance?site_id=901" not in response.data
     assert b"<strong>1</strong>" in response.data
 
 

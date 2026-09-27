@@ -830,3 +830,11 @@ BLOCKED — NOT COMMITTED/PUSHED**.
   Work Rules ditiadakan dari anak binder di dalam Project Workspace karena Shift, Break Time,
   dan Holiday telah menjadi top-level parent binder tabs selevel dengan Roster. Standalone
   global module `/policies` tetap mempertahankan Work Rules parent tabs.
+- Audit navigasi mandiri Project Workspace 2026-09-27:
+  Seluruh button, header links, dan action link di dalam Project Workspace yang sebelumnya
+  membocorkan navigasi ke modul admin global (seperti Detail Attendance ke `/dashboard/admin/attendance`,
+  Detail Position, Exceptions, Advanced Reports, Export Attendance, Empty State actions, dan tautan
+  Employee Capability pada sub-nav scheduling) telah diorientasikan ulang ke sub-route Project Workspace
+  sendiri (`admin.project_attendance`, `admin.project_workforce_view`, `admin.project_work_time`,
+  `admin.project_reports`, dan `admin.project_employee_capabilities`). Pengguna tetap berada di dalam
+  konteks `site_id` workspace tanpa diarahkan keluar ke halaman HRIS global.

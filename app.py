@@ -84373,36 +84373,31 @@ def admin_bp() -> Blueprint:
             finally:
                 conn.close()
         canonical_urls = {
-            "employees": url_for("admin.employees", site_id=context.site_id),
+            "employees": url_for("admin.project_workforce_view", site_id=context.site_id, view_name="employees"),
             "assignments": url_for("admin.project_assignments", site_id=context.site_id),
             "pkwt": url_for("admin.project_pkwt", site_id=context.site_id),
-            "positions": f"{url_for('organization.structure')}#org-positions",
+            "positions": url_for("admin.project_workforce_view", site_id=context.site_id, view_name="positions"),
             "employee_capabilities": url_for("admin.project_employee_capabilities", site_id=context.site_id),
-            "sites": url_for("organization.locations"),
+            "sites": url_for("admin.project_setup", site_id=context.site_id),
             "shift": url_for("admin.project_shift_setup", site_id=context.site_id),
             "roster": url_for("admin.project_scheduling", site_id=context.site_id),
             "break_time": url_for("admin.project_break_time", site_id=context.site_id),
             "holiday": url_for("admin.project_holiday", site_id=context.site_id),
             "work_rules": url_for("admin.project_shift_setup", site_id=context.site_id),
-            "attendance_policy": url_for(
-                "admin.policies", tab="policies", policy_child_tab="list",
-                client_id=context.client_id, site_id=context.site_id,
-            ),
-            "leave_policy": url_for(
-                "admin.policies", tab="policies", policy_child_tab="list",
-                client_id=context.client_id, site_id=context.site_id,
-                _anchor="leave-policy-section",
-            ),
+            "attendance_policy": url_for("admin.project_shift_setup", site_id=context.site_id),
+            "leave_policy": url_for("admin.project_break_time", site_id=context.site_id),
             "attendance": url_for(
-                "admin.attendance", site_id=context.site_id,
+                "admin.project_attendance", site_id=context.site_id,
                 **{"from": attendance_from, "to": attendance_to},
             ),
             "attendance_correction": url_for(
-                "admin.attendance", site_id=context.site_id,
-                mr_status="pending", **{"from": attendance_from, "to": attendance_to},
-                _anchor="manual-attendance-requests",
+                "admin.project_attendance", site_id=context.site_id,
+                **{"from": attendance_from, "to": attendance_to},
             ),
-            "leave": url_for("admin.approvals", tab="leave"),
+            "leave": url_for(
+                "admin.project_attendance", site_id=context.site_id,
+                **{"from": attendance_from, "to": attendance_to},
+            ),
             "timesheets": url_for(
                 "admin.timesheets", period_start=period_from, period_end=period_to,
                 client_id=context.client_id, site_id=context.site_id,
@@ -84424,8 +84419,8 @@ def admin_bp() -> Blueprint:
                 client_id=context.client_id, site_id=context.site_id,
             ),
             "reports": url_for(
-                "admin.reports", start_date=attendance_from, end_date=attendance_to,
-                client_id=context.client_id, site_id=context.site_id,
+                "admin.project_reports", site_id=context.site_id,
+                **{"from": attendance_from, "to": attendance_to, "period": period_key},
             ),
             "attendance_export": url_for(
                 "admin.project_reports_attendance_export", site_id=context.site_id,
