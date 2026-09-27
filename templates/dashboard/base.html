@@ -108,7 +108,7 @@
         </div>
         {% endif %}
         {% if permissions.get("manage_employees_view") and menu_visibility.get("employees", true) %}
-        {% set employee_endpoint = request.endpoint or "" %}
+        {% set employee_endpoint = request.endpoint if request is defined else "" %}
         <div class="nav-disclosure{% if active == 'employees' %} active{% endif %}">
           <a href="{{ url_for('admin.employees') }}" class="nav-parent-button{% if active == 'employees' %} active{% endif %}" title="Employee" data-i18n-title="nav.employee">
             <span class="nav-icon" aria-hidden="true">
@@ -152,7 +152,7 @@
           <span class="nav-label" data-i18n="nav.barcode">Barcode</span>
         </a>
         {% endif %}
-        {% set attendance_endpoint = request.endpoint or "" %}
+        {% set attendance_endpoint = request.endpoint if request is defined else "" %}
         {% set live_report_permitted = permissions.get("view_attendance") and menu_visibility.get("attendance", true) %}
         {% set approvals_permitted = permissions.get("approve_requests") and menu_visibility.get("approvals", true) %}
         {% set attendance_visible = live_report_permitted or approvals_permitted %}

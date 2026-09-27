@@ -17,8 +17,8 @@
     padding:0;
     border-radius:20px;
     overflow:hidden;
-    border:1px solid var(--border);
-    background:var(--panel);
+    border:1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+    background:color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
     box-shadow:0 8px 32px rgba(2,6,23,.12), inset 0 1px 0 rgba(255,255,255,.08);
     backdrop-filter:blur(12px);
   }
@@ -492,16 +492,16 @@
     flex-wrap: wrap !important;
     padding: 16px 20px !important;
     border-radius: 16px !important;
-    border: 1px solid var(--border) !important;
-    background: var(--panel) !important;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04) !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
     margin-bottom: 0 !important;
   }
   html[data-theme="light"] .project-filter,
   html[data-theme="light"] .proj-op-filter-bar {
-    background: #ffffff !important;
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
     border-color: rgba(226, 232, 240, 0.95) !important;
-    box-shadow: 0 2px 10px rgba(148, 163, 184, 0.08) !important;
+    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
   }
   .project-filter .form-row,
   .proj-op-filter-bar .form-row {
@@ -682,16 +682,16 @@
 
   /* ── Project Workspace Cards & Headers ── */
   .project-workspace .card:not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card):not(.project-chart-card):not(.project-report-card) {
-    border-radius: 18px;
-    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
-    background: color-mix(in srgb, var(--panel) 95%, var(--accent) 5%);
-    padding: 20px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+    border-radius: 18px !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+    padding: 20px !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
   }
   html[data-theme="light"] .project-workspace .card:not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card):not(.project-chart-card):not(.project-report-card) {
-    background: #ffffff;
-    border-color: rgba(226, 232, 240, 0.95);
-    box-shadow: 0 4px 16px rgba(148, 163, 184, 0.08);
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+    border-color: rgba(226, 232, 240, 0.95) !important;
+    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
   }
   .project-workspace .card h3 {
     margin: 0 0 8px;
@@ -755,9 +755,14 @@
     gap: 16px;
     padding: 11px 16px;
     border-radius: 12px;
-    background: color-mix(in srgb, var(--panel) 60%, var(--border));
+    background: color-mix(in srgb, var(--panel) 80%, var(--border));
     border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
     font-size: 13px;
+  }
+  html[data-theme="light"] .project-info-list div {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #1e293b;
   }
   .project-info-list div span {
     color: var(--muted);
@@ -778,8 +783,12 @@
     justify-content: center;
     gap: 10px;
     border-radius: 16px;
-    background: color-mix(in srgb, var(--panel) 40%, transparent);
-    border: 1.5px dashed var(--border);
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+    border: 1.5px dashed color-mix(in srgb, var(--accent) 25%, var(--border));
+  }
+  html[data-theme="light"] .project-empty {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+    border-color: rgba(37, 99, 235, 0.25);
   }
   .project-empty h3 {
     margin: 0;
@@ -909,20 +918,45 @@
   .project-workforce-workspace .assignment-readiness-kpis > div:nth-child(4)::before { background:linear-gradient(90deg,#8b5cf6,#a78bfa); }
   .project-workforce-workspace .assignment-readiness-kpis dt { font-size:11px; font-weight:750; letter-spacing:.04em; text-transform:uppercase; }
   .project-workforce-workspace .assignment-readiness-kpis dd { font-size:26px; font-weight:850; }
-  .project-workforce-workspace .assignment-readiness-card { border-radius:12px; background:color-mix(in srgb,var(--panel) 72%,var(--border)); }
-  .project-workforce-filter {
-    display:flex !important;
-    align-items:flex-end;
-    gap:14px !important;
-    flex-wrap:wrap;
-    margin:0 0 16px !important;
-    padding:14px 16px;
-    border:1px solid var(--border);
-    border-radius:14px;
-    background:color-mix(in srgb,var(--panel) 82%,var(--border));
+  .project-workforce-workspace .assignment-readiness-card {
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--panel) 80%, var(--border));
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  }
+  html[data-theme="light"] .project-workforce-workspace .assignment-readiness-card {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+  }
+  .project-workforce-filter,
+  .project-pkwt-filter {
+    display: flex !important;
+    align-items: flex-end;
+    gap: 14px !important;
+    flex-wrap: wrap;
+    margin: 0 0 16px !important;
+    padding: 16px 20px !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+    border-radius: 16px !important;
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
+  }
+  html[data-theme="light"] .project-workforce-filter,
+  html[data-theme="light"] .project-pkwt-filter {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+    border-color: rgba(226, 232, 240, 0.95) !important;
+    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
   }
   .project-workforce-filter .assignment-filter-row { display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap; }
-  .project-workforce-filter .assignment-filter-toggle { padding:7px 12px; border-radius:10px; background:var(--panel); }
+  .project-workforce-filter .assignment-filter-toggle {
+    padding: 7px 12px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--panel) 80%, var(--border));
+    border: 1px solid var(--border);
+  }
+  html[data-theme="light"] .project-workforce-filter .assignment-filter-toggle {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+  }
   .project-workforce-filter .assignment-filter-control { flex:0 0 170px; }
   .project-workforce-filter .input { height:40px; border-radius:10px; }
   .project-workforce-filter .assignment-filter-actions { align-self:flex-end; }
@@ -931,7 +965,26 @@
   .project-workforce-workspace .assignment-workspace,
   .project-pkwt-workspace.pkwt-shell { gap:var(--project-panel-space); }
   .project-pkwt-workspace .project-pkwt-kpis { margin-bottom:0 !important; }
-  .project-pkwt-workspace .pkwt-card { padding:20px !important; border-radius:18px !important; }
+  .project-pkwt-workspace .pkwt-card {
+    padding: 20px !important;
+    border-radius: 18px !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
+  }
+  html[data-theme="light"] .project-pkwt-workspace .pkwt-card {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+    border-color: rgba(226, 232, 240, 0.95) !important;
+    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+  }
+  .project-pkwt-workspace .pkwt-column-menu {
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+    border-color: color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+  }
+  html[data-theme="light"] .project-pkwt-workspace .pkwt-column-menu {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+    border-color: rgba(226, 232, 240, 0.95) !important;
+  }
   .project-pkwt-workspace .pkwt-create-form { gap:14px 16px; }
   .project-pkwt-workspace .project-pkwt-filter { margin:0 0 16px !important; }
   .project-pkwt-filter [data-pkwt-search] { width:auto !important; min-width:240px !important; max-width:none !important; flex:1 1 320px !important; }
@@ -940,7 +993,118 @@
   .project-pkwt-workspace .pkwt-table-wrap.project-table-wrap { margin-top:0; }
   .project-pkwt-workspace .pkwt-table th { padding:12px 16px; font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; background:color-mix(in srgb,var(--panel) 85%,var(--border)); }
   .project-pkwt-workspace .pkwt-table td { padding:13px 16px; font-size:13px; }
-  .project-pkwt-workspace .pkwt-detail-grid div { padding:12px 14px; border-radius:12px; background:color-mix(in srgb,var(--panel) 65%,var(--border)); }
+  .project-pkwt-workspace .pkwt-detail-grid div {
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--panel) 80%, var(--border));
+    border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  }
+  html[data-theme="light"] .project-pkwt-workspace .pkwt-detail-grid div {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+  }
+
+  /* ── Project Policies Workspace: Shift, Break Time, Holiday ── */
+  .project-policies-workspace {
+    gap: var(--project-panel-space);
+  }
+  .project-policies-workspace > .hr-binder {
+    margin: 0;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .project-policies-workspace .hr-binder-panel {
+    padding: 0 !important;
+    background: transparent !important;
+  }
+  .project-policies-workspace .work-rules-shell,
+  .project-policies-workspace .break-management-workspace,
+  .project-policies-workspace .holiday-calendar-workspace {
+    display: grid;
+    gap: var(--project-panel-space);
+  }
+  .project-policies-workspace .card:not(.hr-binder):not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card) {
+    border-radius: 18px !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+    padding: 20px !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
+  }
+  html[data-theme="light"] .project-policies-workspace .card:not(.hr-binder):not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card) {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+    border-color: rgba(226, 232, 240, 0.95) !important;
+    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+  }
+  .project-policies-workspace .policy-scope-toggle {
+    background: color-mix(in srgb, var(--panel) 80%, var(--border)) !important;
+    border: 1px solid var(--border) !important;
+  }
+  html[data-theme="light"] .project-policies-workspace .policy-scope-toggle {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  /* ── Project Roster Workspace ── */
+  .project-roster-workspace {
+    gap: var(--project-panel-space);
+  }
+  .project-roster-workspace .roster-shell {
+    display: grid;
+    gap: var(--project-panel-space);
+  }
+  .project-roster-workspace .card:not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card) {
+    border-radius: 18px !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+    padding: 20px !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
+  }
+  html[data-theme="light"] .project-roster-workspace .card:not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card) {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+    border-color: rgba(226, 232, 240, 0.95) !important;
+    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+  }
+  .project-roster-workspace .roster-method-panel.hr-binder {
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+    border-radius: 18px !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
+    padding: 20px !important;
+  }
+  html[data-theme="light"] .project-roster-workspace .roster-method-panel.hr-binder {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+    border-color: rgba(226, 232, 240, 0.95) !important;
+    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+  }
+  .project-roster-workspace .hr-binder-panel {
+    background: transparent !important;
+    padding: 0 !important;
+  }
+  .project-roster-workspace .roster-method-content > .card {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  .project-roster-workspace .roster-method-toggle {
+    margin-bottom: 16px;
+    padding: 6px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--panel) 80%, var(--border));
+    border: 1px solid var(--border);
+  }
+  html[data-theme="light"] .project-roster-workspace .roster-method-toggle {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+  }
+
+  html[data-theme="light"] .proj-op-report-card {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+    border-color: rgba(226, 232, 240, 0.95);
+    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05);
+  }
 
   @media(max-width:900px) {
     .proj-topbar__stats { padding:12px 14px; gap:0; overflow-x:auto; }
@@ -1035,15 +1199,15 @@
     flex-direction:column;
     border-radius:18px;
     border:1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
-    background:color-mix(in srgb, var(--panel) 94%, var(--accent) 6%);
-    box-shadow:0 6px 20px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.05);
+    background:color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+    box-shadow:0 4px 16px rgba(0,0,0,0.04);
     padding:20px;
     overflow:hidden;
   }
   html[data-theme="light"] .project-chart-card, html[data-theme="light"] .project-report-card {
-    background:linear-gradient(145deg, #ffffff, #f8fafc);
-    border-color:rgba(203,213,225,0.7);
-    box-shadow:0 4px 16px rgba(148,163,184,0.12), inset 0 1px 0 #ffffff;
+    background:linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+    border-color:rgba(226, 232, 240, 0.95);
+    box-shadow:0 3px 12px rgba(148,163,184,0.1), 0 1px 2px rgba(148,163,184,0.05);
   }
   .project-panel-header {
     display:flex;
