@@ -268,7 +268,7 @@
       // Preserve the version against which an unsaved edit was made across pages.
       state.rows.forEach((row) => { if (!state.edits.has(row.employee_id)) state.rowCache.set(row.employee_id, row); });
       state.page = data.pagination.page; state.pages = data.pagination.pages; state.total = data.pagination.total;
-      setStatus(`${state.rows.length} baris dimuat. ${state.domain === 'employee' ? 'Edit sel atau gunakan Isi ke pilihan.' : 'Pilih Employee lalu atur command di bawah matriks.'}`);
+      setStatus('');
     } catch (error) {
       if (controller.signal.aborted) return false;
       state.rows = [];
@@ -462,7 +462,7 @@
       root.querySelector('[data-matrix-hint]').textContent = domain === 'employee'
         ? 'Ukuran perlengkapan Employee: edit sel atau tempel dari spreadsheet, lalu review perubahan.'
         : `Pilih Employee untuk ${domain === 'employment' ? 'Employment / Status' : domain}. Maksimal ${limit} Employee per command. Atur perubahan di bawah matriks.`;
-      if (!state.loading && !state.loadError) setStatus(`${state.rows.length} baris dimuat. ${domain === 'employee' ? 'Edit sel atau gunakan Isi ke pilihan.' : 'Pilih Employee lalu atur command di bawah matriks.'}`);
+      if (!state.loading && !state.loadError) setStatus('');
       renderRows();
     },
   };
@@ -571,7 +571,6 @@
       button.addEventListener('click', () => { const filters = { ...state.filters }; delete filters[key]; applyFilters(filters); });
       summary.appendChild(button);
     });
-    if (!summary.children.length) summary.textContent = 'Scope: seluruh Employee dalam tenant yang dapat Anda akses.';
   }
   filterForm.addEventListener('submit', (event) => {
     event.preventDefault();

@@ -100,6 +100,9 @@ def test_matrix_browser_compact_frozen_shared_domains_and_filter_reload(batch1_a
         assert page.locator('[data-uniform-controls]').first.is_hidden()
         page.locator('[data-bulk-domain="employee"]').click()
         row = page.locator('tr[data-employee-id="9101"]')
+        assert page.locator('[data-bulk-state]').is_hidden()
+        assert page.locator('[data-scope-summary]').is_hidden()
+        assert page.get_by_text('Geser horizontal untuk melihat seluruh kolom.', exact=False).count() == 0
         selection = page.locator('[data-selection-label]')
         field = page.locator('[data-fill-field]')
         value = page.locator('[data-fill-value]')

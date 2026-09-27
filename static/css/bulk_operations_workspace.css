@@ -71,6 +71,7 @@ html[data-theme="light"] .bulk-side-filter { background: linear-gradient(145deg,
 .bulk-fill-actions { display: flex; flex: 0 0 auto; align-items: flex-end; gap: 9px; }
 .bulk-fill-actions .btn { white-space: nowrap; }
 .bulk-state { min-height: 20px; color: var(--muted); font-size: 13px; }
+.bulk-state:empty, .bulk-scope-summary:empty { display: none; }
 .bulk-scope-summary { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 12px; }
 .bulk-scope-summary button { border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
 .bulk-matrix-tag { display: inline-block; margin-left: 8px; color: var(--accent); font-size: 11px; font-weight: 750; }
