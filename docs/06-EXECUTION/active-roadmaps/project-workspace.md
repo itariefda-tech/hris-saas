@@ -816,3 +816,9 @@ BLOCKED — NOT COMMITTED/PUSHED**.
 - Header operasional memakai koordinat Site, PIC, zona waktu, serta `Hadir live` dan
   `Belum hadir` dengan refresh 60 detik. Ringkasan memakai canonical Attendance events
   dan roster dalam exact tenant/Site; detail definisi ada pada dokumen Attendance.
+- Visual cleanup 2026-09-27: shell Workspace kini memakai ritme `16px` tunggal antar
+  panel; margin tambahan pada filter, KPI, chart/report, dan operational report telah
+  dihapus agar tidak menumpuk dengan grid gap. Panel detail PKWT tidak lagi dirender
+  kosong saat awal; ia muncul setelah pengguna memilih detail kontrak. Kartu selector
+  Project pada Roster juga tidak dirender dalam Project Workspace karena `sites.id`
+  sudah dikunci oleh route; kartu tersebut tetap tersedia di entrypoint global.

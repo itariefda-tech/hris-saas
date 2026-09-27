@@ -1360,12 +1360,12 @@
     </div>
    </div>
    {% endif %}
+   {% if not project_context %}
    <section class="card work-rules-project-filter-panel" aria-label="Filter Project Roster">
      <form class="work-rules-project-filter-grid" method="get" action="{{ roster_workspace_url() }}" data-roster-workspace-filter>
        <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
        <input type="hidden" name="period_start" value="{{ period_start }}" />
        {% if roster_tab == 'daily' and daily_roster_mode == 'bulk' %}<input type="hidden" name="roster_mode" value="bulk" />{% endif %}
-       {% if not project_context %}
        <div class="form-row">
          <label class="label" for="roster-daily-project-filter">Project</label>
          <select class="input" id="roster-daily-project-filter" name="site_id" data-roster-project-filter aria-label="Pilih Project" onchange="this.form.submit()">
@@ -1373,9 +1373,9 @@
            {% for site in sites %}<option value="{{ site.id }}"{% if filters.site_id == site.id %} selected{% endif %}>{{ site.name }}</option>{% endfor %}
          </select>
        </div>
-       {% endif %}
      </form>
    </section>
+   {% endif %}
    <section class="card roster-period-matrix-panel" aria-label="Matriks Work Schedule">
      <div class="roster-period-filter-bar">
        <form class="roster-period-filter-bar" method="get" action="{{ roster_workspace_url() }}" data-roster-period-filter style="margin:0; padding:0; border:none; background:none;">

@@ -370,6 +370,26 @@ def test_project_content_has_no_bulk_workspace_or_contextual_entrypoint(project_
     )
 
 
+def test_project_workspace_layout_uses_one_panel_rhythm_and_defers_empty_pkwt_detail():
+    style = Path("templates/dashboard/projects/_style.html").read_text(encoding="utf-8")
+    pkwt_template = Path("templates/dashboard/_pkwt_assignment_workspace.html").read_text(
+        encoding="utf-8"
+    )
+
+    assert "--project-panel-space: 16px;" in style
+    assert (
+        ".project-dashboard-kpis { display:grid; grid-template-columns:repeat(4, 1fr); "
+        "gap:16px; margin:0; }"
+    ) in style
+    assert (
+        ".project-dashboard-charts, .project-dashboard-reports { display:grid; "
+        "grid-template-columns:repeat(2, 1fr); gap:16px; margin:0; }"
+    ) in style
+    assert ".pkwt-panel[hidden],.pkwt-detail[hidden]{display:none}" in pkwt_template
+    assert 'data-pkwt-detail hidden' in pkwt_template
+    assert 'detail.hidden=false;' in pkwt_template
+
+
 def test_project_directory_renders_one_project_per_horizontal_row():
     template = Path("templates/dashboard/projects/index.html").read_text(encoding="utf-8")
 
@@ -546,6 +566,7 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
     assert b"Daftar Roster Gabungan" not in response.data
     assert b'data-roster-attendance-coverage' not in response.data
     assert b'id="roster-daily-project-filter"' not in response.data
+    assert b'work-rules-project-filter-panel' not in response.data
     assert b"Roster Projection" not in response.data
     assert b'data-roster-method-switch="daily" aria-selected="true"' in daily_response.data
     assert b"Setup Shift" in daily_response.data
@@ -556,6 +577,7 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
     assert b'data-roster-employee-filter disabled' not in daily_response.data
     assert b'Pilih Site terlebih dahulu' not in daily_response.data
     assert b'id="roster-daily-project-filter"' in global_response.data
+    assert b'work-rules-project-filter-panel' in global_response.data
     assert b'data-daily-roster-authoring' in global_response.data
     assert b'action="/dashboard/admin/projects/901/scheduling"' in response.data
     assert b"roster_tab=list" not in response.data

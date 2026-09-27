@@ -1,11 +1,15 @@
 <style>
   /* ── Project Workspace base ── */
-  .project-workspace { display:grid; gap:16px; }
+  .project-workspace {
+    --project-panel-space: 16px;
+    display:grid;
+    gap:var(--project-panel-space);
+  }
   .project-breadcrumb { display:flex; gap:7px; align-items:center; color:var(--muted); font-size:13px; }
   .project-breadcrumb a { font-weight:750; }
 
   /* ── Project Topbar (unified header + nav) ── */
-  .proj-topbar-wrap { display:grid; gap:12px; margin-bottom:4px; }
+  .proj-topbar-wrap { display:grid; gap:12px; margin:0; }
   .proj-topbar {
     position:sticky;
     top:8px;
@@ -491,7 +495,7 @@
     border: 1px solid var(--border) !important;
     background: var(--panel) !important;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04) !important;
-    margin-bottom: 16px !important;
+    margin-bottom: 0 !important;
   }
   html[data-theme="light"] .project-filter,
   html[data-theme="light"] .proj-op-filter-bar {
@@ -573,7 +577,7 @@
     display: grid !important;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
     gap: 16px !important;
-    margin-bottom: 20px !important;
+    margin-bottom: 0 !important;
   }
   @media (max-width: 1080px) {
     .project-kpis {
@@ -681,7 +685,7 @@
     border-radius: 18px;
     border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
     background: color-mix(in srgb, var(--panel) 95%, var(--accent) 5%);
-    padding: 22px;
+    padding: 20px;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
   }
   html[data-theme="light"] .project-workspace .card:not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card):not(.project-chart-card):not(.project-report-card) {
@@ -805,7 +809,7 @@
   }
 
   /* ── Project Workforce: Assignment & PKWT ── */
-  .project-workforce-workspace { gap:18px; }
+  .project-workforce-workspace { gap:var(--project-panel-space); }
   .project-workforce-workspace > .hr-binder {
     margin:0;
     padding:0 !important;
@@ -819,8 +823,8 @@
     align-items:flex-start;
     justify-content:space-between;
     gap:16px;
-    margin-bottom:18px;
-    padding-bottom:14px;
+    margin-bottom:16px;
+    padding-bottom:12px;
     border-bottom:1px solid color-mix(in srgb, var(--border) 78%, transparent);
   }
   .project-panel-heading--list { align-items:center; }
@@ -924,8 +928,10 @@
   .project-workforce-filter .assignment-filter-actions { align-self:flex-end; }
   .project-assignment-table-wrap { margin-top:0; }
   .project-workforce-workspace .assignment-pagination { justify-content:flex-end; padding-top:14px; }
-  .project-pkwt-workspace .project-pkwt-kpis { margin-bottom:2px !important; }
-  .project-pkwt-workspace .pkwt-card { padding:22px !important; border-radius:18px !important; }
+  .project-workforce-workspace .assignment-workspace,
+  .project-pkwt-workspace.pkwt-shell { gap:var(--project-panel-space); }
+  .project-pkwt-workspace .project-pkwt-kpis { margin-bottom:0 !important; }
+  .project-pkwt-workspace .pkwt-card { padding:20px !important; border-radius:18px !important; }
   .project-pkwt-workspace .pkwt-create-form { gap:14px 16px; }
   .project-pkwt-workspace .project-pkwt-filter { margin:0 0 16px !important; }
   .project-pkwt-filter [data-pkwt-search] { width:auto !important; min-width:240px !important; max-width:none !important; flex:1 1 320px !important; }
@@ -1000,8 +1006,8 @@
     font-size:11px;
     white-space:nowrap;
   }
-  .project-dashboard-kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:16px; margin-bottom:16px; }
-  .project-kpi-card { position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:center; padding:22px; text-align:left; border-radius:20px; color:#fff; box-shadow:0 10px 25px -5px rgba(0,0,0,0.1), inset 0 1px 0 rgba(255,255,255,0.2); transition:transform .2s ease; border:none; }
+  .project-dashboard-kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:16px; margin:0; }
+  .project-kpi-card { position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:center; padding:20px; text-align:left; border-radius:20px; color:#fff; box-shadow:0 10px 25px -5px rgba(0,0,0,0.1), inset 0 1px 0 rgba(255,255,255,0.2); transition:transform .2s ease; border:none; }
   .project-kpi-card:hover { transform:translateY(-3px); }
   .project-kpi-card::before { content:""; position:absolute; inset:0; background-image:radial-gradient(rgba(255,255,255,0.2) 1.5px, transparent 1.5px); background-size:16px 16px; opacity:0.7; pointer-events:none; }
   .project-kpi-card::after { content:""; position:absolute; right:-20px; top:-20px; width:100px; height:100px; border-radius:50%; background:radial-gradient(circle, rgba(255,255,255,0.15) 0%, transparent 70%); pointer-events:none; }
@@ -1022,7 +1028,7 @@
   .project-kpi-card:nth-child(8) { background:linear-gradient(135deg, #64748b, #334155); }
 
   /* ── Enhanced Modern Dashboard Charts & Panels ── */
-  .project-dashboard-charts, .project-dashboard-reports { display:grid; grid-template-columns:repeat(2, 1fr); gap:16px; margin-bottom:16px; }
+  .project-dashboard-charts, .project-dashboard-reports { display:grid; grid-template-columns:repeat(2, 1fr); gap:16px; margin:0; }
   .project-chart-card, .project-report-card {
     position:relative;
     display:flex;
@@ -1281,8 +1287,8 @@
   /* ── Consolidated Operational Report Section in Overview ── */
   .proj-op-report-section {
     display:grid;
-    gap:14px;
-    margin-top:10px;
+    gap:var(--project-panel-space);
+    margin:0;
   }
   .proj-op-report-card {
     border-radius:18px;
