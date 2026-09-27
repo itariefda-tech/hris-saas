@@ -343,6 +343,33 @@ def test_project_directory_workspace_and_workforce_are_scoped_read_models(projec
     assert after == before
 
 
+def test_project_content_has_no_bulk_workspace_or_contextual_entrypoint(project_workspace_db, monkeypatch):
+    # Render all Project tabs under the same synthetic feature setup as the
+    # existing Payroll/Reports projection tests; this does not change app guards.
+    monkeypatch.setattr(presensi, "_payroll_enabled", lambda *_args, **_kwargs: True)
+    application = presensi.create_app()
+    application.config.update(TESTING=True)
+    with application.test_client() as client:
+        _login(client)
+        for suffix in ('', '/workforce/employees', '/scheduling', '/attendance', '/work-time', '/payroll', '/reports', '/setup'):
+            response = client.get('/dashboard/admin/projects/901' + suffix)
+            assert response.status_code == 200, suffix
+            html = response.get_data(as_text=True)
+            sidebar, content = html.split('<main class="content">', 1)
+            content = content.split('</main>', 1)[0]
+            # The shared sidebar can navigate between independent working methods.
+            assert sidebar.count('href="/dashboard/admin/bulk-operations"') == 1
+            assert '/bulk-operations' not in content
+            assert 'data-bulk-workspace' not in content
+            assert 'bulk_operations_workspace.js' not in html
+        assert client.get('/dashboard/admin/projects/901/bulk-operations').status_code == 404
+    assert not any(
+        'bulk' in rule.rule or 'bulk_operations' in rule.endpoint
+        for rule in application.url_map.iter_rules()
+        if rule.rule.startswith('/dashboard/admin/projects/')
+    )
+
+
 def test_project_directory_renders_one_project_per_horizontal_row():
     template = Path("templates/dashboard/projects/index.html").read_text(encoding="utf-8")
 

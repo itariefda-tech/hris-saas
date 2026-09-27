@@ -40,6 +40,17 @@ def wait_rows(page):
     page.wait_for_function("document.querySelector('[data-matrix-scroll]').getAttribute('aria-busy') === 'false'")
 
 
+def assert_bulk_navigation(page):
+    nav = page.locator('#dashboardNavigation')
+    link = nav.locator('a[href="/dashboard/admin/bulk-operations"]')
+    assert link.count() == 1
+    assert link.get_attribute('aria-current') == 'page'
+    assert link.evaluate('node => node.parentElement.id') == 'dashboardNavigation'
+    assert nav.locator('a.active').count() == 1
+    assert nav.locator('.nav-disclosure.active').count() == 0
+    assert page.locator('.bulk-header__actions').get_by_role('link', name='Buka List Employee', exact=True).is_visible()
+
+
 def paste(page, selector, value):
     page.locator(selector).evaluate("""(element, value) => {
         const clipboardData = new DataTransfer();
@@ -92,6 +103,7 @@ def test_matrix_browser_compact_frozen_shared_domains_and_filter_reload(batch1_a
         conn.execute('UPDATE employees SET full_name=? WHERE id=9101', (long_name,))
     with browser_workspace(application) as (page, errors):
         page.goto('/dashboard/admin/bulk-operations?domain=assignment&join_from=2020-01-01', wait_until='networkidle')
+        assert_bulk_navigation(page)
         wait_rows(page)
         assert page.locator('[data-employee-matrix]').is_visible()
         assert page.locator('[data-domain-panel="assignment"]').is_visible()
@@ -162,6 +174,7 @@ def test_matrix_browser_compact_frozen_shared_domains_and_filter_reload(batch1_a
         wait_rows(page)
         assert page.locator('[data-kpi-total]').inner_text() == '1'
         page.reload(wait_until='networkidle')
+        assert_bulk_navigation(page)
         wait_rows(page)
         assert page.locator('[data-bulk-search] [name="q"]').input_value() == 'Beta'
         assert page.locator('[data-bulk-rows] tr[data-employee-id]').count() == 1

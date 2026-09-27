@@ -11,7 +11,4 @@
   {% if permissions.get("manage_policies") or permissions.get("manage_assignments") %}
   <a class="nav-child-link{% if hr_management_endpoint in ['admin.timesheets', 'admin.overtime', 'admin.work_time_review', 'admin.work_time_reconciliation'] %} active{% endif %}" href="{{ url_for('admin.timesheets') }}"{% if hr_management_endpoint in ['admin.timesheets', 'admin.overtime', 'admin.work_time_review', 'admin.work_time_reconciliation'] %} aria-current="page"{% endif %}>Work Time</a>
   {% endif %}
-  {% if permissions.get("manage_employees_view") %}
-  <a class="nav-child-link{% if hr_management_endpoint == 'admin.bulk_operations' %} active{% endif %}" href="{{ url_for('admin.bulk_operations') }}"{% if hr_management_endpoint == 'admin.bulk_operations' %} aria-current="page"{% endif %}>Bulk Operations</a>
-  {% endif %}
 </div>

@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-09-26
+last_verified: 2026-09-27
 verified_against_commit: worktree
 supersedes: []
 excluded:
@@ -119,7 +119,7 @@ files cover newer domains.
 | SaaS Platform | Tenant, package, subscription, module, role, permission, API/access governance | `tenants`, platform/access tables; Platform owner | All tenant domains | Owner, Platform, Tenant consoles | ACTIVE-PARTIAL |
 | Organization | Company profile, Client, Site, units, levels, grades, Position, certificate master, chart | `clients`, `sites`, `departments`, `job_levels`, `grades`, `positions`, `certificate_types`; `services/organization.py` | Employee, Assignment | Organization binder and structure CRUD | ACTIVE-PARTIAL |
 | Recruitment | Public Security Officer application and HR review | `recruitment_applications`, `recruitment_documents`; `services/recruitment.py` | Employee | Login hero → public form → Daftar Pelamar → accept to Draft | FUNCTIONAL |
-| Employee | Person identity, profile, employment/lifecycle, child records, import, bounded uniform-size bulk edit and domain-command orchestration | `employees` + Employee aggregate/history; `services/employee/` | Organization, Assignment, Auth | List/Add/Detail/Update/Movement & Status/Bulk Operations | FUNCTIONAL |
+| Employee | Person identity, profile, employment/lifecycle, child records, import, bounded uniform-size bulk edit | `employees` + Employee aggregate/history; `services/employee/` | Organization, Assignment, Auth | List/Add/Detail/Update/Movement & Status; profile consumer in standalone Bulk Operations | FUNCTIONAL |
 | Assignment | Dated operational deployment | `assignments`; `services/assignment.py` | Employee, Client/Site, Roster, PKWT | Create bulk/single, list, replace/history | FUNCTIONAL |
 | PKWT | Fixed-term employment contract lifecycle and documents | `employee_contracts`; `services/pkwt.py` | Employee, Assignment | Assignment binder → PKWT | ACTIVE-PARTIAL |
 | Work Rules | Attendance, Leave, Break, Holiday, Shift, Work Mode policy masters | Policy/master tables; respective route/domain helpers | Site, Employee, Roster | Work Rules binder | ACTIVE-PARTIAL |
@@ -201,7 +201,7 @@ Shift master + Work Mode policy ── authoring input                   │
 | Employee | Employee Exit | Single/bulk immediate lifecycle with exit classification | ACTIVE | Movement & Status/List bulk | compatibility-named `ResignationService` |
 | Employee | Rehire | Request/approval/apply lifecycle | ACTIVE | Movement & Status → Rehire | Employee lifecycle owner |
 | Employee | Archive | Dependency-safe soft archive | ACTIVE | List bulk | `EmployeeArchiveService` |
-| Employee | Bulk Operations | Memory-only uniform grid plus previewed Assignment, Position, Employment/Status, and Roster commands | ACTIVE — BATCH 3 LOCAL VERIFIED | List Employee / HR Management → Bulk Operations | Uniform → `AdditionalInfoService`; Assignment → `AssignmentService`; Position/Employment → Movement Draft coordinator; Roster → native Roster batch writer → `employee_rosters` |
+| Cross-domain working method | Bulk Operations | Memory-only uniform grid plus previewed Assignment, Position, Employment/Status, and Roster commands | ACTIVE — BATCH 3 LOCAL VERIFIED | Top-level Bulk Operations immediately before Calendar; contextual List Employee shortcut | Uniform → `AdditionalInfoService`; Assignment → `AssignmentService`; Position/Employment → Movement Draft coordinator; Roster → native Roster batch writer → `employee_rosters` |
 | Employee/Auth | Account provisioning | Bulk/single issue/reset temporary credential | ACTIVE-PARTIAL | List Employee actions | `services/account_provisioning.py` |
 | Assignment | Create | Single compatibility + atomic bulk Employee | ACTIVE | HR Management → Assignment | `AssignmentService` |
 | Assignment | List/Edit | Scoped filtering and replacement-history edit | ACTIVE | Assignment → List | `assignments` |
@@ -363,6 +363,7 @@ Admin sidebar [permission/module/add-on conditional]
 │   └── Work Time: Timesheet | Overtime | Perlu Ditangani | Rekonsiliasi
 ├── Employee
 │   └── List Employee | Add Employee | Movement & Status
+├── Bulk Operations: Employee | Assignment | Position | Employment/Status | Roster
 ├── Calendar*
 ├── Barcode / QR
 ├── Attendance: Live Report | Approval
@@ -713,6 +714,20 @@ but remains subject to tenant/module/onboarding and explicit route guards. Platf
 Owner is not a tenant-admin shortcut.
 
 ## 17. Existing multi-entrypoint map
+
+The product defines three peer working methods: **Global** module pages, **Project
+Workspace** for a Site context, and **Bulk Operations** for matrix/cohort editing.
+Bulk has its own top-level navigation and is an orchestration surface with no new
+business-data owner. It must not be nested in Employee, HR Management or Project
+Workspace; Project content must not embed it or add contextual Bulk shortcuts. The
+common application sidebar remains shared. A Bulk Site filter bounds canonical
+Assignment-derived scope only. Each method converges on the existing domain writer,
+validation, permission and persisted projection. Project implementation coverage
+retains the WIP exclusion stated above; this is not a claim of feature parity.
+
+Current Bulk field and workflow boundaries are recorded in the
+[Employee contract](05-MODULES/employee.md#bulk-operations-as-an-independent-working-method)
+and [Bulk readiness matrix](06-EXECUTION/active-roadmaps/bulk-operations-workspace.md#current-field-readiness-and-expansion-boundary).
 
 | Business command | Entry points | Endpoint/service convergence | DB write/authority | Classification |
 |---|---|---|---|---|

@@ -11,6 +11,8 @@ supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/employee/TODO-employee-data-tab6-live.md
   - docs/90-ARCHIVE/completed-roadmaps/employee/EMPLOYEE_MOVEMENT_STATUS_REHIRE_ROADMAP.md
 code_references:
+  - templates/dashboard/base.html
+  - templates/dashboard/admin_bulk_operations.html
   - services/employee/core_service.py
   - services/employee/readiness.py
   - services/employee/create_service.py
@@ -765,11 +767,28 @@ The production cutover was accepted by operator UAT without a reported Android
 Dashboard Employee V2/legacy regression. Each tenant remains governed by its own
 `employee_capability_cutovers` marker.
 
+### Bulk Operations as an independent working method
+
+Bulk Operations is an independent HRIS entry point alongside Global module pages and
+Project Workspace. Its single top-level sidebar entry sits immediately before Calendar,
+uses `active=bulk_operations`, and is absent from Employee and HR Management submenus.
+List Employee retains its contextual shortcut with current filters. Project Workspace
+must not embed Bulk or expose a contextual menu/tab/shortcut to it; the common application
+sidebar still provides navigation between working methods. Bulk's optional Site filter
+only limits the authorized Employee cohort through canonical Assignment.
+
+Employee owns profile/identity/lifecycle data used by Bulk, while Assignment, Movement
+and Roster retain their own command services. Navigation independence preserves current
+Employee entitlement, role/view checks and each command's mutation permission. The
+[Bulk contract and field readiness matrix](../06-EXECUTION/active-roadmaps/bulk-operations-workspace.md#current-field-readiness-and-expansion-boundary)
+distinguish available editable fields, workflow inputs and expansion candidates. Moving
+the menu does not make additional profile or transactional fields writable.
+
 ### Bulk Operations workspace — Employee Batch 1
 
-`/dashboard/admin/bulk-operations` is a permission-aware orchestration workspace linked
-from List Employee and HR Management. List Employee remains the canonical directory and
-retains its existing display modes and actions. The Batch 1 workspace exposes Employee
+`/dashboard/admin/bulk-operations` is a permission-aware orchestration workspace opened
+from its top-level menu or the contextual List Employee shortcut. List Employee remains
+the canonical directory and retains its existing display modes and actions. The Batch 1 workspace exposes Employee
 only; Assignment, Position, Employment, Roster, Attendance, Timesheet, Overtime, and
 Payroll are not generic editable domains.
 

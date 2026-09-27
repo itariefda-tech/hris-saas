@@ -9,6 +9,10 @@ last_verified: 2026-09-27
 verified_against_commit: worktree
 supersedes: []
 code_references:
+  - templates/dashboard/base.html
+  - templates/dashboard/_hr_management_sidebar_children.html
+  - tests/test_sidebar_browser.py
+  - tests/test_project_workspace.py
   - app.py
   - services/employee/
   - services/employee/bulk_operations_workspace.py
@@ -40,6 +44,20 @@ than this proposal.
 
 ## 1. Product decision
 
+Bulk Operations is the third independent HRIS working method, alongside **Global**
+module pages and **Project Workspace**. Operators choose a working method suited to
+their task; each method uses the same canonical domain services, business validation,
+permissions, and persisted records. Employee is one supported Bulk domain, not the
+workspace's navigation parent. This decision does not promote Project WIP to a
+completed or production-certified capability.
+
+Project Workspace must not contain a Bulk Operations menu, tab, embedded matrix,
+contextual shortcut, or Project-specific Bulk route/writer. The shared application
+sidebar remains available when viewing a Project; that is navigation between working
+methods, not a Project-owned Bulk feature. Existing native Assignment and Scheduling
+commands remain owned by their domains. A Site filter in Bulk only bounds the cohort
+using canonical `sites.id` and dated Assignment; it does not embed Bulk in Project.
+
 Keep the existing **List Employee** as the directory and command center for search,
 filtering, review, export, individual actions, and existing selection actions. Keep its
 `Ringkas` and `Satu Baris` modes as display modes. Do not turn `Satu Baris` into a
@@ -56,16 +74,22 @@ List Employee
   -> Buka Operasi Massal
   -> Bulk Operations, domain=Employee, current filter/scope preserved
 
-HR Management / Operations
+Application sidebar (top level, immediately before Calendar)
   -> Bulk Operations
   -> Employee | Assignment | Position | Employment | Roster
 ```
 
-The cross-domain workspace is positioned under HR Management/Operations because
-Assignment, Organization Structure, and Roster are not owned by Employee. A prominent
-link from List Employee is still required. The existing `/dashboard/admin/employees`
-route, bookmarks, filters, row menus, import entry, and individual edit flows remain
+The workspace has its own `bulk_operations` active navigation state and one top-level
+sidebar link. It must not also appear in Employee or HR Management submenus. Calendar
+visibility must not control Bulk visibility. Existing Employee entitlement, role/view
+guards, and per-command permissions still apply; relocating navigation grants no new
+access. A contextual link from List Employee preserves its filter/scope. The existing
+`/dashboard/admin/employees` route, bookmarks, filters, row menus, import entry, and individual edit flows remain
 available.
+
+The independent sidebar and Project separation are locally implemented. Scope and
+verification are recorded in the [2026-09-27 entrypoint evidence](../../07-EVIDENCE/bulk-operations/20260927-independent-entrypoint.md).
+This checkpoint does not expand the existing editable-field whitelist.
 
 ## 2. Goals
 
@@ -223,7 +247,7 @@ must expose explicit per-row outcomes and must not claim atomicity.
 
 | Class | Examples | UI behavior |
 |---|---|---|
-| Safe candidate | Low-risk Employee profile fields confirmed by Employee service audit | May become staged editable cells after whitelist approval. |
+| Safe candidate | Low-risk Employee profile fields confirmed by Employee service audit | May become staged editable cells after writer, patch/clear, permission, conflict and regression contracts are proven. No repeated product approval is needed within the agreed scope. |
 | Domain command | Site, Client, Assignment dates/status, Position, Employment status | Locked cells plus contextual bulk command; canonical service preview/apply required. |
 | Workflow-only | Activation, Employee Exit, Archive, Rehire, Movement approval, account provisioning | Existing dedicated workflow/action only; no generic cell edit. |
 | Schedule-only | Shift/day/work mode/roster dates | Roster workspace and writer only; existing roster precedence/publication guards remain. |
@@ -234,6 +258,27 @@ Employee Position flow, while an operational Employee change uses the canonical 
 immediate correction, or Movement for its dated/approval workflow. The draft-only
 restriction belongs to the inline-placement endpoint, not every Position entry point.
 Preserve ended Assignment history in both paths.
+
+### Current field readiness and expansion boundary
+
+| Fields / input | Read source and write owner | Current interaction and validation |
+|---|---|---|
+| `shirt_size`, `pants_size`, `jacket_size`, `shoe_size`, `helmet_size` | `employee_additional_profiles`; `AdditionalInfoService.update_profile` | Editable cells, multi-cell paste and fill across selection; optional trimmed text up to 50 characters, explicit null clears. Employee view/manage, tenant scope and full-profile fingerprint are rechecked. |
+| Employee name, NIP | Employee directory identity projection | Read-only identifiers; changes require identity/login-aware Employee services. |
+| Department/Position labels | Employment/Organization projection | Read-only matrix context; Position command uses tenant-scoped `positions.id`, validates Department relation and creates Movement Drafts for operational Employee. |
+| Site/Client, Assignment dates and optional Position | Effective Assignment projection; `AssignmentService` | Reference selectors and dated command preview/apply; tenant, Client/Site relation, readiness, overlap and replacement history checks. |
+| Employment/status and effective date | Employment/lifecycle owner; `EmployeeBulkMovementCoordinator` | Contextual command creates Drafts; submit/approval/apply remain explicit. |
+| Roster date, Shift and schedule inputs | Native Roster preview/apply writer | Contextual command; preserve eligibility, precedence, existing locks/publications and downstream guards. |
+| Personal/contact, physical measurements, notes | Personal/Additional profile services | Expansion candidates, not exposed as editable cells by this navigation change. Personal clear semantics and sensitive-field/read contracts must be resolved; the current batch operation/schema only permits `employee.uniform.update`. |
+| Lifecycle, accounts, medical/financial, documents and repeatable collections | Their canonical domain owners | Dedicated workflow or restricted forms; no generic spreadsheet update. |
+| Attendance facts, Timesheet, Overtime, Payroll results and audit history | ADR-005 and domain owners | No generic editable cells. |
+
+Field expansion proceeds by a bounded service-backed slice. Add read projection,
+explicit field/type/clear contract, server validation, staging/diff, canonical writer,
+audit/conflict/retry handling, and disposable API/browser/reload tests together. A
+service accepting a field in an individual form is not sufficient evidence that the
+existing uniform-only batch operation can safely accept it. Keep readiness gaps in
+this table instead of unlocking fields solely in JavaScript.
 
 ## 8. Scope, permission, and concurrency
 
@@ -567,10 +612,11 @@ CSRF on POST, and JSON error responses for APIs:
 | POST `/bulk-operations/employee/apply` | `admin.bulk_operations_employee_apply` | Token + idempotency key; atomic service apply |
 | GET `/bulk-operations/batches/<batch_id>` | `admin.bulk_operations_batch_detail` | Actor/tenant/domain-scoped receipt/history |
 
-Navigation insertion points: `templates/dashboard/base.html` Employee children,
-`templates/dashboard/_hr_management_sidebar_children.html`,
-and `templates/dashboard/admin_employees.html` toolbar. Preserve existing Employee
-links in the header/shared create form, pagination/export and post-action redirects.
+Navigation insertion points: `templates/dashboard/base.html` top-level link immediately
+before Calendar, and `templates/dashboard/admin_employees.html` contextual toolbar.
+No Bulk link belongs in Employee/HR Management submenu partials or Project content.
+Preserve existing Employee links in the header/shared create form, pagination/export
+and post-action redirects.
 Register endpoint permission and module guards explicitly; shell visibility is not API
 access. Use Project style tokens, binder, responsive table and focus patterns.
 

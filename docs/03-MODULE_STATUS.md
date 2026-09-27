@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-09-26
+last_verified: 2026-09-27
 verified_against_commit: worktree
 supersedes:
   - docs/07-EVIDENCE/regression-reports/progress_updated_moudul_HRIS_Enterprise_outsource.md
@@ -29,7 +29,8 @@ a material rollout, external-proof, legacy-convergence, or workflow gap remains.
 | SaaS Platform | PARTIAL / RELEASE-CONDITIONED | [saas-platform.md](05-MODULES/saas-platform.md) | Release tooling is implementation-ready; clean `main`, target preflight, off-host backup, scheduler activation, and post-deploy health/proxy evidence remain final operator gates. |
 | Organization | PARTIAL | [organization.md](05-MODULES/organization.md) | Client, canonical Site, and Organization Structure exist; preserve Site identity and validate target UI flows. |
 | Recruitment | FUNCTIONAL | [recruitment.md](05-MODULES/recruitment.md) | Public Security Officer intake, private documents, tenant-scoped review, and one-way acceptance to Employee Draft are locally verified. Recruitment does not activate or assign Employees. |
-| Employee | FUNCTIONAL | [employee.md](05-MODULES/employee.md) | Identity, readiness/activation, Position, lifecycle, import handoff, downstream Assignment, guarded uniform-size edits, and Assignment/Position/Employment/Roster Bulk Operations commands are locally certified. Historical FK debt remains excluded. |
+| Employee | FUNCTIONAL | [employee.md](05-MODULES/employee.md) | Identity, readiness/activation, Position, lifecycle, import handoff, downstream Assignment and guarded uniform-size edits are locally certified. Historical FK debt remains excluded. |
+| Bulk Operations (working method) | ACTIVE / LOCALLY VERIFIED SLICES | [Employee integration](05-MODULES/employee.md#bulk-operations-as-an-independent-working-method), [workspace contract](06-EXECUTION/active-roadmaps/bulk-operations-workspace.md) | Standalone top-level entry before Calendar; Employee uniform matrix plus Assignment/Position/Employment/Roster commands. No new domain owner or Project-owned Bulk UI. Additional editable fields remain subject to proven service/validation contracts; operator UAT and release are separate. |
 | Assignment & Deployment | FUNCTIONAL | [assignment.md](05-MODULES/assignment.md) | Employee-first effective deployment, Client/Site scope, overlap/replacement, and optional Position contract are certified. |
 | Shift & Work Mode | FUNCTIONAL — MANUAL OPERATOR UAT PENDING | [shift-work-mode.md](05-MODULES/shift-work-mode.md) | Daily, bulk, and Rotation writers converge on `employee_rosters`; target operator/publication acceptance remains. |
 | Attendance | FUNCTIONAL — MANUAL DEVICE UAT PENDING | [attendance.md](05-MODULES/attendance.md) | Roster readiness → events → calculations is certified; physical GPS/camera/QR remains manual. |

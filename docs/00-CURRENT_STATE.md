@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-09-12
+last_verified: 2026-09-27
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/workforce-saas-core/README_WORKFORCE.md
@@ -79,6 +79,13 @@ document under [05-MODULES](05-MODULES/README.md) for module boundaries.
 
 High-impact current facts:
 
+- HRIS offers three peer working methods: Global module pages, Project Workspace
+  (still WIP-qualified), and standalone Bulk Operations. Bulk appears directly above
+  Calendar in the main sidebar and uses the canonical Employee/Assignment/Movement/
+  Roster services. Project content must not embed Bulk or add a contextual shortcut;
+  a Site filter within Bulk only narrows its cohort. The current editable cells remain
+  the five uniform sizes; other supported domains use validated commands. See the
+  [Bulk contract](06-EXECUTION/active-roadmaps/bulk-operations-workspace.md).
 - SaaS Platform, Organization, Employee, Assignment, PKWT, Work Rules, Roster,
   Attendance, Leave, Timesheet, Overtime, Payroll, Reporting, Approval/Supervisor, and
   optional Patrol surfaces exist.

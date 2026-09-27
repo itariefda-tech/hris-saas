@@ -5,7 +5,7 @@ status: ACTIVE
 module: cross-domain
 concern: project-workspace
 owner: architecture-ui
-last_verified: 2026-09-17
+last_verified: 2026-09-27
 verified_against_commit: worktree
 supersedes: []
 execution_mode: BATCHED_CONTINUOUS_DELIVERY
@@ -63,6 +63,13 @@ Baseline perencanaan:
 
 ## 2. Kontrak arsitektur yang tidak boleh berubah
 
+- Global, Project Workspace, dan [Bulk Operations](bulk-operations-workspace.md)
+  merupakan tiga metode kerja sejajar. Project Workspace dilarang memiliki menu, tab,
+  embedded matrix, shortcut kontekstual, route, atau writer khusus Bulk Operations.
+  Menu Bulk pada sidebar aplikasi bersama tetap menjadi navigasi ke workspace mandiri,
+  bukan fitur di dalam Project. Filter Site pada Bulk hanya membatasi cohort melalui
+  Assignment canonical. Command native Assignment/Scheduling tetap mengikuti owner
+  domainnya; tidak dibuat ulang sebagai workspace Bulk di dalam Project.
 - [x] Project Workspace hanya menjadi UI/application context dan orchestration layer.
 - [x] `sites.id`/`site_id` tetap menjadi identity Project operasional pada rollout ini.
 - [x] `clients.id` tetap owner customer/komersial yang terpisah dari Site.

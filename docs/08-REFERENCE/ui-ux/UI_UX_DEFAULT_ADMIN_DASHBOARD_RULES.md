@@ -3,8 +3,8 @@ title: "UI/UX Default Admin Dashboard Rules"
 document_type: reference
 status: ACTIVE
 module: ui-ux
-last_verified: 2026-08-10
-verified_against_commit: 92ddc03
+last_verified: 2026-09-27
+verified_against_commit: worktree
 supersedes: []
 code_references:
   - templates/dashboard/base.html
@@ -47,6 +47,23 @@ Agent tidak boleh membuat gaya baru jika komponen default sudah tersedia.
 - Halaman admin baru wajib extend `dashboard/base.html`.
 - Halaman admin baru wajib memakai class existing lebih dulu sebelum membuat class baru.
 - Class baru hanya boleh dibuat jika ada kebutuhan reusable yang belum tertutup oleh class default.
+
+## Working methods and Bulk Operations navigation
+
+- Global module pages, Project Workspace and Bulk Operations are peer ways of working
+  over canonical data and domain services. Their page context must remain distinct.
+- Bulk Operations has exactly one top-level sidebar link immediately before Calendar,
+  a matrix icon, its own `active=bulk_operations`, and `aria-current="page"` when active.
+  It must not activate Employee or HR Management, nor appear in their submenus.
+- Calendar visibility/permission must not gate Bulk. Preserve the current Bulk
+  role, Employee entitlement/view access and per-domain mutation guards.
+- Project content must not contain a Bulk menu, tab, embedded grid or contextual
+  shortcut. The shared application sidebar can navigate to the independent Bulk page;
+  the Project UI must not create a Site-specific Bulk route or writer.
+- A List Employee shortcut may carry its filters. A Site filter inside Bulk only
+  constrains the authorized cohort and does not make it a Project-owned workspace.
+- Expanded desktop, collapsed desktop and mobile rail use the shared navigation styles;
+  the link retains its title and accessible name when visible labels are hidden.
 
 ## Sidebar collapse
 
@@ -346,7 +363,7 @@ Agent harus menulis ringkasan singkat di akhir pekerjaannya:
 
 Dokumen dianggap selesai jika:
 
-- File `docs/90-ARCHIVE/legacy-documentation/ui-ux/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md` berhasil dibuat.
+- Referensi aktif tersedia di `docs/08-REFERENCE/ui-ux/UI_UX_DEFAULT_ADMIN_DASHBOARD_RULES.md`.
 - Isinya jelas, tegas, dan bisa dipakai agent sebagai guardrail.
 - Menyebut file source of truth.
 - Mengunci font, spacing, card, table, button, form, tab, badge, theme, responsive.

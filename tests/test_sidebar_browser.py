@@ -14,14 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture()
-def page():
+def page(request):
     playwright = pytest.importorskip("playwright.sync_api")
     env = Environment(loader=FileSystemLoader(ROOT / "templates"), autoescape=True)
     permission_keys = set()
     for template in ("base.html", "_hr_management_sidebar_children.html"):
         source = (ROOT / "templates/dashboard" / template).read_text(encoding="utf-8")
         permission_keys.update(re.findall(r'permissions\.get\("([^"]+)"', source))
-    html = env.get_template("dashboard/base.html").render(
+    render_context = dict(
         user=SimpleNamespace(role="hr_superadmin", email="sidebar@example.test"),
         permissions=dict.fromkeys(permission_keys, True),
         request=SimpleNamespace(endpoint="admin.employees"),
@@ -30,6 +30,10 @@ def page():
         if endpoint == "static" else "/" + endpoint,
         get_flashed_messages=lambda: [],
     )
+    overrides = getattr(request, "param", {})
+    render_context["permissions"].update(overrides.get("permissions", {}))
+    render_context.update({key: value for key, value in overrides.items() if key != "permissions"})
+    html = env.get_template("dashboard/base.html").render(**render_context)
     # Only sidebar JS runs: unrelated APIs/theme polling cannot leave this fixture.
     def serve(route):
         path = route.request.url.split("sidebar.test", 1)[-1].split("?", 1)[0]
@@ -52,6 +56,45 @@ def page():
         assert errors == []
         context.close()
         browser.close()
+
+
+@pytest.mark.parametrize("page", [
+    {"active": "bulk_operations", "request": SimpleNamespace(endpoint="admin.bulk_operations")},
+    {"active": "employees"},
+    {"active": "assignments", "request": SimpleNamespace(endpoint="admin.assignments")},
+    {"active": "projects", "project_workspace_available": True,
+     "request": SimpleNamespace(endpoint="admin.project_workforce")},
+    {"active": "bulk_operations", "permissions": {"view_calendar": False}},
+], indirect=True)
+def test_bulk_is_one_independent_top_level_entry(page):
+    nav = page.locator('#dashboardNavigation')
+    bulk = nav.locator('a[href="/admin.bulk_operations"]')
+    assert bulk.count() == 1
+    assert bulk.evaluate('node => node.parentElement.id') == 'dashboardNavigation'
+    assert nav.locator('.nav-children a[href="/admin.bulk_operations"]').count() == 0
+    calendar = nav.locator('a[href="/admin.calendar_page"]')
+    if calendar.count():
+        assert bulk.evaluate('node => node.nextElementSibling.getAttribute("href")') == '/admin.calendar_page'
+    if bulk.get_attribute('aria-current') == 'page':
+        assert nav.locator('a.active').count() == 1
+        assert nav.locator('.nav-disclosure.active').count() == 0
+    for width, collapsed in ((1440, False), (1440, True), (390, True)):
+        page.set_viewport_size({'width': width, 'height': 844})
+        page.evaluate('(collapsed) => document.querySelector(".shell").classList.toggle("sidebar-collapsed", collapsed)', collapsed)
+        bulk.scroll_into_view_if_needed()
+        assert bulk.is_visible()
+        assert bulk.get_attribute('title') == 'Bulk Operations'
+        assert bulk.locator('svg').is_visible()
+        assert bulk.bounding_box()['x'] + bulk.bounding_box()['width'] <= page.locator('.sidebar').bounding_box()['width']
+
+
+@pytest.mark.parametrize("page", [
+    {"permissions": {"manage_employees_view": False}},
+    {"dashboard_menu_visibility": {"employees": False}},
+    {"user": SimpleNamespace(role="supervisor", email="supervisor@example.test")},
+], indirect=True)
+def test_bulk_sidebar_respects_existing_access(page):
+    assert page.locator('#dashboardNavigation a[href="/admin.bulk_operations"]').count() == 0
 
 
 def geometry(page):

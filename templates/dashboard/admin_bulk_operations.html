@@ -1,5 +1,5 @@
 {% extends "dashboard/base.html" %}
-{% set active = "employees" %}
+{% set active = "bulk_operations" %}
 {% set heading = "Bulk Operations" %}
 {% set subtitle = "Pilih Employee dalam matriks, review perubahan, lalu jalankan operasi massal." %}
 
@@ -22,12 +22,12 @@
 
   <header class="bulk-header">
     <div>
-      <span class="bulk-eyebrow">HR MANAGEMENT · OPERASI MASSAL</span>
+      <span class="bulk-eyebrow">WORKSPACE · OPERASI MASSAL</span>
       <h2>Bulk Operations</h2>
       <p>Pilih Employee → atur perubahan → review dampak → terapkan. Perubahan sel belum tersimpan sebelum Apply.</p>
     </div>
     <div class="bulk-header__actions">
-      <a class="btn secondary" href="{{ bulk_urls.employee_list }}">Kembali ke List Employee</a>
+      <a class="btn secondary" href="{{ bulk_urls.employee_list }}">Buka List Employee</a>
       <button class="btn secondary" type="button" data-bulk-refresh>Refresh</button>
     </div>
   </header>
