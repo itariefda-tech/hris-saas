@@ -429,3 +429,38 @@ def test_matrix_browser_pagination_preserves_stale_version_and_recovers_load_fai
         assert shirt.input_value() == 'S'
         assert page.locator('[data-select-filtered]').is_enabled()
         assert errors == []
+
+
+@pytest.mark.skipif(sync_playwright is None, reason='Playwright is not installed')
+def test_matrix_shift_drag_pans_horizontally_and_vertically(batch1_app):
+    application, path = batch1_app
+    with sqlite3.connect(path) as conn:
+        conn.executemany("""INSERT INTO employees(id,nik,employee_number,name,full_name,email,
+                            no_hp,address,gender,status_nikah,is_active,tenant_id,created_at)
+                            VALUES(?,?,?,?,?,?,?,'Synthetic address','male','single',1,1,CURRENT_TIMESTAMP)""",
+                         [(9400+i, f'PAN-{i:03}', f'PAN-{i:03}', f'Pan {i:03}', f'Pan {i:03}', f'pan-{i}@example.test', f'0828{i:06}') for i in range(30)])
+    with browser_workspace(application) as (page, errors):
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.goto('/dashboard/admin/bulk-operations', wait_until='networkidle')
+        wait_rows(page)
+        scroller = page.locator('[data-matrix-scroll]')
+        scroller.scroll_into_view_if_needed()
+        overflow = scroller.evaluate('node => ({ horizontal: node.scrollWidth - node.clientWidth, vertical: node.scrollHeight - node.clientHeight })')
+        assert overflow['horizontal'] > 100 and overflow['vertical'] > 100
+        scroller.evaluate('node => { node.scrollLeft = 80; node.scrollTop = 80; }')
+        before = scroller.evaluate('node => ({ left: node.scrollLeft, top: node.scrollTop })')
+        page.keyboard.down('Shift')
+        scroller.hover()
+        assert scroller.evaluate('node => node.classList.contains("is-pan-ready") && getComputedStyle(node).cursor') == 'grab'
+        box = scroller.bounding_box()
+        start_x, start_y = box['x'] + box['width'] - 50, box['y'] + box['height'] - 50
+        page.mouse.move(start_x, start_y)
+        page.mouse.down()
+        assert scroller.evaluate('node => node.classList.contains("is-panning") && getComputedStyle(node).cursor') == 'grabbing'
+        page.mouse.move(start_x - 70, start_y - 70)
+        page.wait_for_function('(before) => { const node = document.querySelector("[data-matrix-scroll]"); return node.scrollLeft > before.left && node.scrollTop > before.top; }', arg=before)
+        page.mouse.up()
+        assert scroller.evaluate('node => !node.classList.contains("is-panning") && node.classList.contains("is-pan-ready")')
+        page.keyboard.up('Shift')
+        assert scroller.evaluate('node => !node.classList.contains("is-pan-ready")')
+        assert errors == []

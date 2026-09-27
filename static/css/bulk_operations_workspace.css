@@ -89,6 +89,8 @@ html[data-theme="light"] .bulk-side-filter { background: linear-gradient(145deg,
 .bulk-command-check { min-height: 40px; align-self: end; }
 .bulk-workspace .project-table-wrap { max-width: 100%; overflow: auto; border: 1px solid var(--border); border-radius: 14px; }
 .project-table-wrap.bulk-table-wrap { max-height: 62vh; min-height: 100px; isolation: isolate; overscroll-behavior-x: contain; }
+.project-table-wrap.bulk-table-wrap.is-pan-ready, .project-table-wrap.bulk-table-wrap.is-pan-ready * { cursor: grab !important; }
+.project-table-wrap.bulk-table-wrap.is-panning, .project-table-wrap.bulk-table-wrap.is-panning * { cursor: grabbing !important; user-select: none !important; }
 .bulk-table { width: 100%; min-width: 1140px; border-collapse: collapse; }
 .bulk-table th { position: sticky; top: 0; z-index: 2; padding: 11px 13px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 90%, var(--border)); color: var(--muted); font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-align: left; text-transform: uppercase; }
 .bulk-table td { padding: 10px 13px; border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent); color: var(--text); font-size: 13px; vertical-align: middle; }

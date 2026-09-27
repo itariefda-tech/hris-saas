@@ -792,9 +792,10 @@ become a second Employee owner.
 The current workspace uses a shared compact Employee matrix across all five domain
 tabs. Checkbox and Employee name remain frozen horizontally on desktop and mobile;
 NIP follows Employee in the column order and scrolls with the remaining context
-columns. Every matrix cell is a single non-wrapping
-line, with content-sized columns, 36px rows, sticky headers, and local horizontal
-scrolling. Department and Position labels are read-only projections from the existing
+columns. Every matrix cell is a single non-wrapping line, with content-sized columns,
+36px rows, sticky headers, and local horizontal scrolling. Hold Shift and drag with
+the left mouse button inside the matrix to pan both axes; its cursor changes from
+`grab` to `grabbing` during the gesture. Department and Position labels are read-only projections from the existing
 Employee directory, alongside its effective Assignment label. No placement is read
 from legacy Employee Site fields.
 The first column header contains two checkboxes separated by `|`: left selects the

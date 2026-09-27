@@ -13,6 +13,19 @@ Scope: `/dashboard/admin/bulk-operations`, its existing Employee row projection,
 shared selection/staging, and existing Assignment, Movement, and Roster commands.
 All mutations used disposable pytest SQLite databases and local Flask/Chromium.
 
+## Shift-drag matrix pan follow-up
+
+The matrix accepts a native Shift + left-mouse drag gesture. While Shift is held, the
+scroll region and its contents show a `grab` cursor; dragging changes both `scrollLeft`
+and `scrollTop`, with pointer capture preserving the gesture outside the table. During
+the drag the cursor becomes `grabbing` and text selection is suppressed. Releasing the
+mouse retains `grab` while Shift remains held; releasing Shift restores the normal
+cursor. No external plugin, endpoint, or persistence behavior is involved.
+
+Focused browser verification created 30 disposable synthetic Employee rows to force
+both overflows at 390px width. It returned **1 PASS / 0 FAIL / 0 SKIP** in 26.53s,
+covering cursor states, horizontal pan, vertical pan, pointer release, and Shift release.
+
 ## Result and ownership
 
 - The selection matrix stays visible across all five domain tabs. Only the active
