@@ -109,7 +109,19 @@
                         >{{ cell.shift_code }}</span>
                       {% endif %}
                     {% else %}
-                      <span class="matrix-cell-empty" title="{{ row.employee_name }} {{ d.date }}">-</span>
+                      {% if row.assignment_id %}
+                        <button
+                          type="button"
+                          class="matrix-cell-empty matrix-cell-empty--interactive"
+                          data-matrix-cell-create
+                          data-roster-assignment-id="{{ row.assignment_id }}"
+                          data-roster-date="{{ d.date }}"
+                          title="Quick Assign: {{ row.employee_name }} ({{ d.date }})"
+                          aria-label="Tambah roster {{ row.employee_name }} {{ d.date }}"
+                        >+</button>
+                      {% else %}
+                        <span class="matrix-cell-empty" title="{{ row.employee_name }} {{ d.date }}">-</span>
+                      {% endif %}
                     {% endif %}
                   </td>
                 {% endfor %}
@@ -150,6 +162,10 @@
           <div class="matrix-legend-card">
             <div class="matrix-card-title-row" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;">
               <div class="matrix-card-title" style="margin-bottom: 0;">KODE &amp; JAM SHIFT</div>
+              <button class="btn secondary mini-btn" type="button" data-modal-open="matrixShiftSetupModal" aria-label="Setup Shift" title="Atur Master Shift Project" style="height: 28px; padding: 0 10px; font-size: 11px; font-weight: 700; border-radius: 7px; display: inline-flex; align-items: center; gap: 4px;">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                <span>Setup Shift</span>
+              </button>
             </div>
             <div class="matrix-legend-table-wrap">
               <table class="matrix-legend-table" aria-label="Keterangan kode shift">

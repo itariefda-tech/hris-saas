@@ -223,6 +223,7 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             assert page.locator("#rotationTemplateModal").count() == 0
             assert page.locator("[data-rotation-template-create]").count() == 0
             page.locator('#roster-daily-project-filter').select_option('91200')
+            page.wait_for_url('**site_id=91200*')
             page.wait_for_load_state('networkidle')
             setup_form = page.locator('[data-roster-group-setup]')
             assert setup_form.locator('#setup-site').input_value() == '91200'
@@ -248,9 +249,11 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             setup_form.get_by_role('button', name='Preview', exact=True).click()
             setup_form.locator('[data-setup-result]').wait_for(state='visible')
             setup_form.get_by_role('button', name='Konfirmasi & Terapkan Roster', exact=True).click()
-            page.wait_for_url('**/rosters?**site_id=91200*', wait_until='networkidle')
+            page.wait_for_url('**list_month=2026-09**', wait_until='networkidle')
             page.reload(wait_until='networkidle')
-            assert page.get_by_text('Regu Browser', exact=True).first.is_visible()
+            regu_browser = page.get_by_text('Regu Browser', exact=True).first
+            regu_browser.wait_for(state='visible')
+            assert regu_browser.is_visible()
             conn = presensi._db_connect()
             try:
                 assert conn.execute(
@@ -269,7 +272,9 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             history_dialog.wait_for(state="hidden")
             assert not history_dialog.is_visible()
             page.goto(base_url + "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=history", wait_until="networkidle")
-            assert page.get_by_role("dialog", name="Log History", exact=True).is_visible()
+            history_modal = page.get_by_role("dialog", name="Log History", exact=True)
+            history_modal.wait_for(state="visible")
+            assert history_modal.is_visible()
             body_widths = page.evaluate(
                 "() => ({ scroll: document.body.scrollWidth, client: document.documentElement.clientWidth })"
             )

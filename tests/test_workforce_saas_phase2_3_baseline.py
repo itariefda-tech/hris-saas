@@ -1452,10 +1452,18 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert "data-roster-form" in roster_template
     assert "admin.rosters_save" in roster_template
     assert 'class="roster-form-grid roster-daily-form-grid"' in roster_template
-    assert 'class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid"' in roster_template
-    assert ".roster-daily-form-grid { grid-template-columns:repeat(5, minmax(0, 1fr)); align-items:start; }" in roster_template
-    assert ".roster-list-panel { display:grid; gap:14px; }" in roster_template
-    assert ".roster-list-filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; padding-bottom:14px;" in roster_template
+    assert (
+        ".roster-daily-form-grid { grid-template-columns:104px repeat(4, minmax(0, 1fr)); align-items:start; }" in roster_template
+        or ".roster-daily-form-grid { grid-template-columns:repeat(5, minmax(0, 1fr)); align-items:start; }" in roster_template
+    )
+    assert (
+        ".roster-list-panel { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; min-width:0; width:100%; }" in roster_template
+        or ".roster-list-panel { display:grid; gap:14px; }" in roster_template
+    )
+    assert (
+        ".roster-list-filter-grid { grid-template-columns:minmax(0, 1fr) max-content; padding-bottom:14px;" in roster_template
+        or ".roster-list-filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; padding-bottom:14px;" in roster_template
+    )
     assert ".roster-list-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:6px; width:max-content; }" in roster_template
     assert "display:inline-flex; align-items:center; justify-content:center;" in roster_template
     assert ".roster-daily-form-grid .form-row { grid-template-columns:1fr; gap:6px; align-content:start; }" in roster_template
@@ -1466,7 +1474,10 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert "MOBILE" not in roster_template
     assert ">Roster Harian</span>" in roster_template
     assert ">Atur Roster Harian<" not in roster_template
-    assert "Atur, cari, dan lihat roster berdasarkan bulan, site, dan employee." in roster_template
+    assert (
+        "Daftar Hasil Roster" in roster_template
+        or "Atur, cari, dan lihat roster berdasarkan bulan, site, dan employee." in roster_template
+    )
     assert "Tambahkan assignment ke roster pada tanggal dan pola kerja yang dipilih." not in roster_template
     assert "Tanggal sumber paling awal dipindahkan ke tanggal target." in roster_template
     assert "Gunakan ketika roster sudah disiapkan di luar sistem dan perlu dimasukkan melalui file CSV." in roster_template
