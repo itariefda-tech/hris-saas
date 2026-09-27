@@ -17,9 +17,9 @@ All mutations used disposable pytest SQLite databases and local Flask/Chromium.
 
 - The selection matrix stays visible across all five domain tabs. Only the active
   command form is shown; uniform editing controls belong to Employee.
-- Matrix cells never wrap, columns follow content, and rows are 36px high. Header,
-  checkbox, NIP, and name freeze on desktop; mobile retains checkbox/NIP and lets
-  the full name scroll. Horizontal overflow stays inside the table region.
+- Matrix cells never wrap, columns follow content, and rows are 36px high. Checkbox
+  and Employee name freeze on desktop and mobile; NIP follows Employee and scrolls
+  with the remaining columns. Horizontal overflow stays inside the table region.
 - Department/Position context comes from the existing Employee directory projection.
   Site labels/filtering use effective dated Assignment, never legacy Employee Site.
 - Visible filters, removable inherited scope chips, URL persistence, and 25/50/100-row

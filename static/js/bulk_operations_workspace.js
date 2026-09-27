@@ -211,11 +211,11 @@
       });
       selectCell.appendChild(checkbox);
       tr.appendChild(selectCell);
-      tr.appendChild(createCell('td', row.employee_number, 'bulk-freeze bulk-freeze-number'));
       const identityCell = createCell('td', '', 'bulk-freeze bulk-freeze-name');
       const identity = document.createElement('div'); identity.className = 'bulk-identity';
       identity.appendChild(createCell('strong', row.full_name));
       identityCell.appendChild(identity); tr.appendChild(identityCell);
+      tr.appendChild(createCell('td', row.employee_number, 'bulk-employee-number'));
       const statusClass = ['inactive', 'resigned', 'terminated', 'blacklisted'].includes(row.employment_status) ? ' is-inactive' : ['suspended', 'probation'].includes(row.employment_status) ? ' is-warning' : '';
       const statusCell = document.createElement('td'); statusCell.appendChild(createCell('span', row.employment_status, `bulk-status${statusClass}`)); tr.appendChild(statusCell);
       tr.appendChild(createCell('td', row.department_name || '-'));
@@ -248,7 +248,6 @@
   function syncFrozenColumns() {
     const table = root.querySelector('.bulk-matrix');
     table.style.setProperty('--bulk-select-width', `${table.querySelector('th.bulk-freeze-select').getBoundingClientRect().width}px`);
-    table.style.setProperty('--bulk-number-width', `${table.querySelector('th.bulk-freeze-number').getBoundingClientRect().width}px`);
   }
   if (window.ResizeObserver) new ResizeObserver(syncFrozenColumns).observe(root.querySelector('.bulk-matrix'));
 

@@ -790,9 +790,9 @@ prevents partial success. Workspace batch tables are orchestration evidence and 
 become a second Employee owner.
 
 The current workspace uses a shared compact Employee matrix across all five domain
-tabs. Checkbox, NIP, and Employee name remain frozen horizontally on desktop; on
-screens up to 600px, checkbox and NIP remain frozen while the full name scrolls so
-the remaining columns stay reachable. Every matrix cell is a single non-wrapping
+tabs. Checkbox and Employee name remain frozen horizontally on desktop and mobile;
+NIP follows Employee in the column order and scrolls with the remaining context
+columns. Every matrix cell is a single non-wrapping
 line, with content-sized columns, 36px rows, sticky headers, and local horizontal
 scrolling. Department and Position labels are read-only projections from the existing
 Employee directory, alongside its effective Assignment label. No placement is read

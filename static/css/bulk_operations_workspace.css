@@ -119,8 +119,8 @@ html[data-theme="light"] .bulk-side-filter { background: linear-gradient(145deg,
 .bulk-matrix .bulk-freeze-select { left: 0; text-align: center; }
 .bulk-header-selection { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
 .bulk-header-selection label { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 28px; cursor: pointer; }
-.bulk-matrix .bulk-freeze-number { left: var(--bulk-select-width, 50px); font-variant-numeric: tabular-nums; }
-.bulk-matrix .bulk-freeze-name { left: calc(var(--bulk-select-width, 50px) + var(--bulk-number-width, 100px)); box-shadow: 3px 0 5px rgba(0,0,0,.08); }
+.bulk-matrix .bulk-freeze-name { left: var(--bulk-select-width, 50px); box-shadow: 3px 0 5px rgba(0,0,0,.08); }
+.bulk-matrix .bulk-employee-number { font-variant-numeric: tabular-nums; }
 .bulk-matrix input[type="checkbox"] { width: 16px; height: 16px; margin: 0; vertical-align: middle; accent-color: #2563eb; }
 .bulk-matrix .bulk-status { padding: 1px 7px; line-height: 20px; }
 .bulk-status.is-inactive { background: rgba(239,68,68,.15); color: #ef4444; }
@@ -138,11 +138,6 @@ html[data-theme="light"] .bulk-status.is-warning, html[data-theme="light"] .bulk
   .bulk-fill-controls { grid-template-columns: 1fr; gap: 10px; }
   .bulk-fill-actions { justify-content: stretch; }
   .bulk-fill-actions .btn { flex: 1 1 150px; }
-  .bulk-matrix .bulk-freeze-name { position: static; box-shadow: none; }
-  .bulk-matrix th.bulk-freeze-name { position: sticky; left: auto; z-index: 2; }
-  .bulk-matrix .bulk-freeze-number { box-shadow: 3px 0 5px rgba(0,0,0,.08); }
-  .bulk-freeze-help { font-size: 0; }
-  .bulk-freeze-help::after { content: 'Pilihan dan NIP tetap terlihat.'; font-size: 12px; }
 }
 .bulk-modal { position: fixed; z-index: 190; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(2,6,23,.72); }
 .bulk-modal[hidden] { display: none; }

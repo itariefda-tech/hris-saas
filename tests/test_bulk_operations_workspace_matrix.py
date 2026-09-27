@@ -118,6 +118,8 @@ def test_matrix_browser_compact_frozen_shared_domains_and_filter_reload(batch1_a
         assert abs((apply.bounding_box()['y'] + apply.bounding_box()['height']) - (field.bounding_box()['y'] + field.bounding_box()['height'])) < 2
         assert value.bounding_box()['width'] < selection.bounding_box()['width']
         assert row.locator('.bulk-identity').inner_text() == long_name
+        assert page.locator('.bulk-matrix thead th').evaluate_all("headers => headers.slice(1, 3).map(header => header.textContent.trim())") == ['Employee', 'NIP']
+        assert not row.locator('.bulk-employee-number').evaluate("node => node.classList.contains('bulk-freeze')")
         for theme in ('dark', 'light'):
             page.evaluate('(theme) => document.documentElement.dataset.theme = theme', theme)
             assert row.bounding_box()['height'] <= 40
@@ -127,11 +129,13 @@ def test_matrix_browser_compact_frozen_shared_domains_and_filter_reload(batch1_a
             page.screenshot(path=str(path.parent / f'bulk-matrix-{theme}-desktop.png'), full_page=True)
         scroller = page.locator('[data-matrix-scroll]')
         frozen = row.locator('.bulk-freeze-name')
+        nip = row.locator('.bulk-employee-number')
         before = frozen.bounding_box()['x']
+        nip_before = nip.bounding_box()['x']
         scroller.evaluate('node => { node.scrollLeft = 500; }')
         page.wait_for_function("document.querySelector('[data-matrix-scroll]').scrollLeft > 0")
         assert abs(frozen.bounding_box()['x'] - before) < 1
-        assert row.locator('.bulk-freeze-number').bounding_box()['x'] >= scroller.bounding_box()['x']
+        assert nip.bounding_box()['x'] < nip_before - 100
         assert frozen.evaluate('node => getComputedStyle(node).backgroundColor') != 'rgba(0, 0, 0, 0)'
         scroller.evaluate('node => { node.scrollLeft = 0; }')
         row.locator('input[type="checkbox"]').check()
@@ -142,11 +146,12 @@ def test_matrix_browser_compact_frozen_shared_domains_and_filter_reload(batch1_a
             assert page.locator(f'[data-domain-panel="{domain}"]').is_visible()
         page.set_viewport_size({'width': 390, 'height': 844})
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
-        nip = row.locator('.bulk-freeze-number')
+        frozen_before = frozen.bounding_box()['x']
         before = nip.bounding_box()['x']
         scroller.evaluate('node => { node.scrollLeft = 400; }')
-        assert abs(nip.bounding_box()['x'] - before) < 1
-        assert row.locator('.bulk-freeze-name').evaluate('node => getComputedStyle(node).position') == 'static'
+        assert nip.bounding_box()['x'] < before - 100
+        assert abs(frozen.bounding_box()['x'] - frozen_before) < 1
+        assert row.locator('.bulk-freeze-name').evaluate('node => getComputedStyle(node).position') == 'sticky'
         page.screenshot(path=str(path.parent / 'bulk-matrix-light-mobile.png'), full_page=True)
         page.set_viewport_size({'width': 1440, 'height': 1000})
         page.get_by_role('button', name='Hapus filter Bergabung sejak').click()
