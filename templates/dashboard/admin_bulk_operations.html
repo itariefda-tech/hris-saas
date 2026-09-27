@@ -47,58 +47,70 @@
     <article class="project-kpi"><span>Sel berubah</span><strong data-kpi-cells>0</strong><span>Batas {{ bulk_limits.cells }} sel</span></article>
   </section>
 
-  <form class="project-filter bulk-filter" data-bulk-filter>
-    <label class="form-row">
-      <span>Pencarian</span>
-      <input class="input" type="search" name="q" value="{{ bulk_filters.get('q', '') }}" placeholder="NIP atau nama Employee" />
-    </label>
-    <label class="form-row">
-      <span>Status</span>
-      <select class="input" name="status">
-        <option value="">Semua status</option>
-        {% for value, label in [('draft','Draft'),('active','Active'),('probation','Probation'),('contract','Contract'),('permanent','Permanent'),('suspended','Suspended'),('inactive','Inactive'),('resigned','Resigned'),('terminated','Terminated'),('blacklisted','Blacklisted')] %}
-        <option value="{{ value }}"{% if bulk_filters.get('status') == value %} selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    {% for key, label, reference in [('site_id', 'Site / Penempatan', 'sites'), ('department_id', 'Department', 'departments'), ('position_id', 'Position', 'positions')] %}
-    <label class="form-row"><span>{{ label }}</span>
-      <select class="input" name="{{ key }}">
-        <option value="">Semua {{ label }}</option>
-        {% set selected = bulk_filters.get(key, '')|string %}
-        {% if selected and selected not in bulk_references[reference]|map(attribute='id')|map('string')|list %}
-        <option value="{{ selected }}" selected>Referensi #{{ selected }} (filter bawaan)</option>
-        {% endif %}
-        {% for item in bulk_references[reference] %}<option value="{{ item.id }}"{% if selected == item.id|string %} selected{% endif %}>{{ item.name }}</option>{% endfor %}
-      </select>
-    </label>
-    {% endfor %}
-    <label class="form-row">
-      <span>Urutkan</span>
-      <select class="input" name="sort">
-        <option value="name"{% if bulk_filters.get('sort') == 'name' %} selected{% endif %}>Nama</option>
-        <option value="employee_number"{% if bulk_filters.get('sort') == 'employee_number' %} selected{% endif %}>NIP</option>
-        <option value="status"{% if bulk_filters.get('sort') == 'status' %} selected{% endif %}>Status</option>
-        <option value="created_at"{% if bulk_filters.get('sort') == 'created_at' %} selected{% endif %}>Tanggal dibuat</option>
-      </select>
-    </label>
-    <label class="form-row">
-      <span>Arah</span>
-      <select class="input" name="direction">
-        <option value="asc"{% if bulk_filters.get('direction', 'asc') == 'asc' %} selected{% endif %}>A–Z / Lama–Baru</option>
-        <option value="desc"{% if bulk_filters.get('direction') == 'desc' %} selected{% endif %}>Z–A / Baru–Lama</option>
-      </select>
-    </label>
-    {% for key, value in bulk_filters.items() if key not in ['q', 'status', 'sort', 'direction', 'site_id', 'department_id', 'position_id'] %}
-    <input type="hidden" name="{{ key }}" value="{{ value }}" />
-    {% endfor %}
-    <button class="btn bulk-primary" type="submit">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 6 7v5l4 2v-7l6-7H4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-      Terapkan
-    </button>
-    <button class="btn secondary" type="button" data-filter-reset>Reset filter</button>
+  <section class="bulk-filter-toolbar" aria-label="Pencarian dan filter matriks">
+    <div class="bulk-filter-toolbar__controls">
+      <form class="bulk-search" data-bulk-search role="search">
+        <label class="sr-only" for="bulk-search-input">Cari Employee</label>
+        <input class="input" id="bulk-search-input" type="search" name="q" value="{{ bulk_filters.get('q', '') }}" placeholder="Cari NIP atau nama Employee" />
+        <button class="bulk-search-submit" type="submit" aria-label="Cari Employee" title="Cari Employee">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        </button>
+      </form>
+      <div class="bulk-filter-shell" data-bulk-filter-shell data-ui-route="{{ side_filter_panel.route_name }}">
+        <button class="btn secondary bulk-filter-trigger{% if side_filter_panel.active_filter_count %} has-active-filters{% endif %}" type="button" data-bulk-filter-toggle aria-label="Buka filter matriks" title="Filter" aria-expanded="false" aria-controls="bulk-filter-panel" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+          <span class="bulk-filter-trigger__count" data-bulk-filter-count{% if not side_filter_panel.active_filter_count %} hidden{% endif %}>{{ side_filter_panel.active_filter_count }}</span>
+        </button>
+        <form class="bulk-side-filter employee-filter-panel" id="bulk-filter-panel" data-bulk-filter data-ui-route="{{ side_filter_panel.route_name }}" role="dialog" aria-label="Filter matriks Employee" tabindex="-1" hidden>
+          {% include "dashboard/partials/side_filter_panel_header.html" %}
+          <div class="employee-filter-panel-body">
+            <label class="employee-filter-field">
+              <span>Status</span>
+              <select class="input" name="status">
+                <option value="">Semua status</option>
+                {% for value, label in [('draft','Draft'),('active','Active'),('probation','Probation'),('contract','Contract'),('permanent','Permanent'),('suspended','Suspended'),('inactive','Inactive'),('resigned','Resigned'),('terminated','Terminated'),('blacklisted','Blacklisted')] %}
+                <option value="{{ value }}"{% if bulk_filters.get('status') == value %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            {% for key, label, reference in [('site_id', 'Site / Penempatan', 'sites'), ('department_id', 'Department', 'departments'), ('position_id', 'Position', 'positions')] %}
+            <label class="employee-filter-field"><span>{{ label }}</span>
+              <select class="input" name="{{ key }}">
+                <option value="">Semua {{ label }}</option>
+                {% set selected = bulk_filters.get(key, '')|string %}
+                {% if selected and selected not in bulk_references[reference]|map(attribute='id')|map('string')|list %}
+                <option value="{{ selected }}" selected>Referensi #{{ selected }} (filter bawaan)</option>
+                {% endif %}
+                {% for item in bulk_references[reference] %}<option value="{{ item.id }}"{% if selected == item.id|string %} selected{% endif %}>{{ item.name }}</option>{% endfor %}
+              </select>
+            </label>
+            {% endfor %}
+            <label class="employee-filter-field">
+              <span>Urutkan</span>
+              <select class="input" name="sort">
+                <option value="name"{% if bulk_filters.get('sort') == 'name' %} selected{% endif %}>Nama</option>
+                <option value="employee_number"{% if bulk_filters.get('sort') == 'employee_number' %} selected{% endif %}>NIP</option>
+                <option value="status"{% if bulk_filters.get('sort') == 'status' %} selected{% endif %}>Status</option>
+                <option value="created_at"{% if bulk_filters.get('sort') == 'created_at' %} selected{% endif %}>Tanggal dibuat</option>
+              </select>
+            </label>
+            <label class="employee-filter-field">
+              <span>Arah</span>
+              <select class="input" name="direction">
+                <option value="asc"{% if bulk_filters.get('direction', 'asc') == 'asc' %} selected{% endif %}>A–Z / Lama–Baru</option>
+                <option value="desc"{% if bulk_filters.get('direction') == 'desc' %} selected{% endif %}>Z–A / Baru–Lama</option>
+              </select>
+            </label>
+            {% for key, value in bulk_filters.items() if key not in ['q', 'status', 'sort', 'direction', 'site_id', 'department_id', 'position_id'] %}
+            <input type="hidden" name="{{ key }}" value="{{ value }}" />
+            {% endfor %}
+            <div class="bulk-inherited-filters" data-inherited-filters hidden></div>
+          </div>
+        </form>
+      </div>
+    </div>
     <div class="bulk-scope-summary" data-scope-summary aria-live="polite"></div>
-  </form>
+  </section>
 
   <section class="bulk-stage-panel" data-employee-matrix aria-label="Matriks pilihan Employee">
     {% if not bulk_can_manage %}

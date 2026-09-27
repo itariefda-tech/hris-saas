@@ -89373,6 +89373,7 @@ def admin_bp() -> Blueprint:
     @bp.route("/bulk-operations", methods=["GET"])
     def bulk_operations():
         from services.employee import EmployeeServiceError
+        from services.ui_filter_panel import build_side_filter_panel_context
 
         guarded = _bulk_operations_guard()
         if len(guarded) == 4:
@@ -89390,6 +89391,16 @@ def admin_bp() -> Blueprint:
             user=user,
             permissions=permissions,
             bulk_filters=filters,
+            side_filter_panel=build_side_filter_panel_context(
+                title="Bulk Operations",
+                values={
+                    key: value for key, value in filters.items()
+                    if not (key == "sort" and value == "name")
+                    and not (key == "direction" and value == "asc")
+                },
+                filter_keys=(key for key in filters if key != "q"),
+                route_name="ui.side-filter-panel.v1.bulk-operations",
+            ),
             bulk_urls={
                 "rows": url_for("admin.bulk_operations_employee_rows"),
                 "selection": url_for("admin.bulk_operations_employee_selection"),

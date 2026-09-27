@@ -21,13 +21,41 @@
 .project-kpi > span:first-of-type { color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
 .project-kpi strong { color: var(--text); font-size: 26px; font-weight: 850; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .project-kpi > span:last-child { color: var(--muted); font-size: 12px; font-weight: 600; }
-.project-filter.bulk-filter { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; padding: 16px 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); }
-.bulk-filter .form-row, .bulk-fill-controls .form-row { display: flex; min-width: 155px; flex: 1 1 165px; flex-direction: column; gap: 6px; }
-.bulk-filter .form-row { max-width: 260px; }
+.bulk-fill-controls .form-row { display: flex; min-width: 155px; flex: 1 1 165px; flex-direction: column; gap: 6px; }
 .bulk-workspace .form-row { align-items: stretch; text-align: left; }
-.bulk-filter .form-row > span, .bulk-fill-controls .form-row > span { color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
-.bulk-filter .input, .bulk-fill-controls .input { height: 40px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 13.5px; }
-.bulk-filter .input:focus, .bulk-fill-controls .input:focus, .bulk-cell:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+.bulk-fill-controls .form-row > span { color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
+.bulk-fill-controls .input { height: 40px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 13.5px; }
+.bulk-search .input:focus, .bulk-side-filter .input:focus, .bulk-fill-controls .input:focus, .bulk-cell:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }
+.bulk-filter-toolbar { display: grid; gap: 10px; min-width: 0; }
+.bulk-filter-toolbar__controls { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.bulk-search { display: flex; align-items: center; position: relative; flex: 0 1 340px; min-width: 0; }
+.bulk-search .input { width: 100%; min-width: 0; height: 40px; padding: 8px 42px 8px 12px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); font-size: 13px; }
+.bulk-search-submit { position: absolute; right: 3px; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.bulk-search-submit svg, .bulk-filter-trigger > svg { width: 18px; height: 18px; }
+.bulk-filter-shell { flex: 0 0 auto; }
+.bulk-workspace .btn.bulk-filter-trigger { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 1.5px solid var(--border); border-radius: 10px; background: color-mix(in srgb,var(--panel) 80%,var(--border)); color: var(--text); }
+.bulk-workspace .btn.bulk-filter-trigger:hover, .bulk-workspace .btn.bulk-filter-trigger.has-active-filters { border-color: var(--accent); color: var(--accent); }
+.bulk-filter-trigger__count { position: absolute; top: -6px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #2563eb; color: #fff; font-size: 10px; font-weight: 800; line-height: 16px; }
+.bulk-side-filter { position: fixed; z-index: 80; display: flex; flex-direction: column; width: min(320px,calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: hidden; border: 1px solid color-mix(in srgb,var(--accent) 18%,var(--border)); border-radius: 16px; background: var(--panel); color: var(--text); box-shadow: 0 4px 6px rgba(0,0,0,.04),0 10px 30px rgba(0,0,0,.14),0 24px 56px rgba(0,0,0,.12); }
+.bulk-side-filter .employee-filter-panel-header { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); background: linear-gradient(135deg,color-mix(in srgb,var(--panel) 92%,var(--accent) 8%),color-mix(in srgb,var(--panel) 98%,var(--accent) 2%)); }
+.bulk-side-filter .employee-filter-panel-header-main, .bulk-side-filter .employee-filter-panel-header-actions, .bulk-side-filter .employee-filter-panel-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bulk-side-filter .employee-filter-panel-title { font-size: 13px; font-weight: 800; }
+.bulk-side-filter .employee-filter-panel-title > svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--accent); }
+.bulk-side-filter .employee-filter-panel-header button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; height: 30px; border-radius: 8px; cursor: pointer; }
+.bulk-side-filter .employee-filter-panel-reset, .bulk-side-filter .employee-filter-panel-close { width: 28px; padding: 0; border: 1px solid var(--border); background: transparent; color: var(--muted); }
+.bulk-side-filter .employee-filter-panel-header-actions svg, .bulk-side-filter .employee-filter-panel-close svg { width: 14px; height: 14px; }
+.bulk-side-filter .employee-filter-panel-apply { padding: 5px 10px; border: 0; background: linear-gradient(135deg,#2563eb,#1d4ed8); color: #fff; font-size: 12px; font-weight: 800; }
+.bulk-side-filter .employee-filter-panel-badge { min-width: 18px; padding: 3px 5px; border-radius: 999px; background: #2563eb; color: #fff; font-size: 10px; text-align: center; }
+.bulk-side-filter .employee-filter-panel-body { display: grid; grid-template-columns: minmax(0,1fr); min-height: 0; gap: 0; padding: 12px 16px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; }
+.bulk-side-filter .employee-filter-field { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin: 0; padding: 8px 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
+.bulk-side-filter .employee-filter-field > span { display: flex; align-items: center; gap: 6px; text-align: left; color: var(--muted); font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+.bulk-side-filter .employee-filter-field.has-value { border-bottom-color: var(--accent); }
+.bulk-side-filter .employee-filter-field.has-value > span::after { content: ''; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: #10b981; }
+.bulk-side-filter .input { width: 100%; min-width: 0; height: 36px; min-height: 36px; padding: 7px 10px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 13px; }
+.bulk-inherited-filters { display: grid; gap: 6px; padding-top: 8px; color: var(--muted); font-size: 12px; }
+.bulk-inherited-filters button { padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); text-align: left; cursor: pointer; }
+html[data-theme="light"] .bulk-side-filter { background: linear-gradient(145deg,#fff,#f8fafc); border-color: rgba(226,232,240,.95); box-shadow: 0 18px 42px rgba(15,23,42,.16); }
+@media (max-width:760px) { .bulk-search { flex: 1 1 auto; } }
 .bulk-workspace .btn.bulk-primary, html[data-theme="light"] .bulk-workspace .btn.bulk-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 9px 20px; border-color: #2563eb; border-radius: 10px; background: linear-gradient(135deg,#2563eb,#1d4ed8); color: #fff; font-weight: 800; }
 .bulk-workspace .btn.bulk-primary:hover { background: #1d4ed8; box-shadow: 0 6px 18px rgba(37,99,235,.35); }
 .bulk-primary svg { width: 17px; height: 17px; }
@@ -100,7 +128,6 @@ html[data-theme="light"] .bulk-status, html[data-theme="light"] .bulk-outcome { 
 html[data-theme="light"] .bulk-status.is-inactive, html[data-theme="light"] .bulk-outcome.is-blocked, html[data-theme="light"] .bulk-state.is-error { color: #dc2626; }
 html[data-theme="light"] .bulk-status.is-warning, html[data-theme="light"] .bulk-outcome.is-unchanged { color: #b45309; }
 @media (max-width:600px) {
-  .bulk-filter .form-row { max-width: none; }
   .bulk-matrix .bulk-freeze-name { position: static; box-shadow: none; }
   .bulk-matrix th.bulk-freeze-name { position: sticky; left: auto; z-index: 2; }
   .bulk-matrix .bulk-freeze-number { box-shadow: 3px 0 5px rgba(0,0,0,.08); }

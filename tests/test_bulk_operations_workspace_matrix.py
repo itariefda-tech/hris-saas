@@ -135,18 +135,108 @@ def test_matrix_browser_compact_frozen_shared_domains_and_filter_reload(batch1_a
         page.get_by_role('button', name='Hapus filter Bergabung sejak').click()
         wait_rows(page)
         assert 'join_from' not in page.url
-        page.locator('[data-bulk-filter] [name="q"]').fill('Beta')
-        page.locator('[data-bulk-filter]').get_by_role('button', name='Terapkan', exact=True).click()
+        page.locator('[data-bulk-search] [name="q"]').fill('Beta')
+        page.locator('[data-bulk-search]').get_by_role('button', name='Cari Employee', exact=True).click()
         wait_rows(page)
         assert page.locator('[data-kpi-total]').inner_text() == '1'
         page.reload(wait_until='networkidle')
         wait_rows(page)
-        assert page.locator('[data-bulk-filter] [name="q"]').input_value() == 'Beta'
+        assert page.locator('[data-bulk-search] [name="q"]').input_value() == 'Beta'
         assert page.locator('[data-bulk-rows] tr[data-employee-id]').count() == 1
-        page.locator('[data-filter-reset]').click()
+        page.locator('[data-bulk-search] [name="q"]').fill('')
+        page.locator('[data-bulk-search] [name="q"]').press('Enter')
         wait_rows(page)
         assert page.locator('[data-kpi-total]').inner_text() == '2'
         assert errors == []
+
+
+@pytest.mark.skipif(sync_playwright is None, reason='Playwright is not installed')
+def test_matrix_side_filter_stages_reset_apply_and_independent_search(batch1_app):
+    application, path = batch1_app
+    with sqlite3.connect(path) as conn:
+        conn.execute("UPDATE employees SET is_active=0 WHERE id=9102")
+        conn.execute("UPDATE employee_employments SET employment_status='inactive' WHERE employee_id=9102")
+    with browser_workspace(application) as (page, errors):
+        page.goto('/dashboard/admin/bulk-operations?status=active&join_from=2020-01-01', wait_until='networkidle')
+        wait_rows(page)
+        panel = page.locator('[data-bulk-filter]')
+        toggle = page.locator('[data-bulk-filter-toggle]')
+        search = page.locator('[data-bulk-search] [name="q"]')
+        assert panel.get_attribute('data-ui-route') == 'ui.side-filter-panel.v1.bulk-operations'
+        assert panel.is_hidden() and search.is_visible()
+        assert toggle.locator('svg').count() == 1
+        assert 'Filter' not in toggle.inner_text()
+        assert abs(search.bounding_box()['y'] - toggle.bounding_box()['y']) < 2
+        assert page.locator('[data-bulk-rows] tr[data-employee-id]').count() == 1
+        requests = []
+        page.on('request', lambda request: requests.append(request.url) if '/employee/rows?' in request.url else None)
+        toggle.click()
+        assert panel.is_visible()
+        trigger_box, panel_box = toggle.bounding_box(), panel.bounding_box()
+        assert panel_box['x'] + panel_box['width'] <= trigger_box['x']
+        assert abs(panel_box['y'] - trigger_box['y']) < 2
+        for theme in ('dark', 'light'):
+            page.evaluate('(theme) => document.documentElement.dataset.theme = theme', theme)
+            assert panel.evaluate('node => node.scrollWidth <= node.clientWidth')
+            assert panel.locator('.employee-filter-panel-header').evaluate('node => node.scrollWidth <= node.clientWidth')
+            page.screenshot(path=str(path.parent / f'bulk-side-filter-{theme}.png'), full_page=True)
+        url_before = page.url
+        panel.get_by_role('button', name='Reset filter', exact=True).click()
+        assert panel.is_visible() and page.url == url_before and requests == []
+        assert panel.locator('[name="status"]').input_value() == ''
+        assert panel.locator('[name="sort"]').input_value() == 'name'
+        assert panel.locator('[data-efp-badge]').is_hidden()
+        assert page.locator('tr[data-employee-id="9101"]').is_visible()
+        panel.locator('[name="status"]').select_option('inactive')
+        assert requests == []
+        panel.get_by_role('button', name='Apply', exact=True).click()
+        wait_rows(page)
+        assert panel.is_hidden()
+        assert 'status=inactive' in page.url and 'join_from' not in page.url
+        assert page.locator('tr[data-employee-id="9102"]').is_visible()
+        search.fill('Beta')
+        search.press('Enter')
+        wait_rows(page)
+        page.reload(wait_until='networkidle')
+        wait_rows(page)
+        assert search.input_value() == 'Beta'
+        assert panel.locator('[name="status"]').input_value() == 'inactive'
+        toggle.click()
+        panel.locator('[name="status"]').select_option('active')
+        page.keyboard.press('Escape')
+        assert panel.is_hidden() and toggle.evaluate('node => node === document.activeElement')
+        search.fill('Alpha')
+        search.press('Enter')
+        wait_rows(page)
+        assert page.locator('[data-kpi-total]').inner_text() == '0'
+        assert 'status=inactive' in page.url
+        assert 'Inactive' in page.get_by_role('button', name='Hapus filter Status', exact=True).inner_text()
+        toggle.click()
+        assert panel.locator('[name="status"]').input_value() == 'active'
+        panel.get_by_role('button', name='Apply', exact=True).click()
+        wait_rows(page)
+        page.locator('[data-employee-id="9101"][data-field="shirt_size"]').fill('XL')
+        toggle.click()
+        panel.get_by_role('button', name='Reset filter', exact=True).click()
+        assert page.locator('[data-kpi-dirty]').inner_text() == '1'
+        page.once('dialog', lambda dialog: dialog.dismiss())
+        panel.get_by_role('button', name='Apply', exact=True).click()
+        assert panel.is_visible() and 'status=active' in page.url
+        assert page.locator('[data-kpi-dirty]').inner_text() == '1'
+        page.once('dialog', lambda dialog: dialog.accept())
+        panel.get_by_role('button', name='Apply', exact=True).click()
+        wait_rows(page)
+        assert panel.is_hidden() and page.locator('[data-kpi-dirty]').inner_text() == '0'
+        page.set_viewport_size({'width': 390, 'height': 844})
+        toggle.click()
+        trigger_box, panel_box = toggle.bounding_box(), panel.bounding_box()
+        assert panel_box['y'] >= trigger_box['y'] + trigger_box['height']
+        assert panel_box['x'] >= 0 and panel_box['x'] + panel_box['width'] <= 390
+        assert panel_box['y'] + panel_box['height'] <= 844
+        assert panel.locator('.employee-filter-panel-body').evaluate('node => getComputedStyle(node).overflowY') == 'auto'
+        page.screenshot(path=str(path.parent / 'bulk-side-filter-mobile.png'), full_page=True)
+        panel.get_by_role('button', name='Tutup filter panel').click()
+        assert panel.is_hidden() and errors == []
 
 
 @pytest.mark.skipif(sync_playwright is None, reason='Playwright is not installed')

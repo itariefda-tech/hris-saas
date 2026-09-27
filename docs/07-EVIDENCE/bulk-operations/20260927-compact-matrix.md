@@ -135,3 +135,42 @@ returned **2 PASS / 0 FAIL / 0 SKIP**, with 2 unrelated cases deselected (65.58s
 Desktop/mobile freeze and overflow, theme rendering, all-filtered selection, preview,
 apply/retry/reload passed. The generated desktop screenshot was inspected. Jinja parse
 and scoped `git diff --check` also passed. No backend contract changed.
+
+## Side Filter Panel V1 follow-up
+
+The matrix now adopts `ui.side-filter-panel.v1.bulk-operations` through the shared
+presentation wrapper and header partial. Search remains beside an icon-only filter
+trigger. Desktop opens the compact panel to the left; mobile opens it below the
+trigger with a scrollable body. Status, Site, Department, Position, sort, and direction
+remain connected to the existing row/selection endpoints and canonical domain queries.
+
+Panel edits and Reset are local until Apply. Reset clears inherited filters as well,
+without closing the panel, sending a row request, or discarding staged Employee edits.
+Apply retains the unsaved-edit confirmation. Search uses the applied scope while
+preserving pending panel edits; applied scope chip labels reflect applied values.
+Filters survive reload via the URL. Shared matrix selection and compact/frozen columns
+are preserved.
+
+Verification used disposable SQLite fixtures and local Flask/Chromium:
+
+| Gate | Result |
+|---|---:|
+| `tests/test_bulk_operations_workspace_matrix.py` | 5 PASS / 0 FAIL / 0 SKIP |
+| `tests/test_ui_filter_panel.py` | 1 PASS / 0 FAIL / 0 SKIP |
+| `tests/test_bulk_operations_workspace_batch1.py` | 4 PASS / 0 FAIL / 0 SKIP |
+
+The first two files ran together in 100.05s; Batch 1 ran in 57.29s. Aggregate:
+**10 PASS / 0 FAIL / 0 SKIP**. Browser coverage includes staged Reset/Apply,
+independent search, reload, inherited-filter removal, Escape/focus return, dirty-edit
+cancel/accept, desktop positioning, mobile bounds/scrolling, and the existing matrix
+selection, paste, preview/apply, retry, pagination/conflict, and GET-error recovery.
+Dark/light desktop and 390px mobile screenshots were inspected. Backend cases retain
+coverage for canonical context, tenant/permission guards, atomic writes, idempotency,
+and stale selection/preview rejection.
+
+JavaScript, changed Python, and Jinja syntax checks passed. Changed-document metadata,
+links, code references, and `git diff --check` passed. Repository documentation still
+reports the same 14 pre-existing diagnostics, all outside the changed documents.
+No failure occurred in this follow-up's selected tests. Production and real Employee
+data were not used. The next checkpoint is manual HR UAT of the filter workflow
+(P2, usability confirmation; safe in an authorized non-production environment).

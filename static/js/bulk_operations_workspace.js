@@ -75,7 +75,7 @@
     root.querySelector('[data-select-filtered]').checked = state.allFiltered;
     pageCheckbox.disabled = !canSelect || state.loading || state.busy || state.loadError || !loadedIds.length;
     root.querySelector('[data-select-filtered]').disabled = !canSelect || state.loading || state.busy || state.loadError || !state.total;
-    root.querySelectorAll('[data-bulk-domain], [data-bulk-refresh], [data-page-size], [data-bulk-filter] input, [data-bulk-filter] select, [data-bulk-filter] button').forEach((control) => { control.disabled = state.busy; });
+    root.querySelectorAll('[data-bulk-domain], [data-bulk-refresh], [data-page-size], [data-bulk-filter-toggle], [data-bulk-search] input, [data-bulk-search] button, [data-bulk-filter] input, [data-bulk-filter] select, [data-bulk-filter] button').forEach((control) => { control.disabled = state.busy; });
     root.querySelectorAll('[data-fill-apply], [data-fill-clear]').forEach((button) => {
       button.disabled = !canManage || state.loading || state.busy || state.loadError || !selectionCount;
     });
@@ -468,29 +468,101 @@
   };
 
   const filterForm = root.querySelector('[data-bulk-filter]');
-  function applyFilters(filters) {
-    if (state.busy) return;
-    if (isDirty() && !window.confirm('Filter baru akan membuang perubahan staging. Lanjutkan?')) return;
-    state.filters = filters; state.page = 1;
-    [...filterForm.elements].forEach((input) => {
-      if (input.name) input.value = filters[input.name] ?? (input.name === 'sort' ? 'name' : input.name === 'direction' ? 'asc' : '');
+  const searchForm = root.querySelector('[data-bulk-search]');
+  const searchInput = searchForm.elements.q;
+  const filterToggle = root.querySelector('[data-bulk-filter-toggle]');
+  const filterShell = root.querySelector('[data-bulk-filter-shell]');
+  const filterDefaults = { sort: 'name', direction: 'asc' };
+  const filterLabels = { q: 'Pencarian', status: 'Status', site_id: 'Site', department_id: 'Department', position_id: 'Position', job_level_id: 'Level', certificate_type_id: 'Sertifikasi', assignment_id: 'Assignment', join_from: 'Bergabung sejak', join_to: 'Bergabung sampai', profile_completeness: 'Kelengkapan profil', account_registration: 'Akun', contract_expiry_days: 'Kontrak berakhir (hari)', compliance_expiry_days: 'Kepatuhan berakhir (hari)', sort: 'Urutkan', direction: 'Arah' };
+  const filterControls = [...filterForm.elements].filter((input) => input.name);
+
+  function syncFilterDraft() {
+    let count = 0;
+    filterControls.forEach((control) => {
+      const hasValue = Boolean(control.value) && control.value !== filterDefaults[control.name];
+      if (hasValue) count += 1;
+      control.closest('.employee-filter-field')?.classList.toggle('has-value', hasValue);
     });
+    [root.querySelector('[data-bulk-filter-count]'), filterForm.querySelector('[data-efp-badge]')].forEach((badge) => {
+      badge.hidden = count === 0; badge.textContent = String(count);
+    });
+    filterToggle.classList.toggle('has-active-filters', count > 0);
+    filterToggle.setAttribute('aria-label', count ? `Buka filter matriks, ${count} filter dipilih` : 'Buka filter matriks');
+    const inherited = filterForm.querySelector('[data-inherited-filters]');
+    inherited.replaceChildren();
+    filterControls.filter((control) => control.type === 'hidden' && control.value).forEach((control) => {
+      const remove = createCell('button', `${filterLabels[control.name] || control.name}: ${control.value} ×`);
+      remove.type = 'button';
+      remove.setAttribute('aria-label', `Lepas filter bawaan ${filterLabels[control.name] || control.name}`);
+      remove.addEventListener('click', () => { control.value = ''; syncFilterDraft(); });
+      inherited.appendChild(remove);
+    });
+    inherited.hidden = !inherited.children.length;
+  }
+
+  function positionFilterPanel() {
+    if (filterForm.hidden) return;
+    const trigger = filterToggle.getBoundingClientRect();
+    const width = filterForm.getBoundingClientRect().width;
+    const mobile = window.matchMedia('(max-width: 760px)').matches;
+    const top = Math.max(12, Math.min(mobile ? trigger.bottom + 8 : trigger.top, window.innerHeight - 180));
+    const left = Math.max(12, Math.min(mobile ? trigger.right - width : trigger.left - width - 10, window.innerWidth - width - 12));
+    filterForm.style.left = `${left}px`;
+    filterForm.style.top = `${top}px`;
+    filterForm.style.maxHeight = `${Math.max(0, window.innerHeight - top - 12)}px`;
+  }
+  function closeFilterPanel(restoreFocus) {
+    filterForm.hidden = true; filterToggle.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) filterToggle.focus();
+  }
+  filterToggle.addEventListener('click', () => {
+    if (!filterForm.hidden) { closeFilterPanel(true); return; }
+    filterToggle.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (window.innerHeight - filterToggle.getBoundingClientRect().bottom < 280) filterToggle.scrollIntoView({ block: 'center', inline: 'nearest' });
+    filterForm.hidden = false; filterToggle.setAttribute('aria-expanded', 'true');
+    positionFilterPanel(); filterForm.focus({ preventScroll: true });
+  });
+  filterForm.querySelector('[data-employee-filter-close]').addEventListener('click', () => closeFilterPanel(true));
+  filterForm.querySelector('[data-employee-filter-reset]').addEventListener('click', () => {
+    filterControls.forEach((control) => { control.value = filterDefaults[control.name] || ''; });
+    syncFilterDraft();
+  });
+  filterForm.addEventListener('input', syncFilterDraft);
+  filterForm.addEventListener('change', syncFilterDraft);
+  document.addEventListener('click', (event) => {
+    if (!filterForm.hidden && !filterShell.contains(event.target)) closeFilterPanel(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !filterForm.hidden) { event.preventDefault(); closeFilterPanel(true); }
+  });
+  window.addEventListener('resize', positionFilterPanel);
+  window.addEventListener('scroll', positionFilterPanel, true);
+
+  function applyFilters(filters, preserveDraft) {
+    if (state.busy) return false;
+    if (isDirty() && !window.confirm('Filter baru akan membuang perubahan staging. Lanjutkan?')) return false;
+    state.filters = filters; state.page = 1;
+    searchInput.value = filters.q || '';
+    if (!preserveDraft) {
+      filterControls.forEach((input) => { input.value = filters[input.name] ?? filterDefaults[input.name] ?? ''; });
+      syncFilterDraft();
+    }
     const location = new URL(window.location.href);
     location.search = '';
     location.searchParams.set('domain', state.domain);
     Object.entries(filters).forEach(([key, value]) => location.searchParams.set(key, value));
     window.history.replaceState({}, '', location);
     renderScope(); loadRows({ force: true });
+    return true;
   }
   function renderScope() {
     const summary = root.querySelector('[data-scope-summary]');
     summary.replaceChildren();
-    const names = { q: 'Pencarian', status: 'Status', site_id: 'Site', department_id: 'Department', position_id: 'Position', job_level_id: 'Level', certificate_type_id: 'Sertifikasi', assignment_id: 'Assignment', join_from: 'Bergabung sejak', join_to: 'Bergabung sampai', profile_completeness: 'Kelengkapan profil', account_registration: 'Akun', contract_expiry_days: 'Kontrak berakhir (hari)', compliance_expiry_days: 'Kepatuhan berakhir (hari)' };
     Object.entries(state.filters).filter(([key, value]) => value !== '' && !['sort', 'direction'].includes(key)).forEach(([key, value]) => {
       const control = filterForm.elements.namedItem(key);
-      const display = control?.tagName === 'SELECT' ? control.selectedOptions[0]?.textContent || value : value;
-      const button = createCell('button', `${names[key] || key}: ${display} ×`);
-      button.type = 'button'; button.setAttribute('aria-label', `Hapus filter ${names[key] || key}`);
+      const display = control?.tagName === 'SELECT' ? [...control.options].find((option) => option.value === String(value))?.textContent || value : value;
+      const button = createCell('button', `${filterLabels[key] || key}: ${display} ×`);
+      button.type = 'button'; button.setAttribute('aria-label', `Hapus filter ${filterLabels[key] || key}`);
       button.addEventListener('click', () => { const filters = { ...state.filters }; delete filters[key]; applyFilters(filters); });
       summary.appendChild(button);
     });
@@ -500,9 +572,15 @@
     event.preventDefault();
     const filters = {};
     new FormData(filterForm).forEach((value, key) => { if (String(value).trim()) filters[key] = String(value).trim(); });
-    applyFilters(filters);
+    if (searchInput.value.trim()) filters.q = searchInput.value.trim();
+    if (applyFilters(filters)) closeFilterPanel(true);
   });
-  root.querySelector('[data-filter-reset]').addEventListener('click', () => applyFilters({ sort: 'name', direction: 'asc' }));
+  searchForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const filters = { ...state.filters };
+    if (searchInput.value.trim()) filters.q = searchInput.value.trim(); else delete filters.q;
+    applyFilters(filters, true);
+  });
   root.querySelector('[data-bulk-refresh]').addEventListener('click', () => loadRows());
   root.querySelector('[data-select-page]').addEventListener('change', (event) => {
     const checked = event.target.checked;
@@ -542,5 +620,5 @@
   });
   window.addEventListener('beforeunload', (event) => { if (isDirty()) { event.preventDefault(); event.returnValue = ''; } });
 
-  renderScope(); loadRows({ force: true });
+  syncFilterDraft(); renderScope(); loadRows({ force: true });
 })();

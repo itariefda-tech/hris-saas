@@ -801,9 +801,16 @@ The first column header contains two checkboxes separated by `|`: left selects t
 current page, right selects all filtered Employees across pages. Accessible labels
 and tooltips distinguish their scope; these controls are not duplicated above the table.
 
-Site, Department, and Position filters are visible. Inherited filters appear as
-removable scope chips; filter changes persist in the URL for reload. Pagination offers
-25/50/100 rows. Selection remains visible while configuring Assignment, Position,
+The matrix uses [Side Filter Panel V1](../08-REFERENCE/ui-ux/SIDE_FILTER_PANEL_V1.md)
+(`ui.side-filter-panel.v1.bulk-operations`), with search beside an icon-only filter
+trigger. Status, Site, Department, Position, and ordering controls share a compact,
+scrollable panel: left of the trigger on desktop, below it on mobile. Panel edits and
+Reset remain local until Apply; Reset also clears inherited filters without closing
+the panel or discarding staged Employee edits. Apply preserves the existing confirmation
+before discarding unsaved Employee changes. Search uses the applied filter scope and
+does not submit pending panel edits. Applied filters appear as removable scope chips
+and persist in the URL for reload; removing a scope chip still applies immediately.
+Pagination offers 25/50/100 rows. Selection remains visible while configuring Assignment, Position,
 Employment/Status, or Roster; only the active command panel appears. Uniform editing
 controls and columns appear only on the Employee tab.
 
