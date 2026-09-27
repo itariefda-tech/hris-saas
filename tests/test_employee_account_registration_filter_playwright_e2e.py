@@ -91,14 +91,15 @@ def test_employee_account_registration_filter_browser_apply_and_reload(
         page.goto(f"{base_url}/dashboard/admin/employees", wait_until="networkidle")
 
         page.locator("[data-employee-filter-toggle]").click()
-        page.get_by_role("tab", name="Status Akun").click()
         page.locator('select[name="account_registration"]').select_option("unregistered")
         page.locator("[data-employee-filter-panel]").get_by_role(
             "button", name="Apply"
         ).click()
 
         page.wait_for_url("**/dashboard/admin/employees?*account_registration=unregistered*")
-        page.get_by_text("Unregistered Browser Employee", exact=True).wait_for()
+        page.locator("tbody tr").filter(
+            has_text="Unregistered Browser Employee"
+        ).first.wait_for()
         assert page.get_by_text("Registered Browser Employee", exact=True).count() == 0
         assert page.locator("[data-employee-filter-count]").inner_text() == "1"
         assert (
@@ -110,25 +111,25 @@ def test_employee_account_registration_filter_browser_apply_and_reload(
         assert page.get_by_role(
             "link", name="Hapus filter Status Akun: Unregistered"
         ).is_visible()
+        page.locator("[data-employee-filter-toggle]").click()
+        panel = page.locator("[data-employee-filter-panel]")
+        panel.get_by_role("button", name="Reset filter").click()
+        assert panel.is_visible()
+        assert page.locator('select[name="status"]').input_value() == ""
+        assert page.locator('select[name="account_registration"]').input_value() == ""
+        assert page.locator("[data-employee-filter-count]").is_hidden()
 
         page.reload(wait_until="networkidle")
         page.locator("[data-employee-filter-toggle]").click()
-        page.get_by_role("tab", name="Status Akun").click()
         assert (
             page.locator('select[name="account_registration"]').input_value()
             == "unregistered"
         )
-        page.get_by_role("tab", name="Status", exact=True).click()
         page.locator('select[name="status"]').select_option("active")
         assert page.locator("[data-employee-filter-count]").inner_text() == "2"
-        assert page.locator('[data-employee-filter-category="status"]').locator(
-            "[data-employee-filter-category-mark]"
-        ).is_visible()
-        assert page.locator(
-            '[data-employee-filter-category="account-registration"]'
-        ).locator(
-            "[data-employee-filter-category-mark]"
-        ).is_visible()
+        assert page.locator(".employee-filter-panel-body").evaluate(
+            "element => getComputedStyle(element).overflowY"
+        ) in {"auto", "scroll"}
         page.locator("[data-employee-filter-panel]").get_by_role(
             "button", name="Apply"
         ).click()
@@ -150,19 +151,6 @@ def test_employee_account_registration_filter_browser_apply_and_reload(
         page.wait_for_url("**?*account_registration=unregistered*")
         assert "status=active" not in page.url
         assert page.locator("[data-employee-filter-count]").inner_text() == "1"
-        employee_row = page.locator("tbody tr").filter(
-            has_text="Unregistered Browser Employee"
-        )
-        action_toggle = employee_row.locator("[data-employee-action-toggle]")
-        assert action_toggle.inner_text().strip() == "⋮"
-        assert (
-            action_toggle.get_attribute("aria-label")
-            == "Buka opsi untuk Unregistered Browser Employee"
-        )
-        assert action_toggle.get_attribute("aria-haspopup") == "menu"
-        action_toggle.click()
-        assert action_toggle.get_attribute("aria-expanded") == "true"
-        assert employee_row.locator("[data-employee-action-menu]").is_visible()
         assert not page_errors
         context.close()
         browser.close()

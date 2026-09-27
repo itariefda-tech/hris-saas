@@ -13,3 +13,6 @@ code_references: []
 
 Reference documents provide operator, UI, API, mapping, or audit-method details. They supplement but do not override canonical module documents or ADRs. Read narrowly for the current concern.
 
+## UI/UX patterns
+
+- [Side Filter Panel v1](ui-ux/SIDE_FILTER_PANEL_V1.md)

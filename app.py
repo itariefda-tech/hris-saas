@@ -49,6 +49,7 @@ from payroll_engine import (
 from services.approval_routing.registry import APPROVAL_PERMISSION_LABELS
 from services.roster_matrix_service import build_roster_matrix
 from services.roster_matrix_pdf import render_roster_matrix_pdf
+from services.ui_filter_panel import build_side_filter_panel_context
 
 
 def _load_local_env() -> None:
@@ -88896,6 +88897,20 @@ def admin_bp() -> Blueprint:
             "contract_expiry_days": request.args.get("contract_expiry_days", ""), "compliance_expiry_days": request.args.get("compliance_expiry_days", ""),
             "sort": request.args.get("sort", "name"), "direction": request.args.get("direction", "asc"),
         }
+        employee_side_filter_panel = build_side_filter_panel_context(
+            title="Employee",
+            values=filters,
+            filter_keys=(
+                "status",
+                "site_id",
+                "position_id",
+                "job_level_id",
+                "certificate_type_id",
+                "profile_completeness",
+                "account_registration",
+            ),
+            route_name="ui.side-filter-panel.v1.employee-directory",
+        )
         page = max(1, request.args.get("page", 1, type=int))
         per_page = request.args.get("per_page", 25, type=int)
         client_scope = _client_admin_client_id(user)
@@ -89129,6 +89144,7 @@ def admin_bp() -> Blueprint:
             internal_ho_enabled=ho_enabled,
             internal_ho_ready=bool(ho_status.get("ready")),
             employee_filters=filters,
+            side_filter_panel=employee_side_filter_panel,
             employee_pagination=directory,
             employee_overview=employee_overview,
             incomplete_employees=incomplete_employees,

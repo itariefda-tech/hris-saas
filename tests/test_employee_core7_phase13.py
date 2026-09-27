@@ -127,8 +127,8 @@ def test_phase13_indexes_query_plan_and_accessibility_smoke(phase13_db):
     assert response.status_code == 200
     assert combined_filter_response.status_code == 200
     assert 'aria-label="Filter pegawai"' in html
-    assert '<span>Project</span>' in html
-    assert '<label class="form-row">Project' in html
+    assert 'Project / Site' in html
+    assert 'employee-filter-field--project' in html
     assert '>Semua Project</option>' in html
     assert 'data-employee-list-refresh' in html
     assert 'aria-label="Refresh daftar employee"' in html
@@ -144,8 +144,21 @@ def test_phase13_indexes_query_plan_and_accessibility_smoke(phase13_db):
     assert 'data-applied-filter-count="2"' in combined_filter_html
     assert 'aria-label="Buka filter, 2 filter aktif"' in combined_filter_html
     assert 'data-employee-active-filter-summary' in combined_filter_html
-    assert combined_filter_html.count('class="employee-filter-category has-value"') >= 1
-    assert 'class="employee-filter-category is-active has-value"' in combined_filter_html
+    assert 'data-ui-route="ui.side-filter-panel.v1.employee-directory"' in combined_filter_html
+    assert 'grid-template-columns: minmax(0, 1fr);' in combined_filter_html
+    assert 'overflow-y: auto;' in combined_filter_html
+    assert 'width: min(288px, calc(100vw - 32px));' in combined_filter_html
+    assert 'padding: 8px 2px;' in combined_filter_html
+    assert 'top: 0;' in combined_filter_html
+    assert 'right: calc(100% + 10px);' in combined_filter_html
+    assert 'transform: scale(1) translateX(0);' in combined_filter_html
+    assert '>Employee' in combined_filter_html
+    assert 'class="employee-filter-panel-badge"' in combined_filter_html
+    assert 'aria-label="Reset filter"' in combined_filter_html
+    assert 'data-employee-filter-reset' in combined_filter_html
+    assert 'class="employee-filter-panel-apply" type="submit">Apply</button>' in combined_filter_html
+    assert 'employee-filter-field--join' not in combined_filter_html
+    assert 'data-employee-filter-category' not in combined_filter_html
 
 
 def test_employee_list_counts_records_missing_required_core_profile_fields(phase13_db):
@@ -399,7 +412,8 @@ def test_hr_management_navigation_defaults_to_assignment_form_and_exposes_worksp
     assert "url_for('admin.assignments', tab='assignment')" in binder
     assert "url_for('admin.rosters')" in binder
     assert 'aria-label="HR Management submenu"' in binder
-    assert binder.count('class="nav-child-link') == 5
+    assert binder.count('class="nav-child-link') == 4
+    assert "bulk_operations" not in binder
     assert '_hr_management_sidebar_children.html' not in employees
 
 
