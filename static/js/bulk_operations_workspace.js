@@ -252,43 +252,32 @@
   if (window.ResizeObserver) new ResizeObserver(syncFrozenColumns).observe(root.querySelector('.bulk-matrix'));
 
   const matrixScroller = root.querySelector('[data-matrix-scroll]');
-  let shiftHeld = false;
   let matrixPan = null;
-  function finishMatrixPan(keepReady) {
+  function finishMatrixPan() {
     if (!matrixPan) return;
     if (matrixScroller.hasPointerCapture(matrixPan.pointerId)) matrixScroller.releasePointerCapture(matrixPan.pointerId);
     matrixPan = null;
     matrixScroller.classList.remove('is-panning');
-    matrixScroller.classList.toggle('is-pan-ready', Boolean(keepReady));
   }
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Shift') return;
-    shiftHeld = true;
-    if (!matrixPan) matrixScroller.classList.add('is-pan-ready');
-  });
-  document.addEventListener('keyup', (event) => {
-    if (event.key !== 'Shift') return;
-    shiftHeld = false;
-    if (!matrixPan) matrixScroller.classList.remove('is-pan-ready');
-  });
   matrixScroller.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || !event.shiftKey) return;
+    const horizontal = event.shiftKey;
+    const vertical = event.ctrlKey;
+    if (event.button !== 0 || (!horizontal && !vertical)) return;
     event.preventDefault();
-    matrixPan = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: matrixScroller.scrollLeft, top: matrixScroller.scrollTop };
+    matrixPan = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: matrixScroller.scrollLeft, top: matrixScroller.scrollTop, horizontal, vertical };
     matrixScroller.setPointerCapture(event.pointerId);
-    matrixScroller.classList.remove('is-pan-ready');
     matrixScroller.classList.add('is-panning');
   });
   matrixScroller.addEventListener('pointermove', (event) => {
     if (!matrixPan || event.pointerId !== matrixPan.pointerId) return;
-    matrixScroller.scrollLeft = matrixPan.left - (event.clientX - matrixPan.x);
-    matrixScroller.scrollTop = matrixPan.top - (event.clientY - matrixPan.y);
+    if (matrixPan.horizontal) matrixScroller.scrollLeft = matrixPan.left - (event.clientX - matrixPan.x);
+    if (matrixPan.vertical) matrixScroller.scrollTop = matrixPan.top - (event.clientY - matrixPan.y);
   });
   matrixScroller.addEventListener('pointerup', (event) => {
-    if (matrixPan?.pointerId === event.pointerId) finishMatrixPan(event.shiftKey);
+    if (matrixPan?.pointerId === event.pointerId) finishMatrixPan();
   });
-  matrixScroller.addEventListener('pointercancel', () => finishMatrixPan(shiftHeld));
-  window.addEventListener('blur', () => { shiftHeld = false; finishMatrixPan(false); });
+  matrixScroller.addEventListener('pointercancel', finishMatrixPan);
+  window.addEventListener('blur', finishMatrixPan);
 
   async function loadRows(options) {
     const force = Boolean(options?.force);

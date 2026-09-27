@@ -447,20 +447,31 @@ def test_matrix_shift_drag_pans_horizontally_and_vertically(batch1_app):
         scroller.scroll_into_view_if_needed()
         overflow = scroller.evaluate('node => ({ horizontal: node.scrollWidth - node.clientWidth, vertical: node.scrollHeight - node.clientHeight })')
         assert overflow['horizontal'] > 100 and overflow['vertical'] > 100
-        scroller.evaluate('node => { node.scrollLeft = 80; node.scrollTop = 80; }')
-        before = scroller.evaluate('node => ({ left: node.scrollLeft, top: node.scrollTop })')
+        assert scroller.evaluate('node => getComputedStyle(node).cursor') != 'grab'
         page.keyboard.down('Shift')
         scroller.hover()
-        assert scroller.evaluate('node => node.classList.contains("is-pan-ready") && getComputedStyle(node).cursor') == 'grab'
+        assert scroller.evaluate('node => !node.classList.contains("is-panning") && getComputedStyle(node).cursor') != 'grabbing'
+        scroller.evaluate('node => { node.scrollLeft = 80; node.scrollTop = 80; }')
+        before = scroller.evaluate('node => ({ left: node.scrollLeft, top: node.scrollTop })')
         box = scroller.bounding_box()
         start_x, start_y = box['x'] + box['width'] - 50, box['y'] + box['height'] - 50
         page.mouse.move(start_x, start_y)
         page.mouse.down()
         assert scroller.evaluate('node => node.classList.contains("is-panning") && getComputedStyle(node).cursor') == 'grabbing'
         page.mouse.move(start_x - 70, start_y - 70)
-        page.wait_for_function('(before) => { const node = document.querySelector("[data-matrix-scroll]"); return node.scrollLeft > before.left && node.scrollTop > before.top; }', arg=before)
+        page.wait_for_function('(before) => document.querySelector("[data-matrix-scroll]").scrollLeft > before.left', arg=before)
+        assert scroller.evaluate('node => node.scrollTop') == before['top']
         page.mouse.up()
-        assert scroller.evaluate('node => !node.classList.contains("is-panning") && node.classList.contains("is-pan-ready")')
+        assert scroller.evaluate('node => !node.classList.contains("is-panning") && getComputedStyle(node).cursor') != 'grabbing'
         page.keyboard.up('Shift')
-        assert scroller.evaluate('node => !node.classList.contains("is-pan-ready")')
+        page.keyboard.down('Control')
+        scroller.evaluate('node => { node.scrollLeft = 80; node.scrollTop = 80; }')
+        before = scroller.evaluate('node => ({ left: node.scrollLeft, top: node.scrollTop })')
+        page.mouse.move(start_x, start_y)
+        page.mouse.down()
+        page.mouse.move(start_x - 70, start_y - 70)
+        page.wait_for_function('(before) => document.querySelector("[data-matrix-scroll]").scrollTop > before.top', arg=before)
+        assert scroller.evaluate('node => node.scrollLeft') == before['left']
+        page.mouse.up()
+        page.keyboard.up('Control')
         assert errors == []
