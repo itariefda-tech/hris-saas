@@ -133,6 +133,11 @@ def test_employee_capability_browser_layout_has_vertical_fields_and_responsive_c
                 "element => getComputedStyle(element).flexDirection"
             )
             assert field_direction == "column"
+            assert page.locator(".employee-capability-shell .field-help").count() == 0
+            assert page.locator("[data-capability-site]").bounding_box()["width"] == pytest.approx(437, abs=1)
+            assert page.locator("[data-capability-save]").inner_text() == "Simpan"
+            assert page.locator("[data-capability-save]").evaluate("el => getComputedStyle(el).color") == "rgb(255, 255, 255)"
+            assert page.get_by_text("Toggle configurable mengatur availability.", exact=False).count() == 0
             for width in (1440, 390):
                 page.set_viewport_size({"width": width, "height": 1000})
                 for target in ("POSITION", "EMPLOYEE", "CONTEXT"):

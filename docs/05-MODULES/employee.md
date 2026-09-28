@@ -741,7 +741,9 @@ Halaman global dan Project Workspace langsung menampilkan kontrol authoring tanp
 panel judul Employee Facility Builder maupun banner UAT/cutover/compatibility.
 Panel scope memakai satu baris enam kolom: badge revision, Scope, Jabatan/Employee,
 Berlaku mulai, Berlaku sampai, dan Apply. Badge dan Apply lebih sempit daripada field;
-panel dapat digeser horizontal pada layar sempit.
+panel dapat digeser horizontal pada layar sempit. Filter Project dibatasi 437px
+(maksimal selebar container). Field tidak menampilkan teks bantuan; tombol simpan
+berlabel `Simpan` dengan teks putih.
 
 Konteks authoring dipisahkan menjadi panel Project yang mandiri dan panel target
 Jabatan/Employee. Tanpa target khusus, Project terpilih menghasilkan scope `SITE`,

@@ -100,7 +100,7 @@ HR Management exposes `Work Rules` and `Work Schedule` as permission-aware sideb
 children. Employee Capability is not a separate sidebar child. For a cutover tenant,
 Shift (01), Break Time (02), Holiday (03), and Employee Capability (04) are the visible
 Work Rules parent binder tabs. Before cutover, Policies remains a compatibility tab at
-the front and the following indices shift by one. Policies menampilkan bagian Presensi & operasional dan
+the end (05), after Employee Capability (04). Policies menampilkan bagian Presensi & operasional dan
 Izin & cuti pada satu workspace dengan form Simpan yang terpisah. Tabel
 `employee_capability_attendance_rules` dan `employee_capability_leave_rules`, resolver, serta lifecycle masing-masing
 tetap mempertahankan aturan domain asal. Tabel lama dimigrasikan melalui

@@ -9,7 +9,6 @@
   var siteInput = root.querySelector("[data-capability-site]");
   var positionInput = root.querySelector("[data-capability-position]");
   var employeeInput = root.querySelector("[data-capability-employee]");
-  var targetHelp = root.querySelector("[data-capability-target-help]");
   var effectiveFromInput = root.querySelector("[data-capability-effective-from]");
   var effectiveToInput = root.querySelector("[data-capability-effective-to]");
   var loadButton = root.querySelector("[data-capability-load]");
@@ -68,12 +67,6 @@
     employeeRow.hidden = target !== "EMPLOYEE";
     positionInput.disabled = target !== "POSITION";
     employeeInput.disabled = target !== "EMPLOYEE";
-    targetHelp.textContent = target === "POSITION"
-      ? "Jabatan menjadi scope khusus dan tidak dibatasi Project."
-      : target === "EMPLOYEE"
-        ? (siteId ? "Daftar Employee difilter berdasarkan Project." : "Daftar Employee mencakup seluruh tenant.")
-        : (siteId ? "Berlaku untuk seluruh Employee pada Project terpilih." : "Berlaku untuk seluruh Employee pada tenant.");
-
     filterOptions(employeeInput, function (option) {
       return optionMatches(option, "data-site-id", siteId);
     });

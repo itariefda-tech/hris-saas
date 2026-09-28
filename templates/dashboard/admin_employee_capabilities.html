@@ -48,7 +48,6 @@
           <option value="EMPLOYEE">Employee</option>
         </select>
         <input type="hidden" value="TENANT" data-capability-scope />
-        <span class="field-help" data-capability-target-help>Gunakan pengaturan Semua Project.</span>
       </div>
 
       <div class="form-row" data-capability-position-row hidden>
@@ -57,7 +56,6 @@
           <option value="">Pilih Jabatan</option>
           {% for position in capability_positions %}<option value="{{ position.id }}">{{ position.name }}{% if position.position_code %} · {{ position.position_code }}{% endif %}</option>{% endfor %}
         </select>
-        <span class="field-help">Jabatan berlaku pada tenant dan tidak dibatasi oleh Project yang dipilih.</span>
       </div>
 
       <div class="form-row" data-capability-employee-row hidden>
@@ -66,19 +64,16 @@
           <option value="">Pilih Employee</option>
           {% for employee in capability_employees %}<option value="{{ employee.employee_id }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }}{% if employee.email %} · {{ employee.email }}{% endif %}</option>{% endfor %}
         </select>
-        <span class="field-help">Employee harus memiliki assignment aktif yang sesuai.</span>
       </div>
 
       <div class="form-row capability-scope-from">
         <label class="field-label" for="capability-effective-from">Berlaku mulai</label>
         <input class="input" id="capability-effective-from" type="date" data-capability-effective-from value="{{ capability_today }}" />
-        <span class="field-help">Tanggal effective resolver capability.</span>
       </div>
 
       <div class="form-row capability-scope-to">
         <label class="field-label" for="capability-effective-to">Berlaku sampai <span class="optional-label">opsional</span></label>
         <input class="input" id="capability-effective-to" type="date" data-capability-effective-to />
-        <span class="field-help">Kosongkan untuk pengaturan tanpa tanggal akhir.</span>
       </div>
       <div class="capability-actions">
         <button class="btn secondary" type="button" data-capability-load>Apply</button>
@@ -91,7 +86,6 @@
     <div class="section-heading">
       <div>
         <h3 id="capability-list-heading">Fasilitas yang dapat diatur</h3>
-        <p class="muted">Toggle configurable mengatur availability. Badge Tier menunjukkan keputusan akhir tetap tunduk pada entitlement SaaS.</p>
       </div>
       <span class="capability-count" data-capability-count>{{ capability_catalog|length }} fasilitas</span>
     </div>
@@ -125,7 +119,7 @@
         <strong data-capability-save-summary>Belum ada perubahan.</strong>
         <span class="muted">Perubahan akan dicatat sebagai revision baru.</span>
       </div>
-      <button class="btn primary" type="button" data-capability-save disabled>Simpan capability</button>
+      <button class="btn primary" type="button" data-capability-save disabled>Simpan</button>
     </div>
   </section>
 </div>
