@@ -14,6 +14,7 @@ venv/
 presensi.db
 presensi.db-shm
 presensi.db-wal
+presensi.backup.db*
 app.db
 *.sqlite
 *.sqlite3

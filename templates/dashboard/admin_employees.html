@@ -959,12 +959,15 @@
     gap: 8px;
     margin-left: auto;
   }
+  .employee-straight-scroll-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .employee-straight-scroll-controls[hidden] {
+    display: none !important;
+  }
   .employee-scroll-btn {
-    min-height: 28px;
-    padding: 4px 11px;
-    font-size: 12px;
-    font-weight: 750;
-    border-radius: 6px;
     cursor: pointer;
   }
 
@@ -1253,6 +1256,18 @@
   <div class="card">
       <div class="employee-toolbar employee-toolbar--actions">
         <div class="employee-toolbar-controls">
+          <div class="employee-straight-scroll-controls" data-straight-scroll-controls hidden>
+            <button type="button" class="btn secondary employee-icon-btn employee-scroll-btn" data-straight-scroll-btn="left" aria-label="Geser ke kiri" title="Geser ke kiri">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+            </button>
+            <button type="button" class="btn secondary employee-icon-btn employee-scroll-btn" data-straight-scroll-btn="right" aria-label="Geser ke kanan" title="Geser ke kanan">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </button>
+          </div>
           <a class="btn secondary employee-filter-trigger employee-icon-btn" href="{{ request.full_path.rstrip('?') }}" data-employee-list-refresh aria-label="Refresh daftar employee" title="Refresh">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.19"/>
@@ -1576,10 +1591,6 @@
         <div class="employee-straight-scroll-notice__left">
           <span class="employee-straight-scroll-notice__icon" aria-hidden="true">⇄</span>
           <span>Mode 1 Baris: Geser horizontal untuk melihat 11 kolom lengkap. Kolom <strong>No</strong>, <strong>Nama Employee</strong>, dan <strong>Aksi</strong> tetap terkunci (freeze).</span>
-        </div>
-        <div class="employee-straight-scroll-notice__actions">
-          <button type="button" class="btn secondary employee-scroll-btn" data-straight-scroll-btn="left" aria-label="Geser ke kiri" title="Geser ke kiri">◀ Geser Kiri</button>
-          <button type="button" class="btn secondary employee-scroll-btn" data-straight-scroll-btn="right" aria-label="Geser ke kanan" title="Geser ke kanan">Geser Kanan ▶</button>
         </div>
       </div>
 
@@ -2323,6 +2334,9 @@
         if (straightNotice) {
           straightNotice.hidden = nextMode !== 'straight';
         }
+        document.querySelectorAll('[data-straight-scroll-controls]').forEach((ctrl) => {
+          ctrl.hidden = nextMode !== 'straight';
+        });
         if (persist) {
           try {
             localStorage.setItem(storageKey, nextMode);
@@ -2339,13 +2353,15 @@
       employeeTableScroll?.addEventListener('scroll', () => {
         closeActionMenus();
       }, { passive: true });
-      const scrollLeftBtn = document.querySelector('[data-straight-scroll-btn="left"]');
-      const scrollRightBtn = document.querySelector('[data-straight-scroll-btn="right"]');
-      scrollLeftBtn?.addEventListener('click', () => {
-        employeeTableScroll?.scrollBy({ left: -320, behavior: 'smooth' });
+      document.querySelectorAll('[data-straight-scroll-btn="left"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          employeeTableScroll?.scrollBy({ left: -320, behavior: 'smooth' });
+        });
       });
-      scrollRightBtn?.addEventListener('click', () => {
-        employeeTableScroll?.scrollBy({ left: 320, behavior: 'smooth' });
+      document.querySelectorAll('[data-straight-scroll-btn="right"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          employeeTableScroll?.scrollBy({ left: 320, behavior: 'smooth' });
+        });
       });
 
       function initTableDragScroll(container) {
