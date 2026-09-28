@@ -560,11 +560,13 @@ def test_employee_v2_break_buttons_follow_event_based_break_scope(employee_v2_db
         monkeypatch.setenv("EMPLOYEE_CAPABILITY_ENFORCEMENT_ENABLED", "1")
         conn = presensi._db_connect()
         try:
+            # The Break Schedule writer already created a SITE capability.
+            # A tenant default cannot override it; exercise an explicit SITE override.
             setting_id = conn.execute(
                 """
                 INSERT INTO employee_capability_settings
-                    (tenant_id, scope_type, effective_from, status, revision, created_at)
-                VALUES (50100, 'TENANT', '2026-01-01', 'active', 1, ?)
+                    (tenant_id, scope_type, site_id, effective_from, status, revision, created_at)
+                VALUES (50100, 'SITE', 50300, '2026-01-01', 'active', 1, ?)
                 """,
                 (presensi._now_ts(),),
             ).lastrowid
