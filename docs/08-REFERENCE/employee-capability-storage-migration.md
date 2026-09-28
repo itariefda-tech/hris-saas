@@ -1,6 +1,9 @@
 # Employee Capability storage maintenance
 
 Status: explicit migration and deletion preparation; no automatic production execution.
+The authorized 2026-09-29 production run is recorded in
+[maintenance evidence](../07-EVIDENCE/regression-reports/20260929-employee-capability-storage-maintenance.md).
+Old production tables remain frozen pending UAT and separate retirement.
 
 This release requires maintenance before startup on an existing database. Do not use
 an ordinary rolling deployment: an old binary writes old tables, while the new binary
@@ -24,6 +27,9 @@ database in read/write mode; it cannot accidentally create a database at a misty
 ## Maintenance order
 
 1. Inventory the release/worktrees and stop all writers. Preserve the current image/ref.
+   Build the image before downtime. Confirm the public maintenance response before
+   stopping writers; reverse-proxy reload acknowledgement may precede the new worker
+   accepting requests. Keep public traffic closed until postflight succeeds.
 2. Make a consistent SQLite backup with the SQLite backup API (including WAL contents);
    do not copy only the main database file while WAL writers are active. Keep the backup
    outside any directory subject to release cleanup.
