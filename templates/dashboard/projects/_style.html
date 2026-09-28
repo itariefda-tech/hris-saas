@@ -68,9 +68,32 @@
   .proj-stat__icon--orange{ background:rgba(245,158,11,.12);  color:#f59e0b; }
   .proj-stat__icon--purple{ background:rgba(139,92,246,.12);  color:#8b5cf6; }
   .proj-stat__body { display:flex; flex-direction:column; gap:2px; min-width:0; }
-  .proj-stat__value { font-size:15px; font-weight:750; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .proj-stat__label { font-size:11px; font-weight:600; color:var(--muted); white-space:nowrap; }
-  .proj-topbar [data-project-presence-updated] { padding:0 20px 10px; white-space:normal; overflow-wrap:anywhere; }
+  .proj-topbar [data-project-presence-updated],
+  .proj-selector-updated {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    white-space: nowrap;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+  .proj-selector-updated::before {
+    content: "·";
+    font-size: 13px;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--muted) 75%, transparent);
+    margin-right: 2px;
+  }
+  html[data-theme="light"] .proj-selector-updated {
+    color: #64748b;
+  }
+  html[data-theme="light"] .proj-selector-updated::before {
+    color: #94a3b8;
+  }
   .proj-stat--site .proj-stat__value { font-size:14px; }
   .proj-stat__badge {
     display:inline-flex;
@@ -95,6 +118,8 @@
     gap: 16px;
     padding: 8px 22px 8px 14px;
     min-width: 440px;
+    width: max-content;
+    max-width: 100%;
     border-radius: 16px;
     background: linear-gradient(135deg, rgba(37, 99, 235, 0.09) 0%, rgba(99, 102, 241, 0.06) 100%);
     border: 1.5px solid color-mix(in srgb, var(--accent) 45%, var(--border));
@@ -145,6 +170,7 @@
     gap: 8px;
     line-height: 1;
     padding-left: 12px;
+    white-space: nowrap;
   }
   .proj-selector-live-dot {
     width: 6.5px;
@@ -1140,6 +1166,7 @@
     .proj-stat--selector { flex-shrink:0; padding-left:0; }
     .proj-selector-card { min-width:auto; max-width:280px; }
     .proj-selector-dropdown { min-width:140px; max-width:190px; }
+    .proj-selector-updated { display:none; }
     .proj-topbar__kpis { margin-left:0; }
     .project-setup-grid { grid-template-columns:1fr; }
     .project-workforce-workspace .assignment-readiness-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }

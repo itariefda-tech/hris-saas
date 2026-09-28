@@ -32,6 +32,9 @@
               <span class="proj-stat__badge {% if project_context.site.is_active %}proj-stat__badge--green{% else %}proj-stat__badge--red{% endif %}">
                 {{ 'Active' if project_context.site.is_active else 'Inactive' }}
               </span>
+              {% if project_presence %}
+              <span class="proj-selector-updated" data-project-presence-updated role="status" aria-live="polite">{% if project_presence.unavailable %}Data presensi tidak tersedia · mencoba lagi otomatis{% else %}Diperbarui {{ project_presence.updated_at }} · otomatis setiap 60 detik{% endif %}</span>
+              {% endif %}
             </div>
             <div class="proj-selector-wrap">
               <select class="proj-selector-dropdown" id="projectWorkspaceSelector" onchange="projSwitchProject(this)" aria-label="Pilih Project Workspace">
@@ -98,9 +101,6 @@
 
     </div>
 
-    {% if project_presence %}
-    <div class="proj-stat__label" data-project-presence-updated role="status" aria-live="polite">{% if project_presence.unavailable %}Data presensi tidak tersedia · mencoba lagi otomatis{% else %}Diperbarui {{ project_presence.updated_at }} · otomatis setiap 60 detik{% endif %}</div>
-    {% endif %}
 
     {# ── DIVIDER ── #}
     <div class="proj-topbar__divider"></div>
