@@ -84710,6 +84710,8 @@ def admin_bp() -> Blueprint:
             "employee-capabilities",
         }:
             abort(404)
+        if view_name == "employees":
+            return redirect(url_for("admin.employees", site_id=site_id))
         if view_name == "assignments":
             return redirect(url_for("admin.project_assignments", site_id=site_id))
         if view_name == "pkwt":
