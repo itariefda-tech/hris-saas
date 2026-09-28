@@ -846,14 +846,35 @@
 
   /* ── Project Workforce: Assignment & PKWT ── */
   .project-workforce-workspace { gap:var(--project-panel-space); }
-  .project-workforce-workspace > .hr-binder {
+  .project-workforce-workspace > .hr-binder,
+  .project-workforce-workspace .hr-settings-shell > .hr-binder {
     margin:0;
     padding:0 !important;
     border:0 !important;
     background:transparent !important;
     box-shadow:none !important;
   }
-  .project-workforce-workspace .hr-binder-panel { padding:0; background:transparent; }
+  .project-workforce-workspace .hr-binder-panel,
+  html[data-theme="light"] .project-workforce-workspace .hr-binder-panel {
+    padding:0 !important;
+    background:transparent !important;
+    border:0 !important;
+    box-shadow:none !important;
+  }
+  .project-workforce-workspace .card:not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card),
+  .project-pkwt-workspace .pkwt-card {
+    border-radius: 18px !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+    padding: 20px !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
+  }
+  html[data-theme="light"] .project-workforce-workspace .card:not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card),
+  html[data-theme="light"] .project-pkwt-workspace .pkwt-card {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+    border-color: rgba(226, 232, 240, 0.95) !important;
+    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+  }
   .project-panel-heading {
     display:flex;
     align-items:flex-start;
@@ -887,6 +908,12 @@
     font-size:12px;
     font-weight:750;
   }
+  html[data-theme="light"] .project-scope-chip,
+  html[data-theme="light"] .project-list-count {
+    background: #eff6ff !important;
+    border-color: #bfdbfe !important;
+    color: #1d4ed8 !important;
+  }
   .project-workforce-workspace .assignment-form-grid .form-row .label,
   .project-workforce-workspace .pkwt-field label {
     margin:0;
@@ -915,14 +942,51 @@
     border-color:var(--accent);
     box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
   }
+  html[data-theme="light"] .project-workforce-workspace .assignment-form-grid .input,
+  html[data-theme="light"] .project-workforce-workspace .pkwt-create-form .input,
+  html[data-theme="light"] .project-workforce-workspace span.input {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+  html[data-theme="light"] .project-workforce-workspace .assignment-form-grid .input:focus,
+  html[data-theme="light"] .project-workforce-workspace .pkwt-create-form .input:focus {
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
+  }
   .project-workforce-workspace .assignment-employee-bulk-head {
     padding:11px 14px;
     border-radius:12px 12px 0 0;
     background:color-mix(in srgb, var(--accent) 7%, var(--panel));
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
+    border-bottom: 0;
   }
-  .project-workforce-workspace .assignment-employee-bulk-list { border-radius:0 0 12px 12px; }
+  .project-workforce-workspace .assignment-employee-bulk-list {
+    border-radius:0 0 12px 12px;
+    background:color-mix(in srgb, var(--panel) 80%, var(--border));
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
+  }
   .project-workforce-workspace .assignment-employee-bulk-option { padding:12px 14px; }
   .project-workforce-workspace .assignment-employee-bulk-option:hover { background:color-mix(in srgb, var(--accent) 7%, transparent); }
+  html[data-theme="light"] .project-workforce-workspace .assignment-employee-bulk-head {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+  html[data-theme="light"] .project-workforce-workspace .assignment-employee-bulk-list {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+  }
+  html[data-theme="light"] .project-workforce-workspace .assignment-employee-bulk-option {
+    border-bottom-color: #e2e8f0 !important;
+    color: #1e293b !important;
+  }
+  html[data-theme="light"] .project-workforce-workspace .assignment-employee-bulk-option:hover {
+    background: rgba(37, 99, 235, 0.04) !important;
+  }
+  html[data-theme="light"] .project-workforce-workspace .assignment-employee-bulk-division {
+    color: #64748b !important;
+  }
   .project-workforce-workspace .assignment-readiness-kpis {
     grid-template-columns:repeat(4,minmax(0,1fr));
     gap:14px;
@@ -935,6 +999,7 @@
     padding:15px 16px;
     border-radius:14px;
     background:color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   }
   .project-workforce-workspace .assignment-readiness-kpis > div::before {
     content:""; position:absolute; inset:0 0 auto; height:3px;
@@ -945,14 +1010,46 @@
   .project-workforce-workspace .assignment-readiness-kpis > div:nth-child(4)::before { background:linear-gradient(90deg,#8b5cf6,#a78bfa); }
   .project-workforce-workspace .assignment-readiness-kpis dt { font-size:11px; font-weight:750; letter-spacing:.04em; text-transform:uppercase; }
   .project-workforce-workspace .assignment-readiness-kpis dd { font-size:26px; font-weight:850; }
+  html[data-theme="light"] .project-workforce-workspace .assignment-readiness-kpis > div {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+    border: 1px solid rgba(226, 232, 240, 0.95) !important;
+    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08) !important;
+  }
+  html[data-theme="light"] .project-workforce-workspace .assignment-readiness-kpis dt {
+    color: #64748b !important;
+  }
+  html[data-theme="light"] .project-workforce-workspace .assignment-readiness-kpis dd {
+    color: #0f172a !important;
+  }
   .project-workforce-workspace .assignment-readiness-card {
     border-radius: 12px;
     background: color-mix(in srgb, var(--panel) 80%, var(--border));
     border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   }
   html[data-theme="light"] .project-workforce-workspace .assignment-readiness-card {
-    background: #f8fafc;
-    border-color: #cbd5e1;
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+  .project-workforce-workspace .assignment-requirements-dialog {
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border)) !important;
+    box-shadow: 0 28px 76px rgba(0, 0, 0, 0.5) !important;
+    color: var(--text) !important;
+  }
+  html[data-theme="light"] .project-workforce-workspace .assignment-requirements-dialog {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+    border-color: rgba(226, 232, 240, 0.95) !important;
+    box-shadow: 0 28px 76px rgba(15, 23, 42, 0.18) !important;
+    color: #0f172a !important;
+  }
+  html[data-theme="light"] .project-workforce-workspace .assignment-requirements-dialog p {
+    color: #64748b !important;
+  }
+  html[data-theme="light"] .project-workforce-workspace .assignment-requirements-note {
+    background: #eff6ff !important;
+    border-color: #bfdbfe !important;
+    color: #1e40af !important;
   }
   .project-workforce-filter,
   .project-pkwt-filter {
@@ -987,37 +1084,38 @@
   .project-workforce-filter .assignment-filter-control { flex:0 0 170px; }
   .project-workforce-filter .input { height:40px; border-radius:10px; }
   .project-workforce-filter .assignment-filter-actions { align-self:flex-end; }
-  .project-assignment-table-wrap { margin-top:0; }
+  .project-assignment-table-wrap {
+    margin-top:0;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow-x: auto;
+  }
   .project-workforce-workspace .assignment-pagination { justify-content:flex-end; padding-top:14px; }
   .project-workforce-workspace .assignment-workspace,
   .project-pkwt-workspace.pkwt-shell { gap:var(--project-panel-space); }
   .project-pkwt-workspace .project-pkwt-kpis { margin-bottom:0 !important; }
-  .project-pkwt-workspace .pkwt-card {
-    padding: 20px !important;
-    border-radius: 18px !important;
-    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
-    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
-  }
-  html[data-theme="light"] .project-pkwt-workspace .pkwt-card {
-    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
-    border-color: rgba(226, 232, 240, 0.95) !important;
-    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
-  }
   .project-pkwt-workspace .pkwt-column-menu {
     background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
-    border-color: color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35) !important;
   }
   html[data-theme="light"] .project-pkwt-workspace .pkwt-column-menu {
-    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
-    border-color: rgba(226, 232, 240, 0.95) !important;
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.12) !important;
+    color: #0f172a !important;
   }
   .project-pkwt-workspace .pkwt-create-form { gap:14px 16px; }
   .project-pkwt-workspace .project-pkwt-filter { margin:0 0 16px !important; }
   .project-pkwt-filter [data-pkwt-search] { width:auto !important; min-width:240px !important; max-width:none !important; flex:1 1 320px !important; }
   .project-pkwt-filter [data-pkwt-filter] { width:180px !important; min-width:180px !important; max-width:180px !important; flex:0 0 180px !important; }
   .project-pkwt-filter .pkwt-column-manager { margin-left:auto; }
-  .project-pkwt-workspace .pkwt-table-wrap.project-table-wrap { margin-top:0; }
+  .project-pkwt-workspace .pkwt-table-wrap.project-table-wrap {
+    margin-top:0;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow-x: auto;
+  }
   .project-pkwt-workspace .pkwt-table th { padding:12px 16px; font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; background:color-mix(in srgb,var(--panel) 85%,var(--border)); }
   .project-pkwt-workspace .pkwt-table td { padding:13px 16px; font-size:13px; }
   .project-pkwt-workspace .pkwt-detail-grid div {
@@ -1029,6 +1127,32 @@
   html[data-theme="light"] .project-pkwt-workspace .pkwt-detail-grid div {
     background: #f1f5f9;
     border-color: #cbd5e1;
+    color: #1e293b;
+  }
+  html[data-theme="light"] .project-pkwt-workspace .pkwt-detail-grid small {
+    color: #64748b;
+  }
+  html[data-theme="light"] .project-assignment-table-wrap,
+  html[data-theme="light"] .project-pkwt-workspace .pkwt-table-wrap {
+    border-color: #cbd5e1 !important;
+  }
+  html[data-theme="light"] .project-assignment-table-wrap .project-table th,
+  html[data-theme="light"] .project-pkwt-workspace .pkwt-table th {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    border-bottom: 1.5px solid #cbd5e1 !important;
+  }
+  html[data-theme="light"] .project-assignment-table-wrap .project-table td,
+  html[data-theme="light"] .project-pkwt-workspace .pkwt-table td {
+    border-bottom: 1px solid #e2e8f0 !important;
+    color: #1e293b !important;
+  }
+  html[data-theme="light"] .project-assignment-table-wrap .project-table tbody tr:hover td,
+  html[data-theme="light"] .project-pkwt-workspace .pkwt-table tbody tr:hover td {
+    background: rgba(37, 99, 235, 0.04) !important;
+  }
+  html[data-theme="light"] .project-pkwt-workspace .pkwt-badge {
+    background: rgba(148, 163, 184, 0.22) !important;
   }
 
   /* ── Project Policies Workspace: Shift, Break Time, Holiday ── */
@@ -1859,8 +1983,8 @@
     z-index: 5;
     color: var(--text);
     border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
-    border-bottom-color: var(--panel);
-    background: var(--panel);
+    border-bottom-color: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
     box-shadow: 0 -6px 18px rgba(0,0,0,.08), -2px 0 6px rgba(0,0,0,.03), 2px 0 6px rgba(0,0,0,.03),
                 inset 0 1px 0 rgba(255,255,255,.12);
     transform: translateY(1.5px);
@@ -1902,7 +2026,7 @@
     padding: 24px;
     border: 1.5px solid color-mix(in srgb, var(--accent) 16%, var(--border));
     border-radius: 20px;
-    background: var(--panel);
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
     box-shadow: 0 10px 30px rgba(0,0,0,.06), 0 2px 6px rgba(0,0,0,.03);
     display: grid;
     gap: var(--project-panel-space, 16px);
@@ -1955,7 +2079,7 @@
   /* ══ DARK THEME REFINEMENTS ══ */
   .project-parent-tabs .project-parent-tab.active,
   .project-parent-tabs .project-parent-tab[aria-current="page"] {
-    border-bottom-color: var(--panel);
+    border-bottom-color: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
   }
   .project-parent-tabs .project-parent-tab.active .hr-binder-tab__label,
   .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__label {
