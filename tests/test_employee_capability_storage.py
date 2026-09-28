@@ -161,12 +161,12 @@ def test_cli_preflight_is_readonly_and_apply_requires_maintenance(legacy_store):
     path, backup = legacy_store
     script = Path(__file__).resolve().parents[1] / "scripts/migrate_employee_capability_storage.py"
     before = path.read_bytes()
-    result = subprocess.run([sys.executable, str(script), "preflight", "--database", str(path)], capture_output=True, text=True)
+    result = subprocess.run([sys.executable, "-S", str(script), "preflight", "--database", str(path)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
     assert report["ready"]
     denied = subprocess.run([
-        sys.executable, str(script), "apply", "--database", str(path), "--backup-path", str(backup),
+        sys.executable, "-S", str(script), "apply", "--database", str(path), "--backup-path", str(backup),
         "--expected-checksum", report["source_checksum"],
     ], capture_output=True, text=True)
     assert denied.returncode != 0

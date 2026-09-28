@@ -1,12 +1,16 @@
 """Standalone maintenance command; never imports/bootstrap-mutates the app."""
 import argparse
+import importlib.util
 import json
 import sqlite3
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from services import employee_capability_storage as storage
+# Do not execute services/__init__.py: it imports application dependencies that
+# need not exist in the host's maintenance Python environment.
+module_path = Path(__file__).resolve().parents[1] / "services" / "employee_capability_storage.py"
+spec = importlib.util.spec_from_file_location("employee_capability_storage", module_path)
+storage = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(storage)
 
 
 def main():
