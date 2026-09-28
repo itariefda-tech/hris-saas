@@ -254,7 +254,7 @@
       state.revision = setting.revision;
       state.baseline = collectValues();
       revisionBadge.textContent = "Revision " + state.revision;
-      setMessage("Capability berhasil disimpan. Flow legacy tetap dipertahankan.", "success");
+      setMessage("Pengaturan Employee Capability berhasil disimpan.", "success");
       updateDirtyState();
     } catch (error) {
       if (String(error.message || "").toLowerCase().indexOf("berubah") !== -1) invalidateLoadedState();

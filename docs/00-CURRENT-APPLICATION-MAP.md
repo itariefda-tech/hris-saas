@@ -127,7 +127,7 @@ files cover newer domains.
 | Rotation & Crew | Deterministic roster authoring and future crew change | rotation/crew workflow tables → writes `employee_rosters` | Roster, Assignment | Roster Group, Generate, Scheduled Change | ACTIVE-PARTIAL |
 | Duty Coverage / Penggantian | Planned/emergency replacement schedule | workflow/evidence tables; `services/duty_coverage.py`; final write to roster | Leave, Roster, Overtime | Work Schedule → Penggantian | ACTIVE-PARTIAL, feature-gated |
 | Attendance | Proof/readiness, check-in/out, break, correction, calculation | `attendance_events` → `attendance_calculations`; Attendance owner | Roster, Leave, Timesheet | Employee capture; Admin live/review | FUNCTIONAL — MANUAL DEVICE UAT PENDING |
-| Leave | Policy, request, submit/cancel, approval/rejection | `leave_requests`, `leave_policies` | Employee, Attendance, Duty Coverage | Employee request; Admin/Supervisor approval | FUNCTIONAL |
+| Leave | Policy, request, submit/cancel, approval/rejection | `leave_requests`, `employee_capability_leave_rules` | Employee, Attendance, Duty Coverage | Employee request; Admin/Supervisor approval | FUNCTIONAL |
 | Timesheet | Period generation, review, approval, lock/reopen | `timesheets`, `timesheet_entries`, histories | Attendance, Overtime, Payroll | Work Time → Timesheet | FUNCTIONAL |
 | Overtime | Policy, request, calculation, approval, period lock | `overtime_*`; Overtime owner | Timesheet, Duty Coverage, Payroll | Work Time → Overtime | FUNCTIONAL |
 | Payroll | Profile inputs, official calculation, approval, exports | `payroll`, `payroll_employee_profiles`, `payroll_engine.py` | Timesheet, Overtime | Payroll workspace and employee payslip | FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING |
@@ -206,10 +206,10 @@ Shift master + Work Mode policy ── authoring input                   │
 | Assignment | Create | Single compatibility + atomic bulk Employee | ACTIVE | HR Management → Assignment | `AssignmentService` |
 | Assignment | List/Edit | Scoped filtering and replacement-history edit | ACTIVE | Assignment → List | `assignments` |
 | PKWT | Contract | List/create/edit/transition/document | ACTIVE-PARTIAL | Assignment → PKWT | `PkwtService`, `employee_contracts` |
-| Work Rules | Attendance policy | Client/Site/Employee scope | ACTIVE | Work Rules → Policies → Presensi & operasional | `attendance_policies` |
+| Work Rules | Attendance regulations | Client/Site/Employee scope, preserved on storage migration | ACTIVE | Employee Capability; compatibility authoring before tenant cutover | `employee_capability_attendance_rules` |
 | Work Rules | Shift master | Explicit Client/Site/Employee owner | ACTIVE | Work Rules → Shift | `shifts` |
 | Work Rules | Holiday | Tenant/Client/Site CRUD | ACTIVE | Work Rules → Holiday Calendar | `holidays` |
-| Work Rules | Leave policy | Policy type enablement and scope | ACTIVE | Work Rules → Policies → Izin & cuti | `leave_policies` |
+| Work Rules | Leave configuration history | Employee Capability owns availability after cutover | ACTIVE | Employee Capability; compatibility authoring before tenant cutover | `employee_capability_leave_rules` |
 | Work Rules | Break time | Scoped CRUD/archive | ACTIVE | Work Rules → Break Time | `break_schedules` |
 | Work Rules | Employee Capability | Tenant/Site/Position/Employee facility availability | ACTIVE | Work Rules → Employee Capability | `employee_capability_settings`, `employee_capability_values` |
 | Work Schedule | Roster Harian | Per-Employee/bulk preview and apply | ACTIVE | Work Schedule → Roster Harian | `employee_rosters` |
@@ -667,7 +667,7 @@ routes. Do not remove an alias until consumers and target runtime data are prove
 | Daily schedule | `employee_rosters` | `id`; tenant+Employee+date | Assignment, Site, Shift, policy | Roster | `employee_schedules`, Assignment shift/work-mode fields |
 | Publication evidence | `roster_publications`, items | publication key | roster item/checksum | Roster lifecycle evidence | not schedule owner |
 | Duty Coverage | `duty_coverage_cases`, events/outbox/security | case key | Leave, Employee, Assignment, roster | Duty Coverage workflow | final schedule remains roster |
-| Leave | `leave_requests`, `leave_policies` | `id` | Employee, Assignment, Client/Site | Leave | legacy type labels |
+| Leave | `leave_requests`, `employee_capability_leave_rules` | `id` | Employee, Assignment, Client/Site | Leave | legacy type labels |
 | Attendance proof | `attendance_events` | `id` | Employee, Assignment, Site, publication key | Attendance | `attendance` compatibility |
 | Attendance result | `attendance_calculations` | active version | event/Employee/Assignment | Attendance | dry runs |
 | Timesheet | `timesheets`, entries, histories | period/version | calculation, Employee, Assignment | Timesheet | none canonical |

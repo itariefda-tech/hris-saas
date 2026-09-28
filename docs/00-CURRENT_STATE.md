@@ -26,6 +26,11 @@ map of record, verify the implementation and correct this summary.
 
 ## Baseline boundary
 
+- Employee Capability storage now uses `employee_capability_attendance_rules` and
+  `employee_capability_leave_rules`. Existing databases require the explicit
+  [storage migration](08-REFERENCE/employee-capability-storage-migration.md) before
+  this code starts; live maintenance/deletion is separate from local verification.
+
 - Verified checkout: `dev` worktree on 2026-09-12.
 - Current runtime is a server-rendered Flask application with JSON/file/action APIs,
   direct SQLite persistence, extracted domain services, Jinja templates, and browser

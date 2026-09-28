@@ -802,25 +802,45 @@ tenant; the environment rollout switch is no longer required for the migrated te
 
 Migration backfills a tenant baseline and scoped values from Attendance Policy, Leave
 Policy, and Break Schedule. It does not change or delete Attendance facts, Leave
-requests, policy regulations, or break history. `attendance_policies`, `leave_policies`,
-and `break_schedules` remain canonical regulation owners; only their availability flags
-are retired as runtime authority. Compatibility policy fields returned to web/mobile are
+requests, policy regulations, or break history. `employee_capability_attendance_rules`
+retains Attendance regulations and `break_schedules` retains Break regulations.
+`employee_capability_leave_rules` preserves pre-cutover Leave configuration/history.
+Migrated Leave availability is resolved directly from Capability. Compatibility policy fields returned to web/mobile are
 projected from Employee Capability, preserving the existing Android contract.
 
 After a tenant cutover, the combined Policies/Leave Policy authoring surface is hidden
-and its legacy URL redirects to the Shift workspace. The old tables and endpoints remain
-available only as backend compatibility/regulation surfaces; facility availability is
+and its legacy URL redirects HR Superadmin to Employee Capability. Old admin and Client
+Portal mutation endpoints reject requests after cutover, including when the temporary
+write switch is restored. They return HTTP 409 `LEGACY_EMPLOYEE_POLICY_RETIRED`
+(or the UAT freeze code when the global freeze is active). Facility availability is
 authored exclusively from Employee Capability. Break Time, Shift, Holiday, and Employee
 Capability remain grouped in Work Rules.
+
+V2 and legacy method selection, Leave choices, Home facilities, full-page guards,
+partial-page guards, and employee Patrol APIs consume the effective Capability decision.
+Patrol additionally preserves the tenant's product entitlement. New dated Work Plan
+snapshots project Capability into Attendance fields, including Auto Checkout; existing
+event snapshots and approved Attendance-to-Payroll facts are not rewritten.
+
+Physical storage migration is a separate, global maintenance step before starting this
+code on an older database. `scripts/migrate_employee_capability_storage.py` copies all
+rows from `attendance_policies`/`leave_policies` to the two canonical rule tables, preserving
+IDs, schemas, indexes, extension columns and AUTOINCREMENT sequence values. No tenant
+facility cutover marker is changed by this storage operation. Startup rejects an unmigrated
+legacy store rather than creating empty replacements. Fresh databases create only the new
+tables. The explicit migration verifies a matching backup and checksum, runs atomically,
+and freezes old-table writers. `prepare-drop` verifies parity and database dependencies
+and outputs guarded SQL; it never executes a deletion. See the
+[maintenance runbook](../08-REFERENCE/employee-capability-storage-migration.md).
 
 Apply is checksum- and backup-gated. The transaction fingerprints `attendance`,
 `attendance_events`, and `attendance_calculations` before and after backfill and rolls
 back on any difference. Conflicting Shift-specific availability blocks migration because
 Employee Capability intentionally has no `shift_id` dimension.
 
-The production cutover was accepted by operator UAT without a reported Android
-Dashboard Employee V2/legacy regression. Each tenant remains governed by its own
-`employee_capability_cutovers` marker.
+Each tenant remains governed by its own `employee_capability_cutovers` marker.
+The September 28 audit exposed V2 projection/guard gaps after the initial cutover;
+local regression evidence and deployed/UAT status must be tracked separately.
 
 ### Reversible Policies / Leave Policy UAT freeze
 
@@ -834,7 +854,7 @@ Portal policy forms are replaced by a freeze notice. Employee Capability shows
 the freeze state and remains writable; Shift, Break Time, and Holiday remain usable.
 
 The switch defaults to `1`; restoring it to `1` and recreating the application
-container restores those endpoints without database restoration. It does not alter
+container restores those endpoints only for tenants that have not cut over. It does not alter
 policy records, regulation reads, Attendance/Leave facts, tenant cutover markers,
 or entitlement gates. Tenant cutover is still required for Capability to be the
 runtime availability authority. Internal schema/bootstrap repair and domain

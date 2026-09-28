@@ -21,12 +21,24 @@ Leave owns tenant-scoped policies, employee requests, validation, approval/rejec
 Sebelum cutover, konfigurasi Leave Policy berada pada Work Rules → Policies →
 Izin & cuti. Setelah cutover tenant, Employee Capability menjadi authority fasilitas
 dan jenis izin yang tersedia; regulasi serta lifecycle tetap dimiliki Leave.
-URL lama dengan `policy_child_tab=leave-policy` mengarah ke Shift setelah cutover
-atau selama saklar `LEGACY_EMPLOYEE_POLICY_WRITES_ENABLED=0` aktif. Saklar tersebut
+URL lama dengan `policy_child_tab=leave-policy` mengarah ke Employee Capability
+untuk HR Superadmin setelah cutover, atau ke Shift selama pembekuan sebelum cutover.
+Saklar `LEGACY_EMPLOYEE_POLICY_WRITES_ENABLED=0`
 membekukan endpoint simpan Leave Policy dengan HTTP 409 tanpa menghapus data atau
 mematikan pengajuan/approval Leave. Edit yang tidak dibekukan tetap memverifikasi
 tenant dan scope record asal serta scope tujuan. Lihat
 [kontrak pembekuan UAT](employee.md#reversible-policies--leave-policy-uat-freeze).
+
+Setelah cutover, resolver Leave membaca jenis izin langsung dari Employee Capability,
+termasuk scope dan tanggal efektif. Pilihan pada dashboard V2/legacy serta validasi
+pengajuan memakai keputusan yang sama. Writer Leave Policy lama ditutup permanen
+bagi tenant tersebut; mengaktifkan saklar UAT tidak membuka writer kembali.
+Konfigurasi sebelum cutover/histori disimpan dalam `employee_capability_leave_rules`.
+Migrasi penyimpanan menyalin seluruh `leave_policies`, termasuk tenant yang belum
+cutover fasilitas. Semua pembaca/penulis aplikasi menggunakan tabel baru. Tabel lama
+dibekukan sebagai salinan recovery sampai pemeriksaan `prepare-drop` lulus; penghapusan
+fisiknya tidak dijalankan otomatis. Lihat
+[runbook migrasi penyimpanan](../08-REFERENCE/employee-capability-storage-migration.md).
 
 Software status is `FUNCTIONAL`: request lifecycle, source-owned approval, Attendance effect, and paid/unpaid Payroll outcomes passed focused certification. Operational rollout remains separate from functional status.
 

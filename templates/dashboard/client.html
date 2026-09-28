@@ -313,6 +313,7 @@
                 </div>
               </div>
             </article>
+            {% if not employee_capability_cutover_active %}
             {% set current_policy = policies[0] if policies else None %}
             <article class="panel policy-card policy-card-main panel-collapsible is-collapsed" id="policy">
               <div class="panel-head policy-head">
@@ -535,6 +536,7 @@
                 {% endif %}
               </div>
             </article>
+            {% endif %}
           </div>
         </section>
 

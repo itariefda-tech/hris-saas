@@ -15,7 +15,7 @@ def _policy_snapshot():
     try:
         return {
             table: [tuple(row) for row in conn.execute(f"SELECT * FROM {table} ORDER BY id")]
-            for table in ("attendance_policies", "leave_policies", "attendance")
+            for table in ("employee_capability_attendance_rules", "employee_capability_leave_rules", "attendance")
         }
     finally:
         conn.close()

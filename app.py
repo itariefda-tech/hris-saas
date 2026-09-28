@@ -35,6 +35,7 @@ import click
 from flask import Flask, jsonify, render_template, request, session, Blueprint, abort, redirect, url_for, flash, g, Response, has_app_context, has_request_context, send_from_directory, current_app
 from project_workspace import work_time as project_work_time_adapter
 from services.work_time_scope import contained_timesheet_sql, timesheet_is_contained
+from services.employee_capability_storage import require_canonical_storage
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.exceptions import HTTPException
@@ -4146,6 +4147,7 @@ def create_app() -> Flask:
             can_manage_site=user.role == "client_admin",
             can_manage_employees=user.role == "client_admin",
             can_manage_policies=user.role == "client_admin",
+            employee_capability_cutover_active=_employee_capability_cutover_active(_resolve_tenant_id_for_user(user)),
             can_manage_patrol=user.role == "client_admin",
             payroll_enabled=payroll_enabled,
             can_manage_payroll=user.role == "client_admin" and payroll_enabled,
@@ -16478,9 +16480,9 @@ def _active_policy_sets_for_client(today: str, client_id: int) -> tuple[set[int]
 def _get_policy_by_id(policy_id: int) -> dict | None:
     conn = _db_connect()
     try:
-        if not _table_exists(conn, "attendance_policies"):
+        if not _table_exists(conn, "employee_capability_attendance_rules"):
             return None
-        cur = conn.execute("SELECT * FROM attendance_policies WHERE id = ?", (policy_id,))
+        cur = conn.execute("SELECT * FROM employee_capability_attendance_rules WHERE id = ?", (policy_id,))
         row = cur.fetchone()
         return dict(row) if row else None
     finally:
@@ -22703,13 +22705,13 @@ def _internal_ho_policy_for_tenant(tenant_id: int | None, *, create: bool = Fals
         return None
     conn = _db_connect()
     try:
-        if not _table_exists(conn, "attendance_policies"):
+        if not _table_exists(conn, "employee_capability_attendance_rules"):
             return None
         today = _today_key()
         row = conn.execute(
             """
             SELECT *
-            FROM attendance_policies
+            FROM employee_capability_attendance_rules
             WHERE tenant_id = ?
               AND scope_type = 'SITE'
               AND site_id = ?
@@ -28094,7 +28096,7 @@ def _resolve_attendance_policy_with_conn(
     tenant_id: int | None = None,
     employee_id: int | None = None,
 ) -> dict:
-    if not _table_exists(conn, "attendance_policies"):
+    if not _table_exists(conn, "employee_capability_attendance_rules"):
         return _owner_platform_default_attendance_policy()
     _ensure_attendance_rule_schema(conn)
 
@@ -28116,7 +28118,7 @@ def _resolve_attendance_policy_with_conn(
         row = conn.execute("SELECT tenant_id FROM clients WHERE id = ?", (client_id,)).fetchone()
         tenant_id = int(_row_get(row, "tenant_id") or 0) or None if row else None
 
-    policy_columns = _table_columns(conn, "attendance_policies")
+    policy_columns = _table_columns(conn, "employee_capability_attendance_rules")
     tenant_clause = ""
     tenant_params: list[object] = []
     tenant_order = ""
@@ -28133,7 +28135,7 @@ def _resolve_attendance_policy_with_conn(
         row = conn.execute(
             f"""
             SELECT *
-            FROM attendance_policies
+            FROM employee_capability_attendance_rules
             WHERE scope_type = ?
               AND {scope_column} = ?
               AND (shift_id IS NULL OR shift_id = ?)
@@ -28194,7 +28196,7 @@ def _resolve_attendance_policy_with_conn(
         historical = conn.execute(
             f"""
             SELECT id
-            FROM attendance_policies
+            FROM employee_capability_attendance_rules
             WHERE ({" OR ".join(history_clauses)})
               {tenant_clause}
             LIMIT 1
@@ -31569,7 +31571,7 @@ def _list_assignments(
 def _list_policies_by_client(client_id: int) -> list[dict]:
     conn = _db_connect()
     try:
-        if not _table_exists(conn, "attendance_policies"):
+        if not _table_exists(conn, "employee_capability_attendance_rules"):
             return []
         cur = conn.execute(
             """
@@ -31579,7 +31581,7 @@ def _list_policies_by_client(client_id: int) -> list[dict]:
                 c.name AS direct_client_name,
                 s.name AS site_name,
                 COALESCE(c.name, cs.name, s.client_name) AS client_name
-            FROM attendance_policies p
+            FROM employee_capability_attendance_rules p
             LEFT JOIN employees e ON e.id = p.employee_id
             LEFT JOIN clients c ON c.id = p.client_id
             LEFT JOIN sites s ON s.id = p.site_id
@@ -31597,7 +31599,7 @@ def _list_policies_by_client(client_id: int) -> list[dict]:
 def _list_policies() -> list[dict]:
     conn = _db_connect()
     try:
-        if not _table_exists(conn, "attendance_policies"):
+        if not _table_exists(conn, "employee_capability_attendance_rules"):
             return []
         cur = conn.execute(
             """
@@ -31607,7 +31609,7 @@ def _list_policies() -> list[dict]:
                 c.name AS direct_client_name,
                 s.name AS site_name,
                 COALESCE(c.name, cs.name, s.client_name) AS client_name
-            FROM attendance_policies p
+            FROM employee_capability_attendance_rules p
             LEFT JOIN employees e ON e.id = p.employee_id
             LEFT JOIN clients c ON c.id = p.client_id
             LEFT JOIN sites s ON s.id = p.site_id
@@ -32475,7 +32477,7 @@ def _list_leave_policies(actor: User | None, *, status: str | None = None, limit
         rows = conn.execute(
             f"""
             SELECT lp.*, c.name AS client_name, s.name AS site_name, e.name AS employee_name, e.email AS employee_email
-            FROM leave_policies lp
+            FROM employee_capability_leave_rules lp
             LEFT JOIN clients c ON c.id = lp.client_id
             LEFT JOIN sites s ON s.id = lp.site_id
             LEFT JOIN employees e ON e.id = lp.employee_id
@@ -32497,14 +32499,14 @@ def _upsert_leave_policy(payload: dict, actor: User | None, policy_id: int | Non
         _ensure_attendance_rule_schema(conn)
         now = _now_ts()
         if policy_id:
-            existing = conn.execute("SELECT * FROM leave_policies WHERE id = ?", (int(policy_id),)).fetchone()
+            existing = conn.execute("SELECT * FROM employee_capability_leave_rules WHERE id = ?", (int(policy_id),)).fetchone()
             if not existing:
                 raise LookupError("Leave Policy tidak ditemukan.")
             if not _policy_scope_allows_actor(actor, existing):
                 raise PermissionError("leave_policy_scope_denied")
             conn.execute(
                 """
-                UPDATE leave_policies
+                UPDATE employee_capability_leave_rules
                 SET tenant_id = ?, scope_type = ?, client_id = ?, site_id = ?, employee_id = ?,
                     name = ?, enable_leave_request = ?, annual_enabled = ?, sick_enabled = ?,
                     permission_enabled = ?, special_enabled = ?, unpaid_enabled = ?,
@@ -32523,7 +32525,7 @@ def _upsert_leave_policy(payload: dict, actor: User | None, policy_id: int | Non
         else:
             cur = conn.execute(
                 """
-                INSERT INTO leave_policies (
+                INSERT INTO employee_capability_leave_rules (
                     tenant_id, scope_type, client_id, site_id, employee_id, name,
                     enable_leave_request, annual_enabled, sick_enabled, permission_enabled,
                     special_enabled, unpaid_enabled, status, effective_from, effective_to,
@@ -32567,8 +32569,16 @@ def _resolve_leave_policy_for_context(
 ) -> dict:
     conn = _db_connect()
     try:
-        _ensure_attendance_rule_schema(conn)
         target_date = _normalize_date_input(date_key) or _today_key()
+        if _employee_capability_cutover_active_with_conn(conn, tenant_id):
+            shadow = _resolve_employee_capabilities_shadow(
+                conn, tenant_id=int(tenant_id), employee_id=employee_id,
+                client_id=client_id, site_id=site_id, as_of_date=target_date,
+            )
+            policy = _leave_policy_with_employee_capabilities(_default_leave_policy_payload(), shadow)
+            policy["name"] = "Employee Capability"
+            return policy
+        _ensure_attendance_rule_schema(conn)
         params = {
             "employee_id": int(employee_id or 0),
             "site_id": int(site_id or 0),
@@ -32585,7 +32595,7 @@ def _resolve_leave_policy_for_context(
                      WHEN scope_type = 'CLIENT' AND client_id = :client_id THEN 10
                      ELSE 0
                    END AS match_rank
-            FROM leave_policies
+            FROM employee_capability_leave_rules
             WHERE status = 'active'
               AND (tenant_id = :tenant_id OR tenant_id IS NULL)
               AND effective_from <= :target_date
@@ -33217,9 +33227,9 @@ def _tenant_sites_without_effective_policy_with_conn(conn: sqlite3.Connection, t
     ).fetchall()
     if not site_rows:
         return []
-    if not _table_exists(conn, "attendance_policies"):
+    if not _table_exists(conn, "employee_capability_attendance_rules"):
         return site_rows
-    columns = _table_columns(conn, "attendance_policies")
+    columns = _table_columns(conn, "employee_capability_attendance_rules")
     today = _today_key()
     site_policy_ids: set[int] = set()
     client_policy_ids: set[int] = set()
@@ -33228,7 +33238,7 @@ def _tenant_sites_without_effective_policy_with_conn(conn: sqlite3.Connection, t
     policy_rows = conn.execute(
         f"""
         SELECT scope_type, client_id, site_id
-        FROM attendance_policies
+        FROM employee_capability_attendance_rules
         WHERE {tenant_filter}
           AND scope_type IN ('SITE', 'CLIENT')
           AND effective_from <= ?
@@ -34246,16 +34256,16 @@ def _create_policy(
     patrol_ops_enabled = _policy_int_flag(patrol_ops_enabled, 0)
     conn = _db_connect()
     try:
-        policy_columns = _table_columns(conn, "attendance_policies")
+        policy_columns = _table_columns(conn, "employee_capability_attendance_rules")
         if "employee_id" not in policy_columns:
-            conn.execute("ALTER TABLE attendance_policies ADD COLUMN employee_id INTEGER")
+            conn.execute("ALTER TABLE employee_capability_attendance_rules ADD COLUMN employee_id INTEGER")
             policy_columns.add("employee_id")
         tenant_columns = "tenant_id, " if "tenant_id" in policy_columns else ""
         tenant_placeholders = "?, " if "tenant_id" in policy_columns else ""
         tenant_values = (tenant_id,) if "tenant_id" in policy_columns else ()
         cur = conn.execute(
             f"""
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 {tenant_columns}scope_type, client_id, site_id, employee_id, shift_id, effective_from, effective_to,
                 work_duration_minutes, grace_minutes, late_threshold_minutes,
                 allow_gps, require_selfie, allow_qr, auto_checkout, cutoff_time, payroll_scheme, payroll_schedule,
@@ -34401,15 +34411,15 @@ def _update_policy(
     patrol_ops_enabled = _policy_int_flag(patrol_ops_enabled, 0)
     conn = _db_connect()
     try:
-        policy_columns = _table_columns(conn, "attendance_policies")
+        policy_columns = _table_columns(conn, "employee_capability_attendance_rules")
         if "employee_id" not in policy_columns:
-            conn.execute("ALTER TABLE attendance_policies ADD COLUMN employee_id INTEGER")
+            conn.execute("ALTER TABLE employee_capability_attendance_rules ADD COLUMN employee_id INTEGER")
             policy_columns.add("employee_id")
         tenant_assignment = "tenant_id = ?, " if "tenant_id" in policy_columns else ""
         tenant_values = (tenant_id,) if "tenant_id" in policy_columns else ()
         cursor = conn.execute(
             f"""
-            UPDATE attendance_policies
+            UPDATE employee_capability_attendance_rules
             SET {tenant_assignment}scope_type = ?, client_id = ?, site_id = ?, employee_id = ?, shift_id = ?, effective_from = ?, effective_to = ?,
                 work_duration_minutes = ?, grace_minutes = ?, late_threshold_minutes = ?,
                 allow_gps = ?, require_selfie = ?, allow_qr = ?, auto_checkout = ?, cutoff_time = ?,
@@ -35962,7 +35972,7 @@ def _end_policy(policy_id: int, *, actor: User | None = None) -> None:
         conn.execute("BEGIN IMMEDIATE")
         cursor = conn.execute(
             """
-            UPDATE attendance_policies
+            UPDATE employee_capability_attendance_rules
             SET effective_to = ?, updated_at = ?
             WHERE id = ?
             """,
@@ -36016,7 +36026,7 @@ def _delete_policy(policy_id: int, *, actor: User | None = None) -> None:
                 actor=actor,
                 status="archived",
             )
-        cursor = conn.execute("DELETE FROM attendance_policies WHERE id = ?", (policy_id,))
+        cursor = conn.execute("DELETE FROM employee_capability_attendance_rules WHERE id = ?", (policy_id,))
         if int(cursor.rowcount or 0) != 1:
             raise LookupError("Attendance Policy tidak ditemukan.")
         conn.commit()
@@ -39733,7 +39743,7 @@ WORKFLOW_LEASE_SECONDS = 300
 
 
 def _ensure_attendance_rule_schema(conn: sqlite3.Connection) -> None:
-    if _table_exists(conn, "attendance_policies"):
+    if _table_exists(conn, "employee_capability_attendance_rules"):
         for column, definition in (
             ("break_type", "break_type TEXT NOT NULL DEFAULT 'none'"),
             ("break_minutes", "break_minutes INTEGER DEFAULT 0"),
@@ -39743,7 +39753,7 @@ def _ensure_attendance_rule_schema(conn: sqlite3.Connection) -> None:
             ("break_min_minutes", "break_min_minutes INTEGER DEFAULT 0"),
             ("break_max_minutes", "break_max_minutes INTEGER"),
         ):
-            _ensure_column(conn, "attendance_policies", column, definition)
+            _ensure_column(conn, "employee_capability_attendance_rules", column, definition)
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS holidays (
@@ -39818,7 +39828,7 @@ def _ensure_attendance_rule_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_break_schedules_effective ON break_schedules(effective_from, effective_to, shift_id, status)")
     conn.execute(
         """
-        CREATE TABLE IF NOT EXISTS leave_policies (
+        CREATE TABLE IF NOT EXISTS employee_capability_leave_rules (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             tenant_id INTEGER,
             scope_type TEXT NOT NULL DEFAULT 'CLIENT',
@@ -39842,8 +39852,8 @@ def _ensure_attendance_rule_schema(conn: sqlite3.Connection) -> None:
         )
         """
     )
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_leave_policies_scope ON leave_policies(scope_type, tenant_id, client_id, site_id, employee_id, status)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_leave_policies_effective ON leave_policies(effective_from, effective_to, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_capability_leave_rules_scope ON employee_capability_leave_rules(scope_type, tenant_id, client_id, site_id, employee_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_capability_leave_rules_effective ON employee_capability_leave_rules(effective_from, effective_to, status)")
 
 
 EMPLOYEE_CAPABILITY_CATALOG = (
@@ -39961,6 +39971,13 @@ def _require_legacy_employee_policy_writes() -> None:
             code="LEGACY_EMPLOYEE_POLICY_WRITES_DISABLED",
             message=("Pengaturan Policies dan Leave Policy dibekukan selama UAT. "
                      "Gunakan Employee Capability untuk mengatur fasilitas Employee."),
+        )
+        response.status_code = 409
+        abort(response)
+    if _employee_capability_cutover_active(_resolve_tenant_id_for_user(_current_user())):
+        response = jsonify(
+            ok=False, code="LEGACY_EMPLOYEE_POLICY_RETIRED",
+            message="Pengaturan lama sudah dipindahkan ke Employee Capability.",
         )
         response.status_code = 409
         abort(response)
@@ -40857,7 +40874,7 @@ def _employee_capability_effective_for_context(
         "attendance.gps": bool(int(attendance_policy.get("allow_gps", 1) or 0)),
         "attendance.qr": bool(int(attendance_policy.get("allow_qr", 1) or 0)),
         "attendance.selfie": bool(int(attendance_policy.get("require_selfie", 0) or 0)),
-        "attendance.auto_checkout": bool(int(attendance_policy.get("auto_checkout_enabled", 0) or 0)),
+        "attendance.auto_checkout": bool(int(attendance_policy.get("auto_checkout", 0) or 0)),
         "attendance.break_time": bool(attendance_policy.get("break_type") not in {None, "", "none"}),
         "patrol.guard_tour": bool(
             int(attendance_policy.get("guard_tour_enabled", 0) or 0)
@@ -41141,11 +41158,11 @@ def _employee_capability_snapshot_with_conn(
                 "setting_id IN (SELECT id FROM employee_capability_settings WHERE tenant_id = ?)",
                 (tenant_id,),
             ),
-            "attendance_policies": table_fingerprint(
-                "attendance_policies", "tenant_id = ?", (tenant_id,)
+            "employee_capability_attendance_rules": table_fingerprint(
+                "employee_capability_attendance_rules", "tenant_id = ?", (tenant_id,)
             ),
-            "leave_policies": table_fingerprint(
-                "leave_policies", "tenant_id = ?", (tenant_id,)
+            "employee_capability_leave_rules": table_fingerprint(
+                "employee_capability_leave_rules", "tenant_id = ?", (tenant_id,)
             ),
             "break_schedules": table_fingerprint(
                 "break_schedules", "tenant_id = ?", (tenant_id,)
@@ -41300,8 +41317,8 @@ def _employee_capability_phase4_rehearsal(*, tenant_id: int) -> dict:
         conn.execute("SAVEPOINT employee_capability_phase4_rehearsal")
         try:
             for table, source_type in (
-                ("attendance_policies", "attendance_policy"),
-                ("leave_policies", "leave_policy"),
+                ("employee_capability_attendance_rules", "attendance_policy"),
+                ("employee_capability_leave_rules", "leave_policy"),
             ):
                 if not _table_exists(conn, table) or "tenant_id" not in _table_columns(conn, table):
                     continue
@@ -41358,7 +41375,7 @@ def _employee_capability_phase4_rehearsal(*, tenant_id: int) -> dict:
 
         restored = _employee_capability_snapshot_with_conn(conn, tenant_id=tenant_id)
         rollback_verified = _employee_capability_snapshot_equal(before, restored)
-        legacy_tables = {"attendance_policies", "leave_policies", "break_schedules"}
+        legacy_tables = {"employee_capability_attendance_rules", "employee_capability_leave_rules", "break_schedules"}
         legacy_unchanged_during_projection = all(
             before["tables"].get(table) == projected["tables"].get(table)
             for table in legacy_tables
@@ -41512,7 +41529,7 @@ def _employee_capability_migration_preflight_with_conn(
 
     sources: dict[str, list[dict]] = {}
     unresolved: list[dict] = []
-    for table in ("attendance_policies", "leave_policies", "break_schedules"):
+    for table in ("employee_capability_attendance_rules", "employee_capability_leave_rules", "break_schedules"):
         rows, missing = _employee_capability_legacy_rows_with_conn(
             conn, table=table, tenant_id=tenant_id
         )
@@ -41522,7 +41539,7 @@ def _employee_capability_migration_preflight_with_conn(
         blockers.append({"code": "legacy_owner_unresolved", "rows": unresolved})
 
     shift_groups: dict[tuple, set[str]] = {}
-    for row in sources["attendance_policies"]:
+    for row in sources["employee_capability_attendance_rules"]:
         if not int(row.get("shift_id") or 0):
             continue
         key = (
@@ -41648,7 +41665,7 @@ def _employee_capability_migration_apply(
             source_id=tenant_id,
             write_source="migration_baseline",
         )
-        for row in preflight["legacy_sources"]["attendance_policies"]:
+        for row in preflight["legacy_sources"]["employee_capability_attendance_rules"]:
             _sync_legacy_policy_capabilities_with_conn(
                 conn,
                 source_type="attendance_policy",
@@ -41657,7 +41674,7 @@ def _employee_capability_migration_apply(
                 actor=None,
                 status=str(row.get("status") or "active"),
             )
-        for row in preflight["legacy_sources"]["leave_policies"]:
+        for row in preflight["legacy_sources"]["employee_capability_leave_rules"]:
             _sync_legacy_policy_capabilities_with_conn(
                 conn,
                 source_type="leave_policy",
@@ -41681,7 +41698,7 @@ def _employee_capability_migration_apply(
         if attendance_before != attendance_after:
             raise RuntimeError("Fingerprint fakta Attendance berubah; migrasi di-rollback.")
         legacy_after = {}
-        for table in ("attendance_policies", "leave_policies", "break_schedules"):
+        for table in ("employee_capability_attendance_rules", "employee_capability_leave_rules", "break_schedules"):
             rows, _missing = _employee_capability_legacy_rows_with_conn(
                 conn, table=table, tenant_id=tenant_id
             )
@@ -51788,7 +51805,7 @@ def _ensure_phase16_hardening(conn: sqlite3.Connection) -> None:
         "sites",
         "shifts",
         "payroll",
-        "attendance_policies",
+        "employee_capability_attendance_rules",
         "client_contracts",
         "billing_configs",
         "client_packages",
@@ -51992,10 +52009,10 @@ def _cleanup_orphans(conn: sqlite3.Connection) -> None:
               AND assignment_id NOT IN (SELECT id FROM assignments)
             """
         )
-    if _table_exists(conn, "attendance_policies"):
+    if _table_exists(conn, "employee_capability_attendance_rules"):
         conn.execute(
             """
-            DELETE FROM attendance_policies
+            DELETE FROM employee_capability_attendance_rules
             WHERE (client_id IS NOT NULL AND client_id NOT IN (SELECT id FROM clients))
                OR (site_id IS NOT NULL AND site_id NOT IN (SELECT id FROM sites))
                OR (shift_id IS NOT NULL AND shift_id NOT IN (SELECT id FROM shifts))
@@ -52586,6 +52603,7 @@ def _ensure_client_identity_indexes(conn: sqlite3.Connection) -> None:
 def _init_db() -> None:
     conn = _db_connect()
     try:
+        require_canonical_storage(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -53086,7 +53104,7 @@ def _init_db() -> None:
         )
         conn.execute(
             """
-            CREATE TABLE IF NOT EXISTS attendance_policies (
+            CREATE TABLE IF NOT EXISTS employee_capability_attendance_rules (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 tenant_id INTEGER,
                 scope_type TEXT NOT NULL,
@@ -53165,14 +53183,14 @@ def _init_db() -> None:
                 ),
                 'SHIFT_GRACE_SINGLE_AUTHORITY',
                 ?
-            FROM attendance_policies
+            FROM employee_capability_attendance_rules
             WHERE grace_minutes IS NOT NULL OR late_threshold_minutes IS NOT NULL
             """,
             (_now_ts(),),
         )
         conn.execute(
             """
-            UPDATE attendance_policies
+            UPDATE employee_capability_attendance_rules
             SET grace_minutes = NULL,
                 late_threshold_minutes = NULL,
                 updated_at = COALESCE(updated_at, ?)
@@ -54606,61 +54624,61 @@ def _init_db() -> None:
             _ensure_column(conn, "pending_employee_assignments", "created_by_email", "created_by_email TEXT")
             _ensure_column(conn, "pending_employee_assignments", "consumed_at", "consumed_at TEXT")
             _ensure_column(conn, "pending_employee_assignments", "assignment_id", "assignment_id INTEGER")
-        if _table_exists(conn, "attendance_policies"):
-            _ensure_column(conn, "attendance_policies", "tenant_id", "tenant_id INTEGER")
-            _ensure_column(conn, "attendance_policies", "employee_id", "employee_id INTEGER")
-            _ensure_column(conn, "attendance_policies", "shift_id", "shift_id INTEGER")
+        if _table_exists(conn, "employee_capability_attendance_rules"):
+            _ensure_column(conn, "employee_capability_attendance_rules", "tenant_id", "tenant_id INTEGER")
+            _ensure_column(conn, "employee_capability_attendance_rules", "employee_id", "employee_id INTEGER")
+            _ensure_column(conn, "employee_capability_attendance_rules", "shift_id", "shift_id INTEGER")
             _ensure_column(
                 conn,
-                "attendance_policies",
+                "employee_capability_attendance_rules",
                 "payroll_scheme",
                 "payroll_scheme TEXT DEFAULT 'PRORATED_ATTENDANCE'",
             )
             _ensure_column(
                 conn,
-                "attendance_policies",
+                "employee_capability_attendance_rules",
                 "payroll_schedule",
                 "payroll_schedule TEXT DEFAULT 'MONTH_END'",
             )
-            _ensure_column(conn, "attendance_policies", "gps_accuracy_warning_m", "gps_accuracy_warning_m REAL DEFAULT 100")
-            _ensure_column(conn, "attendance_policies", "gps_accuracy_high_risk_m", "gps_accuracy_high_risk_m REAL DEFAULT 250")
-            _ensure_column(conn, "attendance_policies", "strict_proof_required", "strict_proof_required INTEGER DEFAULT 1")
-            _ensure_column(conn, "attendance_policies", "selfie_capture_policy", "selfie_capture_policy TEXT DEFAULT 'file_allowed_with_risk'")
-            _ensure_column(conn, "attendance_policies", "new_device_policy", "new_device_policy TEXT DEFAULT 'allow_with_flag'")
-            _ensure_column(conn, "attendance_policies", "high_risk_behavior", "high_risk_behavior TEXT DEFAULT 'allow_with_flag'")
-            _ensure_column(conn, "attendance_policies", "guard_tour_enabled", "guard_tour_enabled INTEGER DEFAULT 0")
-            _ensure_column(conn, "attendance_policies", "patrol_ops_enabled", "patrol_ops_enabled INTEGER DEFAULT 0")
+            _ensure_column(conn, "employee_capability_attendance_rules", "gps_accuracy_warning_m", "gps_accuracy_warning_m REAL DEFAULT 100")
+            _ensure_column(conn, "employee_capability_attendance_rules", "gps_accuracy_high_risk_m", "gps_accuracy_high_risk_m REAL DEFAULT 250")
+            _ensure_column(conn, "employee_capability_attendance_rules", "strict_proof_required", "strict_proof_required INTEGER DEFAULT 1")
+            _ensure_column(conn, "employee_capability_attendance_rules", "selfie_capture_policy", "selfie_capture_policy TEXT DEFAULT 'file_allowed_with_risk'")
+            _ensure_column(conn, "employee_capability_attendance_rules", "new_device_policy", "new_device_policy TEXT DEFAULT 'allow_with_flag'")
+            _ensure_column(conn, "employee_capability_attendance_rules", "high_risk_behavior", "high_risk_behavior TEXT DEFAULT 'allow_with_flag'")
+            _ensure_column(conn, "employee_capability_attendance_rules", "guard_tour_enabled", "guard_tour_enabled INTEGER DEFAULT 0")
+            _ensure_column(conn, "employee_capability_attendance_rules", "patrol_ops_enabled", "patrol_ops_enabled INTEGER DEFAULT 0")
             conn.execute(
                 """
-                UPDATE attendance_policies
+                UPDATE employee_capability_attendance_rules
                 SET payroll_scheme = 'PRORATED_ATTENDANCE'
                 WHERE payroll_scheme IS NULL OR payroll_scheme = ''
                 """
             )
             conn.execute(
                 """
-                UPDATE attendance_policies
+                UPDATE employee_capability_attendance_rules
                 SET selfie_capture_policy = 'file_allowed_with_risk'
                 WHERE selfie_capture_policy IS NULL OR selfie_capture_policy = ''
                 """
             )
             conn.execute(
                 """
-                UPDATE attendance_policies
+                UPDATE employee_capability_attendance_rules
                 SET new_device_policy = 'allow_with_flag'
                 WHERE new_device_policy IS NULL OR new_device_policy = ''
                 """
             )
             conn.execute(
                 """
-                UPDATE attendance_policies
+                UPDATE employee_capability_attendance_rules
                 SET high_risk_behavior = 'allow_with_flag'
                 WHERE high_risk_behavior IS NULL OR high_risk_behavior = ''
                 """
             )
             conn.execute(
                 """
-                UPDATE attendance_policies
+                UPDATE employee_capability_attendance_rules
                 SET payroll_schedule = 'MONTH_END'
                 WHERE payroll_schedule IS NULL OR payroll_schedule = ''
                 """
@@ -54669,14 +54687,14 @@ def _init_db() -> None:
             if "tenant_id" in site_columns:
                 conn.execute(
                     """
-                    UPDATE attendance_policies
+                    UPDATE employee_capability_attendance_rules
                     SET
                         scope_type = 'SITE',
                         client_id = NULL,
                         site_id = (
                             SELECT s.id
                             FROM sites s
-                            WHERE s.tenant_id = attendance_policies.tenant_id
+                            WHERE s.tenant_id = employee_capability_attendance_rules.tenant_id
                               AND COALESCE(s.is_active, 1) = 1
                             ORDER BY
                               CASE
@@ -54692,7 +54710,7 @@ def _init_db() -> None:
                       AND EXISTS (
                           SELECT 1
                           FROM sites s
-                          WHERE s.tenant_id = attendance_policies.tenant_id
+                          WHERE s.tenant_id = employee_capability_attendance_rules.tenant_id
                             AND COALESCE(s.is_active, 1) = 1
                       )
                     """
@@ -57289,9 +57307,17 @@ def _employee_dashboard_v2_attendance_method_config(user: User, today: str) -> d
     if isinstance(work_plan.get("attendance_policy"), dict):
         policy = dict(work_plan["attendance_policy"])
     policy = _attendance_policy_with_owner_method_override(policy)
+    shadow = _employee_capability_shadow_for_user(
+        user, tenant_id=_resolve_tenant_id_for_user(user),
+        client_id=int(_row_get(client, "id") or 0) or None,
+        site_id=int(_row_get(site, "id") or 0) or None,
+        employee_id=int(_row_get(_employee, "id") or 0) or None,
+        date_key=today, attendance_policy=policy,
+    )
+    policy = _attendance_policy_with_employee_capabilities(policy, shadow)
     policy_method = policy.get("policy_method_before_owner") or _attendance_policy_method(policy)
     owner_method = policy.get("owner_method")
-    effective_method = owner_method or _attendance_policy_method(policy)
+    effective_method = _attendance_policy_method(policy) if shadow.get("cutover_active") else owner_method or _attendance_policy_method(policy)
     method_labels = {
         "gps_selfie": "GPS + Selfie",
         "gps": "GPS Only",
@@ -57300,8 +57326,8 @@ def _employee_dashboard_v2_attendance_method_config(user: User, today: str) -> d
     return {
         "effective_method": effective_method,
         "label": method_labels.get(effective_method, "GPS + Selfie"),
-        "source": policy.get("policy_source") or "policy",
-        "source_label": "Owner Platform Default" if not int(policy.get("policy_locked") or 0) else "Tenant Policy",
+        "source": "employee_capability" if shadow.get("cutover_active") else policy.get("policy_source") or "policy",
+        "source_label": "Employee Capability" if shadow.get("cutover_active") else "Owner Platform Default" if not int(policy.get("policy_locked") or 0) else "Tenant Policy",
         "owner_method": owner_method,
         "policy_method": policy_method,
         "policy": {
@@ -57774,7 +57800,7 @@ def _employee_dashboard_v2_allowed_page_keys(user: User | None, client_id: int |
     return allowed_pages
 
 
-def _employee_v2_vertical_access(
+def _employee_legacy_vertical_access(
     user: User | None,
     *,
     client_id: int | None = None,
@@ -57821,6 +57847,32 @@ def _employee_v2_vertical_access(
         "patrol_ops": addon_patrol_ops,
         "source": "addon_fallback",
         "policy": policy,
+    }
+
+
+def _employee_v2_vertical_access(user: User | None, **context) -> dict[str, object]:
+    """Use the same effective facilities for navigation and direct-entry guards."""
+    legacy = _employee_legacy_vertical_access(user, **context)
+    if not user or not _employee_capability_cutover_active(_resolve_tenant_id_for_user(user)):
+        return legacy
+    employee = _employee_for_user(user, only_active=False)
+    assignment = _get_active_assignment(user.id)
+    site, client = _employee_site_client_context(user, employee, assignment)
+    shadow = _employee_capability_shadow_for_user(
+        user, tenant_id=_resolve_tenant_id_for_user(user),
+        client_id=context.get("client_id") or int(_row_get(client, "id") or 0) or None,
+        site_id=context.get("site_id") or int(_row_get(site, "id") or 0) or None,
+        employee_id=int(_row_get(employee, "id") or 0) or None,
+        date_key=_today_key(), attendance_policy=legacy.get("policy"),
+        vertical_access=legacy,
+    )
+    if not shadow.get("cutover_active"):
+        return legacy
+    return {
+        **legacy,
+        "guard_tour": bool(shadow["capabilities"]["patrol.guard_tour"]["enabled"]),
+        "patrol_ops": bool(shadow["capabilities"]["patrol.ops"]["enabled"]),
+        "source": "employee_capability",
     }
 
 
@@ -58309,7 +58361,7 @@ def _employee_capability_shadow_for_user(
     attendance_policy: dict | None = None,
     vertical_access: dict | None = None,
 ) -> dict:
-    """Project legacy decisions into the Phase 1 read model without cutover."""
+    """Resolve canonical facilities, using legacy defaults only before cutover."""
     policy = attendance_policy or _resolve_attendance_policy(
         site_id=site_id,
         client_id=client_id,
@@ -58324,13 +58376,13 @@ def _employee_capability_shadow_for_user(
         tenant_id=tenant_id,
         date_key=date_key,
     )
-    vertical = vertical_access or _employee_v2_vertical_access(user, client_id=client_id, site_id=site_id, attendance_policy=policy)
+    vertical = vertical_access or _employee_legacy_vertical_access(user, client_id=client_id, site_id=site_id, attendance_policy=policy)
     compatibility = {
         "attendance": True,
         "attendance.gps": bool(int(policy.get("allow_gps", 1) or 0)),
         "attendance.qr": bool(int(policy.get("allow_qr", 1) or 0)),
         "attendance.selfie": bool(int(policy.get("require_selfie", 0) or 0)),
-        "attendance.auto_checkout": bool(int(policy.get("auto_checkout_enabled", 0) or 0)),
+        "attendance.auto_checkout": bool(int(policy.get("auto_checkout", 0) or 0)),
         "attendance.break_time": bool(policy.get("break_type") not in {None, "", "none"}),
         "patrol.guard_tour": bool(vertical.get("guard_tour")),
         "patrol.ops": bool(vertical.get("patrol_ops")),
@@ -58393,7 +58445,7 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
     # Feature visibility is an authorization decision and must follow the
     # currently effective policy. The Work Plan policy snapshot is historical
     # calculation evidence and can legitimately contain an older ON/OFF value.
-    vertical_access = _employee_v2_vertical_access(
+    vertical_access = _employee_legacy_vertical_access(
         user,
         client_id=client_id,
         site_id=site_id,
@@ -59196,6 +59248,19 @@ def _require_client_addon(
 ):
     if not user:
         return _json_forbidden()
+    if user.role in EMPLOYEE_ROLES and feature in {ADDON_PATROL, ADDON_PATROL_OPS}:
+        access = _employee_v2_vertical_access(user, client_id=client_id)
+        if access.get("source") == "employee_capability":
+            if not _employee_vertical_addon_enabled(user, feature, client_id):
+                return _addon_required_response(feature_label)
+            key = "guard_tour" if feature == ADDON_PATROL else "patrol_ops"
+            if not access[key]:
+                return jsonify(
+                    ok=False, code="CAPABILITY_DISABLED",
+                    capability_key="patrol.guard_tour" if feature == ADDON_PATROL else "patrol.ops",
+                    message="Fasilitas dinonaktifkan pada Employee Capability.",
+                ), 409
+            return None
     if not has_addon(None, feature):
         return _addon_required_response(feature_label)
     return None
@@ -62586,6 +62651,15 @@ def _resolve_employee_work_plan_with_conn(
             tenant_id=tenant_id,
             employee_id=int(_row_get(roster, "employee_id") or 0) or None,
         )
+        if _employee_capability_cutover_active_with_conn(conn, tenant_id):
+            # New snapshots capture effective facilities at the roster date.
+            # Existing event snapshots remain immutable calculation evidence.
+            shadow = _resolve_employee_capabilities_shadow(
+                conn, tenant_id=int(tenant_id), client_id=client_id, site_id=site_id,
+                employee_id=int(_row_get(roster, "employee_id") or 0) or None,
+                as_of_date=target_date,
+            )
+            attendance_policy = _attendance_policy_with_employee_capabilities(attendance_policy, shadow)
         break_schedule = _resolve_break_schedule_with_conn(
             conn,
             tenant_id=tenant_id,
@@ -88021,6 +88095,11 @@ def admin_bp() -> Blueprint:
             and requested_policy_tab != "shift"
             and requested_policy_child_tab in {"create", "list", "leave-policy"}
         ):
+            if capability_cutover_active and user.role == "hr_superadmin":
+                return redirect(url_for(
+                    "admin.project_employee_capabilities" if project_context else "admin.employee_capabilities",
+                    **({"site_id": project_context.site_id} if project_context else {}),
+                ))
             if project_context:
                 return redirect(url_for(
                     "admin.project_shift_setup",

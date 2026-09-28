@@ -247,7 +247,7 @@ def _seed_employee_policy(db_path, *, schedule: str, scheme: str) -> None:
         )
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 id, scope_type, client_id, site_id, effective_from,
                 payroll_scheme, payroll_schedule, cutoff_time, grace_minutes,
                 created_at
@@ -256,7 +256,7 @@ def _seed_employee_policy(db_path, *, schedule: str, scheme: str) -> None:
             """,
             (scheme, schedule),
         )
-        for table in ("clients", "sites", "users", "employees", "assignments", "shifts", "attendance_policies"):
+        for table in ("clients", "sites", "users", "employees", "assignments", "shifts", "employee_capability_attendance_rules"):
             conn.execute(f"UPDATE {table} SET tenant_id = ? WHERE id = 1", (TEST_TENANT_ID,))
         conn.execute(
             "UPDATE sites SET latitude = -6.2, longitude = 106.816666, radius_meters = 250 WHERE id = 1"
@@ -362,7 +362,7 @@ def _seed_second_site_employee(db_path) -> None:
         )
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 id, scope_type, client_id, site_id, effective_from,
                 payroll_scheme, payroll_schedule, cutoff_time, grace_minutes,
                 created_at
@@ -381,7 +381,7 @@ def _seed_second_site_employee(db_path) -> None:
                 '2026-01-16 08:00:00')
             """
         )
-        for table in ("sites", "users", "employees", "assignments", "attendance_policies"):
+        for table in ("sites", "users", "employees", "assignments", "employee_capability_attendance_rules"):
             conn.execute(f"UPDATE {table} SET tenant_id = ? WHERE id = 2", (TEST_TENANT_ID,))
         _apply_canonical_roster_contract(conn, 2)
         conn.commit()
@@ -437,7 +437,7 @@ def _seed_other_client_employee(db_path) -> None:
         )
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 id, scope_type, client_id, site_id, effective_from,
                 payroll_scheme, payroll_schedule, cutoff_time, grace_minutes,
                 created_at
@@ -447,7 +447,7 @@ def _seed_other_client_employee(db_path) -> None:
             """
         )
         conn.execute("UPDATE clients SET tenant_id = ? WHERE id = 2", (TEST_TENANT_ID,))
-        for table in ("sites", "users", "employees", "assignments", "attendance_policies"):
+        for table in ("sites", "users", "employees", "assignments", "employee_capability_attendance_rules"):
             conn.execute(f"UPDATE {table} SET tenant_id = ? WHERE id = 3", (TEST_TENANT_ID,))
         _apply_canonical_roster_contract(conn, 3)
         conn.commit()
@@ -481,7 +481,7 @@ def test_policy_resolution_uses_site_then_single_site_client_and_ignores_global(
     try:
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 id, scope_type, client_id, site_id, effective_from,
                 payroll_scheme, payroll_schedule, cutoff_time, grace_minutes,
                 created_at
@@ -492,7 +492,7 @@ def test_policy_resolution_uses_site_then_single_site_client_and_ignores_global(
         )
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 id, scope_type, client_id, site_id, effective_from,
                 payroll_scheme, payroll_schedule, cutoff_time, grace_minutes,
                 created_at
@@ -511,7 +511,7 @@ def test_policy_resolution_uses_site_then_single_site_client_and_ignores_global(
 
     conn = sqlite3.connect(payroll_db)
     try:
-        conn.execute("DELETE FROM attendance_policies WHERE id = 1")
+        conn.execute("DELETE FROM employee_capability_attendance_rules WHERE id = 1")
         conn.commit()
     finally:
         conn.close()
@@ -522,7 +522,7 @@ def test_policy_resolution_uses_site_then_single_site_client_and_ignores_global(
 
     conn = sqlite3.connect(payroll_db)
     try:
-        conn.execute("DELETE FROM attendance_policies WHERE id = 4")
+        conn.execute("DELETE FROM employee_capability_attendance_rules WHERE id = 4")
         conn.commit()
     finally:
         conn.close()
@@ -542,7 +542,7 @@ def test_expired_matching_policy_returns_explicit_policy_gap(payroll_db):
     conn = sqlite3.connect(payroll_db)
     try:
         conn.execute(
-            "UPDATE attendance_policies SET effective_to = '2026-01-31' WHERE id = 1"
+            "UPDATE employee_capability_attendance_rules SET effective_to = '2026-01-31' WHERE id = 1"
         )
         conn.commit()
     finally:

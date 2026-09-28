@@ -189,7 +189,7 @@ def test_phase3_legacy_leave_writer_delegates_availability_and_keeps_regulation_
     conn = presensi._db_connect()
     try:
         leave_policy = conn.execute(
-            "SELECT * FROM leave_policies WHERE tenant_id = ? ORDER BY id DESC LIMIT 1",
+            "SELECT * FROM employee_capability_leave_rules WHERE tenant_id = ? ORDER BY id DESC LIMIT 1",
             (actor.tenant_id,),
         ).fetchone()
         assert leave_policy is not None
@@ -248,7 +248,7 @@ def test_phase3_legacy_attendance_writer_delegates_only_availability(tmp_path, m
     conn = presensi._db_connect()
     try:
         policy = conn.execute(
-            "SELECT * FROM attendance_policies WHERE tenant_id = ? ORDER BY id DESC LIMIT 1",
+            "SELECT * FROM employee_capability_attendance_rules WHERE tenant_id = ? ORDER BY id DESC LIMIT 1",
             (actor.tenant_id,),
         ).fetchone()
         assert policy is not None

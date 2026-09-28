@@ -74,7 +74,7 @@ def _menu(response):
 def _policy(db, enabled, *, employee=False):
     with sqlite3.connect(db) as conn:
         conn.execute(
-            """INSERT INTO attendance_policies (
+            """INSERT INTO employee_capability_attendance_rules (
                 scope_type, site_id, employee_id, effective_from,
                 guard_tour_enabled, patrol_ops_enabled, created_at, updated_at
             ) VALUES (?, ?, ?, '2026-01-01', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)""",

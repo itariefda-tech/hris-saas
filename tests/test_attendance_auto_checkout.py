@@ -18,7 +18,7 @@ def _prepare_auto_checkout_db(tmp_path, monkeypatch, *, overnight: bool = False,
             )
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 tenant_id, scope_type, site_id, shift_id, effective_from,
                 auto_checkout, created_at
             ) VALUES (?, 'SITE', ?, ?, ?, ?, ?)

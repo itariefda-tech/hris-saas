@@ -242,7 +242,7 @@ def test_shift3_policy_time_rules_are_retired_and_shift_grace_wins(shift3_db):
     try:
         cur = conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 tenant_id, scope_type, client_id, site_id, shift_id,
                 effective_from, work_duration_minutes, grace_minutes,
                 late_threshold_minutes, cutoff_time, created_at, updated_at
@@ -357,7 +357,7 @@ def test_shift3_ignores_policy_owned_by_another_tenant(shift3_db):
     try:
         cur = conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 tenant_id, scope_type, client_id, site_id, shift_id,
                 effective_from, grace_minutes, late_threshold_minutes,
                 created_at, updated_at

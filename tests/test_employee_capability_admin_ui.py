@@ -31,7 +31,7 @@ def test_employee_capability_admin_page_renders_builder_without_legacy_cutover(t
     assert 'id="capability-site-id"' in html
     assert '<option value="">Pilih Project (Semua)</option>' in html
     assert 'id="capability-target-type"' in html
-    assert '<label class="field-label" for="capability-target-type">Scoupe</label>' in html
+    assert '<label class="field-label" for="capability-target-type">Scope</label>' in html
     assert '<option value="CONTEXT">Semua</option>' in html
     assert '<option value="POSITION">Jabatan</option>' in html
     assert '<option value="EMPLOYEE">Employee</option>' in html

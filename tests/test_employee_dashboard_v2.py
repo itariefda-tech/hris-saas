@@ -480,7 +480,7 @@ def test_employee_v2_break_buttons_follow_event_based_break_scope(employee_v2_db
         )
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 tenant_id, scope_type, site_id, shift_id, effective_from,
                 allow_gps, require_selfie, allow_qr, strict_proof_required,
                 created_at, updated_at
@@ -996,7 +996,7 @@ def test_employee_v2_policy_can_enable_security_facilities_without_security_addo
     try:
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 scope_type, client_id, site_id, effective_from,
                 allow_gps, require_selfie, allow_qr,
                 guard_tour_enabled, patrol_ops_enabled,
@@ -1049,7 +1049,7 @@ def test_employee_v2_policy_no_hides_security_icons_and_rejects_stale_partial(em
     try:
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 scope_type, client_id, site_id, effective_from,
                 guard_tour_enabled, patrol_ops_enabled, created_at, updated_at
             ) VALUES (
@@ -1088,7 +1088,7 @@ def test_employee_policy_overrides_site_policy_for_security_access(employee_v2_d
     try:
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 scope_type, client_id, site_id, employee_id, effective_from,
                 guard_tour_enabled, patrol_ops_enabled, created_at, updated_at
             ) VALUES
@@ -1196,7 +1196,7 @@ def test_employee_v2_phase3_to_phase6_pages_are_capability_gated(employee_v2_db)
         assert login.status_code == 200
         expected_titles = {
             "/dashboard/pegawai-enterprise/emergency": "Emergency Command Center",
-            "/dashboard/pegawai-enterprise/attendance": "Attendance Action",
+            "/dashboard/pegawai-enterprise/attendance": "Masuk / Pulang",
             "/dashboard/pegawai-enterprise/selfie": "Selfie Validation",
             "/dashboard/pegawai-enterprise/patrol": "Handover & Laporan Dinas",
             "/dashboard/pegawai-enterprise/patrol/gate": "Gate Log & Visitor",
@@ -1536,7 +1536,7 @@ def test_employee_v2_attendance_method_uses_owner_override(employee_v2_db):
     try:
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 scope_type, client_id, site_id, effective_from,
                 allow_gps, require_selfie, allow_qr, strict_proof_required,
                 created_at, updated_at
@@ -2067,10 +2067,11 @@ def test_employee_v2_phase9_field_polish_accessibility_and_offline_states(employ
     assert "width: 20px !important" in home_css_text
     assert "css/employee_v2.css" in home_html
     assert "css/employee_v2.home.css" in home_html
-    assert "home-facility-icons-20260630" in home_html
+    assert "home-facility-control-r2-20260916" in home_html
     assert "transition-delay: calc(var(--facility-index, 0) * 35ms)" in css_text
     assert "transition-delay: calc(var(--facility-reverse-index, 0) * 15ms)" in css_text
-    assert "isFacilitiesOpen" in Path("static/js/employee_v2.js").read_text(encoding="utf-8")
+    assert "applyFacilityState" in Path("static/js/employee_v2.js").read_text(encoding="utf-8")
+    assert 'section.dataset.facilityExpanded !== "true"' in Path("static/js/employee_v2.js").read_text(encoding="utf-8")
     assert "--lucide-chevron-down" in css_text
     assert "padding: 3px 9px" in css_text
     assert "--kpi-accent" in css_text
@@ -2277,11 +2278,12 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
     # regression budgets, not targets; further splitting belongs to a dedicated
     # frontend-boundary refactor.
     assert (root / "static" / "css" / "employee_v2.css").stat().st_size < 180_000
-    assert (root / "static" / "css" / "employee_v2.attendance.css").stat().st_size < 65_000
+    # Git's LF source budget must be identical on Windows CRLF checkouts.
+    assert len((root / "static" / "css" / "employee_v2.attendance.css").read_bytes().replace(b"\r\n", b"\n")) < 65_000
     assert (root / "static" / "css" / "employee_v2.patrol.css").stat().st_size < 90_000
     assert (root / "static" / "css" / "employee_v2.personal.css").stat().st_size < 30_000
     assert (root / "static" / "js" / "employee_v2.js").stat().st_size < 35_000
-    assert (root / "static" / "js" / "employee_v2_pages.js").stat().st_size < 90_000
+    assert len((root / "static" / "js" / "employee_v2_pages.js").read_bytes().replace(b"\r\n", b"\n")) < 90_000
     for path in [p for p in css_files[1:] if p.name not in {"employee_v2.attendance.css", "employee_v2.patrol.css", "employee_v2.personal.css"}]:
         assert path.stat().st_size < 12_000
     for path in [p for p in js_files[2:] if p.name != "employee_v2_navigation.js"]:
@@ -2325,7 +2327,7 @@ def test_employee_v2_final_hardening_assets_and_guardrails(employee_v2_db):
         attendance = client.get("/dashboard/pegawai-enterprise/attendance").get_data(as_text=True)
         guard_setup = client.get("/dashboard/pegawai-enterprise/guardtur/setup").get_data(as_text=True)
         guard_report = client.get("/dashboard/pegawai-enterprise/guardtur/report").get_data(as_text=True)
-        assert "css/employee_v2.css?v=testing-governance-20260810" in home
+        assert "css/employee_v2.css?v=home-facility-control-r2-20260916" in home
         assert "css/employee_v2.css?v=testing-governance-20260810" in attendance
         base_css_text = (root / "static" / "css" / "employee_v2.base.css").read_text(encoding="utf-8")
         assert "employee-v2-page-swap-in" not in base_css_text
@@ -2434,6 +2436,7 @@ def test_employee_v2_attendance_announcement_and_camera_controls_contract():
     groups_css = (root / "static/css/employee_v2.groups.css").read_text(encoding="utf-8")
     attendance_css = (root / "static/css/employee_v2.attendance.css").read_text(encoding="utf-8")
     js = (root / "static/js/employee_v2_pages.js").read_text(encoding="utf-8")
+    js += (root / "static/js/employee_v2_page_modules.js").read_text(encoding="utf-8")
 
     assert 'data-v2-attendance-announcement-text' in group_template
     assert 'data-v2-announcement-open' in group_template

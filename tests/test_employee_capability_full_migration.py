@@ -12,7 +12,7 @@ def _seed_legacy_values_and_attendance(actor):
         now = presensi._now_ts()
         attendance_policy_id = conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 tenant_id, scope_type, site_id, effective_from,
                 allow_gps, allow_qr, require_selfie, auto_checkout,
                 break_type, guard_tour_enabled, patrol_ops_enabled,
@@ -24,7 +24,7 @@ def _seed_legacy_values_and_attendance(actor):
         ).lastrowid
         leave_policy_id = conn.execute(
             """
-            INSERT INTO leave_policies (
+            INSERT INTO employee_capability_leave_rules (
                 tenant_id, scope_type, site_id, name, effective_from,
                 enable_leave_request, annual_enabled, sick_enabled,
                 permission_enabled, special_enabled, unpaid_enabled,
@@ -62,8 +62,8 @@ def test_full_migration_preserves_attendance_and_retires_legacy_availability(tmp
     assert preflight["status"] == "READY"
     assert preflight["blocker_count"] == 0
     assert preflight["source_counts"] == {
-        "attendance_policies": 1,
-        "leave_policies": 1,
+        "employee_capability_attendance_rules": 1,
+        "employee_capability_leave_rules": 1,
         "break_schedules": 0,
     }
     attendance_before = preflight["attendance_fingerprint"]
@@ -83,7 +83,7 @@ def test_full_migration_preserves_attendance_and_retires_legacy_availability(tmp
 
     work_rules = client.get("/dashboard/admin/policies?tab=policies")
     assert work_rules.status_code == 302
-    assert "tab=shift" in work_rules.headers["Location"]
+    assert work_rules.headers["Location"].endswith("/employee-capabilities")
     shift_rules = client.get(work_rules.headers["Location"])
     assert shift_rules.status_code == 200
     assert b"<span>Policies</span>" not in shift_rules.data
@@ -177,7 +177,7 @@ def test_full_migration_blocks_shift_specific_availability_conflict(tmp_path, mo
             )
             conn.execute(
                 """
-                INSERT INTO attendance_policies (
+                INSERT INTO employee_capability_attendance_rules (
                     tenant_id, scope_type, site_id, shift_id, effective_from,
                     allow_gps, allow_qr, require_selfie, auto_checkout,
                     created_at, updated_at

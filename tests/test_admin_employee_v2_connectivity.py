@@ -199,7 +199,7 @@ def _seed_overview_tenant_boundary(db_path):
         )
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 tenant_id,scope_type,site_id,effective_from,created_at
             ) VALUES (?,'SITE',?,?,CURRENT_TIMESTAMP)
             """,

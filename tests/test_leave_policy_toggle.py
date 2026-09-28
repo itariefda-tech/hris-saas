@@ -243,15 +243,15 @@ def test_policy_update_cannot_take_another_tenants_record(tmp_path, monkeypatch)
             (now,),
         )
         attendance_id = conn.execute(
-            "INSERT INTO attendance_policies (tenant_id, scope_type, site_id, effective_from, allow_gps, allow_qr) "
+            "INSERT INTO employee_capability_attendance_rules (tenant_id, scope_type, site_id, effective_from, allow_gps, allow_qr) "
             "VALUES (60100, 'SITE', 60300, '2026-07-01', 1, 1)"
         ).lastrowid
         leave_id = conn.execute(
-            "INSERT INTO leave_policies (tenant_id, scope_type, site_id, name, effective_from) "
+            "INSERT INTO employee_capability_leave_rules (tenant_id, scope_type, site_id, name, effective_from) "
             "VALUES (60100, 'SITE', 60300, 'Other Leave', '2026-07-01')"
         ).lastrowid
         mismatched_leave_id = conn.execute(
-            "INSERT INTO leave_policies (tenant_id, scope_type, site_id, name, effective_from) "
+            "INSERT INTO employee_capability_leave_rules (tenant_id, scope_type, site_id, name, effective_from) "
             "VALUES (60100, 'SITE', 50300, 'Mismatched Tenant', '2026-07-01')"
         ).lastrowid
         conn.commit()
@@ -306,10 +306,10 @@ def test_policy_update_cannot_take_another_tenants_record(tmp_path, monkeypatch)
     conn = presensi._db_connect()
     try:
         assert conn.execute(
-            "SELECT allow_gps FROM attendance_policies WHERE id = ?", (attendance_id,)
+            "SELECT allow_gps FROM employee_capability_attendance_rules WHERE id = ?", (attendance_id,)
         ).fetchone()["allow_gps"] == 1
         assert conn.execute(
-            "SELECT name FROM leave_policies WHERE id = ?", (leave_id,)
+            "SELECT name FROM employee_capability_leave_rules WHERE id = ?", (leave_id,)
         ).fetchone()["name"] == "Other Leave"
     finally:
         conn.close()

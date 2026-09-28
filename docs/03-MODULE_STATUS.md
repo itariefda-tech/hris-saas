@@ -23,6 +23,10 @@ manual qualifiers remain explicit and do not imply production readiness. `PARTIA
 a material rollout, external-proof, legacy-convergence, or workflow gap remains. Detailed feature status is in the
 [current application map](00-CURRENT-APPLICATION-MAP.md); this table is only an index.
 
+Employee Capability has an explicit, backup-gated physical policy-storage migration.
+Existing databases must follow the [maintenance runbook](08-REFERENCE/employee-capability-storage-migration.md)
+before starting this code. Local copy/drop rehearsals do not certify live migration or UAT.
+
 | Module | Status | Canonical document | Current boundary / open gate |
 |---|---|---|---|
 | Android Mobile | PARTIAL / DEFAULT-OFF | [android-mobile-blueprint.md](05-MODULES/android-mobile-blueprint.md) | Backend/mobile foundation exists; live HTTPS account/device acceptance and external security/release review remain. |

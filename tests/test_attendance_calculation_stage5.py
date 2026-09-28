@@ -502,7 +502,7 @@ def test_ds2_attendance_policy_fixed_break_is_deducted(tmp_path, monkeypatch):
         presensi._ensure_attendance_rule_schema(conn)
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 tenant_id, scope_type, site_id, shift_id, effective_from,
                 break_type, break_minutes, break_paid, created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -542,7 +542,7 @@ def test_ds2_event_based_break_caps_multiple_breaks(tmp_path, monkeypatch):
         presensi._ensure_attendance_rule_schema(conn)
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 tenant_id, scope_type, site_id, shift_id, effective_from,
                 break_type, break_min_minutes, break_max_minutes, created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)

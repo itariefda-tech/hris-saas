@@ -102,9 +102,11 @@ Shift (01), Break Time (02), Holiday (03), and Employee Capability (04) are the 
 Work Rules parent binder tabs. Before cutover, Policies remains a compatibility tab at
 the front and the following indices shift by one. Policies menampilkan bagian Presensi & operasional dan
 Izin & cuti pada satu workspace dengan form Simpan yang terpisah. Tabel
-`attendance_policies` dan `leave_policies`, resolver, serta lifecycle masing-masing
-tetap dimiliki domain asal. URL `policy_child_tab=leave-policy` tetap membuka
-workspace yang sama untuk kompatibilitas. Pratinjau fasilitas efektif membaca
+`employee_capability_attendance_rules` dan `employee_capability_leave_rules`, resolver, serta lifecycle masing-masing
+tetap mempertahankan aturan domain asal. Tabel lama dimigrasikan melalui
+[runbook storage](../08-REFERENCE/employee-capability-storage-migration.md).
+URL `policy_child_tab=leave-policy` membuka workspace kompatibilitas sebelum cutover,
+dan Employee Capability untuk HR Superadmin setelah cutover. Pratinjau fasilitas efektif membaca
 kedua resolver berdasarkan Project, Employee opsional, dan tanggal; hasil policy
 bukan pengganti gate paket, permission, Assignment, atau Roster.
 Tepat di bawah binder tab pada entrypoint global Work Rules, terdapat dedicated Project

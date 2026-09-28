@@ -2772,7 +2772,7 @@ def test_operational_orphan_repair_is_idempotent(operational_workflow_db):
     conn = sqlite3.connect(operational_workflow_db)
     conn.row_factory = sqlite3.Row
     try:
-        conn.execute("DELETE FROM attendance_policies WHERE tenant_id = ?", (tenant_id,))
+        conn.execute("DELETE FROM employee_capability_attendance_rules WHERE tenant_id = ?", (tenant_id,))
         conn.execute(
             """
             INSERT INTO employees (
@@ -3055,7 +3055,7 @@ def test_phase2_single_branch_policy_normalizes_dates_and_shows_active_state(ope
     assert created.status_code == 302
     policy = _one(
         operational_workflow_db,
-        "SELECT scope_type, client_id, site_id, tenant_id, effective_from FROM attendance_policies WHERE tenant_id = ? ORDER BY id DESC LIMIT 1",
+        "SELECT scope_type, client_id, site_id, tenant_id, effective_from FROM employee_capability_attendance_rules WHERE tenant_id = ? ORDER BY id DESC LIMIT 1",
         (tenant_id,),
     )
     assert policy is not None
@@ -3134,7 +3134,7 @@ def test_phase2_client_policy_normalizes_dates_for_outsource_site(operational_wo
         operational_workflow_db,
         """
         SELECT scope_type, client_id, site_id, tenant_id, effective_from, effective_to
-        FROM attendance_policies
+        FROM employee_capability_attendance_rules
         WHERE tenant_id = ? AND site_id = ?
         ORDER BY id DESC LIMIT 1
         """,

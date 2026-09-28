@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "projects" if project_context else "policies" %}
 {% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else "HR Management" %}
-{% set subtitle = "" if project_context else "Pengaturan fasilitas Employee yang additive dan tetap menjaga regulasi legacy." %}
+{% set subtitle = "" if project_context else "Pusat pengaturan fasilitas Employee." %}
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_capabilities.css') }}?v={{ boot_id|default('') }}" />
@@ -29,7 +29,7 @@
     <div>
       <div class="eyebrow">EMPLOYEE FACILITY BUILDER</div>
       <h2>Employee Capability</h2>
-      <p class="muted">Atur availability fasilitas berdasarkan Project, Jabatan, atau Employee tanpa mengubah pemilik regulasi Attendance, Leave, dan Break.</p>
+      <p class="muted">Atur fasilitas presensi, izin, dan patroli berdasarkan Project, Jabatan, atau Employee.</p>
     </div>
     <div class="employee-capability-hero-badge"><span class="status-dot"></span> {{ "Cutover aktif" if capability_cutover_active else "Compatibility mode" }}</div>
   </section>
@@ -42,7 +42,7 @@
       {% endif %}
       {% if capability_cutover_active %}
       <strong>Employee Capability menjadi authority fasilitas</strong>
-      <p>Perubahan ON/OFF dipakai oleh flow Employee. Regulasi Attendance, Leave, dan Break tetap dikelola oleh domain masing-masing.</p>
+      <p>Perubahan ON/OFF dipakai oleh dashboard dan transaksi Employee. Pengaturan Policies dan Leave Policy sudah ditutup. Riwayat serta aturan transaksi tetap tersimpan.</p>
       {% else %}
       <strong>Tenant masih dalam compatibility mode</strong>
       <p>Save menulis pengaturan canonical, tetapi flow Employee tetap mengikuti compatibility fallback sampai cutover tenant dijalankan.</p>
@@ -69,7 +69,7 @@
 
     <div class="capability-form-grid capability-scope-grid">
       <div class="form-row">
-        <label class="field-label" for="capability-target-type">Scoupe</label>
+        <label class="field-label" for="capability-target-type">Scope</label>
         <select class="input" id="capability-target-type" data-capability-target>
           <option value="CONTEXT">Semua</option>
           <option value="POSITION">Jabatan</option>

@@ -348,7 +348,7 @@ def test_policy_controls_toggle_guard_tour_and_patrol_ops_per_site(workforce_saa
         row = conn.execute(
             """
             SELECT id, guard_tour_enabled, patrol_ops_enabled
-            FROM attendance_policies
+            FROM employee_capability_attendance_rules
             WHERE tenant_id = ? AND site_id = 10
             ORDER BY id DESC
             LIMIT 1
@@ -5952,7 +5952,7 @@ def test_single_branch_admin_policy_setup_hides_outsource_fields_and_saves_site_
             """
             SELECT tenant_id, scope_type, client_id, site_id,
                    work_duration_minutes, grace_minutes
-            FROM attendance_policies
+            FROM employee_capability_attendance_rules
             WHERE tenant_id = ?
             ORDER BY id DESC
             LIMIT 1

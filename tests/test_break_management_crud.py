@@ -144,7 +144,7 @@ def test_break_schedule_overrides_policy_and_policy_remains_fallback(tmp_path, m
         presensi._ensure_attendance_rule_schema(conn)
         conn.execute(
             """
-            INSERT INTO attendance_policies (
+            INSERT INTO employee_capability_attendance_rules (
                 tenant_id, scope_type, site_id, shift_id, effective_from,
                 break_type, break_minutes, break_paid, created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
