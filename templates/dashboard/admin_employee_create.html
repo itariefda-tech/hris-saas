@@ -13,14 +13,13 @@
 
 {% block body %}
 <div class="hr-settings-shell">
-  <div class="employee-create-mode-picker" data-employee-create-mode-picker hidden>
-    <div><strong>Metode pengisian</strong><p>Data yang sudah diisi tetap tersedia saat berganti mode.</p></div>
-    <div role="group" aria-label="Metode pengisian Add Employee">
-      <button type="button" class="btn secondary" data-employee-create-mode="classic" aria-pressed="false">Mode Tab</button>
-      <button type="button" class="btn secondary" data-employee-create-mode="v2" aria-pressed="false">Add Employee V2</button>
-    </div>
-  </div>
   <div class="card hr-binder employee-create-binder">
+    <div class="employee-create-mode-action" data-employee-create-mode-action hidden>
+      <button type="button" class="btn secondary" data-employee-create-mode="classic" title="Mode Tab" aria-label="Mode Tab">
+        <svg data-mode-icon="classic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8V4h6v4m0-4h6v4m0-4h6v4M3 8h18v12H3z"/></svg>
+        <svg data-mode-icon="v2" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" hidden><circle cx="4" cy="12" r="3"/><circle cx="20" cy="12" r="3"/><path d="M7 12h10m-6-4 4 4-4 4"/></svg>
+      </button>
+    </div>
     {% include "dashboard/partials/employee_create_form.html" %}
   </div>
 </div>

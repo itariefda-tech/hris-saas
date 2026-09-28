@@ -105,11 +105,22 @@ tanpa digabung menjadi satu field atau satu persistence owner.
 
 ### Add Employee: alternative V2 entry method
 
-`/dashboard/admin/employees/create?mode=v2` opens the sequential Add Employee V2
-method. The Add Employee page provides **Mode Tab / Add Employee V2** controls;
-switching methods reuses the same live form controls, preserving entered values and
-selected files. The default URL retains the existing tab method. This option does
+`/dashboard/admin/employees/create` defaults to the sequential Add Employee V2
+method (`?mode=v2` is also supported). A single **Mode Tab** button above the
+stepper is shown only on step 01 and switches to the existing tab method; it becomes **Mode Wizard** for the
+return action. `?mode=classic` preserves an explicit tab-mode selection on reload.
+Import and mode-switch actions use icons with tooltips and accessible labels.
+In classic mode, the Mode Wizard action sits beside Import in the binder toolbar;
+in wizard mode, Mode Tab remains above the stepper on step 01 only.
+There is no separate method-selection panel. Switching methods reuses the same
+live form controls, preserving entered values and selected files. This option does
 not apply to Employee Detail/Update, List, Import, or the Employee dashboard V2.
+The V2 stepper is the sole step heading/navigation: there is no duplicate title,
+description or step-counter section below it. The classic binder toolbar (including
+its Import button) is hidden in V2 and restored when switching back to Mode Tab.
+The V2 input grid uses four columns above 1360px, three at 1081–1360px,
+two at 601–1080px, and one at 600px or below. Full-row fields retain their
+full-width span; classic tab layouts are unchanged.
 
 The wizard groups the existing fields into three input steps and one review step:
 
@@ -120,6 +131,13 @@ The wizard groups the existing fields into three input steps and one review step
 3. **Data Pendukung:** education, experience, certification, physical/uniform data,
    notes/skills/languages and repeatable document uploads.
 4. **Tinjau & Simpan:** escaped read-only summaries with links back to each step.
+
+During the requested UAT period, step navigation is unlocked: numbered steps,
+Next and Back can be used without completing earlier fields. This temporary UI
+setting is `requireSequentialValidation = false` in `employee_create_wizard.js`.
+Unvalidated steps are labeled available, not completed. Final Save still validates
+all steps and documents before posting; server validation and permissions are
+unchanged. Restore the setting to `true` when sequential navigation is accepted.
 
 There is one set of field names and one multipart POST writer:
 `admin.employees_create`. V2 requests JSON using `employee_create_mode=v2` and

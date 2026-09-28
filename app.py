@@ -94347,7 +94347,7 @@ def admin_bp() -> Blueprint:
                 employee_import_enabled=employee_import_enabled,
                 employee_import_modal_available=employee_import_enabled or employee_import_requested,
                 employee_import_initial_batch_id=str(request.args.get("batch_id") or "").strip(),
-                employee_create_mode="v2" if request.args.get("mode") == "v2" else "classic",
+                employee_create_mode="classic" if request.args.get("mode") == "classic" else "v2",
             )
         except Exception as exc:
             return _employee_core7_error_response(exc)

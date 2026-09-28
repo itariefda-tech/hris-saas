@@ -45,13 +45,16 @@ def test_modes_share_controls_and_edit_is_unchanged(phase13_db):
     app.config.update(TESTING=True)
     with app.test_client() as client:
         _login(client)
-        classic = client.get('/dashboard/admin/employees/create')
+        classic = client.get('/dashboard/admin/employees/create?mode=classic')
         wizard = client.get('/dashboard/admin/employees/create?mode=v2')
+        default = client.get('/dashboard/admin/employees/create')
         detail = client.get('/dashboard/admin/employees/9131')
     assert classic.status_code == wizard.status_code == detail.status_code == 200
     forms = [FormParser(response.get_data(as_text=True)) for response in (classic, wizard)]
     assert forms[0].attrs['data-create-initial-mode'] == 'classic'
     assert forms[1].attrs['data-create-initial-mode'] == 'v2'
+    assert FormParser(default.get_data(as_text=True)).attrs['data-create-initial-mode'] == 'v2'
+    assert b'Metode pengisian' not in default.data
     assert forms[0].attrs['action'] == forms[1].attrs['action']
     assert forms[0].names == forms[1].names
     assert b'employee_create_wizard.js' not in detail.data
@@ -137,17 +140,32 @@ def fill_required(page, email='wizard.browser@test.local'):
     page.locator('[name="marital_status"]').select_option('single')
 
 
-def test_browser_navigation_modes_review_and_responsive(wizard_browser, tmp_path):
+def test_browser_navigation_modes_review_and_responsive(wizard_browser, tmp_path, monkeypatch):
+    monkeypatch.setattr(presensi, '_employee_import_feature_enabled', lambda tenant_id: True)
     from playwright.sync_api import expect
     page, context, url = wizard_browser
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.goto(url + '/dashboard/admin/employees/create?mode=v2')
+    page.goto(url + '/dashboard/admin/employees/create')
     page.locator('[data-wizard-step="0"][aria-current="step"]').wait_for()
+    assert page.locator('[data-employee-create-mode]').count() == 1
+    assert page.get_by_role('button', name='Mode Tab', exact=True).is_visible()
     assert page.locator('.employee-create-parent-tabs').is_hidden()
+    assert page.locator('.employee-create-binder-toolbar').is_hidden()
+    assert page.locator('.employee-wizard-heading, .employee-wizard-progress').count() == 0
+    writes = []
+    page.on('request', lambda req: writes.append(req.url) if req.method == 'POST' and req.url.endswith('/employees/create') else None)
     page.locator('.employee-wizard-next').click()
+    assert page.locator('[data-wizard-step="1"]').get_attribute('aria-current') == 'step'
+    assert page.get_by_role('button', name='Mode Tab', exact=True).is_hidden()
+    page.locator('[data-wizard-step="3"]').click()
+    assert page.locator('[data-wizard-review]').is_visible()
+    assert page.get_by_role('button', name='Mode Tab', exact=True).is_hidden()
+    assert page.locator('.employee-wizard-step.is-complete').count() == 0
+    page.get_by_role('button', name='Simpan Employee', exact=True).click()
     assert page.locator('#employee-nip').evaluate('(el) => el === document.activeElement')
     assert page.locator('[data-wizard-step="0"]').get_attribute('aria-current') == 'step'
+    assert writes == []
     fill_required(page)
     page.locator('[data-wizard-step="1"]').click()
     page.locator('[name="project_or_division_name"]').fill('Divisi Fixture')
@@ -157,14 +175,35 @@ def test_browser_navigation_modes_review_and_responsive(wizard_browser, tmp_path
     page.locator('[data-employee-document-add]').click()
     page.locator('[name="document_type_1"]').select_option('certificate')
     page.locator('.employee-wizard-next').click()
+    assert page.locator('[data-wizard-step="3"]').get_attribute('aria-current') == 'step'
+    page.get_by_role('button', name='Simpan Employee', exact=True).click()
     assert page.locator('[data-wizard-step="2"]').get_attribute('aria-current') == 'step'
     assert page.locator('[name="document_file_1"]').evaluate('(el) => el === document.activeElement')
+    assert writes == []
     page.locator('[name="document_file_1"]').set_input_files({'name': 'fixture.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4\nfixture'})
+    assert page.get_by_role('button', name='Mode Tab', exact=True).is_hidden()
+    page.locator('[data-wizard-step="0"]').click()
+    assert page.get_by_role('button', name='Mode Tab', exact=True).is_visible()
     page.locator('[data-employee-create-mode="classic"]').click()
+    assert 'mode=classic' in page.url
+    assert page.get_by_role('button', name='Mode Wizard', exact=True).is_visible()
+    assert page.locator('.employee-create-binder-actions [data-employee-create-mode="v2"]').count() == 1
+    assert page.locator('[data-employee-import-open]').inner_text() == ''
+    assert page.locator('[data-employee-create-mode]').inner_text() == ''
+    assert page.locator('[data-mode-icon="v2"]').is_visible()
+    assert page.locator('[data-mode-icon="classic"]').is_hidden()
+    import_box = page.locator('[data-employee-import-open]').bounding_box()
+    wizard_box = page.locator('[data-employee-create-mode="v2"]').bounding_box()
+    assert wizard_box['x'] - (import_box['x'] + import_box['width']) >= 9
+    assert page.locator('.employee-create-binder-toolbar').is_visible()
     page.locator('[data-employee-create-parent-tab="additional-information"]').click()
     page.locator('[data-employee-create-child-tab="documents"]').click()
     assert page.locator('[name="document_file_1"]').evaluate('(el) => el.files[0].name') == 'fixture.pdf'
     page.locator('[data-employee-create-mode="v2"]').click()
+    assert page.locator('[data-mode-icon="classic"]').is_visible()
+    assert page.locator('[data-mode-icon="v2"]').is_hidden()
+    assert page.get_by_role('button', name='Mode Tab', exact=True).is_visible()
+    page.locator('[data-wizard-step="2"]').click()
     assert page.locator('[name="notes"]').input_value() == '<img src=x onerror=alert(1)>'
     page.locator('.employee-wizard-next').click()
     assert page.locator('[data-wizard-review]').is_visible()
@@ -174,6 +213,8 @@ def test_browser_navigation_modes_review_and_responsive(wizard_browser, tmp_path
     assert 'NIPwajib' not in page.locator('[data-wizard-review]').inner_text()
     for theme in ('light', 'dark'):
         page.evaluate('(theme) => document.documentElement.dataset.theme = theme', theme)
+        inactive = page.locator('.employee-wizard-step:not([aria-current="step"]) .employee-wizard-number').first
+        assert inactive.evaluate('(el) => getComputedStyle(el).backgroundColor') == page.locator('.sidebar').evaluate('(el) => getComputedStyle(el).backgroundColor')
         for width in (1440, 390):
             page.set_viewport_size({'width': width, 'height': 1000})
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -188,6 +229,16 @@ def test_browser_navigation_modes_review_and_responsive(wizard_browser, tmp_path
     page.get_by_role('button', name='Ubah Identitas & Kontak', exact=True).click()
     assert page.locator('[name="name"]').input_value() == 'Wizard Browser'
     assert page.locator('[name="email"]').input_value() == 'wizard.browser@test.local'
+    for width, columns in ((1440, 4), (1360, 3), (1081, 3), (1080, 2), (601, 2), (600, 1), (390, 1)):
+        page.set_viewport_size({'width': width, 'height': 1000})
+        grid = page.locator('.employee-create-grid:visible').first
+        for label in page.locator('#employee-create-form .form-row .label:visible').all():
+            assert label.evaluate('(el) => getComputedStyle(el).textAlign') == 'left'
+        assert grid.evaluate('(el) => getComputedStyle(el).gridTemplateColumns.split(" ").length') == columns
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        for single in page.locator('.employee-create-grid .single:visible').all():
+            assert single.evaluate('(el) => getComputedStyle(el).gridColumn') == '1 / -1'
+    page.set_viewport_size({'width': 1440, 'height': 1000})
     page.screenshot(path=str(tmp_path / 'wizard-step-01.png'), full_page=True)
     # A clean reload retains the selected method, not sensitive draft data in storage.
     page.on('dialog', lambda dialog: dialog.accept())
@@ -195,6 +246,9 @@ def test_browser_navigation_modes_review_and_responsive(wizard_browser, tmp_path
     assert page.locator('[data-wizard-step="0"]').get_attribute('aria-current') == 'step'
     assert page.locator('[name="name"]').input_value() == ''
     # Shared NIP generator still opens and writes the same form fields in V2.
+    assert page.locator('[data-employee-nip-open]').get_attribute('aria-label') == 'Generate NIP'
+    assert page.locator('.employee-nip-generate-label').is_hidden()
+    assert page.locator('.employee-nip-generate-icon').is_visible()
     page.locator('[data-employee-nip-open]').click()
     page.locator('[data-employee-nip-first-join-date]').fill('2026-01-02')
     page.locator('[data-employee-nip-group]').select_option(index=1)

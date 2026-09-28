@@ -1,15 +1,19 @@
 /* Add Employee only: presentation adapter over the shared multipart form. */
 (() => {
   const form = document.querySelector('#employee-create-form[data-create-initial-mode]');
-  const picker = document.querySelector('[data-employee-create-mode-picker]');
-  if (!form || !picker || form.dataset.wizardInitialized) return;
+  const modeAction = document.querySelector('[data-employee-create-mode-action]');
+  const modeButton = modeAction?.querySelector('[data-employee-create-mode]');
+  if (!form || !modeButton || form.dataset.wizardInitialized) return;
   form.dataset.wizardInitialized = 'true';
+  // Temporary UAT navigation: restore to true after operator acceptance.
+  // Final-submit validation below remains mandatory in either mode.
+  const requireSequentialValidation = false;
 
   const steps = [
-    {title: 'Identitas & Kontak', hint: 'Lengkapi identitas, alamat, kontak keluarga, dan legalitas.', groups: ['personal', 'legal-compliance']},
-    {title: 'Data Kepegawaian', hint: 'Isi informasi kerja, penempatan, dan rekening karyawan.', groups: ['employment', 'payroll-finance']},
-    {title: 'Data Pendukung', hint: 'Lengkapi pendidikan, pengalaman, ukuran seragam, dan dokumen.', groups: ['education-experience', 'additional-information']},
-    {title: 'Tinjau & Simpan', hint: 'Periksa isian sebelum menyimpan. Gunakan Ubah untuk melakukan koreksi.', groups: []},
+    {title: 'Identitas & Kontak', groups: ['personal', 'legal-compliance']},
+    {title: 'Data Kepegawaian', groups: ['employment', 'payroll-finance']},
+    {title: 'Data Pendukung', groups: ['education-experience', 'additional-information']},
+    {title: 'Tinjau & Simpan', groups: []},
   ];
   const panels = [...form.querySelectorAll('[data-employee-create-parent-panel]')];
   const actions = form.querySelector('.employee-create-actions');
@@ -54,13 +58,6 @@
     navigation.scrollLeft += activeRect.left - navRect.left - (navigation.clientWidth - activeRect.width) / 2;
   };
   new ResizeObserver(revealActiveStep).observe(navigation);
-  const header = create('div', 'employee-wizard-heading');
-  const heading = create('h3');
-  heading.tabIndex = -1;
-  const hint = create('p');
-  const progress = create('span', 'employee-wizard-progress');
-  progress.setAttribute('role', 'status');
-  header.append(heading, progress, hint);
   const review = create('section', 'employee-wizard-review');
   review.dataset.wizardReview = '';
   review.setAttribute('aria-label', 'Tinjau isian Employee');
@@ -70,7 +67,7 @@
   const next = create('button', 'btn employee-wizard-next');
   next.type = 'button';
   next.addEventListener('click', () => navigate(current + 1));
-  form.querySelector('.employee-create-binder-toolbar').before(navigation, header);
+  form.querySelector('.employee-create-binder-toolbar').before(navigation);
   actions.before(review);
   actions.prepend(back);
   actions.append(next);
@@ -142,20 +139,18 @@
   };
   function showStep(index, focus = true) {
     current = Math.max(0, Math.min(index, 3));
+    modeAction.hidden = current !== 0;
     panels.forEach(panel => {
       panel.hidden = !steps[current].groups.includes(panel.dataset.employeeCreateParentPanel);
       panel.classList.toggle('is-active', !panel.hidden);
       panel.querySelectorAll('[data-employee-create-child-panel]').forEach(child => { child.hidden = false; });
     });
     buttons.forEach((button, i) => {
-      button.classList.toggle('is-complete', i < current);
+      button.classList.toggle('is-complete', requireSequentialValidation && i < current);
       if (i === current) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
-      button.querySelector('small').textContent = i === current ? 'Sedang diisi' : i < current ? 'Selesai' : 'Berikutnya';
+      button.querySelector('small').textContent = i === current ? 'Sedang diisi' : !requireSequentialValidation ? 'Dapat dibuka' : i < current ? 'Selesai' : 'Berikutnya';
     });
-    heading.textContent = `${number(current)}  ${steps[current].title}`;
-    hint.textContent = steps[current].hint;
-    progress.textContent = `Langkah ${current + 1} dari 4`;
     back.hidden = current === 0;
     next.hidden = current === 3;
     next.textContent = current === 2 ? 'Tinjau isian →' : `Lanjut ke ${number(current + 1)} →`;
@@ -164,13 +159,13 @@
     if (current === 3) renderReview();
     window.requestAnimationFrame(revealActiveStep);
     if (focus) {
-      heading.focus({preventScroll: true});
+      buttons[current].focus({preventScroll: true});
       navigation.scrollIntoView({block: 'start'});
     }
   }
   function navigate(index) {
     if (busy || index < 0 || index > 3) return;
-    if (index > current && !validateThrough(index - 1)) return;
+    if (requireSequentialValidation && index > current && !validateThrough(index - 1)) return;
     alert.hidden = true;
     showStep(index);
   }
@@ -181,21 +176,32 @@
     modeField.value = wizard ? 'v2' : 'classic';
     modeField.disabled = !wizard;
     form.noValidate = wizard;
-    navigation.hidden = header.hidden = !wizard;
-    picker.querySelectorAll('[data-employee-create-mode]').forEach(button => {
-      button.setAttribute('aria-pressed', String(button.dataset.employeeCreateMode === mode));
+    navigation.hidden = !wizard;
+    modeButton.dataset.employeeCreateMode = wizard ? 'classic' : 'v2';
+    const modeLabel = wizard ? 'Mode Tab' : 'Mode Wizard';
+    modeButton.title = modeLabel;
+    modeButton.setAttribute('aria-label', modeLabel);
+    modeButton.querySelectorAll('[data-mode-icon]').forEach(icon => {
+      const hidden = icon.dataset.modeIcon !== modeButton.dataset.employeeCreateMode;
+      icon.toggleAttribute('hidden', hidden);
+      icon.style.display = hidden ? 'none' : 'block';
     });
     save.textContent = wizard ? 'Simpan Employee' : originalSaveLabel;
     const pageHeading = document.querySelector('.topbar__title');
     if (pageHeading) pageHeading.textContent = wizard ? 'Add Employee V2' : 'Add Employee';
     // Restore the existing tab controller when returning to classic mode.
     if (wizard) {
+      form.before(modeAction);
       panels.forEach(panel => {
         panel.removeAttribute('role');
         panel.querySelectorAll('[role="tabpanel"]').forEach(child => child.removeAttribute('role'));
       });
       showStep(current, false);
     } else {
+      const toolbar = form.querySelector('.employee-create-binder-toolbar');
+      const toolbarActions = toolbar.querySelector('.employee-create-binder-actions') || toolbar;
+      toolbarActions.append(modeAction);
+      modeAction.hidden = false;
       back.hidden = next.hidden = review.hidden = true;
       save.hidden = false;
       panels.forEach(panel => {
@@ -207,13 +213,11 @@
     if (updateUrl) {
       const url = new URL(window.location.href);
       if (wizard) url.searchParams.set('mode', 'v2');
-      else url.searchParams.delete('mode');
+      else url.searchParams.set('mode', 'classic');
       window.history.replaceState(window.history.state, '', url);
     }
   }
-  picker.querySelectorAll('[data-employee-create-mode]').forEach(button => {
-    button.addEventListener('click', () => setMode(button.dataset.employeeCreateMode));
-  });
+  modeButton.addEventListener('click', () => setMode(modeButton.dataset.employeeCreateMode));
   form.addEventListener('invalid', event => {
     if (!isWizard()) return;
     const index = stepOf(event.target);
@@ -248,7 +252,7 @@
     const body = new FormData(form);
     busy = true;
     form.inert = true;
-    picker.inert = true;
+    modeButton.disabled = true;
     save.disabled = true;
     save.textContent = 'Menyimpan…';
     form.setAttribute('aria-busy', 'true');
@@ -269,12 +273,11 @@
     } finally {
       busy = false;
       form.inert = false;
-      picker.inert = false;
+      modeButton.disabled = false;
       form.removeAttribute('aria-busy');
       save.disabled = false;
       save.textContent = 'Simpan Employee';
     }
   });
-  picker.hidden = false;
   setMode(form.dataset.createInitialMode, false);
 })();
