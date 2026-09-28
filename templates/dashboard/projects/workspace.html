@@ -14,10 +14,6 @@
 
 
   {% if project_view == 'overview' %}
-  <div class="project-context-header__actions">
-    <p class="muted">Ringkasan hari ini: {{ project_today|ddmmyyyy }} · {{ project_context.site.timezone or 'Asia/Jakarta' }}. Filter historis berada di Reports.</p>
-    {% if 'reports' in project_context.allowed_modules %}<a class="btn secondary" href="{{ project_urls.reports }}">Buka Reports</a>{% endif %}
-  </div>
   {% if project_overview.unavailable_metrics %}
   <div class="card" role="alert">
     <strong>Sebagian data tidak tersedia.</strong>

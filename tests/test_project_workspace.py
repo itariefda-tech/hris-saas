@@ -331,6 +331,9 @@ def test_project_directory_workspace_and_workforce_are_scoped_read_models(projec
     assert b"Opaque Project" not in directory.data
     assert overview.status_code == 200
     assert b"Active Manpower" in overview.data
+    assert b"Ringkasan hari ini:" not in overview.data
+    assert b"Buka Reports" not in overview.data
+    assert b"/dashboard/admin/projects/901/reports" in overview.data
     assert b">1<" in overview.data
     assert b"/dashboard/admin/projects/901/attendance?from=" in overview.data
     assert b"/dashboard/admin/attendance?site_id=901" not in overview.data
@@ -377,6 +380,12 @@ def test_project_content_has_no_bulk_workspace_or_contextual_entrypoint(project_
 
 def test_project_workspace_layout_uses_one_panel_rhythm_and_defers_empty_pkwt_detail():
     style = Path("templates/dashboard/projects/_style.html").read_text(encoding="utf-8")
+    workspace = Path("templates/dashboard/projects/workspace.html").read_text(encoding="utf-8")
+    overview_intro = workspace.split("{% if project_view == 'overview' %}", 1)[1].split(
+        '<div class="project-dashboard-kpis">', 1
+    )[0]
+    assert "project-context-header__actions" not in overview_intro
+    assert "project_overview.unavailable_metrics" in overview_intro
     pkwt_template = Path("templates/dashboard/_pkwt_assignment_workspace.html").read_text(
         encoding="utf-8"
     )
