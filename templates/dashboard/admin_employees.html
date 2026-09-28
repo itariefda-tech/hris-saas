@@ -1,9 +1,11 @@
-{% extends "dashboard/base_embed.html" if request.args.get('embed') else "dashboard/base.html" %}
-{% set active = "employees" %}
-{% set heading = "Employee List" %}
-{% set subtitle = "Kelola daftar dan pencarian employee." %}
+{% extends "dashboard/base.html" %}
+{% set active = "projects" if project_context else "employees" %}
+{% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else "Employee List" %}
+{% set subtitle = "" if project_context else "Kelola daftar dan pencarian employee." %}
 
 {% block body %}
+{% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
+<div class="{% if project_context %}project-workspace project-employee-workspace{% endif %}">
 {% set pagination = employee_pagination %}
 {% set employee_active_filters = namespace(count=side_filter_panel.active_filter_count) %}
 <style>
@@ -1480,7 +1482,7 @@
             Filter aktif:
           </span>
           <div class="employee-active-filter-chips" data-employee-active-filter-chips></div>
-          <a class="employee-active-filter-reset" href="{{ url_for('admin.employees', q=request.args.get('q') or None) }}" title="Hapus semua filter">
+          <a class="employee-active-filter-reset" href="{{ employee_workspace_url(q=request.args.get('q') or None) }}" title="Hapus semua filter">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14H6L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4h6v2"></path></svg>
             Hapus semua
           </a>
@@ -1754,13 +1756,13 @@
           {% set start_page = pagination.page - 2 if pagination.page > 2 else 1 %}
           {% set end_page = pagination.page + 3 if pagination.page + 2 < pagination.pages else pagination.pages + 1 %}
           {% if pagination.page > 1 %}
-          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page - 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), certificate_type_id=request.args.get('certificate_type_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">Previous</a>
+          <a class="btn secondary" href="{{ employee_workspace_url(page=pagination.page - 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), certificate_type_id=request.args.get('certificate_type_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">Previous</a>
           {% endif %}
           {% for page_num in range(start_page, end_page) %}
-          <a class="btn secondary{% if page_num == pagination.page %} active{% endif %}" {% if page_num == pagination.page %}aria-current="page"{% endif %} href="{{ url_for('admin.employees', page=page_num, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), certificate_type_id=request.args.get('certificate_type_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">{{ page_num }}</a>
+          <a class="btn secondary{% if page_num == pagination.page %} active{% endif %}" {% if page_num == pagination.page %}aria-current="page"{% endif %} href="{{ employee_workspace_url(page=page_num, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), certificate_type_id=request.args.get('certificate_type_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">{{ page_num }}</a>
           {% endfor %}
           {% if pagination.page < pagination.pages %}
-          <a class="btn secondary" href="{{ url_for('admin.employees', page=pagination.page + 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), certificate_type_id=request.args.get('certificate_type_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">Next</a>
+          <a class="btn secondary" href="{{ employee_workspace_url(page=pagination.page + 1, per_page=pagination.per_page, q=request.args.get('q'), status=request.args.get('status'), department_id=request.args.get('department_id'), position_id=request.args.get('position_id'), job_level_id=request.args.get('job_level_id'), certificate_type_id=request.args.get('certificate_type_id'), site_id=request.args.get('site_id'), join_from=request.args.get('join_from'), join_to=request.args.get('join_to'), profile_completeness=request.args.get('profile_completeness'), account_registration=request.args.get('account_registration')) }}">Next</a>
           {% endif %}
         </nav>
         {% endif %}
@@ -2871,4 +2873,5 @@
 </script>
 <script src="{{ url_for('static', filename='js/employee_inline_placement.js') }}"></script>
 <script src="{{ url_for('static', filename='js/employee_bulk_phase_h.js') }}?v=20260926g"></script>
+</div>
 {% endblock %}

@@ -84478,6 +84478,8 @@ def admin_bp() -> Blueprint:
         project_payroll_available = (
             "payroll" in context.allowed_modules and _is_pro(user) and _payroll_enabled(user)
         )
+        if view_name in {"workforce", "workforce-employees"}:
+            return _render_employees_workspace(project_context=context)
         if view_name == "scheduling":
             return _render_rosters_workspace(project_context=context)
         project_now = _attendance_local_now(context.site.get("timezone") or "Asia/Jakarta")
@@ -89218,14 +89220,25 @@ def admin_bp() -> Blueprint:
             data={**result, "employee_url": url_for("admin.employees_detail", employee_id=result["employee_id"])},
         ), 200 if result["replayed"] else 201
 
-    @bp.route("/employees", methods=["GET"])
-    def employees():
+    def _render_employees_workspace(*, project_context=None):
         from services.employee import EmployeeDirectoryService
         from services.account_provisioning import ensure_employee_account_phase_k_schema
 
         user = _current_user()
         permissions = _effective_permissions_for(user)
         tenant_id = _resolve_tenant_id_for_user(user)
+
+        def employee_workspace_url(**values):
+            base_args = request.args.to_dict(flat=True)
+            for k, v in values.items():
+                if v is None:
+                    base_args.pop(k, None)
+                else:
+                    base_args[k] = v
+            if project_context:
+                return url_for("admin.project_workforce_view", site_id=project_context.site_id, view_name="employees", **base_args)
+            return url_for("admin.employees", **base_args)
+
         filters = {
             "q": request.args.get("q", ""), "status": request.args.get("status", ""),
             "department_id": request.args.get("department_id", ""), "position_id": request.args.get("position_id", ""),
@@ -89238,6 +89251,9 @@ def admin_bp() -> Blueprint:
             "contract_expiry_days": request.args.get("contract_expiry_days", ""), "compliance_expiry_days": request.args.get("compliance_expiry_days", ""),
             "sort": request.args.get("sort", "name"), "direction": request.args.get("direction", "asc"),
         }
+
+        if project_context:
+            filters["site_id"] = str(project_context.site_id)
         employee_side_filter_panel = build_side_filter_panel_context(
             title="Employee",
             values=filters,
@@ -89476,6 +89492,8 @@ def admin_bp() -> Blueprint:
         }
         return render_template(
             "dashboard/admin_employees.html",
+            project_context=project_context,
+            employee_workspace_url=employee_workspace_url,
             user=user,
             employees=employees,
             assignment_options=[dict(row) for row in assignment_options],
@@ -89726,6 +89744,10 @@ def admin_bp() -> Blueprint:
         if int(payload.get("tenant_id") or 0) != int(tenant_id):
             raise EmployeeValidationError("Selection berasal dari tenant berbeda.")
         return payload
+
+    @bp.route("/employees", methods=["GET"])
+    def employees():
+        return _render_employees_workspace()
 
     @bp.route("/bulk-operations", methods=["GET"])
     def bulk_operations():
