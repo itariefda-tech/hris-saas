@@ -71,11 +71,11 @@
 {% endblock %}
 
 {% block body %}
-{% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
+{% if project_context %}<section class="project-workspace project-workforce-workspace">{% include "dashboard/projects/_operational_header.html" %}{% endif %}
 {% set requested_assignment_tab = assignment_tab_override or request.args.get('tab') or 'assignment' %}
 {% set assignment_tab = 'pkwt' if requested_assignment_tab == 'pkwt' else 'assignment' %}
-<div class="hr-settings-shell{% if project_context %} project-workspace project-workforce-workspace{% endif %}">
-<div class="card hr-binder">
+<div class="hr-settings-shell">
+<div class="{% if project_context %}project-binder-frame{% else %}card hr-binder{% endif %}">
 {% if not project_context %}
   {% set assignment_parent_index = namespace(value=1) %}
   <nav class="tabs hr-binder-tabs" aria-label="Assignment Workspace Tabs">
@@ -376,9 +376,10 @@
 {% else %}
 {% include "dashboard/_pkwt_assignment_workspace.html" %}
 {% endif %}
-  </div>
 </div>
 </div>
+</div>
+{% if project_context %}</section>{% endif %}
 
 {% if assignment_tab == "assignment" %}
 {% for a in assignments %}

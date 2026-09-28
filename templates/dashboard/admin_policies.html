@@ -26,7 +26,10 @@
 {% endblock %}
 
 {% block body %}
-{% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
+{% if project_context %}
+<section class="project-workspace project-policies-workspace">
+{% include "dashboard/projects/_operational_header.html" %}
+{% endif %}
 {% if project_context %}
   {% if request.endpoint in ['admin.project_shift_setup', 'admin.project_shift'] %}
     {% set policy_tab = 'shift' %}
@@ -271,8 +274,8 @@
 </style>
 
 {% if shift_child_tab == 'work-mode' %}{% set shift_child_tab = 'shift-setup' %}{% endif %}
-<div class="hr-settings-shell{% if project_context %} project-workspace project-policies-workspace{% endif %}">
-<div class="card hr-binder">
+<div class="hr-settings-shell">
+<div class="{% if project_context %}project-binder-frame{% else %}card hr-binder{% endif %}">
   {% macro purl(t, pt, st) %}{{ url_for('admin.project_shift_setup', site_id=project_context.site_id, tab=t, policy_child_tab=pt, shift_tab=st) if project_context else url_for('admin.policies', site_id=project_prefill_site_id or '', tab=t, policy_child_tab=pt, shift_tab=st) }}{% endmacro %}
   {% if project_context %}
     {# In project workspace, Work Rules is eliminated. Shift, Roster, Break Time, and Holiday are top-level parent binder tabs in _subnav.html #}
@@ -1095,6 +1098,7 @@
   </div>
 </div>
 </div>
+{% if project_context %}</section>{% endif %}
 
 <script>
   (function () {
