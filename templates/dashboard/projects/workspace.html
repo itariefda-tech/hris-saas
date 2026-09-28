@@ -519,9 +519,9 @@
           </a>
         </div>
       </div>
-      {% if project_view == 'workforce-employees' %}
+      {% if project_view in ['workforce', 'workforce-employees'] %}
       <div class="project-embedded-frame-wrap" style="width: 100%; height: calc(100vh - 210px); border-radius: 14px; overflow: hidden; border: 1px solid var(--border);">
-        <iframe src="{{ url_for('admin.employees', site_id=project_context.site_id, embed=1) }}" style="width:100%; height:100%; border:none;"></iframe>
+        <iframe src="{{ url_for('admin.employees', site_id=project_context.site_id, embed=1) }}" style="width:100%; height:100%; border:none;" title="Employee List"></iframe>
       </div>
       {% else %}
       {% if project_workforce %}

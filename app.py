@@ -84697,7 +84697,7 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/projects/<int:site_id>/workforce", methods=["GET"])
     def project_workforce(site_id: int):
-        return _render_project_workspace(site_id, "workforce")
+        return redirect(url_for("admin.project_workforce_view", site_id=site_id, view_name="employees"))
 
     @bp.route("/projects/<int:site_id>/workforce/<view_name>", methods=["GET"])
     def project_workforce_view(site_id: int, view_name: str):
