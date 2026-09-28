@@ -1,4 +1,4 @@
-{% extends "dashboard/base.html" %}
+{% extends "dashboard/base_embed.html" if request.args.get('embed') else "dashboard/base.html" %}
 {% set active = "employees" %}
 {% set heading = "Employee List" %}
 {% set subtitle = "Kelola daftar dan pencarian employee." %}

@@ -519,6 +519,11 @@
           </a>
         </div>
       </div>
+      {% if project_view == 'workforce-employees' %}
+      <div class="project-embedded-frame-wrap" style="width: 100%; height: calc(100vh - 210px); border-radius: 14px; overflow: hidden; border: 1px solid var(--border);">
+        <iframe src="{{ url_for('admin.employees', site_id=project_context.site_id, embed=1) }}" style="width:100%; height:100%; border:none;"></iframe>
+      </div>
+      {% else %}
       {% if project_workforce %}
       <div class="project-table-wrap">
         <table class="table project-table">
@@ -541,6 +546,7 @@
         <p class="muted">Buat Assignment melalui writer canonical untuk menambahkan workforce.</p>
         <a class="btn primary" href="{{ project_urls.assignments }}">Assign Employee</a>
       </div>
+      {% endif %}
       {% endif %}
     </article>
     {% if project_view == 'workforce-positions' %}
