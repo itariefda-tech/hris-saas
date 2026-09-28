@@ -7,6 +7,7 @@
 {% if project_view == 'attendance' %}{% set breadcrumb_suffix = 'Attendance' %}{% endif %}
 {% if project_view == 'work-time' or request.endpoint in ['admin.timesheets', 'admin.overtime', 'admin.work_time_review', 'admin.work_time_reconciliation'] %}{% set breadcrumb_suffix = 'Work Time' %}{% endif %}
 {% if project_view == 'payroll' %}{% set breadcrumb_suffix = 'Payroll' %}{% endif %}
+<div class="proj-header-group" style="display: flex; flex-direction: column; gap: 6px;">
 <div class="project-breadcrumb"><a href="{{ default_project_url or url_for('admin.projects') }}">Projects</a><span>/</span><span>{{ project_context.site_name }}</span>{% if breadcrumb_suffix %}<span>/</span><span>{{ breadcrumb_suffix }}</span>{% endif %}</div>
 <div class="proj-topbar-wrap">
   <header class="proj-topbar" aria-label="Project Dashboard Bar"{% if project_presence %} data-project-presence-url="{{ url_for('admin.project_presence', site_id=project_context.site_id) }}"{% endif %}>
@@ -109,6 +110,7 @@
 
   </header>
   {% include "dashboard/projects/_subnav.html" %}
+</div>
 </div>
 
 {# ── FULLSCREEN WAITING / LOADING ANIMATION (EMPLOYEE V2 STYLE) ── #}
