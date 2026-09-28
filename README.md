@@ -48,7 +48,21 @@ Run Flask locally:
 python app.py
 ```
 
-The development server listens on `0.0.0.0:5000`. `npm run dev` can run Flask with BrowserSync when local npm dependencies are available; `FLASK_DEV_HOST` and `FLASK_DEV_PORT` override the host and port.
+Direct `python app.py` retains port `5000`. For this checkout, prefer `npm run dev`:
+BrowserSync opens **http://localhost:3080**, proxies Flask on **127.0.0.1:5080**,
+and uses port `3081` for its management UI. The launcher prints its absolute repo
+directory and refuses occupied ports rather than attaching to another running repo.
+Run from `D:\Github\hris-saas-1` on Windows. Existing processes from other checkouts
+on `3000`/`5000` need not be stopped.
+
+`npm run dev:flask` defaults to Flask port `5080`; `FLASK_DEV_HOST` and
+`FLASK_DEV_PORT` can override the Flask bind settings (the Windows combined launcher
+binds to loopback). BrowserSync follows `FLASK_DEV_PORT` when explicitly set.
+Without local npm dependencies, the combined launcher falls back to Flask only at
+`5080`; install dependencies with `npm ci` to use `3080`. All shell launchers anchor
+their working directory to this repository. Port separation does not isolate browser
+cookies on the same host; use separate browser profiles for simultaneous logins to
+different checkouts.
 
 Run tests and documentation governance:
 

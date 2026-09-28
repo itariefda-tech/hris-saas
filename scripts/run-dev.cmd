@@ -1,5 +1,7 @@
 @echo off
 setlocal
+cd /d "%~dp0.."
+if not defined FLASK_DEV_PORT set "FLASK_DEV_PORT=5080"
 
 set "FLASK_PY="
 
@@ -37,11 +39,11 @@ if not exist "%COMSPEC_PATH%" set "COMSPEC_PATH=C:\Windows\Sysnative\cmd.exe"
 if not exist "%COMSPEC_PATH%" set "COMSPEC_PATH=cmd.exe"
 
 if exist "node_modules\.bin\concurrently.cmd" if exist "node_modules\.bin\wait-on.cmd" if exist "node_modules\.bin\browser-sync.cmd" (
-  call "node_modules\.bin\concurrently.cmd" --shell "%COMSPEC_PATH%" -n flask,sync -c blue,green "%FLASK_PY% -m flask --app app:create_app --debug run --host 127.0.0.1 --port 5000" "node_modules\.bin\wait-on.cmd tcp:127.0.0.1:5000 && node_modules\.bin\browser-sync.cmd start --config bs-config.js"
+  call "node_modules\.bin\concurrently.cmd" --kill-others-on-fail --shell "%COMSPEC_PATH%" -n flask,sync -c blue,green "%FLASK_PY% -m flask --app app:create_app --debug run --host 127.0.0.1 --port %FLASK_DEV_PORT%" "node scripts\run-dev-sync.js"
   exit /b %ERRORLEVEL%
 )
 
-echo Optional BrowserSync dependencies are not installed. Starting Flask only on http://127.0.0.1:5000
+echo Optional BrowserSync dependencies are not installed. Starting Flask only on http://127.0.0.1:%FLASK_DEV_PORT%
 echo Waiting for Flask readiness before opening the browser.
-start "" /b node scripts\open-dev-browser.js http://127.0.0.1:5000
-"%FLASK_PY%" -m flask --app app:create_app --debug run --host 127.0.0.1 --port 5000
+start "" /b node scripts\open-dev-browser.js http://127.0.0.1:%FLASK_DEV_PORT%
+"%FLASK_PY%" -m flask --app app:create_app --debug run --host 127.0.0.1 --port %FLASK_DEV_PORT%

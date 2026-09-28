@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+cd "$(dirname "$0")/.."
 
 FLASK_PY="${FLASK_PY:-}"
 
@@ -65,14 +66,15 @@ if [ -z "${FLASK_SECRET:-}" ]; then
 fi
 
 FLASK_BIND_HOST="${FLASK_DEV_HOST:-0.0.0.0}"
-FLASK_BIND_PORT="${FLASK_DEV_PORT:-5000}"
+FLASK_BIND_PORT="${FLASK_DEV_PORT:-5080}"
 
 if [ -x "node_modules/.bin/concurrently" ] && [ -x "node_modules/.bin/wait-on" ] && [ -x "node_modules/.bin/browser-sync" ]; then
   exec node_modules/.bin/concurrently \
+    --kill-others-on-fail \
     -n flask,sync \
     -c blue,green \
     "$FLASK_PY -m flask --app app:create_app --debug run --host $FLASK_BIND_HOST --port $FLASK_BIND_PORT" \
-    "node_modules/.bin/wait-on tcp:127.0.0.1:$FLASK_BIND_PORT && node_modules/.bin/browser-sync start --config bs-config.js"
+    "node scripts/run-dev-sync.js"
 fi
 
 echo "Optional BrowserSync dependencies are not installed. Starting Flask on ${FLASK_BIND_HOST}:${FLASK_BIND_PORT}"

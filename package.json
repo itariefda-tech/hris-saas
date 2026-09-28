@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev:flask": "node scripts/run-flask.js",
-    "dev:sync": "wait-on tcp:127.0.0.1:5000 && browser-sync start --config bs-config.js",
+    "dev:sync": "node scripts/run-dev-sync.js",
     "dev": "node scripts/run-dev.js",
     "check:employee-v2": "python3 scripts/check_employee_v2_guardrails.py"
   },

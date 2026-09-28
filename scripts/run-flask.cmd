@@ -1,5 +1,6 @@
 @echo off
 setlocal
+cd /d "%~dp0.."
 
 set "FLASK_PY="
 
@@ -35,5 +36,5 @@ if not defined FLASK_SECRET (
 )
 
 if not defined FLASK_DEV_HOST set "FLASK_DEV_HOST=0.0.0.0"
-if not defined FLASK_DEV_PORT set "FLASK_DEV_PORT=5000"
+if not defined FLASK_DEV_PORT set "FLASK_DEV_PORT=5080"
 "%FLASK_PY%" -m flask --app app:create_app --debug run --host %FLASK_DEV_HOST% --port %FLASK_DEV_PORT%
