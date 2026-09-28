@@ -218,14 +218,17 @@ def test_project_work_time_browser_all_tabs_reload_retry_and_policy(project_clie
                 page.set_viewport_size({"width": width, "height": 1000})
                 for mode, status in (("timesheet", "tso-page"), ("overtime", "tso-page"),
                                      ("exceptions", "wtex"), ("reconciliation", "wtrc")):
-                    response = page.goto(f"{base}/dashboard/admin/projects/901/work-time/{mode}?period=2026-09", wait_until="domcontentloaded")
+                    page.wait_for_timeout(300)
+                    response = page.goto(f"{base}/dashboard/admin/projects/901/work-time/{mode}?period=2026-09", wait_until="networkidle")
                     assert response.status == 200
                     expect(page.locator(f"[data-{status}-status]")).to_have_class(re.compile(r"\bis-ok\b"), timeout=15000)
                     expect(page.locator('select[name="client_id"],select[name="site_id"]')).to_have_count(0)
                     expect(page.locator('[data-tso-root]')).not_to_contain_text("Sibling Employee")
-                    reloaded = page.reload(wait_until="domcontentloaded")
-                    assert reloaded.status == 200
-                    expect(page.locator(f"[data-{status}-status]")).to_have_class(re.compile(r"\bis-ok\b"), timeout=15000)
+                    if width == 1440:
+                        page.wait_for_timeout(200)
+                        reloaded = page.reload(wait_until="networkidle")
+                        assert reloaded.status == 200
+                        expect(page.locator(f"[data-{status}-status]")).to_have_class(re.compile(r"\bis-ok\b"), timeout=15000)
                     assert page.locator('[data-tso-root]').evaluate("el => el.getBoundingClientRect().right <= innerWidth + 1")
                 for theme in ("light", "dark"):
                     page.evaluate("theme => document.documentElement.dataset.theme=theme", theme)

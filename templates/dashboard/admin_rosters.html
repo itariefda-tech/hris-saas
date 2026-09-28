@@ -3326,10 +3326,11 @@
       if (nameInp) nameInp.focus();
     });
 
-    document.querySelectorAll('[data-modal-open="matrixShiftSetupModal"]').forEach((btn) => {
-      btn.addEventListener("click", () => {
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-modal-open]");
+      if (btn && btn.getAttribute("data-modal-open") === "matrixShiftSetupModal") {
         populateInitialRows();
-      });
+      }
     });
 
     form.addEventListener("submit", async (e) => {
