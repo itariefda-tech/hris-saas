@@ -13,4 +13,11 @@
   {% if project_payroll_available %}{{ project_tab('Payroll', 'admin.project_payroll', project_view == 'payroll', 'M4 5h15v4 M4 5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16V9H4a2 2 0 0 1 0-4 M20 13h-5v4h5 M16 15h.01') }}{% endif %}
   {% if 'reports' in project_context.allowed_modules %}{{ project_tab('Reports', 'admin.project_reports', project_view == 'reports', 'M4 3h12l4 4v14H4z M8 11h8 M8 15h8 M8 18h5') }}{% endif %}
   {{ project_tab('Project Setup', 'admin.project_setup', project_view == 'setup', 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6') }}
+  {% if project_view == 'overview' %}
+  <div class="kpi-color-tool-trigger" style="margin-left: auto; display: flex; align-items: center;">
+    <button class="kpi-color-tool-btn" type="button" data-kpi-color-open title="Kustomisasi warna KPI">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="2.5"/><circle cx="19" cy="13" r="2.5"/><circle cx="16" cy="20" r="2.5"/><circle cx="7.5" cy="20" r="2.5"/><circle cx="5" cy="13" r="2.5"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+  </div>
+  {% endif %}
 </nav>
