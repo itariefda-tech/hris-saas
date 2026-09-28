@@ -1524,11 +1524,90 @@
     color:var(--ink);
     background:linear-gradient(135deg, rgba(37,99,235,.14), rgba(22,163,74,.10));
   }
+
+  /* Workforce gets its own compact binder rail. Keep Scheduling on the shared tab skin. */
+  .project-workforce-tabs {
+    width:100%;
+    box-sizing:border-box;
+    gap:7px;
+    padding:7px 14px;
+    border-radius:16px;
+    border:1px solid color-mix(in srgb, var(--accent) 14%, var(--border));
+    background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, var(--panel)), var(--panel));
+    box-shadow:0 5px 18px rgba(15,23,42,.07), inset 0 1px 0 rgba(255,255,255,.14);
+  }
+  .project-workforce-tabs .project-parent-tab {
+    min-height:40px;
+    padding:7px 13px;
+    border-color:color-mix(in srgb, var(--border) 86%, var(--accent));
+    border-radius:11px;
+    background:color-mix(in srgb, var(--panel) 72%, var(--border));
+    color:color-mix(in srgb, var(--text) 78%, var(--muted));
+    transition:background .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+  }
+  .project-workforce-tabs .project-parent-tab:hover,
+  .project-workforce-tabs .project-parent-tab:focus-visible {
+    border-color:color-mix(in srgb, var(--accent) 38%, var(--border));
+    background:color-mix(in srgb, var(--accent) 10%, var(--panel));
+    box-shadow:0 4px 12px color-mix(in srgb, var(--accent) 12%, transparent);
+    transform:translateY(-1px);
+  }
+  .project-workforce-tabs .project-parent-tab.active,
+  .project-workforce-tabs .project-parent-tab[aria-current="page"] {
+    border-color:color-mix(in srgb, var(--accent) 44%, var(--border));
+    background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, var(--panel)), color-mix(in srgb, var(--accent) 10%, var(--panel)));
+    box-shadow:0 4px 13px color-mix(in srgb, var(--accent) 18%, transparent), inset 0 1px 0 rgba(255,255,255,.20);
+  }
+  .project-workforce-tabs .project-parent-tab .hr-binder-tab__index {
+    width:25px;
+    height:25px;
+    flex-basis:25px;
+    border-radius:8px;
+    background:color-mix(in srgb, var(--muted) 15%, transparent);
+    color:var(--muted);
+  }
+  .project-workforce-tabs .project-parent-tab.active .hr-binder-tab__index,
+  .project-workforce-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index {
+    background:color-mix(in srgb, var(--accent) 18%, var(--panel));
+    color:var(--text);
+  }
+  html[data-theme="light"] .project-workforce-tabs {
+    border-color:rgba(203,213,225,.95);
+    background:linear-gradient(135deg, #e8eef7, #f8fafc);
+    box-shadow:0 5px 18px rgba(148,163,184,.13), inset 0 1px 0 rgba(255,255,255,.8);
+  }
+  html[data-theme="light"] .project-workforce-tabs .project-parent-tab {
+    border-color:#cbd5e1;
+    background:#eef2f7;
+    color:#475569;
+  }
+  html[data-theme="light"] .project-workforce-tabs .project-parent-tab:hover,
+  html[data-theme="light"] .project-workforce-tabs .project-parent-tab:focus-visible {
+    border-color:rgba(37,99,235,.38);
+    background:#e6efff;
+  }
+  html[data-theme="light"] .project-workforce-tabs .project-parent-tab.active,
+  html[data-theme="light"] .project-workforce-tabs .project-parent-tab[aria-current="page"] {
+    border-color:rgba(59,130,246,.42);
+    background:linear-gradient(135deg, #dbeafe, #e3f0ff);
+    color:#1e3a5f;
+  }
+  html[data-theme="light"] .project-workforce-tabs .project-parent-tab .hr-binder-tab__index {
+    background:#dce3ec;
+    color:#64748b;
+  }
+  html[data-theme="light"] .project-workforce-tabs .project-parent-tab.active .hr-binder-tab__index,
+  html[data-theme="light"] .project-workforce-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index {
+    background:#bfdbfe;
+    color:#1e3a5f;
+  }
   @media(max-width:700px) {
     .project-workspace-nav { border-radius:15px; padding:6px; }
     .project-workspace-nav .project-nav-tab { flex:0 0 auto; padding-inline:13px; }
     .project-parent-tabs { border-radius:12px; }
     .project-parent-tabs .project-parent-tab { padding-inline:10px; }
+    .project-workforce-tabs { padding:7px; border-radius:13px; }
+    .project-workforce-tabs .project-parent-tab { padding-inline:11px; }
   }
   @media(prefers-reduced-motion:reduce) {
     .project-workspace-nav .project-nav-tab { transition:none; }

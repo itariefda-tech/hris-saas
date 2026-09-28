@@ -870,6 +870,7 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
         assert b'aria-label="Project Navigation"' in assignment.data
         assert b'Project Workforce Navigation' in assignment.data
         assert b'project-parent-tabs' in assignment.data
+        assert b'project-workforce-tabs' in assignment.data
         assert b'Employees' in assignment.data and b'PKWT' in assignment.data
         assert b'project_site_id=901' in assignment.data
         assert b'data-assignment-filter-site' not in assignment.data.split(b'<script>')[0]

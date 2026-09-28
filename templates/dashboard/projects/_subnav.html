@@ -6,7 +6,7 @@
 {%- endmacro %}
 
 {% if project_view.startswith('workforce') or request.endpoint == 'admin.project_employee_capabilities' %}
-<nav class="tabs hr-binder-tabs project-parent-tabs" aria-label="Project Workforce Navigation">
+<nav class="tabs hr-binder-tabs project-parent-tabs project-workforce-tabs" aria-label="Project Workforce Navigation">
   {{ project_parent_tab(1, 'Employees', url_for('admin.project_workforce_view', site_id=project_context.site_id, view_name='employees'), project_view in ['workforce', 'workforce-employees']) }}
   {{ project_parent_tab(2, 'Assignment', url_for('admin.project_assignments', site_id=project_context.site_id), project_view == 'workforce-assignments') }}
   {{ project_parent_tab(3, 'PKWT', url_for('admin.project_pkwt', site_id=project_context.site_id), project_view == 'workforce-pkwt') }}
