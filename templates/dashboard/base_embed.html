@@ -1,9 +1,36 @@
-<!DOCTYPE html>
-<html lang="id" data-theme="{{ user_theme or 'light' }}">
+<!doctype html>
+<html lang="id">
 <head>
-  <meta charset="utf-8">
-  <title>Embedded Employee List</title>
-  {% include "dashboard/_head_css.html" %}
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <script>
+    (function(){
+      try {
+        var initial = "{{ theme|default('dark') }}";
+        var enabled = {{ enabled_theme_options|default(['dark','light'])|tojson }};
+        var fallback = enabled.indexOf("dark") !== -1 ? "dark" : enabled[0] || "dark";
+        function normalizeThemeCandidate(value) {
+          return enabled.indexOf(value) !== -1 ? value : "";
+        }
+        var saved =
+          normalizeThemeCandidate(initial) ||
+          normalizeThemeCandidate(localStorage.getItem("theme")) ||
+          normalizeThemeCandidate(localStorage.getItem("gmi_theme")) ||
+          fallback;
+        window.__GMI_ENABLED_THEMES = enabled;
+        window.__GMI_ENABLED_EXTRA_THEMES = {{ enabled_extra_themes|default([])|tojson }};
+        window.__GMI_OWNER_DISPLAY_SETTINGS = {{ owner_display_settings|default({}, true)|tojson }};
+        window.__GMI_SETTINGS_REVISION = "{{ global_settings_revision|default('0') }}";
+        document.documentElement.setAttribute("data-theme", saved);
+        localStorage.setItem("theme", saved);
+        localStorage.setItem("gmi_theme", saved);
+      } catch (e) {}
+    })();
+  </script>
+  <title>{{ title or ((hris_brand_title or "HRIS PRO") ~ " - Dashboard") }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v={{ boot_id|default('') }}" />
+  {% block head_extra %}{% endblock %}
   <style>
     body { background: transparent !important; padding: 0; margin: 0; min-height: 100vh; overflow: hidden; }
     main { padding: 0 !important; width: 100%; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
@@ -16,6 +43,144 @@
   <main>
     {% block body %}{% endblock %}
   </main>
-  {% include "dashboard/_tail_js.html" %}
+  
+  <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/change_password.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/profile_photo.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/dashboard_back_guard.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>
+  <script>
+    (function(){
+      const collapsibleCards = document.querySelectorAll("[data-collapsible]");
+      collapsibleCards.forEach((card) => {
+        const toggle = card.querySelector("[data-collapse-toggle]");
+        const body = card.querySelector(".card-body-collapsible");
+        if (!toggle || !body) return;
+        toggle.addEventListener("click", () => {
+          const isCollapsed = card.classList.toggle("is-collapsed");
+          toggle.setAttribute("aria-expanded", String(!isCollapsed));
+        });
+      });
+    })();
+  </script>
+  <script>
+    (function(){
+      const resetButtons = document.querySelectorAll("[data-collapse-reset]");
+      if (!resetButtons.length) return;
+      const clearFields = (container) => {
+        container.querySelectorAll("input, textarea, select").forEach((field) => {
+          if (field instanceof HTMLInputElement) {
+            if (field.type === "checkbox" || field.type === "radio") {
+              field.checked = field.defaultChecked;
+              return;
+            }
+            if (field.type === "file") {
+              field.value = "";
+              return;
+            }
+            field.value = field.defaultValue || "";
+            return;
+          }
+          if (field instanceof HTMLSelectElement) {
+            field.selectedIndex = 0;
+            return;
+          }
+          field.value = field.defaultValue || "";
+        });
+      };
+      const collapseCard = (card) => {
+        if (!card) return;
+        card.classList.add("is-collapsed");
+        const toggle = card.querySelector("[data-collapse-toggle]");
+        if (toggle) {
+          toggle.setAttribute("aria-expanded", "false");
+        }
+      };
+      resetButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+          const card = button.closest("[data-collapsible]");
+          if (!card) return;
+          const form = card.querySelector("form");
+          if (form) {
+            form.reset();
+            form.querySelectorAll("input[type='file']").forEach((fileInput) => {
+              fileInput.value = "";
+            });
+          } else {
+            clearFields(card);
+          }
+          collapseCard(card);
+        });
+      });
+    })();
+  </script>
+  <script>
+    (function(){
+      const viewportGap = 8;
+
+      const resetFloatingMenu = (details) => {
+        const menu = details?.querySelector(':scope > .dropdown-menu');
+        if (!menu) return;
+        menu.classList.remove('dropdown-menu--floating');
+        menu.style.removeProperty('left');
+        menu.style.removeProperty('top');
+        menu.style.removeProperty('max-height');
+        menu.style.removeProperty('visibility');
+        menu.removeAttribute('data-dropdown-placement');
+      };
+
+      const positionFloatingMenu = (details) => {
+        if (!details?.open) {
+          resetFloatingMenu(details);
+          return;
+        }
+        const trigger = details.querySelector(':scope > summary');
+        const menu = details.querySelector(':scope > .dropdown-menu');
+        if (!trigger || !menu) return;
+
+        menu.classList.add('dropdown-menu--floating');
+        menu.style.visibility = 'hidden';
+        menu.style.maxHeight = `${Math.max(120, window.innerHeight - (viewportGap * 2))}px`;
+
+        const triggerRect = trigger.getBoundingClientRect();
+        const menuWidth = menu.offsetWidth;
+        const menuHeight = menu.offsetHeight;
+        const spaceBelow = window.innerHeight - triggerRect.bottom - viewportGap;
+        const spaceAbove = triggerRect.top - viewportGap;
+        const openAbove = menuHeight > spaceBelow && spaceAbove > spaceBelow;
+        const availableHeight = Math.max(80, openAbove ? spaceAbove - 6 : spaceBelow - 6);
+        const left = Math.min(
+          Math.max(viewportGap, triggerRect.right - menuWidth),
+          Math.max(viewportGap, window.innerWidth - menuWidth - viewportGap)
+        );
+        const top = openAbove
+          ? Math.max(viewportGap, triggerRect.top - Math.min(menuHeight, availableHeight) - 6)
+          : Math.min(window.innerHeight - viewportGap, triggerRect.bottom + 6);
+
+        menu.style.left = `${Math.round(left)}px`;
+        menu.style.top = `${Math.round(top)}px`;
+        menu.style.maxHeight = `${Math.round(availableHeight)}px`;
+        menu.dataset.dropdownPlacement = openAbove ? 'top' : 'bottom';
+        menu.style.visibility = 'visible';
+      };
+
+      const refreshOpenDropdowns = () => {
+        document.querySelectorAll('details.dropdown[open]').forEach(positionFloatingMenu);
+      };
+
+      document.addEventListener('toggle', (event) => {
+        const details = event.target;
+        if (!(details instanceof HTMLDetailsElement) || !details.classList.contains('dropdown')) return;
+        if (!details.open) {
+          resetFloatingMenu(details);
+          return;
+        }
+        window.requestAnimationFrame(() => positionFloatingMenu(details));
+      }, true);
+      window.addEventListener('resize', refreshOpenDropdowns, {passive: true});
+      document.addEventListener('scroll', refreshOpenDropdowns, {capture: true, passive: true});
+    })();
+  </script>
 </body>
 </html>
