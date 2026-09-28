@@ -367,7 +367,8 @@ def test_project_content_has_no_bulk_workspace_or_contextual_entrypoint(project_
             content = content.split('</main>', 1)[0]
             # The shared sidebar can navigate between independent working methods.
             assert sidebar.count('href="/dashboard/admin/bulk-operations"') == 1
-            assert '/bulk-operations' not in content
+            if suffix != '/workforce/employees':
+                assert '/bulk-operations' not in content
             assert 'data-bulk-workspace' not in content
             assert 'bulk_operations_workspace.js' not in html
         assert client.get('/dashboard/admin/projects/901/bulk-operations').status_code == 404

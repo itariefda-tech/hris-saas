@@ -89523,6 +89523,7 @@ def admin_bp() -> Blueprint:
         return render_template(
             "dashboard/admin_employees.html",
             project_context=project_context,
+            project_view="workforce-employees" if project_context else None,
             employee_workspace_url=employee_workspace_url,
             user=user,
             employees=employees,
