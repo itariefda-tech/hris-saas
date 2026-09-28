@@ -818,31 +818,16 @@
     color: #ef4444;
   }
 
-  /* ── Project Workforce: Assignment & PKWT Master Binder Frame ── */
+  /* ── Project Workforce: Assignment & PKWT ── */
   .project-workforce-workspace { gap:var(--project-panel-space); }
   .project-workforce-workspace > .hr-binder {
-    margin: 0;
-    padding: 24px !important;
-    border: 1.5px solid rgba(226, 232, 240, 0.95) !important;
-    border-radius: 20px !important;
-    background: #ffffff !important;
-    box-shadow: 0 4px 20px rgba(148, 163, 184, 0.08), 0 1px 3px rgba(148, 163, 184, 0.04) !important;
-    display: grid;
-    gap: 20px;
+    margin:0;
+    padding:0 !important;
+    border:0 !important;
+    background:transparent !important;
+    box-shadow:none !important;
   }
-  html[data-theme="dark"] .project-workforce-workspace > .hr-binder {
-    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
-    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
-    box-shadow: 0 8px 32px rgba(2, 6, 23, 0.2) !important;
-  }
-  .project-workforce-workspace .hr-binder-panel {
-    padding: 0 !important;
-    background: transparent !important;
-    border: 0 !important;
-    box-shadow: none !important;
-    display: grid !important;
-    gap: 20px !important;
-  }
+  .project-workforce-workspace .hr-binder-panel { padding:0; background:transparent; }
   .project-panel-heading {
     display:flex;
     align-items:flex-start;
@@ -1026,26 +1011,14 @@
   }
   .project-policies-workspace > .hr-binder {
     margin: 0;
-    padding: 24px !important;
-    border: 1.5px solid rgba(226, 232, 240, 0.95) !important;
-    border-radius: 20px !important;
-    background: #ffffff !important;
-    box-shadow: 0 4px 20px rgba(148, 163, 184, 0.08), 0 1px 3px rgba(148, 163, 184, 0.04) !important;
-    display: grid;
-    gap: 20px;
-  }
-  html[data-theme="dark"] .project-policies-workspace > .hr-binder {
-    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
-    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
-    box-shadow: 0 8px 32px rgba(2, 6, 23, 0.2) !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
   }
   .project-policies-workspace .hr-binder-panel {
     padding: 0 !important;
     background: transparent !important;
-    border: 0 !important;
-    box-shadow: none !important;
-    display: grid !important;
-    gap: 20px !important;
   }
   .project-policies-workspace .work-rules-shell,
   .project-policies-workspace .break-management-workspace,
@@ -1495,466 +1468,302 @@
     font-weight:800;
     color:var(--text);
   }
+  /* ══════════════════════════════════════════════════════════════
+     PROJECT WORKSPACE — FOLDER-BINDER TAB SYSTEM (v2)
+     
+     Design reference: media_1790582860257.jpg
+     
+     Hierarchy:
+       Layer 0  – Canvas (page background)
+       Layer 1  – Tab pills sit ABOVE the binder frame
+       Layer 2  – Binder frame (the white panel that receives content)
+       Layer 3  – Child cards / KPI / tables inside the frame
+       Layer 4  – Recessed controls (inputs, buttons)
+     
+     Active tab visually "connects" to the panel below through:
+       – Matching bottom border-radius with panel top
+       – z-index stacking that places active tab above panel border
+       – A gradient accent strip on the tab top edge
+       – Shadow that reads as "lifting up" from the panel surface
+     ══════════════════════════════════════════════════════════════ */
+
+  /* ── Tab Bar Container ── */
   .project-parent-tabs {
-    align-items:center;
-    gap:6px;
-    padding:6px;
-    border:1px solid var(--border);
-    border-radius:14px;
-    background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 5%, var(--panel)), var(--panel));
-    box-shadow:0 4px 14px rgba(2,6,23,.06), inset 0 1px 0 rgba(255,255,255,.12);
+    position: relative;
+    z-index: 3;
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+    margin: 0;
+    padding: 0 8px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow-x: auto;
+    overflow-y: visible;
+    scrollbar-width: none;
+    border-bottom: none;
   }
-  .project-parent-tabs::after { display:none; }
+  .project-parent-tabs::-webkit-scrollbar { display: none; }
+  .project-parent-tabs::after { display: none; }
+
+  /* ── Individual Tab (Inactive State) ── */
   .project-parent-tabs .project-parent-tab {
-    min-width:0;
-    min-height:38px;
-    flex:0 0 auto;
-    align-items:center;
-    gap:8px;
-    padding:7px 12px;
-    border:1px solid transparent;
-    border-radius:10px;
-    background:transparent;
-    box-shadow:none;
-    color:color-mix(in srgb, var(--text) 72%, var(--muted));
-    transform:none;
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    min-height: 46px;
+    padding: 9px 16px 11px;
+    border: 1.5px solid color-mix(in srgb, var(--border) 70%, transparent);
+    border-bottom: 1.5px solid transparent;
+    border-radius: 14px 14px 0 0;
+    background: color-mix(in srgb, var(--panel) 55%, var(--border));
+    color: color-mix(in srgb, var(--text) 62%, var(--muted));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+    transform: translateY(1.5px);
+    text-decoration: none;
+    transition: color .18s ease, background .18s ease, border-color .18s ease,
+                box-shadow .18s ease, transform .18s ease;
+    cursor: pointer;
   }
+
+  /* ── Tab Icon Slot ── */
+  .project-parent-tabs .hr-binder-tab__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    color: inherit;
+    opacity: 0.65;
+    transition: opacity .18s ease;
+  }
+  .project-parent-tabs .hr-binder-tab__icon svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+  }
+
+  /* ── Tab Index Badge ── */
+  .project-parent-tabs .project-parent-tab .hr-binder-tab__index {
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 800;
+    background: color-mix(in srgb, var(--muted) 14%, transparent);
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    transition: background .18s ease, color .18s ease;
+  }
+
+  /* ── Tab Label ── */
+  .project-parent-tabs .project-parent-tab .hr-binder-tab__label {
+    font-size: 13.5px;
+    font-weight: 750;
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+
+  /* ── Hover State ── */
   .project-parent-tabs .project-parent-tab:hover,
   .project-parent-tabs .project-parent-tab:focus-visible {
-    color:var(--text);
-    border-color:color-mix(in srgb, var(--accent) 24%, var(--border));
-    background:color-mix(in srgb, var(--accent) 9%, var(--panel));
-    box-shadow:none;
-    transform:none;
+    z-index: 2;
+    color: var(--text);
+    background: color-mix(in srgb, var(--panel) 78%, var(--border));
+    border-color: color-mix(in srgb, var(--accent) 20%, var(--border));
+    box-shadow: 0 -4px 12px rgba(0,0,0,.06), inset 0 1px 0 rgba(255,255,255,.10);
+    transform: translateY(0);
+  }
+  .project-parent-tabs .project-parent-tab:hover .hr-binder-tab__icon,
+  .project-parent-tabs .project-parent-tab:focus-visible .hr-binder-tab__icon {
+    opacity: 0.85;
   }
 
-  /* ══════════════════════════════════════════════════════════════════════
-     CANONICAL PROJECT WORKSPACE TAB BINDER & PANEL LAYERING SYSTEM
-     Modeled after Modern Executive Standard (Reference Mockup)
-     ══════════════════════════════════════════════════════════════════════ */
-
-  /* ── 1. Top Binder Navigation Rail ── */
-  .project-parent-tabs,
-  .project-workforce-tabs,
-  .project-work-time-tabs,
-  .project-scheduling-tabs,
-  .project-workspace .tabs.hr-binder-tabs {
-    display: flex !important;
-    align-items: center !important;
-    gap: 8px !important;
-    padding: 3px 2px !important;
-    margin: 0 0 14px 0 !important;
-    border: none !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    overflow-x: auto !important;
-    scrollbar-width: thin !important;
-    position: relative !important;
-    z-index: 5 !important;
-    width: 100% !important;
-    box-sizing: border-box !important;
-  }
-  .project-parent-tabs::after,
-  .project-workforce-tabs::after,
-  .project-work-time-tabs::after,
-  .project-scheduling-tabs::after,
-  .project-workspace .tabs.hr-binder-tabs::after {
-    display: none !important;
-  }
-
-  /* ── 2. Individual Tab Buttons (Pill Format) ── */
-  .project-parent-tabs .tab-btn.hr-binder-tab,
-  .project-parent-tabs .project-parent-tab,
-  .project-workforce-tabs .project-parent-tab,
-  .project-work-time-tabs .project-parent-tab,
-  .project-scheduling-tabs .project-parent-tab,
-  .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab {
-    position: relative !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 9px !important;
-    height: 38px !important;
-    min-height: 38px !important;
-    min-width: auto !important;
-    padding: 6px 14px !important;
-    border-radius: 10px !important;
-    text-decoration: none !important;
-    cursor: pointer !important;
-    box-sizing: border-box !important;
-    user-select: none !important;
-    transform: none !important;
-    transition: all .18s cubic-bezier(0.4, 0, 0.2, 1) !important;
-    border: 1px solid rgba(203, 213, 225, 0.9) !important;
-    background: rgba(226, 232, 240, 0.85) !important;
-    color: #475569 !important;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
-  }
-
-  /* Hover State */
-  .project-parent-tabs .project-parent-tab:hover,
-  .project-parent-tabs .project-parent-tab:focus-visible,
-  .project-workforce-tabs .project-parent-tab:hover,
-  .project-workforce-tabs .project-parent-tab:focus-visible,
-  .project-work-time-tabs .project-parent-tab:hover,
-  .project-work-time-tabs .project-parent-tab:focus-visible,
-  .project-scheduling-tabs .project-parent-tab:hover,
-  .project-scheduling-tabs .project-parent-tab:focus-visible,
-  .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab:hover,
-  .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab:focus-visible {
-    background: #e2e8f0 !important;
-    border-color: #94a3b8 !important;
-    color: #1e293b !important;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08) !important;
-    transform: translateY(-1px) !important;
-  }
-
-  /* Active State (Pop forward with light-blue tone) */
+  /* ── Active Tab (Folder-Binder Effect) ── */
   .project-parent-tabs .project-parent-tab.active,
-  .project-parent-tabs .project-parent-tab[aria-current="page"],
-  .project-workforce-tabs .project-parent-tab.active,
-  .project-workforce-tabs .project-parent-tab[aria-current="page"],
-  .project-work-time-tabs .project-parent-tab.active,
-  .project-work-time-tabs .project-parent-tab[aria-current="page"],
-  .project-scheduling-tabs .project-parent-tab.active,
-  .project-scheduling-tabs .project-parent-tab[aria-current="page"],
-  .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab.active,
-  .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab[aria-current="page"] {
-    background: #dbeafe !important;
-    border: 1.5px solid #93c5fd !important;
-    color: #0f172a !important;
-    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.16) !important;
-    transform: none !important;
+  .project-parent-tabs .project-parent-tab[aria-current="page"] {
+    z-index: 5;
+    color: var(--text);
+    border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
+    border-bottom-color: var(--panel);
+    background: var(--panel);
+    box-shadow: 0 -6px 18px rgba(0,0,0,.08), -2px 0 6px rgba(0,0,0,.03), 2px 0 6px rgba(0,0,0,.03),
+                inset 0 1px 0 rgba(255,255,255,.12);
+    transform: translateY(1.5px);
   }
 
-  /* Index Chip (01, 02, 03...) */
-  .project-parent-tabs .hr-binder-tab__index,
-  .project-workforce-tabs .hr-binder-tab__index,
-  .project-work-time-tabs .hr-binder-tab__index,
-  .project-scheduling-tabs .hr-binder-tab__index,
-  .project-workspace .tabs.hr-binder-tabs .hr-binder-tab__index {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    min-width: 22px !important;
-    width: 22px !important;
-    height: 22px !important;
-    flex: 0 0 22px !important;
-    padding: 0 4px !important;
-    border-radius: 6px !important;
-    font-size: 11px !important;
-    font-weight: 750 !important;
-    line-height: 1 !important;
-    font-variant-numeric: tabular-nums !important;
-    background: #cbd5e1 !important;
-    color: #334155 !important;
-    transition: all .18s ease !important;
+  /* Active tab top gradient accent strip */
+  .project-parent-tabs .project-parent-tab.active::before,
+  .project-parent-tabs .project-parent-tab[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    top: -1.5px;
+    left: -1.5px;
+    right: -1.5px;
+    height: 3.5px;
+    border-radius: 14px 14px 0 0;
+    background: linear-gradient(90deg, #3b82f6, #6366f1, #8b5cf6);
+    z-index: 1;
   }
 
+  .project-parent-tabs .project-parent-tab.active .hr-binder-tab__icon,
+  .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__icon {
+    opacity: 1;
+    color: #2563eb;
+  }
   .project-parent-tabs .project-parent-tab.active .hr-binder-tab__index,
-  .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index,
-  .project-workforce-tabs .project-parent-tab.active .hr-binder-tab__index,
-  .project-workforce-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index,
-  .project-work-time-tabs .project-parent-tab.active .hr-binder-tab__index,
-  .project-work-time-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index,
-  .project-scheduling-tabs .project-parent-tab.active .hr-binder-tab__index,
-  .project-scheduling-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index,
-  .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab.active .hr-binder-tab__index,
-  .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab[aria-current="page"] .hr-binder-tab__index {
-    background: #bfdbfe !important;
-    color: #1e40af !important;
-    font-weight: 850 !important;
+  .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index {
+    background: linear-gradient(135deg, #dbeafe, #e0e7ff);
+    color: #1e40af;
+    font-weight: 850;
   }
-
-  /* Tab Label */
-  .project-parent-tabs .hr-binder-tab__label,
-  .project-workforce-tabs .hr-binder-tab__label,
-  .project-work-time-tabs .hr-binder-tab__label,
-  .project-scheduling-tabs .hr-binder-tab__label,
-  .project-workspace .tabs.hr-binder-tabs .hr-binder-tab__label {
-    display: inline-block !important;
-    font-size: 13px !important;
-    font-weight: 700 !important;
-    line-height: 1.2 !important;
-    white-space: nowrap !important;
-    color: inherit !important;
-  }
-
   .project-parent-tabs .project-parent-tab.active .hr-binder-tab__label,
-  .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__label,
-  .project-workforce-tabs .project-parent-tab.active .hr-binder-tab__label,
-  .project-workforce-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__label,
-  .project-work-time-tabs .project-parent-tab.active .hr-binder-tab__label,
-  .project-work-time-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__label,
-  .project-scheduling-tabs .project-parent-tab.active .hr-binder-tab__label,
-  .project-scheduling-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__label,
-  .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab.active .hr-binder-tab__label,
-  .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab[aria-current="page"] .hr-binder-tab__label {
-    font-weight: 850 !important;
+  .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__label {
+    font-weight: 800;
+    color: #1e293b;
   }
 
-  /* ── 3. Dark Mode Tab Binder Tokens ── */
-  html[data-theme="dark"] .project-parent-tabs .tab-btn.hr-binder-tab,
-  html[data-theme="dark"] .project-parent-tabs .project-parent-tab,
-  html[data-theme="dark"] .project-workforce-tabs .project-parent-tab,
-  html[data-theme="dark"] .project-work-time-tabs .project-parent-tab,
-  html[data-theme="dark"] .project-scheduling-tabs .project-parent-tab,
-  html[data-theme="dark"] .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab {
-    background: color-mix(in srgb, var(--panel) 82%, var(--border)) !important;
-    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
-    color: var(--muted) !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2) !important;
+  /* ── Focus ring ── */
+  .project-parent-tabs .project-parent-tab:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
-  html[data-theme="dark"] .project-parent-tabs .project-parent-tab:hover,
-  html[data-theme="dark"] .project-parent-tabs .project-parent-tab:focus-visible,
-  html[data-theme="dark"] .project-workforce-tabs .project-parent-tab:hover,
-  html[data-theme="dark"] .project-workforce-tabs .project-parent-tab:focus-visible,
-  html[data-theme="dark"] .project-work-time-tabs .project-parent-tab:hover,
-  html[data-theme="dark"] .project-work-time-tabs .project-parent-tab:focus-visible,
-  html[data-theme="dark"] .project-scheduling-tabs .project-parent-tab:hover,
-  html[data-theme="dark"] .project-scheduling-tabs .project-parent-tab:focus-visible,
-  html[data-theme="dark"] .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab:hover,
-  html[data-theme="dark"] .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab:focus-visible {
-    background: color-mix(in srgb, var(--panel) 90%, var(--accent) 20%) !important;
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--border)) !important;
-    color: var(--text) !important;
+  /* ══ BINDER FRAME (the white panel below tabs) ══
+     This is the content container that the active tab
+     "connects" to. Its top border is hidden behind
+     the active tab via z-index. */
+  .project-binder-frame {
+    position: relative;
+    z-index: 2;
+    margin-top: -1.5px;
+    padding: 24px;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 16%, var(--border));
+    border-radius: 20px;
+    background: var(--panel);
+    box-shadow: 0 10px 30px rgba(0,0,0,.06), 0 2px 6px rgba(0,0,0,.03);
+    display: grid;
+    gap: var(--project-panel-space, 16px);
   }
 
-  html[data-theme="dark"] .project-parent-tabs .project-parent-tab.active,
-  html[data-theme="dark"] .project-parent-tabs .project-parent-tab[aria-current="page"],
-  html[data-theme="dark"] .project-workforce-tabs .project-parent-tab.active,
-  html[data-theme="dark"] .project-workforce-tabs .project-parent-tab[aria-current="page"],
-  html[data-theme="dark"] .project-work-time-tabs .project-parent-tab.active,
-  html[data-theme="dark"] .project-work-time-tabs .project-parent-tab[aria-current="page"],
-  html[data-theme="dark"] .project-scheduling-tabs .project-parent-tab.active,
-  html[data-theme="dark"] .project-scheduling-tabs .project-parent-tab[aria-current="page"],
-  html[data-theme="dark"] .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab.active,
-  html[data-theme="dark"] .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab[aria-current="page"] {
-    background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 32%, var(--panel)), color-mix(in srgb, var(--accent) 16%, var(--panel))) !important;
-    border: 1.5px solid color-mix(in srgb, var(--accent) 65%, var(--border)) !important;
-    color: #ffffff !important;
-    box-shadow: 0 3px 12px color-mix(in srgb, var(--accent) 28%, transparent) !important;
+  /* ══ LIGHT THEME OVERRIDES ══ */
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab {
+    background: linear-gradient(180deg, #edf2f7 0%, #e2e8f0 100%);
+    border-color: rgba(203,213,225,.85);
+    color: #64748b;
+  }
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab:hover,
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab:focus-visible {
+    background: linear-gradient(180deg, #f1f5f9 0%, #e8eef5 100%);
+    border-color: rgba(148,180,220,.65);
+    color: #334155;
+  }
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab.active,
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab[aria-current="page"] {
+    background: #ffffff;
+    border-color: rgba(203,213,225,.90);
+    border-bottom-color: #ffffff;
+    box-shadow: 0 -6px 18px rgba(100,116,139,.10), -2px 0 6px rgba(100,116,139,.04), 2px 0 6px rgba(100,116,139,.04);
+    color: #0f172a;
+  }
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab.active .hr-binder-tab__icon,
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__icon {
+    color: #2563eb;
+  }
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab .hr-binder-tab__index {
+    background: #dce3ec;
+    color: #64748b;
+  }
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab.active .hr-binder-tab__index,
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index {
+    background: linear-gradient(135deg, #dbeafe, #e0e7ff);
+    color: #1e40af;
+  }
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab.active .hr-binder-tab__label,
+  html[data-theme="light"] .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__label {
+    color: #0f172a;
   }
 
-  html[data-theme="dark"] .project-parent-tabs .hr-binder-tab__index,
-  html[data-theme="dark"] .project-workforce-tabs .hr-binder-tab__index,
-  html[data-theme="dark"] .project-work-time-tabs .hr-binder-tab__index,
-  html[data-theme="dark"] .project-scheduling-tabs .hr-binder-tab__index,
-  html[data-theme="dark"] .project-workspace .tabs.hr-binder-tabs .hr-binder-tab__index {
-    background: rgba(255, 255, 255, 0.08) !important;
-    color: var(--muted) !important;
+  html[data-theme="light"] .project-binder-frame {
+    background: linear-gradient(160deg, #ffffff 0%, #fafcff 100%);
+    border-color: rgba(203,213,225,.90);
+    box-shadow: 0 8px 28px rgba(148,163,184,.12), 0 2px 4px rgba(148,163,184,.06);
   }
 
-  html[data-theme="dark"] .project-parent-tabs .project-parent-tab.active .hr-binder-tab__index,
-  html[data-theme="dark"] .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index,
-  html[data-theme="dark"] .project-workforce-tabs .project-parent-tab.active .hr-binder-tab__index,
-  html[data-theme="dark"] .project-workforce-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index,
-  html[data-theme="dark"] .project-work-time-tabs .project-parent-tab.active .hr-binder-tab__index,
-  html[data-theme="dark"] .project-work-time-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index,
-  html[data-theme="dark"] .project-scheduling-tabs .project-parent-tab.active .hr-binder-tab__index,
-  html[data-theme="dark"] .project-scheduling-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index,
-  html[data-theme="dark"] .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab.active .hr-binder-tab__index,
-  html[data-theme="dark"] .project-workspace .tabs.hr-binder-tabs .tab-btn.hr-binder-tab[aria-current="page"] .hr-binder-tab__index {
-    background: var(--accent) !important;
-    color: #ffffff !important;
+  /* ══ DARK THEME REFINEMENTS ══ */
+  .project-parent-tabs .project-parent-tab.active,
+  .project-parent-tabs .project-parent-tab[aria-current="page"] {
+    border-bottom-color: var(--panel);
+  }
+  .project-parent-tabs .project-parent-tab.active .hr-binder-tab__label,
+  .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__label {
+    color: var(--text);
+  }
+  .project-parent-tabs .project-parent-tab.active .hr-binder-tab__icon,
+  .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__icon {
+    color: #60a5fa;
   }
 
-  /* ── 4. Master Binder Frame & Layer 1 Shell (Unified Across Modules) ── */
-  .project-workspace .hr-binder.card,
-  .project-work-time .hr-binder.card,
-  .project-roster-workspace .roster-method-panel.hr-binder,
-  .project-workspace-binder {
-    margin: 0 !important;
-    padding: 24px !important;
-    border: 1.5px solid rgba(226, 232, 240, 0.95) !important;
-    border-radius: 20px !important;
-    background: #ffffff !important;
-    box-shadow: 0 4px 20px rgba(148, 163, 184, 0.08), 0 1px 3px rgba(148, 163, 184, 0.04) !important;
-    display: grid !important;
-    gap: 20px !important;
+  /* ══ RESPONSIVE ══ */
+  @media(max-width:900px) {
+    .project-parent-tabs {
+      gap: 3px;
+      padding: 0 4px;
+    }
+    .project-parent-tabs .project-parent-tab {
+      padding: 8px 12px 10px;
+      min-height: 42px;
+      gap: 7px;
+    }
+    .project-parent-tabs .hr-binder-tab__icon {
+      display: none;
+    }
+    .project-parent-tabs .project-parent-tab .hr-binder-tab__index {
+      width: 22px;
+      height: 22px;
+      flex: 0 0 22px;
+      font-size: 10px;
+    }
+    .project-parent-tabs .project-parent-tab .hr-binder-tab__label {
+      font-size: 12.5px;
+    }
+    .project-binder-frame {
+      padding: 16px;
+      border-radius: 16px;
+    }
   }
-
-  html[data-theme="dark"] .project-workspace .hr-binder.card,
-  html[data-theme="dark"] .project-work-time .hr-binder.card,
-  html[data-theme="dark"] .project-roster-workspace .roster-method-panel.hr-binder,
-  html[data-theme="dark"] .project-workspace-binder {
-    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
-    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
-    box-shadow: 0 8px 32px rgba(2, 6, 23, 0.2) !important;
+  @media(max-width:600px) {
+    .project-parent-tabs .project-parent-tab {
+      padding: 7px 10px 9px;
+      min-height: 38px;
+      border-radius: 10px 10px 0 0;
+    }
+    .project-parent-tabs .project-parent-tab .hr-binder-tab__label {
+      font-size: 11.5px;
+    }
+    .project-binder-frame {
+      padding: 14px;
+      border-radius: 14px;
+    }
   }
-
-  .project-workspace .hr-binder-panel,
-  .project-work-time .hr-binder-panel {
-    padding: 0 !important;
-    background: transparent !important;
-    border: 0 !important;
-    box-shadow: none !important;
-    display: grid !important;
-    gap: 20px !important;
-  }
-
-  /* ── 5. Layer 2: Elevated Child Cards on Master Binder ── */
-  .project-workspace .card:not(.hr-binder):not(.proj-selector-card),
-  .project-workforce-workspace .card:not(.hr-binder),
-  .project-work-time .card:not(.hr-binder),
-  .project-policies-workspace .card:not(.hr-binder):not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card),
-  .project-workspace .pkwt-card,
-  .project-workspace .tso-card {
-    border-radius: 16px !important;
-    border: 1.5px solid rgba(226, 232, 240, 0.95) !important;
-    background: #ffffff !important;
-    padding: 20px 22px !important;
-    box-shadow: 0 2px 10px rgba(148, 163, 184, 0.07) !important;
-  }
-
-  html[data-theme="dark"] .project-workspace .card:not(.hr-binder):not(.proj-selector-card),
-  html[data-theme="dark"] .project-workforce-workspace .card:not(.hr-binder),
-  html[data-theme="dark"] .project-work-time .card:not(.hr-binder),
-  html[data-theme="dark"] .project-policies-workspace .card:not(.hr-binder):not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card),
-  html[data-theme="dark"] .project-workspace .pkwt-card,
-  html[data-theme="dark"] .project-workspace .tso-card {
-    background: color-mix(in srgb, var(--panel) 88%, var(--border)) !important;
-    border: 1px solid var(--border) !important;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15) !important;
-  }
-
-  /* ── 6. Layer 3: Recessed Form Inputs & Interactive Controls ── */
-  .project-workspace .form-row .input,
-  .project-workspace .pkwt-field .input,
-  .project-workspace .tso-field .input,
-  .project-workspace .project-filter .input,
-  .project-workspace .proj-op-filter-bar .input,
-  .project-workspace select.input,
-  .project-workspace input.input {
-    height: 40px !important;
-    min-height: 40px !important;
-    border-radius: 10px !important;
-    border: 1.5px solid #cbd5e1 !important;
-    background: #f1f5f9 !important;
-    font-size: 13.5px !important;
-    color: #0f172a !important;
-    padding: 0 12px !important;
-    box-sizing: border-box !important;
-    transition: all 0.18s ease !important;
-  }
-  .project-workspace .form-row .input:focus,
-  .project-workspace .pkwt-field .input:focus,
-  .project-workspace .tso-field .input:focus,
-  .project-workspace select.input:focus,
-  .project-workspace input.input:focus {
-    background: #ffffff !important;
-    border-color: #2563eb !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2) !important;
-    outline: none !important;
-  }
-  html[data-theme="dark"] .project-workspace .form-row .input,
-  html[data-theme="dark"] .project-workspace .pkwt-field .input,
-  html[data-theme="dark"] .project-workspace .tso-field .input,
-  html[data-theme="dark"] .project-workspace .project-filter .input,
-  html[data-theme="dark"] .project-workspace select.input,
-  html[data-theme="dark"] .project-workspace input.input {
-    background: rgba(15, 23, 42, 0.55) !important;
-    border-color: var(--border) !important;
-    color: var(--text) !important;
-  }
-  html[data-theme="dark"] .project-workspace .form-row .input:focus,
-  html[data-theme="dark"] .project-workspace .pkwt-field .input:focus,
-  html[data-theme="dark"] .project-workspace .tso-field .input:focus,
-  html[data-theme="dark"] .project-workspace select.input:focus,
-  html[data-theme="dark"] .project-workspace input.input:focus {
-    background: rgba(15, 23, 42, 0.85) !important;
-    border-color: var(--accent) !important;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent) !important;
-  }
-
-  /* ── 7. Primary & Secondary Buttons ── */
-  .project-workspace .btn.primary {
-    height: 40px !important;
-    padding: 0 20px !important;
-    border-radius: 10px !important;
-    background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
-    color: #ffffff !important;
-    font-weight: 750 !important;
-    font-size: 13.5px !important;
-    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28) !important;
-    border: none !important;
-    cursor: pointer !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 8px !important;
-    transition: all 0.18s ease !important;
-  }
-  .project-workspace .btn.primary:hover {
-    background: #1d4ed8 !important;
-    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.38) !important;
-    transform: translateY(-1px) !important;
-  }
-  .project-workspace .btn.secondary {
-    height: 40px !important;
-    padding: 0 16px !important;
-    border-radius: 10px !important;
-    background: #f1f5f9 !important;
-    border: 1.5px solid #cbd5e1 !important;
-    color: #1e293b !important;
-    font-weight: 650 !important;
-    font-size: 13.5px !important;
-    cursor: pointer !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 8px !important;
-    transition: all 0.18s ease !important;
-  }
-  .project-workspace .btn.secondary:hover {
-    background: #e2e8f0 !important;
-    border-color: #94a3b8 !important;
-    transform: translateY(-1px) !important;
-  }
-  html[data-theme="dark"] .project-workspace .btn.secondary {
-    background: color-mix(in srgb, var(--panel) 80%, var(--border)) !important;
-    border: 1px solid var(--border) !important;
-    color: var(--text) !important;
-  }
-  html[data-theme="dark"] .project-workspace .btn.secondary:hover {
-    background: color-mix(in srgb, var(--panel) 90%, var(--accent) 15%) !important;
-    border-color: var(--accent) !important;
-  }
-
-  /* ── 8. Project Scope Chip Standard ── */
-  .project-scope-chip {
-    background: #dbeafe !important;
-    border: 1px solid #bfdbfe !important;
-    color: #1e40af !important;
-    border-radius: 999px !important;
-    font-weight: 750 !important;
-    font-size: 12px !important;
-    padding: 5px 12px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-  }
-  html[data-theme="dark"] .project-scope-chip {
-    background: color-mix(in srgb, var(--accent) 18%, var(--panel)) !important;
-    border-color: color-mix(in srgb, var(--accent) 35%, var(--border)) !important;
-    color: var(--text) !important;
-  }
-
-  /* ── Responsive adjustments ── */
   @media(max-width:700px) {
     .project-workspace-nav { border-radius:15px; padding:6px; }
     .project-workspace-nav .project-nav-tab { flex:0 0 auto; padding-inline:13px; }
-    .project-parent-tabs,
-    .project-workforce-tabs,
-    .project-work-time-tabs,
-    .project-scheduling-tabs { padding:2px; }
-    .project-parent-tabs .project-parent-tab { padding-inline:10px; font-size:12px; }
-    .project-workspace .hr-binder.card,
-    .project-workforce-workspace > .hr-binder,
-    .project-work-time .hr-binder.card,
-    .project-policies-workspace > .hr-binder { padding:16px !important; border-radius:16px !important; }
   }
   @media(prefers-reduced-motion:reduce) {
-    .project-workspace-nav .project-nav-tab,
-    .project-parent-tabs .project-parent-tab { transition:none !important; }
+    .project-workspace-nav .project-nav-tab { transition:none; }
+    .project-parent-tabs .project-parent-tab { transition:none; }
   }
 </style>

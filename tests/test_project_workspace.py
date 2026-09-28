@@ -890,21 +890,24 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
         assert b'data-shift-owner-site' not in shift.data.split(b'<script>')[0]
         assert re.search(
             rb'<a class="[^"]*project-parent-tab active"[^>]*aria-current="page">\s*'
+            rb'(?:<span class="hr-binder-tab__icon"[^>]*>.*?</span>\s*)?'
             rb'<span class="hr-binder-tab__index">01</span>\s*'
             rb'<span class="hr-binder-tab__label">Shift</span>',
-            shift.data,
+            shift.data, re.DOTALL,
         )
         assert re.search(
             rb'<a class="[^"]*project-parent-tab active"[^>]*aria-current="page">\s*'
+            rb'(?:<span class="hr-binder-tab__icon"[^>]*>.*?</span>\s*)?'
             rb'<span class="hr-binder-tab__index">03</span>\s*'
             rb'<span class="hr-binder-tab__label">Break Time</span>',
-            break_time.data,
+            break_time.data, re.DOTALL,
         )
         assert re.search(
             rb'<a class="[^"]*project-parent-tab active"[^>]*aria-current="page">\s*'
+            rb'(?:<span class="hr-binder-tab__icon"[^>]*>.*?</span>\s*)?'
             rb'<span class="hr-binder-tab__index">04</span>\s*'
             rb'<span class="hr-binder-tab__label">Holiday</span>',
-            holiday.data,
+            holiday.data, re.DOTALL,
         )
         assert b'aria-label="Project Workforce Navigation"' in capability.data
         assert b'data-project-site-id="901"' in capability.data
@@ -913,9 +916,10 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
         assert b'project.employee@example.test' in capability.data
         assert re.search(
             rb'<a class="[^"]*project-parent-tab active"[^>]*aria-current="page">\s*'
+            rb'(?:<span class="hr-binder-tab__icon"[^>]*>.*?</span>\s*)?'
             rb'<span class="hr-binder-tab__index">05</span>\s*'
             rb'<span class="hr-binder-tab__label">Employee Capability</span>',
-            capability.data,
+            capability.data, re.DOTALL,
         )
         assert client.get("/dashboard/admin/projects/902/assignments").status_code == 404
         assert client.get("/dashboard/admin/projects/902/scheduling/shift-setup").status_code == 404

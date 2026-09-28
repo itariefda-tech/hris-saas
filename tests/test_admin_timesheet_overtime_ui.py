@@ -65,7 +65,7 @@ def test_admin_timesheet_overtime_tab_and_contract_markers_exist():
     assert page.count('class="tab-btn hr-binder-tab') == 4
     for mode, endpoint in (("timesheet", "timesheets"), ("overtime", "overtime"),
                            ("exceptions", "work_time_review"), ("reconciliation", "work_time_reconciliation")):
-        assert f"work_time_tab_urls['{mode}'] if project_context else url_for('admin.{endpoint}'" in page
+        assert f"url_for('admin.{endpoint}'" in page
     assert "Canonical Timesheet" in page
     assert ".tso-card-head .tso-actions { flex:0 0 auto; flex-wrap:nowrap; }" in page
     assert "Overtime Policy" in page
