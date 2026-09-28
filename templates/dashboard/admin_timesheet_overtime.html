@@ -104,6 +104,7 @@
 {% if project_context %}<section class="project-workspace project-work-time" data-dashboard-history-managed="project-work-time">{% include "dashboard/projects/_operational_header.html" %}{% endif %}
 <div class="hr-settings-shell">
   <div class="card hr-binder">
+    {% if not project_context %}
     <nav class="tabs hr-binder-tabs" aria-label="Work Time Workspace Tabs">
       <a class="tab-btn hr-binder-tab {% if workspace_mode == 'timesheet' %}active{% endif %}" href="{{ work_time_tab_urls['timesheet'] if project_context else url_for('admin.timesheets', employee_id=request.args.get('employee_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'timesheet' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Timesheet</span></a>
       <a class="tab-btn hr-binder-tab {% if workspace_mode == 'overtime' %}active{% endif %}" href="{{ work_time_tab_urls['overtime'] if project_context else url_for('admin.overtime', employee_id=request.args.get('employee_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'overtime' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">Overtime</span></a>
@@ -112,6 +113,7 @@
       <a class="tab-btn hr-binder-tab {% if workspace_mode == 'reconciliation' %}active{% endif %}" href="{{ work_time_tab_urls['reconciliation'] if project_context else url_for('admin.work_time_reconciliation') }}" {% if workspace_mode == 'reconciliation' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">04</span><span class="hr-binder-tab__label">Rekonsiliasi</span></a>
       {% endif %}
     </nav>
+    {% endif %}
     <div class="hr-binder-panel tso-shell" data-tso-root data-workspace-mode="{{ workspace_mode }}"{% if project_context %} data-project-api-prefix="/api/projects/{{ project_context.site_id }}" data-project-period='{{ work_time_period|tojson }}'{% endif %}>
       {% if workspace_mode == "reconciliation" %}
       <section class="tso-card" data-wtrc-root{% if project_context %} data-project-site-id="{{ project_context.site_id }}" data-api-url="/api/projects/{{ project_context.site_id }}/work-time/reconciliation" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-clients='{{ work_time_clients|tojson }}' data-sites='{{ work_time_sites|tojson }}'>

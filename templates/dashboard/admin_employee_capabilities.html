@@ -11,6 +11,9 @@
 {% block body %}
 {% if project_context %}
 {% include "dashboard/projects/_operational_header.html" %}
+<div class="hr-settings-shell project-workspace project-workforce-workspace">
+<div class="card hr-binder">
+  <div class="hr-binder-panel">
 {% else %}
 <div class="hr-settings-shell">
 <div class="card hr-binder">
@@ -18,7 +21,7 @@
   {% include "dashboard/_work_rules_parent_tabs.html" %}
   <div class="hr-binder-panel">
 {% endif %}
-<div class="employee-capability-shell{% if project_context %} project-workspace project-workforce-workspace{% endif %}" data-employee-capability-page
+<div class="employee-capability-shell" data-employee-capability-page
      data-effective-url="{{ url_for('admin_employee_capabilities_effective') }}"
      data-save-url="{{ url_for('admin_employee_capabilities_settings_save') }}"
      data-csrf-token="{{ csrf_token }}"
@@ -154,9 +157,7 @@
     </div>
   </section>
 </div>
-{% if not project_context %}
-  </div>
 </div>
 </div>
-{% endif %}
+</div>
 {% endblock %}

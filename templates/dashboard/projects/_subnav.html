@@ -18,10 +18,20 @@
 {% set is_holiday = (request.endpoint == 'admin.project_holiday') or (request.args.get('shift_tab') == 'holiday-calendar') %}
 {% set is_roster = request.endpoint == 'admin.project_scheduling' or (project_view == 'scheduling' and not is_break_time and not is_holiday and request.endpoint not in ['admin.project_shift_setup', 'admin.project_shift', 'admin.policies']) %}
 {% set is_shift = not is_roster and not is_break_time and not is_holiday %}
-<nav class="tabs hr-binder-tabs project-parent-tabs" aria-label="Project Scheduling Navigation">
+<nav class="tabs hr-binder-tabs project-parent-tabs project-scheduling-tabs" aria-label="Project Scheduling Navigation">
   {{ project_parent_tab(1, 'Shift', url_for('admin.project_shift_setup', site_id=project_context.site_id), is_shift) }}
   {{ project_parent_tab(2, 'Roster', url_for('admin.project_scheduling', site_id=project_context.site_id), is_roster) }}
   {{ project_parent_tab(3, 'Break Time', url_for('admin.project_break_time', site_id=project_context.site_id), is_break_time) }}
   {{ project_parent_tab(4, 'Holiday', url_for('admin.project_holiday', site_id=project_context.site_id), is_holiday) }}
+</nav>
+{% elif project_view == 'work-time' or request.endpoint == 'admin.project_work_time' %}
+{% set wt_mode = workspace_mode or request.view_args.get('workspace_mode') or 'timesheet' %}
+<nav class="tabs hr-binder-tabs project-parent-tabs project-work-time-tabs" aria-label="Work Time Workspace Tabs">
+  {{ project_parent_tab(1, 'Timesheet', (work_time_tab_urls.get('timesheet') if work_time_tab_urls else url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='timesheet')), wt_mode == 'timesheet') }}
+  {{ project_parent_tab(2, 'Overtime', (work_time_tab_urls.get('overtime') if work_time_tab_urls else url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='overtime')), wt_mode == 'overtime') }}
+  {{ project_parent_tab(3, 'Perlu Ditangani', (work_time_tab_urls.get('exceptions') if work_time_tab_urls else url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='exceptions')), wt_mode == 'exceptions') }}
+  {% if not project_context or project_context.permissions.get('view_payroll') %}
+  {{ project_parent_tab(4, 'Rekonsiliasi', (work_time_tab_urls.get('reconciliation') if work_time_tab_urls else url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='reconciliation')), wt_mode == 'reconciliation') }}
+  {% endif %}
 </nav>
 {% endif %}
