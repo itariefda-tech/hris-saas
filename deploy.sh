@@ -281,6 +281,10 @@ main() {
     flock -n 9 || die "deployment lain sedang berjalan"
 
     cd "$REPO_DIR"
+    umask 022
+    local unreadable_count
+    unreadable_count="$(find "$REPO_DIR" -not -readable 2>/dev/null | wc -l)"
+    [ "$unreadable_count" -eq 0 ] || die "terdapat $unreadable_count file di $REPO_DIR yang tidak dapat dibaca oleh user saat ini; periksa ownership atau permissions file"
     [ -d .git ] || die "$REPO_DIR bukan checkout Git"
     [ -f .env ] || die "$REPO_DIR/.env tidak tersedia"
     production_preflight "$REPO_DIR/.env" "$DATA_DIR" \
