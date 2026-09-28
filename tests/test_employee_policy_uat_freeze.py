@@ -69,7 +69,7 @@ def test_uat_freeze_blocks_admin_and_client_writers_without_changing_data(tmp_pa
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
-def test_uat_freeze_browser_notice_and_stale_form_rejection(tmp_path, monkeypatch):
+def test_uat_freeze_browser_without_banner_and_stale_form_rejection(tmp_path, monkeypatch):
     _actor, _employee, _current_user, client = _authenticated_client(tmp_path, monkeypatch)
     monkeypatch.setenv("LEGACY_EMPLOYEE_POLICY_WRITES_ENABLED", "0")
     server = _ServerThread(client.application, _free_port())
@@ -82,7 +82,7 @@ def test_uat_freeze_browser_notice_and_stale_form_rejection(tmp_path, monkeypatc
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{port}/dashboard/admin/employee-capabilities", wait_until="networkidle")
-            assert page.get_by_text("UAT: pengaturan Policies dan Leave Policy dibekukan.", exact=False).is_visible()
+            assert page.locator(".employee-capability-hero, .employee-capability-notice").count() == 0
             assert page.locator(".work-rules-parent-tabs").get_by_text("Policies", exact=True).count() == 0
             csrf = page.locator("[data-employee-capability-page]").get_attribute("data-csrf-token")
             response = page.request.post(
@@ -93,7 +93,7 @@ def test_uat_freeze_browser_notice_and_stale_form_rejection(tmp_path, monkeypatc
             assert response.json()["code"] == "LEGACY_EMPLOYEE_POLICY_WRITES_DISABLED"
             page.screenshot(path=str(tmp_path / "uat-freeze-desktop.png"), full_page=True)
             page.set_viewport_size({"width": 390, "height": 844})
-            assert page.get_by_text("UAT: pengaturan Policies dan Leave Policy dibekukan.", exact=False).is_visible()
+            assert page.locator(".employee-capability-hero, .employee-capability-notice").count() == 0
             page.screenshot(path=str(tmp_path / "uat-freeze-mobile.png"), full_page=True)
             assert errors == []
             browser.close()
@@ -125,7 +125,8 @@ def test_uat_freeze_keeps_capability_authority_and_work_rules_available(tmp_path
         assert b'hr-binder-tab__label">Policies</span>' not in response.data
     page = client.get("/dashboard/admin/employee-capabilities")
     assert page.status_code == 200
-    assert b"pengaturan Policies dan Leave Policy dibekukan" in page.data
+    assert b"employee-capability-hero" not in page.data
+    assert b"employee-capability-notice" not in page.data
     response = client.post(
         "/api/admin/employee-capabilities/settings",
         json={"scope_type": "SITE", "site_id": 50300,

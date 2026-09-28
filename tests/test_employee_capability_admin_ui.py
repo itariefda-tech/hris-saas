@@ -20,7 +20,8 @@ def test_employee_capability_admin_page_renders_builder_without_legacy_cutover(t
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert "Employee Capability" in html
-    assert "Tenant masih dalam compatibility mode" in html
+    assert "employee-capability-hero" not in html
+    assert "employee-capability-notice" not in html
     assert 'data-effective-url="/api/admin/employee-capabilities/effective"' in html
     assert 'data-save-url="/api/admin/employee-capabilities/settings"' in html
     assert 'data-capability-key="attendance.break_time"' in html
@@ -121,8 +122,7 @@ def test_employee_capability_browser_layout_has_vertical_fields_and_responsive_c
                 wait_until="networkidle",
             )
 
-            assert page.get_by_role("heading", name="Employee Capability", exact=True).is_visible()
-            assert page.get_by_text("Compatibility mode", exact=True).is_visible()
+            assert page.locator(".employee-capability-hero, .employee-capability-notice").count() == 0
             assert page.locator("[data-capability-card]").count() == len(presensi.EMPLOYEE_CAPABILITY_CATALOG)
             assert page.locator("[data-capability-card][data-capability-key='attendance.break_time']").is_visible()
             assert page.locator("[data-capability-project-panel]").is_visible()
@@ -133,6 +133,17 @@ def test_employee_capability_browser_layout_has_vertical_fields_and_responsive_c
                 "element => getComputedStyle(element).flexDirection"
             )
             assert field_direction == "column"
+            for width in (1440, 390):
+                page.set_viewport_size({"width": width, "height": 1000})
+                for target in ("POSITION", "EMPLOYEE", "CONTEXT"):
+                    page.locator("[data-capability-target]").select_option(target)
+                    grid = page.locator(".capability-scope-grid")
+                    assert len(grid.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ')") ) == 6
+                    controls = page.locator(".capability-scope-grid .input:visible, [data-capability-load]")
+                    tops = controls.evaluate_all("els => els.map(el => el.getBoundingClientRect().top)")
+                    assert max(tops) - min(tops) <= 1
+                    assert page.locator("[data-capability-load]").bounding_box()["width"] < page.locator("[data-capability-target]").bounding_box()["width"]
+                page.screenshot(path=str(tmp_path / f"capability-scope-{width}.png"), full_page=True)
             assert page_errors == []
             browser.close()
     finally:

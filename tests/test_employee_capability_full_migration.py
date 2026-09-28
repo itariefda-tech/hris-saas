@@ -91,7 +91,8 @@ def test_full_migration_preserves_attendance_and_retires_legacy_availability(tmp
     assert b'id="leave-policy-enabled"' not in shift_rules.data
     capability_page = client.get("/dashboard/admin/employee-capabilities")
     assert capability_page.status_code == 200
-    assert b"Cutover aktif" in capability_page.data
+    assert b"employee-capability-hero" not in capability_page.data
+    assert b"employee-capability-notice" not in capability_page.data
     assert re.search(
         rb'<span class="hr-binder-tab__index">04</span>\s*'
         rb'<span class="hr-binder-tab__label">Employee Capability</span>',

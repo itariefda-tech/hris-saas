@@ -737,6 +737,12 @@ revision-checked settings melalui `/api/admin/employee-capabilities/settings`. T
 pemuat status memakai label `Apply`; field lain tetap memakai label di atas input dan
 toggle dikelompokkan menurut domain Attendance, Leave, dan Patrol.
 
+Halaman global dan Project Workspace langsung menampilkan kontrol authoring tanpa
+panel judul Employee Facility Builder maupun banner UAT/cutover/compatibility.
+Panel scope memakai satu baris enam kolom: badge revision, Scope, Jabatan/Employee,
+Berlaku mulai, Berlaku sampai, dan Apply. Badge dan Apply lebih sempit daripada field;
+panel dapat digeser horizontal pada layar sempit.
+
 Konteks authoring dipisahkan menjadi panel Project yang mandiri dan panel target
 Jabatan/Employee. Tanpa target khusus, Project terpilih menghasilkan scope `SITE`,
 sedangkan Project kosong menghasilkan `TENANT`. Panel Project memiliki boundary markup
@@ -852,8 +858,8 @@ Authorized POST requests return HTTP 409 with
 `LEGACY_EMPLOYEE_POLICY_WRITES_DISABLED`; existing authentication, role, and CSRF
 guards remain in force. Old open forms cannot save through these endpoints.
 The Policies binder is hidden, its authoring URL redirects to Shift, and Client
-Portal policy forms are replaced by a freeze notice. Employee Capability shows
-the freeze state and remains writable; Shift, Break Time, and Holiday remain usable.
+Portal policy forms are replaced by a freeze notice. Employee Capability remains
+writable without a freeze banner; Shift, Break Time, and Holiday remain usable.
 
 The switch defaults to `1`; restoring it to `1` and recreating the application
 container restores those endpoints only for tenants that have not cut over. It does not alter

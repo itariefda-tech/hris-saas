@@ -461,3 +461,37 @@ html[data-theme="light"] .capability-card.is-enabled {
     width: 100%;
   }
 }
+
+/* Keep the scope toolbar in six columns, including on narrow viewports. */
+.employee-capability-scope-panel {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.employee-capability-shell .capability-scope-grid {
+  grid-template-columns: max-content minmax(150px, 1fr) minmax(180px, 1.2fr) minmax(160px, 1fr) minmax(170px, 1fr) 88px;
+  gap: 16px;
+  align-items: start;
+  min-width: 940px;
+}
+
+.capability-scope-grid > * { grid-row: 1; }
+.capability-scope-grid > .capability-revision {
+  grid-column: 1;
+  margin-top: 26px;
+}
+.capability-scope-type { grid-column: 2; }
+.capability-scope-grid > [data-capability-position-row],
+.capability-scope-grid > [data-capability-employee-row] { grid-column: 3; }
+.capability-scope-from { grid-column: 4; }
+.capability-scope-to { grid-column: 5; }
+.capability-scope-grid > .capability-actions {
+  grid-column: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin-top: 22px;
+}
+.capability-scope-grid .field-label { white-space: nowrap; line-height: 16px; }
+.capability-scope-grid .capability-load-state { overflow-wrap: anywhere; }

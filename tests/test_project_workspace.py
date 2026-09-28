@@ -911,6 +911,8 @@ def test_project_operational_forms_lock_scope_and_keep_global_entrypoints(projec
             holiday.data, re.DOTALL,
         )
         assert b'aria-label="Project Workforce Navigation"' in capability.data
+        assert b"employee-capability-hero" not in capability.data
+        assert b"employee-capability-notice" not in capability.data
         assert b'data-project-site-id="901"' in capability.data
         assert b'data-capability-project-panel' not in capability.data
         assert b'id="capability-site-id"' not in capability.data

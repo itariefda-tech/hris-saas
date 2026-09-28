@@ -25,31 +25,6 @@
      data-csrf-token="{{ csrf_token }}"
      data-tenant-id="{{ capability_tenant_id or '' }}"
      data-project-site-id="{{ capability_project_site_id|default('', true) }}">
-  <section class="card employee-capability-hero">
-    <div>
-      <div class="eyebrow">EMPLOYEE FACILITY BUILDER</div>
-      <h2>Employee Capability</h2>
-      <p class="muted">Atur fasilitas presensi, izin, dan patroli berdasarkan Project, Jabatan, atau Employee.</p>
-    </div>
-    <div class="employee-capability-hero-badge"><span class="status-dot"></span> {{ "Cutover aktif" if capability_cutover_active else "Compatibility mode" }}</div>
-  </section>
-
-  <section class="card employee-capability-notice" role="note">
-    <div class="notice-icon" aria-hidden="true">i</div>
-    <div>
-      {% if not legacy_employee_policy_writes_enabled %}
-      <p role="status">UAT: pengaturan Policies dan Leave Policy dibekukan. Data dan aturan transaksi tetap dipertahankan.</p>
-      {% endif %}
-      {% if capability_cutover_active %}
-      <strong>Employee Capability menjadi authority fasilitas</strong>
-      <p>Perubahan ON/OFF dipakai oleh dashboard dan transaksi Employee. Pengaturan Policies dan Leave Policy sudah ditutup. Riwayat serta aturan transaksi tetap tersimpan.</p>
-      {% else %}
-      <strong>Tenant masih dalam compatibility mode</strong>
-      <p>Save menulis pengaturan canonical, tetapi flow Employee tetap mengikuti compatibility fallback sampai cutover tenant dijalankan.</p>
-      {% endif %}
-    </div>
-  </section>
-
   {% if not project_context %}
   <section class="card employee-capability-project-panel" aria-label="Filter Project" data-capability-project-panel>
     <div class="employee-capability-project-filter">
@@ -62,13 +37,10 @@
   </section>
   {% endif %}
 
-  <section class="card employee-capability-panel" aria-label="Pengaturan scope capability">
-    <div class="section-heading">
-      <span class="capability-revision" data-capability-revision>Belum dimuat</span>
-    </div>
-
+  <section class="card employee-capability-panel employee-capability-scope-panel" aria-label="Pengaturan scope capability" tabindex="0">
     <div class="capability-form-grid capability-scope-grid">
-      <div class="form-row">
+      <span class="capability-revision" data-capability-revision>Belum dimuat</span>
+      <div class="form-row capability-scope-type">
         <label class="field-label" for="capability-target-type">Scope</label>
         <select class="input" id="capability-target-type" data-capability-target>
           <option value="CONTEXT">Semua</option>
@@ -97,22 +69,21 @@
         <span class="field-help">Employee harus memiliki assignment aktif yang sesuai.</span>
       </div>
 
-      <div class="form-row">
+      <div class="form-row capability-scope-from">
         <label class="field-label" for="capability-effective-from">Berlaku mulai</label>
         <input class="input" id="capability-effective-from" type="date" data-capability-effective-from value="{{ capability_today }}" />
         <span class="field-help">Tanggal effective resolver capability.</span>
       </div>
 
-      <div class="form-row">
+      <div class="form-row capability-scope-to">
         <label class="field-label" for="capability-effective-to">Berlaku sampai <span class="optional-label">opsional</span></label>
         <input class="input" id="capability-effective-to" type="date" data-capability-effective-to />
         <span class="field-help">Kosongkan untuk pengaturan tanpa tanggal akhir.</span>
       </div>
-    </div>
-
-    <div class="capability-actions">
-      <button class="btn secondary" type="button" data-capability-load>Apply</button>
-      <span class="capability-load-state muted" data-capability-load-state></span>
+      <div class="capability-actions">
+        <button class="btn secondary" type="button" data-capability-load>Apply</button>
+        <span class="capability-load-state muted" data-capability-load-state role="status" aria-live="polite"></span>
+      </div>
     </div>
   </section>
 
