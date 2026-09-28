@@ -702,7 +702,8 @@ def test_employee_sidebar_defaults_to_list_without_duplicate_parent_navigation(p
     assert ">Detail</a>" in list_html
 
 
-def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db):
+@pytest.mark.parametrize("create_mode", ["classic", "v2"])
+def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db, create_mode):
     app = presensi.create_app(); app.config.update(TESTING=True)
     with app.test_client() as client:
       _login(client)
@@ -711,6 +712,7 @@ def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db)
           data={
               "csrf_token": "csrf-p13",
               "nik": "EMP-SYNC-1",
+              "employee_create_mode": create_mode,
               "name": "Sync Employee",
               "email": "sync.employee@test.local",
               "no_hp": "08129990001",
@@ -779,8 +781,12 @@ def test_employee_create_syncs_visible_tab6_fields_to_service_tables(phase13_db)
               "document_file_1": (io.BytesIO(b"%PDF-1.4\nSertifikat digital"), "sertifikat.pdf"),
           },
           content_type="multipart/form-data",
+          headers={"Accept": "application/json"} if create_mode == "v2" else {},
       )
-    assert response.status_code == 302
+    assert response.status_code == (200 if create_mode == "v2" else 302)
+    if create_mode == "v2":
+        assert response.json["ok"] is True
+        assert response.json["redirect_url"].startswith("/dashboard/admin/employees/")
 
     conn = sqlite3.connect(phase13_db); conn.row_factory = sqlite3.Row
     employee = conn.execute("SELECT id, is_active FROM employees WHERE email=?", ("sync.employee@test.local",)).fetchone()

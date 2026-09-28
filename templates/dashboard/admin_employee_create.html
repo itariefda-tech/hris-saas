@@ -1,10 +1,11 @@
 {% extends "dashboard/base.html" %}
 {% set active = "employees" %}
-{% set heading = "Add Employee" %}
+{% set heading = "Add Employee V2" if employee_create_mode == 'v2' else "Add Employee" %}
 {% set subtitle = "Tambahkan data employee baru." %}
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_data_tab6_detail.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_create_wizard.css') }}?v={{ boot_id|default('') }}" />
 {% if employee_import_modal_available|default(false) %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_import_phase10.css') }}?v={{ boot_id|default('') }}" />
 {% endif %}
@@ -12,10 +13,18 @@
 
 {% block body %}
 <div class="hr-settings-shell">
+  <div class="employee-create-mode-picker" data-employee-create-mode-picker hidden>
+    <div><strong>Metode pengisian</strong><p>Data yang sudah diisi tetap tersedia saat berganti mode.</p></div>
+    <div role="group" aria-label="Metode pengisian Add Employee">
+      <button type="button" class="btn secondary" data-employee-create-mode="classic" aria-pressed="false">Mode Tab</button>
+      <button type="button" class="btn secondary" data-employee-create-mode="v2" aria-pressed="false">Add Employee V2</button>
+    </div>
+  </div>
   <div class="card hr-binder employee-create-binder">
     {% include "dashboard/partials/employee_create_form.html" %}
   </div>
 </div>
+<script src="{{ url_for('static', filename='js/employee_create_wizard.js') }}?v={{ boot_id|default('') }}" defer></script>
 {% if employee_import_modal_available|default(false) %}
 <dialog class="employee-import-modal" id="employee-import-modal" data-employee-import-modal data-dashboard-history-managed
   data-content-url="{{ url_for('admin.employees_import_workspace', embed='1', batch_id=employee_import_initial_batch_id|default('')) }}"

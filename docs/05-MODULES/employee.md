@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-09-27
+last_verified: 2026-09-28
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -33,6 +33,9 @@ code_references:
   - services/employee/validation.py
   - services/employee/permissions.py
   - templates/dashboard/admin_employee_create.html
+  - static/js/employee_create_wizard.js
+  - static/css/employee_create_wizard.css
+  - tests/test_employee_create_wizard.py
   - templates/dashboard/partials/employee_import_workspace.html
   - static/js/employee_import_modal.js
   - static/js/bulk_operations_workspace.js
@@ -99,6 +102,40 @@ Field `Divisi Project` tetap kontrak Work Information
 tersebut tidak dipakai untuk menebak Site atau membuat Assignment. Karena kedua domain
 memiliki tujuan berbeda, label Assignment dan Divisi Project boleh kebetulan sama
 tanpa digabung menjadi satu field atau satu persistence owner.
+
+### Add Employee: alternative V2 entry method
+
+`/dashboard/admin/employees/create?mode=v2` opens the sequential Add Employee V2
+method. The Add Employee page provides **Mode Tab / Add Employee V2** controls;
+switching methods reuses the same live form controls, preserving entered values and
+selected files. The default URL retains the existing tab method. This option does
+not apply to Employee Detail/Update, List, Import, or the Employee dashboard V2.
+
+The wizard groups the existing fields into three input steps and one review step:
+
+1. **Identitas & Kontak:** personal information, address, family/emergency contacts,
+   and Legal identifiers.
+2. **Data Kepegawaian:** employment, Organization/reporting, Work Information,
+   Assignment selector, bank account and PTKP.
+3. **Data Pendukung:** education, experience, certification, physical/uniform data,
+   notes/skills/languages and repeatable document uploads.
+4. **Tinjau & Simpan:** escaped read-only summaries with links back to each step.
+
+There is one set of field names and one multipart POST writer:
+`admin.employees_create`. V2 requests JSON using `employee_create_mode=v2` and
+`Accept: application/json`; this changes the response format only. Pre-write
+validation failures return HTTP 422 and keep the in-browser values/files available.
+Successful writes return the existing Employee Detail destination; existing success
+and partial-readiness messages remain server flashes at that destination. CSRF,
+module/permission guards, tenant resolution, NIP reservation, document validation,
+child synchronization and operational-readiness processing remain shared.
+
+Admin Create retains its existing operational account/Assignment setup behavior.
+It is not the Import/Recruitment Draft coordinator, and the V2 method does not
+redefine activation or downstream ownership. A lost response is reported as an
+uncertain save with instructions to check List Employee before retrying; the browser
+does not automatically resend. Unsaved form data stays in memory only, with a leave
+warning; refresh preserves the URL-selected method but does not restore a draft.
 
 Assignment Employee Readiness/identity/UI Phase A–D pada 2026-08-24 membuktikan bahwa
 editor Employment dapat menampilkan status `active` tanpa menyinkronkan compatibility

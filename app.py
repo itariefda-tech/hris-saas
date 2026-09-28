@@ -91753,25 +91753,34 @@ def admin_bp() -> Blueprint:
         )
         if denied:
             return denied
+        # V2 is a presentation/response adapter over this same guarded writer.
+        # Validation failures keep the multipart form (including files) in-browser.
+        wizard_response = (
+            request.form.get("employee_create_mode") == "v2"
+            and request.accept_mimetypes.best == "application/json"
+        )
+
+        def create_failure(message):
+            if wizard_response:
+                return jsonify(ok=False, message=message), 422
+            flash(message)
+            return redirect(url_for("admin.employees_create_form"))
+
         payload, error = _parse_employee_form(request.form or {})
         if error:
-            flash(f"Gagal menambahkan pegawai: {error}")
-            return redirect(url_for("admin.employees_create_form"))
+            return create_failure(f"Gagal menambahkan pegawai: {error}")
         document_error = _employee_document_upload_error(payload, request.files)
         if document_error:
-            flash(f"Gagal menambahkan pegawai: {document_error}")
-            return redirect(url_for("admin.employees_create_form"))
+            return create_failure(f"Gagal menambahkan pegawai: {document_error}")
         target_tenant_id = _resolve_tenant_id_for_user(user)
         certificate_error = _certificate_type_selection_error(
             target_tenant_id, payload.get("certificate_type_id")
         )
         if certificate_error:
-            flash(f"Gagal menambahkan pegawai: {certificate_error}")
-            return redirect(url_for("admin.employees_create_form"))
+            return create_failure(f"Gagal menambahkan pegawai: {certificate_error}")
         payload, scope_error = _resolve_employee_workforce_scope_payload(target_tenant_id, payload)
         if scope_error:
-            flash(f"Gagal menambahkan pegawai: {scope_error}")
-            return redirect(url_for("admin.employees_create_form"))
+            return create_failure(f"Gagal menambahkan pegawai: {scope_error}")
         conflict = _employee_conflict(
             payload["email"],
             payload["employee_number"],
@@ -91779,8 +91788,7 @@ def admin_bp() -> Blueprint:
             tenant_id=target_tenant_id,
         )
         if conflict:
-            flash(f"Gagal menambahkan pegawai: {conflict}")
-            return redirect(url_for("admin.employees_create_form"))
+            return create_failure(f"Gagal menambahkan pegawai: {conflict}")
         try:
             created_id = _create_employee(
                 employee_number=payload["employee_number"],
@@ -91827,8 +91835,7 @@ def admin_bp() -> Blueprint:
             )
         except sqlite3.Error:
             current_app.logger.exception("Employee create insert failed")
-            flash("Gagal menambahkan pegawai karena penyimpanan database gagal. Silakan periksa data lalu coba kembali.")
-            return redirect(url_for("admin.employees_create_form"))
+            return create_failure("Gagal menambahkan pegawai karena penyimpanan database gagal. Silakan periksa data lalu coba kembali.")
         # Continue with the exact inserted row. Looking it up again by email can
         # select the wrong tenant row and makes a successful insert appear lost.
         created = _employee_by_id(created_id)
@@ -91873,6 +91880,8 @@ def admin_bp() -> Blueprint:
         if not tab6_sync.get("ok"):
             flash("Employee Data Tab 6 sync belum lengkap: " + "; ".join(tab6_sync.get("errors") or []))
         if created:
+            if wizard_response:
+                return jsonify(ok=True, redirect_url=url_for("admin.employees_detail", employee_id=int(created["id"])))
             return redirect(url_for("admin.employees_detail", employee_id=int(created["id"])))
         return redirect(url_for("admin.employees", _anchor="add-employee"))
 
@@ -94338,6 +94347,7 @@ def admin_bp() -> Blueprint:
                 employee_import_enabled=employee_import_enabled,
                 employee_import_modal_available=employee_import_enabled or employee_import_requested,
                 employee_import_initial_batch_id=str(request.args.get("batch_id") or "").strip(),
+                employee_create_mode="v2" if request.args.get("mode") == "v2" else "classic",
             )
         except Exception as exc:
             return _employee_core7_error_response(exc)
