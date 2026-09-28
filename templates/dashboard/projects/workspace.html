@@ -88,6 +88,137 @@
     {% endif %}
   </div>
 
+  
+  <!-- KPI Color Tool Builder Modal -->
+  <div class="kpi-color-modal-overlay" data-kpi-color-overlay></div>
+  <div class="kpi-color-modal" data-kpi-color-modal role="dialog" aria-modal="true" aria-label="KPI Color Tool Builder">
+    <div class="kpi-color-modal__header">
+      <div class="kpi-color-modal__title">
+        <div class="kpi-color-modal__title-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="2.5"/><circle cx="19" cy="13" r="2.5"/><circle cx="16" cy="20" r="2.5"/><circle cx="7.5" cy="20" r="2.5"/><circle cx="5" cy="13" r="2.5"/><circle cx="12" cy="12" r="3"/></svg>
+        </div>
+        <div>
+          <h3>KPI Color Builder</h3>
+          <p>Atur gradient warna 8 kartu KPI</p>
+        </div>
+      </div>
+      <button class="kpi-color-modal__close" type="button" data-kpi-color-close title="Tutup">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="kpi-color-modal__body" data-kpi-color-body></div>
+    <div class="kpi-color-modal__footer">
+      <div class="kpi-color-modal__footer-left">
+        <button class="btn danger" type="button" data-kpi-color-reset>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          Reset
+        </button>
+      </div>
+      <div class="kpi-color-modal__footer-right">
+        <button class="btn ghost" type="button" data-kpi-color-close>Batal</button>
+        <button class="btn primary" type="button" data-kpi-color-apply>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          Terapkan
+        </button>
+      </div>
+    </div>
+  </div>
+  <script>
+  (function(){
+    'use strict';
+    var DEFAULTS=[
+      {from:'#3b82f6',to:'#1d4ed8',label:'Active Manpower'},
+      {from:'#10b981',to:'#047857',label:'Hadir Hari Ini'},
+      {from:'#f59e0b',to:'#b45309',label:'Terlambat'},
+      {from:'#ef4444',to:'#b91c1c',label:'Belum Hadir'},
+      {from:'#8b5cf6',to:'#5b21b6',label:'Cuti / Izin'},
+      {from:'#ec4899',to:'#be185d',label:'PKWT Expiring'},
+      {from:'#06b6d4',to:'#0369a1',label:'Total Lembur'},
+      {from:'#64748b',to:'#334155',label:'Turnover Rate'}
+    ];
+    var PRESETS=[
+      '#3b82f6','#1d4ed8','#2563eb','#10b981','#047857','#059669',
+      '#f59e0b','#b45309','#d97706','#ef4444','#b91c1c','#dc2626',
+      '#8b5cf6','#5b21b6','#7c3aed','#ec4899','#be185d','#db2777',
+      '#06b6d4','#0369a1','#0891b2','#64748b','#334155','#475569',
+      '#f97316','#ea580c','#14b8a6','#6366f1','#4f46e5','#a855f7',
+      '#e11d48','#0d9488','#84cc16'
+    ];
+    var SK='hris_kpi_card_colors';
+    var ov=document.querySelector('[data-kpi-color-overlay]');
+    var md=document.querySelector('[data-kpi-color-modal]');
+    var bd=document.querySelector('[data-kpi-color-body]');
+    if(!ov||!md||!bd)return;
+    var cur=load(),tmp=[];
+    function load(){try{var r=localStorage.getItem(SK);if(r){var p=JSON.parse(r);if(Array.isArray(p)&&p.length===8)return p}}catch(e){}return DEFAULTS.map(function(d){return{from:d.from,to:d.to}})}
+    function save(c){try{localStorage.setItem(SK,JSON.stringify(c))}catch(e){}}
+    function applyCards(c){var cards=document.querySelectorAll('.project-dashboard-kpis .project-kpi-card');cards.forEach(function(card,i){if(c[i])card.style.background='linear-gradient(135deg,'+c[i].from+','+c[i].to+')'})}
+    function buildRows(){
+      bd.innerHTML='';tmp=cur.map(function(c){return{from:c.from,to:c.to}});
+      tmp.forEach(function(color,idx){
+        var row=document.createElement('div');row.className='kpi-color-row';row.setAttribute('data-kpi-idx',idx);
+        var pv=document.createElement('div');pv.className='kpi-color-preview';
+        pv.style.background='linear-gradient(135deg,'+color.from+','+color.to+')';pv.setAttribute('data-kpi-preview',idx);
+        var info=document.createElement('div');info.className='kpi-color-info';
+        var lb=document.createElement('div');lb.className='kpi-color-info__label';lb.textContent=DEFAULTS[idx].label;
+        var ix=document.createElement('div');ix.className='kpi-color-info__index';ix.textContent='Card '+(idx+1);
+        var ps=document.createElement('div');ps.className='kpi-color-presets';
+        PRESETS.forEach(function(pc){
+          var sw=document.createElement('button');sw.className='kpi-color-preset';sw.type='button';
+          sw.style.background=pc;sw.title=pc;
+          sw.addEventListener('click',function(){
+            var rw=sw.closest('.kpi-color-row'),lf=rw.getAttribute('data-last-focus')||'from';
+            if(lf==='to'){tmp[idx].to=pc;rw.querySelector('[data-kpi-to]').value=pc}
+            else{tmp[idx].from=pc;rw.querySelector('[data-kpi-from]').value=pc}
+            upd(idx);
+          });ps.appendChild(sw);
+        });
+        info.appendChild(lb);info.appendChild(ix);info.appendChild(ps);
+        var ins=document.createElement('div');ins.className='kpi-color-inputs';
+        var fg=document.createElement('div');fg.className='kpi-color-input-group';
+        var fi=document.createElement('input');fi.type='color';fi.className='kpi-color-swatch';fi.value=color.from;
+        fi.setAttribute('data-kpi-from',idx);
+        fi.addEventListener('input',function(){tmp[idx].from=fi.value;upd(idx);row.setAttribute('data-last-focus','from')});
+        fi.addEventListener('focus',function(){row.setAttribute('data-last-focus','from')});
+        var fl=document.createElement('span');fl.className='kpi-color-swatch-label';fl.textContent='From';
+        fg.appendChild(fi);fg.appendChild(fl);
+        var tg=document.createElement('div');tg.className='kpi-color-input-group';
+        var ti=document.createElement('input');ti.type='color';ti.className='kpi-color-swatch';ti.value=color.to;
+        ti.setAttribute('data-kpi-to',idx);
+        ti.addEventListener('input',function(){tmp[idx].to=ti.value;upd(idx);row.setAttribute('data-last-focus','to')});
+        ti.addEventListener('focus',function(){row.setAttribute('data-last-focus','to')});
+        var tl=document.createElement('span');tl.className='kpi-color-swatch-label';tl.textContent='To';
+        tg.appendChild(ti);tg.appendChild(tl);
+        ins.appendChild(fg);ins.appendChild(tg);
+        row.appendChild(pv);row.appendChild(info);row.appendChild(ins);bd.appendChild(row);
+      });
+    }
+    function upd(i){var p=bd.querySelector('[data-kpi-preview="'+i+'"]');if(p)p.style.background='linear-gradient(135deg,'+tmp[i].from+','+tmp[i].to+')'}
+    function openM(){buildRows();ov.classList.add('is-open');md.classList.add('is-open');document.body.style.overflow='hidden'}
+    function closeM(){ov.classList.remove('is-open');md.classList.remove('is-open');document.body.style.overflow=''}
+    
+    // Bind to any element with data-kpi-color-open
+    document.addEventListener('click', function(e) {
+      var btn = e.target.closest('[data-kpi-color-open]');
+      if (btn) {
+        openM();
+      }
+    });
+
+    ov.addEventListener('click',closeM);
+    md.querySelectorAll('[data-kpi-color-close]').forEach(function(b){b.addEventListener('click',closeM)});
+    md.querySelector('[data-kpi-color-apply]').addEventListener('click',function(){
+      cur=tmp.map(function(c){return{from:c.from,to:c.to}});save(cur);applyCards(cur);closeM();
+    });
+    md.querySelector('[data-kpi-color-reset]').addEventListener('click',function(){
+      tmp=DEFAULTS.map(function(d){return{from:d.from,to:d.to}});
+      tmp.forEach(function(c,i){var r=bd.querySelector('[data-kpi-idx="'+i+'"]');if(r){r.querySelector('[data-kpi-from]').value=c.from;r.querySelector('[data-kpi-to]').value=c.to}upd(i)});
+    });
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&md.classList.contains('is-open'))closeM()});
+    applyCards(cur);
+  })();
+  </script>
+
   <!-- 2 Graphics Panels -->
   <div class="project-dashboard-charts">
     {% if 'attendance' in project_context.allowed_modules %}
