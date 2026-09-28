@@ -37,6 +37,9 @@
   <section class="card employee-capability-notice" role="note">
     <div class="notice-icon" aria-hidden="true">i</div>
     <div>
+      {% if not legacy_employee_policy_writes_enabled %}
+      <p role="status">UAT: pengaturan Policies dan Leave Policy dibekukan. Data dan aturan transaksi tetap dipertahankan.</p>
+      {% endif %}
       {% if capability_cutover_active %}
       <strong>Employee Capability menjadi authority fasilitas</strong>
       <p>Perubahan ON/OFF dipakai oleh flow Employee. Regulasi Attendance, Leave, dan Break tetap dikelola oleh domain masing-masing.</p>

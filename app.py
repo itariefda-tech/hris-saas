@@ -229,7 +229,10 @@ def create_app() -> Flask:
 
     @app.context_processor
     def _inject_boot_id():
-        return {"boot_id": APP_BOOT_ID}
+        return {
+            "boot_id": APP_BOOT_ID,
+            "legacy_employee_policy_writes_enabled": _legacy_employee_policy_writes_enabled(),
+        }
 
     @app.route("/healthz", methods=["GET"])
     def healthz():
@@ -5445,6 +5448,7 @@ def create_app() -> Flask:
     def client_policies_create():
         user = _current_user()
         _require_client_admin(user)
+        _require_legacy_employee_policy_writes()
         _client_id, site_id, _site, _client = _client_site_context(user)
         effective_from_raw = (request.form.get("effective_from") or "").strip()
         effective_to_raw = (request.form.get("effective_to") or "").strip()
@@ -5499,6 +5503,7 @@ def create_app() -> Flask:
     def client_policies_update(policy_id: int):
         user = _current_user()
         _require_client_admin(user)
+        _require_legacy_employee_policy_writes()
         _client_id, site_id, _site, _client = _client_site_context(user)
         before = _get_policy_by_id(policy_id)
         if not before or int(before.get("site_id") or 0) != site_id:
@@ -5561,6 +5566,7 @@ def create_app() -> Flask:
     def client_policies_end(policy_id: int):
         user = _current_user()
         _require_client_admin(user)
+        _require_legacy_employee_policy_writes()
         _client_id, site_id, _site, _client = _client_site_context(user)
         before = _get_policy_by_id(policy_id)
         if not before or int(before.get("site_id") or 0) != site_id:
@@ -39939,6 +39945,25 @@ EMPLOYEE_CAPABILITY_PHASE4_OBSERVED_ROUTES = {
         "contract_owner": "attendance_policy",
     },
 }
+
+
+def _legacy_employee_policy_writes_enabled() -> bool:
+    """Reversible UAT freeze; does not alter cutover markers or regulation reads."""
+    return (os.environ.get("LEGACY_EMPLOYEE_POLICY_WRITES_ENABLED") or "1").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def _require_legacy_employee_policy_writes() -> None:
+    if not _legacy_employee_policy_writes_enabled():
+        response = jsonify(
+            ok=False,
+            code="LEGACY_EMPLOYEE_POLICY_WRITES_DISABLED",
+            message=("Pengaturan Policies dan Leave Policy dibekukan selama UAT. "
+                     "Gunakan Employee Capability untuk mengatur fasilitas Employee."),
+        )
+        response.status_code = 409
+        abort(response)
 
 
 def _employee_capability_enforcement_enabled(shadow: dict | None = None) -> bool:
@@ -87992,7 +88017,7 @@ def admin_bp() -> Blueprint:
             requested_policy_child_tab = request.args.get("policy_child_tab") or "list"
             requested_shift_tab = request.args.get("shift_tab") or "shift-setup"
         if (
-            capability_cutover_active
+            (capability_cutover_active or not _legacy_employee_policy_writes_enabled())
             and requested_policy_tab != "shift"
             and requested_policy_child_tab in {"create", "list", "leave-policy"}
         ):
@@ -88145,6 +88170,7 @@ def admin_bp() -> Blueprint:
     def leave_policy_save():
         user = _current_user()
         _require_hr_or_client_admin(user)
+        _require_legacy_employee_policy_writes()
         policy_id_raw = (request.form.get("policy_id") or "").strip()
         policy_id = int(policy_id_raw) if policy_id_raw.isdigit() else None
         try:
@@ -88713,6 +88739,7 @@ def admin_bp() -> Blueprint:
     def policies_create():
         user = _current_user()
         _require_hr_or_client_admin(user)
+        _require_legacy_employee_policy_writes()
         scope_type = (request.form.get("scope_type") or "CLIENT").strip().upper()
         client_id_raw = (request.form.get("client_id") or "").strip()
         site_id_raw = (request.form.get("site_id") or "").strip()
@@ -88836,6 +88863,7 @@ def admin_bp() -> Blueprint:
     def policies_update(policy_id: int):
         user = _current_user()
         _require_hr_or_client_admin(user)
+        _require_legacy_employee_policy_writes()
         before = _get_policy_by_id(policy_id)
         if not before:
             abort(404)
@@ -88983,6 +89011,7 @@ def admin_bp() -> Blueprint:
     def policies_end(policy_id: int):
         user = _current_user()
         _require_hr_or_client_admin(user)
+        _require_legacy_employee_policy_writes()
         before = _get_policy_by_id(policy_id)
         if not before:
             abort(404)
@@ -89016,6 +89045,7 @@ def admin_bp() -> Blueprint:
     def policies_delete(policy_id: int):
         user = _current_user()
         _require_hr_or_client_admin(user)
+        _require_legacy_employee_policy_writes()
         before = _get_policy_by_id(policy_id)
         if not before:
             flash("Policy tidak ditemukan.")

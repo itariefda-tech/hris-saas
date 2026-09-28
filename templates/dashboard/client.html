@@ -350,7 +350,9 @@
                 </button>
               </div>
               <div class="panel-body-collapsible" id="policy-edit-body">
-                {% if can_manage_policies and current_policy %}
+                {% if not legacy_employee_policy_writes_enabled %}
+                <p class="muted" role="status">Pengaturan Policies dan Leave Policy dibekukan selama UAT. Hubungi HR untuk mengatur fasilitas melalui Employee Capability.</p>
+                {% elif can_manage_policies and current_policy %}
                 <form class="site-form" method="post" action="{{ url_for('client_policies_update', policy_id=current_policy.id) }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                   <div class="form-grid">

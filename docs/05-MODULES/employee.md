@@ -822,6 +822,24 @@ The production cutover was accepted by operator UAT without a reported Android
 Dashboard Employee V2/legacy regression. Each tenant remains governed by its own
 `employee_capability_cutovers` marker.
 
+### Reversible Policies / Leave Policy UAT freeze
+
+`LEGACY_EMPLOYEE_POLICY_WRITES_ENABLED=0` freezes the five admin Policies/Leave
+Policy mutation endpoints and three Client Portal policy mutation endpoints.
+Authorized POST requests return HTTP 409 with
+`LEGACY_EMPLOYEE_POLICY_WRITES_DISABLED`; existing authentication, role, and CSRF
+guards remain in force. Old open forms cannot save through these endpoints.
+The Policies binder is hidden, its authoring URL redirects to Shift, and Client
+Portal policy forms are replaced by a freeze notice. Employee Capability shows
+the freeze state and remains writable; Shift, Break Time, and Holiday remain usable.
+
+The switch defaults to `1`; restoring it to `1` and recreating the application
+container restores those endpoints without database restoration. It does not alter
+policy records, regulation reads, Attendance/Leave facts, tenant cutover markers,
+or entitlement gates. Tenant cutover is still required for Capability to be the
+runtime availability authority. Internal schema/bootstrap repair and domain
+regulation helpers are not disabled by this HTTP authoring freeze.
+
 ### Bulk Operations as an independent working method
 
 Bulk Operations is an independent HRIS entry point alongside Global module pages and

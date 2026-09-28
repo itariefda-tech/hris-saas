@@ -18,11 +18,15 @@ code_references:
 
 Leave owns tenant-scoped policies, employee requests, validation, approval/rejection state, and the approved-leave effect consumed by Attendance. Request creation does not itself block attendance; only the approved canonical state does.
 
-Konfigurasi Leave Policy berada pada Work Rules → Policies → Izin & cuti, bersama
-bagian Presensi & operasional dalam satu workspace. Kedua bagian menyimpan policy
-secara terpisah; Leave tetap memakai `leave_policies` dan resolver Leave sendiri.
-URL lama dengan `policy_child_tab=leave-policy` tetap membuka workspace Policies.
-Edit Leave Policy memverifikasi tenant dan scope record asal serta scope tujuan.
+Sebelum cutover, konfigurasi Leave Policy berada pada Work Rules → Policies →
+Izin & cuti. Setelah cutover tenant, Employee Capability menjadi authority fasilitas
+dan jenis izin yang tersedia; regulasi serta lifecycle tetap dimiliki Leave.
+URL lama dengan `policy_child_tab=leave-policy` mengarah ke Shift setelah cutover
+atau selama saklar `LEGACY_EMPLOYEE_POLICY_WRITES_ENABLED=0` aktif. Saklar tersebut
+membekukan endpoint simpan Leave Policy dengan HTTP 409 tanpa menghapus data atau
+mematikan pengajuan/approval Leave. Edit yang tidak dibekukan tetap memverifikasi
+tenant dan scope record asal serta scope tujuan. Lihat
+[kontrak pembekuan UAT](employee.md#reversible-policies--leave-policy-uat-freeze).
 
 Software status is `FUNCTIONAL`: request lifecycle, source-owned approval, Attendance effect, and paid/unpaid Payroll outcomes passed focused certification. Operational rollout remains separate from functional status.
 

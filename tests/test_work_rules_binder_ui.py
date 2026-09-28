@@ -21,7 +21,7 @@ def test_work_rules_parent_tabs_keep_combined_policies_and_schedule_setup_togeth
     assert tabs.index('>Policies</span>') < tabs.index('>Shift</span>') < tabs.index('>Break Time</span>') < tabs.index('>Holiday</span>') < tabs.index('>Employee Capability</span>')
     assert '>Leave Policy</span>' not in template
     assert 'aria-label="Work Rules Workspace Tabs"' in tabs
-    assert '{% if not employee_capability_cutover_active %}' in tabs
+    assert '{% if not employee_capability_cutover_active and legacy_employee_policy_writes_enabled %}' in tabs
     assert '{% include "dashboard/_work_rules_parent_tabs.html" %}' in template
     assert ">Break Management</span>" not in template
     assert ">Shift Setup</span>" not in template
