@@ -9,7 +9,6 @@
 
 {% block body %}
 <section class="project-workspace">
-  <div class="project-breadcrumb"><a href="{{ default_project_url or url_for('admin.projects') }}">Projects</a><span>/</span><span>{{ project_context.site_name }}</span>{% if project_view != 'overview' %}<span>/</span><span>{% if project_view == 'reports' %}Reports{% elif project_view == 'setup' %}Project Setup{% elif project_view == 'scheduling' %}Scheduling{% elif project_view == 'attendance' %}Attendance{% elif project_view == 'work-time' %}Work Time{% elif project_view == 'payroll' %}Payroll{% else %}Workforce{% endif %}</span>{% endif %}</div>
   {% include "dashboard/projects/_operational_header.html" %}
 
 
@@ -375,57 +374,59 @@
   </div>
 
   {% elif project_view.startswith('workforce') %}
-  <article class="card">
-    <div class="project-context-header__actions">
-      <div>
-        <h3 style="margin:0">Project Workforce</h3>
-        <p class="muted" style="margin:3px 0 0; font-size:13px;">Assignment efektif pada {{ project_context.site_name }}.</p>
+  <div class="project-binder-frame project-workforce-workspace">
+    <article>
+      <div class="project-context-header__actions">
+        <div>
+          <h3 style="margin:0">Project Workforce</h3>
+          <p class="muted" style="margin:3px 0 0; font-size:13px;">Assignment efektif pada {{ project_context.site_name }}.</p>
+        </div>
+        <div class="project-actions">
+          <a class="btn primary" href="{{ project_urls.assignments }}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>
+            Assign Employee
+          </a>
+        </div>
       </div>
-      <div class="project-actions">
-        <a class="btn primary" href="{{ project_urls.assignments }}">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>
-          Assign Employee
-        </a>
+      {% if project_workforce %}
+      <div class="project-table-wrap">
+        <table class="table project-table">
+          <thead><tr><th>Employee</th><th>Position</th><th>Assignment</th><th>PKWT</th></tr></thead>
+          <tbody>
+            {% for item in project_workforce %}
+            <tr>
+              <td><strong>{{ item.employee_name }}</strong><br><span class="muted">{{ item.employee_number }}</span></td>
+              <td>{{ item.position_name }}</td>
+              <td>{{ item.assignment_status }}<br><span class="muted">{{ item.start_date|ddmmyyyy }}{% if item.end_date %} – {{ item.end_date|ddmmyyyy }}{% endif %}</span></td>
+              <td>{{ item.contract_status or 'Belum ada' }}{% if item.contract_end_date %}<br><span class="muted">s.d. {{ item.contract_end_date|ddmmyyyy }}</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
-    </div>
-    {% if project_workforce %}
-    <div class="project-table-wrap">
-      <table class="table project-table">
-        <thead><tr><th>Employee</th><th>Position</th><th>Assignment</th><th>PKWT</th></tr></thead>
-        <tbody>
-          {% for item in project_workforce %}
-          <tr>
-            <td><strong>{{ item.employee_name }}</strong><br><span class="muted">{{ item.employee_number }}</span></td>
-            <td>{{ item.position_name }}</td>
-            <td>{{ item.assignment_status }}<br><span class="muted">{{ item.start_date|ddmmyyyy }}{% if item.end_date %} – {{ item.end_date|ddmmyyyy }}{% endif %}</span></td>
-            <td>{{ item.contract_status or 'Belum ada' }}{% if item.contract_end_date %}<br><span class="muted">s.d. {{ item.contract_end_date|ddmmyyyy }}</span>{% endif %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <div class="project-empty" role="status">
-      <h3>Belum ada Employee aktif di Project ini</h3>
-      <p class="muted">Buat Assignment melalui writer canonical untuk menambahkan workforce.</p>
-      <a class="btn primary" href="{{ project_urls.assignments }}">Assign Employee</a>
-    </div>
+      {% else %}
+      <div class="project-empty" role="status">
+        <h3>Belum ada Employee aktif di Project ini</h3>
+        <p class="muted">Buat Assignment melalui writer canonical untuk menambahkan workforce.</p>
+        <a class="btn primary" href="{{ project_urls.assignments }}">Assign Employee</a>
+      </div>
+      {% endif %}
+    </article>
+    {% if project_view == 'workforce-positions' %}
+    <article>
+      <h3>Position yang digunakan</h3>
+      {% if project_positions %}
+      <div class="project-info-list">
+        {% for position in project_positions %}
+        <div><span>{{ position.name }}</span><strong>{{ position.active_manpower }} Employee</strong></div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted">Belum ada Position dari Assignment aktif.</p>
+      {% endif %}
+    </article>
     {% endif %}
-  </article>
-  {% if project_view == 'workforce-positions' %}
-  <article class="card">
-    <h3>Position yang digunakan</h3>
-    {% if project_positions %}
-    <div class="project-info-list">
-      {% for position in project_positions %}
-      <div><span>{{ position.name }}</span><strong>{{ position.active_manpower }} Employee</strong></div>
-      {% endfor %}
-    </div>
-    {% else %}
-    <p class="muted">Belum ada Position dari Assignment aktif.</p>
-    {% endif %}
-  </article>
-  {% endif %}
+  </div>
 
   {% elif project_view == 'attendance' %}
   <form class="card project-filter" method="get" action="{{ url_for('admin.project_attendance', site_id=project_context.site_id) }}">

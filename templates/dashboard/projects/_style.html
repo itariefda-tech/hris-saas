@@ -1636,7 +1636,7 @@
   .project-binder-frame {
     position: relative;
     z-index: 2;
-    margin-top: -1.5px;
+    margin-top: calc(var(--project-panel-space, 16px) * -1 - 1.5px);
     padding: 24px;
     border: 1.5px solid color-mix(in srgb, var(--accent) 16%, var(--border));
     border-radius: 20px;

@@ -103,7 +103,7 @@
 {% block body %}
 {% if project_context %}<section class="project-workspace project-work-time" data-dashboard-history-managed="project-work-time">{% include "dashboard/projects/_operational_header.html" %}{% endif %}
 <div class="hr-settings-shell">
-  <div class="card hr-binder">
+  <div class="{% if project_context %}project-binder-frame{% else %}card hr-binder{% endif %}">
     {% if not project_context %}
     <nav class="tabs hr-binder-tabs" aria-label="Work Time Workspace Tabs">
       <a class="tab-btn hr-binder-tab {% if workspace_mode == 'timesheet' %}active{% endif %}" href="{{ url_for('admin.timesheets', employee_id=request.args.get('employee_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'timesheet' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Timesheet</span></a>
