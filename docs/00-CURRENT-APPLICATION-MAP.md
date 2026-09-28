@@ -391,6 +391,12 @@ Client
 `*` means permission, module, add-on, package, or default-off feature gating applies.
 The excluded Projects sidebar node is intentionally absent from this tree.
 
+The shared dashboard sidebar uses an 84px desktop collapsed rail with centered
+42px square navigation buttons and 25px icons. Collapsed buttons use theme-aware
+surfaces, a blue active gradient, and a visible keyboard focus outline without
+horizontal hover movement. Expanded navigation and the 72px mobile rail retain
+their existing layout; collapse preference remains owned by `static/js/sidebar.js`.
+
 ## 9. Page and screen inventory
 
 This table lists operator-visible screens and groups data-only GET endpoints separately.
