@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "projects" if project_context else "policies" %}
 {% set heading = "Work Time · " ~ project_context.site_name if project_context else "HR Management" %}
-{% set subtitle = "Canonical Timesheet lifecycle" if workspace_mode == "timesheet" else ("Overtime approval dan period lock untuk Payroll" if workspace_mode == "overtime" else ("Authority chain dan rekonsiliasi menuju Payroll" if workspace_mode == "reconciliation" else "Exception inbox dan readiness menuju Payroll")) %}
+{% set subtitle = ("" if project_context else "Canonical Timesheet lifecycle") if workspace_mode == "timesheet" else ("Overtime approval dan period lock untuk Payroll" if workspace_mode == "overtime" else ("Authority chain dan rekonsiliasi menuju Payroll" if workspace_mode == "reconciliation" else "Exception inbox dan readiness menuju Payroll")) %}
 
 {% block head_extra %}
 <style>

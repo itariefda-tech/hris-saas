@@ -53,6 +53,8 @@ def test_modes_share_controls_and_edit_is_unchanged(phase13_db):
     forms = [FormParser(response.get_data(as_text=True)) for response in (classic, wizard)]
     assert forms[0].attrs['data-create-initial-mode'] == 'classic'
     assert forms[1].attrs['data-create-initial-mode'] == 'v2'
+    assert forms[0].attrs['data-create-mode'] == 'classic'
+    assert forms[1].attrs['data-create-mode'] == 'v2'
     assert FormParser(default.get_data(as_text=True)).attrs['data-create-initial-mode'] == 'v2'
     assert b'Metode pengisian' not in default.data
     assert forms[0].attrs['action'] == forms[1].attrs['action']
@@ -130,6 +132,19 @@ def wizard_browser(phase13_db):
     finally:
         server.shutdown()
         thread.join(timeout=5)
+
+
+@pytest.mark.parametrize('mode', ['v2', 'classic'])
+def test_browser_initial_mode_before_wizard_script(wizard_browser, mode):
+    page, context, url = wizard_browser
+    # Hold back the deferred adapter to inspect the initial server-rendered UI.
+    page.route('**/js/employee_create_wizard.js*', lambda route: route.abort())
+    page.goto(url + '/dashboard/admin/employees/create?mode=' + mode)
+    assert page.locator('#employee-create-form').get_attribute('data-create-mode') == mode
+    tabs = page.locator('.employee-create-parent-tabs')
+    child_tabs = page.locator('[data-employee-create-child-group="personal"]')
+    assert tabs.is_visible() == (mode == 'classic')
+    assert child_tabs.is_visible() == (mode == 'classic')
 
 
 def fill_required(page, email='wizard.browser@test.local'):

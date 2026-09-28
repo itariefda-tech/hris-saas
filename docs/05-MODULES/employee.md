@@ -109,6 +109,8 @@ tanpa digabung menjadi satu field atau satu persistence owner.
 method (`?mode=v2` is also supported). A single **Mode Tab** button above the
 stepper is shown only on step 01 and switches to the existing tab method; it becomes **Mode Wizard** for the
 return action. `?mode=classic` preserves an explicit tab-mode selection on reload.
+The selected mode is rendered on the form by the server so wizard styling hides
+the classic tabs before deferred JavaScript initializes the stepper.
 Import and mode-switch actions use icons with tooltips and accessible labels.
 In classic mode, the Mode Wizard action sits beside Import in the binder toolbar;
 in wizard mode, Mode Tab remains above the stepper on step 01 only.

@@ -557,3 +557,10 @@ canonical Employee Capability builder with an immutable Project context. It does
 render a Project selector and does not create a Project-specific capability writer.
 The canonical APIs receive `project_site_id` as a containment guard: SITE and EMPLOYEE
 scope must match the URL Site, while POSITION remains explicitly tenant-wide.
+
+
+### Global Daily Roster diagnostics visibility
+
+The global Daily Roster hides the Coverage Roster to Attendance per Site and
+Work Schedule Publication History panels. Project-scoped Daily Roster and other
+roster methods retain the existing operational-diagnostics visibility guard.

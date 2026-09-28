@@ -2069,7 +2069,7 @@
     {{ (all_roster_matrix.legend if all_roster_matrix and all_roster_matrix.legend else [])|tojson }}
   </script>
 
-    {% if roster_operational_diagnostics_visible %}
+    {% if roster_operational_diagnostics_visible and (project_context or roster_tab != 'daily') %}
     {% if attendance_coverage %}
     <section class="card roster-tool-card" data-roster-attendance-coverage>
       <button class="card-header-actions roster-panel-header roster-table-collapse-toggle" type="button" data-roster-collapse-toggle aria-expanded="false" aria-controls="rosterAttendanceCoverageTable">
