@@ -76,6 +76,30 @@ def test_mobile_corrections_keep_direction_and_business_date(mobile_attendance_f
             conn.commit()
         finally:
             conn.close()
+    if kind.startswith("update_"):
+        conn = h._db_connect()
+        try:
+            initial_time = "10:00" if action == "checkin" else "18:00"
+            conn.execute(
+                """
+                INSERT INTO attendance_events (
+                    idempotency_key, tenant_id, employee_id, employee_user_id, employee_email,
+                    site_id, event_type, event_source, work_date, event_time, raw_payload_json, created_at
+                ) VALUES (?, 9501, 9901, 9801, ?, ?, ?, 'mobile', ?, ?, '{}', ?)
+                """,
+                (
+                    str(uuid4()),
+                    f["email"],
+                    f["site_id"],
+                    action,
+                    f["today"],
+                    f"{f['today']}T{initial_time}:00Z",
+                    h._now_ts(),
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
     client = f["app"].test_client()
     headers = _login_mobile(client, f["email"], f["password"])
     punch = ("22:00" if action == "checkin" else "06:00") if overnight else ("08:00" if action == "checkin" else "17:00")
@@ -93,13 +117,14 @@ def test_mobile_corrections_keep_direction_and_business_date(mobile_attendance_f
     conn = h._db_connect()
     try:
         assert conn.execute("SELECT COUNT(*) FROM attendance_correction_requests").fetchone()[0] == 1
-        assert conn.execute("SELECT COUNT(*) FROM attendance_events").fetchone()[0] == 0
+        expected_events = 1 if kind.startswith("update_") else 0
+        assert conn.execute("SELECT COUNT(*) FROM attendance_events").fetchone()[0] == expected_events
     finally:
         conn.close()
     h._transition_attendance_correction_request(receipt["id"], action="APPROVE", actor=_actor(), note="Verified fixture")
     conn = h._db_connect()
     try:
-        events = conn.execute("SELECT * FROM attendance_events").fetchall()
+        events = conn.execute("SELECT * FROM attendance_events WHERE event_source='correction'").fetchall()
         assert len(events) == 1
         event = events[0]
         expected_day = date.fromisoformat(f["today"]) + timedelta(days=int(overnight and action == "checkout"))
@@ -197,3 +222,207 @@ def test_mobile_correction_reaches_assigned_admin_approval_api(mobile_attendance
         assert conn.execute("SELECT COUNT(*) FROM attendance_events WHERE event_source='correction'").fetchone()[0] == 1
     finally:
         conn.close()
+
+
+def test_mobile_error_in_and_correct_in_prerequisite_contracts(mobile_attendance_fixture):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+
+    # 1. Correct-In (update_checkin) must fail if employee has not checked in yet
+    res = client.post("/api/v1/mobile/regularizations", headers=headers, json=dict(
+        client_event_id=str(uuid4()), regularization_type="update_checkin",
+        date=f["today"], time="08:00", reason="Mau koreksi tapi belum check-in"
+    ))
+    assert res.status_code == 422
+    assert "Belum ada catatan check-in" in res.get_json()["message"]
+
+    # 2. Insert check-in punch (e.g. employee check-in alakadarnya jam 10:00)
+    conn = h._db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO attendance_events (
+                idempotency_key, tenant_id, employee_id, employee_user_id, employee_email,
+                site_id, event_type, event_source, work_date, event_time, raw_payload_json, created_at
+            ) VALUES (?, 9501, 9901, 9801, ?, ?, 'checkin', 'mobile', ?, ?, '{}', ?)
+            """,
+            (str(uuid4()), f["email"], f["site_id"], f["today"], f"{f['today']}T10:00:00Z", h._now_ts()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    # 3. Error-In (missing_checkin) must now fail because check-in is already recorded
+    res_err = client.post("/api/v1/mobile/regularizations", headers=headers, json=dict(
+        client_event_id=str(uuid4()), regularization_type="missing_checkin",
+        date=f["today"], time="08:00", reason="Mau error-in tapi sudah ada check-in"
+    ))
+    assert res_err.status_code == 422
+    assert "Check-in sudah tercatat" in res_err.get_json()["message"]
+
+    # 4. Correct-In (update_checkin) now succeeds because employee already checked in
+    res_corr = client.post("/api/v1/mobile/regularizations", headers=headers, json=dict(
+        client_event_id=str(uuid4()), regularization_type="update_checkin",
+        date=f["today"], time="08:00", reason="Koreksi jam masuk yang sebenarnya"
+    ))
+    assert res_corr.status_code == 201
+
+
+def test_mobile_error_out_and_correct_out_prerequisite_contracts(mobile_attendance_fixture):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+
+    # 1. Correct-Out (update_checkout) must fail if employee has not checked out yet
+    res = client.post("/api/v1/mobile/regularizations", headers=headers, json=dict(
+        client_event_id=str(uuid4()), regularization_type="update_checkout",
+        date=f["today"], time="17:00", reason="Mau koreksi tapi belum check-out"
+    ))
+    assert res.status_code == 422
+    assert "Belum ada catatan check-out" in res.get_json()["message"]
+
+    # 2. Insert check-out punch (e.g. employee check-out jam 18:00)
+    conn = h._db_connect()
+    try:
+        conn.execute(
+            """
+            INSERT INTO attendance_events (
+                idempotency_key, tenant_id, employee_id, employee_user_id, employee_email,
+                site_id, event_type, event_source, work_date, event_time, raw_payload_json, created_at
+            ) VALUES (?, 9501, 9901, 9801, ?, ?, 'checkout', 'mobile', ?, ?, '{}', ?)
+            """,
+            (str(uuid4()), f["email"], f["site_id"], f["today"], f"{f['today']}T18:00:00Z", h._now_ts()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    # 3. Error-Out (missing_checkout) must now fail because check-out is already recorded
+    res_err = client.post("/api/v1/mobile/regularizations", headers=headers, json=dict(
+        client_event_id=str(uuid4()), regularization_type="missing_checkout",
+        date=f["today"], time="17:00", reason="Mau error-out tapi sudah ada check-out"
+    ))
+    assert res_err.status_code == 422
+    assert "Check-out sudah tercatat" in res_err.get_json()["message"]
+
+    # 4. Correct-Out (update_checkout) now succeeds because employee already checked out
+    res_corr = client.post("/api/v1/mobile/regularizations", headers=headers, json=dict(
+        client_event_id=str(uuid4()), regularization_type="update_checkout",
+        date=f["today"], time="17:00", reason="Koreksi jam pulang yang sebenarnya"
+    ))
+    assert res_corr.status_code == 201
+
+
+def test_superadmin_can_view_and_approve_mobile_regularizations(mobile_attendance_fixture, monkeypatch):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+
+    # Mobile employee submits Error-In
+    res = client.post("/api/v1/mobile/regularizations", headers=headers, json=dict(
+        client_event_id=str(uuid4()), regularization_type="missing_checkin",
+        date=f["today"], time="08:00", reason="Device error saat masuk"
+    ))
+    assert res.status_code == 201
+    req_id = res.get_json()["data"]["id"]
+
+    # Superadmin logs in to web dashboard
+    admin = _actor()
+    conn = h._db_connect()
+    try:
+        conn.execute("INSERT OR IGNORE INTO users(id,email,name,role,password_hash,is_active,tenant_id,tier,created_at) "
+                     "VALUES (?,?,?,?,?,1,?,'enterprise',?)",
+                     (admin.id, admin.email, admin.name, admin.role, "fixture-only", admin.tenant_id, h._now_ts()))
+        conn.commit()
+    finally:
+        conn.close()
+
+    superadmin_client = f["app"].test_client()
+    monkeypatch.setattr(h, "_current_user", lambda: admin)
+    with superadmin_client.session_transaction() as session:
+        session["user"] = dict(id=admin.id, role=admin.role, email=admin.email)
+        session["csrf_token"] = "uat-csrf"
+
+    # Superadmin fetches pending attendance approvals
+    pending_res = superadmin_client.get("/api/attendance/pending?status=pending")
+    assert pending_res.status_code == 200
+    pending_items = pending_res.get_json()["data"]
+    matched = [item for item in pending_items if item["id"] == req_id and item["request_kind"] == "correction"]
+    assert len(matched) == 1
+    assert matched[0]["action"] == "Error-In"
+    assert matched[0]["status"] == "PENDING"
+
+    # Superadmin approves the request via POST /api/attendance/approve
+    approve_res = superadmin_client.post(
+        "/api/attendance/approve",
+        headers={"X-CSRF-Token": "uat-csrf"},
+        json={"id": req_id, "request_kind": "correction", "note": "Disetujui superadmin"},
+    )
+    assert approve_res.status_code == 200
+    assert approve_res.get_json()["ok"] is True
+
+    # Attendance event is materialized
+    conn = h._db_connect()
+    try:
+        event = conn.execute("SELECT * FROM attendance_events WHERE event_source='correction' AND work_date=?", (f["today"],)).fetchone()
+        assert event is not None
+        assert event["event_type"] == "checkin"
+    finally:
+        conn.close()
+
+    # Mobile history reflects APPROVED
+    history = client.get("/api/v1/mobile/regularizations", headers=headers).get_json()["data"]["items"]
+    assert history[0]["status"] == "APPROVED"
+
+
+def test_superadmin_can_reject_mobile_regularizations(mobile_attendance_fixture, monkeypatch):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+
+    # Mobile employee submits Error-Out
+    res = client.post("/api/v1/mobile/regularizations", headers=headers, json=dict(
+        client_event_id=str(uuid4()), regularization_type="missing_checkout",
+        date=f["today"], time="17:00", reason="Lupa checkout"
+    ))
+    assert res.status_code == 201
+    req_id = res.get_json()["data"]["id"]
+
+    admin = _actor()
+    conn = h._db_connect()
+    try:
+        conn.execute("INSERT OR IGNORE INTO users(id,email,name,role,password_hash,is_active,tenant_id,tier,created_at) "
+                     "VALUES (?,?,?,?,?,1,?,'enterprise',?)",
+                     (admin.id, admin.email, admin.name, admin.role, "fixture-only", admin.tenant_id, h._now_ts()))
+        conn.commit()
+    finally:
+        conn.close()
+
+    superadmin_client = f["app"].test_client()
+    monkeypatch.setattr(h, "_current_user", lambda: admin)
+    with superadmin_client.session_transaction() as session:
+        session["user"] = dict(id=admin.id, role=admin.role, email=admin.email)
+        session["csrf_token"] = "uat-csrf"
+
+    # Superadmin rejects the request via POST /api/attendance/reject
+    reject_res = superadmin_client.post(
+        "/api/attendance/reject",
+        headers={"X-CSRF-Token": "uat-csrf"},
+        json={"id": req_id, "request_kind": "correction", "note": "Tidak dapat diverifikasi"},
+    )
+    assert reject_res.status_code == 200
+    assert reject_res.get_json()["ok"] is True
+
+    # No attendance event was created
+    conn = h._db_connect()
+    try:
+        event = conn.execute("SELECT * FROM attendance_events WHERE event_source='correction' AND work_date=?", (f["today"],)).fetchone()
+        assert event is None
+    finally:
+        conn.close()
+
+    # Mobile history reflects REJECTED
+    history = client.get("/api/v1/mobile/regularizations", headers=headers).get_json()["data"]["items"]
+    assert history[0]["status"] == "REJECTED"
+

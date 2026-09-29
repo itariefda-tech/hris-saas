@@ -8914,11 +8914,33 @@ def create_app() -> Flask:
             return denied
         data = _get_json()
         rid = data.get("id")
+        request_kind = str(data.get("request_kind") or "").strip().lower()
         note = (data.get("note") or "").strip()
         try:
             request_id = int(rid)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="ID tidak valid."), 400
+
+        if request_kind == "correction" or (request_kind != "manual" and not _manual_request_by_id(request_id) and _attendance_correction_by_id(request_id)):
+            corr = _attendance_correction_by_id(request_id)
+            if not corr:
+                return jsonify(ok=False, message="Data attendance tidak ditemukan."), 404
+            if str(corr.get("status") or "").upper() != "PENDING":
+                return jsonify(ok=False, message="Attendance sudah diproses."), 400
+            if not _approver_can_handle(user, corr.get("employee_email") or "", corr):
+                return _json_forbidden()
+            _transition_attendance_correction_request(request_id, action="APPROVE", actor=user, note=note or None)
+            _audit_sensitive_route_event(
+                "attendance_approval",
+                user,
+                target_resource=f"attendance_correction:{request_id}",
+                action="approve_attendance_correction",
+                entity_type="attendance",
+                entity_id=request_id,
+                after_state={"status": "APPROVED", "note": note},
+            )
+            return jsonify(ok=True, message="Pengajuan presensi disetujui."), 200
+
         request_row = _manual_request_by_id(request_id)
         if not request_row:
             return jsonify(ok=False, message="Data attendance tidak ditemukan."), 404
@@ -8956,6 +8978,7 @@ def create_app() -> Flask:
             return denied
         data = _get_json()
         rid = data.get("id")
+        request_kind = str(data.get("request_kind") or "").strip().lower()
         note = (data.get("note") or "").strip()
         if not note:
             return jsonify(ok=False, message="Alasan penolakan wajib diisi."), 400
@@ -8963,6 +8986,27 @@ def create_app() -> Flask:
             request_id = int(rid)
         except (TypeError, ValueError):
             return jsonify(ok=False, message="ID tidak valid."), 400
+
+        if request_kind == "correction" or (request_kind != "manual" and not _manual_request_by_id(request_id) and _attendance_correction_by_id(request_id)):
+            corr = _attendance_correction_by_id(request_id)
+            if not corr:
+                return jsonify(ok=False, message="Data attendance tidak ditemukan."), 404
+            if str(corr.get("status") or "").upper() != "PENDING":
+                return jsonify(ok=False, message="Attendance sudah diproses."), 400
+            if not _approver_can_handle(user, corr.get("employee_email") or "", corr):
+                return _json_forbidden()
+            _transition_attendance_correction_request(request_id, action="REJECT", actor=user, note=note)
+            _audit_sensitive_route_event(
+                "attendance_approval",
+                user,
+                target_resource=f"attendance_correction:{request_id}",
+                action="reject_attendance_correction",
+                entity_type="attendance",
+                entity_id=request_id,
+                after_state={"status": "REJECTED", "note": note},
+            )
+            return jsonify(ok=True, message="Pengajuan presensi ditolak."), 200
+
         request_row = _manual_request_by_id(request_id)
         if not request_row:
             return jsonify(ok=False, message="Data attendance tidak ditemukan."), 404
@@ -47524,6 +47568,137 @@ def _attendance_correction_dry_run_preview(
     return before, after
 
 
+def _validate_attendance_regularization_prerequisites_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    employee_id: int | None,
+    user_id: int | None,
+    employee_email: str | None,
+    work_date: str,
+    regularization_type: str,
+    before_payload: dict,
+) -> None:
+    reg_type = str(regularization_type or "").strip().lower()
+    if reg_type not in REGULARIZATION_TYPE_OPTIONS:
+        return
+
+    has_checkin = False
+    has_checkout = False
+    first_checkin_time = None
+    last_checkout_time = None
+
+    if _table_exists(conn, "attendance_events"):
+        event_rows = conn.execute(
+            """
+            SELECT event_type, event_time
+            FROM attendance_events
+            WHERE work_date = ?
+              AND (
+                (? IS NOT NULL AND employee_id = ?)
+                OR (? IS NOT NULL AND employee_user_id = ?)
+                OR (? IS NOT NULL AND lower(employee_email) = ?)
+              )
+              AND lower(COALESCE(event_status, 'raw')) NOT IN ('rejected', 'superseded', 'void')
+            ORDER BY event_time ASC, id ASC
+            """,
+            (work_date, employee_id, employee_id, user_id, user_id, employee_email, employee_email),
+        ).fetchall()
+        for erow in event_rows:
+            norm_action = _normalize_attendance_action(erow["event_type"])
+            etime = str(erow["event_time"] or "")
+            hhmm = etime.split("T")[-1][:5] if "T" in etime else etime[:5]
+            if norm_action == ATTENDANCE_ACTION_CHECKIN:
+                has_checkin = True
+                if not first_checkin_time:
+                    first_checkin_time = hhmm
+            elif norm_action == ATTENDANCE_ACTION_CHECKOUT:
+                has_checkout = True
+                last_checkout_time = hhmm
+
+    if _table_exists(conn, "attendance") and employee_email:
+        legacy_rows = conn.execute(
+            """
+            SELECT action, time
+            FROM attendance
+            WHERE date = ? AND lower(employee_email) = ?
+            ORDER BY time ASC, id ASC
+            """,
+            (work_date, employee_email),
+        ).fetchall()
+        for lrow in legacy_rows:
+            norm_action = _normalize_attendance_action(lrow["action"])
+            ltime = str(lrow["time"] or "")[:5]
+            if norm_action == ATTENDANCE_ACTION_CHECKIN:
+                has_checkin = True
+                if not first_checkin_time:
+                    first_checkin_time = ltime
+            elif norm_action == ATTENDANCE_ACTION_CHECKOUT:
+                has_checkout = True
+                last_checkout_time = ltime
+
+    target_action = REGULARIZATION_TYPE_OPTIONS[reg_type]["action"]
+    if _table_exists(conn, "attendance_correction_requests"):
+        pending_rows = conn.execute(
+            """
+            SELECT id, after_json
+            FROM attendance_correction_requests
+            WHERE work_date = ?
+              AND status IN ('PENDING', 'DRAFT')
+              AND (
+                (? IS NOT NULL AND employee_id = ?)
+                OR (? IS NOT NULL AND employee_user_id = ?)
+                OR (? IS NOT NULL AND lower(employee_email) = ?)
+              )
+            """,
+            (work_date, employee_id, employee_id, user_id, user_id, employee_email, employee_email),
+        ).fetchall()
+        for prow in pending_rows:
+            try:
+                p_after = json.loads(prow["after_json"] or "{}")
+            except (TypeError, ValueError):
+                p_after = {}
+            p_action = _normalize_attendance_action(p_after.get("action"))
+            if not p_action:
+                for k in (ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT):
+                    if p_after.get(k):
+                        p_action = k
+                        break
+            if p_action == target_action:
+                label_action = "check-in" if target_action == ATTENDANCE_ACTION_CHECKIN else "check-out"
+                raise ValueError(
+                    f"Pengajuan koreksi {label_action} untuk tanggal {work_date} sudah ada dan sedang menunggu persetujuan."
+                )
+
+    if reg_type == "missing_checkin":
+        if has_checkin:
+            raise ValueError(
+                "Check-in sudah tercatat untuk tanggal ini. Gunakan Correct-In untuk memperbaiki jam check-in."
+            )
+    elif reg_type == "update_checkin":
+        if not has_checkin:
+            raise ValueError(
+                "Belum ada catatan check-in untuk tanggal ini. Gunakan Error-In untuk mengajukan presensi masuk yang terlewat."
+            )
+        if first_checkin_time and not before_payload.get("checkin"):
+            before_payload["checkin"] = first_checkin_time
+            before_payload["action"] = ATTENDANCE_ACTION_CHECKIN
+            before_payload["time"] = first_checkin_time
+    elif reg_type == "missing_checkout":
+        if has_checkout:
+            raise ValueError(
+                "Check-out sudah tercatat untuk tanggal ini. Gunakan Correct-Out untuk memperbaiki jam check-out."
+            )
+    elif reg_type == "update_checkout":
+        if not has_checkout:
+            raise ValueError(
+                "Belum ada catatan check-out untuk tanggal ini. Gunakan Error-Out untuk mengajukan presensi keluar yang terlewat."
+            )
+        if last_checkout_time and not before_payload.get("checkout"):
+            before_payload["checkout"] = last_checkout_time
+            before_payload["action"] = ATTENDANCE_ACTION_CHECKOUT
+            before_payload["time"] = last_checkout_time
+
+
 def _create_attendance_correction_request(payload: dict, actor: User | None = None, *, submit: bool = False, conn: sqlite3.Connection | None = None, on_created=None) -> dict:
     work_date = _normalize_date_input(payload.get("work_date") or payload.get("date"))
     if not work_date:
@@ -47550,6 +47725,16 @@ def _create_attendance_correction_request(payload: dict, actor: User | None = No
         employee_id = int(identity.get("employee_id") or payload.get("employee_id") or 0) or None
         employee_user_id = int(identity.get("user_id") or payload.get("employee_user_id") or 0) or None
         employee_email = (identity.get("employee_email") or payload.get("employee_email") or "").strip().lower() or None
+        if payload.get("regularization_type"):
+            _validate_attendance_regularization_prerequisites_with_conn(
+                conn,
+                employee_id=employee_id,
+                user_id=employee_user_id,
+                employee_email=employee_email,
+                work_date=work_date,
+                regularization_type=str(payload["regularization_type"]),
+                before_payload=before_payload,
+            )
         context = _resolve_attendance_context_with_conn(
             conn,
             employee_id=employee_id,
@@ -47809,6 +47994,7 @@ def _attendance_regularization_payload_from_request(data: dict, user: User, *, s
         "employee_user_id": user.id,
         "employee_email": user.email,
         "work_date": work_date,
+        "regularization_type": regularization_type,
         "correction_type": option["correction_type"],
         "before": before,
         "after": after,
@@ -76462,6 +76648,75 @@ def _fetch_manual_requests(
             tuple(params),
         )
         rows = [dict(row) for row in cur.fetchall()]
+        for r in rows:
+            r["request_kind"] = "manual"
+
+        if _table_exists(conn, "attendance_correction_requests"):
+            corr_params: list = [status_key]
+            corr_email_filter = ""
+            if allowed_emails is not None:
+                placeholders = ",".join("?" for _ in allowed_emails)
+                corr_email_filter = f"AND lower(acr.employee_email) IN ({placeholders})"
+                corr_params.extend(sorted(allowed_emails))
+            tenant_id = _resolve_tenant_id_for_user(user) if user else None
+            tenant_clause = ""
+            if tenant_id and (not user or user.role not in OWNER_ROLES):
+                tenant_clause = "AND (acr.tenant_id = ? OR acr.tenant_id IS NULL)"
+                corr_params.append(tenant_id)
+
+            corr_cur = conn.execute(
+                f"""
+                SELECT acr.id, acr.correction_key, acr.tenant_id, acr.employee_id, acr.employee_user_id,
+                       acr.employee_email, acr.work_date, acr.correction_type, acr.status,
+                       acr.before_json, acr.after_json, acr.reason, acr.requested_at, acr.created_at,
+                       acr.reviewed_by_user_id, acr.reviewed_by_email, acr.reviewed_at, acr.review_note,
+                       COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), acr.employee_email, '-') AS employee_name
+                FROM attendance_correction_requests acr
+                LEFT JOIN employees e ON e.id = acr.employee_id
+                WHERE acr.status = ?
+                  AND acr.correction_key NOT LIKE 'bulk:%'
+                  {corr_email_filter}
+                  {tenant_clause}
+                ORDER BY acr.created_at DESC, acr.id DESC
+                """,
+                tuple(corr_params),
+            )
+            for crow in corr_cur.fetchall():
+                c_item = dict(crow)
+                try:
+                    after_payload = json.loads(c_item.get("after_json") or "{}")
+                except (TypeError, ValueError):
+                    after_payload = {}
+                punch_action = _normalize_attendance_action(after_payload.get("action"))
+                if not punch_action:
+                    for k in (ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT):
+                        if after_payload.get(k):
+                            punch_action = k
+                            break
+                punch_time = after_payload.get("time") or after_payload.get(punch_action) or ""
+                corr_type = str(c_item.get("correction_type") or "").strip().lower()
+
+                label = "Koreksi"
+                if corr_type == "missing_punch":
+                    label = "Error-In" if punch_action == ATTENDANCE_ACTION_CHECKIN else "Error-Out"
+                elif corr_type == "update_event":
+                    label = "Correct-In" if punch_action == ATTENDANCE_ACTION_CHECKIN else "Correct-Out"
+
+                rows.append({
+                    "id": c_item["id"],
+                    "request_kind": "correction",
+                    "employee_name": c_item["employee_name"],
+                    "employee_email": c_item["employee_email"],
+                    "date": c_item["work_date"],
+                    "time": punch_time,
+                    "action": label,
+                    "reason": c_item["reason"],
+                    "status": c_item["status"],
+                    "review_note": c_item.get("review_note") or "",
+                    "created_at": c_item.get("requested_at") or c_item.get("created_at") or "",
+                    "created_by_role": "employee",
+                })
+        rows.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
         _perf_log("fetch_manual_requests", start, f"status={status_key} rows={len(rows)}")
         return rows
     finally:
@@ -95934,6 +96189,17 @@ def admin_bp() -> Blueprint:
         note = (request.form.get("note") or "").strip()
         request_row = _manual_request_by_id(request_id)
         if not request_row:
+            corr = _attendance_correction_by_id(request_id)
+            if corr:
+                if str(corr.get("status") or "").upper() != "PENDING":
+                    flash("Pengajuan attendance sudah diproses.")
+                    return _manual_attendance_redirect("pending")
+                if not _approver_can_handle(user, corr.get("employee_email") or "", corr):
+                    flash("Anda tidak memiliki akses untuk pegawai ini.")
+                    return _manual_attendance_redirect("pending")
+                _transition_attendance_correction_request(request_id, action="APPROVE", actor=user, note=note or None)
+                flash("Koreksi attendance disetujui.")
+                return _manual_attendance_redirect("pending")
             flash("Data manual attendance tidak ditemukan.")
             return _manual_attendance_redirect("pending")
         if request_row.get("status") != "PENDING":
@@ -95957,6 +96223,20 @@ def admin_bp() -> Blueprint:
         note = (request.form.get("note") or "").strip()
         request_row = _manual_request_by_id(request_id)
         if not request_row:
+            corr = _attendance_correction_by_id(request_id)
+            if corr:
+                if str(corr.get("status") or "").upper() != "PENDING":
+                    flash("Pengajuan attendance sudah diproses.")
+                    return _manual_attendance_redirect("pending")
+                if not _approver_can_handle(user, corr.get("employee_email") or "", corr):
+                    flash("Anda tidak memiliki akses untuk pegawai ini.")
+                    return _manual_attendance_redirect("pending")
+                if not note:
+                    flash("Alasan penolakan wajib diisi.")
+                    return _manual_attendance_redirect("pending")
+                _transition_attendance_correction_request(request_id, action="REJECT", actor=user, note=note)
+                flash("Koreksi attendance ditolak.")
+                return _manual_attendance_redirect("pending")
             flash("Data manual attendance tidak ditemukan.")
             return _manual_attendance_redirect("pending")
         if request_row.get("status") != "PENDING":

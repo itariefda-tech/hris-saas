@@ -26,16 +26,35 @@ Attendance owns proof/readiness, check-in/out and breaks, immutable `attendance_
 
 Error-In/Out memakai `missing_checkin`/`missing_checkout`; Correct-In/Out memakai
 `update_checkin`/`update_checkout`. Adapter Mobile V1 tetap menulis melalui domain
-correction canonical. Receipt dan history menyertakan `regularization_type`,
-`action`, dan `time` tanpa membuka raw JSON/lampiran; `correction_type` existing
-tetap tersedia. Submit hanya membuat request pending, bukan event presensi.
+correction canonical (`attendance_correction_requests`). Receipt dan history menyertakan
+`regularization_type`, `action`, dan `time` tanpa membuka raw JSON/lampiran; `correction_type`
+existing tetap tersedia.
+
+### Kontrak dan Validasi Prasyarat:
+- **Error-In (`missing_checkin`)**: Digunakan ketika pegawai **belum melakukan check-in** pada
+  tanggal kerja tersebut (karena kendala perangkat/aplikasi atau lupa check-in). Pegawai langsung
+  mengajukan tanpa check-in terlebih dahulu. Sistem menolak jika sudah ada catatan check-in pada
+  tanggal tersebut (`422 Unprocessable Entity`).
+- **Correct-In (`update_checkin`)**: Digunakan ketika pegawai **sudah terlanjur check-in** (misalnya
+  terlambat akibat kendala HP/aplikasi lalu berhasil check-in di jam berikutnya) dan ingin
+  mengajukan koreksi jam masuk sebenarnya. Sistem menolak jika belum ada catatan check-in pada
+  tanggal tersebut (`422 Unprocessable Entity`), dan secara otomatis menyimpan jam awal ke `before_json`.
+- **Error-Out (`missing_checkout`)**: Simetris untuk jam pulang yang belum pernah tercatat check-out.
+  Ditolak jika sudah ada catatan check-out.
+- **Correct-Out (`update_checkout`)**: Simetris untuk mengoreksi jam pulang yang sudah tercatat.
+  Ditolak jika belum ada catatan check-out, dan secara otomatis menyimpan jam awal ke `before_json`.
+- **Anti-Duplikasi**: Pengajuan ditolak jika sudah terdapat pengajuan sejenis dengan status
+  `PENDING` atau `DRAFT` pada tanggal kerja yang sama.
+
+### Integrasi Approval Superadmin:
+Pengajuan regularisasi individual mobile muncul di feed pending approval Superadmin
+(`/dashboard/admin/approvals` melalui `GET /api/attendance/pending`) dengan label `Error-In`,
+`Error-Out`, `Correct-In`, atau `Correct-Out` dan tag `request_kind: "correction"`.
+Superadmin dapat melakukan Approve atau Reject langsung melalui dashboard web (`POST /api/attendance/approve`
+dan `POST /api/attendance/reject`) maupun melalui Approval Routing Service jika diaktifkan.
 Saat approval, shift malam menggunakan tanggal kerja roster sebagai `work_date`,
-tetapi punch setelah tengah malam memakai tanggal kalender berikutnya pada
-`event_time`. Aturan tanggal ini berlaku untuk koreksi individual maupun bulk;
-snapshot/roster tetap menjadi authority jadwal, bukan tanggal perangkat Android.
-Approval individual membutuhkan `APPROVAL_ROUTING_ENABLED`, policy aktif
-`attendance_regularization` (`admin_direct`), dan assignment approver yang valid.
-Mengirim request tidak mengaktifkan routing atau memberikan permission kepada admin.
+tetapi punch setelah tengah malam memakai tanggal kalender berikutnya pada `event_time`.
+Setelah disetujui, event presensi secara otomatis dimaterialisasi ke tabel canonical `attendance_events`.
 
 ## Project read permission dan konfigurasi scoped
 

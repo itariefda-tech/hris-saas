@@ -309,7 +309,7 @@
             </div>
             <div class="attendance-cell-sub">
               ${status === 'pending' && canApprove
-                ? `<button class="btn small primary approval-open" data-approval-type="attendance" data-approval-id="${item.id}" data-approval-name="${htmlAttr(item.employee_name || item.employee_email || '-')}">Approve</button>`
+                ? `<button class="btn small primary approval-open" data-approval-type="attendance" data-approval-kind="${item.request_kind || 'manual'}" data-approval-id="${item.id}" data-approval-name="${htmlAttr(item.employee_name || item.employee_email || '-')}">Approve</button>`
                 : (item.review_note ? `<span class="muted small">${htmlAttr(item.review_note)}</span>` : '<strong>-</strong>')}
               <span>${status === 'pending' ? 'Approve' : 'Catatan'}</span>
             </div>
@@ -403,18 +403,19 @@
   }
   
   // Modal functions
-  window.showApprovalModal = function(type, id, employeeName) {
+  window.showApprovalModal = function(type, id, employeeName, kind = 'manual') {
     const modal = document.getElementById('approvalModal');
     const title = document.getElementById('approvalTitle');
     const message = document.getElementById('approvalMessage');
     const noteField = document.getElementById('approvalNote');
     
-    title.textContent = `Approval - ${type === 'attendance' ? 'Manual Attendance' : 'Leave Request'}`;
+    title.textContent = `Approval - ${type === 'attendance' ? (kind === 'correction' ? 'Attendance Correction / Regularization' : 'Manual Attendance') : 'Leave Request'}`;
     message.textContent = `Approve/Reject request dari ${employeeName}?`;
     noteField.value = '';
     
     modal.dataset.type = type;
     modal.dataset.id = id;
+    modal.dataset.approvalKind = kind;
     modal.setAttribute('aria-hidden', 'false');
     modal.classList.add('show');
   };
@@ -425,7 +426,8 @@
     window.showApprovalModal(
       button.dataset.approvalType,
       parseInt(button.dataset.approvalId, 10),
-      button.dataset.approvalName || '-'
+      button.dataset.approvalName || '-',
+      button.dataset.approvalKind || 'manual'
     );
   });
   
@@ -449,6 +451,7 @@
     const modal = document.getElementById('approvalModal');
     const type = modal.dataset.type;
     const id = modal.dataset.id;
+    const kind = modal.dataset.approvalKind || 'manual';
     const note = document.getElementById('approvalNote').value;
     
     if (action === 'reject' && !note.trim()) {
@@ -459,7 +462,7 @@
     const endpoint = type === 'attendance'
       ? (action === 'reject' ? '/api/attendance/reject' : '/api/attendance/approve')
       : '/api/leave/approve';
-    const payload = { id: parseInt(id), action, note: note.trim() || null };
+    const payload = { id: parseInt(id), request_kind: kind, action, note: note.trim() || null };
     
     fetch(endpoint, {
       method: 'POST',
