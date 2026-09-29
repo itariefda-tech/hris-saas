@@ -507,25 +507,40 @@
   {% elif project_view.startswith('workforce') %}
   <div class="project-binder-frame project-workforce-workspace">
     <article>
-      <div class="project-context-header__actions">
+      <div class="project-panel-heading project-panel-heading--list">
         <div>
-          <h3 style="margin:0">Project Workforce</h3>
-          <p class="muted" style="margin:3px 0 0; font-size:13px;">Assignment efektif pada {{ project_context.site_name }}.</p>
+          <span class="project-panel-eyebrow">Workforce · Employee</span>
+          <h3>Employee di Project</h3>
+          <p>Assignment efektif pada {{ project_context.site_name }}.</p>
         </div>
-        <div class="project-actions">
+        <div class="project-actions" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span class="project-list-count">{{ project_workforce|length }} Employee</span>
           <a class="btn primary" href="{{ project_urls.assignments }}">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>
             Assign Employee
           </a>
         </div>
       </div>
+      <div class="project-kpis project-workforce-kpis">
+        <article class="card project-kpi"><span>Active Workforce</span><strong>{{ project_workforce|length }}</strong><span>Assignment efektif</span></article>
+        <article class="card project-kpi"><span>Position</span><strong>{{ project_positions|length }}</strong><span>Position digunakan</span></article>
+        <article class="card project-kpi"><span>PKWT Aktif</span><strong>{{ project_workforce|selectattr('contract_status', 'in', ['ACTIVE', 'EXPIRING'])|list|length }}</strong><span>Kontrak active / expiring</span></article>
+        <article class="card project-kpi"><span>Project</span><strong>{{ project_context.site_name }}</strong><span>Scope operational aktif</span></article>
+      </div>
+      <form class="card project-filter project-workforce-filter" role="search" onsubmit="return false;">
+        <div class="form-row" style="flex:1 1 280px;">
+          <label class="label" for="project-workforce-search">Filter Employee</label>
+          <input class="input" id="project-workforce-search" type="search" placeholder="Cari nama atau nomor Employee" autocomplete="off" data-workforce-filter>
+        </div>
+        <button class="btn secondary" type="button" data-workforce-filter-reset>Reset</button>
+      </form>
       {% if project_workforce %}
       <div class="project-table-wrap">
         <table class="table project-table">
           <thead><tr><th>Employee</th><th>Position</th><th>Assignment</th><th>PKWT</th></tr></thead>
           <tbody>
             {% for item in project_workforce %}
-            <tr>
+            <tr data-workforce-row data-workforce-search="{{ (item.employee_name ~ ' ' ~ item.employee_number)|lower }}">
               <td><strong>{{ item.employee_name }}</strong><br><span class="muted">{{ item.employee_number }}</span></td>
               <td>{{ item.position_name }}</td>
               <td>{{ item.assignment_status }}<br><span class="muted">{{ item.start_date|ddmmyyyy }}{% if item.end_date %} – {{ item.end_date|ddmmyyyy }}{% endif %}</span></td>
@@ -558,6 +573,20 @@
     </article>
     {% endif %}
   </div>
+  <script>
+    (function () {
+      var input = document.querySelector('[data-workforce-filter]');
+      var reset = document.querySelector('[data-workforce-filter-reset]');
+      var rows = Array.prototype.slice.call(document.querySelectorAll('[data-workforce-row]'));
+      if (!input || !rows.length) return;
+      function apply() {
+        var term = (input.value || '').trim().toLowerCase();
+        rows.forEach(function (row) { row.hidden = !!term && row.dataset.workforceSearch.indexOf(term) === -1; });
+      }
+      input.addEventListener('input', apply);
+      reset && reset.addEventListener('click', function () { input.value = ''; apply(); input.focus(); });
+    }());
+  </script>
 
   {% elif project_view == 'attendance' %}
   <form class="card project-filter" method="get" action="{{ url_for('admin.project_attendance', site_id=project_context.site_id) }}">
