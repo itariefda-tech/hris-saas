@@ -65,3 +65,12 @@ Mobile Employee request/history uses dedicated bearer adapters in
 with the web flow; `_create_leave_request` retains domain ownership and commits the
 mobile idempotency receipt through its optional transaction callback. Mobile lists
 are exact Employee/User scoped with tenant verification; approval remains unchanged.
+
+Android dashboard labels use canonical `request_kind`: `annual_leave` (Cuti),
+`permission` (Izin), `sick_leave` (Sakit), and `special_leave` (Izin Khusus).
+`leave_type=izin` is shared storage classification, not a sufficient UI label.
+The active form persists its attempted body and UUID in account-scoped encrypted
+storage before sending. Uncertain outcomes retain the exact body for retry after
+screen recreation; definitive rejection allows editing a new request. This is
+online request recovery, not permission to accept leave offline. Partial history
+failures are displayed and do not masquerade as empty history.

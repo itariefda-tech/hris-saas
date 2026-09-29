@@ -27,6 +27,7 @@ Evidence records describe completed checks, migrations, handovers, audits, or sn
 
 Recent evidence:
 
+- [Android dashboard request UAT audit](regression-reports/20260929-android-request-uat.md) — eight Leave/correction mappings, stable retry IDs, direction-preserving history, overnight correction date, routed approval, local verification and physical-device/UAT boundaries.
 - [Employee Capability Phase 4 local deprecation evidence](regression-reports/20260925-employee-capability-phase4-deprecation-evidence.md) — configuration-only telemetry, fail-closed zero-use report, PII-free rollback fingerprints, disposable savepoint rehearsal, and preserved Android Attendance boundary.
 - [Duty Coverage Compensation local closure and operator UAT pack](regression-reports/20260831-duty-coverage-compensation-local-closure-uat.md) — local Phase 0–6 engineering closure, focused 8-PASS UAT rerun, residual gaps, and pending external acceptance gates.
 - [Work Time Exception Phase 0 contract and ownership audit](regression-reports/20260831-work-time-exception-phase0-contract-audit.md) — frozen on-read projection, exception lifecycle, source-driven SLA, permission boundary, and performance target for Phase 1.

@@ -11,7 +11,7 @@
     "/leave/requests": {
       "get": {
         "operationId": "mobileLeaveRequestsGet",
-        "description": "Bearer-authenticated Employee self scope. Cursor pages bounded to 30; schedule bounded to 31 days. POST request receipts are idempotent by client_event_id.",
+        "description": "Bearer-authenticated Employee self scope, cursor pages bounded to 30. Use request_kind (annual_leave, permission, sick_leave, special_leave) for request labels; leave_type alone does not distinguish annual/special leave from permission.",
         "responses": {
           "200": {
             "description": "Scoped projection or acknowledgement"
@@ -115,7 +115,7 @@
     "/regularizations": {
       "get": {
         "operationId": "mobileRegularizationsGet",
-        "description": "Bearer-authenticated Employee self scope. Cursor pages bounded to 30; schedule bounded to 31 days. POST request receipts are idempotent by client_event_id.",
+        "description": "Bearer-authenticated Employee self scope, cursor pages bounded to 30. Items preserve correction_type and additionally expose regularization_type (missing_checkin, missing_checkout, update_checkin, update_checkout), action and time. Raw correction JSON and attachments are not exposed.",
         "responses": {
           "200": {
             "description": "Scoped projection or acknowledgement"
@@ -149,7 +149,7 @@
       },
       "post": {
         "operationId": "mobileRegularizationsPost",
-        "description": "Bearer-authenticated Employee self scope. Cursor pages bounded to 30; schedule bounded to 31 days. POST request receipts are idempotent by client_event_id.",
+        "description": "Bearer-authenticated Employee self scope. Receipts are idempotent by client_event_id and include regularization_type, action and time alongside the existing correction_type. Retries must reuse the exact submitted body and client_event_id. The date field is the roster business date, including overnight shifts; pending requests do not materialize attendance events.",
         "responses": {
           "200": {
             "description": "Scoped projection or acknowledgement"

@@ -47618,8 +47618,7 @@ def _materialize_attendance_correction_with_conn(
         payloads = [("correction", None)]
     for index, (event_type, time_value) in enumerate(payloads):
         event_date = work_date
-        after = json.loads(correction.get("after_json") or "{}")
-        if after.get("bulk") and contract.get("is_overnight") and time_value:
+        if contract.get("is_overnight") and time_value:
             shift_start = str(contract.get("scheduled_start") or "")[:5]
             shift_end = str(contract.get("scheduled_end") or "")[:5]
             after_midnight = (

@@ -22,6 +22,21 @@ code_references:
 
 Attendance owns proof/readiness, check-in/out and breaks, immutable `attendance_events`, derived `attendance_calculations`, policies/devices, correction/manual-request history, auto-checkout processing, and audit evidence.
 
+## Koreksi individual Android
+
+Error-In/Out memakai `missing_checkin`/`missing_checkout`; Correct-In/Out memakai
+`update_checkin`/`update_checkout`. Adapter Mobile V1 tetap menulis melalui domain
+correction canonical. Receipt dan history menyertakan `regularization_type`,
+`action`, dan `time` tanpa membuka raw JSON/lampiran; `correction_type` existing
+tetap tersedia. Submit hanya membuat request pending, bukan event presensi.
+Saat approval, shift malam menggunakan tanggal kerja roster sebagai `work_date`,
+tetapi punch setelah tengah malam memakai tanggal kalender berikutnya pada
+`event_time`. Aturan tanggal ini berlaku untuk koreksi individual maupun bulk;
+snapshot/roster tetap menjadi authority jadwal, bukan tanggal perangkat Android.
+Approval individual membutuhkan `APPROVAL_ROUTING_ENABLED`, policy aktif
+`attendance_regularization` (`admin_direct`), dan assignment approver yang valid.
+Mengirim request tidak mengaktifkan routing atau memberikan permission kepada admin.
+
 ## Project read permission dan konfigurasi scoped
 
 Overview dan Reports Project tidak memberi izin pembacaan Attendance tambahan:

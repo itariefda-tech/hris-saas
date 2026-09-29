@@ -37,7 +37,11 @@ def register_employee_routes(bp, h):
     def item(kind, row):
         keys = ("id", "leave_type", "request_kind", "date_from", "date_to", "reason", "status", "created_at", "updated_at") if kind == "leave" else (
             "id", "work_date", "correction_type", "reason", "status", "created_at", "updated_at")
-        return {key: row[key] for key in keys}
+        result = {key: row[key] for key in keys}
+        if kind != "leave":
+            projection = h._attendance_regularization_payload(row)
+            result.update({key: projection[key] for key in ("regularization_type", "action", "time")})
+        return result
 
     def history(kind):
         actor, denied = identity()
@@ -565,5 +569,4 @@ def register_employee_routes(bp, h):
             return h._mobile_success({"items": items})
         finally:
             conn.close()
-
 

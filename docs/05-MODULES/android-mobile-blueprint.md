@@ -1414,6 +1414,15 @@ age setting and current business date; recorded time remains server-authoritativ
 Implementation is not full phase acceptance. See the active Android roadmap's
 accelerated checkpoint for the exact verification and device boundaries.
 
+The current dashboard Leave/correction forms use account-scoped encrypted pending
+bodies and stable UUIDs for retry/recreation recovery. Inputs remain fixed while a
+submission outcome is uncertain. History labels use Leave `request_kind` and the
+additive correction fields `regularization_type`, `action`, `time`; legacy
+`correction_type` is retained for compatibility. Draft/cancelled/unknown states are
+not presented as pending. File reading stops at the 2 MB evidence limit, and partial
+history failures remain visible. These client protections do not change backend
+capability, tenant, approval, or Attendance calculation authority.
+
 ### Production release evidence controls
 
 The Android repository owns `scripts/a14_release_gate.py` and the operational
