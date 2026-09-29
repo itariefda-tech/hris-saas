@@ -1051,3 +1051,104 @@ def test_project_assignment_actions_reject_sibling_scope_and_keep_return(project
         with sqlite3.connect(project_workspace_db) as conn:
             assert conn.execute("SELECT status FROM assignments WHERE id=901").fetchone()[0] == "ENDED"
             assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_project_attendance_subtabs_and_deep_links(project_workspace_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _login(client)
+
+        # 1. Base route and all subtabs render 200 OK
+        resp_base = client.get("/dashboard/admin/projects/901/attendance?from=2026-09-07&to=2026-09-07")
+        assert resp_base.status_code == 200
+        assert b"Rekap Kalkulasi" in resp_base.data
+
+        resp_events = client.get("/dashboard/admin/projects/901/attendance/events?from=2026-09-07&to=2026-09-07")
+        assert resp_events.status_code == 200
+        assert b"Project Employee" in resp_events.data
+        assert b"Checkin" in resp_events.data or b"checkin" in resp_events.data
+
+        resp_calc = client.get("/dashboard/admin/projects/901/attendance/calculations?from=2026-09-07&to=2026-09-07")
+        assert resp_calc.status_code == 200
+        assert b"Rekap Kalkulasi Harian" in resp_calc.data
+        assert b"Project Employee" in resp_calc.data
+
+        resp_corr = client.get("/dashboard/admin/projects/901/attendance/corrections?from=2026-09-07&to=2026-09-07")
+        assert resp_corr.status_code == 200
+        assert b"Koreksi" in resp_corr.data
+
+        resp_leave = client.get("/dashboard/admin/projects/901/attendance/leave?from=2026-09-07&to=2026-09-07")
+        assert resp_leave.status_code == 200
+        assert b"Cuti" in resp_leave.data
+        assert b"Project Employee" in resp_leave.data
+        assert b"Annual" in resp_leave.data
+
+        # 2. Backward compatibility redirect: ?tab= redirect to dedicated view
+        redirect_calc = client.get("/dashboard/admin/projects/901/attendance?tab=calculations&from=2026-09-07&to=2026-09-07")
+        assert redirect_calc.status_code == 302
+        assert "/projects/901/attendance/calculations" in redirect_calc.location
+
+        redirect_corr = client.get("/dashboard/admin/projects/901/attendance?tab=corrections&from=2026-09-07&to=2026-09-07")
+        assert redirect_corr.status_code == 302
+        assert "/projects/901/attendance/corrections" in redirect_corr.location
+
+        redirect_leave = client.get("/dashboard/admin/projects/901/attendance?tab=leave&from=2026-09-07&to=2026-09-07")
+        assert redirect_leave.status_code == 302
+        assert "/projects/901/attendance/leave" in redirect_leave.location
+
+        # 3. Invalid view returns 404
+        assert client.get("/dashboard/admin/projects/901/attendance/invalid_view").status_code == 404
+
+        # 4. Cross-tenant isolation: site 902 belongs to tenant 902
+        assert client.get("/dashboard/admin/projects/902/attendance").status_code == 404
+        assert client.get("/dashboard/admin/projects/902/attendance/calculations").status_code == 404
+
+
+def test_project_attendance_filters_and_corrections_projection(project_workspace_db):
+    # Insert a manual attendance request for site 901
+    with sqlite3.connect(project_workspace_db) as conn:
+        conn.execute(
+            """
+            INSERT INTO manual_attendance_requests (
+                branch_id, employee_id, employee_name, date, action,
+                time, reason, status, created_by_user_id, created_by_email, created_by_role, created_at
+            ) VALUES (
+                901, 901, 'Project Employee', '2026-09-07', 'checkin',
+                '08:05:00', 'Lupa punch in mobile', 'PENDING', 903, 'project.employee@example.test', 'employee', CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _login(client)
+
+        # 1. Corrections view displays the inserted manual request
+        corr_resp = client.get("/dashboard/admin/projects/901/attendance/corrections?from=2026-09-07&to=2026-09-07")
+        assert corr_resp.status_code == 200
+        assert b"Lupa punch in mobile" in corr_resp.data
+        assert b"Manual Request" in corr_resp.data
+        assert b"PENDING" in corr_resp.data
+
+        # 2. Search filter on events: matching vs non-matching
+        search_match = client.get("/dashboard/admin/projects/901/attendance/events?from=2026-09-07&to=2026-09-07&q=Project")
+        assert search_match.status_code == 200
+        assert b"Project Employee" in search_match.data
+
+        search_nomatch = client.get("/dashboard/admin/projects/901/attendance/events?from=2026-09-07&to=2026-09-07&q=NobodyFound")
+        assert search_nomatch.status_code == 200
+        assert b"Belum ada Attendance event" in search_nomatch.data
+
+        # 3. Event type filter on events: checkin matches, checkout does not
+        type_checkin = client.get("/dashboard/admin/projects/901/attendance/events?from=2026-09-07&to=2026-09-07&event_type=checkin")
+        assert type_checkin.status_code == 200
+        assert b"Project Employee" in type_checkin.data
+
+        type_checkout = client.get("/dashboard/admin/projects/901/attendance/events?from=2026-09-07&to=2026-09-07&event_type=checkout")
+        assert type_checkout.status_code == 200
+        assert b"Belum ada Attendance event" in type_checkout.data
+

@@ -28,6 +28,10 @@
 {% set icon_overtime = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/><path d="M17 17l4 4"/></svg>' %}
 {% set icon_exceptions = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>' %}
 {% set icon_reconciliation = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>' %}
+{% set icon_att_events = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4"/><path d="M9 2h6v4H9z"/><path d="m8 13 3 3 5-6"/></svg>' %}
+{% set icon_att_calc = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>' %}
+{% set icon_att_corr = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>' %}
+{% set icon_att_leave = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/></svg>' %}
 
 {# ═══════════════════════════════════════════════════════════════
    WORKFORCE TABS
@@ -54,6 +58,18 @@
   {{ project_parent_tab(2, 'Roster', url_for('admin.project_scheduling', site_id=project_context.site_id), is_roster, icon_roster) }}
   {{ project_parent_tab(3, 'Break Time', url_for('admin.project_break_time', site_id=project_context.site_id), is_break_time, icon_break) }}
   {{ project_parent_tab(4, 'Holiday', url_for('admin.project_holiday', site_id=project_context.site_id), is_holiday, icon_holiday) }}
+</nav>
+
+{# ═══════════════════════════════════════════════════════════════
+   ATTENDANCE TABS
+   ═══════════════════════════════════════════════════════════════ #}
+{% elif project_view.startswith('attendance') or request.endpoint in ['admin.project_attendance', 'admin.project_attendance_view'] %}
+{% set att_mode = project_attendance_mode or (request.view_args.get('view_name') if request.view_args else '') or request.args.get('tab') or 'events' %}
+<nav class="tabs hr-binder-tabs project-parent-tabs project-attendance-tabs" aria-label="Project Attendance Navigation">
+  {{ project_parent_tab(1, 'Log & Live Presensi', url_for('admin.project_attendance_view', site_id=project_context.site_id, view_name='events'), att_mode in ['events', 'attendance'], icon_att_events) }}
+  {{ project_parent_tab(2, 'Rekap Kalkulasi', url_for('admin.project_attendance_view', site_id=project_context.site_id, view_name='calculations'), att_mode == 'calculations', icon_att_calc) }}
+  {{ project_parent_tab(3, 'Koreksi & Regularization', url_for('admin.project_attendance_view', site_id=project_context.site_id, view_name='corrections'), att_mode == 'corrections', icon_att_corr) }}
+  {{ project_parent_tab(4, 'Cuti & Izin', url_for('admin.project_attendance_view', site_id=project_context.site_id, view_name='leave'), att_mode == 'leave', icon_att_leave) }}
 </nav>
 
 {# ═══════════════════════════════════════════════════════════════

@@ -4,7 +4,13 @@
 {% if project_view == 'reports' %}{% set breadcrumb_suffix = 'Reports' %}{% endif %}
 {% if project_view == 'setup' %}{% set breadcrumb_suffix = 'Project Setup' %}{% endif %}
 {% if (project_view and project_view.startswith('scheduling')) or request.endpoint in ['admin.project_scheduling', 'admin.project_shift_setup', 'admin.project_shift', 'admin.project_break_time', 'admin.project_holiday', 'admin.policies'] %}{% set breadcrumb_suffix = 'Scheduling' %}{% endif %}
-{% if project_view == 'attendance' %}{% set breadcrumb_suffix = 'Attendance' %}{% endif %}
+{% if (project_view and project_view.startswith('attendance')) or request.endpoint in ['admin.project_attendance', 'admin.project_attendance_view'] %}
+  {% set att_mode = project_attendance_mode or (request.view_args.get('view_name') if request.view_args else '') or request.args.get('tab') or 'events' %}
+  {% if att_mode == 'calculations' %}{% set breadcrumb_suffix = 'Attendance / Rekap Kalkulasi' %}
+  {% elif att_mode == 'corrections' %}{% set breadcrumb_suffix = 'Attendance / Koreksi' %}
+  {% elif att_mode == 'leave' %}{% set breadcrumb_suffix = 'Attendance / Cuti & Izin' %}
+  {% else %}{% set breadcrumb_suffix = 'Attendance' %}{% endif %}
+{% endif %}
 {% if project_view == 'work-time' or request.endpoint in ['admin.timesheets', 'admin.overtime', 'admin.work_time_review', 'admin.work_time_reconciliation'] %}{% set breadcrumb_suffix = 'Work Time' %}{% endif %}
 {% if project_view == 'payroll' %}{% set breadcrumb_suffix = 'Payroll' %}{% endif %}
 <div class="proj-header-group" style="display: flex; flex-direction: column; gap: 6px;">

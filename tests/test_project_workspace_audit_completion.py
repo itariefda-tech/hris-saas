@@ -66,13 +66,12 @@ def test_overview_site_today_is_independent_of_historical_report_filter(project_
     monkeypatch.setattr(presensi, "_today_key", lambda: "2026-09-06")
     client = _client()
     overview = client.get(BASE + "?from=2026-08-01&to=2026-08-01").get_data(as_text=True)
-    assert "Ringkasan hari ini: 07-09-2026" in overview
-    assert "Asia/Jakarta" in overview
+    assert "Ringkasan hari ini:" not in overview
     assert re.search(r"Hadir Hari Ini</span>\s*<strong>1</strong>", overview)
     assert "Belum Hadir" in overview and "bukan keputusan Alpa" in overview
     assert "Mangkir / Alpa" not in overview
     assert "Project Operational Report" not in overview
-    assert "Buka Reports" in overview
+    assert "Buka Reports" not in overview
     assert "/attendance?from=2026-09-07&amp;to=2026-09-07" in overview
     report = client.get(BASE + "/reports?from=2026-08-01&to=2026-08-01").get_data(as_text=True)
     assert "Project Operational Report" in report

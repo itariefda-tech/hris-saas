@@ -84565,7 +84565,7 @@ def admin_bp() -> Blueprint:
             abort(403)
         if view_name == "scheduling" and "scheduling" not in context.allowed_modules:
             abort(403)
-        if view_name == "attendance" and "attendance" not in context.allowed_modules:
+        if view_name.startswith("attendance") and "attendance" not in context.allowed_modules:
             abort(403)
         if view_name == "work-time" and "work_time" not in context.allowed_modules:
             abort(403)
@@ -84577,20 +84577,29 @@ def admin_bp() -> Blueprint:
         project_payroll_available = (
             "payroll" in context.allowed_modules and _is_pro(user) and _payroll_enabled(user)
         )
-        if view_name in {"workforce", "workforce-employees"}:
-            return _render_employees_workspace(project_context=context)
-        if view_name == "scheduling":
-            return _render_rosters_workspace(project_context=context)
         project_now = _attendance_local_now(context.site.get("timezone") or "Asia/Jakarta")
         project_today = project_now.date().isoformat()
         workforce, positions, overview = _project_workspace_projection(context, on_date=project_today) \
             if view_name == "overview" or view_name.startswith("workforce") else ([], [], {})
         if view_name.startswith("workforce") and "workforce" in overview.get("unavailable_metrics", ()):
             abort(503, description="Data Workforce tidak tersedia. Silakan coba lagi.")
+        if view_name in {"workforce", "workforce-employees"}:
+            return _render_employees_workspace(project_context=context)
+        if view_name == "scheduling":
+            return _render_rosters_workspace(project_context=context)
         attendance_page, attendance_snapshot = 1, None
-        if view_name in {"attendance", "reports"}:
+        if view_name.startswith("attendance") or view_name == "reports":
             attendance_page = _project_report_integer("page", 1)
             attendance_snapshot = _project_report_integer("snapshot", minimum=0)
+        attendance_mode = "events"
+        if view_name.startswith("attendance-"):
+            attendance_mode = view_name.replace("attendance-", "")
+        elif view_name == "attendance":
+            attendance_mode = request.args.get("tab") or "events"
+        if attendance_mode not in {"events", "calculations", "corrections", "leave"}:
+            attendance_mode = "events"
+        attendance_search = (request.args.get("q") or request.args.get("search") or "").strip()
+        attendance_event_type = (request.args.get("event_type") or "").strip().lower()
         scheduling = None
         attendance = None
         work_time = None
@@ -84598,7 +84607,7 @@ def admin_bp() -> Blueprint:
         month_key, month_from, month_to = _project_workspace_month_bounds(request.args.get("month"), today=project_today)
         period_key, period_from, period_to = _project_workspace_month_bounds(request.args.get("period"), today=project_today)
         attendance_from, attendance_to = _project_workspace_date_bounds(today=project_today)
-        if view_name == "attendance":
+        if view_name.startswith("attendance"):
             from project_workspace.queries import attendance_projection
 
             conn = _db_connect()
@@ -84611,6 +84620,8 @@ def admin_bp() -> Blueprint:
                     date_to=attendance_to,
                     page=attendance_page,
                     snapshot_id=attendance_snapshot,
+                    search=attendance_search or None,
+                    event_type=attendance_event_type or None,
                 )
             finally:
                 conn.close()
@@ -84693,6 +84704,10 @@ def admin_bp() -> Blueprint:
         if attendance is not None:
             common = {"site_id": context.site_id, "from": attendance_from, "to": attendance_to,
                       "period": period_key, "snapshot": attendance["snapshot_id"]}
+            if attendance_search:
+                common["q"] = attendance_search
+            if attendance_event_type:
+                common["event_type"] = attendance_event_type
             endpoint = "admin.project_reports" if view_name == "reports" else "admin.project_attendance"
             if attendance["page"] > 1:
                 attendance_navigation["previous"] = url_for(endpoint, page=attendance["page"] - 1, **common)
@@ -84725,12 +84740,20 @@ def admin_bp() -> Blueprint:
                 "admin.project_attendance", site_id=context.site_id,
                 **{"from": detail_from, "to": detail_to},
             ),
+            "attendance_events": url_for(
+                "admin.project_attendance_view", site_id=context.site_id, view_name="events",
+                **{"from": attendance_from, "to": attendance_to},
+            ),
+            "attendance_calculations": url_for(
+                "admin.project_attendance_view", site_id=context.site_id, view_name="calculations",
+                **{"from": attendance_from, "to": attendance_to},
+            ),
             "attendance_correction": url_for(
-                "admin.project_attendance", site_id=context.site_id,
+                "admin.project_attendance_view", site_id=context.site_id, view_name="corrections",
                 **{"from": attendance_from, "to": attendance_to},
             ),
             "leave": url_for(
-                "admin.project_attendance", site_id=context.site_id,
+                "admin.project_attendance_view", site_id=context.site_id, view_name="leave",
                 **{"from": attendance_from, "to": attendance_to},
             ),
             "timesheets": url_for(
@@ -84782,6 +84805,8 @@ def admin_bp() -> Blueprint:
             project_overview=overview,
             project_scheduling=scheduling,
             project_attendance=attendance,
+            project_attendance_mode=attendance_mode,
+            project_attendance_filters={"q": attendance_search, "event_type": attendance_event_type},
             project_work_time=work_time,
             project_payroll=payroll_readiness,
             project_payroll_available=project_payroll_available,
@@ -84825,7 +84850,18 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/projects/<int:site_id>/attendance", methods=["GET"])
     def project_attendance(site_id: int):
+        requested_tab = (request.args.get("tab") or "").strip().lower()
+        if requested_tab in {"calculations", "corrections", "leave"}:
+            args = request.args.to_dict()
+            args.pop("tab", None)
+            return redirect(url_for("admin.project_attendance_view", site_id=site_id, view_name=requested_tab, **args))
         return _render_project_workspace(site_id, "attendance")
+
+    @bp.route("/projects/<int:site_id>/attendance/<view_name>", methods=["GET"])
+    def project_attendance_view(site_id: int, view_name: str):
+        if view_name not in {"events", "calculations", "corrections", "leave"}:
+            abort(404)
+        return _render_project_workspace(site_id, f"attendance-{view_name}" if view_name != "events" else "attendance")
 
     @bp.route("/projects/<int:site_id>/work-time", methods=["GET"])
     @bp.route("/projects/<int:site_id>/work-time/<workspace_mode>", methods=["GET"])

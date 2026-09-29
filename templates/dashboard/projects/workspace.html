@@ -588,21 +588,38 @@
     }());
   </script>
 
-  {% elif project_view == 'attendance' %}
-  <form class="card project-filter" method="get" action="{{ url_for('admin.project_attendance', site_id=project_context.site_id) }}">
+  {% elif project_view.startswith('attendance') %}
+  {% set att_mode = project_attendance_mode or 'events' %}
+  <form class="card project-filter" method="get" action="{{ url_for('admin.project_attendance_view', site_id=project_context.site_id, view_name=att_mode) if att_mode != 'events' else url_for('admin.project_attendance', site_id=project_context.site_id) }}">
     <div class="form-row"><label class="label" for="project-attendance-from">Dari</label><input class="input" id="project-attendance-from" name="from" type="date" value="{{ project_attendance_from }}" /></div>
     <div class="form-row"><label class="label" for="project-attendance-to">Sampai</label><input class="input" id="project-attendance-to" name="to" type="date" value="{{ project_attendance_to }}" /></div>
+    {% if att_mode in ['events', 'attendance'] %}
+    <div class="form-row"><label class="label" for="project-attendance-search">Cari</label><input class="input" id="project-attendance-search" name="q" type="search" placeholder="NIK atau Nama..." value="{{ project_attendance_filters.q if project_attendance_filters else '' }}" /></div>
+    <div class="form-row">
+      <label class="label" for="project-attendance-event-type">Tipe Event</label>
+      <select class="input" id="project-attendance-event-type" name="event_type">
+        <option value="">Semua Event</option>
+        <option value="checkin"{% if project_attendance_filters and project_attendance_filters.event_type == 'checkin' %} selected{% endif %}>Check-In</option>
+        <option value="checkout"{% if project_attendance_filters and project_attendance_filters.event_type == 'checkout' %} selected{% endif %}>Check-Out</option>
+        <option value="break_out"{% if project_attendance_filters and project_attendance_filters.event_type == 'break_out' %} selected{% endif %}>Break Out</option>
+        <option value="break_in"{% if project_attendance_filters and project_attendance_filters.event_type == 'break_in' %} selected{% endif %}>Break In</option>
+      </select>
+    </div>
+    {% endif %}
     <button class="btn primary" type="submit">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
       Terapkan
     </button>
   </form>
+
   <div class="project-kpis">
     <article class="card project-kpi"><span>Attendance events</span><strong>{{ project_attendance.event_count }}</strong><span>{{ project_attendance.employee_count }} Employee</span></article>
     <article class="card project-kpi"><span>Check-in / Checkout</span><strong>{{ project_attendance.checkin_count }} / {{ project_attendance.checkout_count }}</strong><span>Canonical events</span></article>
     <article class="card project-kpi"><span>Calculations</span><strong>{{ project_attendance.calculation_count }}</strong><span>{{ project_attendance.finalized_calculation_count }} finalized</span></article>
     <article class="card project-kpi"><span>Readiness</span><strong>{{ project_attendance.readiness }}</strong><span>{{ project_attendance.published_roster_count }}/{{ project_attendance.roster_count }} roster published</span></article>
   </div>
+
+  {% if att_mode in ['events', 'attendance'] %}
   <article class="card">
     <div class="project-context-header__actions">
       <div>
@@ -614,28 +631,64 @@
       </div>
     </div>
   </article>
+
   <article class="card">
-    <h3>Leave pada periode</h3>
-    <div class="project-info-list">
-      <div><span>Pending</span><strong>{{ project_attendance.leave_pending_count }}</strong></div>
-      <div><span>Approved</span><strong>{{ project_attendance.leave_approved_count }}</strong></div>
+    <div class="project-panel-header" style="margin-bottom:12px;">
+      <h3 style="margin:0">Log &amp; Live Presensi</h3>
+      <span class="muted" style="font-size:12.5px;">{{ project_attendance.event_count }} event tercatat</span>
     </div>
-  </article>
-  <article class="card">
-    <h3>Attendance Events</h3>
     {% include "dashboard/projects/_attendance_pagination.html" %}
     {% if project_attendance.rows %}
     <div class="project-table-wrap">
       <table class="table project-table">
-        <thead><tr><th>Tanggal</th><th>Employee</th><th>Event</th><th>Waktu</th><th>Status</th></tr></thead>
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Employee</th>
+            <th>Event</th>
+            <th>Waktu</th>
+            <th>Metode &amp; Bukti</th>
+            <th>Status</th>
+          </tr>
+        </thead>
         <tbody>
           {% for item in project_attendance.rows %}
           <tr>
             <td>{{ item.work_date|ddmmyyyy }}</td>
-            <td>{{ item.employee_name }}</td>
-            <td>{{ item.event_type|replace('_',' ')|title }}</td>
-            <td>{{ item.event_time or '-' }}</td>
-            <td>{{ item.event_status|replace('_',' ')|title }}</td>
+            <td>
+              <strong>{{ item.employee_name }}</strong>
+              {% if item.employee_number and item.employee_number != '-' %}
+              <br><small class="muted">{{ item.employee_number }}</small>
+              {% endif %}
+            </td>
+            <td>
+              {% if 'checkin' in item.event_type|lower %}
+                <span class="proj-att-badge proj-att-badge--checkin">{{ item.event_type|replace('_',' ')|title }}</span>
+              {% elif 'checkout' in item.event_type|lower %}
+                <span class="proj-att-badge proj-att-badge--checkout">{{ item.event_type|replace('_',' ')|title }}</span>
+              {% elif 'break' in item.event_type|lower %}
+                <span class="proj-att-badge proj-att-badge--break">{{ item.event_type|replace('_',' ')|title }}</span>
+              {% else %}
+                <span class="proj-att-badge">{{ item.event_type|replace('_',' ')|title }}</span>
+              {% endif %}
+            </td>
+            <td><strong>{{ item.event_time or '-' }}</strong></td>
+            <td>
+              <div class="proj-att-source">
+                <span>{{ (item.event_source or 'web')|upper }}</span>
+                {% if item.gps_accuracy_m %}
+                  <span title="GPS Lat: {{ item.lat }}, Lng: {{ item.lng }}">• GPS ±{{ item.gps_accuracy_m|round|int }}m</span>
+                {% endif %}
+                {% if item.selfie_sha256 %}
+                  <span title="Selfie Verified">• Selfie</span>
+                {% endif %}
+              </div>
+            </td>
+            <td>
+              <span class="proj-att-badge {% if item.event_status == 'processed' or item.event_status == 'verified' %}proj-att-badge--approved{% elif item.event_status == 'rejected' %}proj-att-badge--rejected{% else %}proj-att-badge--pending{% endif %}">
+                {{ item.event_status|replace('_',' ')|title }}
+              </span>
+            </td>
           </tr>
           {% endfor %}
         </tbody>
@@ -649,6 +702,239 @@
     </div>
     {% endif %}
   </article>
+
+  {% elif att_mode == 'calculations' %}
+  <article class="card">
+    <div class="project-context-header__actions" style="margin-bottom:14px;">
+      <div>
+        <h3 style="margin:0">Rekap Kalkulasi Harian</h3>
+        <p class="muted" style="margin:3px 0 0; font-size:13px;">Kalkulasi jam kerja aktual terhadap jadwal shift, deviasi keterlambatan, dan durasi kerja bersih (net).</p>
+      </div>
+      <div class="project-actions">
+        <span class="proj-att-badge proj-att-badge--approved">{{ project_attendance.finalized_calculation_count }} Finalized</span>
+      </div>
+    </div>
+
+    {% if project_attendance.calculations_rows %}
+    <div class="project-table-wrap">
+      <table class="table project-table">
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Employee</th>
+            <th>Jadwal Shift</th>
+            <th>Presensi Aktual</th>
+            <th>Keterlambatan</th>
+            <th>Durasi Bersih</th>
+            <th>Status Lifecycle</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in project_attendance.calculations_rows %}
+          <tr>
+            <td>{{ row.work_date|ddmmyyyy }}</td>
+            <td>
+              <strong>{{ row.employee_name }}</strong>
+              {% if row.employee_number and row.employee_number != '-' %}
+              <br><small class="muted">{{ row.employee_number }}</small>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.scheduled_start and row.scheduled_end %}
+                {{ row.scheduled_start }} – {{ row.scheduled_end }}
+              {% else %}
+                <span class="muted">-</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.actual_checkin or row.actual_checkout %}
+                {{ row.actual_checkin or '--:--' }} – {{ row.actual_checkout or '--:--' }}
+              {% else %}
+                <span class="muted">-</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.late_minutes and row.late_minutes > 0 %}
+                <span class="proj-att-badge proj-att-badge--late">{{ row.late_minutes }} mnt</span>
+              {% else %}
+                <span class="proj-att-badge proj-att-badge--ontime">Tepat Waktu</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.net_work_minutes and row.net_work_minutes > 0 %}
+                <strong>{{ (row.net_work_minutes // 60) }}j {{ (row.net_work_minutes % 60) }}m</strong>
+              {% else %}
+                <span class="muted">-</span>
+              {% endif %}
+            </td>
+            <td>
+              {% set lc = (row.lifecycle_status or row.status or 'CALCULATED')|upper %}
+              <span class="proj-att-badge {% if lc in ['FINALIZED', 'COMPLETED'] %}proj-att-badge--approved{% elif lc in ['LOCKED'] %}proj-att-badge--checkout{% elif lc in ['DRAFT', 'PENDING'] %}proj-att-badge--pending{% else %}proj-att-badge--ontime{% endif %}">
+                {{ lc }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="project-empty" role="status">
+      <h3>Belum ada Kalkulasi Presensi</h3>
+      <p class="muted">Belum ada kalkulasi yang di-generate untuk periode {{ project_attendance_from|ddmmyyyy }} sampai {{ project_attendance_to|ddmmyyyy }}.</p>
+    </div>
+    {% endif %}
+  </article>
+
+  {% elif att_mode == 'corrections' %}
+  <article class="card">
+    <div class="project-context-header__actions" style="margin-bottom:14px;">
+      <div>
+        <h3 style="margin:0">Koreksi &amp; Regularization</h3>
+        <p class="muted" style="margin:3px 0 0; font-size:13px;">Pengajuan penyesuaian absensi atau pencatatan manual dari personil di project ini.</p>
+      </div>
+      <div class="project-actions">
+        <a class="btn secondary" href="{{ url_for('admin.approvals') }}?tab=attendance">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          Buka Approval Koreksi
+        </a>
+      </div>
+    </div>
+
+    {% if project_attendance.corrections_rows %}
+    <div class="project-table-wrap">
+      <table class="table project-table">
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Employee</th>
+            <th>Tipe Koreksi</th>
+            <th>Alasan</th>
+            <th>Waktu Pengajuan</th>
+            <th>Status</th>
+            <th>Review</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in project_attendance.corrections_rows %}
+          <tr>
+            <td>{{ row.work_date|ddmmyyyy }}</td>
+            <td>
+              <strong>{{ row.employee_name }}</strong>
+              {% if row.employee_number and row.employee_number != '-' %}
+              <br><small class="muted">{{ row.employee_number }}</small>
+              {% endif %}
+            </td>
+            <td>
+              <strong>{{ (row.correction_type or 'regularization')|replace('_',' ')|title }}</strong>
+              <br><small class="muted">{{ row.source_kind|replace('_',' ')|title }}</small>
+            </td>
+            <td>{{ row.reason or '-' }}</td>
+            <td><small class="muted">{{ row.requested_at or row.created_at or '-' }}</small></td>
+            <td>
+              {% set st = (row.status or 'PENDING')|upper %}
+              <span class="proj-att-badge {% if st == 'APPROVED' %}proj-att-badge--approved{% elif st == 'REJECTED' %}proj-att-badge--rejected{% else %}proj-att-badge--pending{% endif %}">
+                {{ st }}
+              </span>
+            </td>
+            <td>
+              {% if (row.status or '')|upper == 'PENDING' %}
+                <a class="btn xs primary" href="{{ url_for('admin.approvals') }}?tab=attendance">Review</a>
+              {% else %}
+                <small class="muted">{{ row.review_note or 'Selesai' }}</small>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="project-empty" role="status">
+      <h3>Tidak Ada Pengajuan Koreksi</h3>
+      <p class="muted">Belum ada request koreksi presensi atau absensi manual pada periode ini.</p>
+    </div>
+    {% endif %}
+  </article>
+
+  {% elif att_mode == 'leave' %}
+  <article class="card">
+    <div class="project-context-header__actions" style="margin-bottom:14px;">
+      <div>
+        <h3 style="margin:0">Cuti &amp; Izin Project</h3>
+        <p class="muted" style="margin:3px 0 0; font-size:13px;">Daftar permohonan cuti, izin, dan sakit bagi personil yang terikat pada project ini.</p>
+      </div>
+      <div class="project-actions">
+        <a class="btn secondary" href="{{ url_for('admin.approvals') }}?tab=leave">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          Buka Approval Cuti
+        </a>
+      </div>
+    </div>
+
+    <div class="project-info-list" style="margin-bottom:16px;">
+      <div><span>Menunggu Approval</span><strong>{{ project_attendance.leave_pending_count }}</strong></div>
+      <div><span>Disetujui</span><strong>{{ project_attendance.leave_approved_count }}</strong></div>
+    </div>
+
+    {% if project_attendance.leave_rows %}
+    <div class="project-table-wrap">
+      <table class="table project-table">
+        <thead>
+          <tr>
+            <th>Periode</th>
+            <th>Employee</th>
+            <th>Jenis Permohonan</th>
+            <th>Alasan / Keterangan</th>
+            <th>Status</th>
+            <th>Persetujuan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in project_attendance.leave_rows %}
+          <tr>
+            <td>
+              <strong>{{ row.date_from|ddmmyyyy }}</strong>
+              {% if row.date_to and row.date_to != row.date_from %}
+                <br><small class="muted">s/d {{ row.date_to|ddmmyyyy }}</small>
+              {% endif %}
+            </td>
+            <td>
+              <strong>{{ row.employee_name }}</strong>
+              {% if row.employee_number and row.employee_number != '-' %}
+              <br><small class="muted">{{ row.employee_number }}</small>
+              {% endif %}
+            </td>
+            <td>
+              <span class="proj-att-badge proj-att-badge--break">{{ (row.leave_type or row.request_kind or 'Izin')|replace('_',' ')|title }}</span>
+            </td>
+            <td>{{ row.reason or '-' }}</td>
+            <td>
+              {% set st = (row.status or 'PENDING')|upper %}
+              <span class="proj-att-badge {% if st == 'APPROVED' %}proj-att-badge--approved{% elif st == 'REJECTED' %}proj-att-badge--rejected{% else %}proj-att-badge--pending{% endif %}">
+                {{ st }}
+              </span>
+            </td>
+            <td>
+              {% if (row.status or '')|upper == 'PENDING' %}
+                <a class="btn xs primary" href="{{ url_for('admin.approvals') }}?tab=leave">Review</a>
+              {% else %}
+                <small class="muted">{{ row.approved_by_role or '-' }} {% if row.approved_at %}({{ row.approved_at }}){% endif %}</small>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="project-empty" role="status">
+      <h3>Tidak Ada Permohonan Cuti</h3>
+      <p class="muted">Belum ada pengajuan cuti atau izin pada periode ini.</p>
+    </div>
+    {% endif %}
+  </article>
+  {% endif %}
 
   {% elif project_view == 'work-time' %}
   <form class="card project-filter" method="get" action="{{ url_for('admin.project_work_time', site_id=project_context.site_id) }}">

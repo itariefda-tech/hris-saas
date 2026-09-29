@@ -559,6 +559,8 @@ def attendance_projection(
     limit: int = 100,
     page: int = 1,
     snapshot_id: int | None = None,
+    search: str | None = None,
+    event_type: str | None = None,
 ) -> dict:
     row_limit = max(1, min(int(limit), 5000))
     page = max(1, int(page))
@@ -621,19 +623,138 @@ def attendance_projection(
     event_total = int(events.get("total") or 0)
     total_pages = max(1, (event_total + row_limit - 1) // row_limit)
     page = min(page, total_pages)
+
+    # Filtered recent events
+    event_filter_clauses = [
+        "ev.tenant_id = ?",
+        "ev.site_id = ?",
+        "ev.work_date BETWEEN ? AND ?",
+        "ev.id <= ?",
+    ]
+    event_filter_params = [tenant_id, site_id, date_from, date_to, snapshot_id]
+
+    if event_type:
+        event_filter_clauses.append("lower(ev.event_type) = ?")
+        event_filter_params.append(event_type.strip().lower())
+    if search:
+        search_pattern = f"%{search.strip().lower()}%"
+        event_filter_clauses.append(
+            "(lower(COALESCE(e.full_name, e.name, u.name, '')) LIKE ? OR lower(COALESCE(ee.employee_number, e.employee_number, e.nik, '')) LIKE ?)"
+        )
+        event_filter_params.extend([search_pattern, search_pattern])
+
+    where_sql = " AND ".join(event_filter_clauses)
     recent = conn.execute(
-        """
+        f"""
         SELECT ev.id, ev.work_date, ev.event_type, ev.event_time, ev.event_status,
-               COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(u.name, ''), '-') AS employee_name
+               ev.event_source, ev.lat, ev.lng, ev.gps_accuracy_m, ev.device_hash, ev.selfie_sha256,
+               COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(u.name, ''), '-') AS employee_name,
+               COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, ''), '-') AS employee_number
         FROM attendance_events ev
         LEFT JOIN employees e ON e.id = ev.employee_id AND e.tenant_id = ev.tenant_id
+        LEFT JOIN employee_employments ee ON ee.employee_id = e.id AND ee.deleted_at IS NULL
         LEFT JOIN users u ON u.id = ev.employee_user_id AND u.tenant_id = ev.tenant_id
-        WHERE ev.tenant_id = ? AND ev.site_id = ? AND ev.work_date BETWEEN ? AND ? AND ev.id <= ?
+        WHERE {where_sql}
         ORDER BY ev.id DESC
         LIMIT ? OFFSET ?
         """,
-        (tenant_id, site_id, date_from, date_to, snapshot_id, row_limit, (page - 1) * row_limit),
+        (*event_filter_params, row_limit, (page - 1) * row_limit),
     ).fetchall()
+
+    # Daily attendance calculations projection
+    calculations_rows = conn.execute(
+        """
+        SELECT c.id, c.work_date, c.calculation_key, c.lifecycle_status, c.status,
+               c.scheduled_start, c.scheduled_end, c.actual_checkin, c.actual_checkout,
+               c.early_checkin_minutes, c.late_minutes, c.early_checkout_minutes,
+               c.gross_work_minutes, c.break_minutes, c.net_work_minutes,
+               c.finalized_at, c.locked_at,
+               COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(u.name, ''), '-') AS employee_name,
+               COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, ''), '-') AS employee_number
+        FROM attendance_calculations c
+        LEFT JOIN employees e ON e.id = c.employee_id AND e.tenant_id = c.tenant_id
+        LEFT JOIN employee_employments ee ON ee.employee_id = e.id AND ee.deleted_at IS NULL
+        LEFT JOIN users u ON u.id = c.employee_user_id AND u.tenant_id = c.tenant_id
+        WHERE c.tenant_id = ? AND c.site_id = ? AND c.work_date BETWEEN ? AND ?
+          AND COALESCE(c.is_active, 1) = 1
+        ORDER BY c.work_date DESC, employee_name ASC, c.id DESC
+        LIMIT 100
+        """,
+        (tenant_id, site_id, date_from, date_to),
+    ).fetchall()
+
+    # Corrections & Regularizations projection
+    corrections_list: list[dict] = []
+    # Check if attendance_correction_requests table exists
+    has_corr_req = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='attendance_correction_requests'"
+    ).fetchone()
+    if has_corr_req:
+        cr_rows = conn.execute(
+            """
+            SELECT acr.id, acr.correction_key, acr.work_date, acr.correction_type, acr.status, acr.reason,
+                   acr.created_at, acr.requested_at, acr.reviewed_at, acr.review_note,
+                   COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(u.name, ''), '-') AS employee_name,
+                   COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, ''), '-') AS employee_number,
+                   'regularization' AS source_kind
+            FROM attendance_correction_requests acr
+            LEFT JOIN employees e ON e.id = acr.employee_id AND e.tenant_id = acr.tenant_id
+            LEFT JOIN employee_employments ee ON ee.employee_id = e.id AND ee.deleted_at IS NULL
+            LEFT JOIN users u ON u.id = acr.employee_user_id AND u.tenant_id = acr.tenant_id
+            WHERE acr.tenant_id = ? AND acr.site_id = ? AND acr.work_date BETWEEN ? AND ?
+            ORDER BY acr.work_date DESC, acr.id DESC
+            LIMIT 50
+            """,
+            (tenant_id, site_id, date_from, date_to),
+        ).fetchall()
+        corrections_list.extend([dict(r) for r in cr_rows])
+
+    # Check if manual_attendance_requests table exists
+    has_man_req = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='manual_attendance_requests'"
+    ).fetchone()
+    if has_man_req:
+        mar_rows = conn.execute(
+            """
+            SELECT mar.id, ('manual_' || mar.id) AS correction_key, mar.date AS work_date,
+                   mar.action AS correction_type, mar.status, mar.reason,
+                   mar.created_at, mar.created_at AS requested_at, mar.reviewed_at, mar.review_note,
+                   COALESCE(NULLIF(mar.employee_name, ''), NULLIF(e.full_name, ''), NULLIF(e.name, ''), '-') AS employee_name,
+                   COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, ''), '-') AS employee_number,
+                   'manual_request' AS source_kind
+            FROM manual_attendance_requests mar
+            LEFT JOIN employees e ON e.id = mar.employee_id
+            LEFT JOIN employee_employments ee ON ee.employee_id = e.id AND ee.deleted_at IS NULL
+            WHERE mar.branch_id = ? AND mar.date BETWEEN ? AND ?
+            ORDER BY mar.date DESC, mar.id DESC
+            LIMIT 50
+            """,
+            (site_id, date_from, date_to),
+        ).fetchall()
+        corrections_list.extend([dict(r) for r in mar_rows])
+    corrections_list.sort(key=lambda x: (str(x.get("work_date") or ""), str(x.get("id") or "")), reverse=True)
+
+    # Site Leave & Permission requests projection
+    leave_rows = conn.execute(
+        """
+        SELECT l.id, l.leave_type, COALESCE(NULLIF(l.request_kind, ''), 'permission') AS request_kind,
+               l.date_from, l.date_to, l.reason, l.status,
+               l.attachment, l.attachment_path, l.approved_by_role, l.approved_at, l.note, l.created_at,
+               COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(u.name, ''), '-') AS employee_name,
+               COALESCE(NULLIF(ee.employee_number, ''), NULLIF(e.employee_number, ''), NULLIF(e.nik, ''), '-') AS employee_number
+        FROM leave_requests l
+        JOIN assignments a
+          ON a.id = l.assignment_id AND a.tenant_id = ? AND a.site_id = ?
+        LEFT JOIN employees e ON e.id = l.employee_id AND e.tenant_id = a.tenant_id
+        LEFT JOIN employee_employments ee ON ee.employee_id = e.id AND ee.deleted_at IS NULL
+        LEFT JOIN users u ON u.id = l.employee_user_id AND u.tenant_id = a.tenant_id
+        WHERE l.date_from <= ? AND l.date_to >= ?
+        ORDER BY l.date_from DESC, l.id DESC
+        LIMIT 100
+        """,
+        (tenant_id, site_id, date_to, date_from),
+    ).fetchall()
+
     roster_total = int(roster["total"] or 0) if roster else 0
     published_total = int(roster["published"] or 0) if roster else 0
     event_total = int(events.get("total") or 0)
@@ -658,6 +779,9 @@ def attendance_projection(
         "leave_approved_count": int(leave["approved"] or 0) if leave else 0,
         "readiness": "EVIDENCE_RECORDED" if event_total else "WAITING_ATTENDANCE" if roster_total and published_total == roster_total else "BLOCKED",
         "rows": [dict(row) for row in recent],
+        "calculations_rows": [dict(row) for row in calculations_rows],
+        "corrections_rows": corrections_list,
+        "leave_rows": [dict(row) for row in leave_rows],
     }
 
 
