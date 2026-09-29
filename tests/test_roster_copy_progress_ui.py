@@ -19,26 +19,34 @@ def test_roster_copy_progress_ui_waits_for_server_confirmation():
     assert 'modal.dataset.modalLocked = "true"' in template
 
 
-def test_roster_list_compacts_status_and_source_metadata():
+def test_roster_list_exposes_operational_fields_with_column_manager():
     root = Path(presensi.__file__).resolve().parent
     template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
+    table_markup = template.split('{% macro roster_table(rosters, table_label) %}', 1)[1].split('{% endmacro %}', 1)[0]
 
-    assert ".roster-status { display:inline; padding:0;" in template
-    assert ".roster-source-extra,\n  .roster-source-audit { display:none; }" in template
-    assert 'class="attendance-cell-sub roster-source"' in template
-    assert ".roster-list-table table { width:100%; table-layout:fixed; min-width:0; }" in template
-    assert ".roster-list-table col:nth-child(1) { width:19%; }" in template
-    assert ".roster-list-table col:nth-child(2) { width:31%; }" in template
-    assert ".roster-list-table col:nth-child(3) { width:18%; }" in template
-    assert ".roster-list-table col:nth-child(5) { width:126px; }" in template
+    for column in ('date', 'employee', 'job', 'shift', 'shift_code_time',
+                   'work_mode', 'status', 'lock', 'source', 'notes',
+                   'locked_at', 'created_at'):
+        assert f'data-roster-column="{column}"' in table_markup
+    for column in ('email', 'client', 'site', 'shift_code', 'shift_time',
+                   'policy_version', 'policy_version_id', 'approver',
+                   'updated_at', 'updated_by'):
+        assert f'data-roster-column="{column}"' not in table_markup
+    assert "('shift_code_time', 'Kode & Jam Shift')" in template
+    assert 'attendance-cell-sub' not in table_markup
+    assert 'roster-list-date' in table_markup
+    assert 'roster-lock-action' in table_markup
+    assert 'data-roster-column-manager' in template
+    assert 'data-roster-column-option checked' in template
+    assert 'data-roster-column-table' in table_markup
+    assert ".roster-list-table table { width:max-content; min-width:100%; table-layout:auto; }" in template
     assert ".roster-list-table { max-width:100%; overflow-x:auto;" in template
     assert ".roster-list-table table { min-width:820px; }" in template
     assert 'id="rosterBulkStatus"' in template
     assert 'aria-describedby="rosterBulkStatus"' in template
     assert 'role="menu" aria-label="Aksi roster terpilih"' in template
     assert 'role="menuitem" data-roster-lock-selected' in template
-    assert "<colgroup>" in template
-    assert ".roster-proof { display:flex; flex-wrap:wrap;" in template
+    assert ".roster-list-table tbody td > strong { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }" in template
     assert '<label class="label" for="roster-period-start">Tanggal Mulai</label>' in template
     assert 'id="roster-period-start" type="date" name="period_start"' in template
     assert 'aria-label="Tanggal mulai periode"' in template

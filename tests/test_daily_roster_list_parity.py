@@ -39,6 +39,33 @@ def test_roster_workspace_employee_filter_and_legacy_list_url(r1b_db):
         assert f'data-roster-select-row value="{bob}"' in reloaded
 
 
+def test_roster_list_date_filter_stays_in_month_and_leaves_matrix_scope(r1b_db):
+    from tests.test_shift_rotation_routes_rcr3a import _login
+
+    ids = _sources()
+    _enable_http_actor()
+    base = '/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200'
+    with _flask_app().test_client() as client:
+        _login(client)
+        filtered = client.get(base + '&list_date=2026-09-02').get_data(as_text=True)
+        assert f'data-roster-select-row value="{ids[1]}"' in filtered
+        assert f'data-roster-select-row value="{ids[0]}"' not in filtered
+        assert f'data-roster-select-row value="{ids[2]}"' not in filtered
+        assert 'id="roster-list-date-filter" type="date" name="list_date" value="2026-09-02"' in filtered
+        assert '1 roster</span>' in filtered
+        assert 'data-roster-matrix-reorderable' in filtered
+        assert f'data-roster-id="{ids[0]}"' in filtered  # Matrix keeps the full period.
+
+        combined = client.get(base + '&employee_user_id=91400&list_date=2026-09-04').get_data(as_text=True)
+        assert f'data-roster-select-row value="{ids[2]}"' in combined
+        assert f'data-roster-select-row value="{ids[0]}"' not in combined
+
+        other_month = client.get(base + '&list_date=2026-10-01').get_data(as_text=True)
+        assert 'name="list_date" value=""' in other_month
+        for roster_id in ids:
+            assert f'data-roster-select-row value="{roster_id}"' in other_month
+
+
 def test_daily_project_selector_is_limited_to_authenticated_tenant(r1b_db):
     from tests.test_shift_rotation_routes_rcr3a import _login
 

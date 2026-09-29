@@ -52,6 +52,7 @@ def test_roster_table_pagination_markup_rendered_on_all_three_tabs(r1b_db):
         assert 'data-roster-page-numbers' in daily_html
         assert 'data-roster-page="prev"' in daily_html
         assert 'data-roster-page="next"' in daily_html
+        assert daily_html.index('data-roster-select-page aria-label=') < daily_html.index('data-roster-select-all aria-label=')
 
         # Tab 2: Roster Group (Rotation)
         group_res = client.get("/dashboard/admin/rosters?roster_tab=rotation&month=2026-09&site_id=91200")
@@ -169,8 +170,27 @@ def test_roster_pagination_browser_interaction(r1b_db):
             assert "active" in (num_buttons.nth(0).get_attribute("class") or "")
             assert num_buttons.nth(1).text_content().strip() == "2"
 
+            # Page selection only checks visible rows; All spans both pages.
+            page.locator('[data-roster-select-toggle]').click()
+            page_box = page.locator('[data-roster-select-page]')
+            all_box = page.locator('[data-roster-select-all]')
+            page_box.check()
+            assert page.locator('[data-roster-select-row]:checked').count() == 15
+            assert page_box.is_checked()
+            assert all_box.evaluate('(el) => el.indeterminate')
+
             # Click Page 2
             num_buttons.nth(1).click()
+            assert not page_box.is_checked()
+            assert all_box.evaluate('(el) => el.indeterminate')
+            page.locator('.roster-list-table tbody tr:visible [data-roster-select-row]').first.check()
+            assert page_box.evaluate('(el) => el.indeterminate')
+            page_box.check()
+            assert page.locator('[data-roster-select-row]:checked').count() == 20
+            assert all_box.is_checked()
+            page_box.uncheck()
+            assert page.locator('[data-roster-select-row]:checked').count() == 15
+            assert all_box.evaluate('(el) => el.indeterminate')
 
             visible_rows_p2 = [r for r in all_rows.all() if r.is_visible()]
             assert len(visible_rows_p2) == 5
@@ -182,6 +202,10 @@ def test_roster_pagination_browser_interaction(r1b_db):
 
             # Click Prev to return to Page 1
             page.locator('[data-roster-page="prev"]').click()
+            assert page_box.is_checked()
+            all_box.uncheck()
+            assert page.locator('[data-roster-select-row]:checked').count() == 0
+            assert not page_box.is_checked()
             visible_rows_p1_back = [r for r in all_rows.all() if r.is_visible()]
             assert len(visible_rows_p1_back) == 15
             assert "1\u201315 dari 20 roster" in page.locator("[data-roster-pagination-info]").text_content()
@@ -202,6 +226,19 @@ def test_roster_pagination_browser_interaction(r1b_db):
             global_visible_p2 = [r for r in global_rows.all() if r.is_visible()]
             assert len(global_visible_p2) == 5
             assert "16\u201320 dari 20 roster" in page.locator("[data-roster-pagination-info]").text_content()
+
+            page.locator('[data-roster-columns-toggle]').click()
+            manager = page.locator('[data-roster-columns-panel]')
+            assert manager.is_visible()
+            manager.locator('[data-roster-column-option][value="shift_code_time"]').uncheck()
+            assert page.locator('.roster-list-table th[data-roster-column="shift_code_time"]').is_hidden()
+            assert page.locator('.roster-list-table th[data-roster-column="actions"]').is_visible()
+            assert len([r for r in global_rows.all() if r.is_visible()]) == 5
+            page.reload()
+            assert page.locator('.roster-list-table th[data-roster-column="shift_code_time"]').is_hidden()
+            page.locator('[data-roster-columns-toggle]').click()
+            page.locator('[data-roster-columns-show-all]').click()
+            assert page.locator('.roster-list-table th[data-roster-column="shift_code_time"]').is_visible()
 
             browser.close()
     finally:

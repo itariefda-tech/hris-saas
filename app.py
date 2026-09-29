@@ -86396,6 +86396,9 @@ def admin_bp() -> Blueprint:
             month_key, date_from, date_to = group_month_key, group_date_from, group_date_to
         else:
             month_key, date_from, date_to = daily_month_key, daily_date_from, daily_date_to
+        list_date_key = _normalize_date_input(request.args.get("list_date"))
+        if list_date_key and not (list_date_from <= list_date_key <= list_date_to):
+            list_date_key = None
         period_start = requested_period_start or f"{list_month_key}-01"
         matrix_date_from = max(date_from, period_start)
         # Work Schedule periods run from the selected start date through the
@@ -86471,6 +86474,10 @@ def admin_bp() -> Blueprint:
                 date_from=list_date_from,
                 date_to=list_date_to,
             )
+        )
+        list_rosters = (
+            [row for row in rosters if row["roster_date"] == list_date_key]
+            if list_date_key else rosters
         )
         bulk_employees = _list_roster_employee_options(
             tenant_id=tenant_id,
@@ -86758,6 +86765,9 @@ def admin_bp() -> Blueprint:
             daily_month_key=daily_month_key,
             group_month_key=group_month_key,
             list_month_key=list_month_key,
+            list_date_key=list_date_key,
+            list_date_from=list_date_from,
+            list_date_to=list_date_to,
             period_start=period_start,
             daily_view=daily_view,
             daily_roster_mode=daily_roster_mode,
@@ -86783,6 +86793,7 @@ def admin_bp() -> Blueprint:
             daily_rosters=daily_rosters,
             rotation_rosters=rotation_rosters,
             rosters=rosters,
+            list_rosters=list_rosters,
             daily_roster_matrix=daily_roster_matrix,
             rotation_roster_matrix=rotation_roster_matrix,
             all_roster_matrix=all_roster_matrix,

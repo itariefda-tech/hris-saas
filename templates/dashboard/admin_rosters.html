@@ -9,71 +9,60 @@
 
 {% block body %}
 {% from "dashboard/_roster_matrix_table.html" import roster_matrix_table %}
+{% set roster_list_columns = [
+  ('date', 'Tanggal'), ('employee', 'Employee'), ('job', 'Jabatan'),
+  ('shift', 'Shift'), ('shift_code_time', 'Kode & Jam Shift'),
+  ('work_mode', 'Work Mode'), ('status', 'Status'), ('lock', 'Lock'),
+  ('source', 'Sumber'), ('notes', 'Catatan'), ('locked_at', 'Dikunci Pada'),
+  ('created_at', 'Dibuat Pada')
+] %}
 {% macro roster_table(rosters, table_label) %}
     <div class="table-wrap roster-list-table" data-roster-paginated-table>
-      <table class="table table-wide" aria-label="{{ table_label }}" data-page-size="15">
-        <colgroup>
-          <col />
-          <col />
-          <col />
-          <col />
-          <col />
-        </colgroup>
+      <table class="table table-wide" aria-label="{{ table_label }}" data-page-size="15" data-roster-column-table>
         <thead>
           <tr>
-            <th>Tanggal<br><span class="attendance-head-sub">Status &amp; lock</span></th>
-            <th>Employee<br><span class="attendance-head-sub">Site</span></th>
-            <th>Shift<br><span class="attendance-head-sub">Jam</span></th>
-            <th>Work Mode<br><span class="attendance-head-sub">Source</span></th>
-            <th>
+            {% for column_key, column_label in roster_list_columns %}
+            <th scope="col" data-roster-column="{{ column_key }}">{{ column_label }}</th>
+            {% endfor %}
+            <th scope="col" data-roster-column="actions">
               <span data-roster-action-heading>Aksi</span>
-              <label class="roster-select-all-label" data-roster-select-all-label hidden>
-                <span>Semua</span>
-                <input type="checkbox" data-roster-select-all aria-label="Pilih semua roster pada daftar ini" />
-              </label>
+              <div class="roster-select-scope" data-roster-select-all-label hidden>
+                <label class="roster-select-scope__option" title="Pilih roster pada halaman yang sedang ditampilkan">
+                  <span>Hal.</span>
+                  <input type="checkbox" data-roster-select-page aria-label="Pilih semua roster pada halaman ini" />
+                </label>
+                <span class="roster-select-scope__divider" aria-hidden="true">|</span>
+                <label class="roster-select-scope__option" title="Pilih seluruh roster pada hasil filter">
+                  <span>Semua</span>
+                  <input type="checkbox" data-roster-select-all aria-label="Pilih semua roster pada daftar ini" />
+                </label>
+              </div>
             </th>
           </tr>
         </thead>
         <tbody>
           {% if not rosters %}
-          <tr><td colspan="5" class="muted">Belum ada roster pada filter yang dipilih.</td></tr>
+          <tr><td colspan="{{ roster_list_columns|length + 1 }}" class="muted" data-roster-empty-cell>Belum ada roster pada filter yang dipilih.</td></tr>
           {% endif %}
           {% for row in rosters %}
           <tr>
-            <td>
-              <div class="attendance-cell-pair">
-                <div class="attendance-cell-main"><strong>{{ row.roster_date|ddmmyyyy }}</strong></div>
-                <div class="attendance-cell-sub roster-proof">
-                  <span class="roster-status {% if row.status == 'cancelled' %}is-cancelled{% endif %}">{{ row.status|title }}</span>
-                  {% if row.locked_at %}
-                  <span class="roster-status is-locked">Locked</span>
-                  <span>Dikunci {{ row.locked_at }}{% if row.approved_by_name or row.approved_by_email %} · {{ row.approved_by_name or row.approved_by_email }}{% endif %}</span>
-                  {% else %}
-                  <span>Belum di-lock</span>
-                  {% endif %}
-                </div>
-              </div>
+            <td data-roster-column="date">
+              <strong class="roster-list-date{% if row.status == 'cancelled' %} is-cancelled{% endif %}"{% if row.status == 'cancelled' %} title="Roster dibatalkan" aria-label="{{ row.roster_date|ddmmyyyy }} · roster dibatalkan"{% endif %}>{{ row.roster_date|ddmmyyyy }}</strong>
             </td>
-            <td>
-              <div class="attendance-cell-pair">
-                <div class="attendance-cell-main"><strong>{{ row.employee_name or row.employee_email }}</strong></div>
-                <div class="attendance-cell-sub"><strong>{{ row.client_name or "-" }} · {{ row.site_name or "-" }}</strong></div>
-              </div>
+            <td data-roster-column="employee">
+              <strong title="{{ row.employee_name or row.employee_email }}">{{ row.employee_name or row.employee_email }}</strong>
             </td>
-            <td>
-              <div class="attendance-cell-pair">
-                <div class="attendance-cell-main"><strong>{{ row.shift_name or "-" }}{% if row.is_off_day %} · Off Day{% endif %}</strong></div>
-                <div class="attendance-cell-sub"><strong>{{ row.start_time or "-" }} - {{ row.end_time or "-" }}</strong></div>
-              </div>
-            </td>
-            <td>
-              <div class="attendance-cell-pair">
-                <div class="attendance-cell-main roster-mode-label">{% if (row.work_mode or row.work_mode_key) == "CLIENT_VISIT" %}Visit{% elif (row.work_mode or row.work_mode_key) == "REMOTE" %}Remote{% else %}Office{% endif %}</div>
-                <div class="attendance-cell-sub roster-source" title="Policy v{{ row.work_mode_policy_version or '-' }} · #{{ row.work_mode_policy_version_id or '-' }}"><strong>Sumber · {% if row.source == "copy" %}Salin Roster{% elif row.source == "import" %}Import Roster{% elif row.source == "rotation_template" %}Roster Group{% elif row.source == "bulk_employee_shift" %}Bulk Shift{% elif row.source == "duty_coverage" %}Penggantian{% else %}Roster Harian{% endif %}</strong><span class="roster-source-extra"> · v{{ row.work_mode_policy_version or "-" }} · #{{ row.work_mode_policy_version_id or "-" }}</span></div>
-                <div class="attendance-cell-sub roster-source-audit">Dicatat {{ row.updated_at or row.created_at }}{% if row.updated_by_name or row.updated_by_email %} · {{ row.updated_by_name or row.updated_by_email }}{% endif %}</div>
-              </div>
-            </td>
-            <td>
+            <td data-roster-column="job">{{ row.job_title or '-' }}</td>
+            <td data-roster-column="shift"><strong>{{ row.shift_name or '-' }}{% if row.is_off_day %} · Off Day{% endif %}</strong></td>
+            <td data-roster-column="shift_code_time">{{ row.shift_code or '-' }} | {% if row.start_time and row.end_time %}{{ row.start_time[:5] }} - {{ row.end_time[:5] }}{% else %}-{% endif %}</td>
+            <td data-roster-column="work_mode"><strong>{% if (row.work_mode or row.work_mode_key) == "CLIENT_VISIT" %}Visit{% elif (row.work_mode or row.work_mode_key) == "REMOTE" %}Remote{% else %}Office{% endif %}</strong></td>
+            <td data-roster-column="status">{{ row.status|title }}</td>
+            <td data-roster-column="lock">{% if row.lock_state == 'published' %}Published{% elif row.lock_state == 'drifted' %}Perlu Lock Ulang{% elif row.locked_at %}Locked{% else %}Belum di-lock{% endif %}</td>
+            <td data-roster-column="source">{% if row.source == 'copy' %}Salin Roster{% elif row.source == 'import' %}Import Roster{% elif row.source == 'rotation_template' %}Roster Group{% elif row.source == 'bulk_employee_shift' %}Bulk Shift{% elif row.source == 'duty_coverage' %}Penggantian{% else %}Roster Harian{% endif %}</td>
+            <td data-roster-column="notes" title="{{ row.notes or '' }}">{{ row.notes or '-' }}</td>
+            <td data-roster-column="locked_at">{{ row.locked_at or '-' }}</td>
+            <td data-roster-column="created_at">{{ row.created_at or '-' }}</td>
+            <td data-roster-column="actions">
               <input type="checkbox" data-roster-select-row value="{{ row.id }}" data-date="{{ row.roster_date }}" data-source="{{ row.source or 'manual' }}" aria-label="Pilih roster {{ row.employee_name or row.employee_email }} {{ row.roster_date }}" hidden />
               <div data-roster-normal-actions>
               <div class="roster-row-actions">
@@ -142,7 +131,9 @@
   }
   .roster-selection-buttons { display:flex; align-items:center; gap:8px; margin-left:auto; flex-shrink:0; }
   .roster-selection-buttons > .btn { flex:0 0 auto; width:auto; }
-  .roster-select-all-label { display:inline-flex; flex-direction:column; align-items:center; gap:6px; cursor:pointer; }
+  .roster-select-scope { display:inline-flex; align-items:end; justify-content:center; gap:6px; }
+  .roster-select-scope__option { display:inline-flex; flex-direction:column; align-items:center; gap:6px; cursor:pointer; font-size:11px; line-height:1; }
+  .roster-select-scope__divider { align-self:end; line-height:18px; color:var(--muted); }
   .roster-selection-menu-wrap { position:relative; }
   .roster-selection-menu-wrap button[data-roster-selection-menu-toggle] {
     display:inline-flex; align-items:center; justify-content:center;
@@ -237,7 +228,7 @@
    .roster-daily-filter-grid .label { margin:0; font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
    .roster-daily-filter-grid .input { width:100%; min-width:0; height:40px; border-radius:10px; font-size:13.5px; }
    .roster-daily-filter-grid .btn { height:40px; border-radius:10px; padding-inline:20px; }
-  .roster-daily-actions { display:inline-flex; align-items:center; gap:6px; flex-shrink:0; }
+  .roster-daily-actions { display:inline-flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:6px; max-width:100%; }
   .roster-daily-actions > .btn,
   .roster-daily-actions .roster-action-btn,
   .roster-daily-actions .roster-bulk-toggle {
@@ -279,7 +270,9 @@
   @keyframes roster-publication-glow { 0%,100% { box-shadow:0 0 0 0 rgba(245,158,11,.08); } 50% { box-shadow:0 0 0 5px rgba(245,158,11,.2), 0 0 14px rgba(245,158,11,.3); } }
   /* Root-level dialogs must stay above the binder panels raised while a modal is open. */
   #rosterImportModal,
-  #rosterPublicationInfoModal { z-index:250; }
+  #rosterPublicationInfoModal,
+  #rosterCopyTargetModal,
+  #rosterCopyProgressModal { z-index:250; }
   .roster-publication-modal-card { width:min(560px, calc(100vw - 32px)); }
   .roster-publication-modal-card .alert { margin:0; line-height:1.55; }
   .modal-card.roster-edit-modal-card { width:min(640px, calc(100vw - 32px)); max-width:640px; }
@@ -310,19 +303,36 @@
   .roster-list-head h3 { margin:0; font-size:1.15rem; font-weight:700; letter-spacing:-0.01em; }
   .roster-list-head p { margin:0; }
   .roster-list-count { display:inline-flex; align-items:center; height:30px; padding:0 11px; border-radius:999px; background:color-mix(in srgb, var(--accent) 10%, transparent); border:1px solid color-mix(in srgb, var(--accent) 22%, transparent); color:var(--accent); font-size:12px; font-weight:750; white-space:nowrap; }
-   .roster-list-filter-grid { grid-template-columns:minmax(0, 1fr) max-content; padding-bottom:14px; border-bottom:1px solid rgba(148,163,184,.22); }
+  .roster-column-manager { position:relative; }
+  .roster-column-manager__panel { position:absolute; top:calc(100% + 8px); right:0; z-index:60; display:grid; gap:10px; width:min(260px, calc(100vw - 32px)); max-height:min(68vh, 480px); padding:14px; border:1px solid var(--border); border-radius:12px; background:var(--panel); box-shadow:0 16px 36px rgba(0,0,0,.2); color:var(--text); }
+  .roster-column-manager__panel[hidden] { display:none; }
+  .roster-column-manager__panel > strong { font-size:13px; }
+  .roster-column-manager__options { display:grid; gap:8px; min-height:0; overflow:auto; }
+  .roster-column-manager__options label { display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; }
+  .roster-column-manager__options input { margin:0; }
+  .roster-column-manager__panel > .btn { width:100%; min-height:36px; }
+   .roster-list-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)) max-content; padding-bottom:14px; border-bottom:1px solid rgba(148,163,184,.22); }
+   .roster-list-filter-grid--month { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; }
   .roster-list-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:6px; width:max-content; }
   .roster-list-filter-grid .btn-row > .btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:auto; min-width:0; padding-inline:12px; text-align:center; }
   .roster-month-picker { min-width:172px; cursor:pointer; }
   .roster-month-picker::-webkit-calendar-picker-indicator { cursor:pointer; }
   /* Desktop remains compact; narrow screens keep readable columns through horizontal scrolling. */
   .roster-list-table { max-width:100%; overflow-x:auto; width:100%; min-width:0; overscroll-behavior-inline:contain; }
-  .roster-list-table table { width:100%; table-layout:fixed; min-width:0; }
-  .roster-list-table col:nth-child(1) { width:19%; } /* Tanggal, status, dan lock */
-  .roster-list-table col:nth-child(2) { width:31%; } /* Nama employee dan site */
-  .roster-list-table col:nth-child(3) { width:18%; } /* Shift dan jam */
-  .roster-list-table col:nth-child(5) { width:126px; } /* Edit, hapus, dan status lock */
-  .roster-list-table th:last-child, .roster-list-table td:last-child { padding-inline:8px; text-align:center; }
+  .roster-list-table table { width:max-content; min-width:100%; table-layout:auto; }
+  .roster-list-table [data-roster-column][hidden] { display:none !important; }
+  .roster-list-table th, .roster-list-table td { white-space:nowrap; min-width:110px; }
+  .roster-list-table [data-roster-column="employee"],
+  .roster-list-table [data-roster-column="shift_code_time"] { min-width:190px; max-width:250px; }
+  .roster-list-table [data-roster-column="notes"] { min-width:180px; max-width:260px; }
+  .roster-list-table [data-roster-column="date"] { min-width:126px; }
+  .roster-list-table [data-roster-column="actions"] { position:sticky; right:0; z-index:2; min-width:126px; width:126px; background:var(--panel); }
+  .roster-list-table thead [data-roster-column="actions"] { z-index:3; }
+  .roster-list-table tbody td { padding-block:9px; vertical-align:middle; }
+  .roster-list-table tbody td:not(:last-child) { overflow:hidden; text-overflow:ellipsis; }
+  .roster-list-table tbody td > strong { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .roster-list-date.is-cancelled { color:var(--warning); text-decoration:line-through; }
+  .roster-list-table [data-roster-column="actions"] { padding-inline:8px; text-align:center; }
   .roster-row-actions { display:flex; align-items:center; justify-content:center; gap:6px; }
   .roster-row-actions form { margin:0; display:contents; }
   .roster-action-btn.btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 32px; width:32px; min-width:32px; height:32px; padding:0; border-radius:8px; }
@@ -354,15 +364,6 @@
   .roster-bulk-option:last-child { border-bottom:0; }
   .roster-bulk-summary { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; }
   .roster-bulk-summary > div { padding:10px; border:1px solid rgba(255,255,255,.08); border-radius:8px; }
-  .roster-mode-label { font-weight:700; }
-  .roster-status { display:inline; padding:0; font-size:12px; line-height:1.35; font-weight:700; color:var(--accent2); }
-  .roster-status.is-cancelled { color:#f59e0b; }
-  .roster-status.is-locked { color:var(--accent); }
-  .roster-proof { display:flex; flex-wrap:wrap; align-items:center; column-gap:9px; row-gap:0; }
-  .roster-proof > span { line-height:1.35; }
-  .roster-source { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .roster-source-extra,
-  .roster-source-audit { display:none; }
   .roster-readiness-trigger.btn { display:inline-grid; place-items:center; flex:0 0 36px; width:36px; min-width:36px; height:36px; padding:0; border-radius:50%; font-size:18px; font-weight:800; }
   .roster-readiness-trigger.is-ready { color:var(--accent2); }
   .roster-readiness-trigger.is-blocked { color:#f59e0b; }
@@ -440,7 +441,6 @@
     .roster-selection-toolbar { align-items:flex-start; }
     .roster-selection-buttons { margin-left:0; }
     .roster-list-table table { min-width:820px; }
-    .roster-list-table col:nth-child(5) { width:126px; }
     .roster-pagination { flex-direction:column; align-items:stretch; gap:10px; }
     .roster-pagination-info { text-align:center; }
     .roster-pagination-nav { justify-content:center; }
@@ -1593,7 +1593,22 @@
         <h3>Daftar Hasil Roster</h3>
       </div>
       <div class="roster-daily-actions">
-        <span class="roster-list-count">{{ rosters|length }} roster</span>
+        <span class="roster-list-count">{{ list_rosters|length }} roster</span>
+        <div class="roster-column-manager" data-roster-column-manager>
+          <button class="btn secondary roster-action-btn" type="button" data-roster-columns-toggle aria-expanded="false" aria-controls="rosterColumnManagerPanel" aria-label="Kelola kolom Daftar Roster" title="Kelola kolom Daftar Roster">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16M16 4v16"/></svg>
+            <span class="sr-only">Kelola kolom</span>
+          </button>
+          <div class="roster-column-manager__panel" id="rosterColumnManagerPanel" data-roster-columns-panel role="group" aria-label="Kolom Daftar Roster" hidden>
+            <strong>Kelola Kolom</strong>
+            <div class="roster-column-manager__options">
+              {% for column_key, column_label in roster_list_columns %}
+              <label><input type="checkbox" value="{{ column_key }}" data-roster-column-option checked />{{ column_label }}</label>
+              {% endfor %}
+            </div>
+            <button class="btn secondary" type="button" data-roster-columns-show-all>Tampilkan semua</button>
+          </div>
+        </div>
         <button class="btn secondary roster-action-btn" type="button" data-modal-open="scheduledChangeModal" aria-label="Perubahan Terjadwal" title="Perubahan Terjadwal" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16l-4-4m0 0l4-4m-4 4h18M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
           <span class="sr-only">Perubahan Terjadwal</span>
@@ -1602,7 +1617,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>
           <span class="sr-only">Log History</span>
         </button>
-        <button class="btn secondary roster-bulk-toggle" type="button" data-roster-select-toggle aria-pressed="false" aria-describedby="rosterBulkStatus" aria-label="Pilih Banyak Roster (Bulk)" title="{{ 'Aktifkan pilihan bulk roster' if (filters.site_id and rosters) else ('Tidak ada roster untuk dipilih' if filters.site_id else 'Terapkan filter Site untuk mengaktifkan pilihan bulk') }}" {% if not filters.site_id or not rosters %}disabled{% endif %}>
+        <button class="btn secondary roster-bulk-toggle" type="button" data-roster-select-toggle aria-pressed="false" aria-describedby="rosterBulkStatus" aria-label="Pilih Banyak Roster (Bulk)" title="{{ 'Aktifkan pilihan bulk roster' if (filters.site_id and list_rosters) else ('Tidak ada roster untuk dipilih' if filters.site_id else 'Terapkan filter Site untuk mengaktifkan pilihan bulk') }}" {% if not filters.site_id or not list_rosters %}disabled{% endif %}>
           <svg data-roster-bulk-icon="off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="#10b981" stroke-width="2" fill="rgba(16, 185, 129, 0.15)"></rect><polyline points="7.5 12 10.5 15.5 16.5 8.5" stroke="#10b981" style="stroke: #10b981 !important;" stroke-width="2.5"></polyline></svg>
           <svg data-roster-bulk-icon="on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><rect x="3" y="3" width="18" height="18" rx="4" stroke="#ef4444" stroke-width="2" fill="rgba(239, 68, 68, 0.15)"></rect><line x1="8" y1="8" x2="16" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line><line x1="16" y1="8" x2="8" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line></svg>
           <span class="sr-only" data-roster-select-toggle-label>Bulk</span>
@@ -1633,9 +1648,10 @@
         </div>
       </div>
     </div>
-    <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid" method="get" action="{{ roster_workspace_url() }}">
+    <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid{% if roster_tab != 'daily' %} roster-list-filter-grid--month{% endif %}" method="get" action="{{ roster_workspace_url() }}">
       <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
       {% if roster_tab == 'daily' %}
+      <input type="hidden" name="period_start" value="{{ period_start }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
       {% else %}
       <div class="form-row"><label class="label" for="list-month-local">Bulan Daftar Roster</label><input class="input" id="list-month-local" type="month" name="list_month" value="{{ list_month_key }}" required onchange="this.form.submit()" /></div>
@@ -1650,10 +1666,14 @@
           {% endfor %}
         </select>
       </div>
+      <div class="form-row">
+        <label class="label" for="roster-list-date-filter">Tanggal</label>
+        <input class="input" id="roster-list-date-filter" type="date" name="list_date" value="{{ list_date_key or '' }}" min="{{ list_date_from }}" max="{{ list_date_to }}" onchange="this.form.submit()" />
+      </div>
       <div class="btn-row">
         <button class="btn primary" type="submit">Filter</button>
-        {% if filters.employee_user_id %}
-        <a class="btn secondary" href="{{ roster_workspace_url(roster_tab=roster_tab, month=month_key, site_id=filters.site_id or '', employee_user_id='') }}">Reset</a>
+        {% if filters.employee_user_id or list_date_key %}
+        <a class="btn secondary" href="{{ roster_workspace_url(roster_tab=roster_tab, month=list_month_key, site_id=filters.site_id or '', employee_user_id='', list_date='') }}">Reset</a>
         {% endif %}
       </div>
     </form>
@@ -1667,7 +1687,7 @@
       <div data-roster-selected-action-inputs></div>
     </form>
     <div>
-      {{ roster_table(rosters, "Roster list") }}
+      {{ roster_table(list_rosters, "Roster list") }}
     </div>
      </section>
    {% endif %}
@@ -2176,6 +2196,54 @@
       });
     });
   })();
+  (function initRosterColumnManager() {
+    const manager = document.querySelector('[data-roster-column-manager]');
+    const table = document.querySelector('[data-roster-column-table]');
+    if (!manager || !table) return;
+    const toggle = manager.querySelector('[data-roster-columns-toggle]');
+    const panel = manager.querySelector('[data-roster-columns-panel]');
+    const options = Array.from(manager.querySelectorAll('[data-roster-column-option]'));
+    const showAll = manager.querySelector('[data-roster-columns-show-all]');
+    const emptyCell = table.querySelector('[data-roster-empty-cell]');
+    const storageKey = 'hris.rosterList.columns.v2';
+    const known = new Set(options.map(option => option.value));
+    const visible = () => new Set(options.filter(option => option.checked).map(option => option.value));
+    const apply = () => {
+      const selected = visible();
+      table.querySelectorAll('[data-roster-column]').forEach(cell => {
+        if (cell.dataset.rosterColumn !== 'actions') cell.hidden = !selected.has(cell.dataset.rosterColumn);
+      });
+      if (emptyCell) emptyCell.colSpan = selected.size + 1;
+    };
+    const save = () => {
+      try { localStorage.setItem(storageKey, JSON.stringify([...visible()])); } catch (error) { /* Browser storage is optional. */ }
+    };
+    try {
+      const stored = JSON.parse(localStorage.getItem(storageKey) || 'null');
+      const selected = Array.isArray(stored) ? stored.filter(key => known.has(key)) : [];
+      if (selected.length) options.forEach(option => { option.checked = selected.includes(option.value); });
+    } catch (error) { /* Default to every column when storage is unavailable. */ }
+    apply();
+    const close = () => { panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); };
+    toggle.addEventListener('click', () => {
+      panel.hidden = !panel.hidden;
+      toggle.setAttribute('aria-expanded', String(!panel.hidden));
+    });
+    options.forEach(option => option.addEventListener('change', () => {
+      if (!options.some(item => item.checked)) option.checked = true;
+      apply();
+      save();
+    }));
+    showAll.addEventListener('click', () => {
+      options.forEach(option => { option.checked = true; });
+      apply();
+      save();
+    });
+    document.addEventListener('click', event => { if (!panel.hidden && !manager.contains(event.target)) close(); });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !panel.hidden) { close(); toggle.focus(); }
+    });
+  })();
   (function initRosterPagination() {
     const paginatedTables = document.querySelectorAll('[data-roster-paginated-table], .roster-scoped-table');
     paginatedTables.forEach(tableWrap => {
@@ -2217,6 +2285,7 @@
         dataRows.forEach((row, idx) => {
           row.style.display = idx >= start && idx < end ? '' : 'none';
         });
+        tableWrap.dispatchEvent(new Event('roster:pagechange'));
 
         if (infoEl) {
           infoEl.textContent = `Menampilkan ${start + 1}–${end} dari ${dataRows.length} roster`;
@@ -2316,6 +2385,7 @@
     const menuWrap = menuButton.closest('.roster-selection-menu-wrap');
     const heading = document.querySelector('[data-roster-action-heading]');
     const allLabel = document.querySelector('[data-roster-select-all-label]');
+    const selectPage = document.querySelector('[data-roster-select-page]');
     const selectAll = document.querySelector('[data-roster-select-all]');
     const counter = document.querySelector('[data-roster-selection-count]');
     const toggleLabel = toggle.querySelector('[data-roster-select-toggle-label]');
@@ -2324,6 +2394,7 @@
     const form = modal.querySelector('form');
     let selecting = false;
     const selected = () => boxes.filter(box => box.checked);
+    const pageBoxes = () => boxes.filter(box => box.closest('tr')?.style.display !== 'none');
     const closeMenu = () => { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); };
     const sync = () => {
       boxes.forEach(box => { box.hidden = !selecting; if (!selecting) box.checked = false; });
@@ -2345,6 +2416,11 @@
       menuWrap.hidden = !selecting;
       heading.hidden = selecting;
       allLabel.hidden = !selecting;
+      const currentPageBoxes = pageBoxes();
+      const selectedOnPage = currentPageBoxes.filter(box => box.checked).length;
+      selectPage.disabled = !selecting || !currentPageBoxes.length;
+      selectPage.checked = selecting && currentPageBoxes.length > 0 && selectedOnPage === currentPageBoxes.length;
+      selectPage.indeterminate = selecting && selectedOnPage > 0 && selectedOnPage < currentPageBoxes.length;
       selectAll.disabled = !selecting || !boxes.length;
       selectAll.checked = selecting && boxes.length > 0 && selected().length === boxes.length;
       selectAll.indeterminate = selecting && selected().length > 0 && selected().length < boxes.length;
@@ -2355,11 +2431,17 @@
     };
     toggle.addEventListener('click', () => { selecting = !selecting; sync(); });
     boxes.forEach(box => box.addEventListener('change', sync));
+    selectPage.addEventListener('change', () => {
+      if (!selecting) return;
+      pageBoxes().forEach(box => { box.checked = selectPage.checked; });
+      sync();
+    });
     selectAll.addEventListener('change', () => {
       if (!selecting) return;
       boxes.forEach(box => { box.checked = selectAll.checked; });
       sync();
     });
+    document.querySelector('[data-roster-paginated-table]')?.addEventListener('roster:pagechange', sync);
     menuButton.addEventListener('click', () => { menu.hidden = !menu.hidden; menuButton.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) menu.querySelector('button').focus(); });
     document.addEventListener('click', event => { if (!event.target.closest('.roster-selection-menu-wrap')) closeMenu(); });
     document.querySelector('[data-roster-copy-selected]').addEventListener('click', () => {

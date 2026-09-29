@@ -1461,8 +1461,8 @@ def test_shift_workmode_phase7_roster_ui_markers():
         or ".roster-list-panel { display:grid; gap:14px; }" in roster_template
     )
     assert (
-        ".roster-list-filter-grid { grid-template-columns:minmax(0, 1fr) max-content; padding-bottom:14px;" in roster_template
-        or ".roster-list-filter-grid { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; padding-bottom:14px;" in roster_template
+        ".roster-list-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)) max-content; padding-bottom:14px;" in roster_template
+        and ".roster-list-filter-grid--month { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; }" in roster_template
     )
     assert ".roster-list-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:6px; width:max-content; }" in roster_template
     assert "display:inline-flex; align-items:center; justify-content:center;" in roster_template
@@ -1487,7 +1487,7 @@ def test_shift_workmode_phase7_roster_ui_markers():
     assert '{% else %}' in roster_template
     assert ".hr-settings-shell .roster-daily-binder-tabs" in dashboard_css
     assert "width:180px;" in dashboard_css
-    assert '{{ rosters|length }} roster' in roster_template
+    assert '{{ list_rosters|length }} roster' in roster_template
     assert ">Apply</button>" in roster_template
     assert "Belum ada roster pada filter yang dipilih." in roster_template
     assert "Create / Update" not in roster_template
@@ -1769,12 +1769,19 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
     )
     roster_html = roster_evidence.get_data(as_text=True)
     assert roster_evidence.status_code == 200
-    assert '<span class="roster-status is-locked">Locked</span>' in roster_html
-    assert "Dikunci " in roster_html
-    assert "Global Admin" in roster_html
-    assert "Sumber · Salin Roster" in roster_html
-    assert "Sumber · Import Roster" in roster_html
-    assert "Dicatat " in roster_html
+    roster_table_html = roster_html.split('class="table-wrap roster-list-table"', 1)[1].split('data-roster-pagination', 1)[0]
+    assert 'roster-lock-action is-published' in roster_table_html
+    assert 'data-source="copy"' in roster_table_html
+    assert 'data-source="import"' in roster_table_html
+    assert 'data-roster-column="source">Salin Roster</td>' in roster_table_html
+    assert 'data-roster-column="source">Import Roster</td>' in roster_table_html
+    assert 'data-roster-column="status">Scheduled</td>' in roster_table_html
+    assert 'data-roster-column="lock">Published</td>' in roster_table_html
+    assert 'data-roster-column="shift_code_time">BULK_DAY | 08:00 - 17:00</td>' in roster_table_html
+    locked_evidence = presensi._list_employee_rosters(
+        tenant_id=tenant_id, employee_id=3000, date_from="2026-07-10", date_to="2026-07-10",
+    )
+    assert locked_evidence[0]["approved_by_name"] == "Global Admin"
     payload, error = presensi._roster_payload_from_values(
         employee_id=3000,
         employee_user_id=300,

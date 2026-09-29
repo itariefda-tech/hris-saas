@@ -184,21 +184,21 @@ def _payload(employee_id=91300, date="2026-08-01", shift_id=91500, **extra):
     }
 
 
-def test_r1b_roster_list_uses_compact_accessible_icon_actions_without_notes_column():
+def test_r1b_roster_list_keeps_accessible_actions_with_managed_notes_column():
     template = (
         Path(presensi.__file__).resolve().parent
         / "templates"
         / "dashboard"
         / "admin_rosters.html"
     ).read_text()
-    assert '<th>Notes</th>' not in template
-    assert 'colspan="5"' in template
+    assert "('notes', 'Catatan')" in template
+    assert 'data-roster-empty-cell' in template
     assert 'roster-row-actions' in template
     assert template.count('roster-action-btn') >= 3
     assert 'aria-label="Edit roster' in template
     assert 'aria-label="Hapus roster' in template
     assert '.roster-action-btn.btn' in template
-    assert '.roster-list-table th:last-child' in template
+    assert '.roster-list-table [data-roster-column="actions"]' in template
 
 
 def test_r1b_canonical_create_without_operational_context(r1b_db):

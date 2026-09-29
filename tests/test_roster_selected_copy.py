@@ -94,6 +94,13 @@ def test_selected_copy_browser_scope_actions_modal_and_reload(r1b_db):
             for rid in [ids[0],ids[2]]:page.locator(f'[data-roster-select-row][value="{rid}"]').check()
             page.locator('[data-roster-selection-menu-toggle]').click();page.locator('[data-roster-copy-selected]').click()
             modal=page.locator('#rosterCopyTargetModal');modal.wait_for(state='visible')
+            assert modal.evaluate("""(dialog) => {
+              const panel = document.querySelector('.roster-method-content');
+              panel.scrollIntoView({block: 'center'});
+              const rect = panel.getBoundingClientRect();
+              const topElement = document.elementFromPoint(rect.left + 30, rect.top + 30);
+              return topElement === dialog || dialog.contains(topElement);
+            }""")
             page.locator('#copy-target-from').fill('2026-10-10');modal.locator('button[type=submit]').click()
             page.wait_for_url('**month=2026-10*',timeout=60000, wait_until='networkidle')
             assert page.locator('.roster-list-table tbody tr').count()==2

@@ -212,7 +212,7 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
             page.locator('#roster-edit-status').select_option('cancelled')
             page.locator('#rosterEditForm button[type=submit]').click()
             page.reload()
-            assert page.locator('.roster-status.is-cancelled').count() == 1
+            assert page.locator('.roster-list-date.is-cancelled').count() == 1
             page.set_viewport_size({'width': 390, 'height': 844})
             assert page.locator('#roster-period-start').is_visible()
             for scope, expected in [('EMPLOYEE', ['91500', '91501']), ('SITE', [str(client_shift)]), ('CLIENT', [])]:

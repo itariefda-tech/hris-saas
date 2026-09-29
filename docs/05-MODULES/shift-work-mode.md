@@ -275,10 +275,15 @@ entry point global dan tidak dihitung saat render awal Project Workspace, sehing
 Roster Project tidak tertahan oleh perhitungan lintas hari.
 Daftar Hasil Roster berada di bawah area metode, memakai Project/bulan yang sama dan
 memuat semua sumber, termasuk `rotation_template`, `copy`, dan import. Filter Employee
-opsional hanya mempersempit daftar hasil dan matriks; mengganti metode tidak memfilter
-sumber hasil. Daftar memakai tabel canonical: tanggal/status/lock,
-Employee dan Client–Site, Shift/jam, Work Mode/sumber, serta Edit/Hapus dan status
-publikasi per baris. Import membuka modal canonical; Bulk menyediakan Lock Roster
+dan Tanggal opsional mempersempit daftar hasil saja; Tanggal dibatasi ke bulan daftar.
+Matriks tetap menampilkan seluruh Employee Project pada periode yang dipilih;
+mengganti metode tidak memfilter sumber hasil. Daftar memakai satu baris per roster
+dengan kolom operasional Tanggal, Employee, Jabatan, Shift, Kode & Jam Shift,
+Work Mode, Status, Lock, Sumber, Catatan, Dikunci Pada, dan Dibuat Pada.
+Kode & Jam Shift memakai format `KODE | HH:MM - HH:MM`. Semua kolom operasional
+tampil secara bawaan dan dapat diatur lewat Kelola Kolom; pilihan disimpan di browser.
+Kolom Aksi selalu terlihat agar Edit, Lock, dan Bulk tetap dapat digunakan. Roster
+cancelled juga dibedakan pada tanggalnya. Import membuka modal canonical; Bulk menyediakan Lock Roster
 dan Hapus, sedangkan Salin tersedia saat metode Harian dipilih. Aksi pilihan tetap
 dibatasi ke Project/bulan yang sedang dipilih; guard Final, Penggantian, Attendance,
 version, permission, dan tenant tetap dimiliki server. Tampilan tabel dan horizontal
@@ -503,7 +508,7 @@ Import Roster memakai modal dari tombol `Import` sebelum tombol info `!` pada ba
 aksi Daftar Roster, bukan child binder. URL import lama membuka modal di atas daftar;
 upload CSV, download template, endpoint, dan validasi existing tetap dipertahankan.
 Modal mendukung Escape, fokus keyboard, dan scroll pada layar kecil.
-Modal Import dan Status Publikasi Roster berada di atas layer panel binder,
+Modal Import, Status Publikasi Roster, target Salin, dan progres Salin berada di atas layer panel binder,
 sehingga editor Roster Harian tidak menembus overlay maupun menerima klik di belakangnya.
 
 Salin Roster terintegrasi di Daftar Hasil Roster saat metode Harian dipilih. Tombol `Bulk` di toolbar daftar
@@ -520,9 +525,11 @@ referensi ID source. Parser/endpoint copy legacy dipertahankan, sedangkan URL/ta
 Salin lama membuka workspace Roster. Tidak ada child tab/form Salin terpisah.
 
 Toolbar pilihan roster menempatkan petunjuk/jumlah pilihan di kiri dan tombol Pilih
-di kanan. Menu `⋮` tersembunyi sampai mode Pilih aktif. Header Aksi berganti menjadi
-label Semua + checkbox untuk memilih/melepas seluruh baris daftar yang tampil,
-dengan indikator indeterminate saat hanya sebagian dipilih.
+di kanan. Menu `⋮` tersembunyi sampai mode Pilih aktif. Header Aksi menampilkan
+checkbox `Hal.` di kiri untuk memilih/melepas baris pada halaman pagination aktif,
+serta checkbox `Semua` di kanan untuk seluruh hasil filter lintas halaman.
+Pilihan pada halaman lain dipertahankan ketika berpindah halaman. Kedua checkbox
+menampilkan indikator indeterminate saat sebagian scope-nya dipilih.
 
 Header Daftar Roster memuat jumlah roster, Perubahan Terjadwal, Log History, tombol Import, dan info publication `!`.
 Perubahan Terjadwal dan Log History beserta modalnya tersedia sejak halaman pertama
