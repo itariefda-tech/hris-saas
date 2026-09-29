@@ -148,13 +148,13 @@
 
 <!-- Approval Modal -->
 <div class="modal" id="approvalModal" aria-hidden="true">
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="approvalTitle">
+  <div class="modal-card" style="max-width:540px;" role="dialog" aria-modal="true" aria-labelledby="approvalTitle">
     <div class="modal-title" id="approvalTitle">Konfirmasi Approval</div>
     <div class="modal-body">
-      <p id="approvalMessage">Apakah Anda yakin ingin menyetujui request ini?</p>
+      <div id="approvalDetailCard" style="background:color-mix(in srgb, var(--panel) 90%, var(--border)); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:14px; display:flex; flex-direction:column; gap:8px;"></div>
       <div class="field-group">
-        <label for="approvalNote">Catatan (opsional untuk approve, wajib untuk reject)</label>
-        <textarea id="approvalNote" class="input" rows="3" placeholder="Tambahkan catatan..."></textarea>
+        <label for="approvalNote" style="font-weight:600; font-size:13px;">Catatan (opsional untuk approve, wajib untuk reject):</label>
+        <textarea id="approvalNote" class="input" rows="2" placeholder="Tambahkan catatan keputusan..."></textarea>
       </div>
     </div>
     <div class="modal-footer">
@@ -167,42 +167,36 @@
   </div>
 </div>
 
-<script src="{{ url_for('static', filename='js/dashboard_admin.js') }}?v={{ boot_id|default('') }}"></script>
+<!-- Photo Preview Modal -->
+<div class="modal" id="photoModal" aria-hidden="true">
+  <div class="modal-card" style="max-width:560px;" role="dialog" aria-modal="true" aria-labelledby="photoModalTitle">
+    <div class="modal-title" id="photoModalTitle">Bukti Lampiran Foto</div>
+    <div class="modal-body" style="text-align:center; padding:16px;">
+      <img id="photoModalImg" src="" alt="Bukti Foto Lampiran" style="max-width:100%; max-height:480px; border-radius:10px; object-fit:contain; border:1px solid var(--border);" />
+    </div>
+    <div class="modal-footer">
+      <button class="btn secondary" type="button" id="btnPhotoClose">Tutup</button>
+    </div>
+  </div>
+</div>
+
 <script>
 (function() {
-  // Tab switching
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
   const tabBtns = document.querySelectorAll('.live-report-child-tab');
   const tabPanels = document.querySelectorAll('.tab-panel');
-  
-  tabBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const targetTab = btn.dataset.tab;
-      
-      // Update active states
-      tabBtns.forEach(b => b.classList.remove('active'));
-      tabPanels.forEach(p => p.classList.remove('active'));
-      
-      btn.classList.add('active');
-      tabBtns.forEach(b => b.setAttribute('aria-selected', b === btn ? 'true' : 'false'));
-      document.getElementById(`tab-${targetTab}`).classList.add('active');
-      
-      // Load data for the active tab
-      if (targetTab === 'attendance') {
-        loadAttendanceData();
-      } else if (targetTab === 'leave') {
-        loadLeaveData();
-      }
-    });
-  });
-  
-  // Load initial data, including canonical deep-links from Project Workspace.
-  const requestedTab = new URLSearchParams(window.location.search).get('tab');
-  const requestedButton = requestedTab
-    ? Array.from(tabBtns).find(btn => btn.dataset.tab === requestedTab)
-    : null;
-  if (requestedButton) requestedButton.click();
-  else loadAttendanceData();
+  let currentAttendanceStatus = 'pending';
+  let currentLeaveStatus = 'pending';
+
+  function escapeHtml(text) {
+    if (text === null || text === undefined) return '';
+    return String(text)
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
 
   function htmlAttr(value) {
     return String(value || '-')
@@ -211,8 +205,77 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
   }
-  
-  let currentAttendanceStatus = 'pending';
+
+  function formatDateTime(dateStr) {
+    if (!dateStr) return '-';
+    try {
+      const date = new Date(dateStr);
+      if (isNaN(date.getTime())) return dateStr;
+      return date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+    } catch (_) {
+      return dateStr;
+    }
+  }
+
+  function formatDate(dateStr) {
+    if (!dateStr) return '-';
+    try {
+      const date = new Date(dateStr);
+      if (isNaN(date.getTime())) return dateStr;
+      return date.toLocaleDateString('id-ID', { dateStyle: 'medium' });
+    } catch (_) {
+      return dateStr;
+    }
+  }
+
+  function formatDateRange(fromDate, toDate) {
+    if (!fromDate && !toDate) return '-';
+    if (fromDate === toDate) return formatDate(fromDate);
+    return `${formatDate(fromDate)} - ${formatDate(toDate)}`;
+  }
+
+  function getTypeBadge(action, corrType, punchAction) {
+    const act = String(action || '').trim().toLowerCase();
+    const corr = String(corrType || '').trim().toLowerCase();
+    const punch = String(punchAction || '').trim().toLowerCase();
+
+    if (act === 'error-in' || (corr === 'missing_punch' && punch === 'checkin')) {
+      return '<span class="badge" style="background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.3); font-weight:750;">Error-In (Missing Masuk)</span>';
+    }
+    if (act === 'error-out' || (corr === 'missing_punch' && punch === 'checkout')) {
+      return '<span class="badge" style="background:rgba(245,158,11,0.15); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-weight:750;">Error-Out (Missing Pulang)</span>';
+    }
+    if (act === 'correct-in' || (corr === 'update_event' && punch === 'checkin')) {
+      return '<span class="badge" style="background:rgba(59,130,246,0.15); color:#3b82f6; border:1px solid rgba(59,130,246,0.3); font-weight:750;">Correct-In (Koreksi Masuk)</span>';
+    }
+    if (act === 'correct-out' || (corr === 'update_event' && punch === 'checkout')) {
+      return '<span class="badge" style="background:rgba(139,92,246,0.15); color:#8b5cf6; border:1px solid rgba(139,92,246,0.3); font-weight:750;">Correct-Out (Koreksi Pulang)</span>';
+    }
+    return `<span class="badge">${escapeHtml(action || 'Manual')}</span>`;
+  }
+
+  function switchTab(targetTab) {
+    tabBtns.forEach(b => {
+      const isActive = b.dataset.tab === targetTab;
+      b.classList.toggle('active', isActive);
+      b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+    tabPanels.forEach(p => {
+      p.classList.toggle('active', p.id === `tab-${targetTab}`);
+    });
+
+    if (targetTab === 'attendance') {
+      loadAttendanceData();
+    } else if (targetTab === 'leave') {
+      loadLeaveData();
+    }
+  }
+
+  tabBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      switchTab(btn.dataset.tab);
+    });
+  });
 
   document.querySelectorAll('.attendance-status-filter').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -223,16 +286,16 @@
     });
   });
 
-  // Functions
   function loadAttendanceData(status = currentAttendanceStatus) {
     const tbody = document.getElementById('attendanceRows');
+    if (!tbody) return;
     const canApprove = tbody.dataset.canApproveManual === '1';
-    tbody.innerHTML = '<tr><td colspan="4" class="muted"><span class="spinner" aria-hidden="true"></span> Memuat data...</td></tr>';
-    
+    tbody.innerHTML = '<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;"><span class="spinner" aria-hidden="true"></span> Memuat data...</td></tr>';
+
     fetch(`/api/attendance/pending?status=${encodeURIComponent(status)}`)
       .then(r => r.json())
       .then(response => {
-        if (response.ok) {
+        if (response.ok && Array.isArray(response.data)) {
           renderAttendanceTable(response.data, tbody, canApprove, status);
         } else {
           showError(tbody, 'Gagal memuat data');
@@ -240,15 +303,97 @@
       })
       .catch(() => showError(tbody, 'Gagal memuat data'));
   }
-  
+
+  function renderAttendanceTable(data, tbody, canApprove, status = 'pending') {
+    if (!data || data.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;">Tidak ada pengajuan attendance dengan status ${escapeHtml(status)}.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = data.map(item => {
+      const isPending = (item.status || '').toUpperCase() === 'PENDING';
+      const timeDisplay = (item.before_time && item.before_time !== item.time)
+        ? `<div><span class="muted" style="text-decoration:line-through; font-size:12px;">${escapeHtml(item.before_time)}</span> &rarr; <strong style="color:var(--accent); font-size:13.5px;">${escapeHtml(item.time || '-')}</strong></div>`
+        : `<strong>${escapeHtml(item.time || '-')}</strong>`;
+
+      const photoButton = item.has_attachment && item.attachment_url
+        ? `<div style="margin-top:6px;"><button type="button" class="btn xs secondary btn-view-photo" data-photo-url="${escapeHtml(item.attachment_url)}" style="font-size:11px; padding:3px 8px; display:inline-flex; align-items:center; gap:4px;"><span>📷</span> <span>Lihat Bukti Foto</span></button></div>`
+        : '';
+
+      const actionsCell = isPending && canApprove
+        ? `<button class="btn small primary approval-open" data-approval-type="attendance" data-approval-kind="${escapeHtml(item.request_kind || 'manual')}" data-approval-id="${item.id}" data-item='${htmlAttr(JSON.stringify(item))}'>Review</button>`
+        : (item.status === 'APPROVED'
+            ? `<span class="badge success">APPROVED</span>`
+            : item.status === 'REJECTED'
+              ? `<span class="badge danger">REJECTED</span>`
+              : `<span class="badge pending">${escapeHtml(item.status)}</span>`);
+
+      const reviewNoteSub = !isPending && item.review_note
+        ? `<div class="muted small" style="margin-top:4px;">Catatan: ${escapeHtml(item.review_note)}</div>`
+        : '';
+
+      return `
+        <tr>
+          <td>
+            <div class="attendance-cell-pair">
+              <div class="attendance-cell-main">
+                <strong>${formatDateTime(item.created_at)}</strong>
+                <span>Diajukan</span>
+              </div>
+              <div class="attendance-cell-sub">
+                <strong>${escapeHtml(item.employee_name || item.employee_email || '-')}</strong>
+                <span>${escapeHtml(item.employee_email || '-')}</span>
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="attendance-cell-pair">
+              <div class="attendance-cell-main">
+                <strong>${formatDate(item.date)}</strong>
+                <span>Tanggal</span>
+              </div>
+              <div class="attendance-cell-sub">
+                ${timeDisplay}
+                <span>Waktu</span>
+              </div>
+            </div>
+          </td>
+          <td class="approval-reason-cell">
+            <div class="attendance-cell-pair">
+              <div class="attendance-cell-main">
+                ${getTypeBadge(item.action, item.correction_type, item.punch_action)}
+              </div>
+              <div class="attendance-cell-sub">
+                <div class="approval-reason" style="font-size:12.5px;">${escapeHtml(item.reason || '-')}</div>
+                ${photoButton}
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="attendance-cell-pair approval-cell-actions">
+              <div class="attendance-cell-main">
+                ${actionsCell}
+              </div>
+              <div class="attendance-cell-sub">
+                ${reviewNoteSub}
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
   function loadLeaveData() {
     const tbody = document.getElementById('leaveRows');
+    if (!tbody) return;
     const canApprove = tbody.dataset.canApproveLeave === '1';
-    
+    tbody.innerHTML = '<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;"><span class="spinner" aria-hidden="true"></span> Memuat data...</td></tr>';
+
     fetch('/api/leave/pending')
       .then(r => r.json())
       .then(response => {
-        if (response.ok) {
+        if (response.ok && Array.isArray(response.data)) {
           renderLeaveTable(response.data, tbody, canApprove);
         } else {
           showError(tbody, 'Gagal memuat data');
@@ -256,75 +401,13 @@
       })
       .catch(() => showError(tbody, 'Gagal memuat data'));
   }
-  
-  function renderAttendanceTable(data, tbody, canApprove, status = 'pending') {
-    if (!data || data.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="4" class="muted">Tidak ada manual attendance dengan status ${status}.</td></tr>`;
-      return;
-    }
-    
-    tbody.innerHTML = data.map(item => `
-      <tr>
-        <td>
-          <div class="attendance-cell-pair">
-            <div class="attendance-cell-main">
-              <strong>${formatDateTime(item.created_at)}</strong>
-              <span>Diajukan</span>
-            </div>
-            <div class="attendance-cell-sub">
-              <strong>${item.employee_name || item.employee_email || '-'}</strong>
-              <span>${item.employee_email || '-'}</span>
-            </div>
-          </div>
-        </td>
-        <td>
-          <div class="attendance-cell-pair">
-            <div class="attendance-cell-main">
-              <strong>${formatDate(item.date)}</strong>
-              <span>Tanggal</span>
-            </div>
-            <div class="attendance-cell-sub">
-              <strong>${item.time || '-'}</strong>
-              <span>Waktu</span>
-            </div>
-          </div>
-        </td>
-        <td class="approval-reason-cell">
-          <div class="attendance-cell-pair">
-            <div class="attendance-cell-main">
-              <strong>${item.action || '-'}</strong>
-              <span>Aksi</span>
-            </div>
-            <div class="attendance-cell-sub">
-              <strong class="approval-reason">${item.reason || '-'}</strong>
-              <span>Alasan</span>
-            </div>
-          </div>
-        </td>
-        <td>
-          <div class="attendance-cell-pair approval-cell-actions">
-            <div class="attendance-cell-main">
-              <strong><span class="badge ${item.status === 'APPROVED' ? 'approved' : item.status === 'REJECTED' ? 'danger' : 'pending'}">${item.status}</span></strong>
-              <span>Status</span>
-            </div>
-            <div class="attendance-cell-sub">
-              ${status === 'pending' && canApprove
-                ? `<button class="btn small primary approval-open" data-approval-type="attendance" data-approval-kind="${item.request_kind || 'manual'}" data-approval-id="${item.id}" data-approval-name="${htmlAttr(item.employee_name || item.employee_email || '-')}">Approve</button>`
-                : (item.review_note ? `<span class="muted small">${htmlAttr(item.review_note)}</span>` : '<strong>-</strong>')}
-              <span>${status === 'pending' ? 'Approve' : 'Catatan'}</span>
-            </div>
-          </div>
-        </td>
-      </tr>
-    `).join('');
-  }
-  
+
   function renderLeaveTable(data, tbody, canApprove) {
     if (!data || data.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" class="muted">Tidak ada pending leave requests.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;">Tidak ada pending leave requests.</td></tr>';
       return;
     }
-    
+
     tbody.innerHTML = data.map(item => `
       <tr>
         <td>
@@ -334,7 +417,7 @@
               <span>Diajukan</span>
             </div>
             <div class="attendance-cell-sub">
-              <strong>${item.employee_email || '-'}</strong>
+              <strong>${escapeHtml(item.employee_email || '-')}</strong>
               <span>Pegawai</span>
             </div>
           </div>
@@ -342,11 +425,11 @@
         <td class="approval-reason-cell">
           <div class="attendance-cell-pair">
             <div class="attendance-cell-main">
-              <strong><span class="badge">${item.type}</span></strong>
+              <strong><span class="badge">${escapeHtml(item.type)}</span></strong>
               <span>Tipe</span>
             </div>
             <div class="attendance-cell-sub">
-              <strong class="approval-reason">${item.reason || '-'}</strong>
+              <strong class="approval-reason">${escapeHtml(item.reason || '-')}</strong>
               <span>Alasan</span>
             </div>
           </div>
@@ -358,7 +441,7 @@
               <span>Tanggal</span>
             </div>
             <div class="attendance-cell-sub">
-              <strong><span class="badge pending">${item.status}</span></strong>
+              <strong><span class="badge pending">${escapeHtml(item.status)}</span></strong>
               <span>Status</span>
             </div>
           </div>
@@ -366,11 +449,9 @@
         <td>
           <div class="attendance-cell-pair approval-cell-actions">
             <div class="attendance-cell-main">
-              ${canApprove ? `<button class="btn small primary approval-open" data-approval-type="leave" data-approval-id="${item.id}" data-approval-name="${htmlAttr(item.employee_email || '-')}">Approve</button>` : '<strong>-</strong>'}
-              <span>Approve</span>
+              ${canApprove ? `<button class="btn small primary approval-open" data-approval-type="leave" data-approval-id="${item.id}" data-approval-name="${htmlAttr(item.employee_email || '-')}">Review</button>` : '<strong>-</strong>'}
             </div>
             <div class="attendance-cell-sub">
-              <strong>${canApprove ? 'Review' : '-'}</strong>
               <span>Aksi</span>
             </div>
           </div>
@@ -378,92 +459,149 @@
       </tr>
     `).join('');
   }
-  
+
   function showError(tbody, message) {
-    tbody.innerHTML = `<tr><td colspan="4" class="muted">${message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;">${escapeHtml(message)}</td></tr>`;
   }
-  
-  function formatDateTime(dateStr) {
-    if (!dateStr) return '-';
-    const date = new Date(dateStr);
-    return date.toLocaleString('id-ID');
-  }
-  
-  function formatDate(dateStr) {
-    if (!dateStr) return '-';
-    const date = new Date(dateStr);
-    return date.toLocaleDateString('id-ID');
-  }
-  
-  function formatDateRange(fromDate, toDate) {
-    if (fromDate === toDate) {
-      return formatDate(fromDate);
-    }
-    return `${formatDate(fromDate)} - ${formatDate(toDate)}`;
-  }
-  
+
   // Modal functions
-  window.showApprovalModal = function(type, id, employeeName, kind = 'manual') {
+  window.showApprovalModal = function(type, id, itemData, kind = 'manual') {
     const modal = document.getElementById('approvalModal');
     const title = document.getElementById('approvalTitle');
-    const message = document.getElementById('approvalMessage');
+    const detailCard = document.getElementById('approvalDetailCard');
     const noteField = document.getElementById('approvalNote');
-    
-    title.textContent = `Approval - ${type === 'attendance' ? (kind === 'correction' ? 'Attendance Correction / Regularization' : 'Manual Attendance') : 'Leave Request'}`;
-    message.textContent = `Approve/Reject request dari ${employeeName}?`;
-    noteField.value = '';
-    
+
     modal.dataset.type = type;
     modal.dataset.id = id;
     modal.dataset.approvalKind = kind;
+    noteField.value = '';
+
+    if (type === 'attendance') {
+      const item = typeof itemData === 'object' && itemData !== null ? itemData : {};
+      const typeBadge = getTypeBadge(item.action, item.correction_type, item.punch_action);
+      const timeStr = item.before_time && item.before_time !== item.time
+        ? `<span class="muted" style="text-decoration:line-through;">${escapeHtml(item.before_time)}</span> &rarr; <strong style="color:var(--accent);">${escapeHtml(item.time || '-')}</strong>`
+        : `<strong>${escapeHtml(item.time || '-')}</strong>`;
+
+      title.textContent = `Review ${kind === 'correction' ? 'Attendance Correction' : 'Manual Attendance'}`;
+      detailCard.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div>
+            <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--muted);">Pegawai</div>
+            <div style="font-weight:700; font-size:14px; margin-top:2px;">${escapeHtml(item.employee_name || item.employee_email || '-')}</div>
+            <div class="muted small">${escapeHtml(item.employee_email || '-')}</div>
+          </div>
+          <div>${typeBadge}</div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:6px; padding-top:8px; border-top:1px solid var(--border);">
+          <div>
+            <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--muted);">Tanggal</div>
+            <div style="font-weight:600; margin-top:2px;">${formatDate(item.date)}</div>
+          </div>
+          <div>
+            <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--muted);">Waktu Presensi</div>
+            <div style="margin-top:2px;">${timeStr}</div>
+          </div>
+        </div>
+        <div style="margin-top:6px; padding-top:8px; border-top:1px solid var(--border);">
+          <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--muted);">Alasan</div>
+          <div style="margin-top:2px; font-size:13px; line-height:1.4;">${escapeHtml(item.reason || '-')}</div>
+        </div>
+        ${item.has_attachment && item.attachment_url ? `
+          <div style="margin-top:6px; padding-top:8px; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:space-between;">
+            <span style="font-size:12px; font-weight:600;">Bukti Foto Lampiran:</span>
+            <button type="button" class="btn xs secondary btn-view-photo" data-photo-url="${escapeHtml(item.attachment_url)}" style="font-size:11px; padding:3px 8px;">📷 Tampilkan Foto</button>
+          </div>
+        ` : ''}
+      `;
+    } else {
+      title.textContent = 'Approval - Leave Request';
+      detailCard.innerHTML = `<p>Approve/Reject cuti/izin untuk <strong>${escapeHtml(itemData?.employee_email || itemData || '-')}</strong>?</p>`;
+    }
+
     modal.setAttribute('aria-hidden', 'false');
     modal.classList.add('show');
   };
 
+  // Click delegators
   document.addEventListener('click', (event) => {
     const button = event.target.closest('.approval-open');
-    if (!button) return;
-    window.showApprovalModal(
-      button.dataset.approvalType,
-      parseInt(button.dataset.approvalId, 10),
-      button.dataset.approvalName || '-',
-      button.dataset.approvalKind || 'manual'
-    );
+    if (button) {
+      let item = null;
+      try {
+        item = button.dataset.item ? JSON.parse(button.dataset.item) : { employee_email: button.dataset.approvalName };
+      } catch (_) {
+        item = { employee_email: button.dataset.approvalName };
+      }
+      window.showApprovalModal(
+        button.dataset.approvalType,
+        parseInt(button.dataset.approvalId, 10),
+        item,
+        button.dataset.approvalKind || 'manual'
+      );
+      return;
+    }
+
+    const photoBtn = event.target.closest('.btn-view-photo');
+    if (photoBtn) {
+      const url = photoBtn.dataset.photoUrl;
+      if (url) {
+        const photoModal = document.getElementById('photoModal');
+        const photoImg = document.getElementById('photoModalImg');
+        if (photoModal && photoImg) {
+          photoImg.src = url;
+          photoModal.setAttribute('aria-hidden', 'false');
+          photoModal.classList.add('show');
+        }
+      }
+      return;
+    }
   });
-  
-  // Modal close
-  document.getElementById('btnApprovalCancel').addEventListener('click', () => {
+
+  // Modal close handlers
+  document.getElementById('btnApprovalCancel')?.addEventListener('click', () => {
     const modal = document.getElementById('approvalModal');
     modal.setAttribute('aria-hidden', 'true');
     modal.classList.remove('show');
   });
-  
+
+  document.getElementById('btnPhotoClose')?.addEventListener('click', () => {
+    const modal = document.getElementById('photoModal');
+    modal.setAttribute('aria-hidden', 'true');
+    modal.classList.remove('show');
+  });
+
   // Approval actions
-  document.getElementById('btnApprovalApprove').addEventListener('click', () => {
+  document.getElementById('btnApprovalApprove')?.addEventListener('click', () => {
     processApproval('approve');
   });
-  
-  document.getElementById('btnApprovalReject').addEventListener('click', () => {
+
+  document.getElementById('btnApprovalReject')?.addEventListener('click', () => {
     processApproval('reject');
   });
-  
+
   function processApproval(action) {
     const modal = document.getElementById('approvalModal');
     const type = modal.dataset.type;
     const id = modal.dataset.id;
     const kind = modal.dataset.approvalKind || 'manual';
-    const note = document.getElementById('approvalNote').value;
-    
-    if (action === 'reject' && !note.trim()) {
+    const note = (document.getElementById('approvalNote')?.value || '').trim();
+
+    if (action === 'reject' && !note) {
       alert('Alasan penolakan wajib diisi.');
       return;
     }
-    
+
     const endpoint = type === 'attendance'
       ? (action === 'reject' ? '/api/attendance/reject' : '/api/attendance/approve')
       : '/api/leave/approve';
-    const payload = { id: parseInt(id), request_kind: kind, action, note: note.trim() || null };
-    
+    const payload = { id: parseInt(id, 10), request_kind: kind, action, note: note || null };
+
+    const btnApprove = document.getElementById('btnApprovalApprove');
+    const btnReject = document.getElementById('btnApprovalReject');
+    if (btnApprove) btnApprove.disabled = true;
+    if (btnReject) btnReject.disabled = true;
+
     fetch(endpoint, {
       method: 'POST',
       headers: {
@@ -474,29 +612,14 @@
     })
     .then(r => r.json())
     .then(response => {
+      if (btnApprove) btnApprove.disabled = false;
+      if (btnReject) btnReject.disabled = false;
+
       if (response.ok) {
         modal.setAttribute('aria-hidden', 'true');
         modal.classList.remove('show');
 
-        if (type === 'leave' && action === 'approve' && response.coverage_url) {
-          const leaveAlert = document.getElementById('leaveAlert');
-          leaveAlert.replaceChildren();
-          leaveAlert.append(document.createTextNode(`${response.message} `));
-          const link = document.createElement('a');
-          link.className = 'btn small primary';
-          link.href = response.coverage_url;
-          link.textContent = response.coverage_badge || 'Buat Penggantian';
-          leaveAlert.append(link);
-          leaveAlert.style.display = 'flex';
-          leaveAlert.style.alignItems = 'center';
-          leaveAlert.style.justifyContent = 'space-between';
-          leaveAlert.setAttribute('role', 'status');
-        } else {
-          alert(response.message);
-        }
-
-        // Reload current tab
-        const activeTab = document.querySelector('.live-report-child-tab.active').dataset.tab;
+        const activeTab = document.querySelector('.live-report-child-tab.active')?.dataset.tab || 'attendance';
         if (activeTab === 'attendance') {
           loadAttendanceData(currentAttendanceStatus);
         } else if (activeTab === 'leave') {
@@ -506,8 +629,16 @@
         alert(response.message || 'Gagal memproses approval');
       }
     })
-    .catch(() => alert('Terjadi kesalahan saat memproses approval'));
+    .catch(() => {
+      if (btnApprove) btnApprove.disabled = false;
+      if (btnReject) btnReject.disabled = false;
+      alert('Terjadi kesalahan saat memproses approval');
+    });
   }
+
+  // Initial load
+  const requestedTab = new URLSearchParams(window.location.search).get('tab') || 'attendance';
+  switchTab(requestedTab);
 })();
 </script>
 {% endblock %}

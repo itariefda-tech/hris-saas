@@ -7909,6 +7909,43 @@ def create_app() -> Flask:
         items = _fetch_manual_requests(status, user)
         return jsonify(ok=True, data=items), 200
 
+    @app.route("/api/attendance/correction/<int:request_id>/attachment", methods=["GET"])
+    def attendance_correction_attachment(request_id: int):
+        user = _current_user()
+        forbidden = _require_api_role(user, ADMIN_ROLES | EMPLOYEE_ROLES)
+        if forbidden:
+            return forbidden
+        corr = _attendance_correction_by_id(request_id)
+        if not corr:
+            return jsonify(ok=False, message="Data tidak ditemukan."), 404
+        if (
+            user.role not in ADMIN_ROLES
+            and int(corr.get("employee_user_id") or 0) != user.id
+            and (corr.get("employee_email") or "").strip().lower() != (user.email or "").strip().lower()
+        ):
+            return _json_forbidden()
+        try:
+            after_payload = json.loads(corr.get("after_json") or "{}")
+        except (TypeError, ValueError):
+            after_payload = {}
+        raw_b64 = str(after_payload.get("attachment_base64") or after_payload.get("photo_base64") or "").strip()
+        if not raw_b64:
+            return jsonify(ok=False, message="Tidak ada lampiran foto."), 404
+        mime = "image/jpeg"
+        if "," in raw_b64:
+            header, base64_data = raw_b64.split(",", 1)
+            if "png" in header:
+                mime = "image/png"
+            elif "webp" in header:
+                mime = "image/webp"
+        else:
+            base64_data = raw_b64
+        try:
+            img_bytes = base64.b64decode(base64_data)
+        except Exception:
+            return jsonify(ok=False, message="Format lampiran tidak valid."), 400
+        return Response(img_bytes, mimetype=mime, headers={"Cache-Control": "private, max-age=3600"})
+
     @app.route("/api/attendance/regularizations", methods=["GET"])
     def attendance_regularizations():
         user = _current_user()
@@ -48137,6 +48174,101 @@ def _materialize_attendance_correction_with_conn(
         event_id = _insert_attendance_event_contract_with_conn(conn, event)
         if event_id:
             materialized.append(event_id)
+
+        # Synchronize with canonical operational attendance table so that
+        # employee today attendance, duty status, and live reports reflect the approval.
+        norm_event_type = _normalize_attendance_action(event_type)
+        if norm_event_type in {ATTENDANCE_ACTION_CHECKIN, ATTENDANCE_ACTION_CHECKOUT} and time_value and _table_exists(conn, "attendance"):
+            emp_name = None
+            if employee_id:
+                emp_row = conn.execute("SELECT full_name, name FROM employees WHERE id = ?", (employee_id,)).fetchone()
+                if emp_row:
+                    emp_name = emp_row["full_name"] or emp_row["name"]
+            if not emp_name and employee_user_id:
+                u_row = conn.execute("SELECT name FROM users WHERE id = ?", (employee_user_id,)).fetchone()
+                if u_row:
+                    emp_name = u_row["name"]
+            if not emp_name:
+                emp_name = employee_email or "-"
+
+            query_conds = ["date = ?", "lower(action) = ?"]
+            query_vals: list[object] = [work_date, norm_event_type.lower()]
+            if employee_id and employee_email:
+                query_conds.append("(employee_id = ? OR lower(employee_email) = ?)")
+                query_vals.extend([employee_id, employee_email.strip().lower()])
+            elif employee_id:
+                query_conds.append("employee_id = ?")
+                query_vals.append(employee_id)
+            elif employee_email:
+                query_conds.append("lower(employee_email) = ?")
+                query_vals.append(employee_email.strip().lower())
+
+            existing_att = conn.execute(
+                f"""
+                SELECT id, time, action FROM attendance
+                WHERE {' AND '.join(query_conds)}
+                ORDER BY id DESC LIMIT 1
+                """,
+                tuple(query_vals),
+            ).fetchone()
+
+            if existing_att:
+                conn.execute(
+                    """
+                    UPDATE attendance
+                    SET time = ?, method = COALESCE(method, 'correction'), source = 'correction'
+                    WHERE id = ?
+                    """,
+                    (time_value, existing_att["id"]),
+                )
+            else:
+                tenant_id = contract.get("tenant_id")
+                client_id = contract.get("client_id")
+                site_id = contract.get("site_id")
+                assignment_id = contract.get("assignment_id")
+                conn.execute(
+                    """
+                    INSERT INTO attendance (
+                        tenant_id, employee_id, client_id, branch_id, employee_name, employee_email,
+                        date, time, action, method, selfie_path, source, manual_request_id, created_at,
+                        assignment_id, site_id, policy_snapshot, work_plan_source, work_plan_snapshot,
+                        scheduled_shift_id, scheduled_shift_name, scheduled_start, scheduled_end,
+                        scheduled_is_overnight, scheduled_is_off_day, work_mode,
+                        work_mode_policy_id, work_mode_policy_version_id, work_mode_policy_snapshot
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        tenant_id,
+                        employee_id,
+                        client_id,
+                        site_id,
+                        emp_name,
+                        employee_email,
+                        work_date,
+                        time_value,
+                        norm_event_type,
+                        "correction",
+                        None,
+                        "correction",
+                        None,
+                        _now_ts(),
+                        assignment_id,
+                        site_id,
+                        json.dumps(work_plan.get("attendance_policy") or {}, ensure_ascii=True, sort_keys=True),
+                        contract.get("source"),
+                        json.dumps(contract, ensure_ascii=True, sort_keys=True),
+                        contract.get("shift_id"),
+                        work_plan.get("shift_name"),
+                        contract.get("scheduled_start"),
+                        contract.get("scheduled_end"),
+                        1 if contract.get("is_overnight") else 0,
+                        1 if contract.get("is_off_day") else 0,
+                        contract.get("work_mode"),
+                        contract.get("work_mode_policy_id"),
+                        contract.get("work_mode_policy_version_id"),
+                        json.dumps(contract.get("work_mode_policy_snapshot") or {}, ensure_ascii=True, sort_keys=True),
+                    ),
+                )
     return materialized
 
 
@@ -76650,6 +76782,11 @@ def _fetch_manual_requests(
         rows = [dict(row) for row in cur.fetchall()]
         for r in rows:
             r["request_kind"] = "manual"
+            r["has_attachment"] = bool(r.get("selfie_path"))
+            r["attachment_url"] = _public_upload_url(r.get("selfie_path")) if r.get("selfie_path") else None
+            r["before_time"] = ""
+            r["punch_action"] = _normalize_attendance_action(r.get("action"))
+            r["correction_type"] = "manual"
 
         if _table_exists(conn, "attendance_correction_requests"):
             corr_params: list = [status_key]
@@ -76696,6 +76833,14 @@ def _fetch_manual_requests(
                 punch_time = after_payload.get("time") or after_payload.get(punch_action) or ""
                 corr_type = str(c_item.get("correction_type") or "").strip().lower()
 
+                try:
+                    before_payload = json.loads(c_item.get("before_json") or "{}")
+                except (TypeError, ValueError):
+                    before_payload = {}
+                before_time = before_payload.get(punch_action) or before_payload.get("time") or ""
+                has_attachment = bool(after_payload.get("attachment_base64") or after_payload.get("photo_base64"))
+                attachment_url = f"/api/attendance/correction/{c_item['id']}/attachment" if has_attachment else None
+
                 label = "Koreksi"
                 if corr_type == "missing_punch":
                     label = "Error-In" if punch_action == ATTENDANCE_ACTION_CHECKIN else "Error-Out"
@@ -76709,10 +76854,17 @@ def _fetch_manual_requests(
                     "employee_email": c_item["employee_email"],
                     "date": c_item["work_date"],
                     "time": punch_time,
+                    "before_time": before_time,
+                    "has_attachment": has_attachment,
+                    "attachment_url": attachment_url,
                     "action": label,
+                    "punch_action": punch_action,
+                    "correction_type": corr_type,
                     "reason": c_item["reason"],
                     "status": c_item["status"],
                     "review_note": c_item.get("review_note") or "",
+                    "reviewed_by_email": c_item.get("reviewed_by_email") or "",
+                    "reviewed_at": c_item.get("reviewed_at") or "",
                     "created_at": c_item.get("requested_at") or c_item.get("created_at") or "",
                     "created_by_role": "employee",
                 })

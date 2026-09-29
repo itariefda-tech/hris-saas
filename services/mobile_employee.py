@@ -75,7 +75,7 @@ def register_employee_routes(bp, h):
         if not isinstance(payload, dict) or not h._mobile_uuid4(payload.get("client_event_id")):
             return h._mobile_error("VALIDATION_FAILED", "JSON dan client_event_id UUIDv4 diperlukan.", 422)
         allowed = {"client_event_id", "permission_type", "date_from", "date_to", "reason", "attachment_base64"} if kind == "leave" else {
-            "client_event_id", "regularization_type", "date", "time", "reason", "attachment_base64"}
+            "client_event_id", "regularization_type", "date", "time", "before_time", "reason", "attachment_base64"}
         if set(payload) - allowed or any(not isinstance(value, str) for value in payload.values()):
             return h._mobile_error("VALIDATION_FAILED", "Field pengajuan tidak valid.", 422)
         if len(payload.get("reason", "")) > 2000 or len(payload.get("attachment_base64", "")) > 3_000_000:

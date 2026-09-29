@@ -20,9 +20,11 @@ function setActiveTab(name){
   tabPanels.forEach((panel) => panel.classList.toggle("active", panel.id === `tab-${name}`));
 }
 
-tabButtons.forEach((btn) => {
-  btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));
-});
+if (!document.querySelector('.approval-attendance-table') && !document.querySelector('.approval-leave-table')) {
+  tabButtons.forEach((btn) => {
+    btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));
+  });
+}
 
 async function safeFetch(url, options = {}){
   let res = null;
@@ -131,7 +133,7 @@ async function loadApprovals(){
   }
 }
 
-if (leaveRows) {
+if (leaveRows && !document.querySelector('.approval-leave-table')) {
   loadApprovals();
 }
 

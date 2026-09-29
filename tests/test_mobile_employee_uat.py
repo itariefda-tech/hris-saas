@@ -131,8 +131,10 @@ def test_mobile_corrections_keep_direction_and_business_date(mobile_attendance_f
         assert event["event_time"].startswith(f"{expected_day}T{punch}")
         assert event["work_date"] == f["today"]
         assert event["event_type"] == action
-        assert event["event_source"] == "correction"
-        assert conn.execute("SELECT COUNT(*) FROM attendance").fetchone()[0] == 0
+        att_rows = conn.execute("SELECT * FROM attendance WHERE date = ?", (f["today"],)).fetchall()
+        assert len(att_rows) == 1
+        assert att_rows[0]["action"] == action
+        assert att_rows[0]["time"] == punch
     finally:
         conn.close()
     history = client.get(endpoint, headers=headers).get_json()["data"]["items"]
@@ -425,4 +427,133 @@ def test_superadmin_can_reject_mobile_regularizations(mobile_attendance_fixture,
     # Mobile history reflects REJECTED
     history = client.get("/api/v1/mobile/regularizations", headers=headers).get_json()["data"]["items"]
     assert history[0]["status"] == "REJECTED"
+
+
+def test_regularization_approval_contracts_all_four_types(mobile_attendance_fixture, monkeypatch):
+    """
+    Contract verification:
+    - Error-In: approved -> offduty becomes checked in at requested time, duty_status becomes ON_DUTY
+    - Error-Out: approved -> checkout is recorded, duty_status becomes SHIFT_CLOSED
+    - Correct-In: approved -> updates checkin time, duty reflects updated time
+    - Correct-Out: approved -> updates checkout time
+    """
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+
+    # 0. Initial state: No checkin, duty status is OFF_DUTY
+    init_today = client.get("/api/v1/mobile/attendance/today", headers=headers).get_json()["data"]
+    assert init_today["duty_status"] == "OFF_DUTY"
+    assert init_today["checkin_time"] is None
+    assert init_today["checkout_time"] is None
+
+    # Setup admin
+    admin = _actor()
+    conn = h._db_connect()
+    try:
+        conn.execute("INSERT OR IGNORE INTO users(id,email,name,role,password_hash,is_active,tenant_id,tier,created_at) "
+                     "VALUES (?,?,?,?,?,1,?,'enterprise',?)",
+                     (admin.id, admin.email, admin.name, admin.role, "fixture-only", admin.tenant_id, h._now_ts()))
+        conn.commit()
+    finally:
+        conn.close()
+
+    superadmin_client = f["app"].test_client()
+    monkeypatch.setattr(h, "_current_user", lambda: admin)
+    with superadmin_client.session_transaction() as session:
+        session["user"] = dict(id=admin.id, role=admin.role, email=admin.email)
+        session["csrf_token"] = "uat-csrf"
+
+    # 1. Error-In: Employee submits missing_checkin for 08:00
+    res_in = client.post("/api/v1/mobile/regularizations", headers=headers, json=dict(
+        client_event_id=str(uuid4()), regularization_type="missing_checkin",
+        date=f["today"], time="08:00", reason="Lupa absen masuk", attachment_base64=_photo()
+    ))
+    assert res_in.status_code == 201
+    in_req_id = res_in.get_json()["data"]["id"]
+
+    # Verify attachment endpoint serves the image
+    att_res = superadmin_client.get(f"/api/attendance/correction/{in_req_id}/attachment")
+    assert att_res.status_code == 200
+    assert att_res.mimetype in {"image/png", "image/jpeg"}
+
+    # Superadmin approves Error-In
+    approve_in = superadmin_client.post(
+        "/api/attendance/approve",
+        headers={"X-CSRF-Token": "uat-csrf"},
+        json={"id": in_req_id, "request_kind": "correction", "note": "Disetujui"},
+    )
+    assert approve_in.status_code == 200
+
+    # Verification 1: Employee is now checked in at 08:00, duty_status is ON_DUTY!
+    today_after_in = client.get("/api/v1/mobile/attendance/today", headers=headers).get_json()["data"]
+    assert today_after_in["duty_status"] == "ON_DUTY"
+    assert today_after_in["checkin_time"] == "08:00"
+    assert today_after_in["checkout_time"] is None
+
+    # 2. Correct-In: Employee submits update_checkin to correct 08:00 -> 07:45
+    res_cor_in = client.post("/api/v1/mobile/regularizations", headers=headers, json=dict(
+        client_event_id=str(uuid4()), regularization_type="update_checkin",
+        date=f["today"], time="07:45", before_time="08:00", reason="Koreksi jam masuk aktual", attachment_base64=_photo()
+    ))
+    assert res_cor_in.status_code == 201, res_cor_in.get_json()
+    cor_in_id = res_cor_in.get_json()["data"]["id"]
+
+    # Superadmin approves Correct-In
+    approve_cor_in = superadmin_client.post(
+        "/api/attendance/approve",
+        headers={"X-CSRF-Token": "uat-csrf"},
+        json={"id": cor_in_id, "request_kind": "correction", "note": "Koreksi diterima"},
+    )
+    assert approve_cor_in.status_code == 200
+
+    # Verification 2: Checkin time updated to 07:45, duty remains ON_DUTY!
+    today_after_cor_in = client.get("/api/v1/mobile/attendance/today", headers=headers).get_json()["data"]
+    assert today_after_cor_in["duty_status"] == "ON_DUTY"
+    assert today_after_cor_in["checkin_time"] == "07:45"
+
+    # 3. Error-Out: Employee submits missing_checkout for 17:00
+    res_out = client.post("/api/v1/mobile/regularizations", headers=headers, json=dict(
+        client_event_id=str(uuid4()), regularization_type="missing_checkout",
+        date=f["today"], time="17:00", reason="Lupa absen pulang", attachment_base64=_photo()
+    ))
+    assert res_out.status_code == 201
+    out_req_id = res_out.get_json()["data"]["id"]
+
+    # Superadmin approves Error-Out
+    approve_out = superadmin_client.post(
+        "/api/attendance/approve",
+        headers={"X-CSRF-Token": "uat-csrf"},
+        json={"id": out_req_id, "request_kind": "correction", "note": "Disetujui pulang"},
+    )
+    assert approve_out.status_code == 200
+
+    # Verification 3: Catatan pulang tercatat 17:00, duty becomes SHIFT_CLOSED!
+    today_after_out = client.get("/api/v1/mobile/attendance/today", headers=headers).get_json()["data"]
+    assert today_after_out["duty_status"] == "SHIFT_CLOSED"
+    assert today_after_out["checkin_time"] == "07:45"
+    assert today_after_out["checkout_time"] == "17:00"
+
+    # 4. Correct-Out: Employee submits update_checkout to correct 17:00 -> 17:30
+    res_cor_out = client.post("/api/v1/mobile/regularizations", headers=headers, json=dict(
+        client_event_id=str(uuid4()), regularization_type="update_checkout",
+        date=f["today"], time="17:30", before_time="17:00", reason="Lembur belum tercatat", attachment_base64=_photo()
+    ))
+    assert res_cor_out.status_code == 201
+    cor_out_id = res_cor_out.get_json()["data"]["id"]
+
+    # Superadmin approves Correct-Out
+    approve_cor_out = superadmin_client.post(
+        "/api/attendance/approve",
+        headers={"X-CSRF-Token": "uat-csrf"},
+        json={"id": cor_out_id, "request_kind": "correction", "note": "Koreksi lembur diterima"},
+    )
+    assert approve_cor_out.status_code == 200
+
+    # Verification 4: Checkout time updated to 17:30!
+    today_after_cor_out = client.get("/api/v1/mobile/attendance/today", headers=headers).get_json()["data"]
+    assert today_after_cor_out["duty_status"] == "SHIFT_CLOSED"
+    assert today_after_cor_out["checkin_time"] == "07:45"
+    assert today_after_cor_out["checkout_time"] == "17:30"
+
 
