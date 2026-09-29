@@ -398,4 +398,172 @@ def register_employee_routes(bp, h):
             "method": (checkin or {}).get("method") or "GPS"
         })
 
+    @bp.post("/documents/upload")
+    @bp.post("/me/documents/upload")
+    def mobile_document_upload():
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, employee, tenant = actor
+
+        uploaded_file = request.files.get("file")
+        if not uploaded_file or not getattr(uploaded_file, "filename", ""):
+            return h._mobile_error("VALIDATION_FAILED", "File dokumen wajib diunggah.", 422)
+
+        doc_type = (request.form.get("document_type") or "other").strip().lower()
+        doc_name = (request.form.get("document_name") or "").strip() or None
+        doc_number = (request.form.get("document_number") or "").strip() or None
+        issued_date = (request.form.get("issued_date") or "").strip() or None
+        expiry_date = (request.form.get("expiry_date") or "").strip() or None
+        notes = (request.form.get("notes") or "").strip() or None
+
+        storage_key = ""
+        conn = h._db_connect()
+        try:
+            h._ensure_employee_core7_phase10_schema(conn)
+            file_payload = h._employee_document_file_payload(uploaded_file)
+            storage_key = file_payload["storage_key"]
+            h._save_employee_document_file(uploaded_file, storage_key)
+
+            # Check if there is an existing active document of the same type to archive / supersede
+            existing_rows = conn.execute(
+                "SELECT id, document_name FROM employee_documents WHERE employee_id=? AND document_type=? AND deleted_at IS NULL",
+                (employee["id"], doc_type)
+            ).fetchall()
+            for ex in existing_rows:
+                conn.execute(
+                    """
+                    UPDATE employee_documents
+                    SET deleted_at = CURRENT_TIMESTAMP,
+                        deleted_by = ?,
+                        delete_reason = 'Digantikan oleh upload baru dari Android App',
+                        updated_at = CURRENT_TIMESTAMP,
+                        updated_by_user_id = ?
+                    WHERE id = ?
+                    """,
+                    (user.id, user.id, ex["id"])
+                )
+
+            # Fetch document type label if exists
+            type_row = conn.execute(
+                "SELECT id, label FROM employee_document_types WHERE code=? AND is_active=1",
+                (doc_type,)
+            ).fetchone()
+            type_id = type_row["id"] if type_row else None
+            type_label = type_row["label"] if type_row else doc_type.upper()
+
+            final_name = doc_name or f"{type_label}"
+
+            # Insert new document with pending verification
+            cur = conn.execute(
+                """
+                INSERT INTO employee_documents (
+                    employee_id, document_type_id, document_type, document_name, document_number,
+                    storage_key, original_filename, mime_type, file_size, file_sha256,
+                    issued_date, expiry_date, verification_status, uploaded_by, uploaded_at,
+                    is_confidential, notes, antivirus_status, migration_source,
+                    created_at, created_by_user_id, updated_at, updated_by_user_id
+                ) VALUES (
+                    ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?,
+                    ?, ?, 'pending', ?, CURRENT_TIMESTAMP,
+                    0, ?, 'pending', 'mobile_app',
+                    CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, ?
+                )
+                """,
+                (
+                    employee["id"], type_id, doc_type, final_name, doc_number,
+                    storage_key, file_payload["original_filename"], file_payload["mime_type"],
+                    file_payload["file_size"], file_payload["file_sha256"],
+                    issued_date, expiry_date, user.id,
+                    notes or "[Upload dari Android App]",
+                    user.id, user.id
+                )
+            )
+            doc_id = cur.lastrowid
+            conn.commit()
+
+            # Audit event
+            h._log_audit_event(
+                entity_type="employee_document",
+                entity_id=doc_id,
+                action="EMPLOYEE_DOCUMENT_UPLOAD_MOBILE",
+                actor=user,
+                summary=f"Dokumen {final_name} ({doc_type}) berhasil diunggah via Mobile Android.",
+                details={
+                    "employee_id": employee["id"],
+                    "document_id": doc_id,
+                    "document_type": doc_type,
+                    "document_name": final_name,
+                    "source": "mobile_app",
+                }
+            )
+
+            return h._mobile_success({
+                "id": doc_id,
+                "document_type": doc_type,
+                "document_type_label": type_label,
+                "document_name": final_name,
+                "document_number": doc_number,
+                "verification_status": "pending",
+                "original_filename": file_payload["original_filename"],
+                "file_size": file_payload["file_size"],
+                "message": f"Dokumen {final_name} berhasil diunggah dan masuk antrean verifikasi admin.",
+            }, 201)
+        except Exception as exc:
+            conn.rollback()
+            if storage_key:
+                try:
+                    import os
+                    os.remove(h._employee_document_storage_path(storage_key))
+                except OSError:
+                    pass
+            return h._mobile_error("UPLOAD_FAILED", str(exc), 400)
+        finally:
+            conn.close()
+
+    @bp.get("/documents")
+    @bp.get("/me/documents")
+    def mobile_documents_list():
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, employee, tenant = actor
+        conn = h._db_connect()
+        try:
+            h._ensure_employee_core7_phase10_schema(conn)
+            rows = conn.execute(
+                """
+                SELECT d.id, d.document_type, d.document_name, d.document_number,
+                       d.original_filename, d.file_size, d.issued_date, d.expiry_date,
+                       d.verification_status, d.notes, d.uploaded_at, d.migration_source,
+                       COALESCE(t.label, d.document_type) AS document_type_label
+                FROM employee_documents d
+                LEFT JOIN employee_document_types t ON t.id = d.document_type_id
+                WHERE d.employee_id = ? AND d.deleted_at IS NULL
+                ORDER BY d.id DESC
+                """,
+                (employee["id"],)
+            ).fetchall()
+            items = []
+            for r in rows:
+                items.append({
+                    "id": r["id"],
+                    "document_type": r["document_type"],
+                    "document_type_label": r["document_type_label"] or r["document_type"].upper(),
+                    "document_name": r["document_name"],
+                    "document_number": r["document_number"] or "",
+                    "original_filename": r["original_filename"] or "",
+                    "file_size": r["file_size"] or 0,
+                    "issued_date": r["issued_date"] or "",
+                    "expiry_date": r["expiry_date"] or "",
+                    "verification_status": r["verification_status"] or "pending",
+                    "notes": r["notes"] or "",
+                    "uploaded_at": r["uploaded_at"] or "",
+                    "is_from_mobile": r["migration_source"] == "mobile_app",
+                })
+            return h._mobile_success({"items": items})
+        finally:
+            conn.close()
+
 

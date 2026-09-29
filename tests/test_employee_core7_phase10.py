@@ -210,3 +210,67 @@ def test_employee_phase10_confidential_filter_and_file_validation(employee_core7
     assert confidential.status_code == 201
     assert default_detail["data"]["documents"] == []
     assert confidential_detail["data"]["documents"][0]["document_name"] == "Medical Confidential"
+
+
+def test_employee_phase10_replace_document_and_inline_preview(employee_core7_phase10_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    headers = {"X-CSRF-Token": "csrf-phase10"}
+
+    with flask_app.test_client() as client:
+        _session_admin(client)
+        # 1. Initial upload
+        upload1 = client.post(
+            "/dashboard/admin/employees/9001/documents/upload",
+            data={
+                "csrf_token": "csrf-phase10",
+                "document_type": "ktp",
+                "document_name": "KTP Lama",
+                "file": (io.BytesIO(b"%PDF-1.4 ktp-lama"), "ktp_lama.pdf"),
+            },
+            headers=headers,
+            content_type="multipart/form-data",
+        )
+        doc1_id = upload1.get_json()["data"]["id"]
+
+        # 2. Preview inline vs attachment
+        dl_preview = client.get(f"/dashboard/admin/employees/9001/documents/{doc1_id}/download?preview=1")
+        assert dl_preview.status_code == 200
+        assert dl_preview.headers.get("Content-Disposition", "").startswith("inline")
+
+        dl_attach = client.get(f"/dashboard/admin/employees/9001/documents/{doc1_id}/download")
+        assert dl_attach.status_code == 200
+        assert "attachment" in dl_attach.headers.get("Content-Disposition", "")
+
+        # 3. Replace document
+        upload2 = client.post(
+            "/dashboard/admin/employees/9001/documents/upload",
+            data={
+                "csrf_token": "csrf-phase10",
+                "replace_document_id": str(doc1_id),
+                "document_type": "ktp",
+                "document_name": "KTP Baru Diganti",
+                "notes": "Pembaruan KTP dari Document Hub",
+                "file": (io.BytesIO(b"%PDF-1.4 ktp-baru"), "ktp_baru.pdf"),
+            },
+            headers=headers,
+            content_type="multipart/form-data",
+        )
+        assert upload2.status_code == 201
+        doc2_id = upload2.get_json()["data"]["id"]
+        assert doc2_id != doc1_id
+
+        # 4. Active document list should now contain KTP Baru Diganti, older one archived
+        active_docs = client.get("/dashboard/admin/employees/9001/documents").get_json()["data"]["documents"]
+        assert len(active_docs) == 1
+        assert active_docs[0]["id"] == doc2_id
+        assert active_docs[0]["document_name"] == "KTP Baru Diganti"
+
+        # 5. Detail HTML with ?tab=additional-information&section=documents
+        detail_view = client.get("/dashboard/admin/employees/9001?tab=additional-information&section=documents")
+        assert detail_view.status_code == 200
+        html = detail_view.get_data(as_text=True)
+        assert 'data-initial-section="documents"' in html
+        assert 'data-employee-doc-workspace' in html
+        assert 'KTP Baru Diganti' in html
+

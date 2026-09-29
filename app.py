@@ -58791,13 +58791,48 @@ def _employee_dashboard_v2_personal_payload(user: User, dashboard: dict | None =
         employee_id=int(_row_get(employee, "id") or 0) or None,
         limit=10,
     )
+    active_docs = []
+    if employee and _row_get(employee, "id"):
+        conn_docs = _db_connect()
+        try:
+            _ensure_employee_core7_phase10_schema(conn_docs)
+            active_docs = conn_docs.execute(
+                """
+                SELECT d.id, d.document_type, d.document_name, d.verification_status, d.notes,
+                       COALESCE(t.label, d.document_type) AS type_label
+                FROM employee_documents d
+                LEFT JOIN employee_document_types t ON t.id = d.document_type_id
+                WHERE d.employee_id = ? AND d.deleted_at IS NULL
+                ORDER BY d.id DESC
+                """,
+                (int(_row_get(employee, "id")),)
+            ).fetchall()
+        except Exception:
+            active_docs = []
+        finally:
+            conn_docs.close()
+
+    doc_items = []
+    for doc in active_docs:
+        raw_status = (doc["verification_status"] or "pending").lower()
+        display_status = "verified" if raw_status == "verified" else ("rejected" if raw_status == "rejected" else "pending")
+        label = doc["document_name"] or doc["type_label"] or str(doc["document_type"]).upper()
+        doc_items.append({
+            "key": f"doc_{doc['document_type']}_{doc['id']}",
+            "label": label,
+            "status": display_status,
+        })
+
     archive_items = [
         {"key": "profile_photo", "label": "Foto Profil", "status": "tersedia" if user.selfie_path else "belum diunggah"},
         {"key": "identity", "label": "Identitas", "status": "tercatat" if employee and _row_get(employee, "nik") else "belum diisi"},
         {"key": "phone", "label": "No HP", "status": "tercatat" if employee and _row_get(employee, "no_hp") else "belum diisi"},
         {"key": "assignment", "label": "Assignment", "status": "aktif" if assignment else "belum tersedia"},
         {"key": "payroll", "label": "Payroll", "status": "available" if payroll_record else "empty"},
-    ]
+    ] + doc_items
+    verified_doc_count = len([d for d in active_docs if (d["verification_status"] or "").lower() == "verified"])
+    pending_doc_count = len([d for d in active_docs if (d["verification_status"] or "").lower() in {"pending", "unverified"}])
+
     return {
         "profile": dashboard["profile"],
         "employee": {
@@ -58818,8 +58853,11 @@ def _employee_dashboard_v2_personal_payload(user: User, dashboard: dict | None =
         },
         "archive": {
             "items": archive_items,
-            "available": len([item for item in archive_items if item["status"] in {"tersedia", "tercatat", "aktif", "available"}]),
-            "incomplete": len([item for item in archive_items if item["status"] in {"belum diunggah", "belum diisi", "belum tersedia", "empty"}]),
+            "verified": verified_doc_count,
+            "pending": pending_doc_count,
+            "total": len(active_docs),
+            "available": len([item for item in archive_items if item["status"] in {"tersedia", "tercatat", "aktif", "available", "verified"}]),
+            "incomplete": len([item for item in archive_items if item["status"] in {"belum diunggah", "belum diisi", "belum tersedia", "empty", "pending", "rejected"}]),
         },
         "payroll": {
             "enabled": dashboard["capabilities"].get("payroll"),
@@ -91862,14 +91900,28 @@ def admin_bp() -> Blueprint:
             "legal-compliance", "additional-information",
         }
         active_tab = requested_tab
+        allowed_sections_by_tab = {
+            "personal": {"basic", "family", "emergency"},
+            "employment": {"detail", "reporting", "work"},
+            "education-experience": {"education", "work-experience", "certification"},
+            "additional-information": {"physical", "notes", "documents"},
+        }
+        requested_section = request.args.get("section", "").strip().lower()
         if active_tab == "documents":
             active_tab = "additional-information"
-        if active_tab not in allowed_tabs:
+            active_section = "documents"
+        elif active_tab not in allowed_tabs:
             active_tab = "personal"
-        allowed_personal_sections = {"basic", "family", "emergency"}
-        active_section = request.args.get("section", "basic")
-        if active_section not in allowed_personal_sections:
             active_section = "basic"
+        else:
+            allowed_sections = allowed_sections_by_tab.get(active_tab, set())
+            if requested_section in allowed_sections:
+                active_section = requested_section
+            elif active_tab == "additional-information" and requested_section == "documents":
+                active_section = "documents"
+            else:
+                active_section = "basic" if active_tab == "personal" else (next(iter(allowed_sections)) if allowed_sections else "")
+
         conn = _db_connect()
         try:
             _ensure_employee_core7_phase10_schema(conn)
@@ -94656,19 +94708,43 @@ def admin_bp() -> Blueprint:
             file_payload = _employee_document_file_payload(request.files.get("file"))
             storage_key = file_payload["storage_key"]
             _save_employee_document_file(request.files.get("file"), storage_key)
+            replace_document_id = request.form.get("replace_document_id")
+            old_doc = None
+            if replace_document_id and str(replace_document_id).isdigit():
+                rep_id = int(replace_document_id)
+                old_doc = conn.execute(
+                    "SELECT * FROM employee_documents WHERE id=? AND employee_id=? AND deleted_at IS NULL",
+                    (rep_id, employee_id),
+                ).fetchone()
+
+            doc_type = request.form.get("document_type") or (old_doc["document_type"] if old_doc else "other")
+            doc_name = request.form.get("document_name") or (old_doc["document_name"] if old_doc else file_payload["original_filename"])
+            doc_number = request.form.get("document_number") if request.form.get("document_number") is not None else (old_doc["document_number"] if old_doc else None)
+            issued_date = request.form.get("issued_date") if request.form.get("issued_date") is not None else (old_doc["issued_date"] if old_doc else None)
+            expiry_date = request.form.get("expiry_date") if request.form.get("expiry_date") is not None else (old_doc["expiry_date"] if old_doc else None)
+            notes = request.form.get("notes") if request.form.get("notes") is not None else (old_doc["notes"] if old_doc else None)
+
+            service = DocumentService(conn, audit_hook=audit_events.append)
+            if old_doc:
+                service.archive_document(
+                    _employee_core7_actor_payload(user, permissions),
+                    employee_id,
+                    int(old_doc["id"]),
+                    reason=f"Digantikan oleh dokumen versi baru ({file_payload['original_filename']})",
+                )
+
             payload = {
                 **file_payload,
-                "document_type": request.form.get("document_type") or "other",
-                "document_name": request.form.get("document_name") or file_payload["original_filename"],
-                "document_number": request.form.get("document_number"),
-                "issued_date": request.form.get("issued_date"),
-                "expiry_date": request.form.get("expiry_date"),
+                "document_type": doc_type,
+                "document_name": doc_name,
+                "document_number": doc_number,
+                "issued_date": issued_date,
+                "expiry_date": expiry_date,
                 "verification_status": request.form.get("verification_status") or "unverified",
                 "is_confidential": (request.form.get("is_confidential") or "").lower() in {"1", "true", "yes", "on"},
-                "notes": request.form.get("notes"),
+                "notes": notes,
                 "antivirus_status": "pending",
             }
-            service = DocumentService(conn, audit_hook=audit_events.append)
             row = service.create_document(_employee_core7_actor_payload(user, permissions), employee_id, payload)
             conn.commit()
             audit_hook = _employee_core7_audit_hook(user)
@@ -94715,10 +94791,11 @@ def admin_bp() -> Blueprint:
             file_path = _employee_document_storage_path(storage_key)
             if not os.path.exists(file_path):
                 return jsonify(ok=False, message="File dokumen tidak ditemukan."), 404
+            inline = request.args.get("inline") == "1" or request.args.get("preview") == "1"
             return send_from_directory(
                 _employee_document_storage_root(),
                 storage_key,
-                as_attachment=True,
+                as_attachment=not inline,
                 download_name=document.get("original_filename") or document.get("document_name") or "employee-document",
                 mimetype=document.get("mime_type") or None,
             )

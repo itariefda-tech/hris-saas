@@ -254,3 +254,70 @@ def test_employee_requests_receipts_and_private_feed(mobile_attendance_fixture):
     ann_res_after = client.get("/api/v1/mobile/announcements", headers=headers)
     target_ann_after = next(a for a in ann_res_after.get_json()["data"]["items"] if a["id"] == ann_id)
     assert target_ann_after["is_read"]
+
+
+def test_mobile_employee_document_upload_and_replacement(mobile_attendance_fixture):
+    import io
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+
+    # 1. Upload initial KTP from mobile
+    upload1 = client.post(
+        "/api/v1/mobile/documents/upload",
+        headers=headers,
+        data={
+            "document_type": "ktp",
+            "document_name": "KTP Karyawan",
+            "document_number": "3171012345678901",
+            "notes": "Upload pertama via Android",
+            "file": (io.BytesIO(b"%PDF-1.4 mobile-ktp-1"), "ktp_mobile_1.pdf"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert upload1.status_code == 201, upload1.get_data(as_text=True)
+    doc1_data = upload1.get_json()["data"]
+    assert doc1_data["document_type"] == "ktp"
+    assert doc1_data["verification_status"] == "pending"
+
+    # 2. Check mobile documents list
+    docs_res = client.get("/api/v1/mobile/documents", headers=headers)
+    assert docs_res.status_code == 200
+    docs = docs_res.get_json()["data"]["items"]
+    assert len(docs) == 1
+    assert docs[0]["document_type"] == "ktp"
+    assert docs[0]["is_from_mobile"] is True
+    assert docs[0]["verification_status"] == "pending"
+
+    # 3. Check personal archive summary
+    archive_res = client.get("/api/v1/mobile/dashboard-v2/personal", headers=headers)
+    assert archive_res.status_code == 200
+    archive_data = archive_res.get_json()["data"]["archive"]
+    assert archive_data["pending"] >= 1
+    ktp_item = next((item for item in archive_data["items"] if "ktp" in item["key"]), None)
+    assert ktp_item is not None
+    assert ktp_item["status"] == "pending"
+
+    # 4. Upload replacement KTP from mobile (should supersede the old one)
+    upload2 = client.post(
+        "/api/v1/mobile/documents/upload",
+        headers=headers,
+        data={
+            "document_type": "ktp",
+            "document_name": "KTP Karyawan Baru",
+            "document_number": "3171012345678999",
+            "notes": "Pembaruan KTP via Android",
+            "file": (io.BytesIO(b"%PDF-1.4 mobile-ktp-2"), "ktp_mobile_2.pdf"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert upload2.status_code == 201
+    doc2_id = upload2.get_json()["data"]["id"]
+    assert doc2_id != doc1_data["id"]
+
+    # 5. Only the new document is active
+    docs_after = client.get("/api/v1/mobile/documents", headers=headers).get_json()["data"]["items"]
+    assert len(docs_after) == 1
+    assert docs_after[0]["id"] == doc2_id
+    assert docs_after[0]["document_number"] == "3171012345678999"
+

@@ -1,6 +1,6 @@
 <!-- Add Employee parent tabs using Employee Data Tab 6 Structure -->
 {% from "dashboard/employees/_recorded_data.html" import section as recorded_section %}
-<form id="employee-create-form" method="post" action="{{ form_action or url_for('admin.employees_create') }}" enctype="multipart/form-data" data-initial-tab="{{ active_tab|default('personal') }}"{% if employee_create_mode is defined %} data-create-initial-mode="{{ employee_create_mode }}" data-create-mode="{{ employee_create_mode }}"{% endif %}>
+<form id="employee-create-form" method="post" action="{{ form_action or url_for('admin.employees_create') }}" enctype="multipart/form-data" data-initial-tab="{{ active_tab|default('personal') }}" data-initial-section="{{ active_section|default(request.args.get('section', '')) }}"{% if employee_create_mode is defined %} data-create-initial-mode="{{ employee_create_mode }}" data-create-mode="{{ employee_create_mode }}"{% endif %}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <div class="alert error employee-submit-alert" data-employee-submit-alert role="alert" tabindex="-1" hidden></div>
   <div class="employee-create-binder-toolbar">
@@ -10,7 +10,7 @@
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="education-experience" aria-controls="employee-create-parent-panel-education-experience"><span class="hr-binder-tab__index">03</span><span class="hr-binder-tab__label">Experience</span></button>
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="payroll-finance" aria-controls="employee-create-parent-panel-payroll-finance"><span class="hr-binder-tab__index">04</span><span class="hr-binder-tab__label">Payroll</span></button>
     <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="legal-compliance" aria-controls="employee-create-parent-panel-legal-compliance"><span class="hr-binder-tab__index">05</span><span class="hr-binder-tab__label">Legal</span></button>
-    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="additional-information" aria-controls="employee-create-parent-panel-additional-information"><span class="hr-binder-tab__index">06</span><span class="hr-binder-tab__label">Additional</span></button>
+    <button class="tab-btn hr-binder-tab employee-create-parent-tab" type="button" role="tab" aria-selected="false" data-employee-create-parent-tab="additional-information" data-employee-tab="additional-information" aria-controls="employee-create-parent-panel-additional-information"><span class="hr-binder-tab__index">06</span><span class="hr-binder-tab__label">Additional</span></button>
   </nav>
   {% if employee_import_enabled|default(false) and not employee_detail_mode|default(false) %}
   <div class="employee-create-binder-actions">
@@ -280,14 +280,318 @@
           {% if employee_detail_mode|default(false) %}{{ recorded_section('additional-notes', recorded_data) }}{% endif %}
         </div>
 
-        <div class="employee-create-child-panel" id="employee-create-child-documents" role="tabpanel" data-employee-create-child-panel="documents" data-employee-create-child-group="additional-information" hidden>
+        <div class="employee-create-child-panel" id="employee-create-child-documents" role="tabpanel" data-employee-create-child-panel="documents" data-employee-create-child-group="additional-information" data-action-upload="{{ url_for('admin.employees_documents_upload', employee_id=employee_id) if employee_id else '' }}" data-document-base="{{ url_for('admin.employees_documents_detail', employee_id=employee_id) if employee_id else '' }}" data-csrf-token="{{ csrf_token|default('') }}" hidden>
+          {% if employee_detail_mode|default(false) %}
+          {% set doc_list = (recorded_data.documents.documents if recorded_data is defined and recorded_data.documents is defined and recorded_data.documents.documents is defined else uploaded_documents)|default([]) %}
+          {% set count_total = doc_list|length %}
+          {% set count_verified = doc_list|selectattr('verification_status', 'equalto', 'verified')|list|length %}
+          {% set count_pending = doc_list|rejectattr('verification_status', 'equalto', 'verified')|list|length %}
+          {% set count_mobile = doc_list|selectattr('migration_source', 'equalto', 'mobile_app')|list|length %}
+
+          <div class="employee-doc-workspace" data-employee-doc-workspace data-employee-id="{{ employee_id }}" data-upload-endpoint="{{ url_for('admin.employees_documents_upload', employee_id=employee_id) if employee_id else '' }}" data-csrf-token="{{ csrf_token|default('') }}">
+            <div class="employee-doc-workspace__header">
+              <div>
+                <h4 class="employee-doc-workspace__title">Dokumen & Arsip Karyawan</h4>
+                <p class="employee-doc-workspace__subtitle">Pusat kelengkapan berkas resmi, kartu identitas, dan penerimaan file dari Dashboard Mobile Android.</p>
+              </div>
+              <div class="employee-doc-workspace__top-actions">
+                <a href="#employee-doc-upload-box" class="btn btn-sm employee-doc-scroll-btn">+ Upload Dokumen Baru</a>
+              </div>
+            </div>
+
+            <!-- KPI Metric Cards Standard (AGENTS.md / Project Workspace Standard) -->
+            <div class="project-kpis employee-doc-kpis">
+              <div class="project-kpi employee-doc-kpi--total">
+                <span>TOTAL DOKUMEN</span>
+                <strong data-metric-total>{{ count_total }}</strong>
+                <span>Berkas terekam di sistem</span>
+              </div>
+              <div class="project-kpi employee-doc-kpi--verified">
+                <span>TERVERIFIKASI</span>
+                <strong data-metric-verified>{{ count_verified }}</strong>
+                <span>Dokumen sah & aktif</span>
+              </div>
+              <div class="project-kpi employee-doc-kpi--pending">
+                <span>PENDING REVIEW</span>
+                <strong data-metric-pending>{{ count_pending }}</strong>
+                <span>Menunggu periksa / verifikasi</span>
+              </div>
+              <div class="project-kpi employee-doc-kpi--mobile">
+                <span>DARI MOBILE ANDROID</span>
+                <strong data-metric-mobile>{{ count_mobile }}</strong>
+                <span>File diterima dari Android</span>
+              </div>
+            </div>
+
+            <!-- Alert notification box for asynchronous feedback -->
+            <div class="employee-doc-alert" data-doc-alert role="alert" hidden></div>
+
+            <!-- Document List Table -->
+            <div class="employee-doc-section-card">
+              <div class="employee-doc-section-card__header">
+                <div>
+                  <h5>Daftar Dokumen Terekam</h5>
+                  <span class="muted" style="font-size: 12px;">Daftar berkas yang telah diunggah oleh Admin maupun diterima langsung dari aplikasi mobile karyawan.</span>
+                </div>
+              </div>
+              <div class="project-table-wrap employee-doc-table-wrap">
+                {% if doc_list %}
+                <table class="table employee-doc-table">
+                  <thead>
+                    <tr>
+                      <th>DOKUMEN</th>
+                      <th>SUMBER & WAKTU</th>
+                      <th>MASA BERLAKU</th>
+                      <th>STATUS</th>
+                      <th style="text-align: right;">AKSI</th>
+                    </tr>
+                  </thead>
+                  <tbody data-doc-table-body>
+                    {% for doc in doc_list %}
+                    {% set is_from_mobile = (doc.migration_source == 'mobile_app' or (doc.notes and '[Upload dari Android App]' in doc.notes)) %}
+                    <tr data-doc-row="{{ doc.id }}">
+                      <td>
+                        <div class="employee-doc-identity">
+                          <span class="employee-doc-type-tag employee-doc-type-tag--{{ doc.document_type|default('other') }}">
+                            {{ (doc.document_type_label or doc.document_type|default('DOC'))|upper }}
+                          </span>
+                          <div class="employee-doc-identity__details">
+                            <strong class="employee-doc-identity__name">{{ doc.document_name or doc.original_filename or doc.document_type_label }}</strong>
+                            {% if doc.document_number %}
+                            <span class="employee-doc-identity__number">No: {{ doc.document_number }}</span>
+                            {% endif %}
+                            <span class="employee-doc-identity__file muted">{{ doc.original_filename or '-' }} {% if doc.file_size_bytes %}· {{ (doc.file_size_bytes / 1024)|round(1) }} KB{% endif %}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="employee-doc-source-meta">
+                          {% if is_from_mobile %}
+                          <span class="employee-doc-source-badge is-mobile" title="Diterima dari Mobile App Android">📱 Mobile Android</span>
+                          {% else %}
+                          <span class="employee-doc-source-badge is-web" title="Diupload melalui Web Dashboard Admin">🖥️ Web Admin</span>
+                          {% endif %}
+                          <span class="employee-doc-time muted">{{ doc.uploaded_at or doc.created_at or '-' }}</span>
+                          {% if doc.notes and '[Upload dari Android App]' not in doc.notes %}
+                          <span class="employee-doc-note-text" title="{{ doc.notes }}">{{ doc.notes }}</span>
+                          {% endif %}
+                        </div>
+                      </td>
+                      <td>
+                        <div class="employee-doc-validity-meta">
+                          <span>Terbit: {{ doc.issued_date or '-' }}</span>
+                          <span>Kedaluwarsa: {{ doc.expiry_date or 'Seumur Hidup' }}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="employee-doc-status-col">
+                          {% if doc.verification_status == 'verified' %}
+                          <span class="doc-status-badge is-verified">✓ Terverifikasi</span>
+                          {% elif doc.verification_status == 'rejected' %}
+                          <span class="doc-status-badge is-rejected">✕ Ditolak</span>
+                          {% else %}
+                          <span class="doc-status-badge is-pending">⏳ Menunggu Review</span>
+                          {% endif %}
+                        </div>
+                      </td>
+                      <td>
+                        <div class="employee-doc-action-group">
+                          {% if employee_id and doc.id %}
+                          <button type="button" class="btn secondary btn-sm doc-btn-preview" data-doc-preview-url="{{ url_for('admin.employees_documents_download', employee_id=employee_id, document_id=doc.id) }}?preview=1" data-doc-title="{{ doc.document_name or doc.original_filename }}" data-doc-mime="{{ doc.mime_type or '' }}" title="Preview Dokumen">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <span>Preview</span>
+                          </button>
+                          <a href="{{ url_for('admin.employees_documents_download', employee_id=employee_id, document_id=doc.id) }}" class="btn secondary btn-sm doc-btn-download" download title="Unduh Berkas Asli">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            <span>Unduh</span>
+                          </a>
+                          <button type="button" class="btn secondary btn-sm doc-btn-replace" data-doc-id="{{ doc.id }}" data-doc-name="{{ doc.document_name or doc.original_filename }}" data-doc-type="{{ doc.document_type }}" title="Ganti berkas ini dengan file baru">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                            <span>Ganti File</span>
+                          </button>
+                          {% if can_add %}
+                          {% if doc.verification_status != 'verified' %}
+                          <button type="button" class="btn btn-sm doc-btn-verify" data-doc-id="{{ doc.id }}" title="Verifikasi dokumen ini">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                            <span>Verifikasi</span>
+                          </button>
+                          <button type="button" class="btn secondary btn-sm doc-btn-reject" data-doc-id="{{ doc.id }}" title="Tolak dokumen dengan catatan">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                            <span>Tolak</span>
+                          </button>
+                          {% endif %}
+                          <button type="button" class="btn secondary btn-sm doc-btn-archive" data-doc-id="{{ doc.id }}" title="Arsipkan berkas ini" aria-label="Arsipkan dokumen">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                          </button>
+                          {% endif %}
+                          {% endif %}
+                        </div>
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+                {% else %}
+                <div class="employee-doc-empty-state">
+                  <div class="employee-doc-empty-icon" aria-hidden="true">
+                    <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                  </div>
+                  <h4>Belum Ada Dokumen Terekam</h4>
+                  <p>Karyawan belum memiliki arsip dokumen di sistem. Anda dapat mengunggah dokumen baru pada formulir di bawah ini, atau dokumen akan masuk otomatis saat karyawan mengunggah dari aplikasi mobile Android.</p>
+                </div>
+                {% endif %}
+              </div>
+            </div>
+
+            <!-- Upload New Document Section -->
+            <div id="employee-doc-upload-box" class="employee-doc-section-card employee-doc-upload-panel">
+              <div class="employee-doc-section-card__header">
+                <div>
+                  <h5>Unggah / Daftarkan Dokumen Baru</h5>
+                  <span class="muted" style="font-size: 12px;">Pilih jenis dokumen resmi (KTP, NPWP, KK, SIM, dll), lalu unggah file PDF, JPG, PNG, atau WEBP maks 10 MB.</span>
+                </div>
+              </div>
+
+              <div class="employee-doc-upload-form" data-doc-upload-form-wrap>
+                <div class="employee-create-grid">
+                  <div class="form-row">
+                    <label class="label" for="employee-doc-type-select">Jenis Dokumen <span class="employee-required-mark">*</span></label>
+                    <select class="input" id="employee-doc-type-select" name="document_type" {% if not can_add %}disabled{% endif %}>
+                      <option value="">Pilih jenis dokumen</option>
+                      <option value="ktp">KTP (Kartu Tanda Penduduk)</option>
+                      <option value="npwp">NPWP (Nomor Pokok Wajib Pajak)</option>
+                      <option value="kk">Kartu Keluarga (KK)</option>
+                      <option value="bpjs_health">BPJS Kesehatan</option>
+                      <option value="bpjs_employment">BPJS Ketenagakerjaan</option>
+                      <option value="sim">SIM (A/C)</option>
+                      <option value="passport">Paspor</option>
+                      <option value="diploma">Ijazah Terakhir</option>
+                      <option value="transcript">Transkrip Nilai</option>
+                      <option value="certificate">Sertifikat Kompetensi / Pelatihan</option>
+                      <option value="contract">Kontrak Kerja</option>
+                      <option value="cv">Curriculum Vitae (CV)</option>
+                      <option value="bank_book">Buku Rekening Bank</option>
+                      <option value="medical_document">Dokumen Medis / Surat Sehat</option>
+                      <option value="kta">KTA</option>
+                      <option value="skck">SKCK</option>
+                      <option value="other">Dokumen Lainnya</option>
+                    </select>
+                  </div>
+                  <div class="form-row">
+                    <label class="label" for="employee-doc-name-input">Nama Dokumen</label>
+                    <input class="input" id="employee-doc-name-input" type="text" name="document_name" placeholder="Misal: KTP Karyawan / Sertifikat K3" {% if not can_add %}disabled{% endif %} />
+                  </div>
+                  <div class="form-row">
+                    <label class="label" for="employee-doc-number-input">Nomor Dokumen</label>
+                    <input class="input" id="employee-doc-number-input" type="text" name="document_number" placeholder="Nomor resmi identitas (opsional)" {% if not can_add %}disabled{% endif %} />
+                  </div>
+                  <div class="form-row">
+                    <label class="label" for="employee-doc-file-input">Pilih File Dokumen <span class="employee-required-mark">*</span></label>
+                    <div class="employee-doc-file-dropzone" data-doc-dropzone>
+                      <input class="input employee-doc-file-input-field" id="employee-doc-file-input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" {% if not can_add %}disabled{% endif %} />
+                      <div class="employee-doc-dropzone-prompt" data-doc-dropzone-prompt>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        <span data-doc-dropzone-text>Pilih berkas atau tarik ke sini</span>
+                        <small class="muted">PDF, JPG, PNG, WEBP maks 10 MB</small>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <label class="label" for="employee-doc-issued-input">Tanggal Terbit</label>
+                    <input class="input" id="employee-doc-issued-input" type="date" name="issued_date" {% if not can_add %}disabled{% endif %} />
+                  </div>
+                  <div class="form-row">
+                    <label class="label" for="employee-doc-expiry-input">Tanggal Kedaluwarsa</label>
+                    <input class="input" id="employee-doc-expiry-input" type="date" name="expiry_date" {% if not can_add %}disabled{% endif %} />
+                  </div>
+                  <div class="form-row single">
+                    <label class="label" for="employee-doc-notes-input">Catatan Dokumen</label>
+                    <input class="input" id="employee-doc-notes-input" type="text" name="notes" placeholder="Catatan internal atau keterangan berkas" {% if not can_add %}disabled{% endif %} />
+                  </div>
+                </div>
+
+                <div class="employee-doc-upload-actions">
+                  <button type="button" class="btn employee-doc-upload-btn" data-doc-upload-now-btn {% if not can_add %}disabled{% endif %}>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <span>Unggah Dokumen Ini Sekarang</span>
+                  </button>
+                  <span class="muted" style="font-size: 12px;">Berkas langsung tersimpan secara aman dan terenkripsi tanpa perlu menyimpan ulang seluruh form biodata.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Modal Preview Dokumen -->
+            <dialog class="employee-doc-dialog" data-doc-preview-modal>
+              <div class="employee-doc-dialog-content">
+                <div class="employee-doc-dialog-header">
+                  <div class="employee-doc-dialog-header__title">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    <h4 data-doc-preview-modal-title>Preview Dokumen</h4>
+                  </div>
+                  <button type="button" class="btn secondary btn-sm" data-doc-preview-close-btn aria-label="Tutup preview">✕</button>
+                </div>
+                <div class="employee-doc-dialog-body" data-doc-preview-modal-body>
+                  <div class="employee-doc-preview-placeholder">Memuat pratinjau dokumen...</div>
+                </div>
+                <div class="employee-doc-dialog-footer">
+                  <a href="#" class="btn btn-sm" data-doc-preview-modal-download download>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span>Unduh File Asli</span>
+                  </a>
+                  <button type="button" class="btn secondary btn-sm" data-doc-preview-close-btn>Tutup</button>
+                </div>
+              </div>
+            </dialog>
+
+            <!-- Modal Ganti Dokumen -->
+            <dialog class="employee-doc-dialog" data-doc-replace-modal>
+              <form class="employee-doc-dialog-content" data-doc-replace-form method="dialog">
+                <div class="employee-doc-dialog-header">
+                  <div class="employee-doc-dialog-header__title">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                    <h4>Ganti File Dokumen</h4>
+                  </div>
+                  <button type="button" class="btn secondary btn-sm" data-doc-replace-close-btn aria-label="Batal">✕</button>
+                </div>
+                <div class="employee-doc-dialog-body">
+                  <p class="muted" style="margin-bottom: 14px; font-size: 13px;">
+                    Anda akan memperbarui berkas untuk: <strong data-doc-replace-target-label>-</strong>.
+                    File lama akan diarsipkan secara aman dan digantikan dengan file yang Anda pilih di bawah.
+                  </p>
+                  <input type="hidden" name="replace_document_id" data-doc-replace-input-id />
+                  <input type="hidden" name="document_type" data-doc-replace-input-type />
+                  <div class="form-row single">
+                    <label class="label">Pilih File Baru <span class="employee-required-mark">*</span></label>
+                    <input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required data-doc-replace-input-file />
+                  </div>
+                  <div class="form-row single">
+                    <label class="label">Nomor Dokumen Baru (Opsional)</label>
+                    <input class="input" type="text" name="document_number" placeholder="Nomor resmi jika ada perubahan" data-doc-replace-input-number />
+                  </div>
+                  <div class="form-row single">
+                    <label class="label">Catatan Pembaruan (Opsional)</label>
+                    <input class="input" type="text" name="notes" placeholder="Misal: Dokumen KTP terbaru diperbarui" data-doc-replace-input-notes />
+                  </div>
+                  <div class="employee-doc-replace-status" data-doc-replace-status-text></div>
+                </div>
+                <div class="employee-doc-dialog-footer">
+                  <button type="submit" class="btn" data-doc-replace-submit-btn>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <span>Simpan & Ganti File</span>
+                  </button>
+                  <button type="button" class="btn secondary" data-doc-replace-close-btn>Batal</button>
+                </div>
+              </form>
+            </dialog>
+          </div>
+          {% else %}
           <h4>Documents</h4>
-          {% set repeatable_documents = not employee_detail_mode|default(false) %}
-          {% if repeatable_documents %}<div class="employee-document-entry-list" data-employee-document-list>{% endif %}
-          <div class="employee-document-entry{% if repeatable_documents %} is-repeatable{% endif %}" {% if repeatable_documents %}data-employee-document-row{% endif %}>
-          {% if repeatable_documents %}<input type="hidden" name="document_row_key" value="0" data-employee-document-row-key />{% endif %}
+          {% set repeatable_documents = true %}
+          <div class="employee-document-entry-list" data-employee-document-list>
+          <div class="employee-document-entry is-repeatable" data-employee-document-row>
+          <input type="hidden" name="document_row_key" value="0" data-employee-document-row-key />
           <div class="employee-create-grid">
-            <div class="form-row"><label class="label" for="employee-document-type{% if repeatable_documents %}-0{% endif %}">Jenis Dokumen</label><select class="input" id="employee-document-type{% if repeatable_documents %}-0{% endif %}" name="document_type{% if repeatable_documents %}_0{% endif %}" {% if repeatable_documents %}data-employee-document-field{% endif %} {% if not can_add %}disabled{% endif %}>
+            <div class="form-row"><label class="label" for="employee-document-type-0">Jenis Dokumen</label><select class="input" id="employee-document-type-0" name="document_type_0" data-employee-document-field {% if not can_add %}disabled{% endif %}>
               <option value="">Pilih jenis dokumen</option>
               <option value="ktp" {% if employee and employee.document_type == 'ktp' %}selected{% endif %}>KTP</option>
               <option value="npwp" {% if employee and employee.document_type == 'npwp' %}selected{% endif %}>NPWP</option>
@@ -308,19 +612,17 @@
               <option value="bank_book" {% if employee and employee.document_type == 'bank_book' %}selected{% endif %}>Buku Rekening</option>
               <option value="other" {% if employee and employee.document_type == 'other' %}selected{% endif %}>Lainnya</option>
             </select></div>
-            <div class="form-row"><label class="label" for="employee-document-name{% if repeatable_documents %}-0{% endif %}">Nama Dokumen</label><input class="input" id="employee-document-name{% if repeatable_documents %}-0{% endif %}" type="text" name="document_name{% if repeatable_documents %}_0{% endif %}" placeholder="Nama dokumen (opsional)" value="{{ employee.document_name if employee and employee.document_name else '' }}" {% if repeatable_documents %}data-employee-document-field{% endif %} {% if not can_add %}disabled{% endif %} /></div>
-            <div class="form-row"><label class="label" for="employee-document-number{% if repeatable_documents %}-0{% endif %}">Nomor Dokumen</label><input class="input" id="employee-document-number{% if repeatable_documents %}-0{% endif %}" type="text" name="document_number{% if repeatable_documents %}_0{% endif %}" placeholder="Nomor dokumen (opsional)" value="{{ employee.document_number if employee and employee.document_number else '' }}" {% if repeatable_documents %}data-employee-document-field{% endif %} {% if not can_add %}disabled{% endif %} /></div>
-            <div class="form-row"><label class="label" for="employee-document-file{% if repeatable_documents %}-0{% endif %}">File Dokumen</label><input class="input" id="employee-document-file{% if repeatable_documents %}-0{% endif %}" type="file" name="{% if repeatable_documents %}document_file_0{% else %}file{% endif %}" accept=".pdf,.jpg,.jpeg,.png,.webp" {% if repeatable_documents %}data-employee-document-file{% endif %} {% if not can_add %}disabled{% endif %} /></div>
-            <div class="form-row"><label class="label" for="employee-document-issued{% if repeatable_documents %}-0{% endif %}">Tanggal Terbit</label><input class="input" id="employee-document-issued{% if repeatable_documents %}-0{% endif %}" type="date" name="issued_date{% if repeatable_documents %}_0{% endif %}" value="{{ employee.issued_date if employee and employee.issued_date else '' }}" {% if repeatable_documents %}data-employee-document-field{% endif %} {% if not can_add %}disabled{% endif %} /></div>
-            <div class="form-row"><label class="label" for="employee-document-expiry{% if repeatable_documents %}-0{% endif %}">Tanggal Kedaluwarsa</label><input class="input" id="employee-document-expiry{% if repeatable_documents %}-0{% endif %}" type="date" name="expiry_date{% if repeatable_documents %}_0{% endif %}" value="{{ employee.expiry_date if employee and employee.expiry_date else '' }}" {% if repeatable_documents %}data-employee-document-field{% endif %} {% if not can_add %}disabled{% endif %} /></div>
-            <div class="form-row single"><label class="label" for="employee-document-notes{% if repeatable_documents %}-0{% endif %}">Catatan Dokumen</label><input class="input" id="employee-document-notes{% if repeatable_documents %}-0{% endif %}" type="text" name="document_notes{% if repeatable_documents %}_0{% endif %}" placeholder="Catatan tambahan tentang dokumen" value="{{ employee.document_notes if employee and employee.document_notes else '' }}" {% if repeatable_documents %}data-employee-document-field{% endif %} {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-document-name-0">Nama Dokumen</label><input class="input" id="employee-document-name-0" type="text" name="document_name_0" placeholder="Nama dokumen (opsional)" value="{{ employee.document_name if employee and employee.document_name else '' }}" data-employee-document-field {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-document-number-0">Nomor Dokumen</label><input class="input" id="employee-document-number-0" type="text" name="document_number_0" placeholder="Nomor dokumen (opsional)" value="{{ employee.document_number if employee and employee.document_number else '' }}" data-employee-document-field {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-document-file-0">File Dokumen</label><input class="input" id="employee-document-file-0" type="file" name="document_file_0" accept=".pdf,.jpg,.jpeg,.png,.webp" data-employee-document-file {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-document-issued-0">Tanggal Terbit</label><input class="input" id="employee-document-issued-0" type="date" name="issued_date_0" value="{{ employee.issued_date if employee and employee.issued_date else '' }}" data-employee-document-field {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row"><label class="label" for="employee-document-expiry-0">Tanggal Kedaluwarsa</label><input class="input" id="employee-document-expiry-0" type="date" name="expiry_date_0" value="{{ employee.expiry_date if employee and employee.expiry_date else '' }}" data-employee-document-field {% if not can_add %}disabled{% endif %} /></div>
+            <div class="form-row single"><label class="label" for="employee-document-notes-0">Catatan Dokumen</label><input class="input" id="employee-document-notes-0" type="text" name="document_notes_0" placeholder="Catatan tambahan tentang dokumen" value="{{ employee.document_notes if employee and employee.document_notes else '' }}" data-employee-document-field {% if not can_add %}disabled{% endif %} /></div>
           </div>
-          {% if repeatable_documents %}<button class="btn secondary employee-document-remove" type="button" data-employee-document-remove hidden>Hapus Dokumen</button>{% endif %}
+          <button class="btn secondary employee-document-remove" type="button" data-employee-document-remove hidden>Hapus Dokumen</button>
           </div>
-          {% if repeatable_documents %}
           </div>
           <button class="btn secondary employee-document-add" type="button" data-employee-document-add>+ Tambah Dokumen</button>
-          {% endif %}
           {% set existing_uploaded_documents = uploaded_documents|default([]) %}
           {% if existing_uploaded_documents %}
           <div class="employee-document-upload-badges" role="status" aria-label="Dokumen yang sudah diupload">
@@ -333,7 +635,7 @@
           </div>
           {% endif %}
           <p class="employee-create-note">File PDF/JPG/PNG/WEBP, maksimal 10 MB per dokumen dan 12 MB untuk seluruh submit. File disimpan privat dan dicatat setelah Employee ID terbentuk dalam submit yang sama.</p>
-          {% if employee_detail_mode|default(false) %}{{ recorded_section('documents', recorded_data) }}{% endif %}
+          {% endif %}
         </div>
       </div>
     </div>
@@ -615,6 +917,7 @@
       if (submitAlert) submitAlert.hidden = true;
     });
     const initialTab = form.dataset.initialTab || 'personal';
+    const initialSection = form.dataset.initialSection || '';
     const initialPanel = form.querySelector(`[data-employee-create-parent-panel="${CSS.escape(initialTab)}"]`);
     if (initialPanel) {
       activate('[data-employee-create-parent-tab]', 'data-employee-create-parent-tab', initialTab);
@@ -623,7 +926,359 @@
         panel.classList.toggle('is-active', isActive);
         panel.hidden = !isActive;
       });
-      activateFirstChild(initialPanel);
+      const targetChild = initialSection ? initialPanel.querySelector(`[data-employee-create-child-tab="${CSS.escape(initialSection)}"]`) : null;
+      if (targetChild) {
+        activateChild(
+          targetChild.getAttribute('data-employee-create-child-group'),
+          targetChild.getAttribute('data-employee-create-child-tab')
+        );
+      } else {
+        activateFirstChild(initialPanel);
+      }
+    }
+
+    // --- Document Hub Controller for Employee Detail ---
+    const docWorkspace = form.querySelector('[data-employee-doc-workspace]');
+    if (docWorkspace) {
+      const uploadAction = form.querySelector('#employee-create-child-documents')?.dataset.actionUpload ||
+                           docWorkspace.dataset.uploadEndpoint;
+      const docBase = form.querySelector('#employee-create-child-documents')?.dataset.documentBase ||
+                      (uploadAction ? uploadAction.replace(/\/upload$/, '') : '');
+      const csrfToken = docWorkspace.dataset.csrfToken ||
+                        form.querySelector('[name="csrf_token"]')?.value ||
+                        document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+      const showDocAlert = (message, type = 'success') => {
+        const alertBox = docWorkspace.querySelector('[data-doc-alert]');
+        if (!alertBox) return;
+        alertBox.className = `employee-doc-alert is-${type}`;
+        alertBox.textContent = message;
+        alertBox.hidden = false;
+        alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (type === 'success') {
+          setTimeout(() => { alertBox.hidden = true; }, 5000);
+        }
+      };
+
+      const reloadDocHub = () => {
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', 'additional-information');
+        url.searchParams.set('section', 'documents');
+        window.location.href = url.toString();
+      };
+
+      // Drag and drop & file change
+      const fileInput = docWorkspace.querySelector('#employee-doc-file-input');
+      const dropzone = docWorkspace.querySelector('[data-doc-dropzone]');
+      const dropzoneText = docWorkspace.querySelector('[data-doc-dropzone-text]');
+      if (fileInput && dropzone && dropzoneText) {
+        fileInput.addEventListener('change', () => {
+          if (fileInput.files && fileInput.files[0]) {
+            const f = fileInput.files[0];
+            dropzoneText.textContent = `${f.name} (${(f.size / 1024).toFixed(1)} KB)`;
+          } else {
+            dropzoneText.textContent = 'Pilih berkas atau tarik ke sini';
+          }
+        });
+        ['dragenter', 'dragover'].forEach(name => {
+          dropzone.addEventListener(name, (e) => {
+            e.preventDefault();
+            dropzone.classList.add('is-dragover');
+          });
+        });
+        ['dragleave', 'drop'].forEach(name => {
+          dropzone.addEventListener(name, (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('is-dragover');
+          });
+        });
+        dropzone.addEventListener('drop', (e) => {
+          if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+            fileInput.files = e.dataTransfer.files;
+            fileInput.dispatchEvent(new Event('change'));
+          }
+        });
+      }
+
+      // Direct Upload Button
+      const uploadNowBtn = docWorkspace.querySelector('[data-doc-upload-now-btn]');
+      uploadNowBtn?.addEventListener('click', async () => {
+        const typeSelect = docWorkspace.querySelector('#employee-doc-type-select');
+        const nameInput = docWorkspace.querySelector('#employee-doc-name-input');
+        const numberInput = docWorkspace.querySelector('#employee-doc-number-input');
+        const issuedInput = docWorkspace.querySelector('#employee-doc-issued-input');
+        const expiryInput = docWorkspace.querySelector('#employee-doc-expiry-input');
+        const notesInput = docWorkspace.querySelector('#employee-doc-notes-input');
+
+        const docType = typeSelect?.value || '';
+        const file = fileInput?.files?.[0];
+
+        if (!docType) {
+          showDocAlert('Silakan pilih jenis dokumen terlebih dahulu.', 'error');
+          typeSelect?.focus();
+          return;
+        }
+        if (!file) {
+          showDocAlert('Silakan pilih file berkas dokumen yang ingin diunggah.', 'error');
+          fileInput?.focus();
+          return;
+        }
+
+        const formData = new FormData();
+        formData.append('document_type', docType);
+        if (nameInput?.value) formData.append('document_name', nameInput.value);
+        if (numberInput?.value) formData.append('document_number', numberInput.value);
+        if (issuedInput?.value) formData.append('issued_date', issuedInput.value);
+        if (expiryInput?.value) formData.append('expiry_date', expiryInput.value);
+        if (notesInput?.value) formData.append('notes', notesInput.value);
+        formData.append('file', file);
+
+        uploadNowBtn.disabled = true;
+        const originalContent = uploadNowBtn.innerHTML;
+        uploadNowBtn.innerHTML = '<span>Mengunggah dokumen...</span>';
+
+        try {
+          const resp = await fetch(uploadAction, {
+            method: 'POST',
+            headers: {
+              'Accept': 'application/json',
+              'X-CSRF-Token': csrfToken,
+            },
+            body: formData,
+          });
+          const payload = await resp.json();
+          if (!resp.ok || !payload.ok) {
+            throw new Error(payload.message || payload.error || 'Gagal mengunggah dokumen.');
+          }
+          showDocAlert('Dokumen berhasil diunggah!', 'success');
+          reloadDocHub();
+        } catch (err) {
+          showDocAlert(err.message || 'Terjadi kesalahan saat mengunggah berkas.', 'error');
+          uploadNowBtn.disabled = false;
+          uploadNowBtn.innerHTML = originalContent;
+        }
+      });
+
+      // Preview Modal
+      const previewModal = docWorkspace.querySelector('[data-doc-preview-modal]');
+      const previewTitle = docWorkspace.querySelector('[data-doc-preview-modal-title]');
+      const previewBody = docWorkspace.querySelector('[data-doc-preview-modal-body]');
+      const previewDownload = docWorkspace.querySelector('[data-doc-preview-modal-download]');
+      const previewCloseBtns = docWorkspace.querySelectorAll('[data-doc-preview-close-btn]');
+
+      previewCloseBtns.forEach(btn => btn.addEventListener('click', () => previewModal?.close()));
+      previewModal?.addEventListener('click', (e) => {
+        if (e.target === previewModal) previewModal.close();
+      });
+
+      docWorkspace.querySelectorAll('.doc-btn-preview').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const url = btn.dataset.docPreviewUrl;
+          const title = btn.dataset.docTitle || 'Dokumen';
+          const mime = (btn.dataset.docMime || '').toLowerCase();
+          if (previewTitle) previewTitle.textContent = `Preview: ${title}`;
+          if (previewDownload) previewDownload.href = url.replace('?preview=1', '');
+
+          if (previewBody) {
+            previewBody.innerHTML = '';
+            const isImg = mime.includes('image') || /\.(jpg|jpeg|png|webp)($|\?)/i.test(url);
+            const isPdf = mime.includes('pdf') || /\.pdf($|\?)/i.test(url);
+
+            if (isImg) {
+              const img = document.createElement('img');
+              img.src = url;
+              img.alt = title;
+              img.style.maxWidth = '100%';
+              img.style.maxHeight = '70vh';
+              img.style.objectFit = 'contain';
+              img.style.borderRadius = '8px';
+              previewBody.appendChild(img);
+            } else if (isPdf) {
+              const iframe = document.createElement('iframe');
+              iframe.src = url;
+              iframe.style.width = '100%';
+              iframe.style.height = '70vh';
+              iframe.style.border = 'none';
+              iframe.style.borderRadius = '8px';
+              previewBody.appendChild(iframe);
+            } else {
+              previewBody.innerHTML = `<div class="employee-doc-empty-state"><p>Format file ini (${mime || 'berkas'}) tidak mendukung pratinjau langsung di browser. Silakan unduh dokumen untuk melihatnya.</p></div>`;
+            }
+          }
+          previewModal?.showModal();
+        });
+      });
+
+      // Replace Modal
+      const replaceModal = docWorkspace.querySelector('[data-doc-replace-modal]');
+      const replaceForm = docWorkspace.querySelector('[data-doc-replace-form]');
+      const replaceTargetLabel = docWorkspace.querySelector('[data-doc-replace-target-label]');
+      const replaceInputId = docWorkspace.querySelector('[data-doc-replace-input-id]');
+      const replaceInputType = docWorkspace.querySelector('[data-doc-replace-input-type]');
+      const replaceInputFile = docWorkspace.querySelector('[data-doc-replace-input-file]');
+      const replaceInputNumber = docWorkspace.querySelector('[data-doc-replace-input-number]');
+      const replaceInputNotes = docWorkspace.querySelector('[data-doc-replace-input-notes]');
+      const replaceStatus = docWorkspace.querySelector('[data-doc-replace-status-text]');
+      const replaceCloseBtns = docWorkspace.querySelectorAll('[data-doc-replace-close-btn]');
+
+      replaceCloseBtns.forEach(btn => btn.addEventListener('click', () => replaceModal?.close()));
+      replaceModal?.addEventListener('click', (e) => {
+        if (e.target === replaceModal) replaceModal.close();
+      });
+
+      docWorkspace.querySelectorAll('.doc-btn-replace').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const docId = btn.dataset.docId;
+          const docName = btn.dataset.docName || 'Dokumen';
+          const docType = btn.dataset.docType || '';
+
+          if (replaceTargetLabel) replaceTargetLabel.textContent = docName;
+          if (replaceInputId) replaceInputId.value = docId;
+          if (replaceInputType) replaceInputType.value = docType;
+          if (replaceInputFile) replaceInputFile.value = '';
+          if (replaceInputNumber) replaceInputNumber.value = '';
+          if (replaceInputNotes) replaceInputNotes.value = '';
+          if (replaceStatus) {
+            replaceStatus.textContent = '';
+            replaceStatus.hidden = true;
+          }
+          replaceModal?.showModal();
+        });
+      });
+
+      replaceForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const file = replaceInputFile?.files?.[0];
+        if (!file) {
+          if (replaceStatus) {
+            replaceStatus.textContent = 'Silakan pilih berkas pengganti.';
+            replaceStatus.hidden = false;
+          }
+          return;
+        }
+
+        const formData = new FormData();
+        formData.append('replace_document_id', replaceInputId.value);
+        formData.append('document_type', replaceInputType.value || 'other');
+        formData.append('file', file);
+        if (replaceInputNumber?.value) formData.append('document_number', replaceInputNumber.value);
+        if (replaceInputNotes?.value) formData.append('notes', replaceInputNotes.value);
+
+        const submitBtn = replaceForm.querySelector('[data-doc-replace-submit-btn]');
+        if (submitBtn) submitBtn.disabled = true;
+        if (replaceStatus) {
+          replaceStatus.textContent = 'Menyimpan dan memperbarui berkas...';
+          replaceStatus.hidden = false;
+        }
+
+        try {
+          const resp = await fetch(uploadAction, {
+            method: 'POST',
+            headers: {
+              'Accept': 'application/json',
+              'X-CSRF-Token': csrfToken,
+            },
+            body: formData,
+          });
+          const payload = await resp.json();
+          if (!resp.ok || !payload.ok) {
+            throw new Error(payload.message || payload.error || 'Gagal mengganti berkas.');
+          }
+          replaceModal?.close();
+          showDocAlert('File dokumen berhasil diganti dan diperbarui!', 'success');
+          reloadDocHub();
+        } catch (err) {
+          if (replaceStatus) {
+            replaceStatus.textContent = err.message || 'Gagal mengganti file.';
+            replaceStatus.hidden = false;
+          }
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+
+      // Verify, Reject, and Archive Handlers
+      docWorkspace.querySelectorAll('.doc-btn-verify').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const docId = btn.dataset.docId;
+          if (!confirm('Verifikasi dan sahkan dokumen ini?')) return;
+          btn.disabled = true;
+          try {
+            const resp = await fetch(`${docBase}/${docId}/verify`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-Token': csrfToken,
+              },
+              body: JSON.stringify({ verification_status: 'verified' }),
+            });
+            const payload = await resp.json();
+            if (!resp.ok || !payload.ok) throw new Error(payload.message || payload.error || 'Verifikasi gagal.');
+            showDocAlert('Dokumen berhasil diverifikasi!', 'success');
+            reloadDocHub();
+          } catch (err) {
+            showDocAlert(err.message, 'error');
+            btn.disabled = false;
+          }
+        });
+      });
+
+      docWorkspace.querySelectorAll('.doc-btn-reject').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const docId = btn.dataset.docId;
+          const reason = prompt('Masukkan alasan penolakan dokumen (keterangan akan dicatat di status dokumen):');
+          if (reason === null) return;
+          if (!reason.trim()) {
+            alert('Alasan penolakan tidak boleh kosong.');
+            return;
+          }
+          btn.disabled = true;
+          try {
+            const resp = await fetch(`${docBase}/${docId}/verify`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-Token': csrfToken,
+              },
+              body: JSON.stringify({ verification_status: 'rejected', notes: reason.trim() }),
+            });
+            const payload = await resp.json();
+            if (!resp.ok || !payload.ok) throw new Error(payload.message || payload.error || 'Penolakan gagal.');
+            showDocAlert('Dokumen telah ditolak dengan catatan.', 'error');
+            reloadDocHub();
+          } catch (err) {
+            showDocAlert(err.message, 'error');
+            btn.disabled = false;
+          }
+        });
+      });
+
+      docWorkspace.querySelectorAll('.doc-btn-archive').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const docId = btn.dataset.docId;
+          if (!confirm('Apakah Anda yakin ingin mengarsipkan dokumen ini? Dokumen tidak akan lagi tampil pada daftar aktif.')) return;
+          btn.disabled = true;
+          try {
+            const resp = await fetch(`${docBase}/${docId}/archive`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-Token': csrfToken,
+              },
+              body: JSON.stringify({ reason: 'Diarsipkan oleh administrator via Document Hub.' }),
+            });
+            const payload = await resp.json();
+            if (!resp.ok || !payload.ok) throw new Error(payload.message || payload.error || 'Pengarsipan gagal.');
+            showDocAlert('Dokumen berhasil diarsipkan.', 'success');
+            reloadDocHub();
+          } catch (err) {
+            showDocAlert(err.message, 'error');
+            btn.disabled = false;
+          }
+        });
+      });
     }
   })();
 </script>
