@@ -19,6 +19,7 @@ def test_roster_copy_progress_ui_waits_for_server_confirmation():
     assert 'closeButton.addEventListener("click", reopenTarget)' in template
     assert 'let copyNeedsRefresh = false' in template
     assert 'copyNeedsRefresh = true' in template
+    assert 'clearRosterCoverageUrl();\n      window.location.reload()' in template
     assert 'window.location.reload()' in template
     assert 'modal.dataset.modalLocked = "true"' in template
 

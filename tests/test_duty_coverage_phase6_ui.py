@@ -42,6 +42,18 @@ def test_phase6_dialog_cancel_controls_bypass_required_field_validation():
     assert 'dialog.close("cancel")' in script
 
 
+def test_roster_page_does_not_reopen_replacement_modal_after_normal_refresh():
+    root = Path(presensi.__file__).resolve().parent
+    script = (root / "static/js/duty_coverage_phase6.js").read_text(encoding="utf-8")
+    template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
+
+    assert 'syncUrl(false);\n  loadCases();' not in script
+    assert 'if (!root.closest("#dutyCoverageModal")?.classList.contains("show")) return;' in script
+    assert 'if (modal.id === "dutyCoverageModal") clearRosterCoverageUrl();' in template
+    assert 'url.searchParams.set("roster_tab", "daily")' in template
+    assert 'url.searchParams.delete(key)' in template
+
+
 def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contract(
     duty_coverage_app,
 ):

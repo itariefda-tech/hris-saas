@@ -2196,6 +2196,18 @@
 </div>
 {% endif %}
 <script>
+  function clearRosterCoverageUrl() {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("roster_tab") === "duty-coverage") {
+      url.searchParams.set("roster_tab", "daily");
+    }
+    ["open_coverage", "coverage_binder", "coverage_case", "leave_request_id", "duty_date"].forEach((key) => {
+      url.searchParams.delete(key);
+    });
+    if (url.href !== window.location.href) {
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }
   (function initProjectRosterContext() {
     const root = document.querySelector('[data-roster-ui]');
     const projectSiteId = root?.dataset.projectSiteId || '';
@@ -2790,6 +2802,7 @@
         if (!modal || modal.dataset.modalLocked === "true") return;
         modal.setAttribute("aria-hidden", "true");
         modal.classList.remove("show");
+        if (modal.id === "dutyCoverageModal") clearRosterCoverageUrl();
       });
     });
     modals.forEach((modal) => {
@@ -2797,6 +2810,7 @@
         if (event.target !== modal || modal.dataset.modalLocked === "true") return;
         modal.setAttribute("aria-hidden", "true");
         modal.classList.remove("show");
+        if (modal.id === "dutyCoverageModal") clearRosterCoverageUrl();
       });
     });
     menus.forEach((menu) => {
@@ -2907,6 +2921,7 @@
     const reloadAfterCopy = () => {
       if (!copyNeedsRefresh) return;
       copyNeedsRefresh = false;
+      clearRosterCoverageUrl();
       window.location.reload();
     };
     const reopenTarget = () => {

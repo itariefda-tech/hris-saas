@@ -123,6 +123,7 @@
   }
 
   function syncUrl(push) {
+    if (!root.closest("#dutyCoverageModal")?.classList.contains("show")) return;
     const url = new URL(location.href);
     url.searchParams.set("roster_tab", "duty-coverage");
     url.searchParams.set("coverage_binder", state.binder);
@@ -508,6 +509,5 @@
     updateCreateMode();
     window.setTimeout(() => createDialog.showModal?.(), 0);
   }
-  syncUrl(false);
   loadCases();
 })();
