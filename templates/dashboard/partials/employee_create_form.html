@@ -295,7 +295,7 @@
                 <p class="employee-doc-workspace__subtitle">Pusat kelengkapan berkas resmi, kartu identitas, dan penerimaan file dari Dashboard Mobile Android.</p>
               </div>
               <div class="employee-doc-workspace__top-actions">
-                <a href="#employee-doc-upload-box" class="btn btn-sm employee-doc-scroll-btn">+ Upload Dokumen Baru</a>
+                <button type="button" class="btn btn-sm employee-doc-scroll-btn" data-doc-scroll-to-upload aria-controls="employee-doc-upload-box">+ Upload Dokumen Baru</button>
               </div>
             </div>
 
@@ -940,6 +940,8 @@
     // --- Document Hub Controller for Employee Detail ---
     const docWorkspace = form.querySelector('[data-employee-doc-workspace]');
     if (docWorkspace) {
+      const scrollToUploadButton = docWorkspace.querySelector('[data-doc-scroll-to-upload]');
+      const uploadPanel = docWorkspace.querySelector('#employee-doc-upload-box');
       const uploadAction = form.querySelector('#employee-create-child-documents')?.dataset.actionUpload ||
                            docWorkspace.dataset.uploadEndpoint;
       const docBase = form.querySelector('#employee-create-child-documents')?.dataset.documentBase ||
@@ -966,6 +968,15 @@
         url.searchParams.set('section', 'documents');
         window.location.href = url.toString();
       };
+
+      // This is an in-page action, not a route change. Avoid fragment navigation
+      // because the dashboard-wide back guard owns history entries on this page.
+      scrollToUploadButton?.addEventListener('click', (event) => {
+        event.preventDefault();
+        if (!uploadPanel) return;
+        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        uploadPanel.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      });
 
       // Drag and drop & file change
       const fileInput = docWorkspace.querySelector('#employee-doc-file-input');

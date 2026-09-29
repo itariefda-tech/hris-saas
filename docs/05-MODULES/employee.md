@@ -287,6 +287,12 @@ document storage, lalu metadata canonical dicatat di `employee_documents`. Kegag
 salah satu dokumen membatalkan batch metadata dan membersihkan file baru yang sudah
 sempat ditulis.
 
+Pada Employee Detail, Documents memakai Document Hub dari owner Employee yang sama
+untuk daftar, preview, upload, penggantian, verifikasi, dan pengarsipan berkas. Aksi
+`Upload Dokumen Baru` hanya men-scroll ke formulir upload di halaman yang sama; ia
+tidak boleh mengubah URL atau history dashboard. Setelah mutasi yang berhasil, reload
+terarah mempertahankan `tab=additional-information&section=documents`.
+
 List Employee menyediakan filter `Status Akun` dengan pilihan `Registered` dan
 `Unregistered`. `Registered` berarti terdapat User ber-role `employee` dengan tenant
 yang sama dan email persis sama dengan work email canonical Employee; status aktif

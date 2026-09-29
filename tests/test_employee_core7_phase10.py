@@ -127,6 +127,23 @@ def test_employee_phase10_schema_and_admin_page_expose_documents_inside_add_on_t
     assert 'data-document-base="/dashboard/admin/employees/9001/documents"' in html
 
 
+def test_employee_phase10_document_upload_shortcut_does_not_navigate_history(employee_core7_phase10_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_admin(client)
+        response = client.get(
+            "/dashboard/admin/employees/9001?tab=additional-information&section=documents"
+        )
+        html = response.get_data(as_text=True)
+
+    assert response.status_code == 200
+    assert 'data-doc-scroll-to-upload aria-controls="employee-doc-upload-box"' in html
+    assert 'href="#employee-doc-upload-box"' not in html
+    assert "scrollToUploadButton?.addEventListener('click', (event) => {" in html
+    assert "uploadPanel.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });" in html
+
+
 def test_employee_phase10_upload_download_verify_and_archive(employee_core7_phase10_db):
     flask_app = presensi.create_app()
     flask_app.config.update(TESTING=True)
@@ -273,4 +290,3 @@ def test_employee_phase10_replace_document_and_inline_preview(employee_core7_pha
         assert 'data-initial-section="documents"' in html
         assert 'data-employee-doc-workspace' in html
         assert 'KTP Baru Diganti' in html
-
