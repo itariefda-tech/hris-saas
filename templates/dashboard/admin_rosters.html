@@ -2887,6 +2887,7 @@
     const dismissButton = modal.querySelector("[data-roster-copy-progress-dismiss]");
     const submit = form.querySelector('button[type="submit"]');
     let running = false;
+    let copyNeedsRefresh = false;
 
     const setProgress = (percent, message) => {
       const safePercent = Math.max(0, Math.min(100, Math.round(percent)));
@@ -2903,6 +2904,11 @@
       modal.setAttribute("aria-hidden", "true");
       modal.classList.remove("show");
     };
+    const reloadAfterCopy = () => {
+      if (!copyNeedsRefresh) return;
+      copyNeedsRefresh = false;
+      window.location.reload();
+    };
     const reopenTarget = () => {
       close();
       const target = document.getElementById("rosterCopyTargetModal");
@@ -2910,7 +2916,22 @@
       document.getElementById("copy-target-from")?.focus();
     };
     closeButton.addEventListener("click", reopenTarget);
-    dismissButton?.addEventListener("click", close);
+    dismissButton?.addEventListener("click", () => {
+      close();
+      reloadAfterCopy();
+    });
+
+    const targetModal = document.getElementById("rosterCopyTargetModal");
+    targetModal?.querySelectorAll("[data-modal-close]").forEach((button) => {
+      button.addEventListener("click", reloadAfterCopy);
+    });
+    targetModal?.addEventListener("click", (event) => {
+      if (event.target === targetModal) reloadAfterCopy();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !targetModal?.classList.contains("show")) return;
+      window.setTimeout(reloadAfterCopy, 0);
+    });
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -2954,6 +2975,7 @@
         closeButton.textContent = "Salin Lagi";
         if (dismissButton) dismissButton.hidden = false;
         actions.hidden = false;
+        copyNeedsRefresh = true;
         submit.disabled = false;
         running = false;
       } catch (error) {

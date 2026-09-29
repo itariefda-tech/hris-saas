@@ -17,6 +17,9 @@ def test_roster_copy_progress_ui_waits_for_server_confirmation():
     assert 'setProgress(100, "Penyalinan roster berhasil. Pilih tanggal kosong lain untuk menyalin lagi, atau tutup modal.")' in template
     assert 'data-roster-copy-progress-dismiss' in template
     assert 'closeButton.addEventListener("click", reopenTarget)' in template
+    assert 'let copyNeedsRefresh = false' in template
+    assert 'copyNeedsRefresh = true' in template
+    assert 'window.location.reload()' in template
     assert 'modal.dataset.modalLocked = "true"' in template
 
 
