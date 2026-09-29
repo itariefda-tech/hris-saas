@@ -351,6 +351,40 @@ def test_project_directory_workspace_and_workforce_are_scoped_read_models(projec
     assert after == before
 
 
+def test_project_workforce_employees_header_has_standard_presence_and_selector(project_workspace_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with sqlite3.connect(project_workspace_db) as conn:
+        conn.execute(
+            """
+            INSERT INTO sites (
+                id, client_id, client_name, name, address, timezone, is_active,
+                tenant_id, created_at
+            ) VALUES (999, 901, 'Project Client', 'Project Beta', 'Synthetic Address', 'Asia/Jakarta', 1, 901, CURRENT_TIMESTAMP)
+            """
+        )
+    with flask_app.test_client() as client:
+        _login(client)
+        workforce = client.get("/dashboard/admin/projects/901/workforce/employees")
+        assert workforce.status_code == 200
+        assert b"data-project-presence-updated" in workforce.data
+        assert b"otomatis setiap 60 detik" in workforce.data
+        assert b"Hadir Live" in workforce.data
+        assert b"Belum Hadir" in workforce.data
+        assert b'id="projectWorkspaceSelector"' in workforce.data
+        assert b'value="/dashboard/admin/projects/901"' in workforce.data
+        assert b'value="/dashboard/admin/projects/999"' in workforce.data
+        assert b"Project Beta" in workforce.data
+        assert b"project-workspace" in workforce.data
+        assert b"project-employee-workspace" in workforce.data
+        assert b'aria-label="Project Workforce Navigation"' in workforce.data
+        assert b"/dashboard/admin/projects/901/assignments" in workforce.data
+        assert b"/dashboard/admin/projects/901/workforce/positions" in workforce.data
+        assert b"Employee Capability" in workforce.data
+        assert b".project-employee-workspace .employee-list-shell" in workforce.data
+        assert b"margin-top: -17.5px" in workforce.data
+
+
 def test_project_content_has_no_bulk_workspace_or_contextual_entrypoint(project_workspace_db, monkeypatch):
     # Render all Project tabs under the same synthetic feature setup as the
     # existing Payroll/Reports projection tests; this does not change app guards.

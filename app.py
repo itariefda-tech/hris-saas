@@ -89337,6 +89337,21 @@ def admin_bp() -> Blueprint:
         permissions = _effective_permissions_for(user)
         tenant_id = _resolve_tenant_id_for_user(user)
 
+        project_presence = None
+        project_sites = None
+        project_payroll_available = False
+        if project_context is not None:
+            project_presence = _project_header_presence(project_context)
+            project_sites = _project_workspace_sites_for_user(user, include_inactive=False)
+            if not any(int(s.get("id") or 0) == int(project_context.site_id) for s in project_sites):
+                project_sites.insert(0, dict(project_context.site))
+            project_sites.sort(key=lambda s: (0 if int(s.get("is_default") or 0) == 1 else 1, str(s.get("name") or "").lower()))
+            project_payroll_available = bool(
+                "payroll" in project_context.allowed_modules
+                and _is_pro(user)
+                and _payroll_enabled(user)
+            )
+
         def employee_workspace_url(**values):
             base_args = request.args.to_dict(flat=True)
             for k, v in values.items():
@@ -89603,6 +89618,10 @@ def admin_bp() -> Blueprint:
             "dashboard/admin_employees.html",
             project_context=project_context,
             project_view="workforce-employees" if project_context else None,
+            project_presence=project_presence,
+            project_sites=project_sites,
+            sites=project_sites,
+            project_payroll_available=project_payroll_available,
             employee_workspace_url=employee_workspace_url,
             user=user,
             employees=employees,

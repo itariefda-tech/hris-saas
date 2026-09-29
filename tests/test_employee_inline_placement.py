@@ -336,14 +336,14 @@ def test_employee_list_view_toggle_persists_and_keeps_straight_editor_available(
         assert "col-freeze-name" in (straight_name_header.get_attribute("class") or "")
         assert "col-freeze" not in (straight_nip_header.get_attribute("class") or "")
 
-        # Verify unified font size across table cells (email + 2px = 14.5px)
+        # Verify unified font size across table cells (13.5px)
         first_email_cell = table.locator('tbody td[data-field-key="work-email"]').first
         first_nip_cell = table.locator('tbody td[data-field-key="employee-number"]').first
         first_name_cell = table.locator('tbody td[data-field-key="employee-name"]').first
         assert first_email_cell.evaluate("element => getComputedStyle(element).whiteSpace") == "nowrap"
-        assert first_email_cell.evaluate("element => getComputedStyle(element).fontSize") == "14.5px"
-        assert first_nip_cell.evaluate("element => getComputedStyle(element).fontSize") == "14.5px"
-        assert first_name_cell.evaluate("element => getComputedStyle(element).fontSize") == "14.5px"
+        assert first_email_cell.evaluate("element => getComputedStyle(element).fontSize") == "13.5px"
+        assert first_nip_cell.evaluate("element => getComputedStyle(element).fontSize") == "13.5px"
+        assert first_name_cell.evaluate("element => getComputedStyle(element).fontSize") == "13.5px"
         assert page.evaluate("localStorage.getItem('hris.employeeList.ViewMode.v1')") == "straight"
 
         # Verify desktop viewport (1366px standard width): table wrap has slider and window doesn't overflow
@@ -362,7 +362,7 @@ def test_employee_list_view_toggle_persists_and_keeps_straight_editor_available(
 
         draft_row = page.locator("[data-inline-placement-row]").filter(has_text="Bulk Draft")
         draft_row.locator("[data-employee-action-toggle]").click()
-        draft_row.get_by_role("menuitem", name="Editabel posisi").click()
+        page.locator("[data-employee-action-menu]:visible").get_by_role("menuitem", name="Editabel posisi").click()
         assert draft_row.locator('[data-inline-placement-controls="straight"] [data-inline-placement-department]').is_visible()
         assert draft_row.locator('[data-inline-placement-controls="straight"] [data-inline-placement-position]').is_visible()
         assert draft_row.locator('[data-inline-placement-controls="compact"] [data-inline-placement-department]').is_hidden()
