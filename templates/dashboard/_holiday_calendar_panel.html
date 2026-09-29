@@ -1,5 +1,6 @@
 <div data-holiday-root class="holiday-calendar-workspace" data-project-site-id="{{ project_context.site_id if project_context else '' }}">
 {% if project_context %}<p class="muted">Scope terkunci: {{ project_context.site_name }}. Daftar hanya memuat konfigurasi milik Project ini; aturan Client/Tenant dikelola di workspace global.</p>{% endif %}
+<p class="muted small">Holiday aktif menjadwalkan Shift Off bagi Employee dengan Assignment aktif. Roster belum terkunci disesuaikan otomatis; roster terkunci atau yang sudah digunakan Attendance dipertahankan.</p>
 <section class="card">
   <form class="form-grid holiday-calendar-form" data-holiday-form>
     <input type="hidden" name="id" />
@@ -125,6 +126,21 @@
 
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
   const setStatus = (message) => { statusNode.textContent = message || ''; };
+  const rosterSyncMessage = (item) => {
+    const result = item?.roster_sync;
+    if (!result) return '';
+    const parts = [];
+    if (result.created) parts.push(`${result.created} roster Off dibuat`);
+    if (result.changed) parts.push(`${result.changed} roster menjadi Off`);
+    if (result.restored) parts.push(`${result.restored} roster dipulihkan`);
+    if (result.removed) parts.push(`${result.removed} roster Off dihapus`);
+    if (result.transferred) parts.push(`${result.transferred} roster tetap Off karena Holiday lain`);
+    const retained = (result.locked || 0) + (result.evidenced || 0) + (result.retained || 0);
+    if (retained) parts.push(`${retained} roster terkunci/berbukti dipertahankan`);
+    if (result.ambiguous) parts.push(`${result.ambiguous} Assignment perlu ditinjau`);
+    if (result.historical) parts.push(`${result.historical} tanggal lampau tidak mengubah roster`);
+    return parts.length ? ` ${parts.join('; ')}.` : '';
+  };
   const jsonForm = () => {
     const data = Object.fromEntries(new FormData(form).entries());
     ['client_id', 'site_id'].forEach((key) => { data[key] = data[key] ? Number(data[key]) : null; });
@@ -267,13 +283,13 @@
     }
     const id = Number(form.elements.id.value || 0);
     try {
-      await api(id ? `/api/holidays/${id}` : '/api/holidays', {
+      const saved = await api(id ? `/api/holidays/${id}` : '/api/holidays', {
         method: id ? 'PUT' : 'POST',
         body: JSON.stringify(data),
       });
       resetForm();
       await load();
-      setStatus(id ? 'Holiday berhasil diperbarui.' : 'Holiday berhasil dibuat.');
+      setStatus((id ? 'Holiday berhasil diperbarui.' : 'Holiday berhasil dibuat.') + rosterSyncMessage(saved));
     } catch (error) {
       setStatus(error.message);
     }
@@ -304,9 +320,9 @@
     const archiveButton = event.target.closest('[data-holiday-archive]');
     if (archiveButton) {
       try {
-        await api(`/api/holidays/${archiveButton.dataset.holidayArchive}/archive`, {method: 'POST', body: JSON.stringify({})});
+        const archived = await api(`/api/holidays/${archiveButton.dataset.holidayArchive}/archive`, {method: 'POST', body: JSON.stringify({})});
         await load();
-        setStatus('Holiday berhasil di-archive.');
+        setStatus('Holiday berhasil di-archive.' + rosterSyncMessage(archived));
       } catch (error) {
         setStatus(error.message);
       }

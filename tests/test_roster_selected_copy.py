@@ -25,9 +25,8 @@ def test_copy_only_checked_rows_preserves_offsets_and_existing(r1b_db):
     rows=conn.execute("SELECT roster_date,source,source_reference FROM employee_rosters WHERE roster_date LIKE '2026-10%' ORDER BY roster_date").fetchall()
     assert [tuple(row) for row in rows]==[('2026-10-10','copy',f'roster:{ids[0]}'),('2026-10-13','copy',f'roster:{ids[2]}')]
     before=[tuple(row) for row in conn.execute('SELECT * FROM employee_rosters ORDER BY id')];conn.close()
-    result=presensi._roster_copy_from_form(_form([ids[0],ids[2]]),_actor())
-    assert result['processed']==0 and result['error_count']==2
-    assert 'dipertahankan' in result['errors'][0]
+    with pytest.raises(ValueError, match='tanggal target.*kosong'):
+        presensi._roster_copy_from_form(_form([ids[0],ids[2]]),_actor())
     conn=presensi._db_connect();assert [tuple(row) for row in conn.execute('SELECT * FROM employee_rosters ORDER BY id')]==before;conn.close()
 
 
@@ -102,8 +101,15 @@ def test_selected_copy_browser_scope_actions_modal_and_reload(r1b_db):
               return topElement === dialog || dialog.contains(topElement);
             }""")
             page.locator('#copy-target-from').fill('2026-10-10');modal.locator('button[type=submit]').click()
-            page.wait_for_url('**month=2026-10*',timeout=60000, wait_until='networkidle')
-            assert page.locator('.roster-list-table tbody tr').count()==2
+            progress = page.locator('#rosterCopyProgressModal')
+            progress.locator('[data-roster-copy-progress-actions]').wait_for(state='visible', timeout=60000)
+            assert progress.is_visible()
+            assert 'berhasil' in progress.locator('[data-roster-copy-progress-status]').inner_text()
+            assert 'month=2026-09' in page.url
+            progress.locator('[data-roster-copy-progress-close]').click()
+            assert modal.is_visible()
+            assert modal.locator('[data-copy-selected-inputs] input[name="roster_ids"]').count() == 2
+            modal.locator('[data-modal-close]').first.click()
             assert toggle.is_enabled()
             page.goto('/dashboard/admin/rosters?month=2026-09&site_id=91200')
             page.set_viewport_size({'width':390,'height':844});toggle.click()

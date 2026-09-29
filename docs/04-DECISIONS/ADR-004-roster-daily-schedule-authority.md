@@ -36,6 +36,13 @@ Shift master ownership is explicit and tenant-scoped: `EMPLOYEE`, `SITE`, or
 a Shift master may be selected; it does not become a dated schedule authority and does
 not override an existing `employee_rosters` row.
 
+Holiday Calendar is an authoring input for dated Off rosters, not a second schedule
+authority. Saving an active Holiday materializes Off shifts in `employee_rosters`
+for unambiguous active Assignments, updates unlocked unused rosters, and preserves
+locked, published, or Attendance-consumed rosters. Reversible links retain the
+previous shift for safe deactivation or archive; the resolved daily Work Plan still
+reads the roster row.
+
 `roster_publications` dan `roster_publication_items` adalah lifecycle evidence
 untuk membuktikan scope/periode Roster yang telah difinalisasi. Keduanya tidak
 menjadi schedule owner dan Attendance tetap membaca detail jadwal hanya dari

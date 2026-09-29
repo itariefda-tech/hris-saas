@@ -52,9 +52,17 @@ def test_roster_list_date_filter_stays_in_month_and_leaves_matrix_scope(r1b_db):
         assert f'data-roster-select-row value="{ids[0]}"' not in filtered
         assert f'data-roster-select-row value="{ids[2]}"' not in filtered
         assert 'id="roster-list-date-filter" type="date" name="list_date" value="2026-09-02"' in filtered
+        assert 'id="roster-list-date-to-filter" type="date" name="list_date_to" value=""' in filtered
+        assert 'class="btn secondary roster-filter-reset"' in filtered
         assert '1 roster</span>' in filtered
         assert 'data-roster-matrix-reorderable' in filtered
         assert f'data-roster-id="{ids[0]}"' in filtered  # Matrix keeps the full period.
+
+        ranged = client.get(base + '&list_date=2026-09-01&list_date_to=2026-09-02').get_data(as_text=True)
+        assert f'data-roster-select-row value="{ids[0]}"' in ranged
+        assert f'data-roster-select-row value="{ids[1]}"' in ranged
+        assert f'data-roster-select-row value="{ids[2]}"' not in ranged
+        assert 'name="list_date_to" value="2026-09-02"' in ranged
 
         combined = client.get(base + '&employee_user_id=91400&list_date=2026-09-04').get_data(as_text=True)
         assert f'data-roster-select-row value="{ids[2]}"' in combined

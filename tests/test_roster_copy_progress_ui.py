@@ -14,8 +14,9 @@ def test_roster_copy_progress_ui_waits_for_server_confirmation():
     assert 'data-roster-copy-progress-value' in template
     assert 'headers: { "X-Requested-With": "XMLHttpRequest" }' in template
     assert "if (!response.ok || !payload.ok)" in template
-    assert 'setProgress(100, "Penyalinan roster berhasil. Membuka Daftar Roster...")' in template
-    assert "window.location.assign(payload.redirect_url)" in template
+    assert 'setProgress(100, "Penyalinan roster berhasil. Pilih tanggal kosong lain untuk menyalin lagi, atau tutup modal.")' in template
+    assert 'data-roster-copy-progress-dismiss' in template
+    assert 'closeButton.addEventListener("click", reopenTarget)' in template
     assert 'modal.dataset.modalLocked = "true"' in template
 
 
@@ -118,3 +119,29 @@ def test_roster_copy_async_success_returns_notification_and_workspace_redirect(
         "processed": 6,
         "redirect_url": "/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=",
     }
+
+
+def test_roster_copy_async_conflict_returns_clear_retry_message(duty_coverage_app, monkeypatch):
+    application, _, contexts, tenant_a, _ = duty_coverage_app
+    context = contexts[tenant_a]
+
+    def reject_copy(_form, _actor):
+        raise ValueError(
+            "Penyalinan ditolak: tanggal target sudah memiliki roster pada "
+            "2026-09-10 (Employee 100). Pilih tanggal target yang kosong."
+        )
+
+    monkeypatch.setattr(presensi, "_roster_copy_from_form", reject_copy)
+    with application.test_client() as client:
+        _login(client, context, role="hr_superadmin")
+        response = client.post(
+            "/dashboard/admin/rosters/copy",
+            data={"month": "2026-09", "csrf_token": "duty-coverage-csrf"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+
+    assert response.status_code == 400
+    payload = response.get_json()
+    assert payload["ok"] is False
+    assert "tanggal target" in payload["message"]
+    assert "tanggal target yang kosong" in payload["message"]

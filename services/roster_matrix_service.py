@@ -302,7 +302,9 @@ def build_roster_matrix(
 
         start_time = r.get("start_time") or ""
         end_time = r.get("end_time") or ""
-        time_str = f"{start_time} - {end_time}" if start_time and end_time else ("OFF" if is_off else "-")
+        time_str = "OFF" if is_off else (
+            f"{start_time} - {end_time}" if start_time and end_time else "-"
+        )
 
         work_mode = r.get("work_mode") or r.get("work_mode_key") or "Office"
         if work_mode == "ONSITE":
@@ -333,7 +335,8 @@ def build_roster_matrix(
             "notes": r.get("notes") or "",
             "updated_at": r.get("updated_at") or "",
             "badge_class": badge_class,
-            "tooltip": f"{shift_name} ({time_str}) · {work_mode} · {status.title()}",
+            "tooltip": f"{shift_name} ({time_str}) · {work_mode} · {status.title()}"
+                       + (f" · Libur: {r['holiday_name']}" if r.get("holiday_name") else ""),
         }
 
         employee_dict[key]["cells"][r_date] = cell_data

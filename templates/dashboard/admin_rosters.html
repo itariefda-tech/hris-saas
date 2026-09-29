@@ -53,12 +53,12 @@
               <strong title="{{ row.employee_name or row.employee_email }}">{{ row.employee_name or row.employee_email }}</strong>
             </td>
             <td data-roster-column="job">{{ row.job_title or '-' }}</td>
-            <td data-roster-column="shift"><strong>{{ row.shift_name or '-' }}{% if row.is_off_day %} · Off Day{% endif %}</strong></td>
-            <td data-roster-column="shift_code_time">{{ row.shift_code or '-' }} | {% if row.start_time and row.end_time %}{{ row.start_time[:5] }} - {{ row.end_time[:5] }}{% else %}-{% endif %}</td>
+            <td data-roster-column="shift"><strong>{{ row.shift_name or '-' }}{% if row.is_off_day %} · Off Day{% endif %}{% if row.holiday_name %} · {{ row.holiday_name }}{% endif %}</strong></td>
+            <td data-roster-column="shift_code_time">{{ row.shift_code or '-' }} | {% if row.is_off_day %}OFF{% elif row.start_time and row.end_time %}{{ row.start_time[:5] }} - {{ row.end_time[:5] }}{% else %}-{% endif %}</td>
             <td data-roster-column="work_mode"><strong>{% if (row.work_mode or row.work_mode_key) == "CLIENT_VISIT" %}Visit{% elif (row.work_mode or row.work_mode_key) == "REMOTE" %}Remote{% else %}Office{% endif %}</strong></td>
             <td data-roster-column="status">{{ row.status|title }}</td>
             <td data-roster-column="lock">{% if row.lock_state == 'published' %}Published{% elif row.lock_state == 'drifted' %}Perlu Lock Ulang{% elif row.locked_at %}Locked{% else %}Belum di-lock{% endif %}</td>
-            <td data-roster-column="source">{% if row.source == 'copy' %}Salin Roster{% elif row.source == 'import' %}Import Roster{% elif row.source == 'rotation_template' %}Roster Group{% elif row.source == 'bulk_employee_shift' %}Bulk Shift{% elif row.source == 'duty_coverage' %}Penggantian{% else %}Roster Harian{% endif %}</td>
+            <td data-roster-column="source">{% if row.source == 'copy' %}Salin Roster{% elif row.source == 'import' %}Import Roster{% elif row.source == 'rotation_template' %}Roster Group{% elif row.source == 'bulk_employee_shift' %}Bulk Shift{% elif row.source == 'duty_coverage' %}Penggantian{% elif row.source == 'holiday_calendar' %}Holiday Calendar{% else %}Roster Harian{% endif %}</td>
             <td data-roster-column="notes" title="{{ row.notes or '' }}">{{ row.notes or '-' }}</td>
             <td data-roster-column="locked_at">{{ row.locked_at or '-' }}</td>
             <td data-roster-column="created_at">{{ row.created_at or '-' }}</td>
@@ -313,8 +313,20 @@
   .roster-column-manager__panel > .btn { width:100%; min-height:36px; }
    .roster-list-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)) max-content; padding-bottom:14px; border-bottom:1px solid rgba(148,163,184,.22); }
    .roster-list-filter-grid--month { grid-template-columns:repeat(3, minmax(0, 1fr)) max-content; }
+   /* Keep the list controls compact and ordered by their task, instead of
+      stretching every field across the available card width. */
+   .roster-list-filter-grid:not(.roster-list-filter-grid--month) {
+     grid-template-columns:minmax(240px, 360px) 180px 180px max-content;
+     justify-content:start;
+   }
+   .roster-list-filter-grid.roster-list-filter-grid--month {
+     grid-template-columns:180px minmax(240px, 360px) 180px 180px max-content;
+     justify-content:start;
+   }
   .roster-list-filter-grid .btn-row { align-self:end; flex-wrap:nowrap; gap:6px; width:max-content; }
   .roster-list-filter-grid .btn-row > .btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:auto; min-width:0; padding-inline:12px; text-align:center; }
+  .roster-list-filter-grid .roster-filter-reset { width:40px; min-width:40px; height:40px; padding:0; }
+  .roster-list-filter-grid .roster-filter-reset svg { width:17px; height:17px; }
   .roster-month-picker { min-width:172px; cursor:pointer; }
   .roster-month-picker::-webkit-calendar-picker-indicator { cursor:pointer; }
   /* Desktop remains compact; narrow screens keep readable columns through horizontal scrolling. */
@@ -418,7 +430,9 @@
     .roster-bulk-summary { grid-template-columns:1fr; }
     .roster-daily-form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
     .rotation-setup-meta-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-     .roster-list-filter-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .roster-list-filter-grid,
+    .roster-list-filter-grid:not(.roster-list-filter-grid--month),
+    .roster-list-filter-grid.roster-list-filter-grid--month { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
     .roster-daily-form-grid { grid-template-columns:1fr; }
@@ -433,7 +447,9 @@
     .roster-daily-filter-panel { padding-block:12px; }
     .roster-daily-filter-grid { gap:12px; }
     .roster-daily-filter-grid .form-row:not(.roster-context-field--month):not(.roster-context-field--method) { flex-basis:100%; }
-    .roster-list-filter-grid { grid-template-columns:1fr; }
+    .roster-list-filter-grid,
+    .roster-list-filter-grid:not(.roster-list-filter-grid--month),
+    .roster-list-filter-grid.roster-list-filter-grid--month { grid-template-columns:1fr; }
     .roster-list-head { align-items:stretch; flex-direction:column; }
     .roster-daily-actions { align-self:flex-end; }
     .roster-list-count { align-self:flex-start; }
@@ -1670,11 +1686,16 @@
         <label class="label" for="roster-list-date-filter">Tanggal</label>
         <input class="input" id="roster-list-date-filter" type="date" name="list_date" value="{{ list_date_key or '' }}" min="{{ list_date_from }}" max="{{ list_date_to }}" onchange="this.form.submit()" />
       </div>
+      <div class="form-row">
+        <label class="label" for="roster-list-date-to-filter">Sampai Tanggal</label>
+        <input class="input" id="roster-list-date-to-filter" type="date" name="list_date_to" value="{{ list_date_to_key or '' }}" min="{{ list_date_from }}" max="{{ list_date_to }}" onchange="this.form.submit()" />
+      </div>
       <div class="btn-row">
         <button class="btn primary" type="submit">Filter</button>
-        {% if filters.employee_user_id or list_date_key %}
-        <a class="btn secondary" href="{{ roster_workspace_url(roster_tab=roster_tab, month=list_month_key, site_id=filters.site_id or '', employee_user_id='', list_date='') }}">Reset</a>
-        {% endif %}
+        <a class="btn secondary roster-filter-reset" href="{{ roster_workspace_url(roster_tab=roster_tab, month=list_month_key, site_id=filters.site_id or '', employee_user_id='', list_date='', list_date_to='') }}" aria-label="Reset filter" title="Reset filter">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v5h5"/><path d="M5.4 9a7.5 7.5 0 1 1-.1 6.1"/></svg>
+          <span class="sr-only">Reset filter</span>
+        </a>
       </div>
     </form>
      <form method="post" action="{{ url_for('admin.rosters_selected_action') }}" data-roster-selected-action-form hidden>
@@ -1770,7 +1791,7 @@
         <input type="hidden" name="return_roster_tab" value="{{ roster_tab }}" />
         <div data-copy-selected-inputs></div>
         <p class="muted" data-copy-selection-summary></p>
-        <p class="muted">Tanggal sumber paling awal dipindahkan ke tanggal target. Jarak antarhari tetap sama; roster target yang sudah ada dipertahankan.</p>
+        <p class="muted">Tanggal sumber paling awal dipindahkan ke tanggal target. Jarak antarhari tetap sama. Target yang sudah memiliki roster akan ditolak; pilih tanggal yang masih kosong.</p>
         <div class="form-row"><label class="label" for="copy-target-from">Tanggal Target Mulai</label><input class="input" id="copy-target-from" type="date" name="target_from" required /></div>
         <div class="btn-row"><button class="btn secondary" type="button" data-modal-close>Batal</button><button class="btn primary" type="submit">Salin Roster</button></div>
       </form>
@@ -1788,7 +1809,10 @@
         </div>
         <strong class="roster-copy-progress-value" data-roster-copy-progress-value>0%</strong>
         <p class="roster-copy-progress-status" role="status" aria-live="polite" data-roster-copy-progress-status>Menyiapkan penyalinan...</p>
-        <div class="btn-row" data-roster-copy-progress-actions hidden><button class="btn secondary" type="button" data-roster-copy-progress-close>Tutup</button></div>
+        <div class="btn-row" data-roster-copy-progress-actions hidden>
+          <button class="btn secondary" type="button" data-roster-copy-progress-close>Salin Lagi</button>
+          <button class="btn secondary" type="button" data-roster-copy-progress-dismiss hidden>Tutup</button>
+        </div>
       </div>
     </div>
 
@@ -2860,6 +2884,7 @@
     const status = modal.querySelector("[data-roster-copy-progress-status]");
     const actions = modal.querySelector("[data-roster-copy-progress-actions]");
     const closeButton = modal.querySelector("[data-roster-copy-progress-close]");
+    const dismissButton = modal.querySelector("[data-roster-copy-progress-dismiss]");
     const submit = form.querySelector('button[type="submit"]');
     let running = false;
 
@@ -2878,12 +2903,14 @@
       modal.setAttribute("aria-hidden", "true");
       modal.classList.remove("show");
     };
-    closeButton.addEventListener("click", () => {
+    const reopenTarget = () => {
       close();
       const target = document.getElementById("rosterCopyTargetModal");
       target?.classList.add("show"); target?.setAttribute("aria-hidden", "false");
       document.getElementById("copy-target-from")?.focus();
-    });
+    };
+    closeButton.addEventListener("click", reopenTarget);
+    dismissButton?.addEventListener("click", close);
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -2896,6 +2923,8 @@
       card.classList.remove("is-error");
       icon.textContent = "↻";
       actions.hidden = true;
+      closeButton.textContent = "Salin Lagi";
+      if (dismissButton) dismissButton.hidden = true;
       modal.dataset.modalLocked = "true";
       setProgress(1, "Memeriksa data roster...");
       open();
@@ -2919,17 +2948,22 @@
           throw new Error(payload.message || "Penyalinan roster belum dapat diselesaikan.");
         }
         window.clearInterval(timer);
-        setProgress(100, "Penyalinan roster berhasil. Membuka Daftar Roster...");
+        setProgress(100, "Penyalinan roster berhasil. Pilih tanggal kosong lain untuk menyalin lagi, atau tutup modal.");
         icon.textContent = "✓";
-        window.setTimeout(() => {
-          window.location.assign(payload.redirect_url);
-        }, 550);
+        delete modal.dataset.modalLocked;
+        closeButton.textContent = "Salin Lagi";
+        if (dismissButton) dismissButton.hidden = false;
+        actions.hidden = false;
+        submit.disabled = false;
+        running = false;
       } catch (error) {
         window.clearInterval(timer);
         card.classList.add("is-error");
         icon.textContent = "!";
         setProgress(progress, error.message || "Penyalinan roster belum dapat diselesaikan.");
         delete modal.dataset.modalLocked;
+        closeButton.textContent = "Perbaiki Tanggal";
+        if (dismissButton) dismissButton.hidden = true;
         actions.hidden = false;
         submit.disabled = false;
         running = false;

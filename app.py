@@ -31872,6 +31872,264 @@ def _get_holiday(holiday_id: int, actor: User | None = None) -> dict | None:
         conn.close()
 
 
+def _holiday_roster_dates(holiday: dict) -> list[str]:
+    holiday_date = date.fromisoformat(holiday["holiday_date"])
+    effective_from = holiday.get("effective_from") or holiday["holiday_date"]
+    effective_to = holiday.get("effective_to")
+    if holiday.get("recurrence_type") == "yearly":
+        # Materialize the current and next roster planning years. Attendance
+        # continues to resolve the rule for later years independently.
+        first_year = max(holiday_date.year, int(_today_key()[:4]))
+        candidates = []
+        for year in (first_year, first_year + 1):
+            try:
+                candidates.append(holiday_date.replace(year=year).isoformat())
+            except ValueError:  # 29 February in a non-leap year.
+                continue
+    else:
+        candidates = [holiday["holiday_date"]]
+    return [day for day in candidates if day >= effective_from and (not effective_to or day <= effective_to)]
+
+
+def _holiday_off_shift_with_conn(conn: sqlite3.Connection, *, tenant_id: int, site_id: int,
+                                 client_id: int | None, employee_id: int, actor_id: int | None) -> int:
+    found = conn.execute(
+        """SELECT id FROM shifts
+           WHERE (tenant_id = ? OR tenant_id IS NULL) AND is_active = 1 AND is_off_day = 1
+             AND ((scope_type = 'EMPLOYEE' AND employee_id = ?)
+               OR (scope_type = 'SITE' AND site_id = ?)
+               OR (scope_type = 'CLIENT' AND client_id = ?))
+           ORDER BY CASE scope_type WHEN 'EMPLOYEE' THEN 0 WHEN 'SITE' THEN 1 ELSE 2 END,
+                    CASE WHEN tenant_id = ? THEN 0 ELSE 1 END, id
+           LIMIT 1""",
+        (tenant_id, employee_id, site_id, client_id, tenant_id),
+    ).fetchone()
+    if found:
+        return int(found["id"])
+    normalized = _normalize_shift_master_values(
+        name="Libur Kalender", code=f"HOLIDAY_{site_id}", start_time=None, end_time=None,
+        is_off_day=1,
+    )
+    normalized.update({"scope_type": "SITE", "site_id": site_id})
+    return _insert_shift_with_conn(conn, normalized, tenant_id=tenant_id, actor_user_id=actor_id)
+
+
+def _holiday_roster_has_evidence_with_conn(conn: sqlite3.Connection, roster: sqlite3.Row | dict) -> bool:
+    if _roster_has_attendance_snapshot_with_conn(conn, roster):
+        return True
+    day = _row_get(roster, "roster_date")
+    employee_id = int(_row_get(roster, "employee_id") or 0)
+    user_id = int(_row_get(roster, "employee_user_id") or 0)
+    if _table_exists(conn, "attendance_events") and conn.execute(
+        """SELECT 1 FROM attendance_events WHERE work_date = ?
+           AND (employee_id = ? OR employee_user_id = ?) LIMIT 1""",
+        (day, employee_id, user_id),
+    ).fetchone():
+        return True
+    if _table_exists(conn, "attendance") and conn.execute(
+        "SELECT 1 FROM attendance WHERE date = ? AND employee_id = ? LIMIT 1",
+        (day, employee_id),
+    ).fetchone():
+        return True
+    return False
+
+
+def _other_holiday_for_roster_with_conn(conn: sqlite3.Connection, roster: sqlite3.Row,
+                                       excluded_holiday_id: int) -> int | None:
+    day = roster["roster_date"]
+    row = conn.execute(
+        """SELECT id FROM holidays
+           WHERE id <> ? AND tenant_id = ?
+             AND lower(COALESCE(status, 'active')) IN ('active', 'approved')
+             AND (holiday_date = ? OR (lower(COALESCE(recurrence_type, 'none')) = 'yearly'
+                                    AND substr(holiday_date, 6, 5) = substr(?, 6, 5)))
+             AND COALESCE(effective_from, holiday_date) <= ?
+             AND (effective_to IS NULL OR effective_to = '' OR effective_to >= ?)
+             AND ((site_id = ?) OR (site_id IS NULL AND client_id = ?)
+                  OR (site_id IS NULL AND client_id IS NULL))
+           ORDER BY CASE WHEN site_id = ? THEN 0 WHEN client_id = ? THEN 1 ELSE 2 END, id DESC
+           LIMIT 1""",
+        (excluded_holiday_id, roster["tenant_id"], day, day, day, day,
+         roster["site_id"], roster["client_id"], roster["site_id"], roster["client_id"]),
+    ).fetchone()
+    return int(row["id"]) if row else None
+
+
+def _release_holiday_rosters_with_conn(conn: sqlite3.Connection, holiday_id: int, actor_id: int | None) -> dict:
+    result = {"restored": 0, "removed": 0, "retained": 0, "transferred": 0}
+    links = conn.execute(
+        "SELECT * FROM holiday_roster_links WHERE holiday_id = ? ORDER BY roster_id", (holiday_id,)
+    ).fetchall()
+    for link in links:
+        roster = conn.execute("SELECT * FROM employee_rosters WHERE id = ?", (link["roster_id"],)).fetchone()
+        if not roster:
+            conn.execute("DELETE FROM holiday_roster_links WHERE roster_id = ?", (link["roster_id"],))
+            continue
+        other_holiday_id = _other_holiday_for_roster_with_conn(conn, roster, holiday_id)
+        if other_holiday_id:
+            conn.execute(
+                "UPDATE holiday_roster_links SET holiday_id = ? WHERE roster_id = ?",
+                (other_holiday_id, link["roster_id"]),
+            )
+            result["transferred"] += 1
+            continue
+        publication = conn.execute(
+            "SELECT 1 FROM roster_publication_items WHERE roster_id = ? LIMIT 1", (link["roster_id"],)
+        ).fetchone()
+        original_shift = conn.execute(
+            "SELECT is_active FROM shifts WHERE id = ?", (link["original_shift_id"],)
+        ).fetchone() if not link["created_roster"] else None
+        if (roster["locked_at"] or publication or _holiday_roster_has_evidence_with_conn(conn, roster)
+                or (not link["created_roster"] and (not original_shift or not original_shift["is_active"]))
+                or int(roster["shift_id"] or 0) != int(link["off_shift_id"])
+                or not link["applied_checksum"]
+                or _roster_publication_checksum(dict(roster)) != link["applied_checksum"]
+                or str(roster["updated_at"] or "") != str(link["applied_updated_at"])):
+            result["retained"] += 1
+            continue
+        if link["created_roster"]:
+            conn.execute("DELETE FROM employee_rosters WHERE id = ?", (link["roster_id"],))
+            result["removed"] += 1
+        else:
+            conn.execute(
+                "UPDATE employee_rosters SET shift_id = ?, updated_by_user_id = ?, updated_at = ? WHERE id = ?",
+                (link["original_shift_id"], actor_id, _now_ts(), link["roster_id"]),
+            )
+            result["restored"] += 1
+        conn.execute("DELETE FROM holiday_roster_links WHERE roster_id = ?", (link["roster_id"],))
+    return result
+
+
+def _apply_holiday_rosters_with_conn(conn: sqlite3.Connection, holiday: dict, actor_id: int | None) -> dict:
+    result = {"created": 0, "changed": 0, "already_off": 0, "locked": 0,
+              "evidenced": 0, "ambiguous": 0, "historical": 0}
+    if holiday["status"] not in {"active", "approved"}:
+        return result
+    tenant_id = int(holiday.get("tenant_id") or 0)
+    if not tenant_id:
+        raise ValueError("Holiday harus memiliki scope tenant untuk membuat roster Off.")
+    policy_result = _resolve_work_mode_policy_strict_with_conn(conn, tenant_id=tenant_id, work_mode="ONSITE")
+    policy = policy_result.get("policy") if policy_result.get("ok") else None
+    for day in _holiday_roster_dates(holiday):
+        if day < _today_key():
+            result["historical"] += 1
+            continue
+        assignments = conn.execute(
+            """SELECT a.id, a.employee_id, a.employee_user_id, a.site_id,
+                      COALESCE(a.client_id, s.client_id) AS client_id
+               FROM assignments a JOIN sites s ON s.id = a.site_id
+               JOIN employees e ON e.id = a.employee_id
+               JOIN users u ON u.id = a.employee_user_id
+               WHERE a.tenant_id = ? AND s.tenant_id = ?
+                 AND UPPER(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
+                 AND a.archived_at IS NULL AND a.start_date <= ?
+                 AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
+                 AND e.is_active = 1 AND u.is_active = 1
+                 AND (? IS NULL OR a.site_id = ?)
+                 AND (? IS NULL OR COALESCE(a.client_id, s.client_id) = ?)
+               ORDER BY a.employee_id, a.id""",
+            (tenant_id, tenant_id, day, day, holiday.get("site_id"), holiday.get("site_id"),
+             holiday.get("client_id") if not holiday.get("site_id") else None,
+             holiday.get("client_id") if not holiday.get("site_id") else None),
+        ).fetchall()
+        by_employee: dict[int, list] = {}
+        for assignment in assignments:
+            by_employee.setdefault(int(assignment["employee_id"]), []).append(assignment)
+        for employee_id, choices in by_employee.items():
+            if len(choices) != 1:
+                result["ambiguous"] += 1
+                continue
+            assignment = choices[0]
+            existing = conn.execute(
+                "SELECT * FROM employee_rosters WHERE tenant_id = ? AND employee_id = ? AND roster_date = ? LIMIT 1",
+                (tenant_id, employee_id, day),
+            ).fetchone()
+            if not existing and conn.execute(
+                "SELECT 1 FROM employee_rosters WHERE employee_user_id = ? AND roster_date = ? LIMIT 1",
+                (assignment["employee_user_id"], day),
+            ).fetchone():
+                result["ambiguous"] += 1
+                continue
+            if existing and (int(existing["site_id"] or 0) != int(assignment["site_id"])
+                             or existing["status"] != "scheduled"):
+                result["ambiguous"] += 1
+                continue
+            if existing and existing["locked_at"]:
+                result["locked"] += 1
+                continue
+            if existing and (_holiday_roster_has_evidence_with_conn(conn, existing) or conn.execute(
+                    "SELECT 1 FROM roster_publication_items WHERE roster_id = ? LIMIT 1", (existing["id"],)
+            ).fetchone()):
+                result["evidenced"] += 1
+                continue
+            if existing:
+                current_shift = conn.execute("SELECT is_off_day FROM shifts WHERE id = ?", (existing["shift_id"],)).fetchone()
+                if current_shift and int(current_shift["is_off_day"] or 0) == 1:
+                    result["already_off"] += 1
+                    continue
+            off_shift_id = _holiday_off_shift_with_conn(
+                conn, tenant_id=tenant_id, site_id=int(assignment["site_id"]),
+                client_id=int(assignment["client_id"] or 0) or None,
+                employee_id=employee_id, actor_id=actor_id,
+            )
+            if existing:
+                now = _now_ts()
+                conn.execute(
+                    "UPDATE employee_rosters SET shift_id = ?, updated_by_user_id = ?, updated_at = ? WHERE id = ?",
+                    (off_shift_id, actor_id, now, existing["id"]),
+                )
+                roster_id = int(existing["id"])
+                original_shift_id = int(existing["shift_id"])
+                created = 0
+                result["changed"] += 1
+            else:
+                if not policy:
+                    raise ValueError("Work Mode Office aktif diperlukan untuk roster Off otomatis.")
+                payload = _validate_employee_roster_payload_with_conn(conn, {
+                    "tenant_id": tenant_id, "employee_id": employee_id,
+                    "employee_user_id": int(assignment["employee_user_id"]),
+                    "assignment_id": int(assignment["id"]),
+                    "client_id": int(assignment["client_id"] or 0) or None,
+                    "site_id": int(assignment["site_id"]), "roster_date": day,
+                    "shift_id": off_shift_id, "work_mode_policy_id": int(policy["id"]),
+                    "work_mode_policy_version_id": int(policy["version_id"]),
+                    "work_mode": policy["key"], "status": "scheduled",
+                    "source": "holiday_calendar", "notes": None,
+                })
+                now = _now_ts()
+                roster_id = int(conn.execute(
+                    """INSERT INTO employee_rosters (
+                         tenant_id, employee_id, employee_user_id, assignment_id, client_id, site_id,
+                         roster_date, shift_id, work_mode_policy_id, work_mode_policy_version_id,
+                         work_mode, work_mode_policy_snapshot, work_mode_resolution_provenance,
+                         published_at, status, source, source_reference, notes,
+                         created_by_user_id, updated_by_user_id, created_at, updated_at
+                       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (tenant_id, employee_id, assignment["employee_user_id"], assignment["id"],
+                     assignment["client_id"], assignment["site_id"], day, off_shift_id,
+                     payload["work_mode_policy_id"], payload["work_mode_policy_version_id"],
+                     payload["work_mode"], payload["work_mode_policy_snapshot"],
+                     payload["work_mode_resolution_provenance"], payload["published_at"],
+                     "scheduled", "holiday_calendar", f"holiday:{holiday['id']}", payload["notes"],
+                     actor_id, actor_id, now, now),
+                ).lastrowid)
+                original_shift_id = None
+                created = 1
+                result["created"] += 1
+            applied_roster = dict(conn.execute(
+                "SELECT * FROM employee_rosters WHERE id = ?", (roster_id,)
+            ).fetchone())
+            conn.execute(
+                """INSERT INTO holiday_roster_links
+                   (holiday_id, roster_id, original_shift_id, off_shift_id, created_roster,
+                    applied_updated_at, applied_checksum)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (holiday["id"], roster_id, original_shift_id, off_shift_id, created, now,
+                 _roster_publication_checksum(applied_roster)),
+            )
+    return result
+
+
 def _create_holiday(payload: dict, actor: User | None) -> dict:
     normalized = _normalize_holiday_payload(payload, actor)
     conn = _db_connect()
@@ -31906,8 +32164,12 @@ def _create_holiday(payload: dict, actor: User | None) -> dict:
             ),
         )
         holiday_id = int(cur.lastrowid)
+        saved = {**normalized, "id": holiday_id}
+        sync_result = _apply_holiday_rosters_with_conn(conn, saved, actor.id if actor else None)
         conn.commit()
         row = _get_holiday(holiday_id, actor)
+        if row is not None:
+            row["roster_sync"] = sync_result
         _log_audit_event("holiday", holiday_id, "CREATE", actor, "Holiday Calendar dibuat.", {"after_json": row, **(row or {})})
         return row or {}
     except Exception:
@@ -31926,6 +32188,12 @@ def _update_holiday(holiday_id: int, payload: dict, actor: User | None) -> dict:
     conn = _db_connect()
     try:
         _ensure_attendance_rule_schema(conn)
+        material_fields = ("tenant_id", "client_id", "site_id", "holiday_date", "status",
+                           "effective_from", "effective_to", "recurrence_type")
+        resync = any(before.get(key) != normalized.get(key) for key in material_fields)
+        release_result = _release_holiday_rosters_with_conn(
+            conn, holiday_id, actor.id if actor else None
+        ) if resync else None
         conn.execute(
             """
             UPDATE holidays
@@ -31952,8 +32220,13 @@ def _update_holiday(holiday_id: int, payload: dict, actor: User | None) -> dict:
                 int(holiday_id),
             ),
         )
+        sync_result = _apply_holiday_rosters_with_conn(
+            conn, {**normalized, "id": int(holiday_id)}, actor.id if actor else None,
+        ) if resync else None
         conn.commit()
         row = _get_holiday(holiday_id, actor)
+        if row is not None and resync:
+            row["roster_sync"] = {**(sync_result or {}), **(release_result or {})}
         _log_audit_event("holiday", holiday_id, "UPDATE", actor, "Holiday Calendar diperbarui.", {"before_json": before, "after_json": row, **(row or {})})
         return row or {}
     except Exception:
@@ -31970,6 +32243,9 @@ def _archive_holiday(holiday_id: int, actor: User | None) -> dict:
     conn = _db_connect()
     try:
         _ensure_attendance_rule_schema(conn)
+        release_result = _release_holiday_rosters_with_conn(
+            conn, holiday_id, actor.id if actor else None
+        )
         conn.execute(
             """
             UPDATE holidays
@@ -31980,6 +32256,8 @@ def _archive_holiday(holiday_id: int, actor: User | None) -> dict:
         )
         conn.commit()
         row = _get_holiday(holiday_id, actor)
+        if row is not None:
+            row["roster_sync"] = release_result
         _log_audit_event("holiday", holiday_id, "ARCHIVE", actor, "Holiday Calendar di-archive.", {"before_json": before, "after_json": row, **(row or {})})
         return row or {}
     except Exception:
@@ -39796,6 +40074,21 @@ def _ensure_attendance_rule_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_holidays_site_date ON holidays(site_id, holiday_date, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_holidays_client_date ON holidays(client_id, holiday_date, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_holidays_effective ON holidays(effective_from, effective_to, recurrence_type, status)")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS holiday_roster_links (
+            holiday_id INTEGER NOT NULL,
+            roster_id INTEGER NOT NULL UNIQUE,
+            original_shift_id INTEGER,
+            off_shift_id INTEGER NOT NULL,
+            created_roster INTEGER NOT NULL DEFAULT 0,
+            applied_updated_at TEXT NOT NULL,
+            applied_checksum TEXT,
+            PRIMARY KEY (holiday_id, roster_id)
+        )
+        """
+    )
+    _ensure_column(conn, "holiday_roster_links", "applied_checksum", "applied_checksum TEXT")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS break_schedules (
@@ -63131,6 +63424,7 @@ def _list_employee_rosters(
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
+        _ensure_attendance_rule_schema(conn)
         clauses = ["r.roster_date BETWEEN ? AND ?"]
         params: list[object] = [date_from, date_to]
         if tenant_id:
@@ -63161,6 +63455,7 @@ def _list_employee_rosters(
                 wmp.name AS work_mode_name,
                 wmp.key AS work_mode_key,
                 wmpv.version AS work_mode_policy_version,
+                h.name AS holiday_name,
                 approver.name AS approved_by_name,
                 approver.email AS approved_by_email,
                 updater.name AS updated_by_name,
@@ -63192,6 +63487,8 @@ def _list_employee_rosters(
             LEFT JOIN shifts sh ON sh.id = r.shift_id
             LEFT JOIN work_mode_policies wmp ON wmp.id = r.work_mode_policy_id
             LEFT JOIN work_mode_policy_versions wmpv ON wmpv.id = r.work_mode_policy_version_id
+            LEFT JOIN holiday_roster_links hrl ON hrl.roster_id = r.id
+            LEFT JOIN holidays h ON h.id = hrl.holiday_id AND hrl.off_shift_id = r.shift_id
             WHERE {' AND '.join(clauses)}
             ORDER BY r.roster_date ASC, COALESCE(c.name, s.client_name), s.name, u.name
             """,
@@ -68293,6 +68590,46 @@ def _roster_copy_from_form(form: dict, actor: User | None = None) -> dict:
             for row in source_rows
             if int(row.get("employee_id") or 0) in employee_set
         }
+    # Validate every destination before the first write. A copy with one
+    # occupied destination must fail as a whole so the user can choose a
+    # genuinely empty target date without leaving a partial copy behind.
+    planned_targets: list[tuple[int, int, str]] = []
+    for employee_id in employee_ids:
+        for source_date in source_dates:
+            row = rows_by_key.get((employee_id, source_date))
+            if not row:
+                continue
+            offset = (datetime.strptime(source_date, "%Y-%m-%d").date() - source_start).days
+            target_date = (target_start + timedelta(days=offset)).strftime("%Y-%m-%d")
+            planned_targets.append(
+                (employee_id, int(row.get("employee_user_id") or 0), target_date)
+            )
+    if planned_targets:
+        conn = _db_connect()
+        try:
+            conflicts: list[str] = []
+            for employee_id, employee_user_id, target_date in planned_targets:
+                existing = conn.execute(
+                    """
+                    SELECT id FROM employee_rosters
+                    WHERE roster_date = ?
+                      AND ((tenant_id = ? AND employee_id = ?) OR employee_user_id = ?)
+                    LIMIT 1
+                    """,
+                    (target_date, tenant_id, employee_id, employee_user_id),
+                ).fetchone()
+                if existing:
+                    conflicts.append(f"{target_date} (Employee {employee_id})")
+            if conflicts:
+                shown = ", ".join(conflicts[:3])
+                suffix = " dan tanggal lain" if len(conflicts) > 3 else ""
+                raise ValueError(
+                    "Penyalinan ditolak: tanggal target sudah memiliki roster pada "
+                    f"{shown}{suffix}. Pilih tanggal target yang kosong."
+                )
+        finally:
+            conn.commit()
+            conn.close()
     project_site_raw = str(form.get("project_site_id") or "").strip()
     if project_site_raw:
         if not project_site_raw.isdigit() or int(project_site_raw) <= 0:
@@ -86399,6 +86736,14 @@ def admin_bp() -> Blueprint:
         list_date_key = _normalize_date_input(request.args.get("list_date"))
         if list_date_key and not (list_date_from <= list_date_key <= list_date_to):
             list_date_key = None
+        # The end date is optional: when omitted, the list is scoped to the
+        # selected start date (one day). Both bounds stay inside the selected
+        # list month so the existing month/project contract remains intact.
+        list_date_to_key = _normalize_date_input(request.args.get("list_date_to"))
+        if list_date_to_key and not (list_date_from <= list_date_to_key <= list_date_to):
+            list_date_to_key = None
+        if list_date_key and list_date_to_key and list_date_to_key < list_date_key:
+            list_date_to_key = list_date_key
         period_start = requested_period_start or f"{list_month_key}-01"
         matrix_date_from = max(date_from, period_start)
         # Work Schedule periods run from the selected start date through the
@@ -86475,8 +86820,12 @@ def admin_bp() -> Blueprint:
                 date_to=list_date_to,
             )
         )
+        list_roster_date_to = list_date_to_key or list_date_key
         list_rosters = (
-            [row for row in rosters if row["roster_date"] == list_date_key]
+            [
+                row for row in rosters
+                if list_date_key <= row["roster_date"] <= list_roster_date_to
+            ]
             if list_date_key else rosters
         )
         bulk_employees = _list_roster_employee_options(
@@ -86766,6 +87115,7 @@ def admin_bp() -> Blueprint:
             group_month_key=group_month_key,
             list_month_key=list_month_key,
             list_date_key=list_date_key,
+            list_date_to_key=list_date_to_key,
             list_date_from=list_date_from,
             list_date_to=list_date_to,
             period_start=period_start,

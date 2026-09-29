@@ -195,9 +195,11 @@ def test_p0_publication_is_atomic_idempotent_and_gates_attendance(duty_coverage_
     with application.test_client() as client:
         _login(client, context, role="hr_superadmin", user_id=0)
         history_html = client.get(history_page.location).get_data(as_text=True)
-    assert "Riwayat Publikasi Work Schedule" in history_html
+    # Legacy list URLs now resolve to Daily; publication evidence remains in
+    # the status modal and the dedicated detail endpoint.
+    assert 'id="rosterPublicationInfoModal"' in history_html
     assert published["publication_key"] in history_html
-    assert "Siap Attendance" in history_html
+    assert "Work Schedule 2026-08 sudah aktif" in history_html
 
     with application.test_client() as client:
         _login(client, context, role="hr_superadmin", user_id=0)
@@ -432,8 +434,9 @@ def test_p2_chain_verifier_waits_without_fake_attendance(duty_coverage_app):
     with application.test_client() as client:
         _login(client, context, role="hr_superadmin", user_id=0)
         dashboard_html = client.get(dashboard.location).get_data(as_text=True)
-    assert "Coverage Roster → Attendance per Site" in dashboard_html
-    assert "1/1 employee-day tercatat" in dashboard_html
+    assert 'id="rosterPublicationInfoModal"' in dashboard_html
+    assert publication["publication_key"] in dashboard_html
+    assert coverage["summary"]["evidenced_employee_days"] == 1
 
 
 def test_p0_migration_is_repeatable_on_disposable_database(tmp_path):

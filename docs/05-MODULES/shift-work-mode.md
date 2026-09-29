@@ -88,6 +88,20 @@ di kanan, dan field berikutnya dalam grid empat kolom responsif. Scope Holiday t
 mengikuti model runtime existing tenant-wide, `Client`, atau `Site`; tenant-wide
 ditampilkan sebagai label UI `Semua` tanpa mengubah value internal. Pilihan Site
 dibuka setelah Client dan hanya menampilkan Site milik Client tersebut.
+Saat Holiday aktif disimpan, sinkronisasi pada tanggal dan scope yang berlaku
+menulis Shift Off ke `employee_rosters` bagi Assignment aktif yang tidak ambigu.
+Roster yang belum ada dibuat dengan sumber `holiday_calendar` dan Work Mode Office
+versi aktif; roster kerja yang belum terkunci diubah ke Shift Off sambil mempertahankan
+sumber dan snapshot Work Mode asalnya. Shift Off diambil dari scope Employee, Site,
+atau Client; bila belum ada, sistem membuat Shift Off milik Site. Roster terkunci,
+sudah memiliki publication item, atau sudah memiliki bukti Attendance tidak diubah.
+`holiday_roster_links` mencatat shift semula untuk pemulihan saat Holiday dinonaktifkan,
+dipindah tanggal/scope, atau di-archive. Pemulihan hanya dilakukan bila roster masih
+belum terkunci, belum dikonsumsi, dan belum diubah setelah sinkronisasi. Holiday
+tahunan dimaterialisasi untuk tahun perencanaan berjalan dan tahun berikutnya pada
+saat penyimpanan; tanggal lampau tidak mengubah roster. Resolusi Attendance
+tahunan tetap mengikuti aturan Holiday asli.
+Hasil sinkronisasi dan baris yang dipertahankan ditampilkan pada form Holiday.
 Compatibility Shift tenant tanpa owner telah dihapus: migration hanya menerima legacy
 Shift dengan bukti tepat satu Site dari binding/Roster, memetakannya ke scope `SITE`,
 membersihkan suffix nama/kode proyek lama, dan gagal bila evidence hilang atau ambigu.
