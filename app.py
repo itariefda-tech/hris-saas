@@ -7939,7 +7939,11 @@ def create_app() -> Flask:
         status = (request.args.get("status") or "pending").strip().lower()
         if status not in {"pending", "approved", "rejected"}:
             status = "pending"
-        items = _fetch_manual_requests(status, user)
+        site_id_raw = (request.args.get("site_id") or "").strip()
+        project_emails = _manual_approval_project_emails(user, site_id_raw) if site_id_raw else None
+        if site_id_raw and project_emails is None:
+            return jsonify(ok=False, message="Project tidak valid."), 400
+        items = _fetch_manual_requests(status, user, employee_emails=project_emails)
         return jsonify(ok=True, data=items), 200
 
     @app.route("/api/attendance/correction/<int:request_id>/attachment", methods=["GET"])
@@ -12237,7 +12241,11 @@ def create_app() -> Flask:
             limit_value = int(limit) if limit is not None else None
         except ValueError:
             limit_value = None
-        pending = _list_leave_pending(user, limit=limit_value)
+        site_id_raw = (request.args.get("site_id") or "").strip()
+        project_emails = _manual_approval_project_emails(user, site_id_raw) if site_id_raw else None
+        if site_id_raw and project_emails is None:
+            return jsonify(ok=False, message="Project tidak valid."), 400
+        pending = _list_leave_pending(user, limit=limit_value, employee_emails=project_emails)
         return jsonify(ok=True, data=pending), 200
 
     @app.route("/api/leave/approve", methods=["POST"])
@@ -61018,7 +61026,25 @@ def _transition_leave_request_employee(request_id: int, action: str, actor: User
         conn.close()
 
 
-def _list_leave_pending(user: User | None = None, limit: int | None = None) -> list[dict]:
+def _manual_approval_project_emails(user: User | None, site_id_raw: str) -> set[str] | None:
+    if not site_id_raw.isdigit():
+        return None
+    site_id = int(site_id_raw)
+    sites = _list_sites_for_user_scope(user, _client_admin_client_id(user))
+    if not any(int(site.get("id") or 0) == site_id for site in sites):
+        return None
+    return {
+        (employee.get("email") or "").strip().lower()
+        for employee in _list_employees_by_site(site_id)
+        if employee.get("email") and int(employee.get("is_active") or 0) == 1
+    }
+
+
+def _list_leave_pending(
+    user: User | None = None,
+    limit: int | None = None,
+    employee_emails: set[str] | None = None,
+) -> list[dict]:
     start = time.perf_counter()
     if limit is None and PENDING_LIST_LIMIT > 0:
         limit = PENDING_LIST_LIMIT
@@ -61027,6 +61053,9 @@ def _list_leave_pending(user: User | None = None, limit: int | None = None) -> l
         if not _table_exists(conn, "leave_requests"):
             return []
         scope = _approver_scope_emails(user)
+        if employee_emails is not None:
+            project_emails = {email.strip().lower() for email in employee_emails if email and email.strip()}
+            scope = project_emails if scope is None else scope & project_emails
         if scope is not None:
             if not scope:
                 return []
@@ -96686,7 +96715,14 @@ def admin_bp() -> Blueprint:
     @bp.route("/approvals", methods=["GET"])
     def approvals():
         user = _current_user()
-        manual_items = _fetch_manual_requests("pending", user)
+        sites = _list_sites_for_user_scope(user, _client_admin_client_id(user))
+        site_id_raw = (request.args.get("site_id") or "").strip()
+        selected_site = next(
+            (site for site in sites if site_id_raw.isdigit() and int(site.get("id") or 0) == int(site_id_raw)),
+            None,
+        )
+        project_emails = _manual_approval_project_emails(user, site_id_raw) if selected_site else None
+        manual_items = _fetch_manual_requests("pending", user, employee_emails=project_emails) if selected_site else []
         movement_approval_items: list[dict] = []
         workflow_date_to = request.args.get("workflow_date_to") or date.today().isoformat()
         workflow_date_from = request.args.get("workflow_date_from") or (date.today() - timedelta(days=29)).isoformat()
@@ -96746,6 +96782,8 @@ def admin_bp() -> Blueprint:
         return render_template(
             "dashboard/admin_approvals.html",
             user=user,
+            sites=sites,
+            selected_site=selected_site,
             manual_items=manual_items,
             can_approve_manual=_can_approve_manual(user),
             can_approve_leave=_can_approve_leave(user),

@@ -183,6 +183,13 @@ Roster Harian. Nilai filter tetap `site_id`/`sites.id`; Project hanya label UI u
 lokasi operasional canonical yang sama. Daftar kartu Site lama tidak lagi menjadi
 entrypoint filter agar ruang vertikal tetap tersedia untuk report.
 
+Manual Approval memakai selector Project dengan gaya yang sama. Tab Attendance dan
+Leave menunggu pilihan Site; API pending menerima `site_id` sebagai filter opsional,
+memvalidasi Site yang dapat dilihat pengguna, lalu membatasi daftar ke Employee aktif
+pada Site tersebut sebelum menerapkan limit. Endpoint approval dan hak keputusan
+tetap mengikuti pemilik domain masing-masing. Tab Movement & Rehire serta Workflow
+Analytics tetap lintas Project dan diberi keterangan cakupan pada tampilan.
+
 Saat Project dipilih tanpa rentang tanggal eksplisit, Attendance Report default ke
 `Live Presensi`: hanya Employee yang sudah check-in dan belum check-out pada business
 date Site yang tampil. Pilihan `Laporan rentang` atau URL yang sudah membawa rentang

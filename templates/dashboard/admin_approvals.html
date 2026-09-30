@@ -9,6 +9,19 @@
   {% set live_report_active = "manual_approval" %}
   {% include "dashboard/_live_report_tabs.html" %}
   <div class="hr-binder-panel">
+<section class="card attendance-project-filter-panel" aria-label="Filter Manual Approval">
+  <form class="attendance-project-filter-grid" method="get" action="{{ url_for('admin.approvals') }}" data-manual-approval-project-filter>
+    <input type="hidden" name="tab" value="{{ request.args.get('tab', 'attendance') }}">
+    <div class="form-row">
+      <select class="input" id="manual-approval-project-filter" name="site_id" aria-label="Pilih Project">
+        <option value="">Pilih Project</option>
+        {% for site in sites %}
+        <option value="{{ site.id }}" {% if selected_site and selected_site.id == site.id %}selected{% endif %}>{{ site.name or ("Project #" ~ site.id) }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </form>
+</section>
 <div class="card">
   <div class="tabs live-report-child-tabs live-report-child-tabs--compact" role="tablist" aria-label="Manual Approval Sections">
     <button class="tab-btn live-report-child-tab active" data-tab="attendance" type="button" role="tab" aria-selected="true"><span>Attendance</span></button>
@@ -19,6 +32,7 @@
 
   {% if can_approve_movement %}
   <div class="tab-panel" id="tab-movement">
+    <div class="muted small">Movement & Rehire menampilkan inbox lintas Project.</div>
     <div class="alert info">Inbox ini hanya menampilkan request menunggu approval. Reminder dan escalation tidak pernah melakukan auto-approve.</div>
     <div class="table-wrap">
       <table class="table approval-table" aria-label="Movement and Rehire approval inbox">
@@ -45,7 +59,10 @@
   {% if can_approve_movement %}
   {% set workflow_summary = workflow_analytics.summary or {} %}
   <div class="tab-panel" id="tab-workflow-analytics">
+    <div class="muted small">Workflow Analytics menampilkan data lintas Project.</div>
     <form class="workflow-analytics-period-form" method="get" action="{{ url_for('admin.approvals') }}" aria-label="Filter periode Workflow Analytics">
+      <input type="hidden" name="tab" value="workflow-analytics" />
+      {% if selected_site %}<input type="hidden" name="site_id" value="{{ selected_site.id }}" />{% endif %}
       <label class="workflow-analytics-period-field"><span>Dari</span><input class="input" type="date" name="workflow_date_from" value="{{ workflow_analytics.period.date_from }}" /></label>
       <label class="workflow-analytics-period-field"><span>Sampai</span><input class="input" type="date" name="workflow_date_to" value="{{ workflow_analytics.period.date_to }}" /></label>
       <button class="btn secondary" type="submit">Apply</button>
@@ -78,6 +95,9 @@
 
   <!-- Attendance Tab -->
   <div class="tab-panel active" id="tab-attendance">
+    {% if not selected_site %}
+    <div class="card site-placeholder"><p class="muted" style="margin:0; font-size:14px;">Pilih Project untuk melihat Manual Approval Attendance.</p></div>
+    {% else %}
     <div class="approval-tab-toolbar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
       <div class="tabs" style="margin:0;">
         <button class="tab-btn attendance-status-filter active" data-status="pending" type="button">Pending</button>
@@ -114,10 +134,14 @@
         </tbody>
       </table>
     </div>
+    {% endif %}
   </div>
 
   <!-- Leave Tab -->
   <div class="tab-panel" id="tab-leave">
+    {% if not selected_site %}
+    <div class="card site-placeholder"><p class="muted" style="margin:0; font-size:14px;">Pilih Project untuk melihat Manual Approval Leave.</p></div>
+    {% else %}
     <div id="leaveAlert" class="alert info" style="display:none;"></div>
     <div class="table-wrap">
       <table class="table approval-table approval-leave-table" aria-label="Leave pending">
@@ -139,6 +163,7 @@
         </tbody>
       </table>
     </div>
+    {% endif %}
   </div>
 
 </div>
@@ -185,6 +210,7 @@
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
   const tabBtns = document.querySelectorAll('.live-report-child-tab');
   const tabPanels = document.querySelectorAll('.tab-panel');
+  const projectSiteId = document.getElementById('manual-approval-project-filter')?.value || '';
   let currentAttendanceStatus = 'pending';
   let currentLeaveStatus = 'pending';
 
@@ -255,6 +281,8 @@
   }
 
   function switchTab(targetTab) {
+    const projectTabInput = document.querySelector('[data-manual-approval-project-filter] input[name="tab"]');
+    if (projectTabInput) projectTabInput.value = targetTab;
     tabBtns.forEach(b => {
       const isActive = b.dataset.tab === targetTab;
       b.classList.toggle('active', isActive);
@@ -292,7 +320,7 @@
     const canApprove = tbody.dataset.canApproveManual === '1';
     tbody.innerHTML = '<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;"><span class="spinner" aria-hidden="true"></span> Memuat data...</td></tr>';
 
-    fetch(`/api/attendance/pending?status=${encodeURIComponent(status)}`)
+    fetch(`/api/attendance/pending?status=${encodeURIComponent(status)}&site_id=${encodeURIComponent(projectSiteId)}`)
       .then(r => r.json())
       .then(response => {
         if (response.ok && Array.isArray(response.data)) {
@@ -390,7 +418,7 @@
     const canApprove = tbody.dataset.canApproveLeave === '1';
     tbody.innerHTML = '<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;"><span class="spinner" aria-hidden="true"></span> Memuat data...</td></tr>';
 
-    fetch('/api/leave/pending')
+    fetch(`/api/leave/pending?site_id=${encodeURIComponent(projectSiteId)}`)
       .then(r => r.json())
       .then(response => {
         if (response.ok && Array.isArray(response.data)) {
