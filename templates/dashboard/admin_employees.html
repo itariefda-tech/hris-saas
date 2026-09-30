@@ -1199,7 +1199,7 @@
 </style>
 
 <div
-  class="employee-list-shell"
+  class="employee-list-shell{% if project_context %} project-binder-frame{% endif %}"
   data-employee-bulk-root
   data-preview-url="{{ employee_bulk_preview_url }}"
   data-movement-preview-url="{{ employee_bulk_movement_urls.preview }}"

@@ -1,6 +1,6 @@
 {% extends "dashboard/base.html" %}
 {% set active = "projects" if project_context else "policies" %}
-{% set heading = "Work Rules" %}
+{% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else "Work Rules" %}
 {% set policy_context = policy_context or {} %}
 {% set policy_scope_options = policy_context.scope_options or [
   {"value": "CLIENT", "label": "Client"},

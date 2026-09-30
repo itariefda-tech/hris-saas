@@ -11,7 +11,7 @@
   {% elif att_mode == 'leave' %}{% set breadcrumb_suffix = 'Attendance / Cuti & Izin' %}
   {% else %}{% set breadcrumb_suffix = 'Attendance' %}{% endif %}
 {% endif %}
-{% if project_view == 'work-time' or request.endpoint in ['admin.timesheets', 'admin.overtime', 'admin.work_time_review', 'admin.work_time_reconciliation'] %}{% set breadcrumb_suffix = 'Work Time' %}{% endif %}
+{% if project_view == 'work-time' or request.endpoint in ['admin.project_work_time', 'admin.timesheets', 'admin.overtime', 'admin.work_time_review', 'admin.work_time_reconciliation'] %}{% set breadcrumb_suffix = 'Work Time' %}{% endif %}
 {% if project_view == 'payroll' %}{% set breadcrumb_suffix = 'Payroll' %}{% endif %}
 <div class="proj-header-group" style="display: flex; flex-direction: column; gap: 6px;">
 <div class="project-breadcrumb"><a href="{{ default_project_url or url_for('admin.projects') }}">Projects</a><span>/</span><span>{{ project_context.site_name }}</span>{% if breadcrumb_suffix %}<span>/</span><span>{{ breadcrumb_suffix }}</span>{% endif %}</div>
@@ -150,4 +150,5 @@ function projSwitchProject(selectElem) {
 }
 </script>
 {% if project_presence %}<script src="{{ url_for('static', filename='js/project_presence.js') }}?v={{ boot_id|default('') }}" defer></script>{% endif %}
+{% include "dashboard/projects/_color_studio_modal.html" %}
 

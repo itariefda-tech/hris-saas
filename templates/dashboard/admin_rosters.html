@@ -1354,7 +1354,7 @@
 
 {% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
 <div class="hr-settings-shell{% if roster_tab == 'rotation' %} roster-group-workspace{% endif %}{% if project_context %} project-workspace project-roster-workspace{% endif %}">
-<div class="roster-shell" data-roster-ui data-project-site-id="{{ project_context.site_id if project_context else '' }}">
+<div class="roster-shell{% if project_context %} project-binder-frame{% endif %}" data-roster-ui data-project-site-id="{{ project_context.site_id if project_context else '' }}">
   {% for msg in get_flashed_messages() %}
   <div class="alert info" role="status" aria-live="polite">{{ msg }}</div>
   {% endfor %}
