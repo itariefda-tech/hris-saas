@@ -263,7 +263,7 @@
 
 .capability-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -294,6 +294,18 @@
 
 .capability-card.is-tier-blocked {
   border-color: rgba(245, 158, 11, .38);
+}
+
+.capability-card.is-disabled {
+  cursor: not-allowed;
+  opacity: .58;
+  background: color-mix(in srgb, var(--panel) 72%, var(--border));
+}
+
+.capability-card.is-disabled:hover {
+  transform: none;
+  border-color: var(--border);
+  box-shadow: none;
 }
 
 .capability-card-main {
@@ -400,6 +412,64 @@
   background: linear-gradient(135deg, #2563eb, #1d4ed8);
 }
 
+.capability-history-wrap {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow-x: auto;
+}
+
+.capability-history-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.capability-history-table th {
+  padding: 11px 14px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--panel) 68%, var(--border));
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .05em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.capability-history-table td {
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.capability-history-table tbody tr:hover {
+  background: color-mix(in srgb, var(--panel) 82%, var(--border));
+}
+
+.capability-history-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, .14);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.capability-history-status.is-effective {
+  background: rgba(16, 185, 129, .15);
+  color: #10b981;
+}
+
+.capability-history-status.is-superseded,
+.capability-history-status.is-expired {
+  background: rgba(100, 116, 139, .14);
+  color: var(--muted);
+}
+
 .employee-capability-shell [hidden] {
   display: none !important;
 }
@@ -425,7 +495,7 @@ html[data-theme="light"] .capability-card.is-enabled {
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 600px) {
   .employee-capability-hero,
   .capability-save-bar {
     align-items: stretch;

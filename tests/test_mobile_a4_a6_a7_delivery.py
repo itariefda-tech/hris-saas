@@ -101,6 +101,35 @@ def test_mobile_leave_preserves_capability_disabled_contract(mobile_attendance_f
     assert replay.get_json()["code"] == "CAPABILITY_DISABLED"
 
 
+def test_mobile_bootstrap_exposes_leave_request_parent_as_disabled(mobile_attendance_fixture):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+    conn = h._db_connect()
+    try:
+        setting_id = conn.execute(
+            """
+            INSERT INTO employee_capability_settings
+                (tenant_id, scope_type, effective_from, status, revision, created_at)
+            VALUES (9501, 'TENANT', '2025-01-01', 'active', 1, ?)
+            """,
+            (h._now_ts(),),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO employee_capability_values (setting_id, capability_key, enabled, updated_at) VALUES (?, 'leave.request', 0, ?)",
+            (setting_id, h._now_ts()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    bootstrap = client.get("/api/v1/mobile/bootstrap", headers=headers)
+    assert bootstrap.status_code == 200
+    leave = bootstrap.get_json()["data"]["authorization"]["capabilities"]["leave"]
+    assert leave["enabled"] is False
+    assert leave["reason"] == "disabled_by_tenant"
+
+
 def test_mobile_attendance_capability_rejects_checkin_and_replays_code(mobile_attendance_fixture, monkeypatch):
     f = mobile_attendance_fixture
     client = f["app"].test_client()
@@ -320,4 +349,3 @@ def test_mobile_employee_document_upload_and_replacement(mobile_attendance_fixtu
     assert len(docs_after) == 1
     assert docs_after[0]["id"] == doc2_id
     assert docs_after[0]["document_number"] == "3171012345678999"
-

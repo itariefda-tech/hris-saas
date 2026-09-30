@@ -85,6 +85,60 @@ def test_phase3_canonical_writer_endpoint_uses_revision_and_effective_read(tmp_p
     assert stale.get_json()["current_revision"] == 2
 
 
+def test_phase3_canonical_save_creates_history_and_supersedes_prior_set(tmp_path, monkeypatch):
+    _actor, _employee, _current_user, client = _authenticated_client(tmp_path, monkeypatch)
+    headers = {"X-CSRF-Token": "csrf-test"}
+
+    created = client.post(
+        "/api/admin/employee-capabilities/settings",
+        json={
+            "scope_type": "TENANT",
+            "effective_from": "2026-01-01",
+            "effective_to": "2026-12-31",
+            "capabilities": {"leave.request": True, "leave.annual": True},
+        },
+        headers=headers,
+    )
+    assert created.status_code == 200
+    original = created.get_json()["data"]["setting"]
+
+    saved = client.post(
+        "/api/admin/employee-capabilities/settings",
+        json={
+            "setting_id": original["id"],
+            "expected_revision": original["revision"],
+            "scope_type": "TENANT",
+            "effective_from": "2026-09-25",
+            "capabilities": {"leave.request": False},
+        },
+        headers=headers,
+    )
+    assert saved.status_code == 200
+    replacement = saved.get_json()["data"]["setting"]
+    assert replacement["id"] != original["id"]
+    assert replacement["revision"] == 2
+    assert replacement["capabilities"]["leave.annual"] is True
+
+    history = client.get("/api/admin/employee-capabilities/history?scope_type=TENANT")
+    assert history.status_code == 200
+    history_rows = history.get_json()["data"]["items"]
+    assert [row["id"] for row in history_rows[:2]] == [replacement["id"], original["id"]]
+    assert history_rows[0]["status"] == "effective"
+    assert history_rows[1]["status"] == "superseded"
+    assert history_rows[1]["superseded_by_setting_id"] == replacement["id"]
+    assert history_rows[1]["effective_to"] == "2026-09-24"
+
+    effective = client.get(
+        "/api/admin/employee-capabilities/effective?scope_type=TENANT&date=2026-09-25"
+    )
+    assert effective.status_code == 200
+    capabilities = effective.get_json()["data"]["capabilities"]
+    assert capabilities["leave.request"]["enabled"] is False
+    assert capabilities["leave.annual"]["enabled"] is False
+    assert capabilities["leave.annual"]["reason"] == "disabled_by_leave_request"
+    assert capabilities["leave.annual"]["blocked_by"] == "leave.request"
+
+
 def test_phase3_canonical_writer_rejects_foreign_tenant_scope(tmp_path, monkeypatch):
     _actor, _employee, _current_user, client = _authenticated_client(tmp_path, monkeypatch)
     response = client.post(

@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: leave
 owner: leave
-last_verified: 2026-09-15
+last_verified: 2026-09-30
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -39,6 +39,16 @@ cutover fasilitas. Semua pembaca/penulis aplikasi menggunakan tabel baru. Tabel 
 dibekukan sebagai salinan recovery sampai pemeriksaan `prepare-drop` lulus; penghapusan
 fisiknya tidak dijalankan otomatis. Lihat
 [runbook migrasi penyimpanan](../08-REFERENCE/employee-capability-storage-migration.md).
+
+`leave.request` adalah parent availability untuk seluruh pengajuan Leave. Ketika
+parent OFF, semua capability jenis Leave (`leave.annual`, `leave.sick`,
+`leave.permission`, `leave.special`, dan `leave.unpaid`) diproyeksikan OFF walaupun
+preferensi tiap jenis tetap disimpan untuk dipulihkan saat parent ON. Builder membuat
+toggle jenis tersebut abu-abu dan tidak dapat diedit; bootstrap Android menyatakan
+fasilitas Leave disabled sehingga shortcut, tab, dan form pengajuan juga abu-abu serta
+tidak dapat diklik. Kontrak ini hanya menutup **pengajuan baru Employee**. Status dan
+approval request Leave yang sudah ada tetap dimiliki domain Leave dan tidak diubah atau
+ditinggalkan tanpa jalur approval.
 
 Software status is `FUNCTIONAL`: request lifecycle, source-owned approval, Attendance effect, and paid/unpaid Payroll outcomes passed focused certification. Operational rollout remains separate from functional status.
 

@@ -16,8 +16,11 @@
   var loadState = root.querySelector("[data-capability-load-state]");
   var revisionBadge = root.querySelector("[data-capability-revision]");
   var saveSummary = root.querySelector("[data-capability-save-summary]");
+  var historyBody = root.querySelector("[data-capability-history]");
+  var historyCount = root.querySelector("[data-capability-history-count]");
   var toggles = Array.prototype.slice.call(root.querySelectorAll("[data-capability-toggle]"));
-  var state = { settingId: null, revision: null, loaded: false, baseline: {} };
+  var leaveChildKeys = ["leave.annual", "leave.sick", "leave.permission", "leave.special", "leave.unpaid"];
+  var state = { settingId: null, revision: null, loaded: false, baseline: {}, decisions: {} };
 
   function setMessage(message, kind) {
     loadState.textContent = message;
@@ -126,6 +129,25 @@
     }
   }
 
+  function syncLeaveRequestDependents() {
+    var parent = root.querySelector('[data-capability-toggle][data-capability-key="leave.request"]');
+    var leaveRequestEnabled = !parent || Boolean(parent.checked);
+    leaveChildKeys.forEach(function (key) {
+      var toggle = root.querySelector('[data-capability-toggle][data-capability-key="' + key + '"]');
+      if (!toggle) return;
+      var card = toggle.closest("[data-capability-card]");
+      var status = card.querySelector("[data-capability-status]");
+      toggle.disabled = !leaveRequestEnabled;
+      card.classList.toggle("is-disabled", !leaveRequestEnabled);
+      card.setAttribute("aria-disabled", leaveRequestEnabled ? "false" : "true");
+      if (!leaveRequestEnabled) {
+        status.textContent = "Nonaktif oleh Leave Request";
+      } else {
+        status.textContent = toggle.checked ? "Effective ON" : "Effective OFF";
+      }
+    });
+  }
+
   function collectValues() {
     var values = {};
     toggles.forEach(function (toggle) { values[toggle.dataset.capabilityKey] = Boolean(toggle.checked); });
@@ -148,8 +170,70 @@
     state.loaded = false;
     state.settingId = null;
     state.revision = null;
+    state.decisions = {};
     revisionBadge.textContent = "Belum dimuat";
+    if (historyBody) historyBody.innerHTML = '<tr><td colspan="4" class="muted">Klik Apply untuk memuat log perubahan pada scope ini.</td></tr>';
+    if (historyCount) historyCount.textContent = "Belum dimuat";
     updateDirtyState();
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function historyStatusLabel(status) {
+    return {
+      effective: "Sedang berlaku",
+      scheduled: "Terjadwal",
+      superseded: "Digantikan",
+      expired: "Berakhir",
+      inactive: "Nonaktif",
+      archived: "Diarsipkan"
+    }[status] || "Tidak diketahui";
+  }
+
+  function renderHistory(items) {
+    if (!historyBody) return;
+    var rows = Array.isArray(items) ? items : [];
+    if (historyCount) historyCount.textContent = rows.length + " perubahan";
+    if (!rows.length) {
+      historyBody.innerHTML = '<tr><td colspan="4" class="muted">Belum ada perubahan tersimpan pada scope ini.</td></tr>';
+      return;
+    }
+    historyBody.innerHTML = rows.map(function (item) {
+      var status = String(item.status || "").toLowerCase();
+      var period = escapeHtml(item.effective_from || "-") + " s.d. " + escapeHtml(item.effective_to || "tanpa batas");
+      var saved = escapeHtml(item.saved_at || "-");
+      var summary = "Revision " + escapeHtml(item.revision || 1) + " · " +
+        escapeHtml(item.enabled_count || 0) + "/" + escapeHtml(item.capability_count || 0) + " ON";
+      return "<tr><td>" + saved + "</td><td>" + period + "</td><td><span class=\"capability-history-status is-" +
+        escapeHtml(status) + "\">" + escapeHtml(historyStatusLabel(status)) + "</span></td><td>" + summary + "</td></tr>";
+    }).join("");
+  }
+
+  async function loadHistory() {
+    if (!historyBody || !root.dataset.historyUrl) return;
+    var payload = contextPayload();
+    var params = new URLSearchParams();
+    Object.keys(payload).forEach(function (key) {
+      if (payload[key] !== null) params.set(key, payload[key]);
+    });
+    try {
+      var response = await fetch(root.dataset.historyUrl + "?" + params.toString(), {
+        headers: { "Accept": "application/json" }, credentials: "same-origin"
+      });
+      var body = await response.json();
+      if (!response.ok || !body.ok) throw new Error(apiError(body, "Log perubahan gagal dimuat."));
+      renderHistory(body.data && body.data.items);
+    } catch (error) {
+      historyBody.innerHTML = '<tr><td colspan="4" class="muted">Log perubahan belum dapat dimuat.</td></tr>';
+      if (historyCount) historyCount.textContent = "Tidak tersedia";
+    }
   }
 
   function resolveEditableSetting(capabilities) {
@@ -192,12 +276,15 @@
       if (!response.ok || !body.ok) throw new Error(apiError(body, "Status capability gagal dimuat."));
       var capabilities = body.data.capabilities || {};
       toggles.forEach(function (toggle) { updateCard(toggle, capabilities[toggle.dataset.capabilityKey]); });
+      state.decisions = capabilities;
+      syncLeaveRequestDependents();
       var editable = resolveEditableSetting(capabilities);
       state.settingId = editable.id;
       state.revision = editable.revision;
       state.loaded = true;
       state.baseline = collectValues();
       revisionBadge.textContent = state.revision ? "Revision " + state.revision : "Setting baru";
+      await loadHistory();
       setMessage(body.data.mismatch_count ? body.data.mismatch_count + " perbedaan terhadap regulasi legacy terdeteksi." : "Status effective berhasil dimuat.", "success");
       updateDirtyState();
     } catch (error) {
@@ -242,11 +329,7 @@
       });
       var body = await response.json();
       if (!response.ok || !body.ok) throw new Error(apiError(body, "Capability gagal disimpan."));
-      var setting = body.data.setting;
-      state.settingId = setting.id;
-      state.revision = setting.revision;
-      state.baseline = collectValues();
-      revisionBadge.textContent = "Revision " + state.revision;
+      await loadCapabilities();
       setMessage("Pengaturan Employee Capability berhasil disimpan.", "success");
       updateDirtyState();
     } catch (error) {
@@ -265,10 +348,12 @@
   toggles.forEach(function (toggle) {
     toggle.addEventListener("change", function () {
       updateCard(toggle, { enabled: toggle.checked, requested_enabled: toggle.checked });
+      if (toggle.dataset.capabilityKey === "leave.request") syncLeaveRequestDependents();
       updateDirtyState();
     });
   });
   loadButton.addEventListener("click", loadCapabilities);
   saveButton.addEventListener("click", saveCapabilities);
   syncScopeFields();
+  syncLeaveRequestDependents();
 }());

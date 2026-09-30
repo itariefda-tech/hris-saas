@@ -5910,6 +5910,39 @@ def create_app() -> Flask:
             return jsonify(ok=False, code="CAPABILITY_INVALID_SCOPE", message=str(exc)), 422
         return jsonify(ok=True, data=data), 200
 
+    @app.route("/api/admin/employee-capabilities/history", methods=["GET"])
+    def admin_employee_capabilities_history():
+        user = _current_user()
+        if not user or user.role not in ({"hr_superadmin", "client_admin"} | OWNER_ROLES):
+            return _json_forbidden()
+        try:
+            scope = _employee_capability_scope_for_actor(
+                user,
+                {
+                    "tenant_id": request.args.get("tenant_id"),
+                    "scope_type": request.args.get("scope_type") or "TENANT",
+                    "client_id": request.args.get("client_id"),
+                    "site_id": request.args.get("site_id"),
+                    "position_id": request.args.get("position_id"),
+                    "employee_id": request.args.get("employee_id"),
+                },
+            )
+            _validate_employee_capability_project_context(
+                user,
+                {"project_site_id": request.args.get("project_site_id")},
+                scope,
+            )
+            conn = _db_connect()
+            try:
+                history = _employee_capability_history_with_conn(conn, **scope)
+            finally:
+                conn.close()
+        except PermissionError:
+            return _json_forbidden()
+        except (LookupError, ValueError) as exc:
+            return jsonify(ok=False, code="CAPABILITY_INVALID_SCOPE", message=str(exc)), 422
+        return jsonify(ok=True, data={"scope": scope, "items": history}), 200
+
     @app.route("/api/admin/employee-capabilities/settings", methods=["POST"])
     def admin_employee_capabilities_settings_save():
         user = _current_user()
@@ -40485,6 +40518,8 @@ def _employee_capability_upgrade_position_scope_with_conn(
             updated_at TEXT,
             source_type TEXT,
             source_id INTEGER,
+            superseded_by_setting_id INTEGER,
+            superseded_at TEXT,
             CHECK ((scope_type = 'TENANT' AND client_id IS NULL AND site_id IS NULL AND position_id IS NULL AND employee_id IS NULL)
                 OR (scope_type = 'CLIENT' AND client_id IS NOT NULL AND site_id IS NULL AND position_id IS NULL AND employee_id IS NULL)
                 OR (scope_type = 'SITE' AND site_id IS NOT NULL AND position_id IS NULL AND employee_id IS NULL)
@@ -40592,6 +40627,13 @@ def _ensure_employee_capability_schema(conn: sqlite3.Connection) -> None:
     )
     _ensure_column(conn, "employee_capability_settings", "source_type", "source_type TEXT")
     _ensure_column(conn, "employee_capability_settings", "source_id", "source_id INTEGER")
+    _ensure_column(
+        conn,
+        "employee_capability_settings",
+        "superseded_by_setting_id",
+        "superseded_by_setting_id INTEGER",
+    )
+    _ensure_column(conn, "employee_capability_settings", "superseded_at", "superseded_at TEXT")
     _employee_capability_upgrade_position_scope_with_conn(conn)
     conn.execute(
         """
@@ -40608,6 +40650,7 @@ def _ensure_employee_capability_schema(conn: sqlite3.Connection) -> None:
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_capability_settings_scope ON employee_capability_settings(tenant_id, scope_type, client_id, site_id, position_id, employee_id, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_capability_settings_effective ON employee_capability_settings(effective_from, effective_to, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_employee_capability_settings_superseded ON employee_capability_settings(superseded_by_setting_id)")
     conn.execute(
         """
         CREATE UNIQUE INDEX IF NOT EXISTS idx_employee_capability_settings_source
@@ -40680,6 +40723,91 @@ def _employee_capability_setting_with_conn(
         for item in values
     }
     return payload
+
+
+def _employee_capability_scope_rows_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    scope_type: str,
+    client_id: int | None,
+    site_id: int | None,
+    position_id: int | None,
+    employee_id: int | None,
+) -> list[sqlite3.Row]:
+    """Return one exact logical Capability scope, including its saved history."""
+    return conn.execute(
+        """
+        SELECT *
+        FROM employee_capability_settings
+        WHERE tenant_id = ? AND scope_type = ?
+          AND client_id IS ? AND site_id IS ?
+          AND position_id IS ? AND employee_id IS ?
+        ORDER BY date(effective_from) DESC, revision DESC, id DESC
+        """,
+        (tenant_id, scope_type, client_id, site_id, position_id, employee_id),
+    ).fetchall()
+
+
+def _employee_capability_history_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    tenant_id: int,
+    scope_type: str,
+    client_id: int | None,
+    site_id: int | None,
+    position_id: int | None,
+    employee_id: int | None,
+    limit: int = 50,
+) -> list[dict]:
+    """A scope-safe, PII-minimized save log for the Capability builder."""
+    _ensure_employee_capability_schema(conn)
+    today = _today_key()
+    rows = _employee_capability_scope_rows_with_conn(
+        conn,
+        tenant_id=tenant_id,
+        scope_type=scope_type,
+        client_id=client_id,
+        site_id=site_id,
+        position_id=position_id,
+        employee_id=employee_id,
+    )[: max(1, min(int(limit or 50), 100))]
+    history: list[dict] = []
+    for row in rows:
+        setting = dict(row)
+        values = conn.execute(
+            "SELECT enabled FROM employee_capability_values WHERE setting_id = ?",
+            (int(setting["id"]),),
+        ).fetchall()
+        status = str(setting.get("status") or "inactive").lower()
+        starts = str(setting.get("effective_from") or "")
+        ends = str(setting.get("effective_to") or "")
+        superseded_by = int(setting.get("superseded_by_setting_id") or 0) or None
+        if superseded_by:
+            lifecycle = "superseded"
+        elif status != "active":
+            lifecycle = status
+        elif starts > today:
+            lifecycle = "scheduled"
+        elif ends and ends < today:
+            lifecycle = "expired"
+        else:
+            lifecycle = "effective"
+        history.append(
+            {
+                "id": int(setting["id"]),
+                "revision": int(setting.get("revision") or 1),
+                "effective_from": starts,
+                "effective_to": ends or None,
+                "status": lifecycle,
+                "saved_at": setting.get("updated_at") or setting.get("created_at"),
+                "source": str(setting.get("source_type") or "canonical"),
+                "superseded_by_setting_id": superseded_by,
+                "enabled_count": sum(1 for value in values if bool(value["enabled"])),
+                "capability_count": len(values),
+            }
+        )
+    return history
 
 
 def _write_employee_capability_setting_with_conn(
@@ -40762,6 +40890,9 @@ def _write_employee_capability_setting_with_conn(
 
     source_type = str(source_type or "").strip().lower() or None
     source_id = int(source_id or 0) or None
+    canonical_revision_write = (
+        write_source == "canonical_api" and source_type is None and source_id is None
+    )
     existing = None
     if setting_id:
         existing = conn.execute(
@@ -40793,6 +40924,113 @@ def _write_employee_capability_setting_with_conn(
             raise ValueError("expected_revision tidak valid.") from None
         if normalized_expected_revision != current_revision:
             raise EmployeeCapabilityRevisionConflict(current_revision)
+
+    if canonical_revision_write:
+        if existing and str(existing["source_type"] or "").strip():
+            raise ValueError("Setting compatibility tidak dapat diubah dari Employee Capability.")
+        if existing and int(existing["superseded_by_setting_id"] or 0):
+            successor = conn.execute(
+                "SELECT revision FROM employee_capability_settings WHERE id = ? AND tenant_id = ?",
+                (int(existing["superseded_by_setting_id"]), tenant_id),
+            ).fetchone()
+            raise EmployeeCapabilityRevisionConflict(
+                int(successor["revision"] or 0) if successor else int(existing["revision"] or 0)
+            )
+
+        scope_rows = _employee_capability_scope_rows_with_conn(
+            conn,
+            tenant_id=tenant_id,
+            scope_type=scope,
+            client_id=client_id,
+            site_id=site_id,
+            position_id=position_id,
+            employee_id=employee_id,
+        )
+        baseline = existing
+        if baseline is None:
+            baseline = next(
+                (
+                    row for row in scope_rows
+                    if str(row["status"] or "").lower() == "active"
+                    and str(row["effective_from"] or "") <= start_date
+                    and (not row["effective_to"] or str(row["effective_to"]) >= start_date)
+                ),
+                None,
+            )
+        values_to_write: dict[str, bool] = {}
+        if baseline:
+            values_to_write.update(
+                {
+                    str(row["capability_key"]): bool(row["enabled"])
+                    for row in conn.execute(
+                        "SELECT capability_key, enabled FROM employee_capability_values WHERE setting_id = ?",
+                        (int(baseline["id"]),),
+                    ).fetchall()
+                }
+            )
+        values_to_write.update(normalized_values)
+        next_revision = max([int(row["revision"] or 0) for row in scope_rows] or [0]) + 1
+        cursor = conn.execute(
+            """
+            INSERT INTO employee_capability_settings (
+                tenant_id, scope_type, client_id, site_id, position_id, employee_id,
+                effective_from, effective_to, status, revision,
+                created_by_user_id, updated_by_user_id, created_at, updated_at,
+                source_type, source_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)
+            """,
+            (
+                tenant_id, scope, client_id, site_id, position_id, employee_id,
+                start_date, end_date, normalized_status, next_revision,
+                actor.id if actor else None, actor.id if actor else None, now, now,
+            ),
+        )
+        resolved_setting_id = int(cursor.lastrowid)
+        superseded_setting_ids: list[int] = []
+        replacement_end = end_date or "9999-12-31"
+        previous_day = (datetime.strptime(start_date, "%Y-%m-%d").date() - timedelta(days=1)).isoformat()
+        for candidate in scope_rows:
+            candidate_start = str(candidate["effective_from"] or "")
+            candidate_end = str(candidate["effective_to"] or "") or "9999-12-31"
+            if (
+                str(candidate["status"] or "").lower() != "active"
+                or str(candidate["source_type"] or "").strip()
+                # Date ranges are inclusive. A replacement must retire every
+                # canonical set that intersects it, including future sets that
+                # would otherwise reactivate after this save.
+                or candidate_start > replacement_end
+                or candidate_end < start_date
+            ):
+                continue
+            candidate_id = int(candidate["id"])
+            if candidate_start >= start_date:
+                conn.execute(
+                    """
+                    UPDATE employee_capability_settings
+                    SET status = 'archived', superseded_by_setting_id = ?, superseded_at = ?,
+                        revision = revision + 1, updated_by_user_id = ?, updated_at = ?
+                    WHERE id = ? AND tenant_id = ?
+                    """,
+                    (resolved_setting_id, now, actor.id if actor else None, now, candidate_id, tenant_id),
+                )
+            else:
+                prior_end = str(candidate["effective_to"] or "") or None
+                closed_end = min(prior_end, previous_day) if prior_end else previous_day
+                conn.execute(
+                    """
+                    UPDATE employee_capability_settings
+                    SET effective_to = ?, superseded_by_setting_id = ?, superseded_at = ?,
+                        revision = revision + 1, updated_by_user_id = ?, updated_at = ?
+                    WHERE id = ? AND tenant_id = ?
+                    """,
+                    (
+                        closed_end, resolved_setting_id, now, actor.id if actor else None,
+                        now, candidate_id, tenant_id,
+                    ),
+                )
+            superseded_setting_ids.append(candidate_id)
+        action = "CREATE_REVISION" if baseline else "CREATE"
+    elif existing:
         cursor = conn.execute(
             """
             UPDATE employee_capability_settings
@@ -40817,6 +41055,8 @@ def _write_employee_capability_setting_with_conn(
             raise EmployeeCapabilityRevisionConflict(int(latest["revision"]) if latest else None)
         resolved_setting_id = int(existing["id"])
         action = "COMPATIBILITY_WRITE" if write_source.startswith("legacy_") else "UPDATE"
+        superseded_setting_ids = []
+        values_to_write = normalized_values
     else:
         cursor = conn.execute(
             """
@@ -40836,8 +41076,10 @@ def _write_employee_capability_setting_with_conn(
         )
         resolved_setting_id = int(cursor.lastrowid)
         action = "COMPATIBILITY_WRITE" if write_source.startswith("legacy_") else "CREATE"
+        superseded_setting_ids = []
+        values_to_write = normalized_values
 
-    for key, enabled in normalized_values.items():
+    for key, enabled in values_to_write.items():
         cursor = conn.execute(
             """
             INSERT INTO employee_capability_values (setting_id, capability_key, enabled, updated_at)
@@ -40873,6 +41115,7 @@ def _write_employee_capability_setting_with_conn(
             "source_id": source_id,
             "before_json": before,
             "after_json": result,
+            "superseded_setting_ids": superseded_setting_ids,
         },
         _conn=conn,
     )
@@ -41460,6 +41703,19 @@ def _resolve_employee_capabilities_shadow(
         }
         if current and key in (compatibility_values or {}) and effective != bool(compatibility):
             mismatches.append({"capability_key": key, "compatibility_enabled": bool(compatibility), "shadow_enabled": effective, "source": source})
+
+    # Leave Request is the parent availability gate. Individual Leave configuration
+    # remains stored for when the parent is turned back on, but cannot be presented
+    # or submitted as available while the parent is off.
+    leave_parent = result.get("leave.request")
+    if isinstance(leave_parent, dict) and not bool(leave_parent.get("enabled")):
+        for key in ("leave.annual", "leave.sick", "leave.permission", "leave.special", "leave.unpaid"):
+            child = result.get(key)
+            if not isinstance(child, dict):
+                continue
+            child["enabled"] = False
+            child["reason"] = "disabled_by_leave_request"
+            child["blocked_by"] = "leave.request"
     return {
         "as_of_date": effective_date,
         "capabilities": result,
@@ -82948,10 +83204,30 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
         )
     )
     methods = [method for method in readiness.get("allowed_methods") or [] if method in {"gps", "gps_selfie"}]
+    leave_shadow = _employee_capability_shadow_for_user(
+        user,
+        tenant_id=tenant_id,
+        client_id=int(client_id or 0) or None,
+        site_id=int(_row_get(site, "id") or 0) or None,
+        employee_id=int(_row_get(employee, "id") or 0) or None,
+        date_key=_today_key(),
+    )
+    leave_decision = (leave_shadow.get("capabilities") or {}).get("leave.request") or {}
+    leave_enabled = bool(attendance_enabled and leave_decision.get("enabled"))
+    if not attendance_enabled:
+        leave_reason = "ROLE_NOT_EMPLOYEE"
+    elif leave_enabled:
+        leave_reason = None
+    else:
+        leave_reason = leave_decision.get("reason") or "LEAVE_REQUEST_DISABLED"
     capabilities = {
         "attendance": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
         "supervisor_approvals": {"enabled": supervisor_enabled, "reason": None if supervisor_enabled else "NO_ASSIGNED_APPROVAL_CAPABILITY", "version": 1},
-        "leave": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
+        "leave": {
+            "enabled": leave_enabled,
+            "reason": leave_reason,
+            "version": int(leave_shadow.get("revision") or 1),
+        },
         "notifications": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
         "regularizations": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
         "payslips": {"enabled": bool(attendance_enabled and _payroll_enabled(user)), "reason": None if attendance_enabled and _payroll_enabled(user) else "PAYROLL_NOT_AVAILABLE", "version": 1},

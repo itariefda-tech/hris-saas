@@ -21,6 +21,7 @@
 {% endif %}
 <div class="employee-capability-shell{% if project_context %} project-binder-frame{% endif %}" data-employee-capability-page
      data-effective-url="{{ url_for('admin_employee_capabilities_effective') }}"
+     data-history-url="{{ url_for('admin_employee_capabilities_history') }}"
      data-save-url="{{ url_for('admin_employee_capabilities_settings_save') }}"
      data-csrf-token="{{ csrf_token }}"
      data-tenant-id="{{ capability_tenant_id or '' }}"
@@ -79,6 +80,24 @@
         <button class="btn secondary" type="button" data-capability-load>Apply</button>
         <span class="capability-load-state muted" data-capability-load-state role="status" aria-live="polite"></span>
       </div>
+    </div>
+  </section>
+
+  <section class="card employee-capability-panel employee-capability-history-panel" aria-labelledby="capability-history-heading">
+    <div class="section-heading">
+      <div>
+        <h3 id="capability-history-heading">Log simpan perubahan</h3>
+        <p>Set baru menggantikan set sebelumnya pada scope yang sama; gunakan daftar ini untuk melihat set yang masih berlaku.</p>
+      </div>
+      <span class="capability-count" data-capability-history-count>Belum dimuat</span>
+    </div>
+    <div class="capability-history-wrap">
+      <table class="capability-history-table" aria-label="Riwayat perubahan Employee Capability">
+        <thead><tr><th>Disimpan</th><th>Berlaku</th><th>Status</th><th>Ringkasan</th></tr></thead>
+        <tbody data-capability-history>
+          <tr><td colspan="4" class="muted">Klik Apply untuk memuat log perubahan pada scope ini.</td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 

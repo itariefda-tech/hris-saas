@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-09-28
+last_verified: 2026-09-30
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -742,6 +742,17 @@ field Employee ketika dipilih. Builder membaca effective projection dan menulis
 revision-checked settings melalui `/api/admin/employee-capabilities/settings`. Tombol
 pemuat status memakai label `Apply`; field lain tetap memakai label di atas input dan
 toggle dikelompokkan menurut domain Attendance, Leave, dan Patrol.
+
+Setiap simpanan canonical membuat set/revisi baru, bukan menimpa set canonical yang
+sudah pernah berlaku. Apabila set baru beririsan dengan set lama pada scope yang sama
+(termasuk yang `Berlaku sampai`-nya belum lewat atau set masa depan yang akan aktif
+kembali), set lama ditutup pada hari sebelumnya—atau diarsipkan bila mulai pada/selepas
+set baru—dan ditautkan dengan
+`superseded_by_setting_id`. Builder menampilkan log simpan perubahan dari
+`GET /api/admin/employee-capabilities/history`, dengan status set yang sedang berlaku,
+terjadwal, berakhir, atau sudah digantikan. Nilai capability yang tidak dikirim pada
+simpan revisi tetap disalin dari set sebelumnya; compatibility writer berbasis source
+tetap mempertahankan ownership dan kontraknya sendiri.
 
 Halaman global dan Project Workspace langsung menampilkan kontrol authoring tanpa
 panel judul Employee Facility Builder maupun banner UAT/cutover/compatibility.

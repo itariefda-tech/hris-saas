@@ -4,7 +4,7 @@ document_type: execution
 status: ACTIVE
 module: employee/work-rules
 concern: employee-capability-architecture
-last_verified: 2026-09-25
+last_verified: 2026-09-30
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -164,6 +164,8 @@ created_by_user_id
 updated_by_user_id
 created_at
 updated_at
+superseded_by_setting_id
+superseded_at
 ```
 
 `employee_capability_values` menyimpan satu nilai per capability key:
@@ -433,12 +435,22 @@ Implementation evidence in release `c7b3d70dd0c7`:
 - `POST /api/admin/employee-capabilities/settings` is the canonical transactional writer;
 - `GET /api/admin/employee-capabilities/effective` and `GET /api/employee/capabilities`
   expose the same resolved read contract;
+- `GET /api/admin/employee-capabilities/history` exposes the scope-safe, PII-minimized
+  save log used by the builder;
 - legacy Attendance Policy, Leave Policy, and Break Schedule writers delegate
   availability values to the capability setting while retaining their own regulation
   tables and runtime owners;
 - optimistic locking rejects stale `revision` with `CAPABILITY_STALE_REVISION`;
 - capability writes record `employee_capability_setting` audit events and preserve
   tenant/resource scope guards.
+
+Canonical save is append-only per logical scope: a new setting/revision is inserted,
+and every overlapping open canonical set is closed on the day before the new effective
+date (or archived when it begins on/after the new date, including a future set). The prior row records its
+successor through `superseded_by_setting_id` and `superseded_at`, so an unexpired
+`effective_to` never leaves two simultaneously applicable canonical sets. Partial
+canonical changes inherit values absent from the payload; source-bound compatibility
+writes remain mutable only through their own adapters.
 
 Focused evidence: `tests/test_employee_capability_phase3.py` — 5 passed.
 
@@ -452,6 +464,13 @@ Additive Admin UI slice:
   revision-safe yang sama; setting hasil compatibility writer tidak ditimpa langsung;
 - requested state capability tier-gated ditampilkan terpisah dari effective state agar
   entitlement paket tetap menjadi batas akhir;
+- grid capability memakai tiga kolom desktop, dua kolom pada lebar hingga 1080px, dan
+  satu kolom pada lebar hingga 600px; log simpan perubahan menandai set yang sedang
+  berlaku dan yang sudah digantikan;
+- `leave.request` adalah parent availability: OFF memproyeksikan seluruh jenis Leave
+  sebagai OFF serta mengunci kartu jenis di builder, tanpa menghapus preferensi jenis
+  tersebut. Bootstrap Android memakai parent ini untuk menonaktifkan tab, shortcut,
+  dan form pengajuan Leave. Leave approval existing tetap domain-owned oleh Leave;
 - konteks builder dipisah menjadi panel Project yang dapat dilepas dan panel target
   Jabatan/Employee, sehingga komponen dapat dipakai ulang di Project Workspace tanpa
   membuat owner atau identity Project baru;
