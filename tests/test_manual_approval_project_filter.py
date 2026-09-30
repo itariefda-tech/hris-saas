@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
+from threading import Thread
+
+import pytest
+from werkzeug.serving import make_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -70,3 +74,56 @@ def test_manual_approval_project_filter_scopes_attendance_and_leave(tmp_path, mo
     assert other_leave.get_json()["data"] == []
     assert foreign_attendance.status_code == foreign_leave.status_code == 400
     assert invalid_attendance.status_code == invalid_leave.status_code == 400
+
+
+def test_manual_approval_project_selector_submits_in_browser(tmp_path, monkeypatch):
+    actor, _employee = _prepare_leave_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(presensi, "_current_user", lambda: actor)
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+    conn = presensi._db_connect()
+    try:
+        conn.execute(
+            "INSERT INTO manual_attendance_requests "
+            "(employee_id, employee_email, employee_name, date, time, action, reason, "
+            "status, created_by_user_id, created_by_email, created_by_role, created_at) "
+            "VALUES (50500, 'stage5@test.local', 'Stage5 Worker', '2026-07-18', '08:00', "
+            "'checkin', 'Browser project filter proof', 'PENDING', 50400, 'stage5@test.local', 'employee', CURRENT_TIMESTAMP)"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        pytest.skip("Playwright is unavailable")
+
+    edge = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+    if not edge.exists():
+        pytest.skip("Edge is unavailable")
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as test_client:
+        with test_client.session_transaction() as session:
+            session["user"] = {"id": actor.id, "email": actor.email, "role": actor.role}
+        session_cookie = test_client.get_cookie("session")
+    server = make_server("127.0.0.1", 0, flask_app)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=str(edge), headless=True)
+            try:
+                context = browser.new_context()
+                context.add_cookies([{"name": "session", "value": session_cookie.value, "url": f"http://127.0.0.1:{server.server_port}"}])
+                page = context.new_page()
+                page.goto(f"http://127.0.0.1:{server.server_port}/dashboard/admin/approvals")
+                page.locator("#manual-approval-project-filter").select_option("50300")
+                page.wait_for_url("**/dashboard/admin/approvals?tab=attendance&site_id=50300")
+                assert page.locator("#manual-approval-project-filter").input_value() == "50300"
+                assert page.locator("#attendanceRows").count() == 1
+                page.locator("#attendanceRows").get_by_text("Browser project filter proof").wait_for()
+            finally:
+                browser.close()
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)

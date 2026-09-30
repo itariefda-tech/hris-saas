@@ -6,13 +6,9 @@ const pendingLimit = Number(leaveRows?.dataset?.limit || 0) || 0;
 const approvalAlert = document.getElementById("approvalAlert");
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 const attendanceProjectFilter = document.querySelector("[data-attendance-project-filter]");
-const manualApprovalProjectFilter = document.querySelector("[data-manual-approval-project-filter]");
 
 attendanceProjectFilter?.querySelector('[name="site_id"]')?.addEventListener("change", () => {
   attendanceProjectFilter.requestSubmit();
-});
-manualApprovalProjectFilter?.querySelector('[name="site_id"]')?.addEventListener("change", () => {
-  manualApprovalProjectFilter.requestSubmit();
 });
 
 function setActiveTab(name){

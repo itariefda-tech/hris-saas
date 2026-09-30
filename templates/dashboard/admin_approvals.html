@@ -211,6 +211,10 @@
   const tabBtns = document.querySelectorAll('.live-report-child-tab');
   const tabPanels = document.querySelectorAll('.tab-panel');
   const projectSiteId = document.getElementById('manual-approval-project-filter')?.value || '';
+  const projectFilterForm = document.querySelector('[data-manual-approval-project-filter]');
+  projectFilterForm?.querySelector('[name="site_id"]')?.addEventListener('change', () => {
+    projectFilterForm.requestSubmit();
+  });
   let currentAttendanceStatus = 'pending';
   let currentLeaveStatus = 'pending';
 
