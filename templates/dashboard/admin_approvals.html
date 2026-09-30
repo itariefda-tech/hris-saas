@@ -104,14 +104,6 @@
         <button class="tab-btn attendance-status-filter" data-status="approved" type="button">Approved</button>
         <button class="tab-btn attendance-status-filter" data-status="rejected" type="button">Rejected</button>
       </div>
-      {% if can_approve_manual %}
-      <div>
-        <a class="btn secondary" href="{{ url_for('attendance_bulk.review_page') }}" style="display:inline-flex; align-items:center; gap:6px;">
-          <span>Approval Presensi Beberapa Hari (Bulk)</span>
-          <span>&rarr;</span>
-        </a>
-      </div>
-      {% endif %}
     </div>
     <div id="attendanceAlert" class="alert info" style="display:none;"></div>
     <div class="table-wrap">

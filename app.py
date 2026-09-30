@@ -61040,6 +61040,17 @@ def _manual_approval_project_emails(user: User | None, site_id_raw: str) -> set[
     }
 
 
+def _attendance_default_project(sites: list[dict]) -> dict | None:
+    """Choose Head Office only from Sites already visible to this user."""
+    return next(
+        (site for site in sites if str(site.get("name") or "").strip().casefold() == "head office"),
+        next(
+            (site for site in sites if str(site.get("name") or "").strip().casefold().startswith("head office")),
+            None,
+        ),
+    )
+
+
 def _list_leave_pending(
     user: User | None = None,
     limit: int | None = None,
@@ -96112,6 +96123,8 @@ def admin_bp() -> Blueprint:
                 (s for s in sites if int(s.get("id") or 0) == target_id),
                 None,
             )
+        elif "site_id" not in request.args:
+            selected_site = _attendance_default_project(sites)
         client_scope_emails = None
         if client_scope:
             today = _today_key()
@@ -96721,6 +96734,9 @@ def admin_bp() -> Blueprint:
             (site for site in sites if site_id_raw.isdigit() and int(site.get("id") or 0) == int(site_id_raw)),
             None,
         )
+        if "site_id" not in request.args:
+            selected_site = _attendance_default_project(sites)
+            site_id_raw = str(selected_site.get("id")) if selected_site else ""
         project_emails = _manual_approval_project_emails(user, site_id_raw) if selected_site else None
         manual_items = _fetch_manual_requests("pending", user, employee_emails=project_emails) if selected_site else []
         movement_approval_items: list[dict] = []

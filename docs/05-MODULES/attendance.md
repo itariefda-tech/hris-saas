@@ -183,12 +183,21 @@ Roster Harian. Nilai filter tetap `site_id`/`sites.id`; Project hanya label UI u
 lokasi operasional canonical yang sama. Daftar kartu Site lama tidak lagi menjadi
 entrypoint filter agar ruang vertikal tetap tersedia untuk report.
 
-Manual Approval memakai selector Project dengan gaya yang sama. Tab Attendance dan
-Leave menunggu pilihan Site; API pending menerima `site_id` sebagai filter opsional,
+Manual Approval memakai selector Project dengan gaya yang sama. Attendance Live
+Report dan Manual Approval memilih Head Office dari Site yang diizinkan saat URL
+belum membawa `site_id`; pilihan Project eksplisit tetap berlaku. Tab Attendance
+dan Leave pada Manual Approval memakai Site terpilih; API pending menerima `site_id` sebagai filter opsional,
 memvalidasi Site yang dapat dilihat pengguna, lalu membatasi daftar ke Employee aktif
 pada Site tersebut sebelum menerapkan limit. Endpoint approval dan hak keputusan
 tetap mengikuti pemilik domain masing-masing. Tab Movement & Rehire serta Workflow
 Analytics tetap lintas Project dan diberi keterangan cakupan pada tampilan.
+
+Approval Bulk adalah tab ketiga pada binder Attendance dan tetap memakai endpoint
+review canonical `/dashboard/approvals/attendance-bulk`. Daftar review mengambil
+seluruh Project dalam tenant dan scope approver, dengan jendela lima hari kalender
+terakhir termasuk hari ini berdasarkan tanggal pengajuan (`created_at`), bukan tanggal
+kerja yang diajukan. Form keputusan, revision, dan bukti tetap memakai API bulk yang
+sama. Tombol Refresh meminta ulang daftar tanpa mengubah keputusan.
 
 Saat Project dipilih tanpa rentang tanggal eksplisit, Attendance Report default ke
 `Live Presensi`: hanya Employee yang sudah check-in dan belum check-out pada business

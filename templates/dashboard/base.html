@@ -157,7 +157,7 @@
         {% set approvals_permitted = permissions.get("approve_requests") and menu_visibility.get("approvals", true) %}
         {% set attendance_visible = live_report_permitted or approvals_permitted %}
         {% if attendance_visible %}
-        {% set attendance_is_active = active in ['attendance', 'approvals'] or attendance_endpoint in ['admin.attendance', 'admin.approvals'] %}
+        {% set attendance_is_active = active in ['attendance', 'approvals', 'approvals_bulk'] or attendance_endpoint in ['admin.attendance', 'admin.approvals', 'attendance_bulk.review_page'] %}
         {% set attendance_parent_href = url_for('admin.attendance') if live_report_permitted else url_for('admin.approvals') %}
         <div class="nav-disclosure{% if attendance_is_active %} active{% endif %}">
           <a href="{{ attendance_parent_href }}" class="nav-parent-button{% if attendance_is_active %} active{% endif %}" title="Attendance" data-i18n-title="nav.attendance">
@@ -173,6 +173,7 @@
             {% endif %}
             {% if approvals_permitted %}
             <a class="nav-child-link{% if attendance_endpoint == 'admin.approvals' or active == 'approvals' %} active{% endif %}" href="{{ url_for('admin.approvals') }}"{% if attendance_endpoint == 'admin.approvals' %} aria-current="page"{% endif %}>Manual Approval</a>
+            {% if can_approve_manual|default(false) %}<a class="nav-child-link{% if active == 'approvals_bulk' or attendance_endpoint == 'attendance_bulk.review_page' %} active{% endif %}" href="{{ url_for('attendance_bulk.review_page') }}"{% if active == 'approvals_bulk' or attendance_endpoint == 'attendance_bulk.review_page' %} aria-current="page"{% endif %}>Approval Bulk</a>{% endif %}
             {% endif %}
           </div>
           {% endif %}

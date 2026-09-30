@@ -244,7 +244,8 @@ def bulk_attendance_bp(r):
     @bp.get("/dashboard/approvals/attendance-bulk")
     def review_page():
         user = user_for(True)
-        return render_template("dashboard/attendance_bulk.html", user=user, review=True)
+        return render_template("dashboard/attendance_bulk.html", user=user, review=True,
+                               can_approve_manual=r._can_approve_manual(user))
 
     @bp.post("/api/attendance/bulk/preview")
     def preview_api():
@@ -353,8 +354,11 @@ def bulk_attendance_bp(r):
                 row = dict(raw)
                 if review or row["employee_user_id"] == user.id:
                     groups.setdefault(_metadata(row)["key"], []).append(row)
+            cutoff = (date.fromisoformat(r._today_key()) - timedelta(days=4)).isoformat() if review else None
             return jsonify(ok=True, data=[batch_payload(sorted(rows, key=lambda row: row["work_date"]), conn)
-                for rows in groups.values() if not review or all(can_review(user, row) for row in rows)])
+                for rows in groups.values()
+                if not review or (all(can_review(user, row) for row in rows)
+                                  and min(str(row["created_at"] or "")[:10] for row in rows) >= cutoff)])
         finally:
             conn.close()
 

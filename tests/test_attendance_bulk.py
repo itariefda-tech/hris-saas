@@ -249,6 +249,51 @@ def test_desktop_mobile_pages_render(bulk_env):
     assert bulk_env["client"].get("/dashboard/approvals/attendance-bulk").status_code == 200
 
 
+def test_bulk_review_lists_all_scoped_projects_from_last_five_submission_days(bulk_env):
+    env = bulk_env
+    batches = []
+    for start, end in ((18, 20), (21, 23), (24, 26)):
+        from_day = f"2026-07-{start}"
+        to_day = f"2026-07-{end}"
+        planned = preview(env, date_from=from_day, date_to=to_day).get_json()["data"]
+        data = {"date_from": from_day, "date_to": to_day, "kind": "missing_day",
+                "request_key": str(uuid4()), "preview_token": planned["preview_token"],
+                "days": json.dumps(planned["days"]), "reason": "Bukti lintas Project"}
+        response = submit(env, data)
+        assert response.status_code == 201, response.get_json()
+        batches.append(response.get_json()["data"])
+
+    today = date.today()
+    conn = r._db_connect()
+    try:
+        conn.execute("INSERT INTO sites (id, tenant_id, client_id, name, timezone, is_active, created_at) "
+                     "VALUES (50901, 50100, 50200, 'Project Kedua', 'Asia/Jakarta', 1, CURRENT_TIMESTAMP)")
+        for batch, submitted, site_id in zip(
+            batches,
+            (today - timedelta(days=5), today - timedelta(days=4), today),
+            (50300, 50300, 50901),
+        ):
+            conn.execute("UPDATE attendance_correction_requests SET created_at = ?, site_id = ? "
+                         "WHERE correction_key LIKE ?",
+                         (submitted.isoformat() + " 10:00:00", site_id, "bulk:" + batch["key"] + ":%"))
+        conn.commit()
+    finally:
+        conn.close()
+
+    env["actor"][0] = _stage6_actor()
+    page = env["client"].get("/dashboard/approvals/attendance-bulk")
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert "Approval Bulk" in html and "5 hari kalender terbaru" in html
+    assert "Kembali ke Approval" not in html
+    assert "Muat ulang" not in html
+    listed = env["client"].get("/api/attendance/bulk?review=1")
+    assert listed.status_code == 200
+    rows = listed.get_json()["data"]
+    assert {row["key"] for row in rows} == {batches[1]["key"], batches[2]["key"]}
+    assert {day["site_id"] for row in rows for day in row["days"]} == {50300, 50901}
+
+
 @pytest.mark.parametrize("actual_checkin, expected_minutes, checkin_day", [("22:00", 480, "2026-07-18"), ("01:00", 300, "2026-07-19")])
 def test_overnight_shift_keeps_business_date_and_next_day_checkout(bulk_env, actual_checkin, expected_minutes, checkin_day):
     conn = r._db_connect()

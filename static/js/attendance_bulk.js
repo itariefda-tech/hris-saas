@@ -111,7 +111,7 @@
         list.append(card);
       });
       if(!review){const leaves=await api('/api/leave/my');qs('[data-bulk-leaves]').innerHTML=leaves.data.length?leaves.data.map((leave)=>`<article class="bulk-request"><strong>${esc(leave.date_from)} – ${esc(leave.date_to)}</strong><p>${esc(labels[String(leave.status).toUpperCase()]||leave.status)} · ${esc(leave.reason)}</p></article>`).join(''):'Belum ada pengajuan izin.';}
-    }catch(error){message(error.message,true);qs('[data-bulk-history]').textContent='Gagal memuat pengajuan. Gunakan Muat ulang untuk mencoba kembali.';}
+    }catch(error){message(error.message,true);qs('[data-bulk-history]').textContent='Gagal memuat pengajuan. Gunakan Refresh untuk mencoba kembali.';}
   }
   qs('[data-bulk-refresh]').addEventListener('click',history);
   history();

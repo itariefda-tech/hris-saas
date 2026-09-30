@@ -12,6 +12,9 @@
   flex-wrap: wrap;
 }
 .bulk-heading { justify-content: space-between; }
+.bulk-heading [data-bulk-refresh] { display: inline-flex; align-items: center; gap: 7px; }
+.bulk-heading h2 { margin-bottom: 4px; }
+.bulk-heading p { margin: 0; }
 .bulk-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));

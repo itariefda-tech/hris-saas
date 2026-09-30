@@ -1,13 +1,20 @@
 {% extends "dashboard/base.html" %}
-{% set heading = 'Approval presensi beberapa hari' if review else 'Pengajuan beberapa hari' %}
-{% set subtitle = 'Tinjau tanggal, jam, alasan, dan bukti sebelum memutuskan.' if review else 'Ajukan izin sakit atau presensi susulan dengan rincian tanggal dan bukti.' %}
+{% set active = 'approvals_bulk' if review else '' %}
+{% set heading = 'Live Report' if review else 'Pengajuan beberapa hari' %}
+{% set subtitle = 'Attendance live report dan manual approval' if review else 'Ajukan izin sakit atau presensi susulan dengan rincian tanggal dan bukti.' %}
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_bulk.css') }}">
 {% if not review %}<style>.shell,.shell.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}.shell>.sidebar{display:none}.content{max-width:1150px;width:100%;box-sizing:border-box;margin:auto}</style>{% endif %}
 {% endblock %}
 {% block body %}
+{% if review %}
+<div class="hr-settings-shell"><div class="card hr-binder">
+  {% set live_report_active = 'bulk_approval' %}
+  {% include 'dashboard/_live_report_tabs.html' %}
+  <div class="hr-binder-panel">
+{% endif %}
 <section class="bulk-workspace" data-bulk-root data-review="{{ '1' if review else '0' }}">
-  <a class="btn secondary" href="{{ url_for('admin.approvals') if review else url_for('dashboard_employee') }}">Kembali ke {{ 'Approval' if review else 'Dashboard' }}</a>
+  {% if not review %}<a class="btn secondary" href="{{ url_for('dashboard_employee') }}">Kembali ke Dashboard</a>{% endif %}
   {% if not review %}
   <nav class="bulk-tabs" aria-label="Pengajuan beberapa hari">
     <button class="btn primary" type="button" data-bulk-tab="correction" aria-pressed="true">Presensi susulan</button>
@@ -49,11 +56,12 @@
   </section>
   {% endif %}
   <section class="card" data-bulk-panel="history" {% if not review %}hidden{% endif %}>
-    <div class="bulk-heading"><h2>{{ 'Review pengajuan presensi' if review else 'Riwayat pengajuan' }}</h2><button type="button" class="btn secondary" data-bulk-refresh>Muat ulang</button></div>
+    <div class="bulk-heading"><div><h2>{{ 'Approval Bulk' if review else 'Riwayat pengajuan' }}</h2>{% if review %}<p class="muted">Semua Project · pengajuan 5 hari kalender terbaru.</p>{% endif %}</div><button type="button" class="btn secondary" data-bulk-refresh aria-label="Refresh daftar approval"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0 1 12-2l2.5 5M4 12l2.5 5a7 7 0 0 0 12-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Refresh</span></button></div>
     <div data-bulk-history aria-live="polite">Memuat pengajuan…</div>
     {% if not review %}<h3>Izin sakit / cuti</h3><div data-bulk-leaves></div>{% endif %}
   </section>
   <p data-bulk-status role="status" aria-live="polite"></p>
 </section>
+{% if review %}</div></div></div>{% endif %}
 <script src="{{ url_for('static', filename='js/attendance_bulk.js') }}" defer></script>
 {% endblock %}

@@ -127,3 +127,28 @@ def test_manual_approval_project_selector_submits_in_browser(tmp_path, monkeypat
     finally:
         server.shutdown()
         thread.join(timeout=5)
+
+
+def test_attendance_tabs_default_to_visible_head_office(tmp_path, monkeypatch):
+    actor, _employee = _prepare_leave_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(presensi, "_current_user", lambda: actor)
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+    conn = presensi._db_connect()
+    try:
+        conn.execute("UPDATE sites SET name = 'Head Office' WHERE id = 50300")
+        conn.commit()
+    finally:
+        conn.close()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {"id": actor.id, "email": actor.email, "role": actor.role}
+        live = client.get("/dashboard/admin/attendance")
+        manual = client.get("/dashboard/admin/approvals")
+        cleared = client.get("/dashboard/admin/approvals?site_id=")
+    assert live.status_code == manual.status_code == cleared.status_code == 200
+    assert '<option value="50300" selected>Head Office</option>' in live.get_data(as_text=True)
+    assert '<option value="50300" selected>Head Office</option>' in manual.get_data(as_text=True)
+    assert 'id="attendanceRows"' in manual.get_data(as_text=True)
+    assert 'id="attendanceRows"' not in cleared.get_data(as_text=True)
