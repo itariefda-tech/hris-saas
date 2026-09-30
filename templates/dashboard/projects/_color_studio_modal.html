@@ -1,0 +1,748 @@
+<!-- ═══════════════════════════════════════════════════════════════
+     PROJECT WORKSPACE COLOR STUDIO (KPI & PALETTE BUILDER)
+     Scope: Khusus Tema Terang (Light Mode) · Project Workspace
+     ═══════════════════════════════════════════════════════════════ -->
+<div class="kpi-color-modal-overlay" data-kpi-color-overlay></div>
+<div class="kpi-color-modal" data-kpi-color-modal role="dialog" aria-modal="true" aria-label="Project Workspace Color Studio">
+  {# ── MODAL HEADER ── #}
+  <div class="kpi-color-modal__header">
+    <div class="kpi-color-modal__title">
+      <div class="kpi-color-modal__title-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="13.5" cy="6.5" r="2.5"/><circle cx="19" cy="13" r="2.5"/><circle cx="16" cy="20" r="2.5"/><circle cx="7.5" cy="20" r="2.5"/><circle cx="5" cy="13" r="2.5"/><circle cx="12" cy="12" r="3"/>
+        </svg>
+      </div>
+      <div>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <h3 style="margin:0;">Color Studio</h3>
+          <span class="color-studio-scope-badge"><span class="color-studio-scope-dot"></span> Light Mode</span>
+        </div>
+        <p style="margin:2px 0 0;">Kustomisasi visual workspace · Khusus tema terang</p>
+      </div>
+    </div>
+    <button class="kpi-color-modal__close" type="button" data-kpi-color-close title="Tutup">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+
+  {# ── MODAL TABS ── #}
+  <div class="color-studio-tabs" role="tablist">
+    <button class="color-studio-tab active" type="button" data-cs-tab="kpi" role="tab" aria-selected="true">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
+      </svg>
+      <span>KPI Color Builder</span>
+    </button>
+    <button class="color-studio-tab" type="button" data-cs-tab="palette" role="tab" aria-selected="false">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+      </svg>
+      <span>Palette Color Builder</span>
+    </button>
+  </div>
+
+  {# ── MODAL BODY ── #}
+  <div class="kpi-color-modal__body">
+    {# ── TAB PANEL 1: KPI COLOR BUILDER ── #}
+    <div class="color-studio-panel active" data-cs-panel="kpi">
+      <div class="color-studio-info-banner">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <div>
+          <strong>Kustomisasi 8 Kartu KPI Operasional</strong>
+          <p>Atur gradien warna (From &rarr; To) untuk masing-masing kartu ringkasan di dashboard overview.</p>
+        </div>
+      </div>
+      <div class="kpi-color-rows-container" data-kpi-color-body></div>
+    </div>
+
+    {# ── TAB PANEL 2: PALETTE COLOR BUILDER ── #}
+    <div class="color-studio-panel" data-cs-panel="palette" style="display:none;">
+      <div class="color-studio-info-banner">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <div>
+          <strong>Pengaturan Palet Khusus Tema Terang (Light Mode)</strong>
+          <p>Palet warna saat ini telah dikunci sebagai default. Sesuaikan warna komponen antarmuka Project Workspace di bawah ini. Perubahan hanya berlaku pada tema terang.</p>
+        </div>
+      </div>
+
+      {# Quick Presets for Palette #}
+      <div class="palette-presets-bar">
+        <span class="palette-presets-label">Preset Tema Terang:</span>
+        <div class="palette-presets-list" data-palette-presets-list></div>
+      </div>
+
+      {# Palette Control Rows #}
+      <div class="palette-rows-container" data-palette-rows-container></div>
+    </div>
+  </div>
+
+  {# ── MODAL FOOTER ── #}
+  <div class="kpi-color-modal__footer">
+    <div class="kpi-color-modal__footer-left">
+      <button class="btn danger" type="button" data-color-studio-reset>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+        </svg>
+        Reset Default
+      </button>
+    </div>
+    <div class="kpi-color-modal__footer-right">
+      <button class="btn ghost" type="button" data-kpi-color-close>Batal</button>
+      <button class="btn primary" type="button" data-color-studio-apply>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="20 6 9 17 4 12"/>
+        </svg>
+        Terapkan
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var KPI_DEFAULTS = [
+    { from: '#3b82f6', to: '#1d4ed8', label: 'Active Manpower' },
+    { from: '#10b981', to: '#047857', label: 'Hadir Hari Ini' },
+    { from: '#f59e0b', to: '#b45309', label: 'Terlambat' },
+    { from: '#ef4444', to: '#b91c1c', label: 'Belum Hadir' },
+    { from: '#8b5cf6', to: '#5b21b6', label: 'Cuti / Izin' },
+    { from: '#ec4899', to: '#be185d', label: 'PKWT Expiring' },
+    { from: '#06b6d4', to: '#0369a1', label: 'Lembur Akumulasi' },
+    { from: '#64748b', to: '#334155', label: 'Turnover Rate' }
+  ];
+
+  var KPI_PRESETS = [
+    '#3b82f6','#1d4ed8','#2563eb','#10b981','#047857','#059669',
+    '#f59e0b','#b45309','#d97706','#ef4444','#b91c1c','#dc2626',
+    '#8b5cf6','#5b21b6','#7c3aed','#ec4899','#be185d','#db2777',
+    '#06b6d4','#0369a1','#0891b2','#64748b','#334155','#475569',
+    '#f97316','#ea580c','#14b8a6','#6366f1','#4f46e5','#a855f7',
+    '#e11d48','#0d9488','#84cc16'
+  ];
+
+  var PALETTE_DEFAULTS = {
+    nav_active_from: '#2563eb',
+    nav_active_to: '#1d4ed8',
+    btn_primary_from: '#2563eb',
+    btn_primary_to: '#1d4ed8',
+    card_surface_from: '#ffffff',
+    card_surface_to: '#f8fafc',
+    card_border: '#e2e8f0',
+    binder_tab_bg: '#ffffff',
+    binder_tab_index_bg: '#dbeafe',
+    binder_tab_accent: '#2563eb',
+    binder_frame_from: '#ffffff',
+    binder_frame_to: '#fafcff',
+    binder_frame_border: '#cbd5e1',
+    filter_toolbar_bg: '#ffffff',
+    filter_toolbar_border: '#e2e8f0'
+  };
+
+  var PALETTE_PRESETS = [
+    {
+      name: 'Default Executive',
+      badgeColor: '#2563eb',
+      tokens: Object.assign({}, PALETTE_DEFAULTS)
+    },
+    {
+      name: 'Emerald Corporate',
+      badgeColor: '#059669',
+      tokens: {
+        nav_active_from: '#059669',
+        nav_active_to: '#047857',
+        btn_primary_from: '#059669',
+        btn_primary_to: '#047857',
+        card_surface_from: '#ffffff',
+        card_surface_to: '#f0fdf4',
+        card_border: '#bbf7d0',
+        binder_tab_bg: '#ffffff',
+        binder_tab_index_bg: '#dcfce7',
+        binder_tab_accent: '#059669',
+        binder_frame_from: '#ffffff',
+        binder_frame_to: '#f0fdf4',
+        binder_frame_border: '#86efac',
+        filter_toolbar_bg: '#ffffff',
+        filter_toolbar_border: '#bbf7d0'
+      }
+    },
+    {
+      name: 'Indigo Modern',
+      badgeColor: '#4f46e5',
+      tokens: {
+        nav_active_from: '#4f46e5',
+        nav_active_to: '#4338ca',
+        btn_primary_from: '#4f46e5',
+        btn_primary_to: '#4338ca',
+        card_surface_from: '#ffffff',
+        card_surface_to: '#f5f3ff',
+        card_border: '#ddd6fe',
+        binder_tab_bg: '#ffffff',
+        binder_tab_index_bg: '#ede9fe',
+        binder_tab_accent: '#4f46e5',
+        binder_frame_from: '#ffffff',
+        binder_frame_to: '#f5f3ff',
+        binder_frame_border: '#c4b5fd',
+        filter_toolbar_bg: '#ffffff',
+        filter_toolbar_border: '#ddd6fe'
+      }
+    },
+    {
+      name: 'Teal Nordic',
+      badgeColor: '#0d9488',
+      tokens: {
+        nav_active_from: '#0d9488',
+        nav_active_to: '#0f766e',
+        btn_primary_from: '#0d9488',
+        btn_primary_to: '#0f766e',
+        card_surface_from: '#ffffff',
+        card_surface_to: '#f0fdfa',
+        card_border: '#99f6e4',
+        binder_tab_bg: '#ffffff',
+        binder_tab_index_bg: '#ccfbf1',
+        binder_tab_accent: '#0d9488',
+        binder_frame_from: '#ffffff',
+        binder_frame_to: '#f0fdfa',
+        binder_frame_border: '#5eead4',
+        filter_toolbar_bg: '#ffffff',
+        filter_toolbar_border: '#99f6e4'
+      }
+    },
+    {
+      name: 'Steel Slate',
+      badgeColor: '#475569',
+      tokens: {
+        nav_active_from: '#475569',
+        nav_active_to: '#334155',
+        btn_primary_from: '#475569',
+        btn_primary_to: '#334155',
+        card_surface_from: '#ffffff',
+        card_surface_to: '#f8fafc',
+        card_border: '#cbd5e1',
+        binder_tab_bg: '#ffffff',
+        binder_tab_index_bg: '#e2e8f0',
+        binder_tab_accent: '#334155',
+        binder_frame_from: '#ffffff',
+        binder_frame_to: '#f8fafc',
+        binder_frame_border: '#94a3b8',
+        filter_toolbar_bg: '#ffffff',
+        filter_toolbar_border: '#cbd5e1'
+      }
+    }
+  ];
+
+  var PALETTE_SCHEMA = [
+    {
+      group: 'Navigasi & Header Utama',
+      id: 'nav_active',
+      label: 'Button Terpilih Nav Utama',
+      desc: 'Warna tombol tab aktif pada bilah navigasi utama Project Workspace',
+      fields: [
+        { key: 'nav_active_from', label: 'From' },
+        { key: 'nav_active_to', label: 'To' }
+      ],
+      previewType: 'pill'
+    },
+    {
+      group: 'Tombol Aksi Utama',
+      id: 'btn_primary',
+      label: 'Tombol Aksi Utama (Primary)',
+      desc: 'Warna tombol primer seperti "Terapkan", "Submit", dan aksi utama',
+      fields: [
+        { key: 'btn_primary_from', label: 'From' },
+        { key: 'btn_primary_to', label: 'To' }
+      ],
+      previewType: 'btn'
+    },
+    {
+      group: 'Panel & Kartu Data',
+      id: 'card_surface',
+      label: 'Latar Kartu / Panel Data (.card)',
+      desc: 'Gradien latar dan garis tepi seluruh kartu informasi operasional',
+      fields: [
+        { key: 'card_surface_from', label: 'From' },
+        { key: 'card_surface_to', label: 'To' },
+        { key: 'card_border', label: 'Border' }
+      ],
+      previewType: 'card'
+    },
+    {
+      group: 'Tab Binder Sub-Navigasi',
+      id: 'binder_tab',
+      label: 'Tab Binder Terpilih (Active Tab)',
+      desc: 'Warna tab binder sub-modul yang sedang dibuka (folder tab)',
+      fields: [
+        { key: 'binder_tab_bg', label: 'Surface' },
+        { key: 'binder_tab_index_bg', label: 'Index Bg' },
+        { key: 'binder_tab_accent', label: 'Icon/Text' }
+      ],
+      previewType: 'binder_tab'
+    },
+    {
+      group: 'Frame Binder Konten',
+      id: 'binder_frame',
+      label: 'Panel Frame Binder Bawah Tab',
+      desc: 'Panel penampung konten di bawah deretan tab binder',
+      fields: [
+        { key: 'binder_frame_from', label: 'From' },
+        { key: 'binder_frame_to', label: 'To' },
+        { key: 'binder_frame_border', label: 'Border' }
+      ],
+      previewType: 'binder_frame'
+    },
+    {
+      group: 'Toolbar & Form Filter',
+      id: 'filter_toolbar',
+      label: 'Bilah Filter Operasional',
+      desc: 'Latar dan garis tepi bilah filter pencarian tanggal/periode',
+      fields: [
+        { key: 'filter_toolbar_bg', label: 'Background' },
+        { key: 'filter_toolbar_border', label: 'Border' }
+      ],
+      previewType: 'toolbar'
+    }
+  ];
+
+  var KPI_KEY = 'hris_kpi_card_colors';
+  var PALETTE_KEY = 'hris_project_palette_colors_light';
+  var STYLE_TAG_ID = 'hris-project-palette-custom-style';
+
+  var activeTab = 'kpi';
+  var curKpi = loadKpi();
+  var tmpKpi = [];
+  var curPalette = loadPalette();
+  var tmpPalette = {};
+
+  function loadKpi() {
+    try {
+      var r = localStorage.getItem(KPI_KEY);
+      if (r) {
+        var p = JSON.parse(r);
+        if (Array.isArray(p) && p.length === 8) return p;
+      }
+    } catch(e) {}
+    return KPI_DEFAULTS.map(function(d){ return { from: d.from, to: d.to }; });
+  }
+
+  function saveKpi(c) {
+    try { localStorage.setItem(KPI_KEY, JSON.stringify(c)); } catch(e) {}
+  }
+
+  function loadPalette() {
+    try {
+      var r = localStorage.getItem(PALETTE_KEY);
+      if (r) {
+        var p = JSON.parse(r);
+        if (p && typeof p === 'object') {
+          return Object.assign({}, PALETTE_DEFAULTS, p);
+        }
+      }
+    } catch(e) {}
+    return Object.assign({}, PALETTE_DEFAULTS);
+  }
+
+  function savePalette(p) {
+    try { localStorage.setItem(PALETTE_KEY, JSON.stringify(p)); } catch(e) {}
+  }
+
+  function applyKpiCards(c) {
+    var cards = document.querySelectorAll('.project-dashboard-kpis .project-kpi-card');
+    cards.forEach(function(card, i) {
+      if (c[i]) card.style.background = 'linear-gradient(135deg, ' + c[i].from + ', ' + c[i].to + ')';
+    });
+  }
+
+  function applyPaletteCss(pal) {
+    var styleTag = document.getElementById(STYLE_TAG_ID);
+    if (!styleTag) {
+      styleTag = document.createElement('style');
+      styleTag.id = STYLE_TAG_ID;
+      document.head.appendChild(styleTag);
+    }
+
+    styleTag.textContent = [
+      '/* Dynamic Project Workspace Light Mode Palette Override */',
+      'html[data-theme="light"] .project-workspace-nav .project-nav-tab.active {',
+      '  background: linear-gradient(135deg, ' + pal.nav_active_from + ', ' + pal.nav_active_to + ') !important;',
+      '  color: #ffffff !important;',
+      '  box-shadow: 0 4px 12px rgba(37,99,235,0.25) !important;',
+      '}',
+      'html[data-theme="light"] .project-workspace-nav .project-nav-tab.active .project-nav-icon {',
+      '  opacity: 1 !important;',
+      '}',
+      'html[data-theme="light"] .project-workspace .btn.primary,',
+      'html[data-theme="light"] .project-filter .btn.primary,',
+      'html[data-theme="light"] .proj-op-filter-bar .btn.primary,',
+      'html[data-theme="light"] .project-actions .btn.primary {',
+      '  background: linear-gradient(135deg, ' + pal.btn_primary_from + ', ' + pal.btn_primary_to + ') !important;',
+      '  border-color: rgba(255,255,255,0.15) !important;',
+      '  color: #ffffff !important;',
+      '  box-shadow: 0 2px 8px rgba(37,99,235,0.25) !important;',
+      '}',
+      'html[data-theme="light"] .project-workspace .card:not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card):not(.project-chart-card):not(.project-report-card),',
+      'html[data-theme="light"] .project-workforce-workspace .card:not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card),',
+      'html[data-theme="light"] .project-employee-workspace .card:not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card),',
+      'html[data-theme="light"] .project-roster-workspace .card:not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card),',
+      'html[data-theme="light"] .project-policies-workspace .card:not(.hr-binder):not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card) {',
+      '  background: linear-gradient(145deg, ' + pal.card_surface_from + ' 0%, ' + pal.card_surface_to + ' 100%) !important;',
+      '  border-color: ' + pal.card_border + ' !important;',
+      '}',
+      'html[data-theme="light"] .project-parent-tabs .project-parent-tab.active,',
+      'html[data-theme="light"] .project-parent-tabs .project-parent-tab[aria-current="page"] {',
+      '  background: ' + pal.binder_tab_bg + ' !important;',
+      '  border-bottom-color: ' + pal.binder_tab_bg + ' !important;',
+      '}',
+      'html[data-theme="light"] .project-parent-tabs .project-parent-tab.active .hr-binder-tab__index,',
+      'html[data-theme="light"] .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__index {',
+      '  background: ' + pal.binder_tab_index_bg + ' !important;',
+      '  color: ' + pal.binder_tab_accent + ' !important;',
+      '}',
+      'html[data-theme="light"] .project-parent-tabs .project-parent-tab.active .hr-binder-tab__icon,',
+      'html[data-theme="light"] .project-parent-tabs .project-parent-tab[aria-current="page"] .hr-binder-tab__icon {',
+      '  color: ' + pal.binder_tab_accent + ' !important;',
+      '}',
+      'html[data-theme="light"] .project-binder-frame {',
+      '  background: linear-gradient(160deg, ' + pal.binder_frame_from + ' 0%, ' + pal.binder_frame_to + ' 100%) !important;',
+      '  border-color: ' + pal.binder_frame_border + ' !important;',
+      '}',
+      'html[data-theme="light"] .project-filter,',
+      'html[data-theme="light"] .proj-op-filter-bar {',
+      '  background: ' + pal.filter_toolbar_bg + ' !important;',
+      '  border-color: ' + pal.filter_toolbar_border + ' !important;',
+      '}'
+    ].join('\n');
+  }
+
+  // Apply immediately on script execution
+  applyKpiCards(curKpi);
+  applyPaletteCss(curPalette);
+
+  function switchTab(tab) {
+    activeTab = tab;
+    var md = document.querySelector('[data-kpi-color-modal]');
+    if (!md) return;
+    md.querySelectorAll('.color-studio-tab').forEach(function(b) {
+      var isTarget = b.getAttribute('data-cs-tab') === tab;
+      b.classList.toggle('active', isTarget);
+      b.setAttribute('aria-selected', isTarget ? 'true' : 'false');
+    });
+    md.querySelectorAll('.color-studio-panel').forEach(function(p) {
+      p.style.display = p.getAttribute('data-cs-panel') === tab ? 'block' : 'none';
+    });
+  }
+
+  function buildKpiRows() {
+    var kpiContainer = document.querySelector('[data-kpi-color-body]');
+    if (!kpiContainer) return;
+    kpiContainer.innerHTML = '';
+    tmpKpi = curKpi.map(function(c){ return { from: c.from, to: c.to }; });
+
+    tmpKpi.forEach(function(color, idx) {
+      var row = document.createElement('div');
+      row.className = 'kpi-color-row';
+      row.setAttribute('data-kpi-idx', idx);
+
+      var pv = document.createElement('div');
+      pv.className = 'kpi-color-preview';
+      pv.style.background = 'linear-gradient(135deg, ' + color.from + ', ' + color.to + ')';
+      pv.setAttribute('data-kpi-preview', idx);
+
+      var info = document.createElement('div');
+      info.className = 'kpi-color-info';
+      var lb = document.createElement('div');
+      lb.className = 'kpi-color-info__label';
+      lb.textContent = KPI_DEFAULTS[idx].label;
+      var ix = document.createElement('div');
+      ix.className = 'kpi-color-info__index';
+      ix.textContent = 'Card ' + (idx + 1);
+
+      var ps = document.createElement('div');
+      ps.className = 'kpi-color-presets';
+      KPI_PRESETS.forEach(function(pc) {
+        var sw = document.createElement('button');
+        sw.className = 'kpi-color-preset';
+        sw.type = 'button';
+        sw.style.background = pc;
+        sw.title = pc;
+        sw.addEventListener('click', function() {
+          var lf = row.getAttribute('data-last-focus') || 'from';
+          if (lf === 'to') {
+            tmpKpi[idx].to = pc;
+            row.querySelector('[data-kpi-to]').value = pc;
+          } else {
+            tmpKpi[idx].from = pc;
+            row.querySelector('[data-kpi-from]').value = pc;
+          }
+          pv.style.background = 'linear-gradient(135deg, ' + tmpKpi[idx].from + ', ' + tmpKpi[idx].to + ')';
+        });
+        ps.appendChild(sw);
+      });
+
+      info.appendChild(lb);
+      info.appendChild(ix);
+      info.appendChild(ps);
+
+      var ins = document.createElement('div');
+      ins.className = 'kpi-color-inputs';
+
+      // From Input
+      var fg = document.createElement('div');
+      fg.className = 'kpi-color-input-group';
+      var fi = document.createElement('input');
+      fi.type = 'color';
+      fi.className = 'kpi-color-swatch';
+      fi.value = color.from;
+      fi.setAttribute('data-kpi-from', idx);
+      fi.addEventListener('input', function() {
+        tmpKpi[idx].from = fi.value;
+        pv.style.background = 'linear-gradient(135deg, ' + tmpKpi[idx].from + ', ' + tmpKpi[idx].to + ')';
+        row.setAttribute('data-last-focus', 'from');
+      });
+      fi.addEventListener('focus', function() { row.setAttribute('data-last-focus', 'from'); });
+      var fl = document.createElement('span');
+      fl.className = 'kpi-color-swatch-label';
+      fl.textContent = 'From';
+      fg.appendChild(fi);
+      fg.appendChild(fl);
+
+      // To Input
+      var tg = document.createElement('div');
+      tg.className = 'kpi-color-input-group';
+      var ti = document.createElement('input');
+      ti.type = 'color';
+      ti.className = 'kpi-color-swatch';
+      ti.value = color.to;
+      ti.setAttribute('data-kpi-to', idx);
+      ti.addEventListener('input', function() {
+        tmpKpi[idx].to = ti.value;
+        pv.style.background = 'linear-gradient(135deg, ' + tmpKpi[idx].from + ', ' + tmpKpi[idx].to + ')';
+        row.setAttribute('data-last-focus', 'to');
+      });
+      ti.addEventListener('focus', function() { row.setAttribute('data-last-focus', 'to'); });
+      var tl = document.createElement('span');
+      tl.className = 'kpi-color-swatch-label';
+      tl.textContent = 'To';
+      tg.appendChild(ti);
+      tg.appendChild(tl);
+
+      ins.appendChild(fg);
+      ins.appendChild(tg);
+
+      row.appendChild(pv);
+      row.appendChild(info);
+      row.appendChild(ins);
+      kpiContainer.appendChild(row);
+    });
+  }
+
+  function updatePalettePreview(item, previewEl) {
+    if (!previewEl) return;
+    if (item.previewType === 'pill') {
+      previewEl.style.background = 'linear-gradient(135deg, ' + tmpPalette.nav_active_from + ', ' + tmpPalette.nav_active_to + ')';
+      previewEl.style.color = '#ffffff';
+    } else if (item.previewType === 'btn') {
+      previewEl.style.background = 'linear-gradient(135deg, ' + tmpPalette.btn_primary_from + ', ' + tmpPalette.btn_primary_to + ')';
+      previewEl.style.color = '#ffffff';
+    } else if (item.previewType === 'card') {
+      previewEl.style.background = 'linear-gradient(145deg, ' + tmpPalette.card_surface_from + ', ' + tmpPalette.card_surface_to + ')';
+      previewEl.style.borderColor = tmpPalette.card_border;
+    } else if (item.previewType === 'binder_tab') {
+      previewEl.style.background = tmpPalette.binder_tab_bg;
+      var badge = previewEl.querySelector('.preview-badge');
+      if (badge) {
+        badge.style.background = tmpPalette.binder_tab_index_bg;
+        badge.style.color = tmpPalette.binder_tab_accent;
+      }
+      var lbl = previewEl.querySelector('.preview-lbl');
+      if (lbl) lbl.style.color = tmpPalette.binder_tab_accent;
+    } else if (item.previewType === 'binder_frame') {
+      previewEl.style.background = 'linear-gradient(160deg, ' + tmpPalette.binder_frame_from + ', ' + tmpPalette.binder_frame_to + ')';
+      previewEl.style.borderColor = tmpPalette.binder_frame_border;
+    } else if (item.previewType === 'toolbar') {
+      previewEl.style.background = tmpPalette.filter_toolbar_bg;
+      previewEl.style.borderColor = tmpPalette.filter_toolbar_border;
+    }
+  }
+
+  function buildPaletteRows() {
+    var paletteContainer = document.querySelector('[data-palette-rows-container]');
+    var presetsContainer = document.querySelector('[data-palette-presets-list]');
+    if (!paletteContainer) return;
+    paletteContainer.innerHTML = '';
+    tmpPalette = Object.assign({}, curPalette);
+
+    if (presetsContainer) {
+      presetsContainer.innerHTML = '';
+      PALETTE_PRESETS.forEach(function(pr) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'palette-preset-btn';
+        btn.innerHTML = '<span class="palette-preset-dot" style="background:' + pr.badgeColor + ';"></span><span>' + pr.name + '</span>';
+        btn.addEventListener('click', function() {
+          tmpPalette = Object.assign({}, pr.tokens);
+          buildPaletteRows();
+        });
+        presetsContainer.appendChild(btn);
+      });
+    }
+
+    PALETTE_SCHEMA.forEach(function(item) {
+      var row = document.createElement('div');
+      row.className = 'kpi-color-row palette-control-row';
+
+      var pv = document.createElement('div');
+      pv.className = 'palette-preview-widget palette-preview--' + item.previewType;
+
+      if (item.previewType === 'pill') {
+        pv.innerHTML = '<span style="font-size:11.5px; font-weight:800;">Overview</span>';
+      } else if (item.previewType === 'btn') {
+        pv.innerHTML = '<span style="font-size:11.5px; font-weight:750;">Terapkan</span>';
+      } else if (item.previewType === 'card') {
+        pv.innerHTML = '<div style="font-size:10px; font-weight:750; color:#64748b;">.card</div>';
+      } else if (item.previewType === 'binder_tab') {
+        pv.innerHTML = '<span class="preview-badge" style="font-size:10px; font-weight:850; padding:2px 5px; border-radius:5px;">01</span><span class="preview-lbl" style="font-size:10.5px; font-weight:800;">Shift</span>';
+      } else if (item.previewType === 'binder_frame') {
+        pv.innerHTML = '<div style="font-size:9.5px; font-weight:750; color:#64748b;">Frame</div>';
+      } else if (item.previewType === 'toolbar') {
+        pv.innerHTML = '<div style="font-size:9.5px; font-weight:750; color:#64748b;">Toolbar</div>';
+      }
+
+      updatePalettePreview(item, pv);
+
+      var info = document.createElement('div');
+      info.className = 'kpi-color-info';
+      var lb = document.createElement('div');
+      lb.className = 'kpi-color-info__label';
+      lb.textContent = item.label;
+      var ix = document.createElement('div');
+      ix.className = 'kpi-color-info__index';
+      ix.textContent = item.group;
+      var dc = document.createElement('small');
+      dc.style.cssText = 'color:var(--muted); font-size:11px; margin-top:2px; line-height:1.3;';
+      dc.textContent = item.desc;
+      info.appendChild(lb);
+      info.appendChild(ix);
+      info.appendChild(dc);
+
+      var ins = document.createElement('div');
+      ins.className = 'kpi-color-inputs';
+
+      item.fields.forEach(function(f) {
+        var grp = document.createElement('div');
+        grp.className = 'kpi-color-input-group';
+        var inp = document.createElement('input');
+        inp.type = 'color';
+        inp.className = 'kpi-color-swatch';
+        inp.value = tmpPalette[f.key] || '#ffffff';
+        inp.setAttribute('data-palette-key', f.key);
+        inp.addEventListener('input', function() {
+          tmpPalette[f.key] = inp.value;
+          updatePalettePreview(item, pv);
+        });
+        var lbl = document.createElement('span');
+        lbl.className = 'kpi-color-swatch-label';
+        lbl.textContent = f.label;
+        grp.appendChild(inp);
+        grp.appendChild(lbl);
+        ins.appendChild(grp);
+      });
+
+      row.appendChild(pv);
+      row.appendChild(info);
+      row.appendChild(ins);
+      paletteContainer.appendChild(row);
+    });
+  }
+
+  function openStudio() {
+    var ov = document.querySelector('[data-kpi-color-overlay]');
+    var md = document.querySelector('[data-kpi-color-modal]');
+    if (!ov || !md) return;
+    buildKpiRows();
+    buildPaletteRows();
+    switchTab(activeTab);
+    ov.classList.add('is-open');
+    md.classList.add('is-open');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeStudio() {
+    var ov = document.querySelector('[data-kpi-color-overlay]');
+    var md = document.querySelector('[data-kpi-color-modal]');
+    if (!ov || !md) return;
+    ov.classList.remove('is-open');
+    md.classList.remove('is-open');
+    document.body.style.overflow = '';
+  }
+
+  // Delegated click handler on document so it works reliably
+  document.addEventListener('click', function(e) {
+    var openBtn = e.target.closest('[data-kpi-color-open]');
+    if (openBtn) {
+      e.preventDefault();
+      openStudio();
+      return;
+    }
+
+    var closeBtn = e.target.closest('[data-kpi-color-close]');
+    if (closeBtn) {
+      e.preventDefault();
+      closeStudio();
+      return;
+    }
+
+    var tabBtn = e.target.closest('[data-cs-tab]');
+    if (tabBtn) {
+      e.preventDefault();
+      switchTab(tabBtn.getAttribute('data-cs-tab'));
+      return;
+    }
+
+    var resetBtn = e.target.closest('[data-color-studio-reset]');
+    if (resetBtn) {
+      e.preventDefault();
+      if (activeTab === 'kpi') {
+        tmpKpi = KPI_DEFAULTS.map(function(d){ return { from: d.from, to: d.to }; });
+        buildKpiRows();
+      } else {
+        tmpPalette = Object.assign({}, PALETTE_DEFAULTS);
+        buildPaletteRows();
+      }
+      return;
+    }
+
+    var applyBtn = e.target.closest('[data-color-studio-apply]');
+    if (applyBtn) {
+      e.preventDefault();
+      if (activeTab === 'kpi') {
+        curKpi = tmpKpi.map(function(c){ return { from: c.from, to: c.to }; });
+        saveKpi(curKpi);
+        applyKpiCards(curKpi);
+      } else {
+        curPalette = Object.assign({}, tmpPalette);
+        savePalette(curPalette);
+        applyPaletteCss(curPalette);
+      }
+      closeStudio();
+      return;
+    }
+
+    var overlay = e.target.closest('[data-kpi-color-overlay]');
+    if (overlay) {
+      closeStudio();
+      return;
+    }
+  });
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      var md = document.querySelector('[data-kpi-color-modal]');
+      if (md && md.classList.contains('is-open')) closeStudio();
+    }
+  });
+
+})();
+</script>
