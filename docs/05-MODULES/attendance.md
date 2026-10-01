@@ -192,12 +192,14 @@ pada Site tersebut sebelum menerapkan limit. Endpoint approval dan hak keputusan
 tetap mengikuti pemilik domain masing-masing. Tab Movement & Rehire serta Workflow
 Analytics tetap lintas Project dan diberi keterangan cakupan pada tampilan.
 
-Approval Bulk adalah tab ketiga pada binder Attendance dan tetap memakai endpoint
-review canonical `/dashboard/approvals/attendance-bulk`. Daftar review mengambil
-seluruh Project dalam tenant dan scope approver, dengan jendela lima hari kalender
-terakhir termasuk hari ini berdasarkan tanggal pengajuan (`created_at`), bukan tanggal
-kerja yang diajukan. Form keputusan, revision, dan bukti tetap memakai API bulk yang
-sama. Tombol Refresh meminta ulang daftar tanpa mengubah keputusan.
+Approval Bulk adalah tab ketiga pada binder Attendance. Daftar utama membaca pending
+Manual Attendance dan regularization dari seluruh Project dalam tenant/scope approver
+melalui `GET /api/attendance/approvals/recent`, dengan jendela lima hari kalender
+terakhir termasuk hari ini berdasarkan tanggal pengajuan, bukan tanggal kerja.
+Keputusan item reguler memakai endpoint Attendance yang sudah ada. Kiriman presensi
+beberapa hari tetap ditampilkan pada bagian terpisah melalui endpoint review canonical
+`GET /api/attendance/bulk?review=1` dan mempertahankan keputusan atomik/revision/bukti.
+Tombol Refresh meminta ulang kedua daftar tanpa mengubah keputusan.
 
 Saat Project dipilih tanpa rentang tanggal eksplisit, Attendance Report default ke
 `Live Presensi`: hanya Employee yang sudah check-in dan belum check-out pada business

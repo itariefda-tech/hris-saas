@@ -77100,7 +77100,7 @@ def _fetch_manual_requests(
             corr_cur = conn.execute(
                 f"""
                 SELECT acr.id, acr.correction_key, acr.tenant_id, acr.employee_id, acr.employee_user_id,
-                       acr.employee_email, acr.work_date, acr.correction_type, acr.status,
+                       acr.employee_email, acr.site_id, acr.work_date, acr.correction_type, acr.status,
                        acr.before_json, acr.after_json, acr.reason, acr.requested_at, acr.created_at,
                        acr.reviewed_by_user_id, acr.reviewed_by_email, acr.reviewed_at, acr.review_note,
                        COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), acr.employee_email, '-') AS employee_name
@@ -77148,6 +77148,7 @@ def _fetch_manual_requests(
                     "request_kind": "correction",
                     "employee_name": c_item["employee_name"],
                     "employee_email": c_item["employee_email"],
+                    "site_id": c_item["site_id"],
                     "date": c_item["work_date"],
                     "time": punch_time,
                     "before_time": before_time,

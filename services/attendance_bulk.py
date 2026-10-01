@@ -362,6 +362,33 @@ def bulk_attendance_bp(r):
         finally:
             conn.close()
 
+    @bp.get("/api/attendance/approvals/recent")
+    def recent_approvals_api():
+        user = user_for(True)
+        tenant_id = r._resolve_tenant_id_for_user(user)
+        sites = [site for site in r._list_sites_for_user_scope(user)
+                 if int(site.get("tenant_id") or 0) == int(tenant_id)]
+        site_by_id = {int(site["id"]): site for site in sites}
+        email_sites = {}
+        for site in sites:
+            for employee in r._list_employees_by_site(int(site["id"])):
+                email = str(employee.get("email") or "").strip().lower()
+                if email:
+                    email_sites.setdefault(email, site)
+        cutoff = (date.fromisoformat(r._today_key()) - timedelta(days=4)).isoformat()
+        items = []
+        for row in r._fetch_manual_requests("pending", user):
+            if str(row.get("created_at") or "")[:10] < cutoff:
+                continue
+            site = site_by_id.get(int(row.get("site_id") or 0)) if row.get("site_id") else None
+            if site is None:
+                site = email_sites.get(str(row.get("employee_email") or "").strip().lower())
+            if site is None:
+                continue
+            items.append({**row, "site_id": int(site["id"]),
+                          "project_name": site.get("name") or f"Project #{site['id']}"})
+        return jsonify(ok=True, data=items)
+
     @bp.get("/api/attendance/bulk/<key>/evidence")
     def evidence(key):
         user = r._current_user()

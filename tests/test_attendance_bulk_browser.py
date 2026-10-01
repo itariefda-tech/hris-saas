@@ -1,3 +1,5 @@
+from datetime import date
+
 from flask import session
 import pytest
 
@@ -58,6 +60,21 @@ def test_bulk_employee_to_approver_browser_and_hard_refresh(bulk_env, monkeypatc
             assert counts()["attendance_correction_requests"] == 5
             assert counts()["attendance_events"] == 0
 
+            conn = r._db_connect()
+            try:
+                conn.execute(
+                    "INSERT INTO manual_attendance_requests "
+                    "(employee_id, employee_email, employee_name, date, time, action, reason, "
+                    "status, created_by_user_id, created_by_email, created_by_role, created_at) "
+                    "VALUES (50500, 'stage5@test.local', 'Stage5 Worker', '2026-07-18', '08:00', "
+                    "'checkin', 'Regular approval from Project', 'PENDING', 50400, "
+                    "'stage5@test.local', 'employee', ?)",
+                    (date.today().isoformat() + ' 10:00:00',),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
             admin = context_for(59000)
             review = admin.new_page()
             review.on("pageerror", lambda error: errors.append(str(error)))
@@ -65,6 +82,10 @@ def test_bulk_employee_to_approver_browser_and_hard_refresh(bulk_env, monkeypatc
             expect(review.locator('.hr-binder-tabs').get_by_role('link', name='Approval Bulk')).to_be_visible()
             expect(review.get_by_role('button', name='Refresh daftar approval')).to_be_visible()
             review.get_by_role('button', name='Refresh daftar approval').click()
+            expect(review.locator('[data-recent-approvals]')).to_contain_text('Regular approval from Project')
+            review.once('dialog', lambda dialog: dialog.accept('Bukti tidak sesuai.'))
+            review.locator('[data-recent-approvals]').get_by_role('button', name='Tolak').click()
+            expect(review.locator('[data-recent-approvals]')).to_contain_text('Tidak ada approval Attendance')
             expect(review.locator('[data-bulk-history]')).to_contain_text("5 hari")
             review.get_by_text("Rincian tanggal dan keputusan").click()
             review.screenshot(path=str(env["tmp"] / "bulk-review.png"), full_page=True)

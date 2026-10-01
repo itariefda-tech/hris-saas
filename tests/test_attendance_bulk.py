@@ -294,6 +294,41 @@ def test_bulk_review_lists_all_scoped_projects_from_last_five_submission_days(bu
     assert {day["site_id"] for row in rows for day in row["days"]} == {50300, 50901}
 
 
+def test_recent_approvals_include_regular_requests_across_projects(bulk_env):
+    env = bulk_env
+    conn = r._db_connect()
+    try:
+        conn.execute("INSERT INTO sites (id, tenant_id, client_id, name, timezone, is_active, created_at) "
+                     "VALUES (50901, 50100, 50200, 'Project Kedua', 'Asia/Jakarta', 1, CURRENT_TIMESTAMP)")
+        today = date.today()
+        for index, (site_id, created_at) in enumerate((
+            (50300, today - timedelta(days=5)),
+            (50300, today - timedelta(days=4)),
+            (50901, today),
+        )):
+            conn.execute(
+                "INSERT INTO attendance_correction_requests "
+                "(correction_key, correction_version, tenant_id, employee_id, employee_user_id, "
+                "employee_email, site_id, work_date, correction_type, status, before_json, "
+                "after_json, reason, requested_at, created_at) "
+                "VALUES (?, ?, 50100, 50500, 50400, 'stage5@test.local', ?, '2026-07-18', "
+                "'missing_punch', 'PENDING', '{}', '{\"checkin\":\"08:00\"}', ?, ?, ?)",
+                (f"recent-proof-{index}", r.ATTENDANCE_CORRECTION_VERSION, site_id,
+                 f"Recent approval {index}", created_at.isoformat() + " 10:00:00",
+                 created_at.isoformat() + " 10:00:00"),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    env["actor"][0] = _stage6_actor()
+    response = env["client"].get("/api/attendance/approvals/recent")
+    assert response.status_code == 200
+    rows = response.get_json()["data"]
+    assert {row["reason"] for row in rows} == {"Recent approval 1", "Recent approval 2"}
+    assert {row["project_name"] for row in rows} == {"Stage5 Site", "Project Kedua"}
+    assert all(row["request_kind"] == "correction" for row in rows)
+
+
 @pytest.mark.parametrize("actual_checkin, expected_minutes, checkin_day", [("22:00", 480, "2026-07-18"), ("01:00", 300, "2026-07-19")])
 def test_overnight_shift_keeps_business_date_and_next_day_checkout(bulk_env, actual_checkin, expected_minutes, checkin_day):
     conn = r._db_connect()

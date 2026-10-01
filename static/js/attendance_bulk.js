@@ -51,7 +51,58 @@
     event.preventDefault();const sick=event.currentTarget;const button=sick.querySelector('button');button.disabled=true;
     try {const result=await api('/api/leave/request',new FormData(sick));sick.reset();message(result.message);tab('history');await history();}catch(error){message(error.message,true);}finally{button.disabled=false;}
   });
+  function renderRecentApprovals(rows) {
+    const list = qs('[data-recent-approvals]');
+    if (!list) return;
+    list.replaceChildren();
+    if (!rows.length) {
+      list.textContent = 'Tidak ada approval Attendance dari semua Project dalam 5 hari kalender terakhir.';
+      return;
+    }
+    rows.forEach((row) => {
+      const card = document.createElement('article');
+      card.className = 'bulk-request';
+      card.innerHTML = `<h3>${esc(row.project_name)} · ${esc(row.employee_name || row.employee_email)}</h3>
+        <p>${esc(row.created_at)} · ${esc(row.date)} · ${esc(row.action || row.correction_type)}</p>
+        <p>${esc(row.reason || '-')}</p>
+        ${row.has_attachment && row.attachment_url ? `<a class="btn secondary" target="_blank" rel="noopener" href="${esc(row.attachment_url)}">Lihat bukti foto</a>` : ''}`;
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      for (const action of ['approve', 'reject']) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = action === 'approve' ? 'btn primary' : 'btn danger';
+        button.textContent = action === 'approve' ? 'Setujui' : 'Tolak';
+        button.addEventListener('click', async () => {
+          const note = window.prompt(action === 'reject' ? 'Alasan penolakan (wajib):' : 'Catatan approval (opsional):', '');
+          if (note === null) return;
+          if (action === 'reject' && !note.trim()) {message('Alasan penolakan wajib diisi.', true);return;}
+          actions.querySelectorAll('button').forEach((item) => item.disabled = true);
+          try {
+            const endpoint = action === 'approve' ? '/api/attendance/approve' : '/api/attendance/reject';
+            const result = await api(endpoint, {id: row.id, request_kind: row.request_kind, action, note: note.trim() || null});
+            message(result.message || 'Keputusan tersimpan.');
+            await history();
+          } catch (error) {
+            message(error.message, true);
+            actions.querySelectorAll('button').forEach((item) => item.disabled = false);
+          }
+        });
+        actions.append(button);
+      }
+      card.append(actions);
+      list.append(card);
+    });
+  }
   async function history() {
+    if (review) {
+      try {
+        renderRecentApprovals((await api('/api/attendance/approvals/recent')).data || []);
+      } catch (error) {
+        qs('[data-recent-approvals]').textContent = 'Gagal memuat approval semua Project. Gunakan Refresh untuk mencoba kembali.';
+        message(error.message, true);
+      }
+    }
     try {
       const result=await api('/api/attendance/bulk'+(review?'?review=1':''));
       const list=qs('[data-bulk-history]');list.replaceChildren();

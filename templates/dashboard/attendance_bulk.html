@@ -57,6 +57,7 @@
   {% endif %}
   <section class="card" data-bulk-panel="history" {% if not review %}hidden{% endif %}>
     <div class="bulk-heading"><div><h2>{{ 'Approval Bulk' if review else 'Riwayat pengajuan' }}</h2>{% if review %}<p class="muted">Semua Project · pengajuan 5 hari kalender terbaru.</p>{% endif %}</div><button type="button" class="btn secondary" data-bulk-refresh aria-label="Refresh daftar approval"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0 1 12-2l2.5 5M4 12l2.5 5a7 7 0 0 0 12-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Refresh</span></button></div>
+    {% if review %}<div data-recent-approvals aria-live="polite">Memuat approval semua Project…</div><h3>Pengajuan presensi beberapa hari</h3>{% endif %}
     <div data-bulk-history aria-live="polite">Memuat pengajuan…</div>
     {% if not review %}<h3>Izin sakit / cuti</h3><div data-bulk-leaves></div>{% endif %}
   </section>
