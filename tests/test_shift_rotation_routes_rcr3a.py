@@ -18,6 +18,8 @@ RCR3A_ENDPOINTS = {
     "admin.roster_rotation_crew_create",
     "admin.roster_rotation_membership_create",
     "admin.roster_rotation_membership_end",
+    "admin.roster_rotation_membership_update",
+    "admin.roster_rotation_membership_delete",
     "admin.roster_rotation_preview",
     "admin.roster_rotation_apply",
 }

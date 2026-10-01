@@ -4633,8 +4633,10 @@ html[data-theme="light"] .hr-settings-shell .tab-btn.live-report-child-tab.activ
   display: flex;
   align-items: center;
   gap: 8px;
-  white-space: nowrap;
+  flex-wrap: wrap;
 }
+
+.rotation-membership-action form { margin: 0; }
 
 .rotation-generate-layout {
   grid-template-columns: 1fr;

@@ -14,7 +14,7 @@
   <div class="rotation-layout rotation-crews-layout" id="rotationExistingContent">
     <div class="rotation-stack">
       <section class="card rotation-card rotation-existing-info">
-        <div class="section-head"><div><p>Pembuatan Crew dan Membership dilakukan melalui satu form Buat Roster Group di atas. Bagian ini hanya untuk melihat dan mengelola data yang sudah tersimpan.</p></div></div>
+        <div class="section-head"><div><p>Crew dan Membership yang belum dipakai roster dapat dikoreksi atau dihapus, lalu dibuat ulang melalui Buat Roster Group.</p></div></div>
       </section>
     </div>
 
@@ -31,7 +31,7 @@
                   <summary class="btn secondary icon-btn" aria-label="Aksi Crew terpilih" title="Aksi Crew terpilih"><span aria-hidden="true">⋮</span></summary>
                   <div class="dropdown-menu">
                     <button class="btn secondary" type="button" data-rotation-crew-bulk-generate>Generate roster</button>
-                    <form method="post" action="{{ url_for('admin.roster_rotation_crews_bulk_delete') }}" data-rotation-crew-bulk-delete data-confirm="Hapus Crew terpilih yang masih zero-use?">
+                    <form method="post" action="{{ url_for('admin.roster_rotation_crews_bulk_delete') }}" data-rotation-crew-bulk-delete data-confirm="Hapus Crew terpilih beserta Membership yang belum dipakai roster?">
                       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                       <input type="hidden" name="site_id" value="{{ rotation.existing_site_id or '' }}" />
                       <input type="hidden" name="month" value="{{ month_key }}" />
@@ -51,16 +51,16 @@
               <td>Pola v{{ crew.template_version }}<br><span class="muted">Mulai {{ crew.start_position_label }}</span></td>
               <td><strong>{{ crew.active_membership_count or 0 }}</strong><br><span class="muted">aktif</span></td>
               <td class="rotation-crew-bulk-column"><input type="checkbox" value="{{ crew.id }}" data-rotation-crew-select data-template-id="{{ crew.template_id }}" data-crew-status="{{ crew.status }}" aria-label="Pilih {{ crew.name }}" /></td>
-              <td><details class="dropdown" data-rotation-crew-menu><summary class="btn secondary icon-btn" aria-label="Aksi {{ crew.name }}"><span></span><span></span><span></span></summary><div class="dropdown-menu">{% if crew.status == 'active' %}<button class="btn secondary" type="button" data-modal-open="rotation-crew-generate-{{ crew.id }}" aria-haspopup="dialog">Generate roster</button>{% endif %}<button class="btn secondary" type="button" data-modal-open="rotation-crew-edit-{{ crew.id }}">Edit</button><form method="post" action="{{ url_for('admin.roster_rotation_crew_delete', crew_id=crew.id) }}" onsubmit="return confirm('Hapus Crew zero-use ini? Crew yang memiliki membership atau batch akan ditolak.');"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="site_id" value="{{ rotation.existing_site_id or '' }}" /><button class="btn danger" type="submit">Hapus</button></form></div></details></td>
+              <td><details class="dropdown" data-rotation-crew-menu><summary class="btn secondary icon-btn" aria-label="Aksi {{ crew.name }}"><span></span><span></span><span></span></summary><div class="dropdown-menu">{% if crew.status == 'active' %}<button class="btn secondary" type="button" data-modal-open="rotation-crew-generate-{{ crew.id }}" aria-haspopup="dialog">Generate roster</button>{% endif %}<button class="btn secondary" type="button" data-modal-open="rotation-crew-edit-{{ crew.id }}">Edit</button><form method="post" action="{{ url_for('admin.roster_rotation_crew_delete', crew_id=crew.id) }}" onsubmit="return confirm('Hapus Crew beserta Membership yang belum dipakai roster?');"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><input type="hidden" name="site_id" value="{{ rotation.existing_site_id or '' }}" /><button class="btn danger" type="submit">Hapus</button></form></div></details></td>
             </tr>
           {% else %}<tr><td colspan="5" class="muted">Belum ada Crew pada Project terpilih.</td></tr>{% endfor %}
           </tbody>
         </table></div>
       </section>
       <section class="card rotation-card rotation-membership-list-card">
-        <div class="section-head"><div><p>Riwayat efektif tetap terlihat setelah membership diakhiri.</p></div></div>
+        <div class="section-head"><div><p>Membership dapat diedit atau dihapus selama belum dipakai roster.</p></div></div>
         <div class="table-wrap"><table class="table table-wide rotation-membership-table" aria-label="Daftar membership crew"><thead><tr><th>Employee</th><th>Crew / Role</th><th>Periode</th><th>Status / Action</th></tr></thead><tbody>
-          {% for membership in rotation.existing_memberships %}<tr><td><strong>{{ membership.employee_name }}</strong></td><td><span>{{ membership.crew_name }}</span><span class="muted"> · {{ 'Danru' if membership.role == 'leader' else 'Anggota' }}</span></td><td>{{ membership.effective_from|ddmmyyyy }}{% if membership.effective_to %}<span class="muted"> – {{ membership.effective_to|ddmmyyyy }}</span>{% endif %}</td><td><div class="rotation-membership-action"><span class="badge {% if membership.status == 'active' %}success{% else %}secondary{% endif %}">{{ membership.status }}</span>{% if membership.status == 'active' %}<button class="btn secondary icon-btn rotation-membership-end-trigger" type="button" data-modal-open="rotation-membership-end-{{ membership.id }}" aria-label="Akhiri membership {{ membership.employee_name }}" title="Akhiri membership" aria-haspopup="dialog">×</button>{% endif %}</div></td></tr>{% else %}<tr><td colspan="4" class="muted">Belum ada Membership pada Project terpilih.</td></tr>{% endfor %}
+          {% for membership in rotation.existing_memberships %}<tr><td><strong>{{ membership.employee_name }}</strong></td><td><span>{{ membership.crew_name }}</span><span class="muted"> · {{ 'Danru' if membership.role == 'leader' else 'Anggota' }}</span></td><td>{{ membership.effective_from|ddmmyyyy }}{% if membership.effective_to %}<span class="muted"> – {{ membership.effective_to|ddmmyyyy }}</span>{% endif %}</td><td><div class="rotation-membership-action"><span class="badge {% if membership.status == 'active' %}success{% else %}secondary{% endif %}">{{ membership.status }}</span><button class="btn secondary" type="button" data-modal-open="rotation-membership-edit-{{ membership.id }}">Edit</button><form method="post" action="{{ url_for('admin.roster_rotation_membership_delete', membership_id=membership.id) }}" onsubmit="return confirm('Hapus Membership yang belum dipakai roster?');"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button class="btn danger" type="submit">Hapus</button></form>{% if membership.status == 'active' %}<button class="btn secondary icon-btn rotation-membership-end-trigger" type="button" data-modal-open="rotation-membership-end-{{ membership.id }}" aria-label="Akhiri membership {{ membership.employee_name }}" title="Akhiri membership" aria-haspopup="dialog">×</button>{% endif %}</div></td></tr>{% else %}<tr><td colspan="4" class="muted">Belum ada Membership pada Project terpilih.</td></tr>{% endfor %}
         </tbody></table></div>
       </section>
     </div>
@@ -84,7 +84,25 @@
         <input type="hidden" name="site_id" value="{{ rotation.existing_site_id or '' }}" />
         <div class="form-row"><label class="label" for="rotation-crew-edit-name-{{ crew.id }}">Nama Regu</label><input class="input" id="rotation-crew-edit-name-{{ crew.id }}" name="name" value="{{ crew.name }}" required /></div>
         <div class="form-row"><label class="label" for="rotation-crew-edit-code-{{ crew.id }}">Kode</label><input class="input" id="rotation-crew-edit-code-{{ crew.id }}" name="code" value="{{ crew.code }}" required /></div>
-        <div class="muted">Pola, posisi awal, dan periode tetap dipertahankan.</div>
+        <div class="form-row"><label class="label" for="rotation-crew-edit-phase-{{ crew.id }}">Jadwal awal</label><select class="input" id="rotation-crew-edit-phase-{{ crew.id }}" name="phase_offset_days" required>{% for position in crew.phase_options %}<option value="{{ position.value }}"{% if position.value == crew.phase_offset_days %} selected{% endif %}>{{ position.label }}</option>{% endfor %}</select></div>
+        <div class="muted">Pola dan periode tetap dipertahankan. Posisi awal dapat dikoreksi sebelum roster dipakai.</div>
+        <div class="btn-row"><button class="btn primary" type="submit">Simpan</button><button class="btn secondary" type="button" data-modal-close>Tutup</button></div>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+
+  {% for membership in rotation.existing_memberships %}
+  <div class="modal" id="rotation-membership-edit-{{ membership.id }}" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rotation-membership-edit-title-{{ membership.id }}">
+      <button class="mini-btn" type="button" data-modal-close aria-label="Tutup Edit Membership">×</button>
+      <div class="modal-title" id="rotation-membership-edit-title-{{ membership.id }}">Edit Membership</div>
+      <p class="muted">{{ membership.employee_name }} · {{ membership.crew_name }}</p>
+      <form class="stack" method="post" action="{{ url_for('admin.roster_rotation_membership_update', membership_id=membership.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="form-row"><label class="label" for="rotation-membership-edit-role-{{ membership.id }}">Peran</label><select class="input" id="rotation-membership-edit-role-{{ membership.id }}" name="role"><option value="member"{% if membership.role == 'member' %} selected{% endif %}>Anggota</option><option value="leader"{% if membership.role == 'leader' %} selected{% endif %}>Danru</option></select></div>
+        <div class="form-row"><label class="label" for="rotation-membership-edit-from-{{ membership.id }}">Mulai</label><input class="input" id="rotation-membership-edit-from-{{ membership.id }}" type="date" name="effective_from" value="{{ membership.effective_from }}" required /></div>
+        <div class="form-row"><label class="label" for="rotation-membership-edit-to-{{ membership.id }}">Selesai (opsional)</label><input class="input" id="rotation-membership-edit-to-{{ membership.id }}" type="date" name="effective_to" value="{{ membership.effective_to or '' }}" /></div>
         <div class="btn-row"><button class="btn primary" type="submit">Simpan</button><button class="btn secondary" type="button" data-modal-close>Tutup</button></div>
       </form>
     </div>

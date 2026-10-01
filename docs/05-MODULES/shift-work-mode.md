@@ -458,10 +458,12 @@ mempertahankan baseline 878 FK violation historis tanpa menambah violation baru;
 kedua tabel workflow mulai dari zero row. First real two-actor operator UAT tetap
 belum dilakukan.
 
-Crew identity dapat dikoreksi melalui menu aksi `⋮` yang hanya mengubah nama dan
-kode tanpa mengubah template, scope, phase offset, atau periode efektif. Hapus Crew
-hanya tersedia untuk record zero-use; backend menolak penghapusan ketika Crew sudah
-memiliki history membership atau pernah direferensikan preview/batch Rotation.
+Crew dapat dikoreksi melalui menu aksi `⋮` untuk nama, kode, dan posisi awal.
+Membership dapat dikoreksi untuk peran dan tanggal, atau dihapus. Hapus Crew
+menghapus Membership terkait dalam satu transaksi ketika belum ada roster Rotation
+yang masih memakai Crew tersebut; riwayat batch dan audit tetap disimpan.
+Perubahan yang masih digunakan roster atau perubahan terjadwal yang disetujui
+ditolak sampai jadwal tersebut diselesaikan melalui alur Roster.
 Form Crew tidak mengekspos istilah teknis phase offset. Operator memilih
 `Jadwal pada Tanggal Mulai` sebagai Hari Pola 1–N lengkap dengan nama Shift dan
 urutan kemunculannya; UI menerjemahkan pilihan tersebut ke offset internal 0-based
