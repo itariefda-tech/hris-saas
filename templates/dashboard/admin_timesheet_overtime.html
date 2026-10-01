@@ -80,6 +80,8 @@
 </style>
 {% if project_context %}
 <style>
+  .project-work-time .hr-binder-panel,
+  html[data-theme="light"] .project-work-time .hr-binder-panel { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
   .project-work-time .tso-card, .project-work-time .tso-kpi { background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%); border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border)); border-radius:16px; padding:18px 20px; box-shadow:0 4px 16px rgba(0,0,0,.04); }
   html[data-theme="light"] .project-work-time .tso-card, html[data-theme="light"] .project-work-time .tso-kpi { background:linear-gradient(145deg,#fff,#f8fafc); border-color:rgba(226,232,240,.95); }
   .project-work-time .tso-summary { grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-bottom:20px; }
@@ -116,12 +118,12 @@
     {% endif %}
     <div class="hr-binder-panel tso-shell" data-tso-root data-workspace-mode="{{ workspace_mode }}"{% if project_context %} data-project-api-prefix="/api/projects/{{ project_context.site_id }}" data-project-period='{{ work_time_period|tojson }}'{% endif %}>
       {% if workspace_mode == "reconciliation" %}
-      <section class="tso-card" data-wtrc-root{% if project_context %} data-project-site-id="{{ project_context.site_id }}" data-api-url="/api/projects/{{ project_context.site_id }}/work-time/reconciliation" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-clients='{{ work_time_clients|tojson }}' data-sites='{{ work_time_sites|tojson }}'>
+      <section class="tso-card project-table-card" data-wtrc-root{% if project_context %} data-project-site-id="{{ project_context.site_id }}" data-api-url="/api/projects/{{ project_context.site_id }}/work-time/reconciliation" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-clients='{{ work_time_clients|tojson }}' data-sites='{{ work_time_sites|tojson }}'>
         <div class="tso-card-head">
           <div><h3>Payroll Authority Reconciliation</h3><div class="muted">Read-only chain Attendance → Timesheet → Overtime → Payroll. Source ID dan version berasal dari owner canonical.</div></div>
           <div class="tso-actions"><a class="btn secondary" data-wtrc-export href="#">Export CSV</a><button class="btn secondary" type="button" data-wtrc-refresh>Refresh</button></div>
         </div>
-        <form class="wtex-toolbar" data-wtrc-filter-form>
+        <form class="wtex-toolbar project-filter-card" data-wtrc-filter-form>
           <div class="tso-field"><label for="wtrcStart">Mulai</label><input class="input" id="wtrcStart" name="period_start" type="date" required /></div>
           <div class="tso-field"><label for="wtrcEnd">Selesai</label><input class="input" id="wtrcEnd" name="period_end" type="date" required /></div>
           {% if not project_context %}
@@ -133,14 +135,14 @@
         </form>
       </section>
       <section class="tso-summary" aria-label="Ringkasan authority chain">
-        <article class="tso-kpi"><span>Ditampilkan</span><strong data-wtrc-kpi="total">0</strong></article>
-        <article class="tso-kpi"><span>Siap Payroll</span><strong data-wtrc-kpi="ready">0</strong></article>
-        <article class="tso-kpi"><span>Approved immutable</span><strong data-wtrc-kpi="approved">0</strong></article>
-        <article class="tso-kpi"><span>Blocked/stale</span><strong data-wtrc-kpi="blocked">0</strong></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Ditampilkan</span><strong data-wtrc-kpi="total">0</strong></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Siap Payroll</span><strong data-wtrc-kpi="ready">0</strong></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Approved immutable</span><strong data-wtrc-kpi="approved">0</strong></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Blocked/stale</span><strong data-wtrc-kpi="blocked">0</strong></article>
       </section>
       <div class="tso-note" data-wtrc-status role="status" aria-live="polite"></div>
       <section class="wtex-layout">
-        <div class="tso-card">
+        <div class="tso-card project-table-card">
           <div class="tso-card-head"><div><h3>Chain authority</h3><div class="muted">Pilih Employee/periode untuk memeriksa source dan versi setiap tahap.</div></div></div>
           <div class="wtex-list" data-wtrc-list aria-busy="true"><div class="wtex-state">Memuat rekonsiliasi…</div></div>
           <div class="tso-actions" style="margin-top:12px"><button class="btn secondary" type="button" data-wtrc-more hidden>Muat berikutnya</button></div>
@@ -148,12 +150,12 @@
         <aside class="tso-card wtex-detail" data-wtrc-detail tabindex="-1" aria-labelledby="wtrcDetailTitle"><div class="wtex-state">Pilih chain untuk melihat source authority dan rekonsiliasi Penggantian.</div></aside>
       </section>
       {% elif workspace_mode == "exceptions" %}
-      <section class="tso-card" data-wtex-root{% if project_context %} data-project-site-id="{{ project_context.site_id }}" data-api-url="/api/projects/{{ project_context.site_id }}/work-time/exceptions" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-clients='{{ work_time_clients|tojson }}' data-sites='{{ work_time_sites|tojson }}'>
+      <section class="tso-card project-table-card" data-wtex-root{% if project_context %} data-project-site-id="{{ project_context.site_id }}" data-api-url="/api/projects/{{ project_context.site_id }}/work-time/exceptions" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-clients='{{ work_time_clients|tojson }}' data-sites='{{ work_time_sites|tojson }}'>
         <div class="tso-card-head">
           <div><h3>Work Time Exception Inbox</h3><div class="muted">Current-state projection. Perbaikan tetap dilakukan pada owner canonical melalui tautan detail.</div></div>
           <button class="btn secondary" type="button" data-wtex-refresh>Refresh</button>
         </div>
-        <form class="wtex-toolbar" data-wtex-filter-form>
+        <form class="wtex-toolbar project-filter-card" data-wtex-filter-form>
           <div class="tso-field"><label for="wtexStart">Mulai</label><input class="input" id="wtexStart" name="period_start" type="date" required /></div>
           <div class="tso-field"><label for="wtexEnd">Selesai</label><input class="input" id="wtexEnd" name="period_end" type="date" required /></div>
           {% if not project_context %}
@@ -166,14 +168,14 @@
         </form>
       </section>
       <section class="tso-summary" aria-label="Ringkasan exception">
-        <article class="tso-kpi"><span>Ditampilkan</span><strong data-wtex-kpi="total">0</strong></article>
-        <article class="tso-kpi"><span>Blocker</span><strong data-wtex-kpi="blocker">0</strong></article>
-        <article class="tso-kpi"><span>Perlu tindakan</span><strong data-wtex-kpi="action">0</strong></article>
-        <article class="tso-kpi"><span>Overdue</span><strong data-wtex-kpi="overdue">0</strong></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Ditampilkan</span><strong data-wtex-kpi="total">0</strong></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Blocker</span><strong data-wtex-kpi="blocker">0</strong></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Perlu tindakan</span><strong data-wtex-kpi="action">0</strong></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Overdue</span><strong data-wtex-kpi="overdue">0</strong></article>
       </section>
       <div class="tso-note" data-wtex-status role="status" aria-live="polite"></div>
       <section class="wtex-layout">
-        <div class="tso-card">
+        <div class="tso-card project-table-card">
           <div class="tso-card-head"><div><h3>Perlu Ditangani</h3><div class="muted">Urutan mengikuti owner canonical dan ID source. Reload menghapus exception yang sudah resolved di sumber.</div></div></div>
           <div class="wtex-list" data-wtex-list aria-busy="true"><div class="wtex-state">Memuat exception…</div></div>
           <div class="tso-actions" style="margin-top:12px"><button class="btn secondary" type="button" data-wtex-more hidden>Muat berikutnya</button></div>
@@ -182,7 +184,7 @@
       </section>
       {% else %}
       {% if workspace_mode == "timesheet" %}
-      <section class="tso-card">
+      <section class="tso-card project-form-card">
         <div class="tso-card-head">
           <div><h3>Generate Canonical Timesheet</h3><div class="muted">Sumber wajib Attendance Calculation final pada periode yang sama.</div></div>
         </div>
@@ -202,23 +204,23 @@
       </section>
 
       <section class="tso-summary" aria-label="Ringkasan Timesheet">
-        <article class="tso-kpi"><span>Total</span><strong data-tso-kpi="total">0</strong>{% if project_context %}<span>Timesheet pada periode dipilih</span>{% endif %}</article>
-        <article class="tso-kpi"><span>Draft</span><strong data-tso-kpi="draft">0</strong>{% if project_context %}<span>Belum disubmit</span>{% endif %}</article>
-        <article class="tso-kpi"><span>Submitted</span><strong data-tso-kpi="submitted">0</strong>{% if project_context %}<span>Menunggu keputusan approval</span>{% endif %}</article>
-        <article class="tso-kpi"><span>Approved</span><strong data-tso-kpi="approved">0</strong>{% if project_context %}<span>Timesheet disetujui</span>{% endif %}</article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Total</span><strong data-tso-kpi="total">0</strong>{% if project_context %}<span>Timesheet pada periode dipilih</span>{% endif %}</article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Draft</span><strong data-tso-kpi="draft">0</strong>{% if project_context %}<span>Belum disubmit</span>{% endif %}</article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Submitted</span><strong data-tso-kpi="submitted">0</strong>{% if project_context %}<span>Menunggu keputusan approval</span>{% endif %}</article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Approved</span><strong data-tso-kpi="approved">0</strong>{% if project_context %}<span>Timesheet disetujui</span>{% endif %}</article>
       </section>
       {% endif %}
       <div class="tso-note" data-tso-page-status role="status" aria-live="polite"></div>
 
       <section class="tso-layout">
-        <div class="tso-card">
+        <div class="tso-card project-table-card">
           <div class="tso-card-head">
             <div><h3>{{ "Daftar Timesheet" if workspace_mode == "timesheet" else "Timesheet sumber Overtime" }}</h3><div class="muted">{{ "Submit, approve, reject, export, dan pilih detail." if workspace_mode == "timesheet" else "Pilih Timesheet approved untuk request dan period lock Overtime." }}</div></div>
             <div class="tso-actions"><select class="input" data-tso-status-filter aria-label="Filter status"><option value="">Semua status</option><option value="draft">Draft</option><option value="submitted">Submitted</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select><button class="btn secondary" type="button" data-tso-refresh>Refresh</button></div>
           </div>
           <div class="tso-table-wrap">
             {% if project_context %}
-            <form class="project-filter" method="get" aria-label="Filter periode Work Time Project">
+            <form class="project-filter project-filter-card" method="get" aria-label="Filter periode Work Time Project">
               <div class="form-row"><label for="projectWorkTimeStart">Periode mulai</label><input class="input" id="projectWorkTimeStart" name="period_start" type="date" value="{{ work_time_period.period_start }}" required /></div>
               <div class="form-row"><label for="projectWorkTimeEnd">Periode selesai</label><input class="input" id="projectWorkTimeEnd" name="period_end" type="date" value="{{ work_time_period.period_end }}" required /></div>
               <button class="btn primary" type="submit">Terapkan</button>
@@ -233,7 +235,7 @@
       </section>
 
       {% if workspace_mode == "overtime" %}
-      <section class="tso-card">
+      <section class="tso-card project-form-card">
         <div class="tso-card-head"><div><h3>Overtime Policy</h3><div class="muted">Buat policy efektif untuk evaluasi menit dan multiplier Overtime.{% if project_context %} Policy baru khusus Project ini; policy tenant/Client yang diwariskan tetap berlaku melalui resolver canonical dan dikelola di Work Time global.{% endif %}</div></div></div>
         <form class="tso-form-grid tso-overtime-policy-grid" data-tso-policy-form>
           <div class="tso-field"><label>Nama policy</label><input class="input" name="name" value="Standard Overtime" required /></div>
@@ -248,7 +250,7 @@
         </form>
       </section>
 
-      <section class="tso-card" data-tso-coverage-policy>
+      <section class="tso-card project-form-card" data-tso-coverage-policy>
         <div class="tso-card-head"><div><h3>Policy Kompensasi Penggantian</h3><div class="muted">Owner tetap Overtime. {{ 'Parent policy hanya dari Project ini.' if project_context else 'Scope Client/Site mengikuti parent policy;' }} fallback maksimum 480 menit dan 24 hari.</div></div></div>
         <div class="tso-coverage-list" data-tso-coverage-policy-list><div class="muted">Memuat policy...</div></div>
         <form class="tso-form-grid tso-overtime-policy-grid tso-form" data-tso-coverage-policy-form>
@@ -264,7 +266,7 @@
         </form>
       </section>
 
-      <section class="tso-card" data-tso-coverage-evidence>
+      <section class="tso-card project-table-card" data-tso-coverage-evidence>
         <div class="tso-card-head"><div><h3>Candidate Hari Tambahan dari Penggantian</h3><div class="muted">Evidence berasal dari Roster dan Attendance. Draft dibuat di Overtime; tidak ada perpindahan gaji dari SO asal.</div></div><div class="tso-actions"><a class="btn secondary" href="{{ '/api/projects/' ~ project_context.site_id if project_context else '/api' }}/overtime/coverage-evidence/export.csv">Export evidence CSV</a><button class="btn secondary" type="button" data-tso-coverage-refresh>Refresh</button></div></div>
         <div class="tso-coverage-list" data-tso-coverage-evidence-list><div class="muted">Memuat evidence...</div></div>
       </section>

@@ -1246,9 +1246,9 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
   }
   html[data-theme="light"] .project-employee-workspace .card:not(.project-kpi):not(.project-kpi-card):not(.proj-selector-card) {
-    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
-    border-color: rgba(226, 232, 240, 0.95) !important;
-    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+    border-color: rgba(226, 232, 240, 0.95);
+    box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05);
   }
 
   /* ── Project Roster Workspace ── */
@@ -1809,7 +1809,11 @@
   }
   .palette-preview--card,
   .palette-preview--binder_frame,
-  .palette-preview--toolbar {
+  .palette-preview--toolbar,
+  .palette-preview--filter,
+  .palette-preview--form,
+  .palette-preview--kpi_summary,
+  .palette-preview--table {
     border: 1.5px solid var(--border);
   }
 
@@ -2310,6 +2314,21 @@
     border-color: rgba(203,213,225,.90);
     box-shadow: 0 8px 28px rgba(148,163,184,.12), 0 2px 4px rgba(148,163,184,.06);
     color: #0f172a;
+  }
+
+  /* ══ BINDER PANEL RESET INSIDE PROJECT BINDER FRAME ══
+     The global dashboard.css sets html[data-theme="light"] .hr-binder-panel
+     to a blue-to-beige gradient (--card-light). In Project Workspace, the binder
+     frame (.project-binder-frame) already owns the background and borders, so
+     .hr-binder-panel must be transparent to avoid masking the frame surface. */
+  .project-binder-frame .hr-binder-panel,
+  .project-workspace .hr-binder-panel,
+  html[data-theme="light"] .project-binder-frame .hr-binder-panel,
+  html[data-theme="light"] .project-workspace .hr-binder-panel {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
   }
 
   /* ══ DARK THEME REFINEMENTS ══ */

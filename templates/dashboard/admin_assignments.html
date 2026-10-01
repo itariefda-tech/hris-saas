@@ -219,7 +219,7 @@
     {% endif %}
     </section>
 </div>
-<div class="card" id="assignment-list">
+<div class="card{% if project_context %} project-table-card{% endif %}" id="assignment-list">
   {% if project_context %}
   <header class="project-panel-heading project-panel-heading--list">
     <div><span class="project-panel-eyebrow">Assignment Register</span><h3>Daftar Assignment</h3><p>Riwayat penempatan Employee yang berada dalam scope Project ini.</p></div>
@@ -294,7 +294,7 @@
   {% if assignment_filters.scope == 'site' and not assignment_filters.site_id %}
   <div class="muted assignment-filter-empty">Pilih site setelah client untuk menampilkan assignment pada scope site.</div>
   {% endif %}
-  {% if project_context %}<div class="project-table-wrap project-assignment-table-wrap">{% endif %}
+  {% if project_context %}<div class="project-table-wrap project-assignment-table-wrap project-table-card">{% endif %}
   <table class="table table-wide assignment-table{% if project_context %} project-table{% endif %}" aria-label="Daftar assignment">
     <thead>
       <tr>

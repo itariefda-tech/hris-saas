@@ -1215,7 +1215,7 @@
   data-account-reissue-template="{{ employee_bulk_account_urls.reissue_template }}"
   data-csrf-token="{{ csrf_token }}"
 >
-  <div class="card">
+  <div class="card{% if project_context %} project-table-card{% endif %}">
       {% set overview = employee_overview|default({}) %}
       <section class="employee-month-overview" aria-label="Employee overview this month">
         <div class="employee-month-kpi employee-month-kpi--month">
@@ -1549,7 +1549,7 @@
         </div>
       </div>
 
-      <div class="employee-table-wrap" id="employee-list-table" data-employee-table-scroll data-view-mode="compact" tabindex="0" role="region" aria-label="Daftar Employee">
+      <div class="employee-table-wrap{% if project_context %} project-table-wrap project-table-card{% endif %}" id="employee-list-table" data-employee-table-scroll data-view-mode="compact" tabindex="0" role="region" aria-label="Daftar Employee">
         <table class="table employee-list-table" data-column-selector-table data-view-mode="compact">
           <thead>
             <tr>
