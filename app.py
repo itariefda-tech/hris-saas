@@ -59749,9 +59749,13 @@ def _employee_dashboard_v2_personal_payload(user: User, dashboard: dict | None =
     verified_doc_count = len([d for d in active_docs if (d["verification_status"] or "").lower() == "verified"])
     pending_doc_count = len([d for d in active_docs if (d["verification_status"] or "").lower() in {"pending", "unverified"}])
 
+    employee_dict = dict(employee) if (employee and hasattr(employee, "keys")) else (employee if isinstance(employee, dict) else {})
+    sanitized_employee = {k: v for k, v in employee_dict.items() if k not in {"id", "tenant_id", "client_id", "site_id", "branch_id"} and v is not None}
+
     return {
         "profile": dashboard["profile"],
         "employee": {
+            **sanitized_employee,
             "nik": _row_get(employee, "nik") or "-",
             "no_hp": _row_get(employee, "no_hp") or "-",
             "address": _row_get(employee, "address") or "-",
