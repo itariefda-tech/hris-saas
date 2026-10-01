@@ -173,6 +173,170 @@ def register_employee_routes(bp, h):
     bp.add_url_rule("/regularizations", "mobile_regularization_history", lambda: history("regularization"), methods=["GET"])
     bp.add_url_rule("/regularizations", "mobile_regularization_submit", lambda: submit("regularization"), methods=["POST"])
 
+    def submit_bulk_regularization():
+        actor, denied = identity()
+        if denied is not None:
+            return denied
+        user, employee, tenant = actor
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict) or not h._mobile_uuid4(payload.get("client_event_id")):
+            return h._mobile_error("VALIDATION_FAILED", "JSON dan client_event_id UUIDv4 diperlukan.", 422)
+
+        client_event_id = payload["client_event_id"]
+        date_from_str = str(payload.get("date_from") or "").strip()
+        date_to_str = str(payload.get("date_to") or "").strip()
+        reason = str(payload.get("reason") or "").strip()
+        rows = payload.get("rows")
+
+        # 1. Capability check
+        shadow = h._employee_capability_shadow_for_user(
+            user,
+            tenant_id=tenant,
+            client_id=int(h._row_get(employee, "client_id") or 0) or None,
+            site_id=int(h._row_get(employee, "site_id") or 0) or None,
+            employee_id=int(employee["id"] or 0) or None,
+            date_key=date_from_str or h._today_key(),
+        )
+        cap = (shadow.get("capabilities") or {}).get("attendance.bulk_regularization") or {}
+        if not cap.get("enabled"):
+            return h._mobile_error(
+                "CAPABILITY_DISABLED",
+                "Fasilitas pengajuan koreksi kehadiran bulk belum diaktifkan untuk akun Anda.",
+                403,
+                extra={"data": {"code": "CAPABILITY_DISABLED", "capability": "attendance.bulk_regularization"}},
+            )
+
+        # 2. Date and payload validations
+        try:
+            start_date = date.fromisoformat(date_from_str)
+            end_date = date.fromisoformat(date_to_str)
+        except ValueError:
+            return h._mobile_error("VALIDATION_FAILED", "Format tanggal tidak valid. Gunakan YYYY-MM-DD.", 422)
+
+        if start_date > end_date:
+            return h._mobile_error("VALIDATION_FAILED", "Tanggal mulai tidak boleh lebih besar dari tanggal selesai.", 422)
+
+        diff_days = (end_date - start_date).days + 1
+        if diff_days > 31:
+            return h._mobile_error("VALIDATION_FAILED", "Maksimal pengajuan adalah 31 hari (1 periode gaji).", 422)
+
+        if not reason:
+            return h._mobile_error("VALIDATION_FAILED", "Catatan alasan pengajuan wajib diisi.", 422)
+
+        if not isinstance(rows, list) or len(rows) != diff_days:
+            return h._mobile_error("VALIDATION_FAILED", f"Rincian kehadiran harus memiliki {diff_days} hari.", 422)
+
+        # 3. Idempotency reservation
+        conn = h._db_connect()
+        try:
+            service = MobileIdempotencyService(conn)
+            reservation = service.reserve(
+                tenant_id=tenant,
+                user_id=user.id,
+                operation_type="regularization.bulk_request",
+                client_event_id=client_event_id,
+                digest=request_digest(payload),
+            )
+            conn.commit()
+            if reservation["is_replay"]:
+                if reservation["status"] == "accepted":
+                    return h._mobile_success(json.loads(reservation["response_json"]), 201)
+                if reservation["status"] == "rejected":
+                    response = json.loads(reservation["response_json"])
+                    return h._mobile_error(
+                        response.get("code") or "VALIDATION_FAILED",
+                        response.get("message") or "Pengajuan ditolak.",
+                        reservation["response_status"],
+                        extra={"data": response.get("data") or {}},
+                    )
+                changed = conn.execute(
+                    "UPDATE mobile_idempotency_records SET updated_at=? WHERE id=? AND status='processing' "
+                    "AND updated_at < strftime('%Y-%m-%dT%H:%M:%SZ','now','-120 seconds')",
+                    (h._mobile_server_time(), reservation["id"]),
+                ).rowcount
+                conn.commit()
+                if not changed:
+                    return h._mobile_error("OPERATION_PROCESSING", "Pengajuan masih diproses.", 409, retryable=True)
+        except MobileIdempotencyConflict:
+            return h._mobile_error("IDEMPOTENCY_CONFLICT", "ID telah digunakan untuk pengajuan berbeda.", 409)
+        finally:
+            conn.close()
+
+        # 4. Process each row
+        created_ids = []
+        conn = h._db_connect()
+        try:
+            for item in rows:
+                if not isinstance(item, dict):
+                    raise ValueError("Item rincian kehadiran harus berupa objek.")
+                row_date_str = str(item.get("date") or "").strip()
+                checkin_str = str(item.get("checkin") or "").strip()
+                checkout_str = str(item.get("checkout") or "").strip()
+
+                checkin_min = h._parse_hhmm(checkin_str)
+                checkout_min = h._parse_hhmm(checkout_str)
+                if checkin_min is None or checkout_min is None:
+                    raise ValueError(f"Jam masuk atau pulang tidak valid pada tanggal {row_date_str}.")
+
+                after = {
+                    "checkin": h._format_minutes(checkin_min),
+                    "checkout": h._format_minutes(checkout_min),
+                    "action": "checkin",
+                    "time": h._format_minutes(checkin_min),
+                }
+                correction_key = f"mobile:bulk:{tenant}:{user.id}:{client_event_id}:{row_date_str}"
+                command = {
+                    "employee_id": employee["id"],
+                    "employee_user_id": user.id,
+                    "employee_email": user.email,
+                    "work_date": row_date_str,
+                    "correction_key": correction_key,
+                    "correction_type": "missing_punch",
+                    "after": after,
+                    "reason": reason,
+                }
+                created_req = h._create_attendance_correction_request(command, user, submit=True, conn=conn)
+                created_ids.append(created_req.get("id"))
+
+            receipt = {
+                "client_event_id": client_event_id,
+                "date_from": date_from_str,
+                "date_to": date_to_str,
+                "days_count": len(created_ids),
+                "request_ids": created_ids,
+                "status": "pending",
+                "reason": reason,
+            }
+            MobileIdempotencyService(conn).complete(
+                reservation["id"],
+                tenant_id=tenant,
+                user_id=user.id,
+                status="accepted",
+                response_status=201,
+                response=receipt,
+            )
+            conn.commit()
+            return h._mobile_success(receipt, 201)
+        except Exception as exc:
+            conn.rollback()
+            try:
+                MobileIdempotencyService(conn).complete(
+                    reservation["id"],
+                    tenant_id=tenant,
+                    user_id=user.id,
+                    status="rejected",
+                    response_status=422,
+                    response={"message": str(exc)},
+                )
+                conn.commit()
+            except Exception:
+                pass
+            return h._mobile_error("VALIDATION_FAILED", str(exc), 422)
+        finally:
+            conn.close()
+
+    bp.add_url_rule("/regularizations/bulk", "mobile_regularization_bulk_submit", submit_bulk_regularization, methods=["POST"])
+
     def clean_text(raw_text, default_val=""):
         if not raw_text:
             return default_val

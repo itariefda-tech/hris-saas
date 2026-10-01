@@ -40328,6 +40328,7 @@ EMPLOYEE_CAPABILITY_CATALOG = (
     ("leave.permission", "Permission Leave", "leave", "CORE", "CONFIGURABLE", 1, "leave"),
     ("leave.special", "Special Leave", "leave", "CORE", "CONFIGURABLE", 1, "leave"),
     ("leave.unpaid", "Unpaid Leave", "leave", "CORE", "CONFIGURABLE", 1, "leave"),
+    ("attendance.bulk_regularization", "Koreksi Kehadiran Bulk", "attendance", "CORE", "CONFIGURABLE", 0, "attendance"),
 )
 
 
@@ -83442,6 +83443,9 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
         leave_reason = None
     else:
         leave_reason = leave_decision.get("reason") or "LEAVE_REQUEST_DISABLED"
+    bulk_reg_decision = (leave_shadow.get("capabilities") or {}).get("attendance.bulk_regularization") or {}
+    bulk_reg_enabled = bool(attendance_enabled and bulk_reg_decision.get("enabled"))
+    bulk_reg_reason = None if bulk_reg_enabled else (bulk_reg_decision.get("reason") or "BULK_REGULARIZATION_DISABLED")
     capabilities = {
         "attendance": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
         "supervisor_approvals": {"enabled": supervisor_enabled, "reason": None if supervisor_enabled else "NO_ASSIGNED_APPROVAL_CAPABILITY", "version": 1},
@@ -83452,6 +83456,16 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
         },
         "notifications": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
         "regularizations": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
+        "bulk_regularization": {
+            "enabled": bulk_reg_enabled,
+            "reason": bulk_reg_reason,
+            "version": int(leave_shadow.get("revision") or 1),
+        },
+        "attendance.bulk_regularization": {
+            "enabled": bulk_reg_enabled,
+            "reason": bulk_reg_reason,
+            "version": int(leave_shadow.get("revision") or 1),
+        },
         "payslips": {"enabled": bool(attendance_enabled and _payroll_enabled(user)), "reason": None if attendance_enabled and _payroll_enabled(user) else "PAYROLL_NOT_AVAILABLE", "version": 1},
     }
     assignment_projection = None

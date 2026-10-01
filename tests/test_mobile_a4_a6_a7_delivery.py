@@ -349,3 +349,67 @@ def test_mobile_employee_document_upload_and_replacement(mobile_attendance_fixtu
     assert len(docs_after) == 1
     assert docs_after[0]["id"] == doc2_id
     assert docs_after[0]["document_number"] == "3171012345678999"
+
+
+def test_bulk_regularization_capability_and_submission(mobile_attendance_fixture):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+
+    # 1. Bootstrap: default disabled
+    bootstrap = client.get("/api/v1/mobile/bootstrap", headers=headers).get_json()["data"]
+    assert bootstrap["authorization"]["capabilities"]["bulk_regularization"]["enabled"] is False
+
+    # 2. Submit while disabled -> 403 CAPABILITY_DISABLED
+    bulk_payload = {
+        "client_event_id": str(uuid.uuid4()),
+        "date_from": f["today"],
+        "date_to": f["today"],
+        "reason": "Pengajuan bulk direksi",
+        "rows": [
+            {"date": f["today"], "checkin": "08:00", "checkout": "17:00"}
+        ],
+    }
+    blocked = client.post("/api/v1/mobile/regularizations/bulk", json=bulk_payload, headers=headers)
+    assert blocked.status_code == 403
+    assert blocked.get_json()["code"] == "CAPABILITY_DISABLED"
+
+    # 3. Enable capability via capability settings
+    conn = h._db_connect()
+    try:
+        user_row = conn.execute("SELECT id, tenant_id FROM users WHERE email=?", (f["email"],)).fetchone()
+        emp_row = conn.execute("SELECT id FROM employees WHERE email=?", (f["email"],)).fetchone()
+        h._write_employee_capability_setting_with_conn(
+            conn,
+            tenant_id=user_row["tenant_id"],
+            scope_type="EMPLOYEE",
+            client_id=None,
+            site_id=None,
+            position_id=None,
+            employee_id=emp_row["id"],
+            effective_from=f["today"],
+            effective_to=None,
+            status="active",
+            capabilities={"attendance.bulk_regularization": True},
+            actor=h.User(user_row["id"], f["email"], "hr_superadmin", user_row["tenant_id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    # 4. Bootstrap: now enabled
+    bootstrap2 = client.get("/api/v1/mobile/bootstrap", headers=headers).get_json()["data"]
+    assert bootstrap2["authorization"]["capabilities"]["bulk_regularization"]["enabled"] is True
+
+    # 5. Submit bulk regularization -> 201 Created
+    response = client.post("/api/v1/mobile/regularizations/bulk", json=bulk_payload, headers=headers)
+    assert response.status_code == 201, response.get_json()
+    resp_data = response.get_json()["data"]
+    assert resp_data["days_count"] == 1
+    assert len(resp_data["request_ids"]) == 1
+
+    # 6. Idempotent replay
+    replay = client.post("/api/v1/mobile/regularizations/bulk", json=bulk_payload, headers=headers)
+    assert replay.status_code == 201
+    assert replay.get_json()["data"]["request_ids"] == resp_data["request_ids"]
+
