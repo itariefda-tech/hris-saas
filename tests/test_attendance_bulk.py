@@ -302,6 +302,8 @@ def test_bulk_review_lists_all_scoped_projects_from_last_five_submission_days(bu
     assert "Muat ulang" not in html
     assert 'data-recent-approvals' in html
     assert 'data-bulk-history' not in html
+    assert '/static/js/attendance_bulk.js?v=' in html
+    assert '/static/css/attendance_bulk.css?v=' in html
     listed = env["client"].get("/api/attendance/bulk?review=1")
     assert listed.status_code == 200
     rows = listed.get_json()["data"]

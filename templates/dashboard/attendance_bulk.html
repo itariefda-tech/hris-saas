@@ -3,7 +3,7 @@
 {% set heading = 'Live Report' if review else 'Pengajuan beberapa hari' %}
 {% set subtitle = 'Attendance live report dan manual approval' if review else 'Ajukan izin sakit atau presensi susulan dengan rincian tanggal dan bukti.' %}
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_bulk.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_bulk.css') }}?v={{ boot_id }}">
 {% if not review %}<style>.shell,.shell.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}.shell>.sidebar{display:none}.content{max-width:1150px;width:100%;box-sizing:border-box;margin:auto}</style>{% endif %}
 {% endblock %}
 {% block body %}
@@ -87,5 +87,5 @@
   <p data-bulk-status role="status" aria-live="polite"></p>
 </section>
 {% if review %}</div></div></div>{% endif %}
-<script src="{{ url_for('static', filename='js/attendance_bulk.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/attendance_bulk.js') }}?v={{ boot_id }}" defer></script>
 {% endblock %}
