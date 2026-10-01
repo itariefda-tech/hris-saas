@@ -277,7 +277,11 @@
   .roster-publication-modal-card .alert { margin:0; line-height:1.55; }
   .modal-card.roster-edit-modal-card { width:min(640px, calc(100vw - 32px)); max-width:640px; }
   [data-daily-roster-preview-modal].modal { z-index:250; }
+  [data-setup-preview-modal].modal { z-index:250; }
   .modal-card.roster-preview-modal-card { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:16px; width:min(760px, calc(100vw - 32px)); max-width:760px; max-height:calc(100dvh - 32px); padding:24px; overflow:auto; }
+  [data-setup-preview-modal] .roster-preview-modal-card { display:flex; flex-direction:column; overflow:hidden; }
+  [data-setup-preview-modal] [data-setup-result] { flex:1 1 auto; min-height:0; overflow:auto; display:grid; gap:16px; padding-right:4px; }
+  [data-setup-preview-modal] > .roster-preview-modal-card > .btn-row { flex:0 0 auto; position:sticky; bottom:0; z-index:2; background:var(--panel); }
   .roster-preview-modal-card .modal-head { align-items:center; padding-bottom:14px; border-bottom:1px solid var(--border); }
   .roster-preview-modal-card [data-daily-preview-content] { display:grid; gap:16px; min-width:0; }
   .roster-preview-modal-card .table-wrap { max-height:min(52dvh, 560px); overflow:auto; border:1px solid var(--border); border-radius:12px; }
@@ -1047,7 +1051,12 @@
     padding: 6px 10px;
     border-bottom: 1px solid var(--border);
     text-align: left;
+    vertical-align: middle;
   }
+  .matrix-legend-table th:first-child, .matrix-legend-table td:first-child { width: 36%; }
+  .matrix-legend-table th:nth-child(2), .matrix-legend-table td:nth-child(2) { width: 30%; }
+  .matrix-legend-table th:nth-child(3), .matrix-legend-table td:nth-child(3) { width: 34%; }
+  .matrix-legend-table .matrix-shift-badge { display: inline-flex; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
   .matrix-legend-table th {
     font-size: 10.5px;
     font-weight: 750;
