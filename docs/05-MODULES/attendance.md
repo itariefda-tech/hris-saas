@@ -196,6 +196,11 @@ Approval Bulk adalah tab ketiga pada binder Attendance. Daftar utama membaca pen
 Manual Attendance dan regularization dari seluruh Project dalam tenant/scope approver
 melalui `GET /api/attendance/approvals/recent`, dengan jendela lima hari kalender
 terakhir termasuk hari ini berdasarkan tanggal pengajuan, bukan tanggal kerja.
+Tab dan navigasi Attendance mengikuti izin `approve_requests` atau `manage_attendance`
+yang juga diterima oleh route review dan endpoint keputusan.
+Untuk pengajuan manual, label Project diambil dari Assignment pada tanggal kerja;
+`branch_id` legacy tidak dianggap sebagai `sites.id`. Riwayat Assignment yang sudah
+berakhir tetap dapat dipakai untuk memberi label Project pada pengajuan pending.
 Keputusan item reguler memakai endpoint Attendance yang sudah ada. Kiriman presensi
 beberapa hari tetap ditampilkan pada bagian terpisah melalui endpoint review canonical
 `GET /api/attendance/bulk?review=1` dan mempertahankan keputusan atomik/revision/bukti.

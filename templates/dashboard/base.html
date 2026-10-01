@@ -154,7 +154,7 @@
         {% endif %}
         {% set attendance_endpoint = request.endpoint if request is defined else "" %}
         {% set live_report_permitted = permissions.get("view_attendance") and menu_visibility.get("attendance", true) %}
-        {% set approvals_permitted = permissions.get("approve_requests") and menu_visibility.get("approvals", true) %}
+        {% set approvals_permitted = (permissions.get("approve_requests") or permissions.get("manage_attendance")) and menu_visibility.get("approvals", true) %}
         {% set attendance_visible = live_report_permitted or approvals_permitted %}
         {% if attendance_visible %}
         {% set attendance_is_active = active in ['attendance', 'approvals', 'approvals_bulk'] or attendance_endpoint in ['admin.attendance', 'admin.approvals', 'attendance_bulk.review_page'] %}

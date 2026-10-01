@@ -369,24 +369,44 @@ def bulk_attendance_bp(r):
         sites = [site for site in r._list_sites_for_user_scope(user)
                  if int(site.get("tenant_id") or 0) == int(tenant_id)]
         site_by_id = {int(site["id"]): site for site in sites}
-        email_sites = {}
-        for site in sites:
-            for employee in r._list_employees_by_site(int(site["id"])):
-                email = str(employee.get("email") or "").strip().lower()
-                if email:
-                    email_sites.setdefault(email, site)
         cutoff = (date.fromisoformat(r._today_key()) - timedelta(days=4)).isoformat()
         items = []
-        for row in r._fetch_manual_requests("pending", user):
-            if str(row.get("created_at") or "")[:10] < cutoff:
-                continue
-            site = site_by_id.get(int(row.get("site_id") or 0)) if row.get("site_id") else None
-            if site is None:
-                site = email_sites.get(str(row.get("employee_email") or "").strip().lower())
-            if site is None:
-                continue
-            items.append({**row, "site_id": int(site["id"]),
-                          "project_name": site.get("name") or f"Project #{site['id']}"})
+        conn = r._db_connect()
+        try:
+            for row in r._fetch_manual_requests("pending", user):
+                if str(row.get("created_at") or "")[:10] < cutoff:
+                    continue
+                site = site_by_id.get(int(row.get("site_id") or 0)) if row.get("site_id") else None
+                if site is None and row.get("request_kind") == "manual":
+                    # Manual requests retain a legacy branch_id, which is not a Site ID.
+                    # Resolve the canonical placement on the requested work date instead.
+                    placements = conn.execute("""
+                        SELECT DISTINCT a.site_id FROM assignments a
+                        JOIN users u ON u.id = a.employee_user_id
+                        JOIN sites s ON s.id = a.site_id
+                        WHERE lower(u.email) = lower(?) AND s.tenant_id = ?
+                          AND a.start_date <= ?
+                          AND (a.end_date IS NULL OR a.end_date = '' OR a.end_date >= ?)
+                          AND upper(COALESCE(a.status, 'ACTIVE')) IN ('ACTIVE', 'ENDED')
+                    """, (row.get("employee_email"), tenant_id, row.get("date"), row.get("date"))).fetchall()
+                    if len(placements) == 1:
+                        site = site_by_id.get(int(placements[0]["site_id"]))
+                    elif not placements:
+                        legacy_sites = conn.execute("""
+                            SELECT DISTINCT site_id FROM employees
+                            WHERE lower(email) = lower(?) AND tenant_id = ? AND site_id IS NOT NULL
+                        """, (row.get("employee_email"), tenant_id)).fetchall()
+                        if len(legacy_sites) == 1:
+                            site = site_by_id.get(int(legacy_sites[0]["site_id"]))
+                if site is None:
+                    continue
+                scoped_row = {**row, "site_id": int(site["id"]), "client_id": site.get("client_id")}
+                if not r._approver_can_handle(user, row.get("employee_email") or "", scoped_row):
+                    continue
+                items.append({**scoped_row,
+                              "project_name": site.get("name") or f"Project #{site['id']}"})
+        finally:
+            conn.close()
         return jsonify(ok=True, data=items)
 
     @bp.get("/api/attendance/bulk/<key>/evidence")

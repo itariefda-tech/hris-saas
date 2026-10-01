@@ -249,6 +249,19 @@ def test_desktop_mobile_pages_render(bulk_env):
     assert bulk_env["client"].get("/dashboard/approvals/attendance-bulk").status_code == 200
 
 
+def test_bulk_tab_visible_with_manage_attendance_permission(bulk_env, monkeypatch):
+    bulk_env["actor"][0] = _stage6_actor()
+    original_permissions = r._effective_permissions_for
+    monkeypatch.setattr(r, "_effective_permissions_for", lambda user: {
+        **original_permissions(user), "approve_requests": False, "manage_attendance": True,
+    })
+    page = bulk_env["client"].get("/dashboard/approvals/attendance-bulk")
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert 'href="/dashboard/approvals/attendance-bulk"' in html
+    assert '<span class="hr-binder-tab__label">Approval Bulk</span>' in html
+
+
 def test_bulk_review_lists_all_scoped_projects_from_last_five_submission_days(bulk_env):
     env = bulk_env
     batches = []
@@ -327,6 +340,54 @@ def test_recent_approvals_include_regular_requests_across_projects(bulk_env):
     assert {row["reason"] for row in rows} == {"Recent approval 1", "Recent approval 2"}
     assert {row["project_name"] for row in rows} == {"Stage5 Site", "Project Kedua"}
     assert all(row["request_kind"] == "correction" for row in rows)
+
+
+def test_recent_manual_approval_uses_historical_site_after_assignment_ends(bulk_env):
+    conn = r._db_connect()
+    try:
+        conn.execute("INSERT INTO sites (id, tenant_id, client_id, name, timezone, is_active, created_at) "
+                     "VALUES (50901, 50100, 50200, 'Former Project', 'Asia/Jakarta', 1, CURRENT_TIMESTAMP)")
+        conn.execute("UPDATE assignments SET site_id = 50901, status = 'ENDED', end_date = '2026-07-31' "
+                     "WHERE id = 50700")
+        conn.execute("INSERT INTO manual_attendance_requests "
+                     "(employee_id, client_id, branch_id, employee_name, employee_email, date, time, "
+                     "action, reason, status, created_by_user_id, created_by_email, created_by_role, created_at) "
+                     "VALUES (50500, 50200, 50300, 'Stage5 Worker', 'stage5@test.local', '2026-07-18', "
+                     "'08:00', 'checkin', 'Historical placement', 'PENDING', 50400, 'stage5@test.local', "
+                     "'employee', ?)", (date.today().isoformat() + " 10:00:00",))
+        conn.commit()
+    finally:
+        conn.close()
+
+    bulk_env["actor"][0] = _stage6_actor()
+    response = bulk_env["client"].get("/api/attendance/approvals/recent")
+    assert response.status_code == 200
+    rows = response.get_json()["data"]
+    assert len(rows) == 1
+    assert rows[0]["project_name"] == "Former Project"
+    assert rows[0]["site_id"] == 50901
+
+
+def test_recent_manual_approval_keeps_legacy_employee_site_without_assignment(bulk_env):
+    conn = r._db_connect()
+    try:
+        conn.execute("UPDATE assignments SET status = 'CANCELLED' WHERE id = 50700")
+        conn.execute("INSERT INTO manual_attendance_requests "
+                     "(employee_id, employee_name, employee_email, date, time, action, reason, status, "
+                     "created_by_user_id, created_by_email, created_by_role, created_at) "
+                     "VALUES (50500, 'Stage5 Worker', 'stage5@test.local', '2026-07-18', '08:00', "
+                     "'checkin', 'Legacy employee site', 'PENDING', 50400, 'stage5@test.local', "
+                     "'employee', ?)", (date.today().isoformat() + " 10:00:00",))
+        conn.commit()
+    finally:
+        conn.close()
+
+    bulk_env["actor"][0] = _stage6_actor()
+    response = bulk_env["client"].get("/api/attendance/approvals/recent")
+    assert response.status_code == 200
+    rows = response.get_json()["data"]
+    assert len(rows) == 1
+    assert rows[0]["site_id"] == 50300
 
 
 @pytest.mark.parametrize("actual_checkin, expected_minutes, checkin_day", [("22:00", 480, "2026-07-18"), ("01:00", 300, "2026-07-19")])
