@@ -15,7 +15,11 @@
     const response = await fetch(url, {method:body ? 'POST':'GET', credentials:'same-origin', cache:'no-store', headers, body:body instanceof FormData ? body : body ? JSON.stringify(body) : undefined});
     let result;
     try {result = await response.json();} catch {throw new Error('Respons tidak dapat dibaca. Periksa koneksi atau login kembali.');}
-    if (!response.ok || !result.ok) throw new Error(result.message || 'Permintaan gagal. Silakan coba kembali.');
+    if (!response.ok || !result.ok) {
+      const error = new Error(result.message || 'Permintaan gagal. Silakan coba kembali.');
+      error.status = response.status;
+      throw error;
+    }
     return result;
   }
   function tab(key) {
@@ -51,23 +55,102 @@
     event.preventDefault();const sick=event.currentTarget;const button=sick.querySelector('button');button.disabled=true;
     try {const result=await api('/api/leave/request',new FormData(sick));sick.reset();message(result.message);tab('history');await history();}catch(error){message(error.message,true);}finally{button.disabled=false;}
   });
-  function renderRecentApprovals(rows) {
+  const recentToggle = qs('[data-recent-bulk-toggle]');
+  const recentSelectAll = qs('[data-recent-select-all]');
+  let recentRows = [];
+  let recentSelecting = false;
+  let recentBusy = false;
+  const recentKey = (row) => `${row.request_kind}:${row.id}`;
+  const recentBoxes = () => Array.from(root.querySelectorAll('[data-recent-select-row]'));
+  const selectedRecentRows = () => {
+    const selected = new Set(recentBoxes().filter((box) => box.checked).map((box) => box.value));
+    return recentRows.filter((row) => selected.has(recentKey(row)));
+  };
+  function syncRecentSelection() {
+    if (!review) return;
+    const boxes = recentBoxes();
+    const selected = boxes.filter((box) => box.checked).length;
+    recentToggle.disabled = recentBusy || !boxes.length;
+    recentToggle.setAttribute('aria-pressed', String(recentSelecting));
+    recentToggle.querySelector('[data-recent-bulk-toggle-label]').textContent = recentSelecting ? 'Bulk aktif' : 'Bulk';
+    qs('[data-recent-selection-toolbar]').hidden = !recentSelecting;
+    qs('[data-recent-action-heading]').hidden = recentSelecting;
+    qs('[data-recent-select-all-wrap]').hidden = !recentSelecting;
+    boxes.forEach((box) => { box.hidden = !recentSelecting; box.disabled = recentBusy; });
+    root.querySelectorAll('[data-recent-row-actions]').forEach((actions) => {
+      actions.hidden = recentSelecting;
+      actions.querySelectorAll('button').forEach((button) => { button.disabled = recentBusy; });
+    });
+    recentSelectAll.disabled = recentBusy || !boxes.length;
+    recentSelectAll.checked = Boolean(boxes.length && selected === boxes.length);
+    recentSelectAll.indeterminate = selected > 0 && selected < boxes.length;
+    qs('[data-recent-selection-count]').textContent = `${selected} pengajuan dipilih`;
+    qs('[data-recent-approve-selected]').disabled = recentBusy || selected === 0;
+    qs('[data-recent-reject-selected]').disabled = recentBusy || selected === 0;
+    qs('[data-bulk-refresh]').disabled = recentBusy;
+  }
+  async function decideRecentRows(rows, action, note) {
+    if (recentBusy || !rows.length) return;
+    recentBusy = true;
+    syncRecentSelection();
+    let succeeded = 0;
+    const failures = [];
+    const endpoint = action === 'approve' ? '/api/attendance/approve' : '/api/attendance/reject';
+    for (const row of rows) {
+      message(`Memproses ${succeeded + failures.length + 1} dari ${rows.length} pengajuan…`);
+      try {
+        await api(endpoint, {id: row.id, request_kind: row.request_kind, action, note: note || null});
+        succeeded += 1;
+      } catch (error) {
+        failures.push({key: recentKey(row), reason: error.message});
+        if (error.status === 401 || error.status === 403) {
+          failures.push(...rows.slice(succeeded + failures.length).map((remaining) => ({key: recentKey(remaining), reason: 'Belum diproses karena izin ditolak.'})));
+          break;
+        }
+      }
+    }
+    try {
+      await history(new Set(failures.map((failure) => failure.key)));
+      const summary = `${succeeded} berhasil, ${failures.length} gagal dari ${rows.length} pengajuan.`;
+      message(failures.length ? `${summary} ${failures[0].reason}` : summary, Boolean(failures.length));
+    } finally {
+      recentBusy = false;
+      syncRecentSelection();
+    }
+  }
+  function renderRecentApprovals(rows, selectedKeys) {
     const list = qs('[data-recent-approvals]');
     if (!list) return;
+    const keep = selectedKeys instanceof Set ? selectedKeys : new Set(recentBoxes().filter((box) => box.checked).map((box) => box.value));
+    recentRows = rows;
     list.replaceChildren();
     if (!rows.length) {
-      list.textContent = 'Tidak ada approval Attendance dari semua Project dalam 5 hari kalender terakhir.';
+      recentSelecting = false;
+      list.innerHTML = '<tr><td colspan="8" class="muted">Tidak ada approval Attendance dari semua Project dalam 5 hari kalender terakhir.</td></tr>';
+      syncRecentSelection();
       return;
     }
     rows.forEach((row) => {
-      const card = document.createElement('article');
-      card.className = 'bulk-request';
-      card.innerHTML = `<h3>${esc(row.project_name)} · ${esc(row.employee_name || row.employee_email)}</h3>
-        <p>${esc(row.created_at)} · ${esc(row.date)} · ${esc(row.action || row.correction_type)}</p>
-        <p>${esc(row.reason || '-')}</p>
-        ${row.has_attachment && row.attachment_url ? `<a class="btn secondary" target="_blank" rel="noopener" href="${esc(row.attachment_url)}">Lihat bukti foto</a>` : ''}`;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td><strong>${esc(row.project_name)}</strong></td>
+        <td><strong title="${esc(row.employee_email)}">${esc(row.employee_name || row.employee_email)}</strong></td>
+        <td>${esc(row.created_at)}</td><td>${esc(row.date)}</td>
+        <td>${esc(row.action || row.correction_type)}${row.time ? `<br><small>${esc(row.time)}</small>` : ''}</td>
+        <td>${esc(row.reason || '-')}</td>
+        <td>${row.has_attachment && row.attachment_url ? `<a target="_blank" rel="noopener" href="${esc(row.attachment_url)}">Lihat bukti</a>` : '-'}</td>`;
+      const actionCell = document.createElement('td');
+      actionCell.dataset.recentActionCell = '';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = recentKey(row);
+      box.dataset.recentSelectRow = '';
+      box.setAttribute('aria-label', `Pilih pengajuan ${row.employee_name || row.employee_email} ${row.date}`);
+      box.checked = keep.has(box.value);
+      box.addEventListener('change', syncRecentSelection);
+      actionCell.append(box);
       const actions = document.createElement('div');
-      actions.className = 'actions';
+      actions.className = 'bulk-review-actions';
+      actions.dataset.recentRowActions = '';
       for (const action of ['approve', 'reject']) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -77,29 +160,44 @@
           const note = window.prompt(action === 'reject' ? 'Alasan penolakan (wajib):' : 'Catatan approval (opsional):', '');
           if (note === null) return;
           if (action === 'reject' && !note.trim()) {message('Alasan penolakan wajib diisi.', true);return;}
-          actions.querySelectorAll('button').forEach((item) => item.disabled = true);
-          try {
-            const endpoint = action === 'approve' ? '/api/attendance/approve' : '/api/attendance/reject';
-            const result = await api(endpoint, {id: row.id, request_kind: row.request_kind, action, note: note.trim() || null});
-            message(result.message || 'Keputusan tersimpan.');
-            await history();
-          } catch (error) {
-            message(error.message, true);
-            actions.querySelectorAll('button').forEach((item) => item.disabled = false);
-          }
+          await decideRecentRows([row], action, note.trim());
         });
         actions.append(button);
       }
-      card.append(actions);
-      list.append(card);
+      actionCell.append(actions);
+      tr.append(actionCell);
+      list.append(tr);
+    });
+    syncRecentSelection();
+  }
+  recentToggle?.addEventListener('click', () => {
+    recentSelecting = !recentSelecting;
+    if (!recentSelecting) recentBoxes().forEach((box) => { box.checked = false; });
+    syncRecentSelection();
+  });
+  recentSelectAll?.addEventListener('change', () => {
+    recentBoxes().forEach((box) => { box.checked = recentSelectAll.checked; });
+    syncRecentSelection();
+  });
+  for (const action of ['approve', 'reject']) {
+    qs(`[data-recent-${action}-selected]`)?.addEventListener('click', async () => {
+      const chosen = selectedRecentRows();
+      if (!chosen.length || recentBusy) return;
+      const note = window.prompt(action === 'reject' ? 'Alasan penolakan untuk semua pengajuan terpilih (wajib):' : 'Catatan approval untuk semua pengajuan terpilih (opsional):', '');
+      if (note === null) return;
+      if (action === 'reject' && !note.trim()) {message('Alasan penolakan wajib diisi.', true);return;}
+      if (!window.confirm(`${action === 'approve' ? 'Setujui' : 'Tolak'} ${chosen.length} pengajuan terpilih?`)) return;
+      await decideRecentRows(chosen, action, note.trim());
     });
   }
-  async function history() {
+  async function history(selectedKeys) {
     if (review) {
       try {
-        renderRecentApprovals((await api('/api/attendance/approvals/recent')).data || []);
+        renderRecentApprovals((await api('/api/attendance/approvals/recent')).data || [], selectedKeys);
       } catch (error) {
-        qs('[data-recent-approvals]').textContent = 'Gagal memuat approval semua Project. Gunakan Refresh untuk mencoba kembali.';
+        recentRows = [];
+        qs('[data-recent-approvals]').innerHTML = '<tr><td colspan="8">Gagal memuat approval semua Project. Gunakan Refresh untuk mencoba kembali.</td></tr>';
+        syncRecentSelection();
         message(error.message, true);
       }
     }
@@ -164,6 +262,6 @@
       if(!review){const leaves=await api('/api/leave/my');qs('[data-bulk-leaves]').innerHTML=leaves.data.length?leaves.data.map((leave)=>`<article class="bulk-request"><strong>${esc(leave.date_from)} – ${esc(leave.date_to)}</strong><p>${esc(labels[String(leave.status).toUpperCase()]||leave.status)} · ${esc(leave.reason)}</p></article>`).join(''):'Belum ada pengajuan izin.';}
     }catch(error){message(error.message,true);qs('[data-bulk-history]').textContent='Gagal memuat pengajuan. Gunakan Refresh untuk mencoba kembali.';}
   }
-  qs('[data-bulk-refresh]').addEventListener('click',history);
+  qs('[data-bulk-refresh]').addEventListener('click', () => history());
   history();
 })();

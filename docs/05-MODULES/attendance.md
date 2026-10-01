@@ -205,6 +205,13 @@ Keputusan item reguler memakai endpoint Attendance yang sudah ada. Kiriman prese
 beberapa hari tetap ditampilkan pada bagian terpisah melalui endpoint review canonical
 `GET /api/attendance/bulk?review=1` dan mempertahankan keputusan atomik/revision/bukti.
 Tombol Refresh meminta ulang kedua daftar tanpa mengubah keputusan.
+Daftar recent ditampilkan sebagai tabel Project, Employee, tanggal pengajuan/kerja,
+jenis, alasan, bukti, dan aksi. Toggle Bulk mengikuti pola Daftar Roster: checkbox
+baris menggantikan aksi individual, checkbox header memilih seluruh hasil daftar,
+dan tombol Setujui/Tolak memproses hanya pilihan tersebut. Setiap item memakai
+endpoint keputusan Attendance yang sama secara berurutan; hasil parsial dilaporkan
+dan item gagal yang masih pending tetap dipilih setelah refresh. Tidak ada transaksi
+gabungan lintas pengajuan atau perubahan owner Attendance.
 
 Saat Project dipilih tanpa rentang tanggal eksplisit, Attendance Report default ke
 `Live Presensi`: hanya Employee yang sudah check-in dan belum check-out pada business

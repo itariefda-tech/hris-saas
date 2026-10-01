@@ -119,3 +119,88 @@ def test_bulk_employee_to_approver_browser_and_hard_refresh(bulk_env, monkeypatc
             browser.close()
     finally:
         server.stop()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_recent_approvals_table_select_all_approves_selected_requests(bulk_env, monkeypatch):
+    env = bulk_env
+    approver = _stage6_actor()
+    monkeypatch.setattr(r, "_current_user", lambda: approver)
+    conn = r._db_connect()
+    try:
+        for day in ("2026-07-18", "2026-07-19"):
+            conn.execute(
+                "INSERT INTO manual_attendance_requests "
+                "(employee_id, employee_email, employee_name, date, time, action, reason, status, "
+                "created_by_user_id, created_by_email, created_by_role, created_at) "
+                "VALUES (50500, 'stage5@test.local', 'Stage5 Worker', ?, '08:00', 'checkin', ?, "
+                "'PENDING', 50400, 'stage5@test.local', 'employee', ?)",
+                (day, f"Approval {day}", date.today().isoformat() + " 10:00:00"),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    port = _free_port()
+    server = _ServerThread(env["app"], port)
+    server.start()
+    base = f"http://127.0.0.1:{port}"
+    errors = []
+    try:
+        with sync_playwright() as playwright:
+            browser = _launch_chromium(playwright)
+            context = browser.new_context(viewport={"width": 1280, "height": 900})
+            cookie = env["app"].session_interface.get_signing_serializer(env["app"]).dumps({
+                "user": {"id": approver.id, "email": approver.email, "role": approver.role},
+                "csrf_token": "bulk-browser-csrf",
+            })
+            context.add_cookies([{"name": env["app"].config["SESSION_COOKIE_NAME"], "value": cookie, "url": base}])
+            page = context.new_page()
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(base + "/dashboard/approvals/attendance-bulk")
+            rows = page.locator('[data-recent-approvals] tr')
+            expect(rows).to_have_count(2)
+            expect(page.locator('[data-recent-approvals]')).to_contain_text("Approval 2026-07-18")
+            expect(page.locator('[data-recent-approvals]')).to_contain_text("Approval 2026-07-19")
+            page.locator('[data-recent-bulk-toggle]').click()
+            expect(page.locator('[data-recent-select-row]')).to_have_count(2)
+            page.locator('[data-recent-select-row]').first.check()
+            assert page.locator('[data-recent-select-all]').evaluate("box => box.indeterminate")
+            page.locator('[data-recent-select-all]').check()
+            expect(page.locator('[data-recent-selection-count]')).to_have_text("2 pengajuan dipilih")
+            page.screenshot(path=str(env["tmp"] / "recent-approval-table-desktop.png"), full_page=True)
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            assert page.locator('[data-recent-approvals]').evaluate("body => body.closest('.bulk-review-table-wrap').scrollWidth > body.closest('.bulk-review-table-wrap').clientWidth")
+            page.screenshot(path=str(env["tmp"] / "recent-approval-table-mobile.png"), full_page=True)
+            page.on("dialog", lambda dialog: dialog.accept("Roster dan bukti sudah diperiksa."))
+            fail_once = {"pending": True}
+            def fail_first_decision(route):
+                if fail_once["pending"]:
+                    fail_once["pending"] = False
+                    route.fulfill(status=409, content_type="application/json", body='{"ok":false,"message":"Data berubah."}')
+                else:
+                    route.continue_()
+            page.route("**/api/attendance/approve", fail_first_decision)
+            page.get_by_role("button", name="Setujui terpilih").click()
+            expect(page.locator('[data-bulk-status]')).to_contain_text("1 berhasil, 1 gagal", timeout=20000)
+            expect(page.locator('[data-recent-selection-count]')).to_have_text("1 pengajuan dipilih")
+            assert page.locator('[data-recent-select-row]').is_checked()
+            page.unroute("**/api/attendance/approve", fail_first_decision)
+            page.get_by_role("button", name="Setujui terpilih").click()
+            expect(page.locator('[data-bulk-status]')).to_contain_text("1 berhasil, 0 gagal", timeout=20000)
+            expect(page.locator('[data-recent-approvals]')).to_contain_text("Tidak ada approval Attendance")
+            page.reload()
+            expect(page.locator('[data-recent-approvals]')).to_contain_text("Tidak ada approval Attendance")
+            assert errors == []
+            browser.close()
+    finally:
+        server.stop()
+
+    conn = r._db_connect()
+    try:
+        statuses = [row[0] for row in conn.execute("SELECT status FROM manual_attendance_requests ORDER BY id")]
+        assert statuses == ["APPROVED", "APPROVED"]
+        assert conn.execute("SELECT COUNT(*) FROM attendance WHERE source='manual_request'").fetchone()[0] == 2
+    finally:
+        conn.close()
