@@ -47,7 +47,24 @@ main.content .bulk-workspace .card { min-width: 0; }
 .bulk-review-table tbody tr:last-child td { border-bottom: 0; }
 .bulk-review-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 5%, var(--panel)); }
 .bulk-review-table td:nth-child(6) { min-width: 190px; max-width: 300px; overflow-wrap: anywhere; }
+.bulk-review-table th:first-child, .bulk-review-table td:first-child {
+  min-width: 140px;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--panel);
+  box-shadow: 4px 0 10px -8px var(--text);
+}
+.bulk-review-table th:first-child { z-index: 3; }
+.bulk-review-table td:first-child input { margin-right: 6px; vertical-align: middle; }
+.bulk-review-table td:nth-child(2) { min-width: 135px; }
 .bulk-review-table .bulk-review-action-head { min-width: 132px; }
+.bulk-review-table.is-selecting th:last-child, .bulk-review-table.is-selecting td:last-child { display: none; }
+.bulk-review-table.is-selecting [data-recent-project-heading] { display: none; }
+.bulk-review-project-head label { gap: 8px; white-space: nowrap; }
+.bulk-review-days { margin-top: 7px; font-size: 12px; color: var(--muted); }
+.bulk-review-days summary { cursor: pointer; color: var(--accent); font-weight: 700; }
+.bulk-review-days > div { padding-top: 5px; white-space: nowrap; }
 .bulk-review-table .bulk-review-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .bulk-review-table .bulk-review-actions .btn { padding: 7px 10px; }
 .bulk-workspace .bulk-review-table label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
@@ -82,12 +99,5 @@ main.content .bulk-workspace .card { min-width: 0; }
   .bulk-tabs .btn { flex: 1; }
   .bulk-workspace .card { padding: 16px; }
   .bulk-review-scroll-hint { display: block; margin: 0 0 8px; font-size: 12px; }
-  .bulk-review-table .bulk-review-action-head { min-width: 100px; }
-  .bulk-review-table th:last-child, .bulk-review-table td:last-child {
-    position: sticky;
-    right: 0;
-    z-index: 1;
-    background: var(--panel);
-    box-shadow: -4px 0 10px -8px var(--text);
-  }
+  .bulk-review-table th:first-child, .bulk-review-table td:first-child { min-width: 125px; max-width: 125px; }
 }

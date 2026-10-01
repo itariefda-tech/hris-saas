@@ -4,7 +4,7 @@ from flask import session
 import pytest
 
 import app as r
-from tests.test_attendance_bulk import bulk_env, photo_bytes, counts
+from tests.test_attendance_bulk import bulk_env, photo_bytes, counts, submit
 from tests.test_attendance_correction_stage6 import _stage6_actor, _stage6_employee
 from tests.test_outsource_enterprise_playwright_smoke import _ServerThread, _free_port, _launch_chromium
 
@@ -83,21 +83,22 @@ def test_bulk_employee_to_approver_browser_and_hard_refresh(bulk_env, monkeypatc
             expect(review.get_by_role('button', name='Refresh daftar approval')).to_be_visible()
             review.get_by_role('button', name='Refresh daftar approval').click()
             expect(review.locator('[data-recent-approvals]')).to_contain_text('Regular approval from Project')
+            manual_row = review.locator('[data-recent-approvals] tr').filter(has_text='Regular approval from Project')
             review.once('dialog', lambda dialog: dialog.accept('Bukti tidak sesuai.'))
-            review.locator('[data-recent-approvals]').get_by_role('button', name='Tolak').click()
-            expect(review.locator('[data-recent-approvals]')).to_contain_text('Tidak ada approval Attendance')
-            expect(review.locator('[data-bulk-history]')).to_contain_text("5 hari")
-            review.get_by_text("Rincian tanggal dan keputusan").click()
+            manual_row.get_by_role('button', name='Tolak').click()
+            expect(review.locator('[data-recent-approvals]')).not_to_contain_text('Regular approval from Project')
+            batch_row = review.locator('[data-recent-approvals] tr').filter(has_text='Presensi susulan · 5 hari menunggu')
+            batch_row.get_by_text('Rincian 5 hari').click()
             review.screenshot(path=str(env["tmp"] / "bulk-review.png"), full_page=True)
             with review.expect_popup() as popup:
-                review.get_by_role("link", name="Lihat bukti foto").click()
+                batch_row.get_by_role("link", name="Lihat bukti").click()
             popup.value.wait_for_load_state()
             assert popup.value.url.startswith(base + "/api/attendance/bulk/")
-            review.locator('[name=note]').fill("Bukti dan roster diverifikasi.")
-            review.get_by_role("button", name="Setujui seluruh hari").click()
-            expect(review.locator('[data-bulk-history]')).to_contain_text("Disetujui", timeout=20000)
+            review.once('dialog', lambda dialog: dialog.accept('Bukti dan roster diverifikasi.'))
+            batch_row.get_by_role("button", name="Setujui").click()
+            expect(review.locator('[data-recent-approvals]')).to_contain_text('Tidak ada approval Attendance', timeout=20000)
             review.reload()
-            expect(review.locator('[data-bulk-history]')).to_contain_text("Disetujui")
+            expect(review.locator('[data-recent-approvals]')).to_contain_text('Tidak ada approval Attendance')
             page.reload()
             page.get_by_role("button", name="Riwayat", exact=True).click()
             expect(page.locator('[data-bulk-history]')).to_contain_text("Disetujui")
@@ -124,11 +125,13 @@ def test_bulk_employee_to_approver_browser_and_hard_refresh(bulk_env, monkeypatc
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
 def test_recent_approvals_table_select_all_approves_selected_requests(bulk_env, monkeypatch):
     env = bulk_env
+    batch_response = submit(env)
+    assert batch_response.status_code == 201, batch_response.get_json()
     approver = _stage6_actor()
     monkeypatch.setattr(r, "_current_user", lambda: approver)
     conn = r._db_connect()
     try:
-        for day in ("2026-07-18", "2026-07-19"):
+        for day in ("2026-07-25", "2026-07-26"):
             conn.execute(
                 "INSERT INTO manual_attendance_requests "
                 "(employee_id, employee_email, employee_name, date, time, action, reason, status, "
@@ -159,19 +162,23 @@ def test_recent_approvals_table_select_all_approves_selected_requests(bulk_env, 
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(base + "/dashboard/approvals/attendance-bulk")
             rows = page.locator('[data-recent-approvals] tr')
-            expect(rows).to_have_count(2)
-            expect(page.locator('[data-recent-approvals]')).to_contain_text("Approval 2026-07-18")
-            expect(page.locator('[data-recent-approvals]')).to_contain_text("Approval 2026-07-19")
+            expect(rows).to_have_count(3)
+            expect(page.locator('[data-recent-approvals]')).to_contain_text("Approval 2026-07-25")
+            expect(page.locator('[data-recent-approvals]')).to_contain_text("Approval 2026-07-26")
+            expect(page.locator('[data-recent-approvals]')).to_contain_text("Presensi susulan · 5 hari menunggu")
+            assert page.locator('[data-bulk-history]').count() == 0
             page.locator('[data-recent-bulk-toggle]').click()
-            expect(page.locator('[data-recent-select-row]')).to_have_count(2)
+            expect(page.locator('[data-recent-select-row]')).to_have_count(3)
             page.locator('[data-recent-select-row]').first.check()
             assert page.locator('[data-recent-select-all]').evaluate("box => box.indeterminate")
             page.locator('[data-recent-select-all]').check()
-            expect(page.locator('[data-recent-selection-count]')).to_have_text("2 pengajuan dipilih")
+            expect(page.locator('[data-recent-selection-count]')).to_have_text("3 pengajuan dipilih")
             page.screenshot(path=str(env["tmp"] / "recent-approval-table-desktop.png"), full_page=True)
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             assert page.locator('[data-recent-approvals]').evaluate("body => body.closest('.bulk-review-table-wrap').scrollWidth > body.closest('.bulk-review-table-wrap').clientWidth")
+            assert page.locator('[data-recent-select-all]').evaluate("box => { const wrap = box.closest('.bulk-review-table-wrap').getBoundingClientRect(); const rect = box.getBoundingClientRect(); return rect.left >= wrap.left && rect.right <= wrap.right; }")
+            assert page.locator('[data-recent-project-cell]').first.evaluate("cell => cell.getBoundingClientRect().left >= cell.closest('.bulk-review-table-wrap').getBoundingClientRect().left")
             page.screenshot(path=str(env["tmp"] / "recent-approval-table-mobile.png"), full_page=True)
             page.on("dialog", lambda dialog: dialog.accept("Roster dan bukti sudah diperiksa."))
             fail_once = {"pending": True}
@@ -183,7 +190,7 @@ def test_recent_approvals_table_select_all_approves_selected_requests(bulk_env, 
                     route.continue_()
             page.route("**/api/attendance/approve", fail_first_decision)
             page.get_by_role("button", name="Setujui terpilih").click()
-            expect(page.locator('[data-bulk-status]')).to_contain_text("1 berhasil, 1 gagal", timeout=20000)
+            expect(page.locator('[data-bulk-status]')).to_contain_text("2 berhasil, 1 gagal", timeout=20000)
             expect(page.locator('[data-recent-selection-count]')).to_have_text("1 pengajuan dipilih")
             assert page.locator('[data-recent-select-row]').is_checked()
             page.unroute("**/api/attendance/approve", fail_first_decision)
@@ -202,5 +209,6 @@ def test_recent_approvals_table_select_all_approves_selected_requests(bulk_env, 
         statuses = [row[0] for row in conn.execute("SELECT status FROM manual_attendance_requests ORDER BY id")]
         assert statuses == ["APPROVED", "APPROVED"]
         assert conn.execute("SELECT COUNT(*) FROM attendance WHERE source='manual_request'").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM attendance_correction_requests WHERE status='APPROVED' AND correction_key LIKE 'bulk:%'").fetchone()[0] == 5
     finally:
         conn.close()

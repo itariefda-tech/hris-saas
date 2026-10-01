@@ -297,14 +297,22 @@ def test_bulk_review_lists_all_scoped_projects_from_last_five_submission_days(bu
     page = env["client"].get("/dashboard/approvals/attendance-bulk")
     assert page.status_code == 200
     html = page.get_data(as_text=True)
-    assert "Approval Bulk" in html and "5 hari kalender terbaru" in html
+    assert "Approval Bulk" in html and "5 hari kalender terakhir" in html
     assert "Kembali ke Approval" not in html
     assert "Muat ulang" not in html
+    assert 'data-recent-approvals' in html
+    assert 'data-bulk-history' not in html
     listed = env["client"].get("/api/attendance/bulk?review=1")
     assert listed.status_code == 200
     rows = listed.get_json()["data"]
     assert {row["key"] for row in rows} == {batches[1]["key"], batches[2]["key"]}
     assert {day["site_id"] for row in rows for day in row["days"]} == {50300, 50901}
+    recent = env["client"].get("/api/attendance/approvals/recent")
+    assert recent.status_code == 200
+    table_rows = recent.get_json()["data"]
+    assert {row["id"] for row in table_rows} == {batches[1]["key"], batches[2]["key"]}
+    assert {row["project_name"] for row in table_rows} == {"Stage5 Site", "Project Kedua"}
+    assert all(row["request_kind"] == "bulk" and row["batch"]["days"] for row in table_rows)
 
 
 def test_recent_approvals_include_regular_requests_across_projects(bulk_env):

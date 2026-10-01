@@ -192,8 +192,9 @@ pada Site tersebut sebelum menerapkan limit. Endpoint approval dan hak keputusan
 tetap mengikuti pemilik domain masing-masing. Tab Movement & Rehire serta Workflow
 Analytics tetap lintas Project dan diberi keterangan cakupan pada tampilan.
 
-Approval Bulk adalah tab ketiga pada binder Attendance. Daftar utama membaca pending
-Manual Attendance dan regularization dari seluruh Project dalam tenant/scope approver
+Approval Bulk adalah tab ketiga pada binder Attendance. Satu tabel membaca pending
+Manual Attendance, regularization, dan kiriman presensi beberapa hari dari seluruh
+Project dalam tenant/scope approver
 melalui `GET /api/attendance/approvals/recent`, dengan jendela lima hari kalender
 terakhir termasuk hari ini berdasarkan tanggal pengajuan, bukan tanggal kerja.
 Tab dan navigasi Attendance mengikuti izin `approve_requests` atau `manage_attendance`
@@ -202,15 +203,17 @@ Untuk pengajuan manual, label Project diambil dari Assignment pada tanggal kerja
 `branch_id` legacy tidak dianggap sebagai `sites.id`. Riwayat Assignment yang sudah
 berakhir tetap dapat dipakai untuk memberi label Project pada pengajuan pending.
 Keputusan item reguler memakai endpoint Attendance yang sudah ada. Kiriman presensi
-beberapa hari tetap ditampilkan pada bagian terpisah melalui endpoint review canonical
-`GET /api/attendance/bulk?review=1` dan mempertahankan keputusan atomik/revision/bukti.
-Tombol Refresh meminta ulang kedua daftar tanpa mengubah keputusan.
-Daftar recent ditampilkan sebagai tabel Project, Employee, tanggal pengajuan/kerja,
+beberapa hari menjadi satu baris per kiriman dalam tabel yang sama, dengan rincian hari
+yang dapat dibuka, dan tetap memakai endpoint keputusan atomik/revision/bukti
+`POST /api/attendance/bulk/<key>/decision`. `GET /api/attendance/bulk?review=1`
+tetap tersedia untuk kontrak review canonical. Tombol Refresh meminta ulang tabel.
+Daftar ditampilkan sebagai tabel Project, Employee, tanggal pengajuan/kerja,
 jenis, alasan, bukti, dan aksi. Toggle Bulk mengikuti pola Daftar Roster: checkbox
 baris menggantikan aksi individual, checkbox header memilih seluruh hasil daftar,
-dan tombol Setujui/Tolak memproses hanya pilihan tersebut. Setiap item memakai
-endpoint keputusan Attendance yang sama secara berurutan; hasil parsial dilaporkan
-dan item gagal yang masih pending tetap dipilih setelah refresh. Tidak ada transaksi
+dan tombol Setujui/Tolak memproses hanya pilihan tersebut. Item regular memakai endpoint
+Attendance, sedangkan kiriman beberapa hari memakai endpoint keputusan bulk, secara
+berurutan; hasil parsial dilaporkan dan item gagal yang masih pending tetap dipilih
+setelah refresh. Tidak ada transaksi
 gabungan lintas pengajuan atau perubahan owner Attendance.
 
 Saat Project dipilih tanpa rentang tanggal eksplisit, Attendance Report default ke

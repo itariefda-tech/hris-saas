@@ -73,8 +73,8 @@
     recentToggle.disabled = recentBusy || !boxes.length;
     recentToggle.setAttribute('aria-pressed', String(recentSelecting));
     recentToggle.querySelector('[data-recent-bulk-toggle-label]').textContent = recentSelecting ? 'Bulk aktif' : 'Bulk';
+    qs('#recentApprovalsTable').classList.toggle('is-selecting', recentSelecting);
     qs('[data-recent-selection-toolbar]').hidden = !recentSelecting;
-    qs('[data-recent-action-heading]').hidden = recentSelecting;
     qs('[data-recent-select-all-wrap]').hidden = !recentSelecting;
     boxes.forEach((box) => { box.hidden = !recentSelecting; box.disabled = recentBusy; });
     root.querySelectorAll('[data-recent-row-actions]').forEach((actions) => {
@@ -96,23 +96,33 @@
     let succeeded = 0;
     const failures = [];
     const endpoint = action === 'approve' ? '/api/attendance/approve' : '/api/attendance/reject';
-    for (const row of rows) {
-      message(`Memproses ${succeeded + failures.length + 1} dari ${rows.length} pengajuan…`);
+    for (const [index, row] of rows.entries()) {
+      message(`Memproses ${index + 1} dari ${rows.length} pengajuan…`);
       try {
-        await api(endpoint, {id: row.id, request_kind: row.request_kind, action, note: note || null});
+        if (row.request_kind === 'bulk') {
+          const batch = row.batch;
+          await api(`/api/attendance/bulk/${encodeURIComponent(batch.key)}/decision`, {
+            action: action.toUpperCase(), note,
+            revisions: Object.fromEntries(batch.days.map((day) => [String(day.id), day.revision])),
+            routing_revisions: Object.fromEntries(batch.days.map((day) => [String(day.id), day.routing_revision]))
+          });
+        } else {
+          await api(endpoint, {id: row.id, request_kind: row.request_kind, action, note: note || null});
+        }
         succeeded += 1;
       } catch (error) {
         failures.push({key: recentKey(row), reason: error.message});
         if (error.status === 401 || error.status === 403) {
-          failures.push(...rows.slice(succeeded + failures.length).map((remaining) => ({key: recentKey(remaining), reason: 'Belum diproses karena izin ditolak.'})));
+          failures.push(...rows.slice(index + 1).map((remaining) => ({key: recentKey(remaining), reason: 'Belum diproses karena izin ditolak.'})));
           break;
         }
       }
     }
     try {
-      await history(new Set(failures.map((failure) => failure.key)));
+      const refreshed = await history(new Set(failures.map((failure) => failure.key)));
       const summary = `${succeeded} berhasil, ${failures.length} gagal dari ${rows.length} pengajuan.`;
-      message(failures.length ? `${summary} ${failures[0].reason}` : summary, Boolean(failures.length));
+      if (refreshed) message(failures.length ? `${summary} ${failures[0].reason}` : summary, Boolean(failures.length));
+      else message(`${summary} Daftar belum dapat dimuat ulang; tekan Refresh.`, true);
     } finally {
       recentBusy = false;
       syncRecentSelection();
@@ -132,9 +142,9 @@
     }
     rows.forEach((row) => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td><strong>${esc(row.project_name)}</strong></td>
+      tr.innerHTML = `<td data-recent-project-cell><strong>${esc(row.project_name)}</strong></td>
         <td><strong title="${esc(row.employee_email)}">${esc(row.employee_name || row.employee_email)}</strong></td>
-        <td>${esc(row.created_at)}</td><td>${esc(row.date)}</td>
+        <td>${esc(row.created_at)}</td><td>${esc(row.date)}${row.request_kind === 'bulk' ? `<details class="bulk-review-days"><summary>Rincian ${row.batch.days.length} hari</summary>${row.batch.days.map((day) => `<div>${esc(day.work_date)} · ${esc(day.checkin)}${day.checkout ? ` – ${esc(day.checkout)}` : ''} · ${esc(labels[day.status] || day.status)}</div>`).join('')}</details>` : ''}</td>
         <td>${esc(row.action || row.correction_type)}${row.time ? `<br><small>${esc(row.time)}</small>` : ''}</td>
         <td>${esc(row.reason || '-')}</td>
         <td>${row.has_attachment && row.attachment_url ? `<a target="_blank" rel="noopener" href="${esc(row.attachment_url)}">Lihat bukti</a>` : '-'}</td>`;
@@ -147,7 +157,7 @@
       box.setAttribute('aria-label', `Pilih pengajuan ${row.employee_name || row.employee_email} ${row.date}`);
       box.checked = keep.has(box.value);
       box.addEventListener('change', syncRecentSelection);
-      actionCell.append(box);
+      tr.querySelector('[data-recent-project-cell]').prepend(box);
       const actions = document.createElement('div');
       actions.className = 'bulk-review-actions';
       actions.dataset.recentRowActions = '';
@@ -194,51 +204,25 @@
     if (review) {
       try {
         renderRecentApprovals((await api('/api/attendance/approvals/recent')).data || [], selectedKeys);
+        return true;
       } catch (error) {
         recentRows = [];
         qs('[data-recent-approvals]').innerHTML = '<tr><td colspan="8">Gagal memuat approval semua Project. Gunakan Refresh untuk mencoba kembali.</td></tr>';
         syncRecentSelection();
         message(error.message, true);
+        return false;
       }
     }
     try {
-      const result=await api('/api/attendance/bulk'+(review?'?review=1':''));
+      const result=await api('/api/attendance/bulk');
       const list=qs('[data-bulk-history]');list.replaceChildren();
       if(!result.data.length)list.textContent='Belum ada pengajuan presensi beberapa hari.';
       result.data.forEach((batch) => {
         const card=document.createElement('article');card.className='bulk-request';
-        card.innerHTML=`<h3>${esc(batch.days[0].work_date)} – ${esc(batch.days.at(-1).work_date)} · ${batch.days.length} hari</h3><p>${esc(labels[batch.status]||batch.status)}${review?' · '+esc(batch.employee):''}</p><p>${esc(batch.reason)}</p><a class="btn secondary" target="_blank" rel="noopener" href="${esc(batch.evidence_url)}">Lihat bukti foto</a><details><summary>Rincian tanggal dan keputusan</summary>${batch.days.map((day) => `<p>${esc(day.work_date)} · ${esc(day.checkin)}${day.checkout?' – '+esc(day.checkout):''} · ${esc(labels[day.status]||day.status)}${day.note?' · '+esc(day.note):''}</p>`).join('')}</details>`;
+        card.innerHTML=`<h3>${esc(batch.days[0].work_date)} – ${esc(batch.days.at(-1).work_date)} · ${batch.days.length} hari</h3><p>${esc(labels[batch.status]||batch.status)}</p><p>${esc(batch.reason)}</p><a class="btn secondary" target="_blank" rel="noopener" href="${esc(batch.evidence_url)}">Lihat bukti foto</a><details><summary>Rincian tanggal dan keputusan</summary>${batch.days.map((day) => `<p>${esc(day.work_date)} · ${esc(day.checkin)}${day.checkout?' – '+esc(day.checkout):''} · ${esc(labels[day.status]||day.status)}${day.note?' · '+esc(day.note):''}</p>`).join('')}</details>`;
         const revisions = Object.fromEntries(batch.days.map((day) => [String(day.id), day.revision]));
         const pending = batch.days.filter((day) => day.status === 'PENDING');
-        if (review && pending.length) {
-          const decision = document.createElement('form');
-          const target = pending.length === batch.days.length ? 'seluruh hari' : `${pending.length} hari menunggu`;
-          decision.innerHTML = `<label>Catatan keputusan<textarea class="input" name="note" rows="2" maxlength="2000"></textarea></label><div class="actions"><button class="btn primary" type="submit" value="APPROVE">Setujui ${target}</button><button class="btn danger" type="submit" value="REJECT">Tolak ${target}</button></div>`;
-          decision.addEventListener('submit', async (event) => {
-            event.preventDefault();
-            const action = event.submitter.value;
-            const note = decision.elements.note.value.trim();
-            if (action === 'REJECT' && !note) {
-              message('Alasan penolakan wajib diisi.', true);
-              return;
-            }
-            decision.querySelectorAll('button').forEach((button) => button.disabled = true);
-            try {
-              const result = await api(`/api/attendance/bulk/${encodeURIComponent(batch.key)}/decision`, {
-                action, note, revisions,
-                routing_revisions: Object.fromEntries(batch.days.map((day) => [String(day.id), day.routing_revision]))
-              });
-              message(result.message);
-              await history();
-            } catch (error) {
-              message(error.message, true);
-            } finally {
-              decision.querySelectorAll('button').forEach((button) => button.disabled = false);
-            }
-          });
-          card.append(decision);
-        }
-        if (!review && pending.length) {
+        if (pending.length) {
           const cancel = document.createElement('button');
           cancel.type = 'button';
           cancel.className = 'btn secondary';
@@ -259,7 +243,7 @@
         }
         list.append(card);
       });
-      if(!review){const leaves=await api('/api/leave/my');qs('[data-bulk-leaves]').innerHTML=leaves.data.length?leaves.data.map((leave)=>`<article class="bulk-request"><strong>${esc(leave.date_from)} – ${esc(leave.date_to)}</strong><p>${esc(labels[String(leave.status).toUpperCase()]||leave.status)} · ${esc(leave.reason)}</p></article>`).join(''):'Belum ada pengajuan izin.';}
+      const leaves=await api('/api/leave/my');qs('[data-bulk-leaves]').innerHTML=leaves.data.length?leaves.data.map((leave)=>`<article class="bulk-request"><strong>${esc(leave.date_from)} – ${esc(leave.date_to)}</strong><p>${esc(labels[String(leave.status).toUpperCase()]||leave.status)} · ${esc(leave.reason)}</p></article>`).join(''):'Belum ada pengajuan izin.';
     }catch(error){message(error.message,true);qs('[data-bulk-history]').textContent='Gagal memuat pengajuan. Gunakan Refresh untuk mencoba kembali.';}
   }
   qs('[data-bulk-refresh]').addEventListener('click', () => history());

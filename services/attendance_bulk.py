@@ -341,24 +341,27 @@ def bulk_attendance_bp(r):
         finally:
             conn.close()
 
+    def list_batches(conn, user, review):
+        rows = conn.execute("""SELECT * FROM attendance_correction_requests WHERE tenant_id = ?
+            AND correction_key LIKE 'bulk:%' ORDER BY id DESC""", (r._resolve_tenant_id_for_user(user),)).fetchall()
+        groups = {}
+        for raw in rows:
+            row = dict(raw)
+            if review or row["employee_user_id"] == user.id:
+                groups.setdefault(_metadata(row)["key"], []).append(row)
+        cutoff = (date.fromisoformat(r._today_key()) - timedelta(days=4)).isoformat() if review else None
+        return [batch_payload(sorted(rows, key=lambda row: row["work_date"]), conn)
+            for rows in groups.values()
+            if not review or (all(can_review(user, row) for row in rows)
+                              and min(str(row["created_at"] or "")[:10] for row in rows) >= cutoff)]
+
     @bp.get("/api/attendance/bulk")
     def list_api():
         review = request.args.get("review") == "1"
         user = user_for(review)
         conn = r._db_connect()
         try:
-            rows = conn.execute("""SELECT * FROM attendance_correction_requests WHERE tenant_id = ?
-                AND correction_key LIKE 'bulk:%' ORDER BY id DESC""", (r._resolve_tenant_id_for_user(user),)).fetchall()
-            groups = {}
-            for raw in rows:
-                row = dict(raw)
-                if review or row["employee_user_id"] == user.id:
-                    groups.setdefault(_metadata(row)["key"], []).append(row)
-            cutoff = (date.fromisoformat(r._today_key()) - timedelta(days=4)).isoformat() if review else None
-            return jsonify(ok=True, data=[batch_payload(sorted(rows, key=lambda row: row["work_date"]), conn)
-                for rows in groups.values()
-                if not review or (all(can_review(user, row) for row in rows)
-                                  and min(str(row["created_at"] or "")[:10] for row in rows) >= cutoff)])
+            return jsonify(ok=True, data=list_batches(conn, user, review))
         finally:
             conn.close()
 
@@ -404,9 +407,31 @@ def bulk_attendance_bp(r):
                 if not r._approver_can_handle(user, row.get("employee_email") or "", scoped_row):
                     continue
                 items.append({**scoped_row,
-                              "project_name": site.get("name") or f"Project #{site['id']}"})
+                               "project_name": site.get("name") or f"Project #{site['id']}"})
+            for batch in list_batches(conn, user, True):
+                pending = [day for day in batch["days"] if day["status"] == "PENDING"]
+                if not pending or any(int(day["site_id"]) not in site_by_id for day in batch["days"]):
+                    continue
+                projects = list(dict.fromkeys(
+                    site_by_id[int(day["site_id"])].get("name") or f"Project #{day['site_id']}"
+                    for day in batch["days"]
+                ))
+                employee = conn.execute("""SELECT COALESCE(NULLIF(full_name, ''), NULLIF(name, ''), ?)
+                    FROM employees WHERE lower(email) = lower(?) AND tenant_id = ? LIMIT 1""",
+                    (batch["employee"], batch["employee"], tenant_id)).fetchone()
+                dates = [day["work_date"] for day in batch["days"]]
+                items.append({"request_kind": "bulk", "id": batch["key"],
+                              "project_name": ", ".join(projects),
+                              "employee_name": employee[0] if employee else batch["employee"],
+                              "employee_email": batch["employee"],
+                              "created_at": batch["created_at"],
+                              "date": dates[0] if len(dates) == 1 else f"{dates[0]} – {dates[-1]}",
+                              "action": f"Presensi susulan · {len(pending)} hari menunggu",
+                              "reason": batch["reason"], "has_attachment": True,
+                              "attachment_url": batch["evidence_url"], "batch": batch})
         finally:
             conn.close()
+        items.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
         return jsonify(ok=True, data=items)
 
     @bp.get("/api/attendance/bulk/<key>/evidence")
