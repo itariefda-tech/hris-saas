@@ -1020,12 +1020,12 @@
 
   .matrix-footer-content-grid {
     display: grid;
-    grid-template-columns: 320px 1fr;
+    grid-template-columns: minmax(440px, 36%) minmax(0, 1fr);
     gap: 16px;
   }
-  @media (max-width: 900px) {
+  @media (max-width: 1180px) {
     .matrix-footer-content-grid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
   .matrix-legend-card, .matrix-signatures-card {
@@ -1044,18 +1044,21 @@
   }
   .matrix-legend-table {
     width: 100%;
+    min-width: 380px;
     border-collapse: collapse;
     font-size: 12.5px;
   }
+  .matrix-legend-table-wrap { max-width: 100%; overflow-x: auto; }
+  .matrix-legend-table td:nth-child(2), .matrix-legend-table td:nth-child(3) { white-space: nowrap; }
   .matrix-legend-table th, .matrix-legend-table td {
     padding: 6px 10px;
     border-bottom: 1px solid var(--border);
     text-align: left;
     vertical-align: middle;
   }
-  .matrix-legend-table th:first-child, .matrix-legend-table td:first-child { width: 36%; }
-  .matrix-legend-table th:nth-child(2), .matrix-legend-table td:nth-child(2) { width: 30%; }
-  .matrix-legend-table th:nth-child(3), .matrix-legend-table td:nth-child(3) { width: 34%; }
+  .matrix-legend-table th:first-child, .matrix-legend-table td:first-child { width: 20%; }
+  .matrix-legend-table th:nth-child(2), .matrix-legend-table td:nth-child(2) { width: 34%; }
+  .matrix-legend-table th:nth-child(3), .matrix-legend-table td:nth-child(3) { width: 46%; }
   .matrix-legend-table .matrix-shift-badge { display: inline-flex; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
   .matrix-legend-table th {
     font-size: 10.5px;
@@ -1065,7 +1068,7 @@
 
   .matrix-signatures-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
   }
   @media (max-width: 768px) {
