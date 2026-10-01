@@ -121,6 +121,23 @@ def test_shift_scope_route_renders_owner_and_allows_same_name_per_scope(tmp_path
         assert "Site / Branch / Project" not in shift_section
         assert html.count("Shift Malam") >= 2
         assert "Client route" in html and "Site route" in html
+        other_conn = presensi._db_connect()
+        try:
+            other_site = int(other_conn.execute(
+                "INSERT INTO sites(client_id,name,is_active,tenant_id,created_at) "
+                "VALUES(?, 'Other Filter Site', 1, ?, CURRENT_TIMESTAMP)",
+                (client_id, tenant_id),
+            ).lastrowid)
+            other_conn.commit()
+        finally:
+            other_conn.close()
+        presensi._create_shift("Pagi Reguler", "07:00", "15:00", 0,
+                               tenant_id=tenant_id, code="PR", scope_type="SITE", site_id=other_site)
+        filtered = client.get(f"/dashboard/admin/policies?tab=shift&shift_tab=shift-setup&site_id={site_id}")
+        assert filtered.status_code == 200
+        filtered_html = filtered.get_data(as_text=True)
+        assert "Pagi Reguler" not in filtered_html
+        assert "Shift Malam" in filtered_html
     conn=sqlite3.connect(db_path); rows=conn.execute("SELECT name,scope_type,client_id,site_id,code,rules_json FROM shifts WHERE name='Shift Malam' ORDER BY scope_type").fetchall(); conn.close()
     assert len(rows)==2 and {row[1] for row in rows}=={"CLIENT","SITE"}
     assert [row[4] for row in rows] == ["SM", "SM"]

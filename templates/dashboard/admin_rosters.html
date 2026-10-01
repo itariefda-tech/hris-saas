@@ -215,7 +215,7 @@
   .roster-method-panel .hr-binder-tab { cursor:pointer; }
   .roster-method-content { padding:0; border-top:1px solid var(--border); }
   .roster-method-content > .roster-daily-editor,
-  .roster-method-content .rotation-setup { margin:0; border:0; border-radius:0; box-shadow:none; }
+  .roster-method-content .rotation-setup { width:calc(100% - 24px); margin:12px; border-radius:14px; box-shadow:none; }
   .roster-method-content > .rotation-shell { margin:0; }
   .roster-duty-coverage-modal { width:min(1180px,calc(100vw - 32px)); max-height:calc(100vh - 32px); overflow:auto; }
   .roster-duty-coverage-modal .dc-header { padding-top:0; }
@@ -1507,7 +1507,7 @@
           <select class="input" id="roster-shift" name="shift_id" required disabled>
             <option value="">Pilih Shift</option>
             {% for sh in shift_options %}
-            <option value="{{ sh.id }}">{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}{% if sh.is_off_day %} · Off Day{% endif %}</option>
+            <option value="{{ sh.id }}">{{ sh.name }}{% if sh.display_code %} · {{ sh.display_code }}{% endif %}{% if sh.is_off_day %} · Off Day{% endif %}</option>
             {% endfor %}
           </select>
         </div>
@@ -1755,7 +1755,7 @@
           <select class="input" id="roster-edit-shift" name="shift_id" required>
             <option value="">Pilih Shift</option>
             {% for sh in shift_options %}
-            <option value="{{ sh.id }}">{{ sh.name }}{% if sh.code %} · {{ sh.code }}{% endif %}{% if sh.is_off_day %} · Off Day{% endif %}</option>
+            <option value="{{ sh.id }}">{{ sh.name }}{% if sh.display_code %} · {{ sh.display_code }}{% endif %}{% if sh.is_off_day %} · Off Day{% endif %}</option>
             {% endfor %}
           </select>
         </div>

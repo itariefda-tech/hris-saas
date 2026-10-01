@@ -47,6 +47,7 @@
   function setupShiftEntries() {
     return Array.from(setupShiftsBox.children).map((row, index) => ({
       key: 'setup-' + index,
+      existing_id: row.querySelector('[data-existing-shift]').value,
       name: row.querySelector('[data-setup-shift-name]').value.trim(),
       start_time: row.querySelector('[data-setup-shift-start]').value,
       end_time: row.querySelector('[data-setup-shift-end]').value,
@@ -65,6 +66,11 @@
     for (let index = 0; index < count; index++) {
       const row = elem('div', '', 'daily-shift-setup-row');
       const item = saved[index] || {};
+      const existing = elem('select', '', 'input'); existing.dataset.existingShift = '';
+      existing.append(option('', 'Buat Shift baru'));
+      shifts().filter(shift => typeof shift.id === 'number').forEach(shift =>
+        existing.append(option(shift.id, shift.name + (shift.is_off_day ? ' · Off' : ''))));
+      existing.value = item.existing_id || '';
       const kind = elem('button', '', 'rotation-setup-shift-kind'); kind.type = 'button'; kind.dataset.setupShiftKind = ''; kind.setAttribute('role', 'switch');
       kind.append(elem('span', 'Work', 'rotation-setup-shift-kind-work'), elem('span', 'Off', 'rotation-setup-shift-kind-off'));
       const name = input('text', item.name || ''); name.required = true; name.maxLength = 120; name.placeholder = 'Nama Shift'; name.dataset.setupShiftName = '';
@@ -79,15 +85,29 @@
       };
       kind.addEventListener('click', () => { applyKind(kind.getAttribute('aria-checked') !== 'true'); refreshSiteContext(); invalidate(); });
       applyKind(Boolean(item.is_off_day));
-      [
+      field(row, 'Shift tersimpan', existing);
+      const newShiftFields = [
         field(row, 'Jenis', kind), field(row, 'Nama Shift', name), field(row, 'Mulai', startTime), field(row, 'Selesai', endTime),
-        field(row, 'Grace (mnt)', grace), field(row, 'Minimum Work (mnt)', minimum), field(row, 'Durasi (hari)', duration),
-      ].forEach(control => control.closest('.form-row').querySelector('.label').classList.toggle('sr-only', index > 0));
+        field(row, 'Grace (mnt)', grace), field(row, 'Minimum Work (mnt)', minimum),
+      ];
+      field(row, 'Durasi (hari)', duration);
+      const applyExisting = () => {
+        const selected = Boolean(existing.value);
+        row.classList.toggle('is-existing', selected);
+        newShiftFields.forEach(control => { control.closest('.form-row').hidden = selected; control.disabled = selected; });
+        if (selected) { savedShiftIds.delete(index); }
+        const saveButton = row.querySelector('.daily-shift-setup-save');
+        if (saveButton) saveButton.disabled = selected || !site.value || savedShiftIds.has(index);
+        refreshSiteContext(); invalidate();
+      };
+      existing.addEventListener('change', applyExisting);
+      newShiftFields.forEach(control => control.closest('.form-row').querySelector('.label').classList.toggle('sr-only', index > 0));
+      applyExisting();
       const rowActions = elem('div', '', 'daily-shift-setup-row__actions');
       if (index === count - 1) {
         rowActions.append(addShift);
         const shiftSave = elem('button', '', 'btn primary daily-shift-setup-save');
-        shiftSave.type = 'button'; shiftSave.disabled = !site.value || savedShiftIds.has(index);
+        shiftSave.type = 'button'; shiftSave.disabled = !site.value || savedShiftIds.has(index) || Boolean(existing.value);
         shiftSave.setAttribute('aria-label', 'Simpan Shift'); shiftSave.title = 'Simpan Shift';
         shiftSave.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M5 4h11l3 3v13H5zM8 4v6h8V4M8 20v-6h8v6"/></svg>';
         shiftSave.addEventListener('click', () => saveShift(index, shiftSave));
@@ -113,7 +133,11 @@
     refreshSiteContext(); invalidate();
   }
   function pattern() {
-    return setupShiftEntries().map((entry, index) => ({shift_id: savedShiftIds.get(index) || entry.key, days: Number(entry.duration_days)}));
+    let newIndex = 0;
+    return setupShiftEntries().map((entry, index) => ({
+      shift_id: entry.existing_id || savedShiftIds.get(index) || 'setup-' + newIndex++,
+      days: Number(entry.duration_days),
+    }));
   }
   function updateCycle() {
     const days = [];
@@ -217,12 +241,13 @@
   function payload() {
     return {request_key: requestKey, site_id:Number(site.value),
       effective_from:start.value, work_mode_policy_id:Number(q('#setup-mode').value), pattern:pattern(),
-      setup_shifts:setupShiftEntries().filter((entry, index) => !savedShiftIds.has(index)),
+      setup_shifts:setupShiftEntries().filter((entry, index) => !entry.existing_id && !savedShiftIds.has(index))
+        .map((entry, index) => ({...entry, key:'setup-' + index})),
       crews:Array.from(crewsBox.children).map(card => ({name:card.querySelector('[data-crew-name]').value, phase_offset_days:Number(card.querySelector('[data-phase]').value), leader_employee_id:card.querySelector('[data-leader]').value ? Number(card.querySelector('[data-leader]').value) : null,
         members:Array.from(card.querySelectorAll('[data-member]:checked')).map(box => { const row=box.closest('[data-member-row]'); return {employee_id:Number(box.dataset.employeeId), assignment_id:Number(box.value), effective_from:row.querySelector('[data-member-start]').value, effective_to:row.querySelector('[data-member-end]').value}; })}))};
   }
   async function saveShift(index, button) {
-    if (busy || savedShiftIds.has(index)) return;
+    if (busy || savedShiftIds.has(index) || setupShiftEntries()[index]?.existing_id) return;
     const entry = setupShiftEntries()[index];
     if (!entry || !site.value) return;
     const row = setupShiftsBox.children[index];
@@ -297,11 +322,11 @@
   setupShiftsBox.addEventListener('input', refreshSiteContext);
   setupShiftsBox.addEventListener('change', refreshSiteContext);
   function refreshSiteContext() {
-    crewsBox.querySelectorAll('[data-member]:checked').forEach(box=>{box.checked=false;});
-    Array.from(crewsBox.children).forEach(populateMembers); updateCycle();
+    updateCycle();
      if(site.value && !shifts().length) notify('Belum ada Shift aktif untuk Site ini. Lengkapi Shift sebelum menyusun pola.',true);
   }
-  site.addEventListener('change',refreshSiteContext);
+  site.addEventListener('change',()=>{Array.from(crewsBox.children).forEach(populateMembers); refreshSiteContext();});
   start.addEventListener('change',()=>{Array.from(crewsBox.children).forEach(populateMembers);});
   syncSetupShifts(); syncCrews(); updateCycle();
+  setShiftSetupExpanded(Boolean(site.value));
 })();

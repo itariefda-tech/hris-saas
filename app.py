@@ -36458,17 +36458,38 @@ def _shift_initials_from_name(value: object) -> str:
     raw = str(value or "").strip()
     words = [w for w in raw.split() if w]
     if not words:
-        return "S"
+        return "SH"
     if len(words) == 1:
         clean = re.sub(r"[^A-Za-z0-9]", "", words[0])
-        if clean.upper() == "OFF":
-            return "OFF"
-        return (clean[:1] or "S").upper()
+        return (clean.upper() + "H")[:2]
     # 2 words or more: take initial of first word and initial of second word
     c1 = re.sub(r"[^A-Za-z0-9]", "", words[0])[:1]
     c2 = re.sub(r"[^A-Za-z0-9]", "", words[1])[:1]
     initials = (c1 + c2).upper()
-    return initials or "S"
+    return (initials + "H")[:2]
+
+
+def _next_short_shift_code_with_conn(conn, *, tenant_id, scope_type, site_id=None,
+                                     client_id=None, employee_id=None, name, exclude_shift_id=None):
+    base = _shift_initials_from_name(name)
+    if conn.execute(
+        "SELECT 1 FROM shifts WHERE tenant_id=? AND scope_type=? "
+        "AND COALESCE(site_id,0)=? AND COALESCE(client_id,0)=? AND COALESCE(employee_id,0)=? "
+        "AND lower(name)=lower(?) AND id<>? LIMIT 1",
+        (tenant_id, scope_type, site_id or 0, client_id or 0, employee_id or 0, name,
+         exclude_shift_id or 0),
+    ).fetchone():
+        raise ValueError("Kode shift sudah digunakan untuk nama Shift ini; pilih Shift tersimpan.")
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    candidates = [base] + [base[0] + character for character in alphabet if base[0] + character != base]
+    for code in candidates:
+        if not _shift_code_conflict_with_conn(
+            conn, tenant_id=tenant_id, code=code, scope_type=scope_type,
+            site_id=site_id, client_id=client_id, employee_id=employee_id,
+            exclude_shift_id=exclude_shift_id,
+        ):
+            return code
+    raise ValueError("Kode Shift dua karakter untuk scope ini sudah penuh.")
 
 
 def _normalize_shift_master_values(
@@ -36661,6 +36682,7 @@ def _list_shifts(
                     meta = {}
             initials = _shift_initials_from_name(d.get("name") or "")
             d["code_initials"] = initials
+            d["display_code"] = d["code"] if len(str(d.get("code") or "")) == 2 else initials
             scope_type = d.get("scope_type") or "GLOBAL"
             scope_target_id = d.get("site_id") or d.get("scope_site_id") or d.get("client_id") or d.get("employee_id") or 0
             code_str = d.get("code") or initials
@@ -36841,6 +36863,11 @@ def _create_shift(
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
+        if tenant_id and scope_type and code == _shift_initials_from_name(name):
+            normalized["code"] = _next_short_shift_code_with_conn(
+                conn, tenant_id=tenant_id, scope_type=scope_type, site_id=site_id,
+                client_id=client_id, employee_id=employee_id, name=name,
+            )
         return _insert_shift_with_conn(
             conn,
             normalized,
@@ -36886,7 +36913,7 @@ def _update_shift(
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
-        row = conn.execute("SELECT tenant_id, scope_type, client_id, site_id, employee_id FROM shifts WHERE id = ?", (shift_id,)).fetchone()
+        row = conn.execute("SELECT tenant_id, scope_type, client_id, site_id, employee_id, name, code FROM shifts WHERE id = ?", (shift_id,)).fetchone()
         if not row:
             raise ValueError("Shift tidak ditemukan.")
         if row["tenant_id"] is None and tenant_id:
@@ -36898,6 +36925,15 @@ def _update_shift(
                 "scope_type": row["scope_type"], "client_id": row["client_id"],
                 "site_id": row["site_id"], "employee_id": row["employee_id"],
             })
+        if tenant_id and code == _shift_initials_from_name(name):
+            if row["name"].casefold() == str(name).strip().casefold() and len(row["code"] or "") == 2:
+                normalized["code"] = row["code"]
+            else:
+                normalized["code"] = _next_short_shift_code_with_conn(
+                    conn, tenant_id=tenant_id, scope_type=normalized["scope_type"],
+                    site_id=normalized.get("site_id"), client_id=normalized.get("client_id"),
+                    employee_id=normalized.get("employee_id"), name=name, exclude_shift_id=shift_id,
+                )
         _validate_shift_scope_with_conn(conn, {**normalized, "tenant_id": int(row["tenant_id"] or 0) or None})
         if _shift_code_conflict_with_conn(
             conn,
@@ -88528,7 +88564,6 @@ def admin_bp() -> Blueprint:
 
                 code = entry.get("code") or _shift_initials_from_name(name)
                 if is_off:
-                    code = "OFF"
                     start_time = "00:00"
                     end_time = "00:00"
                     grace_minutes = 0
@@ -88562,19 +88597,12 @@ def admin_bp() -> Blueprint:
                         shift_id = existing_shift["id"]
 
                 if not existing_shift:
-                    candidate_code = code
-                    suffix_num = 1
-                    while _shift_code_conflict_with_conn(
-                        conn,
-                        tenant_id=tenant_id,
-                        code=candidate_code,
-                        scope_type="SITE",
-                        site_id=int(site_id),
-                        client_id=None,
-                    ):
-                        suffix_num += 1
-                        candidate_code = f"{code}_{suffix_num}"
-                    code = candidate_code
+                    code = _next_short_shift_code_with_conn(
+                        conn, tenant_id=tenant_id, scope_type="SITE", site_id=int(site_id),
+                        name=name,
+                    )
+                else:
+                    code = existing_shift["code"]
 
                 normalized = _normalize_shift_master_values(
                     name=name,
@@ -89348,6 +89376,12 @@ def admin_bp() -> Blueprint:
             _list_shifts(tenant_id, include_global=not bool(project_context))
             if tenant_id and user and user.role == "hr_superadmin" else []
         )
+        if prefill_site_id and not project_context:
+            shift_master = [
+                row for row in shift_master
+                if (row.get("scope_type") == "SITE" and int(row.get("site_id") or 0) == prefill_site_id)
+                or (row.get("scope_type") == "EMPLOYEE" and int(row.get("scope_site_id") or 0) == prefill_site_id)
+            ]
         if project_context:
             shift_master = [
                 row for row in shift_master

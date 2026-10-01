@@ -54,6 +54,10 @@ def _normalize_shift_code(shift_code: str | None, shift_name: str | None, is_off
     if is_off_day:
         return "O"
     raw_code = (shift_code or "").strip()
+    if len(raw_code) > 2:
+        words = (shift_name or "").upper().split()
+        raw_code = ((words[0][:1] + words[1][:1]) if len(words) > 1 else
+                    ((words[0] + "H")[:2] if words else "SH"))
     if raw_code:
         # If code is 'OFF' or 'LIBUR', normalize to 'O'
         if raw_code.upper() in {"OFF", "LIBUR", "L"}:

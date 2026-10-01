@@ -458,7 +458,7 @@
               <td><span class="badge">{{ sh.scope_type or ('GLOBAL' if is_global else 'SITE') }}</span><div class="muted">{{ sh.scope_name or ('System Global' if is_global else 'Belum dipetakan') }}</div></td>
               <td class="shift-col-code">
                 <div class="shift-code-cell">
-                  <span class="badge shift-code-badge" title="Inisial: {{ sh.code or sh.code_initials }}">{{ sh.code or sh.code_initials }}</span>
+                  <span class="badge shift-code-badge" title="Kode tersimpan: {{ sh.code or '-' }}">{{ sh.display_code }}</span>
                   <div class="shift-hidden-meta muted" title="Catatan Tersembunyi: Milik {{ sh.project_scope_label or sh.scope_name or 'Project' }} · Checksum: {{ sh.scope_checksum }}">
                     <span class="shift-batch-tag">{{ sh.project_batch_tag }}</span>
                     <span class="shift-checksum-hash" data-checksum="{{ sh.scope_checksum }}">#{{ sh.scope_checksum[:4] }}</span>
@@ -545,7 +545,7 @@
                 <input type="hidden" name="is_off_day" value="{{ '1' if sh.is_off_day else '0' }}" data-shift-off-input />
                 <input type="hidden" name="is_active" value="1" />
               </div>
-              <div class="form-row"><label class="label" for="shift-code-{{ sh.id }}">Kode (otomatis)</label><input class="input" id="shift-code-{{ sh.id }}" type="text" value="{{ sh.code or sh.code_initials }}" placeholder="Inisial otomatis (contoh: SR)" data-shift-code-target disabled /></div>
+              <div class="form-row"><label class="label" for="shift-code-{{ sh.id }}">Kode (otomatis)</label><input class="input" id="shift-code-{{ sh.id }}" type="text" value="{{ sh.display_code }}" placeholder="Inisial otomatis (contoh: SR)" data-shift-code-target disabled /></div>
               <div class="form-row"><label class="label" for="shift-start-{{ sh.id }}">Start</label><input class="input" id="shift-start-{{ sh.id }}" type="time" name="start_time" value="{{ sh.start_time or '' }}" /></div>
               <div class="form-row"><label class="label" for="shift-end-{{ sh.id }}">End</label><input class="input" id="shift-end-{{ sh.id }}" type="time" name="end_time" value="{{ sh.end_time or '' }}" /></div>
               <div class="form-row"><label class="label" for="shift-grace-{{ sh.id }}">Grace (mnt)</label><input class="input" id="shift-grace-{{ sh.id }}" type="number" min="0" name="grace_minutes" value="{{ sh.grace_minutes or 0 }}" /></div>
@@ -1105,15 +1105,14 @@
     function shiftCodeFromName(value) {
       const raw = String(value || "").trim();
       const words = raw.split(/\s+/).filter(Boolean);
-      if (!words.length) return "S";
+      if (!words.length) return "SH";
       if (words.length === 1) {
         const clean = words[0].replace(/[^A-Za-z0-9]/g, "");
-        if (clean.toUpperCase() === "OFF") return "OFF";
-        return (clean.slice(0, 1) || "S").toUpperCase();
+        return (clean.toUpperCase() + "H").slice(0, 2);
       }
       const c1 = words[0].replace(/[^A-Za-z0-9]/g, "").slice(0, 1);
       const c2 = words[1].replace(/[^A-Za-z0-9]/g, "").slice(0, 1);
-      return (c1 + c2).toUpperCase() || "S";
+      return ((c1 + c2).toUpperCase() + "H").slice(0, 2);
     }
 
     function updateShiftKindUi(btn) {

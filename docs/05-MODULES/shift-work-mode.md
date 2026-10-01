@@ -61,8 +61,16 @@ Shift master tenant memiliki ownership scope eksplisit `CLIENT`, `SITE`, atau
 operasional; `CLIENT` berbagi Shift ke customer owner, sedangkan `EMPLOYEE` adalah
 pengecualian khusus satu Employee. Nama Shift tetap generik seperti `Shift Pagi`,
 `Shift Siang`, atau `Shift Malam`; sistem menampilkan badge scope dan nama owner serta
-membentuk kode unik dengan marker owner. Scope divalidasi exact-tenant. Ownership
+membentuk kode unik dalam scope owner. Scope divalidasi exact-tenant. Ownership
 master ini tidak menggantikan `employee_rosters` sebagai authority jadwal per tanggal.
+Kode operasional baru pada Setup Shift memakai tepat dua karakter dari nama Shift
+(contoh `SP` untuk Shift Pagi, `PR` untuk Pagi Reguler, `OF` untuk Off); jika
+dua nama berbeda bentrok dalam scope yang sama, karakter kedua dialokasikan
+secara deterministik. Kode legacy yang lebih panjang tetap disimpan untuk
+kompatibilitas referensi lama, sedangkan daftar Setup Shift dan matriks
+menampilkan singkatan dua karakter. Filter Project pada Setup Shift global
+menyaring daftar berdasarkan Site terpilih, termasuk Shift Employee yang
+terikat pada Site tersebut.
 Create/Edit Shift memakai toggle scope yang sama dengan Policies dan Leave Policy:
 `Client`, `Site`, `Employee`, dengan `Site` aktif secara default. UI operasional hanya
 menyebut `Site`; alias Branch/Project tidak ditampilkan pada selector Shift.
@@ -171,8 +179,12 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   tetap dapat disesuaikan agar berada dalam Assignment; kontrak API optional existing
   dipertahankan.
 - Setup dimulai dengan satu baris Setup Shift ringkas; tidak ada field Jumlah Shift.
-  Pada Roster Group panel ini default tertutup dan dibuka melalui tombol ikon kalender-plus
-  `Create Shift` yang sama dengan Roster Harian. Metadata Roster Group memakai grid CSS
+  Setiap baris pola dapat memilih Shift aktif yang sudah tersimpan untuk Project
+  dan mengisi Durasi (hari), atau memilih `Buat Shift baru`. Pemilihan Shift
+  tersimpan tidak membuat master Shift tambahan. Project Site lebih diutamakan
+  daripada Shift Client sesuai kontrak authoring yang sudah ada.
+  Pada Roster Group panel ini terbuka setelah Project dipilih dan dapat dibuka/tutup
+  melalui tombol ikon kalender-plus `Susun Pola Shift`. Metadata Roster Group memakai grid CSS
   mandiri agar tidak terikat pada grid Roster Harian; pada desktop kolom Tanggal Mulai
   selebar 156 px dan berada rata kiri bersama Work Mode serta Jumlah regu setelah panel
   Create Shift.

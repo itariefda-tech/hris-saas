@@ -68,9 +68,6 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
         created_shift_ids = []
         setup_shift_ids = {}
         setup_names = set()
-        setup_code_prefix = runtime._shift_code_from_name(
-            f"RG_{site_id}_{str(payload.get('request_key') or '')[-8:]}"
-        )
         for index, entry in enumerate(setup_shifts):
             if not isinstance(entry, dict):
                 raise ValueError("Baris Setup Shift tidak valid.")
@@ -88,7 +85,10 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
                 raise ValueError("Nama pada Setup Shift tidak boleh sama.")
             setup_names.add(name_key)
             normalized.update({
-                "code": runtime._shift_code_from_name(f"{setup_code_prefix}_{index + 1}"),
+                "code": runtime._next_short_shift_code_with_conn(
+                    conn, tenant_id=tenant, scope_type="SITE", site_id=site_id,
+                    name=normalized["name"],
+                ),
                 "scope_type": "SITE", "client_id": None, "site_id": site_id,
                 "employee_id": None,
             })
@@ -97,11 +97,6 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
             )
             setup_shift_ids[key] = shift_id
             created_shift_ids.append(shift_id)
-        if setup_shifts:
-            segments = [
-                {"shift_id": entry.get("key"), "days": entry.get("duration_days")}
-                for entry in setup_shifts
-            ]
         if not isinstance(segments, list) or not 1 <= len(segments) <= 366:
             raise ValueError("Isi Setup Shift beserta durasinya, maksimal 366 baris.")
         # Shared site schedule choices: exact Site first, Client if Site has none.

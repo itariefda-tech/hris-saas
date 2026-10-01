@@ -2,7 +2,7 @@
   <div class="rotation-setup-head">
     <h3 id="rotationSetupTitle">Buat Roster Group</h3>
     <div class="rotation-intro-actions">
-      <button class="daily-shift-setup-toggle" type="button" data-group-shift-setup-toggle data-tooltip="Create Shift" aria-label="Create Shift" aria-controls="groupShiftSetupContent" aria-expanded="false">
+      <button class="daily-shift-setup-toggle" type="button" data-group-shift-setup-toggle data-tooltip="Susun Pola Shift" aria-label="Susun Pola Shift" aria-controls="groupShiftSetupContent" aria-expanded="{{ 'true' if rotation_project else 'false' }}">
         <svg class="daily-shift-setup-toggle-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M6 3v3M18 3v3M4.5 9h15M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M12 12v5M9.5 14.5h5"/></svg>
       </button>
     </div>
@@ -13,7 +13,7 @@
       <select id="setup-site" class="sr-only" required>
         {% if rotation_project %}<option value="{{ rotation_project.id }}" data-client-id="{{ rotation_project.client_id }}" selected>{{ rotation_project.name }}</option>{% else %}<option value="">Pilih Project</option>{% endif %}
       </select>
-      <div class="rotation-setup-shift-panel" id="groupShiftSetupContent" data-group-shift-setup-content hidden>
+      <div class="rotation-setup-shift-panel" id="groupShiftSetupContent" data-group-shift-setup-content{% if not rotation_project %} hidden{% endif %}>
         <div class="rotation-setup-shifts" data-setup-shifts hidden></div>
         <output class="rotation-setup-cycle" data-setup-cycle aria-live="polite">Total siklus: 0 hari</output>
       </div>

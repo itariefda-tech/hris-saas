@@ -103,6 +103,77 @@ def test_setup_creates_site_shifts_from_compact_entries(r1b_db):
         conn.close()
 
 
+def test_setup_combines_saved_site_shifts_and_new_shift_without_recreating_saved(r1b_db):
+    _apply_schema()
+    p = payload()
+    p["effective_from"] = "2026-10-16"
+    p["effective_to"] = "2026-10-22"
+    p["setup_shifts"] = [
+        {"key": "setup-0", "name": "New Off", "start_time": "", "end_time": "",
+         "grace_minutes": 0, "minimum_work_minutes": 0, "is_off_day": True, "duration_days": 2},
+    ]
+    p["pattern"] = [
+        {"shift_id": 91500, "days": 2},
+        {"shift_id": 91501, "days": 2},
+        {"shift_id": "setup-0", "days": 2},
+    ]
+    before = counts()
+    preview = run(p)
+    assert preview["cycle_days"] == 6
+    assert [row["shifts"][0] for row in preview["matrix"]] == [
+        "R1B Day", "R1B Day", "R1B Alt", "R1B Alt", "New Off", "New Off",
+    ]
+    assert counts() == before
+    run(p, save=True, token=preview["preview_token"])
+    conn = presensi._db_connect()
+    try:
+        created = conn.execute("SELECT code, site_id FROM shifts WHERE name='New Off'").fetchone()
+        assert created["site_id"] == 91200
+        assert len(created["code"]) == 2
+        assert conn.execute("SELECT COUNT(*) FROM shifts WHERE id IN (91500,91501)").fetchone()[0] == 2
+    finally:
+        conn.close()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_setup_browser_selects_saved_site_shifts_for_pattern(r1b_db):
+    _apply_schema()
+    _enable_http_actor()
+    presensi._create_user(name="Saved Shift HR", email="saved.shift@test.local",
+                          role="hr_superadmin", password="secret123", tenant_id=91000,
+                          client_id=91100, site_id=91200, tier="enterprise")
+    app = _app(); port = _free_port(); server = _ServerThread(app, port); server.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        with sync_playwright() as playwright:
+            browser = _launch_chromium(playwright)
+            context = browser.new_context(base_url=base)
+            _login_browser_context(context, base, "saved.shift@test.local")
+            page = context.new_page()
+            page.goto(base + "/dashboard/admin/rosters?roster_tab=rotation&site_id=91200&period_start=2026-10-01",
+                      wait_until="networkidle")
+            form = page.locator('[data-roster-group-setup]')
+            assert page.get_by_role('button', name='Susun Pola Shift', exact=True).get_attribute('aria-expanded') == 'true'
+            form.locator('#setup-start').fill('2026-10-16')
+            form.locator('#setup-mode').select_option('1')
+            form.locator('[data-existing-shift]').select_option('91500')
+            form.locator('[data-setup-shift-duration]').fill('2')
+            form.locator('[data-setup-shift-add]').click()
+            form.locator('[data-existing-shift]').nth(1).select_option('91501')
+            form.locator('[data-setup-shift-duration]').nth(1).fill('2')
+            assert form.locator('[data-setup-cycle]').inner_text() == 'Total siklus: 4 hari'
+            form.locator('[data-phase]').select_option('0')
+            form.locator('[data-member][data-employee-id="91300"]').check()
+            form.get_by_role('button', name='Preview', exact=True).click()
+            form.locator('[data-setup-result]').wait_for(state='visible', timeout=15000)
+            assert 'R1B Day' in form.locator('[data-setup-result]').inner_text()
+            assert 'R1B Alt' in form.locator('[data-setup-result]').inner_text()
+            assert form.locator('[data-setup-save]').is_enabled()
+            browser.close()
+    finally:
+        server.stop()
+
+
 def test_setup_rejects_invalid_scope_members_pattern_tamper_and_stale_data(r1b_db):
     _apply_schema()
     before = counts()
@@ -155,9 +226,9 @@ def test_setup_http_permission_csrf_and_reload(r1b_db):
         html = page.get_data(as_text=True)
         assert 'data-roster-group-setup' in html
         assert 'data-group-shift-setup-toggle' in html
-        assert 'data-tooltip="Create Shift"' in html
-        assert 'aria-controls="groupShiftSetupContent" aria-expanded="false"' in html
-        assert 'id="groupShiftSetupContent" data-group-shift-setup-content hidden' in html
+        assert 'data-tooltip="Susun Pola Shift"' in html
+        assert 'aria-controls="groupShiftSetupContent" aria-expanded="true"' in html
+        assert 'id="groupShiftSetupContent" data-group-shift-setup-content>' in html
         assert html.index('data-group-shift-setup-content') < html.index('id="setup-start"')
         assert 'class="rotation-setup-meta-grid"' in html
         assert 'class="roster-form-grid roster-daily-form-grid rotation-setup-meta-grid"' not in html
@@ -239,10 +310,9 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             page.wait_for_load_state('networkidle')
             form=page.locator('[data-roster-group-setup]')
             assert form.locator('#setup-site').input_value() == '91200'
-            create_shift=page.get_by_role('button',name='Create Shift',exact=True)
-            assert create_shift.get_attribute('aria-expanded') == 'false'
-            create_shift.click()
-            form.locator('#setup-start').fill('2026-09-01')
+            create_shift=page.get_by_role('button',name='Susun Pola Shift',exact=True)
+            assert create_shift.get_attribute('aria-expanded') == 'true'
+            form.locator('#setup-start').fill('2026-10-16')
             assert form.locator('#setup-name, #setup-end').count() == 0
             form.locator('#setup-mode').select_option('1')
             form.locator('[data-setup-shift-add]').click()
@@ -268,7 +338,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             form.locator('[data-setup-result]').wait_for(state='visible')
             assert counts() == before
             assert form.get_by_role('table',name='Preview tanggal dan regu').is_visible()
-            page.screenshot(path='/tmp/roster-group-setup-desktop.png', full_page=True)
+            page.screenshot(path=str(r1b_db.parent / 'roster-group-setup-desktop.png'), full_page=True)
             cards.nth(0).locator('[data-crew-name]').fill('Browser Regu A')
             assert form.get_by_role('button',name='Konfirmasi & Terapkan Roster',include_hidden=True).is_disabled()
             page.set_viewport_size({"width":390,"height":844})
@@ -278,9 +348,9 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             for control in form.locator('input:visible, select:visible, button:visible').all():
                 box=control.bounding_box()
                 assert box['x'] >= 0 and box['x']+box['width'] <= 392, control.evaluate('(el) => {const rows=[]; for(let p=el;p;p=p.parentElement) rows.push([p.className,p.getBoundingClientRect().width,getComputedStyle(p).minWidth]); return rows;}')
-            page.screenshot(path='/tmp/roster-group-setup-mobile.png', full_page=True)
+            page.screenshot(path=str(r1b_db.parent / 'roster-group-setup-mobile.png'), full_page=True)
             form.get_by_role('button',name='Konfirmasi & Terapkan Roster').click()
-            page.wait_for_url('**list_month=2026-09**',wait_until='networkidle')
+            page.wait_for_url('**list_month=2026-10**',wait_until='networkidle')
             page.reload(wait_until='networkidle')
             generated = page.locator('[data-rotation-preview-form]').first
             selected_template = generated.locator('[name="template_id"]').input_value()
@@ -293,7 +363,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             finally:
                 conn.close()
             assert counts()['shift_rotation_templates'] == before['shift_rotation_templates']+1
-            assert counts()['employee_rosters'] == before['employee_rosters']+60
+            assert counts()['employee_rosters'] == before['employee_rosters']+32
             context.close(); browser.close()
     finally: server.stop()
     assert not errors

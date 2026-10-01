@@ -61,9 +61,8 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 page.wait_for_load_state('networkidle')
                 setup = method_panel.locator('.rotation-setup')
                 assert setup.locator('#setup-site').input_value() == '91200'
-                create_shift = setup.get_by_role('button', name='Create Shift', exact=True)
-                assert create_shift.get_attribute('aria-expanded') == 'false'
-                create_shift.click()
+                create_shift = setup.get_by_role('button', name='Susun Pola Shift', exact=True)
+                assert create_shift.get_attribute('aria-expanded') == 'true'
                 setup.locator('[data-setup-shift-add]').click()
                 assert not errors
                 expect(setup.locator('.daily-shift-setup-row')).to_have_count(2)

@@ -38,7 +38,6 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
             conn, tenant_id=tenant_id, site_id=payload.get("site_id"), require_site=True,
         )
         runtime._shift_rotation_require_actor_client_scope(actor, client_id)
-        code_prefix = runtime._shift_code_from_name(f"DR_{site_id}_{request_key[-8:]}")
         names, created = set(), []
         for index, entry in enumerate(entries):
             if not isinstance(entry, dict) or str(entry.get("key") or "") != f"setup-{index}":
@@ -54,7 +53,10 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
                 raise ValueError("Nama pada Setup Shift tidak boleh sama.")
             names.add(name_key)
             normalized.update({
-                "code": runtime._shift_code_from_name(f"{code_prefix}_{index + 1}"),
+                "code": runtime._next_short_shift_code_with_conn(
+                    conn, tenant_id=tenant_id, scope_type="SITE", site_id=site_id,
+                    name=normalized["name"],
+                ),
                 "scope_type": "SITE", "client_id": None, "site_id": site_id, "employee_id": None,
             })
             shift_id = runtime._insert_shift_with_conn(

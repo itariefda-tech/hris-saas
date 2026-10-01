@@ -227,10 +227,9 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             page.wait_for_load_state('networkidle')
             setup_form = page.locator('[data-roster-group-setup]')
             assert setup_form.locator('#setup-site').input_value() == '91200'
-            create_shift = page.get_by_role('button', name='Create Shift', exact=True)
-            assert create_shift.get_attribute('aria-expanded') == 'false'
-            create_shift.click()
-            setup_form.locator('#setup-start').fill('2026-09-01')
+            create_shift = page.get_by_role('button', name='Susun Pola Shift', exact=True)
+            assert create_shift.get_attribute('aria-expanded') == 'true'
+            setup_form.locator('#setup-start').fill('2026-10-16')
             setup_form.locator('#setup-mode').select_option('1')
             setup_form.locator('[data-setup-shift-add]').click()
             setup_form.locator('[data-setup-shift-name]').nth(0).fill('Browser Day')
@@ -249,7 +248,7 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             setup_form.get_by_role('button', name='Preview', exact=True).click()
             setup_form.locator('[data-setup-result]').wait_for(state='visible')
             setup_form.get_by_role('button', name='Konfirmasi & Terapkan Roster', exact=True).click()
-            page.wait_for_url('**list_month=2026-09**', wait_until='networkidle')
+            page.wait_for_url('**list_month=2026-10**', wait_until='networkidle')
             page.reload(wait_until='networkidle')
             regu_browser = page.get_by_text('Regu Browser', exact=True).first
             regu_browser.wait_for(state='visible')
@@ -258,7 +257,7 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             try:
                 assert conn.execute(
                     "SELECT COUNT(*) FROM employee_rosters WHERE source = 'rotation_template'"
-                ).fetchone()[0] == 30
+                ).fetchone()[0] == 16
             finally:
                 conn.close()
             page.set_viewport_size({"width": 390, "height": 844})

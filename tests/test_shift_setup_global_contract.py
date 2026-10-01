@@ -36,10 +36,10 @@ def test_shift_initials_from_name():
     assert presensi._shift_initials_from_name("Shift Reguler") == "SR"
     assert presensi._shift_initials_from_name("Shift malam") == "SM"
     assert presensi._shift_initials_from_name("Shift Pagi") == "SP"
-    assert presensi._shift_initials_from_name("Pagi") == "P"
-    assert presensi._shift_initials_from_name("Off") == "OFF"
+    assert presensi._shift_initials_from_name("Pagi") == "PA"
+    assert presensi._shift_initials_from_name("Off") == "OF"
     assert presensi._shift_initials_from_name("Rest Day") == "RD"
-    assert presensi._shift_initials_from_name("") == "S"
+    assert presensi._shift_initials_from_name("") == "SH"
 
 
 def test_shift_payload_word_count_contract():
@@ -74,7 +74,7 @@ def test_shift_payload_word_count_contract():
         tenant_id,
     )
     assert error is None
-    assert payload["code"] == "P"
+    assert payload["code"] == "PA"
 
     # Lebih dari 2 kata DILARANG (contoh: 'Shift tengah malam')
     payload, error = presensi._shift_payload_from_form(
@@ -204,6 +204,15 @@ def test_shift_code_shared_across_projects_with_hidden_metadata(tmp_path, monkey
     # Keduanya memiliki kode inisial yang sama "SR"
     assert [s["code"] for s in shift_rows] == ["SR", "SR"]
 
+    collision_id = presensi._create_shift(
+        "Siang Reguler", "12:00", "18:00", 0,
+        tenant_id=tenant_id, code="SR", scope_type="SITE", site_id=site_a,
+    )
+    collision = next(s for s in presensi._list_shifts(tenant_id, include_global=False)
+                     if s["id"] == collision_id)
+    assert len(collision["code"]) == 2
+    assert collision["code"] != "SR"
+
     # Tetapi masing-masing memiliki catatan tersembunyi checksum dan batch tag milik project berbeda
     alpha_shift = next(s for s in shift_rows if s["site_id"] == site_a)
     beta_shift = next(s for s in shift_rows if s["site_id"] == site_b)
@@ -236,5 +245,5 @@ def test_shift_setup_ui_contracts_in_template():
 
     # Kontrak JS: shiftCodeFromName mengambil inisial 2 kata
     assert "function shiftCodeFromName(value)" in policies_template
-    assert "clean.slice(0, 1)" in policies_template
+    assert '(clean.toUpperCase() + "H").slice(0, 2)' in policies_template
     assert "(c1 + c2).toUpperCase()" in policies_template
