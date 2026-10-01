@@ -276,6 +276,30 @@
     return `<span class="badge">${escapeHtml(action || 'Manual')}</span>`;
   }
 
+  function formatReasonBadge(reasonText) {
+    if (!reasonText) return '-';
+    const text = String(reasonText).trim();
+    const match = text.match(/^\[(.*?)\](?:\s*(.*))?$/);
+    if (!match) return escapeHtml(text);
+    const category = match[1];
+    const detail = match[2] ? match[2].trim() : '';
+
+    let badgeStyle = 'background:rgba(59,130,246,0.15); color:#2563eb; border-color:rgba(59,130,246,0.3);';
+    const catLower = category.toLowerCase();
+    if (catLower.includes('gps')) {
+      badgeStyle = 'background:rgba(245,158,11,0.15); color:#d97706; border-color:rgba(245,158,11,0.3);';
+    } else if (catLower.includes('selfie') || catLower.includes('device')) {
+      badgeStyle = 'background:rgba(99,102,241,0.15); color:#4f46e5; border-color:rgba(99,102,241,0.3);';
+    } else if (catLower.includes('lupa')) {
+      badgeStyle = 'background:rgba(239,68,68,0.15); color:#dc2626; border-color:rgba(239,68,68,0.3);';
+    } else if (catLower.includes('lainnya')) {
+      badgeStyle = 'background:rgba(16,185,129,0.15); color:#059669; border-color:rgba(16,185,129,0.3);';
+    }
+
+    return `<span class="badge" style="${badgeStyle} border:1px solid; font-weight:700; font-size:11px; padding:2px 8px; border-radius:6px; margin-right:4px;">${escapeHtml(category)}</span>` +
+           (detail ? `<span style="font-size:12px; color:var(--text);">${escapeHtml(detail)}</span>` : '');
+  }
+
   function switchTab(targetTab) {
     const projectTabInput = document.querySelector('[data-manual-approval-project-filter] input[name="tab"]');
     if (projectTabInput) projectTabInput.value = targetTab;
@@ -388,7 +412,7 @@
                 ${getTypeBadge(item.action, item.correction_type, item.punch_action)}
               </div>
               <div class="attendance-cell-sub">
-                <div class="approval-reason" style="font-size:12.5px;">${escapeHtml(item.reason || '-')}</div>
+                <div class="approval-reason" style="font-size:12.5px;">${formatReasonBadge(item.reason)}</div>
                 ${photoButton}
               </div>
             </div>
@@ -529,7 +553,7 @@
         </div>
         <div style="margin-top:6px; padding-top:8px; border-top:1px solid var(--border);">
           <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--muted);">Alasan</div>
-          <div style="margin-top:2px; font-size:13px; line-height:1.4;">${escapeHtml(item.reason || '-')}</div>
+          <div style="margin-top:2px; font-size:13px; line-height:1.4;">${formatReasonBadge(item.reason)}</div>
         </div>
         ${item.has_attachment && item.attachment_url ? `
           <div style="margin-top:6px; padding-top:8px; border-top:1px solid var(--border); display:flex; align-items:center; justify-content:space-between;">
