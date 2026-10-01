@@ -143,7 +143,12 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
             if not crew_name or crew_name.casefold() in names:
                 raise ValueError("Nama setiap regu wajib diisi dan berbeda.")
             names.add(crew_name.casefold())
-            phase = _integer(crew.get("phase_offset_days"), "Posisi awal regu", 0, len(pattern)-1)
+            raw_phase = crew.get("phase_offset_days")
+            if isinstance(raw_phase, bool) or not re.fullmatch(r"\d+", str(raw_phase if raw_phase is not None else "")):
+                raise ValueError(f"Posisi awal regu harus 1-{len(pattern)}.")
+            phase = int(raw_phase)
+            if phase < 0 or phase >= len(pattern):
+                raise ValueError(f"Posisi awal regu harus 1-{len(pattern)}.")
             crew_id = runtime._create_shift_crew(
                 tenant_id=tenant, client_id=client_id, site_id=site_id, template_id=template_id,
                 name=crew_name, code=f"{code}-R{index+1}", phase_offset_days=phase,
