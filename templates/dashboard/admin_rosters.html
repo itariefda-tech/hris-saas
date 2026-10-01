@@ -1020,7 +1020,7 @@
 
   .matrix-footer-content-grid {
     display: grid;
-    grid-template-columns: minmax(440px, 36%) minmax(0, 1fr);
+    grid-template-columns: minmax(430px, calc(36% - 10px)) minmax(0, 1fr);
     gap: 16px;
   }
   @media (max-width: 1180px) {
@@ -1087,7 +1087,7 @@
     background: color-mix(in srgb, var(--panel) 90%, var(--border));
   }
   .matrix-sig-role-label {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--muted);
   }
@@ -1095,12 +1095,12 @@
     height: 48px;
   }
   .matrix-sig-name-underline {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
     color: var(--text);
   }
   .matrix-sig-dept {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--muted);
     margin-top: 4px;
