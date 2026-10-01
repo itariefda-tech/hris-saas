@@ -125,6 +125,18 @@
   ];
 
   var PALETTE_DEFAULTS = {
+    // Header Utama & Komponen di Bawahnya
+    header_topbar_from: '#ffffff',
+    header_topbar_to: '#f0f8ff',
+    header_topbar_border: '#94b4dc',
+
+    header_selector_from: '#ffffff',
+    header_selector_to: '#f0f7ff',
+    header_selector_border: '#93c5fd',
+
+    header_nav_bg: '#ffffff',
+    header_nav_border: '#e2e8f0',
+
     nav_active_from: '#2563eb',
     nav_active_to: '#1d4ed8',
     btn_primary_from: '#2563eb',
@@ -167,6 +179,15 @@
       name: 'Emerald Corporate',
       badgeColor: '#059669',
       tokens: {
+        header_topbar_from: '#ffffff',
+        header_topbar_to: '#f0fdf4',
+        header_topbar_border: '#86efac',
+        header_selector_from: '#ffffff',
+        header_selector_to: '#f0fdf4',
+        header_selector_border: '#6ee7b7',
+        header_nav_bg: '#f0fdf4',
+        header_nav_border: '#bbf7d0',
+
         nav_active_from: '#059669',
         nav_active_to: '#047857',
         btn_primary_from: '#059669',
@@ -199,6 +220,15 @@
       name: 'Indigo Modern',
       badgeColor: '#4f46e5',
       tokens: {
+        header_topbar_from: '#ffffff',
+        header_topbar_to: '#f5f3ff',
+        header_topbar_border: '#c4b5fd',
+        header_selector_from: '#ffffff',
+        header_selector_to: '#f5f3ff',
+        header_selector_border: '#a78bfa',
+        header_nav_bg: '#f5f3ff',
+        header_nav_border: '#ddd6fe',
+
         nav_active_from: '#4f46e5',
         nav_active_to: '#4338ca',
         btn_primary_from: '#4f46e5',
@@ -231,6 +261,15 @@
       name: 'Teal Nordic',
       badgeColor: '#0d9488',
       tokens: {
+        header_topbar_from: '#ffffff',
+        header_topbar_to: '#f0fdfa',
+        header_topbar_border: '#5eead4',
+        header_selector_from: '#ffffff',
+        header_selector_to: '#f0fdfa',
+        header_selector_border: '#2dd4bf',
+        header_nav_bg: '#f0fdfa',
+        header_nav_border: '#99f6e4',
+
         nav_active_from: '#0d9488',
         nav_active_to: '#0f766e',
         btn_primary_from: '#0d9488',
@@ -263,6 +302,15 @@
       name: 'Steel Slate',
       badgeColor: '#475569',
       tokens: {
+        header_topbar_from: '#ffffff',
+        header_topbar_to: '#f8fafc',
+        header_topbar_border: '#94a3b8',
+        header_selector_from: '#ffffff',
+        header_selector_to: '#f8fafc',
+        header_selector_border: '#64748b',
+        header_nav_bg: '#f8fafc',
+        header_nav_border: '#cbd5e1',
+
         nav_active_from: '#475569',
         nav_active_to: '#334155',
         btn_primary_from: '#475569',
@@ -295,7 +343,42 @@
 
   var PALETTE_SCHEMA = [
     {
-      group: 'Navigasi & Header Utama',
+      group: 'Header Utama & Navigasi Workspace',
+      id: 'header_topbar',
+      label: 'Panel Header Utama (Topbar)',
+      desc: 'Latar gradien dan garis tepi panel bar header utama Project Workspace',
+      fields: [
+        { key: 'header_topbar_from', label: 'From' },
+        { key: 'header_topbar_to', label: 'To' },
+        { key: 'header_topbar_border', label: 'Border' }
+      ],
+      previewType: 'header_topbar'
+    },
+    {
+      group: 'Header Utama & Navigasi Workspace',
+      id: 'header_selector',
+      label: 'Kartu Pemilih Project (Project Selector)',
+      desc: 'Latar gradien dan border kartu dropdown pemilihan project di header utama',
+      fields: [
+        { key: 'header_selector_from', label: 'From' },
+        { key: 'header_selector_to', label: 'To' },
+        { key: 'header_selector_border', label: 'Border' }
+      ],
+      previewType: 'header_selector'
+    },
+    {
+      group: 'Header Utama & Navigasi Workspace',
+      id: 'header_nav_bar',
+      label: 'Bilah Navigasi Utama (Workspace Nav)',
+      desc: 'Latar belakang dan garis pemisah bilah navigasi menu utama di bawah header',
+      fields: [
+        { key: 'header_nav_bg', label: 'Background' },
+        { key: 'header_nav_border', label: 'Border/Garis' }
+      ],
+      previewType: 'header_nav'
+    },
+    {
+      group: 'Header Utama & Navigasi Workspace',
       id: 'nav_active',
       label: 'Button Terpilih Nav Utama',
       desc: 'Warna tombol tab aktif pada bilah navigasi utama Project Workspace',
@@ -462,6 +545,21 @@
 
     styleTag.textContent = [
       '/* Dynamic Project Workspace Light Mode Palette Override */',
+      '/* Header Utama & Topbar */',
+      'html[data-theme="light"] body .proj-topbar {',
+      '  background: linear-gradient(160deg, ' + pal.header_topbar_from + ' 0%, ' + pal.header_topbar_to + ' 100%) !important;',
+      '  border-color: ' + pal.header_topbar_border + ' !important;',
+      '}',
+      'html[data-theme="light"] body .proj-selector-card {',
+      '  background: linear-gradient(135deg, ' + pal.header_selector_from + ' 0%, ' + pal.header_selector_to + ' 100%) !important;',
+      '  border-color: ' + pal.header_selector_border + ' !important;',
+      '}',
+      'html[data-theme="light"] body .proj-topbar__divider {',
+      '  background: ' + pal.header_nav_border + ' !important;',
+      '}',
+      'html[data-theme="light"] body .project-workspace-nav {',
+      '  background: ' + pal.header_nav_bg + ' !important;',
+      '}',
       'html[data-theme="light"] body .project-workspace-nav .project-nav-tab.active,',
       'html[data-theme="light"] body .project-nav-tab.active {',
       '  background: linear-gradient(135deg, ' + pal.nav_active_from + ', ' + pal.nav_active_to + ') !important;',
@@ -586,7 +684,9 @@
     var kpiContainer = document.querySelector('[data-kpi-color-body]');
     if (!kpiContainer) return;
     kpiContainer.innerHTML = '';
-    tmpKpi = curKpi.map(function(c){ return { from: c.from, to: c.to }; });
+    if (!tmpKpi || tmpKpi.length !== KPI_DEFAULTS.length) {
+      tmpKpi = curKpi.map(function(c){ return { from: c.from, to: c.to }; });
+    }
 
     tmpKpi.forEach(function(color, idx) {
       var row = document.createElement('div');
@@ -688,7 +788,16 @@
 
   function updatePalettePreview(item, previewEl) {
     if (!previewEl) return;
-    if (item.previewType === 'pill') {
+    if (item.previewType === 'header_topbar') {
+      previewEl.style.background = 'linear-gradient(160deg, ' + tmpPalette.header_topbar_from + ', ' + tmpPalette.header_topbar_to + ')';
+      previewEl.style.borderColor = tmpPalette.header_topbar_border;
+    } else if (item.previewType === 'header_selector') {
+      previewEl.style.background = 'linear-gradient(135deg, ' + tmpPalette.header_selector_from + ', ' + tmpPalette.header_selector_to + ')';
+      previewEl.style.borderColor = tmpPalette.header_selector_border;
+    } else if (item.previewType === 'header_nav') {
+      previewEl.style.background = tmpPalette.header_nav_bg;
+      previewEl.style.borderColor = tmpPalette.header_nav_border;
+    } else if (item.previewType === 'pill') {
       previewEl.style.background = 'linear-gradient(135deg, ' + tmpPalette.nav_active_from + ', ' + tmpPalette.nav_active_to + ')';
       previewEl.style.color = '#ffffff';
     } else if (item.previewType === 'btn') {
@@ -721,27 +830,43 @@
     }
   }
 
+  function buildPalettePresets() {
+    var presetsContainer = document.querySelector('[data-palette-presets-list]');
+    if (!presetsContainer) return;
+    presetsContainer.innerHTML = '';
+    PALETTE_PRESETS.forEach(function(pr) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'palette-preset-btn';
+      btn.setAttribute('data-preset-name', pr.name);
+      btn.innerHTML = '<span class="palette-preset-dot" style="background:' + pr.badgeColor + ';"></span><span>' + pr.name + '</span>';
+      btn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        tmpPalette = Object.assign({}, PALETTE_DEFAULTS, pr.tokens);
+        buildPaletteRows();
+        applyPaletteCss(tmpPalette);
+        highlightActivePreset(pr.name);
+      });
+      presetsContainer.appendChild(btn);
+    });
+  }
+
+  function highlightActivePreset(name) {
+    var btns = document.querySelectorAll('.palette-preset-btn');
+    btns.forEach(function(b) {
+      var isAct = b.getAttribute('data-preset-name') === name;
+      b.classList.toggle('active', isAct);
+    });
+  }
+
   function buildPaletteRows() {
     var paletteContainer = document.querySelector('[data-palette-rows-container]');
-    var presetsContainer = document.querySelector('[data-palette-presets-list]');
     if (!paletteContainer) return;
     paletteContainer.innerHTML = '';
-    tmpPalette = Object.assign({}, curPalette);
 
-    if (presetsContainer) {
-      presetsContainer.innerHTML = '';
-      PALETTE_PRESETS.forEach(function(pr) {
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'palette-preset-btn';
-        btn.innerHTML = '<span class="palette-preset-dot" style="background:' + pr.badgeColor + ';"></span><span>' + pr.name + '</span>';
-        btn.addEventListener('click', function() {
-          tmpPalette = Object.assign({}, pr.tokens);
-          buildPaletteRows();
-          applyPaletteCss(tmpPalette);
-        });
-        presetsContainer.appendChild(btn);
-      });
+    if (!tmpPalette || Object.keys(tmpPalette).length === 0) {
+      tmpPalette = Object.assign({}, curPalette);
     }
 
     PALETTE_SCHEMA.forEach(function(item) {
@@ -751,7 +876,13 @@
       var pv = document.createElement('div');
       pv.className = 'palette-preview-widget palette-preview--' + item.previewType;
 
-      if (item.previewType === 'pill') {
+      if (item.previewType === 'header_topbar') {
+        pv.innerHTML = '<div style="font-size:9.5px; font-weight:750; color:#475569;">Topbar</div>';
+      } else if (item.previewType === 'header_selector') {
+        pv.innerHTML = '<div style="font-size:9.5px; font-weight:750; color:#2563eb;">Selector</div>';
+      } else if (item.previewType === 'header_nav') {
+        pv.innerHTML = '<div style="font-size:9.5px; font-weight:750; color:#475569;">Nav Bar</div>';
+      } else if (item.previewType === 'pill') {
         pv.innerHTML = '<span style="font-size:11.5px; font-weight:800;">Overview</span>';
       } else if (item.previewType === 'btn') {
         pv.innerHTML = '<span style="font-size:11.5px; font-weight:750;">Terapkan</span>';
@@ -801,6 +932,7 @@
           tmpPalette[f.key] = inp.value;
           updatePalettePreview(item, pv);
           applyPaletteCss(tmpPalette);
+          highlightActivePreset('');
         });
         var lbl = document.createElement('span');
         lbl.className = 'kpi-color-swatch-label';
@@ -821,7 +953,10 @@
     var ov = document.querySelector('[data-kpi-color-overlay]');
     var md = document.querySelector('[data-kpi-color-modal]');
     if (!ov || !md) return;
+    tmpKpi = curKpi.map(function(c){ return { from: c.from, to: c.to }; });
+    tmpPalette = Object.assign({}, curPalette);
     buildKpiRows();
+    buildPalettePresets();
     buildPaletteRows();
     switchTab(activeTab);
     ov.classList.add('is-open');
@@ -874,6 +1009,7 @@
         tmpPalette = Object.assign({}, PALETTE_DEFAULTS);
         buildPaletteRows();
         applyPaletteCss(tmpPalette);
+        highlightActivePreset('Default Executive');
       }
       return;
     }
@@ -881,11 +1017,12 @@
     var applyBtn = e.target.closest('[data-color-studio-apply]');
     if (applyBtn) {
       e.preventDefault();
-      if (activeTab === 'kpi') {
+      if (tmpKpi && tmpKpi.length) {
         curKpi = tmpKpi.map(function(c){ return { from: c.from, to: c.to }; });
         saveKpi(curKpi);
         applyKpiCards(curKpi);
-      } else {
+      }
+      if (tmpPalette && Object.keys(tmpPalette).length) {
         curPalette = Object.assign({}, tmpPalette);
         savePalette(curPalette);
         applyPaletteCss(curPalette);
