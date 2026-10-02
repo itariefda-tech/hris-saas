@@ -413,3 +413,24 @@ def test_bulk_regularization_capability_and_submission(mobile_attendance_fixture
     assert replay.status_code == 201
     assert replay.get_json()["data"]["request_ids"] == resp_data["request_ids"]
 
+
+def test_mobile_leave_capabilities_and_attendance_summary_days(mobile_attendance_fixture):
+    f = mobile_attendance_fixture
+    client = f["app"].test_client()
+    headers = _login_mobile(client, f["email"], f["password"])
+
+    # 1. Check bootstrap capabilities contains leave types
+    bootstrap = client.get("/api/v1/mobile/bootstrap", headers=headers).get_json()["data"]
+    caps = bootstrap["authorization"]["capabilities"]
+    assert "leave.special" in caps
+    assert "leave.annual" in caps
+    assert "leave_special" in caps
+
+    # 2. Check attendance summary returns days list
+    summary_resp = client.get("/api/v1/mobile/attendance/summary", headers=headers)
+    assert summary_resp.status_code == 200
+    summary_data = summary_resp.get_json()["data"]
+    assert "days" in summary_data
+    assert isinstance(summary_data["days"], list)
+
+

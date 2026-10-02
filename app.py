@@ -83467,6 +83467,21 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
         },
         "payslips": {"enabled": bool(attendance_enabled and _payroll_enabled(user)), "reason": None if attendance_enabled and _payroll_enabled(user) else "PAYROLL_NOT_AVAILABLE", "version": 1},
     }
+    leave_caps = (leave_shadow.get("capabilities") or {}) if isinstance(leave_shadow, dict) else {}
+    for lk in ("leave.annual", "leave.sick", "leave.permission", "leave.special", "leave.unpaid"):
+        dec = leave_caps.get(lk) or {}
+        en = bool(leave_enabled and dec.get("enabled", True))
+        rs = None if en else (dec.get("reason") or "LEAVE_TYPE_DISABLED")
+        capabilities[lk] = {
+            "enabled": en,
+            "reason": rs,
+            "version": int(leave_shadow.get("revision") or 1),
+        }
+        capabilities[lk.replace(".", "_")] = {
+            "enabled": en,
+            "reason": rs,
+            "version": int(leave_shadow.get("revision") or 1),
+        }
     assignment_projection = None
     if assignment:
         assignment_projection = {

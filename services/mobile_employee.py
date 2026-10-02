@@ -492,7 +492,106 @@ def register_employee_routes(bp, h):
             return denied
         user, _, _ = actor
         month_param = (request.args.get("month") or "").strip() or None
-        data = h._attendance_pay_cycle_summary_for_user(user, month_param)
+        data = dict(h._attendance_pay_cycle_summary_for_user(user, month_param))
+
+        period_start = data.get("period_start")
+        period_end = data.get("period_end")
+        days = []
+        if period_start and period_end:
+            try:
+                start_dt = date.fromisoformat(period_start)
+                end_dt = date.fromisoformat(period_end)
+                if start_dt > end_dt:
+                    start_dt, end_dt = end_dt, start_dt
+                today = date.today()
+
+                conn = h._db_connect()
+                try:
+                    cur = conn.execute(
+                        "SELECT date, time, action FROM attendance "
+                        "WHERE lower(employee_email) = ? AND date >= ? AND date <= ? "
+                        "ORDER BY date ASC, time ASC",
+                        (user.email.lower(), start_dt.isoformat(), end_dt.isoformat()),
+                    )
+                    punches_by_date = {}
+                    for row in cur.fetchall():
+                        d_str = row["date"]
+                        if d_str not in punches_by_date:
+                            punches_by_date[d_str] = []
+                        punches_by_date[d_str].append(row)
+
+                    leaves_by_date = {}
+                    if h._table_exists(conn, "leave_requests"):
+                        leave_cur = conn.execute(
+                            "SELECT permission_type, date_from, date_to FROM leave_requests "
+                            "WHERE user_id = ? AND status = 'APPROVED' AND date_from <= ? AND date_to >= ?",
+                            (user.id, end_dt.isoformat(), start_dt.isoformat()),
+                        )
+                        for lrow in leave_cur.fetchall():
+                            l_start = date.fromisoformat(lrow["date_from"])
+                            l_end = date.fromisoformat(lrow["date_to"])
+                            cur_l = max(l_start, start_dt)
+                            while cur_l <= min(l_end, end_dt):
+                                leaves_by_date[cur_l.isoformat()] = lrow["permission_type"]
+                                cur_l += timedelta(days=1)
+                finally:
+                    conn.close()
+
+                cur_dt = start_dt
+                while cur_dt <= end_dt:
+                    d_iso = cur_dt.isoformat()
+                    day_punches = punches_by_date.get(d_iso, [])
+                    cin_row = next((p for p in day_punches if h._normalize_attendance_action(p.get("action")) == "checkin"), None)
+                    cout_row = next((p for p in day_punches if h._normalize_attendance_action(p.get("action")) == "checkout"), None)
+                    cin_time = str(cin_row["time"])[:5] if cin_row and cin_row.get("time") else None
+                    cout_time = str(cout_row["time"])[:5] if cout_row and cout_row.get("time") else None
+
+                    leave_type = leaves_by_date.get(d_iso)
+                    is_weekend = cur_dt.weekday() in (5, 6)
+
+                    if cin_time:
+                        cin_min = h._parse_hhmm(cin_time) or 0
+                        if cin_min > 8 * 60:
+                            status = "telat"
+                            status_label = "Telat"
+                        else:
+                            status = "hadir"
+                            status_label = "Hadir"
+                    elif leave_type:
+                        norm_leave = h._normalize_leave_type_key(leave_type)
+                        if norm_leave in ("sick", "sakit"):
+                            status = "sakit"
+                            status_label = "Sakit"
+                        elif norm_leave in ("annual", "cuti"):
+                            status = "cuti"
+                            status_label = "Cuti"
+                        elif norm_leave == "special":
+                            status = "izin_khusus"
+                            status_label = "Izin Khusus"
+                        else:
+                            status = "izin"
+                            status_label = "Izin"
+                    elif is_weekend:
+                        status = "libur"
+                        status_label = "Libur"
+                    elif cur_dt <= today:
+                        status = "tidak_hadir"
+                        status_label = "Tidak Hadir"
+                    else:
+                        status = "upcoming"
+                        status_label = "—"
+
+                    days.append({
+                        "date": d_iso,
+                        "status": status,
+                        "status_label": status_label,
+                        "checkin": cin_time,
+                        "checkout": cout_time,
+                    })
+                    cur_dt += timedelta(days=1)
+            except Exception:
+                pass
+        data["days"] = days
         return h._mobile_success(data)
 
     @bp.get("/attendance/daily")
