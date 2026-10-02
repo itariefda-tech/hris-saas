@@ -9,6 +9,7 @@ def test_work_rules_is_an_hr_management_sidebar_child():
 
     assert '>Work Rules</a>' in sidebar
     assert sidebar.count('href="{{ url_for(\'admin.policies\'') == 1
+    assert "tab='shift', shift_tab='shift-setup'" in sidebar
     assert "['admin.policies', 'admin.employee_capabilities']" in sidebar
 
 

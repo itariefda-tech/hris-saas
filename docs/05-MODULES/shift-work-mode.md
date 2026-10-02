@@ -131,6 +131,12 @@ URL `policy_child_tab=leave-policy` membuka workspace kompatibilitas sebelum cut
 dan Employee Capability untuk HR Superadmin setelah cutover. Pratinjau fasilitas efektif membaca
 kedua resolver berdasarkan Project, Employee opsional, dan tanggal; hasil policy
 bukan pengganti gate paket, permission, Assignment, atau Roster.
+Entrypoint global Work Rules membuka Shift sebagai tab awal. Employee Capability
+menempatkan log simpan perubahan di bawah daftar fasilitas dan aksi Simpan.
+Pada masa UAT, Hapus Shift menyembunyikan master dari daftar dan pilihan authoring
+dengan `is_deleted=1` serta `is_active=0`, sambil mempertahankan row untuk referensi
+Attendance dan roster historis. Shift pada roster hari ini/mendatang atau pola
+Roster Group aktif dengan periode belum berakhir ditolak untuk dihapus.
 Tepat di bawah binder tab pada entrypoint global Work Rules, terdapat dedicated Project
 Filter panel (`.work-rules-project-filter-panel`)
 yang memfilter data tampilan berdasarkan Project (`site_id`) tanpa month picker.
@@ -183,7 +189,8 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   dan mengisi Durasi (hari), atau memilih `Buat Shift baru`. Pemilihan Shift
   tersimpan tidak membuat master Shift tambahan. Project Site lebih diutamakan
   daripada Shift Client sesuai kontrak authoring yang sudah ada.
-  Pada Roster Group panel ini terbuka setelah Project dipilih dan dapat dibuka/tutup
+  Pada Roster Group panel ini terbuka secara default, termasuk sebelum Project dipilih,
+  dan dapat dibuka/tutup
   melalui tombol ikon kalender-plus `Susun Pola Shift`. Metadata Roster Group memakai grid CSS
   mandiri agar tidak terikat pada grid Roster Harian; pada desktop kolom Tanggal Mulai
   selebar 156 px dan berada rata kiri bersama Work Mode serta Jumlah regu setelah panel

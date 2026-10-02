@@ -1,5 +1,6 @@
 import sqlite3
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -318,10 +319,11 @@ def test_shift1_cross_tenant_update_route_does_not_mutate_foreign_shift(shift1_d
     assert name == "Protected Tenant B"
 
 
-def test_shift1_delete_blocks_referenced_shift_and_allows_unreferenced_shift(shift1_db):
+def test_shift1_delete_blocks_current_roster_but_preserves_historical_shift(shift1_db):
     tenant_id = shift1_db["tenant_a"]
     referenced_id = _create_day_shift(tenant_id, "Referenced Shift")
-    disposable_id = _create_day_shift(tenant_id, "Disposable Shift")
+    historical_id = _create_day_shift(tenant_id, "Historical Shift")
+    today = date.fromisoformat(presensi._today_key())
     conn = sqlite3.connect(shift1_db["path"])
     try:
         conn.execute(
@@ -333,20 +335,65 @@ def test_shift1_delete_blocks_referenced_shift_and_allows_unreferenced_shift(shi
             """,
             (tenant_id, referenced_id, presensi._now_ts()),
         )
+        conn.execute(
+            """INSERT INTO employee_rosters
+               (tenant_id, employee_user_id, client_id, site_id, shift_id,
+                roster_date, status, source, created_at)
+               VALUES (?, 9102, 9101, 9101, ?, ?, 'scheduled', 'manual', ?)""",
+            (tenant_id, referenced_id, today.isoformat(), presensi._now_ts()),
+        )
+        conn.execute(
+            """INSERT INTO attendance
+               (tenant_id, employee_id, date, time, action, scheduled_shift_id, created_at)
+               VALUES (?, 9102, ?, '08:00', 'check_in', ?, ?)""",
+            (tenant_id, (today - timedelta(days=1)).isoformat(), historical_id, presensi._now_ts()),
+        )
+        conn.execute(
+            """INSERT INTO employee_rosters
+               (tenant_id, employee_user_id, client_id, site_id, shift_id,
+                roster_date, status, source, created_at)
+               VALUES (?, 9102, 9101, 9101, ?, ?, 'scheduled', 'manual', ?)""",
+            (tenant_id, historical_id, (today - timedelta(days=1)).isoformat(), presensi._now_ts()),
+        )
         conn.commit()
     finally:
         conn.close()
 
-    with pytest.raises(ValueError, match="Nonaktifkan shift"):
+    with pytest.raises(ValueError, match="roster hari ini atau mendatang"):
         presensi._delete_shift(referenced_id, tenant_id=tenant_id)
 
-    presensi._delete_shift(disposable_id, tenant_id=tenant_id)
+    presensi._delete_shift(historical_id, tenant_id=tenant_id)
     conn = sqlite3.connect(shift1_db["path"])
     try:
-        remaining = conn.execute(
-            "SELECT id FROM shifts WHERE id IN (?, ?)",
-            (referenced_id, disposable_id),
-        ).fetchall()
+        remaining = conn.execute("SELECT id, is_active, is_deleted FROM shifts WHERE id IN (?, ?) ORDER BY id", (referenced_id, historical_id)).fetchall()
+        attendance_shift = conn.execute("SELECT scheduled_shift_id FROM attendance WHERE scheduled_shift_id = ?", (historical_id,)).fetchone()
+        historical_roster = conn.execute("SELECT shift_id FROM employee_rosters WHERE shift_id = ?", (historical_id,)).fetchone()
     finally:
         conn.close()
-    assert remaining == [(referenced_id,)]
+    assert remaining == [(referenced_id, 1, 0), (historical_id, 0, 1)]
+    assert attendance_shift == (historical_id,)
+    assert historical_roster == (historical_id,)
+    assert all(row["id"] != historical_id for row in presensi._list_shifts(tenant_id, include_global=False))
+    replacement_id = _create_day_shift(tenant_id, "Historical Shift")
+    assert replacement_id != historical_id
+
+
+def test_shift_code_index_upgrades_to_exclude_deleted_rows(shift1_db):
+    conn = presensi._db_connect()
+    try:
+        conn.execute("DROP INDEX idx_shifts_tenant_code_unique")
+        conn.execute(
+            """CREATE UNIQUE INDEX idx_shifts_tenant_code_unique
+               ON shifts(COALESCE(tenant_id, 0), COALESCE(scope_type, 'SITE'),
+                         COALESCE(site_id, 0), COALESCE(client_id, 0),
+                         COALESCE(employee_id, 0), upper(code))
+               WHERE code IS NOT NULL AND trim(code) != ''"""
+        )
+        presensi._ensure_shift_workmode_payroll_schema(conn)
+        definition = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE name = 'idx_shifts_tenant_code_unique'"
+        ).fetchone()[0]
+        assert "is_deleted = 0" in definition
+    finally:
+        conn.rollback()
+        conn.close()

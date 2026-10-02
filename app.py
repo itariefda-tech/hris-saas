@@ -36642,7 +36642,7 @@ def _list_shifts(
     conn = _db_connect()
     try:
         _ensure_shift_workmode_payroll_schema(conn)
-        clauses = []
+        clauses = ["COALESCE(sh.is_deleted, 0) = 0"]
         params: list[object] = []
         if tenant_id:
             clauses.append("(sh.tenant_id = ? OR sh.tenant_id IS NULL)" if include_global else "sh.tenant_id = ?")
@@ -36741,6 +36741,7 @@ def _shift_code_conflict_with_conn(
         int(client_id or 0) if client_id else 0,
         int(employee_id or 0) if employee_id else 0,
     ]
+    clauses.append("COALESCE(is_deleted, 0) = 0")
     if exclude_shift_id:
         clauses.append("id <> ?")
         params.append(int(exclude_shift_id))
@@ -37023,42 +37024,39 @@ def _toggle_shift(shift_id: int, is_active: int) -> None:
 def _delete_shift(shift_id: int, tenant_id: int | None = None) -> None:
     conn = _db_connect()
     try:
-        row = conn.execute("SELECT tenant_id FROM shifts WHERE id = ?", (shift_id,)).fetchone()
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT tenant_id, is_deleted FROM shifts WHERE id = ?", (shift_id,)).fetchone()
         if not row:
             raise ValueError("Shift tidak ditemukan.")
+        if row["is_deleted"]:
+            raise ValueError("Shift sudah dihapus.")
         if row["tenant_id"] is None:
             raise ValueError("Shift global tidak dapat dihapus dari tenant.")
         if tenant_id and int(row["tenant_id"] or 0) != int(tenant_id):
             raise ValueError("Shift tidak berada dalam tenant Anda.")
-        references: list[str] = []
-        table_rows = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
-        ).fetchall()
-        for table_row in table_rows:
-            table_name = str(table_row["name"])
-            if table_name == "shifts":
-                continue
-            columns = _table_columns(conn, table_name)
-            for column in ("shift_id", "scheduled_shift_id", "default_shift_id"):
-                if column not in columns:
-                    continue
-                count = int(
-                    conn.execute(
-                        f'SELECT COUNT(*) AS total FROM "{table_name}" WHERE "{column}" = ?',
-                        (shift_id,),
-                    ).fetchone()["total"]
-                    or 0
-                )
-                if count:
-                    references.append(f"{table_name}.{column} ({count})")
-        if references:
-            raise ValueError(
-                "Shift masih digunakan dan tidak dapat dihapus. Nonaktifkan shift untuk mempertahankan riwayat: "
-                + ", ".join(references[:8])
-            )
-        conn.execute("DELETE FROM shifts WHERE id = ?", (shift_id,))
-    finally:
+        today = _today_key()
+        if _table_exists(conn, "employee_rosters") and conn.execute(
+            "SELECT 1 FROM employee_rosters WHERE shift_id = ? AND roster_date >= ? LIMIT 1",
+            (shift_id, today),
+        ).fetchone():
+            raise ValueError("Shift masih digunakan pada roster hari ini atau mendatang.")
+        if _table_exists(conn, "shift_rotation_template_days") and conn.execute(
+            """SELECT 1 FROM shift_rotation_template_days d
+               JOIN shift_rotation_templates t ON t.id = d.template_id
+               WHERE d.shift_id = ? AND t.status = 'active'
+                 AND (t.effective_to IS NULL OR t.effective_to >= ?) LIMIT 1""",
+            (shift_id, today),
+        ).fetchone():
+            raise ValueError("Shift masih digunakan oleh pola Roster Group aktif.")
+        conn.execute(
+            "UPDATE shifts SET is_active = 0, is_deleted = 1, updated_at = ? WHERE id = ?",
+            (_now_ts(), shift_id),
+        )
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
 
 
@@ -49071,6 +49069,7 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
         _ensure_column(conn, "shifts", "site_id", "site_id INTEGER")
         _ensure_column(conn, "shifts", "employee_id", "employee_id INTEGER")
         _ensure_column(conn, "shifts", "rules_json", "rules_json TEXT")
+        _ensure_column(conn, "shifts", "is_deleted", "is_deleted INTEGER NOT NULL DEFAULT 0")
         if _table_exists(conn, "employee_rosters"):
             ambiguous = conn.execute(
                 """
@@ -49136,7 +49135,7 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
         existing_idx = conn.execute(
             "SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_shifts_tenant_code_unique'"
         ).fetchone()
-        if existing_idx and "site_id" not in (existing_idx[0] or ""):
+        if existing_idx and ("site_id" not in (existing_idx[0] or "") or "is_deleted" not in (existing_idx[0] or "")):
             conn.execute("DROP INDEX IF EXISTS idx_shifts_tenant_code_unique")
         conn.execute(
             """
@@ -49149,7 +49148,7 @@ def _ensure_shift_workmode_payroll_schema(conn: sqlite3.Connection) -> None:
                 COALESCE(employee_id, 0),
                 upper(code)
             )
-            WHERE code IS NOT NULL AND trim(code) != ''
+            WHERE code IS NOT NULL AND trim(code) != '' AND is_deleted = 0
             """
         )
         _ensure_site_shift_bindings_schema(conn)
@@ -89462,7 +89461,7 @@ def admin_bp() -> Blueprint:
             requested_policy_child_tab = request.args.get("policy_child_tab") or "list"
             requested_shift_tab = "holiday-calendar"
         else:
-            requested_policy_tab = request.args.get("tab") or ("shift" if project_context else "policies")
+            requested_policy_tab = request.args.get("tab") or "shift"
             requested_policy_child_tab = request.args.get("policy_child_tab") or "list"
             requested_shift_tab = request.args.get("shift_tab") or "shift-setup"
         if (
@@ -89505,7 +89504,7 @@ def admin_bp() -> Blueprint:
         preview_date = _normalize_date_input(preview_date_raw) if preview_date_raw else _today_key()
         preview_employee_id = request.args.get("preview_employee_id", type=int)
         policy_preview = None
-        if not project_context and prefill_site_id and (request.args.get("tab") or "policies") == "policies":
+        if not project_context and prefill_site_id and requested_policy_tab == "policies":
             if not preview_date:
                 abort(400)
             if not _tenant_scope_allows_site(user, prefill_site_id):

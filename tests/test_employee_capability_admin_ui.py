@@ -44,7 +44,19 @@ def test_employee_capability_admin_page_renders_builder_without_legacy_cutover(t
     assert 'id="capability-effective-from"' in html
     assert 'aria-label="Work Rules Workspace Tabs"' in html
     assert 'data-capability-history' in html
+    assert html.index('data-capability-save') < html.index('data-capability-history>')
     assert '<span class="hr-binder-tab__label">Employee Capability</span>' in html
+
+
+def test_global_work_rules_opens_shift_by_default(tmp_path, monkeypatch):
+    _actor, _employee, _current_user, client = _authenticated_client(tmp_path, monkeypatch)
+    response = client.get("/dashboard/admin/policies")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert 'work_rules_active_tab = ' not in html
+    assert 'aria-label="Work Rules Workspace Tabs"' in html
+    assert 'class="tab-btn hr-binder-tab active"' in html
+    assert 'aria-current="page"' in html
 
 
 def test_employee_capability_ui_uses_vertical_fields_and_canonical_api_only():

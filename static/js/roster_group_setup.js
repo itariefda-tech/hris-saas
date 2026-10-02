@@ -328,5 +328,5 @@
   site.addEventListener('change',()=>{Array.from(crewsBox.children).forEach(populateMembers); refreshSiteContext();});
   start.addEventListener('change',()=>{Array.from(crewsBox.children).forEach(populateMembers);});
   syncSetupShifts(); syncCrews(); updateCycle();
-  setShiftSetupExpanded(Boolean(site.value));
+  setShiftSetupExpanded(true);
 })();
