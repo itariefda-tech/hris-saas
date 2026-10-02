@@ -340,6 +340,50 @@ contoh dalam roadmap. Namun fase yang tidak bergantung padanya dapat dikerjakan.
 - **D5 — Tukar shift:** jenis perubahan yang boleh lintas Crew/Site, batas waktu,
   consent dua pihak, dampak istirahat/lembur, dan final approver.
 
+### Usulan keputusan untuk pilot F2 — MENUNGGU PERSETUJUAN
+
+Usulan ini adalah nilai awal yang aman untuk implementasi bertahap, bukan policy
+aktif. Owner keputusan adalah pemilik proses HR/operasional tenant; Admin teknis
+baru mengonfigurasikan mandat sesudah keputusan tercatat.
+
+1. **D1:** Pada pilot, DANRU memutuskan *kesiapan operasional pengganti dalam Crew*
+   dan Chief memutuskan eskalasi *lintas Crew dalam Site*. Status izin tidak hadir
+   tetap diputuskan HR/Admin melalui owner Leave. Jenis yang benar-benar
+   DANRU-final atau Chief-final untuk **Leave** ditetapkan per jenis setelah UAT
+   dan tidak diwariskan otomatis dari jabatan. Ini memberi keputusan nyata di
+   tahap lapangan tanpa mengubah hasil Leave diam-diam.
+2. **D2:** Admin memilih satu Employee/user Chief utama dan maksimal satu backup
+   per Site dan masa efektif, dari Assignment aktif di Site itu. Nama atau
+   `acknowledged_user_id` pada pengesahan roster hanya menjadi saran; tidak
+   otomatis memberi mandat. Backup dipakai melalui takeover/escalation beraudit.
+3. **D3:** Rantai `Reports To` boleh melalui Position perantara yang aktif, selama
+   arah Anggota → DANRU → Chief jelas. DANRU tetap dipilih dari leader Crew
+   efektif, bukan dari nama Position. Beda Crew tidak otomatis valid; perlu
+   mandat pengganti atau eskalasi yang eksplisit.
+4. **D4:** DANRU/Chief hanya mengusulkan dan mengoordinasikan keadaan darurat.
+   Emergency Apply tetap memakai permission Duty Coverage yang sudah ada,
+   dengan alasan dan retrospective review oleh actor berwenang. Batas waktu
+   review dan siapa pemegang permission di tiap tenant harus disahkan sebelum
+   pilot emergency.
+5. **D5:** Pilot tukar shift dibatasi dua Employee pada Site yang sama, roster
+   belum locked/published/Attendance-consumed, consent kedua pihak, dan validasi
+   aturan istirahat/jam kerja. Lintas Site ditunda; lintas Crew perlu Chief.
+   DANRU memberi keputusan operasional untuk Crew yang terlibat, sementara
+   final Apply tetap mengikuti otoritas Roster. Batas waktu pengajuan dan siapa
+   final approver untuk tukar shift harus disahkan sebelum F6.
+
+F2 boleh melanjutkan audit kontrak dan rancangan schema secara read-only. Penulisan
+mandat/policy yang mengubah kewenangan menunggu keputusan D1–D5, khususnya
+delegasi final Leave, emergency, dan tukar shift.
+
+Audit awal F2: `ApprovalRoutingService.create_assignment()` saat ini menerima
+`SUPERVISOR` hanya jika `users.role='supervisor'`, sedangkan persona sasaran tetap
+`users.role='employee'`. Karena itu F2 perlu kontrak mandat Employee yang
+terbatas Site/Crew/jenis/tanggal dan terhubung ke Approval Routing; mengisi
+assignment Supervisor lama dengan ID user Employee sekarang akan ditolak. Policy
+existing sudah punya draft/activate, periode, dan precedence Site, namun tidak
+boleh diaktifkan untuk persona baru sebelum validasi mandat selesai.
+
 ## 6. Log progres wajib per fase
 
 Setiap update fase wajib mencatat tanggal, branch/commit, actor, scope file,
@@ -352,6 +396,7 @@ recovery/rollback, serta tautan evidence. Jika satu gate gagal, fase tetap
 | --- | --- | --- | --- | --- |
 | 2026-10-02 | F0 | COMPLETE hanya untuk baseline/desain read-only; 0 implementasi, 0 test baru, 0 device UAT | Bagian 2–5 roadmap ini; source pada `08836c0` | D1–D5 diputuskan saat fase terkait; mulai F1 hanya lewat task implementasi berikutnya |
 | 2026-10-03 | F1 | COMPLETE lokal: resolver, GET API, panel diagnostik Admin; 7 focused regression PASS, 0 FAIL, 0 SKIP termasuk browser Admin lokal | `docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-f1-local.md` | F2 menunggu keputusan D1–D5; browser Android/perangkat dan pilot tetap F7 |
+| 2026-10-03 | F2 | Usulan D1–D5 dicatat untuk review; belum disahkan dan belum ada perubahan mandat/policy | Bagian 5 roadmap ini; audit `services/approval_routing/foundation.py` | Pemilik proses menyetujui atau mengubah usulan sebelum implementasi kewenangan |
 
 Dokumen ini mencatat rencana dan progres, bukan izin untuk migration, perubahan
 policy produksi, deployment, Git publication, atau penggunaan data Employee nyata.
