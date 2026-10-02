@@ -105,7 +105,7 @@ class FieldSupervisorDiagnostic:
         ).fetchone()
         return dict(row) if row else None
 
-    def _lineage(self, position: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
+    def _lineage(self, position: dict[str, Any], stop_at: int) -> tuple[list[dict[str, Any]], bool]:
         lineage: list[dict[str, Any]] = []
         visited: set[int] = set()
         current: dict[str, Any] | None = position
@@ -119,6 +119,8 @@ class FieldSupervisorDiagnostic:
                 "name": current["name"],
                 "reports_to_position_id": current["reports_to_position_id"],
             })
+            if position_id == stop_at:
+                return lineage, True
             parent_id = current["reports_to_position_id"]
             if parent_id is None:
                 break
@@ -132,7 +134,7 @@ class FieldSupervisorDiagnostic:
             if parent is None:
                 return lineage, False
             current = dict(parent)
-        return lineage, True
+        return lineage, False
 
     def preview(self, site_id: object, employee_id: object, on_date: object) -> dict[str, Any]:
         site_id = self._positive_id(site_id, "Site")
@@ -141,12 +143,18 @@ class FieldSupervisorDiagnostic:
         result: dict[str, Any] = {
             "read_only": True, "date": on_date, "status": "MISSING",
             "site": None, "employee": None, "assignment": None, "crew": None,
-            "danru": None, "chief": None, "reports_to_chain": [], "issues": [],
+            "danru": None, "reports_to_chain": [], "issues": [],
+            "candidate_route": "ADMIN_REVIEW", "fallback_reason": None,
+            "authorization_verified": False,
         }
         issues = result["issues"]
 
         def issue(status: str, source: str, message: str) -> None:
             issues.append({"status": status, "source": source, "message": message})
+
+        def fallback(reason: str) -> None:
+            result["candidate_route"] = "ADMIN_FALLBACK"
+            result["fallback_reason"] = reason
 
         site = self.conn.execute(
             """SELECT id, name FROM sites WHERE id = ? AND tenant_id = ?
@@ -176,15 +184,6 @@ class FieldSupervisorDiagnostic:
             result["assignment"] = matched[0]
 
         requester_position = self._employment_position(employee_id)
-        if requester_position is None:
-            issue("MISSING", "reports_to", "Position Employment Employee belum tersedia atau tidak aktif.")
-        else:
-            lineage, valid = self._lineage(requester_position)
-            result["reports_to_chain"] = lineage
-            if not valid:
-                issue("CONFLICT", "reports_to", "Rantai Reports To terputus atau bersiklus.")
-            if result["assignment"] and result["assignment"]["position_id"] and int(result["assignment"]["position_id"]) != int(requester_position["id"]):
-                issue("CONFLICT", "position", "Position Assignment dan Employment Employee tidak sama.")
 
         if result["assignment"] and self._has_table("shift_crews") and self._has_table("shift_crew_memberships"):
             memberships = [dict(row) for row in self.conn.execute(
@@ -207,7 +206,7 @@ class FieldSupervisorDiagnostic:
                  self.tenant_id, employee_id, on_date, on_date),
             ).fetchall()]
             if not memberships:
-                issue("MISSING", "crew", "Employee belum memiliki membership Roster Group efektif.")
+                fallback("NO_EFFECTIVE_CREW")
             elif len(memberships) != 1:
                 issue("AMBIGUOUS", "crew", "Employee memiliki lebih dari satu membership Crew efektif.")
             else:
@@ -238,85 +237,33 @@ class FieldSupervisorDiagnostic:
                      self.tenant_id, self.tenant_id, member["crew_id"], on_date, on_date),
                 ).fetchall()]
                 if not leaders:
-                    issue("MISSING", "danru", "Crew belum memiliki DANRU efektif.")
+                    fallback("NO_EFFECTIVE_DANRU")
                 elif len(leaders) != 1:
                     issue("AMBIGUOUS", "danru", "Crew memiliki lebih dari satu DANRU efektif.")
                 else:
                     leader = leaders[0]
                     result["danru"] = leader
                     if int(leader["employee_id"]) == employee_id:
-                        issue("CONFLICT", "danru", "DANRU tidak dapat meninjau pengajuannya sendiri.")
-                    if not leader["user_id"] or not leader["user_active"]:
-                        issue("MISSING", "danru", "DANRU tidak memiliki akun dan Assignment aktif yang cocok.")
-                    leader_position = self._employment_position(int(leader["employee_id"]))
-                    if leader_position is None:
-                        issue("MISSING", "reports_to", "Position Employment DANRU belum tersedia atau tidak aktif.")
+                        fallback("SELF_REQUEST")
+                    elif not leader["user_id"] or not leader["user_active"]:
+                        fallback("DANRU_UNAVAILABLE")
                     else:
-                        leader["position_id"] = int(leader_position["id"])
-                        if leader["assignment_position_id"] and int(leader["assignment_position_id"]) != int(leader_position["id"]):
-                            issue("CONFLICT", "position", "Position Assignment dan Employment DANRU tidak sama.")
-                        chain_ids = [item["position_id"] for item in result["reports_to_chain"]]
-                        if requester_position and int(leader_position["id"]) not in chain_ids[1:]:
-                            issue("CONFLICT", "reports_to", "Position pemohon tidak Reports To ke Position DANRU.")
+                        result["candidate_route"] = "DANRU"
+                        leader_position = self._employment_position(int(leader["employee_id"]))
+                        if requester_position is None or leader_position is None:
+                            issue("MISSING", "reports_to", "Position Employment Employee atau DANRU belum tersedia atau tidak aktif.")
+                        else:
+                            leader["position_id"] = int(leader_position["id"])
+                            lineage, valid = self._lineage(requester_position, leader["position_id"])
+                            result["reports_to_chain"] = lineage
+                            if not valid or len(lineage) < 2:
+                                issue("CONFLICT", "reports_to", "Rantai Reports To Employee ke DANRU terputus, bersiklus, atau tidak sesuai.")
+                            if leader["assignment_position_id"] and int(leader["assignment_position_id"]) != leader["position_id"]:
+                                issue("CONFLICT", "position", "Position Assignment dan Employment DANRU tidak sama.")
+                            if result["assignment"]["position_id"] and int(result["assignment"]["position_id"]) != int(requester_position["id"]):
+                                issue("CONFLICT", "position", "Position Assignment dan Employment Employee tidak sama.")
         else:
             issue("MISSING", "crew", "Roster Group atau Assignment efektif belum tersedia.")
-
-        if not self._has_table("roster_operational_signatures"):
-            issue("MISSING", "chief", "Pengesahan roster Chief belum tersedia.")
-        else:
-            signature = self.conn.execute(
-                """SELECT id, tenant_id, acknowledged_user_id, acknowledged_name,
-                          acknowledged_title
-                   FROM roster_operational_signatures
-                   WHERE site_id = ? AND month_key = ?
-                     AND (tenant_id = ? OR tenant_id IS NULL)""",
-                (site_id, on_date[:7], self.tenant_id),
-            ).fetchone()
-            if signature is None or not signature["acknowledged_user_id"]:
-                issue("MISSING", "chief", "Chief pada pengesahan roster belum terikat akun Employee.")
-            else:
-                chief_user_id = int(signature["acknowledged_user_id"])
-                candidates = [dict(row) for row in self.conn.execute(
-                    """
-                    SELECT a.id AS assignment_id, a.employee_id, a.employee_user_id AS user_id,
-                           a.position_id AS assignment_position_id,
-                           a.start_date, a.end_date, e.name
-                    FROM assignments a
-                    JOIN users u ON u.id = a.employee_user_id AND u.tenant_id = ?
-                        AND COALESCE(u.is_active, 1) = 1
-                    JOIN employees e ON e.id = a.employee_id AND e.tenant_id = ?
-                        AND COALESCE(e.is_active, 1) = 1 AND e.deleted_at IS NULL
-                    WHERE a.tenant_id = ? AND a.employee_user_id = ? AND a.site_id = ?
-                      AND upper(COALESCE(a.status, 'ACTIVE')) = 'ACTIVE'
-                      AND a.start_date <= ? AND (a.end_date IS NULL OR a.end_date >= ?)
-                    ORDER BY a.id
-                    """,
-                    (self.tenant_id, self.tenant_id, self.tenant_id, chief_user_id,
-                     site_id, on_date, on_date),
-                ).fetchall()]
-                if not candidates:
-                    issue("OUT_OF_SCOPE", "chief", "Akun Chief tidak memiliki Assignment aktif pada Site dan tanggal ini.")
-                elif len(candidates) != 1:
-                    issue("AMBIGUOUS", "chief", "Akun Chief memiliki lebih dari satu Assignment aktif.")
-                else:
-                    chief = candidates[0]
-                    chief["signature_id"] = int(signature["id"])
-                    result["chief"] = chief
-                    chief_position = self._employment_position(int(chief["employee_id"]))
-                    if chief_position is None:
-                        issue("MISSING", "reports_to", "Position Employment Chief belum tersedia atau tidak aktif.")
-                    else:
-                        chief["position_id"] = int(chief_position["id"])
-                        if chief["assignment_position_id"] and int(chief["assignment_position_id"]) != int(chief_position["id"]):
-                            issue("CONFLICT", "position", "Position Assignment dan Employment Chief tidak sama.")
-                        chain_ids = [item["position_id"] for item in result["reports_to_chain"]]
-                        leader_id = result["danru"].get("position_id") if result["danru"] else None
-                        if leader_id in chain_ids:
-                            leader_index = chain_ids.index(leader_id)
-                            if int(chief_position["id"]) not in chain_ids[leader_index + 1:]:
-                                issue("CONFLICT", "reports_to", "Position DANRU tidak Reports To ke Position Chief.")
-                    if result["danru"] and chief["user_id"] == result["danru"]["user_id"]:
-                        issue("CONFLICT", "chief", "DANRU dan Chief tidak boleh orang yang sama untuk dua tahap.")
 
         for status in ("OUT_OF_SCOPE", "AMBIGUOUS", "CONFLICT", "MISSING"):
             if any(item["status"] == status for item in issues):
@@ -324,4 +271,7 @@ class FieldSupervisorDiagnostic:
                 break
         else:
             result["status"] = "READY"
+        if issues:
+            result["candidate_route"] = "ADMIN_REVIEW"
+            result["fallback_reason"] = None
         return result

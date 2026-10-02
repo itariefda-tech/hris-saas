@@ -5,8 +5,8 @@ status: DRAFT
 module: saas-platform
 concern: field-supervisor-employee-android
 owner: approval-routing
-last_verified: 2026-10-02
-verified_against_commit: 08836c0
+last_verified: 2026-10-03
+verified_against_commit: worktree
 supersedes: []
 code_references:
   - app.py
@@ -24,380 +24,289 @@ code_references:
   - docs/04-DECISIONS/ADR-005-attendance-payroll-authority.md
 ---
 
-# Supervisor Lapangan pada Dashboard Employee Android
 
-## 1. Status dan cara membaca progres
+# Delegasi Approval Tidak Hadir kepada DANRU melalui Employee Android
 
-Roadmap ini merekam kebutuhan pengguna pada 2026-10-02: Employee yang ditunjuk sebagai
-DANRU atau Chief menerima approval terpilih **di dashboard Employee aplikasi HRIS
-Android yang sama**. Penunjukan dikaitkan dengan dropdown `Reports To` pada Position
-di Struktur Organisasi, membership DANRU di Roster Group, dan identitas Chief pada
-lingkup Site. DANRU mengantisipasi penggantian/penukaran jadwal, membuat laporan
-kasus, memutuskan bagian yang didelegasikan, dan meneruskan sisanya sesuai policy.
+## 1. Keputusan pengguna dan batas concern
 
-Status saat pencatatan:
+Revisi pengguna 2026-10-03 menggantikan usulan D1–D5 sebelumnya. Concern ini hanya
+pengajuan **tidak masuk/tidak hadir**, dengan alasan sakit, izin, atau cuti khusus
+jika fasilitasnya tersedia. Alasan memakai jenis canonical Leave dan Employee
+Capability yang berlaku. Konteks security yang umumnya mengandalkan tukar tugas
+menjadi dasar alur operasional; roadmap ini tidak menghapus fasilitas/kuota cuti
+seluruh tenant atau mengubah policy Leave yang sudah ada.
 
-- **Kebutuhan yang sudah dinyatakan pengguna:** DANRU/Chief yang diangkat menerima
-  approval terpilih dalam dashboard Employee Android; Reports To pada Position dan
-  DANRU/Chief di area Roster Group terkait dengan routing; DANRU mengoordinasikan
-  penggantian/tukar jadwal, membuat laporan lengkap, memutuskan sebagian kasus, dan
-  meneruskan sisanya. Rincian wewenang final tetap ada di D1–D5.
-- **Rancangan dan pemetaan baseline: selesai secara read-only (F0).** Referensi kode
-  di bagian 2 diperiksa pada `08836c0`; ini bukan hasil test atau UAT baru.
-- **Fase delivery F1–F7: 1/7 selesai secara lokal.** F1 menambah resolver dan
-  diagnostik Admin baca saja; schema, Android, mandat, permission, dan policy
-  production belum diubah untuk fitur supervisor lapangan.
-- **UAT perangkat dan pilot: belum dimulai.** Foundation Approval Routing dan Duty
-  Coverage yang sudah ada tidak dihitung sebagai penyelesaian fase baru.
-- `DRAFT` berarti alur target belum tersedia. Checkbox hanya menjadi `[x]` sesudah
-  output, pengujian, dan evidence fase terkait benar-benar tercatat.
+**DANRU adalah Employee yang menerima delegasi approval dan memilih pengganti.**
+Ia bekerja di dashboard Employee aplikasi HRIS Android yang sama. Persetujuan
+DANRU adalah keputusan pengajuan dalam scope mandatnya, bukan sekadar rekomendasi
+yang selalu harus disetujui kembali HR. Hasil tetap disimpan oleh owner Leave;
+Duty Coverage dan Roster menjalankan penggantian sesuai validasi masing-masing.
 
-Legenda fase: `COMPLETE` = gate dan evidence lulus; `IN PROGRESS` = ada perubahan
-terukur tetapi gate belum lulus; `NOT STARTED` = belum ada implementasi concern ini;
-`BLOCKED` = keputusan atau kondisi eksternal yang spesifik menghalangi gate.
-Tidak ada persentase dari jumlah file atau baris kode. Hitung fase `COMPLETE` saja,
-dan selalu pisahkan local verification, Android device UAT, serta tenant rollout.
+Tanggung jawab asal berada pada **Superadmin atau Manager Ops Area**. Delegasi ke
+DANRU mengurangi beban pusat dan memanfaatkan pengetahuan kondisi lapangan.
+Project/Site boleh tidak memiliki DANRU. Dalam keadaan tersebut approval dan
+pencarian pengganti kembali ke pengelola pusat yang berwenang pada Site tersebut;
+Superadmin adalah fallback default, Manager Ops Area dapat ditugaskan sesuai scope.
 
-Roadmap ini mengembangkan [Approval Routing](approval-routing-delegation.md),
-[Supervisor Dashboard](supervisor-approval-dashboard.md), dan
-[Duty Coverage berlapis](duty-coverage-layered-approval.md) untuk persona Employee
-DANRU/Chief. Roster dan Payroll tetap mengikuti ADR-004/ADR-005. Penyebutan
-"Supervisor Lapangan" adalah mandat operasional pada akun Employee, bukan otomatis
-perubahan role login menjadi `supervisor` atau pemberian akses Admin.
+**Chief dikeluarkan dari concern approval ini**, termasuk sebagai tahap approval,
+pemilih pengganti, sumber identitas, syarat kesiapan, atau fallback. Fungsi pengawasan
+Chief berada di luar roadmap ini. Data jabatan dan pengesahan roster existing tidak
+dihapus; diagnostik tidak membacanya untuk menentukan jalur approval.
 
-## 2. Baseline yang benar-benar ada
+Pengajuan harus dicatat sebelum ketidakhadiran agar DANRU dapat mengantisipasi.
+Ketidakhadiran tanpa pengajuan sebelumnya dicatat sebagai insiden yang memerlukan
+penanganan pengganti darurat dan dapat menjadi bahan peninjauan disiplin. Sanksi
+bukan efek otomatis dari routing, absennya check-in, atau hasil preview.
 
-1. `positions.reports_to_position_id` diset lewat dropdown `Reports To` pada
-   Position; nilainya menunjuk **Position**, bukan Employee/user tertentu.
-   `services/organization.py` memvalidasi tenant dan siklus hierarki. Employment
-   mengaitkan Employee dengan Position, sementara dated Assignment tetap menjadi
-   pemilik Site operasional.
-2. Roster Group menyimpan `shift_crew_memberships` dengan `role=leader|member`,
-   Crew, Assignment, tanggal efektif, dan Site. Setup memilih DANRU opsional dari
-   anggota regu. Tidak ada `chief` sebagai role membership Crew.
-3. Pengesahan roster per Site/bulan menyimpan `acknowledged_user_id` untuk
-   Koordinator/Chief dan `submitted_user_id` untuk DANRU, tetapi UI juga menerima
-   nama manual/eksternal. Pengesahan adalah evidence, bukan assignment approver.
-4. Approval Routing mempunyai policy, assignment primary/backup, task, audit,
-   revision/idempotency, serta adapter Leave dan Duty Coverage; rollout masih
-   default-off. Coordinator Duty Coverage adalah Employee dengan responsibility
-   efektif, tetapi Crew leader baru berupa saran, belum sumber otorisasi otomatis.
-5. Mobile bootstrap mengaktifkan `supervisor_approvals` hanya bagi
-   `user.role == "supervisor"`; `services/mobile_supervisor.py` juga menolak role
-   Employee. Android `MainActivity.kt` memilih `SupervisorWorkspace` **atau**
-   `EmployeeWorkspace`, sehingga DANRU/Chief Employee belum mendapat satu dashboard
-   gabungan. Source Android saat pemetaan berada di repo `D:\Github\hris-android`.
-6. Duty Coverage V1 adalah penggantian satu arah. Pertukaran shift simetris dua
-   Employee belum ada sebagai request/consent/apply workflow; `swapped` sebagai label
-   kalender tidak membuktikan workflow tersebut.
+## 2. Baseline dan progres faktual
 
-Drift desain yang harus dibaca eksplisit: parent roadmap lama menyatakan Supervisor
-sebagai role dengan workspace tersendiri, sementara user sekarang meminta DANRU/Chief
-sebagai Employee yang memiliki tugas approval dalam dashboard Employee Android.
-Rancangan ini khusus persona lapangan tersebut. Role Supervisor administratif
-existing tetap jalur berbeda sampai ada keputusan perubahan yang terpisah.
+- Organization owns `positions.reports_to_position_id`; dropdown Reports To
+  menunjuk Position, bukan Employee tertentu. Employment menghubungkan orang
+  dengan Position. Assignment bertanggal owns `sites.id` operasional.
+- Roster Group owns Crew dan membership efektif dengan `role=leader|member`.
+  Leader Crew adalah calon DANRU; mandat terverifikasi memberikan kewenangan.
+- Approval Routing existing mempunyai policy version, primary/backup, task,
+  revision/idempotency, SLA, takeover, dan adapter Leave/Duty Coverage default-off.
+  Assignment step SUPERVISOR existing hanya menerima role login `supervisor`;
+  persona DANRU tetap role `employee`, sehingga F2 harus memperluas kontrak mandat
+  dan validator secara terbatas tanpa memberi akses Admin global.
+- Mobile supervisor existing mempunyai workspace tersendiri. F3 akan menambahkan
+  capability `Persetujuan Tim` di dalam EmployeeWorkspace Android; Presensi,
+  Jadwal, Izin pribadi, dan layanan Employee tetap tersedia.
+- Duty Coverage existing adalah penggantian satu arah. Pertukaran dua roster
+  membutuhkan consent dan Apply atomik tersendiri pada F6.
+- F0 selesai untuk mapping. F1 baseline selesai lokal pada `f4fc15e`, dengan
+  7 PASS sebelum revisi ini. Koreksi F1 untuk DANRU saja sudah lulus
+  14 test termasuk browser lokal, 0 FAIL dan 0 SKIP (evidence terpisah).
+- F2 keputusan inti sudah diberikan pengguna; implementasi mandat dan routing
+  aktual belum selesai. F3–F7 belum dimulai. Tidak ada aktivasi policy produksi.
 
 ### Papan progres
 
-| Fase | Hasil yang harus dibuktikan | Status 2026-10-03 | Evidence saat ini |
+| Fase | Hasil | Status | Evidence |
 | --- | --- | --- | --- |
-| F0 | Peta source dan kontrak desain | COMPLETE — perencanaan | Bagian 2–3, source `08836c0`; tanpa test baru |
-| F1 | Resolver Reports To + Assignment + Crew + Chief | COMPLETE — lokal | `docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-f1-local.md` |
-| F2 | Mandat dan policy per Site/jenis | NOT STARTED | — |
-| F3 | Mobile API dan inbox dalam Employee Android | NOT STARTED | — |
-| F4 | Izin tidak hadir + Penggantian satu arah | NOT STARTED | — |
-| F5 | Chief escalation dan laporan kasus | NOT STARTED | — |
-| F6 | Tukar shift simetris dua Employee | NOT STARTED | — |
+| F0 | Peta source dan kontrak desain | COMPLETE — revisi keputusan pengguna tercatat | Bagian 1, 3, 5 |
+| F1 | Resolver Employee → DANRU dan usulan fallback pusat | COMPLETE — koreksi lokal | [14 PASS](../../07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-danru-only.md) |
+| F2 | Mandat DANRU, keputusan final, penerima fallback | IN PROGRESS — keputusan dan audit; belum runtime | Bagian 5; `services/approval_routing/foundation.py` |
+| F3 | Mobile API dan inbox Employee Android | NOT STARTED | — |
+| F4 | Tidak hadir dan penggantian satu arah | NOT STARTED | — |
+| F5 | Fallback pusat, emergency, laporan kasus | NOT STARTED | — |
+| F6 | Tukar tugas dua arah | NOT STARTED | — |
 | F7 | Regression, device UAT, pilot | NOT STARTED | — |
 
-Tanda `—` berarti **belum ada evidence concern ini**, bukan bahwa foundation lama
-tidak tersedia. Papan ini diperbarui hanya bersama log progres bagian 6 dan bukti
-fase yang dapat ditinjau.
+COMPLETE memerlukan output, gate, dan evidence. Progres dihitung dari fase yang
+lulus, bukan jumlah baris/file. Verifikasi lokal, UAT perangkat, Git publication,
+dan rollout tenant dilaporkan terpisah. Dokumen tetap DRAFT karena alur lengkap
+belum tersedia.
 
-## 3. Kontrak target lintas domain
+## 3. Kontrak target dan skenario
 
-### 3.1 Menentukan orang yang menerima task
+### 3.1 Pemilihan approver
 
-Pada submit, server memakai tenant, tanggal kejadian, active Assignment `site_id`,
-canonical `employee_rosters`, Crew/membership efektif, Position pemohon, dan rantai
-`Reports To`. DANRU kandidat berasal dari `leader` Crew pemohon pada tanggal itu.
-Chief kandidat harus merupakan Employee/user aktif yang terikat Site dan dapat
-dibuktikan melalui konfigurasi mandat; `acknowledged_user_id` pengesahan roster hanya
-menjadi saran identitas. Admin mengonfirmasi primary/backup, jenis pengajuan,
-periode, dan scope Site pada Approval Routing.
+1. Employee mengajukan tidak hadir dengan alasan, tanggal/shift, dan bukti sesuai
+   fasilitas Leave. Server menyimpan waktu pengajuan sebenarnya dan roster target.
+2. Assignment bertanggal menentukan Site. Crew/membership menentukan calon DANRU.
+   Reports To memvalidasi arah Employee → Position DANRU; Position perantara boleh
+   ditelusuri sesuai resolver existing. Validasi berhenti pada DANRU; jabatan di
+   atasnya tidak menjadi tahap atau syarat approval tambahan.
+3. Admin menetapkan mandat Employee/user DANRU dengan scope Crew/Site, jenis
+   ketidakhadiran yang tersedia, dan periode efektif. Mandat tidak cukup hanya
+   berdasarkan nama jabatan atau flag role global.
+4. Bila mandat DANRU valid dan ia tersedia, request menjadi tugas DANRU. Ia
+   approve/reject sesuai kewenangan, memilih pengganti, mengoordinasikan consent,
+   dan melengkapi laporan. Approval sukses bukan sekadar toast: owner Leave harus
+   menyimpan keputusan dan adapter mengembalikan hasil aktual.
+5. Bila tidak ada DANRU, mandat tidak tersedia/berakhir, DANRU tidak hadir/tidak
+   dapat bertugas, atau pengajuan milik DANRU sendiri, tanggung jawab kembali ke
+   Superadmin atau Manager Ops Area yang ditugaskan. Self-approval dilarang.
+6. Fallback adalah jalur resmi dengan satu penerima/antrean accountable yang
+   terkonfigurasi, alasan, timestamp, dan audit. Bila penerima belum dikonfigurasi,
+   tunjukkan blocker yang dapat ditangani Admin; jangan memilih user pertama atau
+   user dari tenant/Site lain. Konflik identitas/membership harus tampil untuk
+   perbaikan, tanpa memberi kewenangan kepada kandidat yang ambigu.
 
-`Reports To` memvalidasi rantai jabatan Anggota → DANRU → Chief, termasuk jenjang
-perantara yang sah, tetapi tidak memilih seorang pemegang Position bila ada lebih
-dari satu. `Assignment` menentukan Site, bukan Unit Organization. Crew menentukan
-regu/DANRU operasional, bukan hak memutuskan. Policy dan mandate snapshot yang
-tervalidasi menentukan approver. Source ID, tanggal efektif, policy version,
-Employee/user target, serta alasan pemilihan dicatat pada task agar rute dapat diaudit.
+F1 hanya memberi `candidate_route=DANRU|ADMIN_FALLBACK|ADMIN_REVIEW`, alasan,
+sumber hubungan, dan `authorization_verified=false`. READY berarti data sumber
+untuk usulan jalur konsisten. Mandat, penerima pusat, ketidakhadiran DANRU aktual,
+dan penugasan task tetap pekerjaan F2/F5. Ketiadaan DANRU adalah keadaan operasional
+normal; ketiadaan tabel/schema atau Assignment pemohon adalah masalah data berbeda.
 
-Jika tidak ada Crew/DANRU/Chief yang sah, Position multipemegang, mapping berbeda
-Site, Reports To bertentangan, atau assignment berakhir, task tidak diarahkan diam-diam
-ke nama yang mirip maupun otomatis ke Superadmin. Tampilkan konflik untuk perbaikan
-Admin atau escalation/takeover eksplisit yang memang diizinkan policy. Emergency
-tetap mempunyai jalur operasional tersendiri dengan audit.
+### 3.2 Skenario pengajuan dan penggantian
 
-### 3.2 Kasus dan keputusan
+- **Pengajuan sebelum tidak hadir:** Employee → DANRU → keputusan izin dan
+  koordinasi pengganti → consent/validasi → Apply canonical → laporan pusat.
+  Tidak diperlukan approval rutin kedua dari pengelola pusat untuk keputusan
+  yang sudah masuk mandat DANRU.
+- **Project tanpa DANRU:** Employee → fallback pusat → pusat menangani approval
+  sekaligus mencari pengganti dengan workflow domain yang sama.
+- **DANRU tidak tersedia / mengajukan izin sendiri:** fallback pusat mengambil
+  tanggung jawab secara teraudit. Status tidak tersedia harus berasal dari data
+  efektif atau tindakan berwenang; tidak disimpulkan hanya karena belum membuka app.
+- **Ada pengajuan tetapi masih pending:** tetap tercatat sebagai pengajuan sebelum
+  kejadian; jangan salah melabelinya sebagai tidak hadir tanpa ajuan. Waktu submit,
+  keputusan, dan kejadian harus dipisahkan.
+- **Tidak hadir tanpa pengajuan:** catat fakta roster/kehadiran dan laporan lapangan,
+  buka penanganan pengganti darurat oleh DANRU atau fallback pusat. Laporan memuat
+  dampak dan peninjauan disiplin. Pengajuan terlambat tidak boleh memalsukan waktu
+  submit atau menghapus kronologi. Koreksi sakit/backdate yang sah tetap melalui
+  Leave existing; hasil review bisa memperbarui klasifikasi, tanpa menghapus audit.
+- **Belum ada pengganti:** tampilkan kekurangan coverage dan eskalasikan bila perlu.
+  Tidak ada auto-reject izin semata-mata karena kandidat belum ditemukan.
+- **Tukar tugas:** ajuan dicatat terlebih dahulu; DANRU mengoordinasikan kedua
+  Employee dan jadwal. Persetujuan dua pihak dan perubahan atomik diverifikasi F6.
 
-Satu layar kasus boleh menggabungkan ringkasan, namun status Leave, Duty Coverage,
-Roster, Attendance, dan Approval Routing tetap dimiliki domain masing-masing.
-Keputusan DANRU tentang kesiapan regu bukan persetujuan Leave resmi kecuali policy
-untuk approval type tersebut benar-benar mendelegasikan final decision dan adapter
-Leave menerapkannya. Memilih pengganti tidak langsung menulis roster. Duty Coverage
-memvalidasi kandidat dan consent; Apply sah menulis `employee_rosters`. Roster yang
-locked/published/Attendance-consumed tidak ditimpa diam-diam.
+### 3.3 Owner data dan laporan
 
-Matriks keputusan **usulan untuk ditetapkan pada F0/F2**, bukan policy aktif:
+Leave owns keputusan izin; Duty Coverage owns kandidat, consent, dan penggantian;
+`employee_rosters` owns jadwal harian (ADR-004). Keputusan business DANRU diproses
+melalui owner domain yang sudah ada, bukan status approval paralel. Apply tidak
+menimpa roster locked/published/Attendance-consumed. Exception harus melalui
+lifecycle yang sah. Attendance → Timesheet/Overtime → Payroll tetap ADR-005.
 
-| Kasus | DANRU | Chief | HR/Admin/domain owner |
-| --- | --- | --- | --- |
-| Izin tidak hadir terjadwal | Tinjau regu, koordinasi pengganti, catat consent, keputusan tahap lapangan | Backup atau keputusan tahap kedua menurut policy | Final Leave/coverage jika kategori belum didelegasikan; Apply roster oleh actor berwenang |
-| Sakit/darurat | Terima kabar dan antisipasi kekosongan | Pantau lintas regu dan eskalasi | Bukti/Leave final serta emergency review menurut policy |
-| Tukar shift dua arah | Tinjau dua roster dan persetujuan kedua Employee | Eskalasi konflik lintas regu | Final/apply menurut policy roster baru; belum tersedia di V1 |
-| Koreksi presensi | Keterangan lapangan jika ditugaskan | Review bila policy memilih | Attendance owner tetap final dan menghitung ulang |
-| Lembur, timesheet, payroll-impacting | Keterangan operasional saja pada pilot | Keterangan/escalation | Domain owner dan gate Work Time/Payroll tetap final |
-
-Policy harus menetapkan jenis yang **DANRU-final**, **Chief-final**, dan
-**HR/Admin-final** beserta syaratnya. Tidak ada delegasi final berdasarkan title
-`DANRU`/`Chief` saja. Pengajuan DANRU sendiri melewati dirinya ke Chief yang sah;
-pengajuan Chief sendiri menuju approver berikutnya. Actor yang sama tidak memutuskan
-dua layer untuk satu kasus.
-
-### 3.3 Laporan kasus dan Android
-
-Dashboard Employee Android menambah menu kontekstual `Persetujuan Tim` saat
-capability, responsibility, Site, dan task valid. Menu pribadi Presensi/Jadwal/Izin
-tetap tersedia. Inbox memisahkan `Perlu tindakan`, `Menunggu kandidat`,
-`Diteruskan`, `Selesai`, dan `Riwayat`; detail menampilkan pemohon, roster, kandidat,
-consent, blocker, due time, serta timeline. Cache hanya untuk baca. Keputusan harus
-online, revision-checked, idempotent, dan divalidasi ulang pada server.
-
-Laporan kasus dibentuk dari request, roster sebelum/sesudah, tindakan DANRU/Chief,
-kandidat yang dihubungi, consent, alasan eskalasi, keputusan owner domain,
-Apply/blocked result, dan waktu/actor setiap langkah. DANRU menambah catatan; laporan
-menandai bagian yang selesai dan bagian yang masih menunggu. Laporan tidak boleh
-mengklaim izin `APPROVED` atau roster berubah sebelum owner canonical menulisnya.
-Laporan final dapat diunduh/dibaca ulang setelah reload dengan scope Site yang sama.
+Laporan memuat request/alasan, waktu pengajuan terhadap awal shift, Site/Crew,
+mandat dan actor, keputusan izin, roster sebelum/sesudah, kandidat/consent, alasan
+fallback/emergency, hasil Apply, serta timeline. Pisahkan bagian selesai dari
+pending/blocked. Laporan ke pusat adalah pengawasan dan akuntabilitas, bukan
+persetujuan kedua otomatis. Sanksi dan pemotongan payroll tidak dibuat oleh concern
+ini; laporan insiden menjadi bahan keputusan proses disiplin yang berwenang.
 
 ## 4. Fase dan gate
 
-### F0 — Baseline dan kontrak desain · COMPLETE (perencanaan saja)
+### F0 — Baseline dan kontrak desain · COMPLETE
 
-- [x] Peta Reports To Position, Assignment Site, Crew leader, pengesahan Chief,
-  Approval Routing, Duty Coverage, dan Android role split dari source saat ini.
-- [x] Pisahkan owner Leave, Duty Coverage, Roster, Attendance, dan Approval Routing.
-- [x] Catat skenario normal, self-approval, mapping kosong/konflik, perubahan Crew,
-  dan kebutuhan laporan dalam roadmap ini.
+- [x] Mapping Position, Assignment, Crew/DANRU, Approval Routing, domain owner,
+  dan Android role split.
+- [x] Koreksi kebutuhan pengguna 2026-10-03 direkam; usulan terdahulu digantikan.
 
-Evidence F0 adalah referensi kode di bagian 2, permintaan pengguna 2026-10-02, dan
-roadmap ini. Tidak ada test baru pada F0. `COMPLETE` hanya untuk mapping rancangan;
-keputusan D1–D5 yang terbuka bukan klaim sign-off atau implementasi.
+### F1 — Resolver hubungan dan diagnostik · COMPLETE (koreksi lokal)
 
-### F1 — Resolver hubungan efektif · COMPLETE (lokal)
+- [x] Read-only resolver/API/panel Admin tersedia dari baseline.
+- [x] Hapus ketergantungan approver selain DANRU; rantai berhenti pada DANRU.
+- [x] Tidak ada Crew/DANRU menghasilkan usulan fallback pusat; self-request dan
+  akun/Assignment DANRU tidak tersedia dijelaskan; konflik tetap ADMIN_REVIEW.
+- [x] Test tenant isolation, overlap, banyak holder, tanggal efektif, sumber
+  di atas DANRU tidak wajib, dan browser menampilkan jalur tanpa menulis task.
 
-Output: read-only server resolver dan diagnostic Admin yang menampilkan rantai
-Position Reports To, Employee holder, active Assignment Site, Crew/membership/DANRU
-efektif, Chief kandidat, serta mismatch per tanggal. Pakai `sites.id` canonical;
-Position/Organization dan Site tidak digabung sebagai owner baru.
+Gate: calon DANRU atau usulan fallback dapat dijelaskan dengan source dan alasan;
+READY tidak mengklaim mandat/penerima fallback terverifikasi. Bukti koreksi:
+`docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-danru-only.md`.
+Fase delivery F1–F7: **1/7 COMPLETE lokal**; keputusan F2 bukan penyelesaian runtime.
 
-- [x] Resolver deterministik dengan alasan `READY`, `MISSING`, `AMBIGUOUS`,
-  `OUT_OF_SCOPE`, atau `CONFLICT` tanpa membuat approval task.
-- [x] Preview Admin menunjukkan source ID, periode, dan masalah yang harus dikoreksi;
-  tidak memberi permission saat hanya membuka halaman.
-- [x] Test tenant isolation, overlapping membership, banyak holder Position,
-  inactive/ended Assignment, Chief manual, dan tanggal perubahan Crew.
+### F2 — Mandat DANRU dan fallback pusat · IN PROGRESS (keputusan/audit)
 
-Gate: satu calon DANRU/Chief per scope/date dapat dijelaskan dari source canonical,
-atau preview memblokir dengan alasan tepat. Bukti: service/API tests pada SQLite
-disposable, UI read-only test, dan contoh hasil preview tersanitasi.
+- [x] D1–D2 ditetapkan pengguna; D3–D5 dipersempit sesuai bagian 5.
+- [ ] Admin menetapkan mandat akun Employee, Crew/Site, approval type izin tidak
+  hadir, primary, periode; validasi Assignment dan role/permission terbatas.
+- [ ] Delegasi final izin masuk adapter Leave existing; DANRU memilih pengganti
+  melalui Duty Coverage. Tidak memberi role Admin atau permission luas.
+- [ ] Policy opt-in, snapshot policy/mandat, penerima pusat accountable, alasan
+  fallback, dan revalidasi saat sumber berubah.
+- [ ] Self-approval, lintas tenant/Site, mandate expired, primary ganda, duplicate
+  decision, dan perubahan revision ditolak atau dialihkan ke pusat secara sah.
+- [ ] Migration rehearsal bila perlu; domain/API/security/regression tests dan
+  recovery path terdokumentasi.
 
-F1 memakai pengesahan roster `acknowledged_user_id` hanya sebagai kandidat Chief,
-bukan mandat. Tanpa user terikat atau Assignment efektif di Site itu, status
-memblokir. Bukti lokal dan batas UI ada pada
-`docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-f1-local.md`.
+Gate: satu task ditangani actor sah pada tanggal/scope, keputusan final tersimpan
+oleh owner, tidak berputar kembali ke DANRU sendiri dan tidak kehilangan owner
+ketika delegasi tidak tersedia. Audit awal: create_assignment existing mensyaratkan
+role supervisor untuk step SUPERVISOR; kontrak Employee harus diperluas terkontrol.
 
-### F2 — Mandat, policy, dan penugasan task · NOT STARTED
+### F3 — Persetujuan Tim dalam Employee Android · NOT STARTED
 
-Output: Admin mengonfirmasi DANRU per Crew dan Chief per Site sebagai Employee/user
-primary/backup dengan periode efektif dan approval type allowlist. Gunakan atau
-perluas responsibility/Approval Routing existing setelah audit consumer/schema;
-jangan menambah role global atau approval engine kedua.
+- [ ] Capability, inbox/detail/history/decision di EmployeeWorkspace; layanan pribadi
+  tetap ada. Task hanya milik scope actor, data minimum, endpoint online.
+- [ ] CAS/idempotency, revoked/403, stale task, empty/error/loading, offline read-only,
+  retry dan duplicate tap; API dan instrumentation tests.
 
-- [ ] Matriks D1–D5 disahkan dan direkam dengan owner/tanggal.
-- [ ] Mandat tidak lebih panjang dari Assignment dan tidak ambigu pada tanggal sama;
-  perubahan Reports To/Crew/Assignment memicu revalidasi task terdampak.
-- [ ] Policy opt-in per tenant, Site, dan approval type; jalur lama tetap ada untuk
-  scope yang belum diaktifkan.
-- [ ] Self-approval, same-actor multi-step, expired mandate, cross-Site, dan
-  duplicate primary ditolak server-side; takeover beralasan dan diaudit.
+Gate: DANRU tetap Employee, dapat menangani task tanpa akses Admin/global dan tanpa
+melihat request Site lain. Device UAT tetap gate F7.
 
-Gate: task snapshot menunjuk actor dan sumber yang sah, policy version terikat,
-serta tidak membuka Admin permission pada Employee. Bukti: migration rehearsal jika
-schema berubah, domain/API/security tests, recovery path, dan audit event.
+### F4 — Tidak hadir dan penggantian satu arah · NOT STARTED
 
-### F3 — API mobile dan Persetujuan Tim Android · NOT STARTED
+- [ ] Semua alasan ketidakhadiran yang tersedia melalui Leave/Capability canonical.
+- [ ] DANRU approve/reject dan memilih pengganti; fallback pusat memakai owner sama.
+- [ ] Candidate eligibility, consent, coverage requirement server-side, revalidation,
+  linked case, Apply, reload, audit; tidak ada keputusan/Apply palsu.
+- [ ] Race, missing candidate, roster locked/published/consumed, downstream regression.
 
-Output: capability Employee lapangan, inbox/detail/history/decision bearer API, dan
-menu `Persetujuan Tim` **di dalam EmployeeWorkspace**, bukan penggantian layar
-Employee dengan `SupervisorWorkspace` administratif.
+Gate: UI → API → routing → Leave/Duty Coverage → roster → Attendance/read UI terbukti.
 
-- [ ] Backend memproyeksikan hanya tugas actor yang masih valid dan data minimum
-  yang diperlukan; action online memakai revision dan idempotency key.
-- [ ] Android mempertahankan Presensi, Jadwal, Izin, dan layanan Employee setelah
-  capability aktif; role Employee tetap dapat membuat pengajuan sendiri.
-- [ ] Loading, empty, offline read-only, 403/revoked, stale revision, retry, dan
-  duplicate tap mempunyai state yang jelas.
-- [ ] API tests dan Android UI/instrumentation tests menutup role/scope/permission
-  matrix; device UAT masih gate terpisah.
+### F5 — Fallback, emergency, dan laporan · NOT STARTED
 
-Gate: Employee DANRU/Chief dapat membuka task yang ditugaskan tanpa melihat task Site
-lain atau Admin surface; Employee biasa tidak mendapat menu atau endpoint tindakan.
+- [ ] Pusat menangani Site tanpa DANRU, DANRU tidak tersedia, pengajuan sendiri,
+  mandate expired, unresolved coverage, dan takeover beralasan.
+- [ ] Bedakan no prior request, pending prior request, late request dan keputusan;
+  simpan waktu sebenarnya, fakta lapangan, dan hasil review.
+- [ ] Emergency pengganti dan laporan lengkap; domain guard tetap berlaku. Batas
+  SLA dan Emergency Apply ditetapkan sebelum mengaktifkan jalur tersebut.
+- [ ] Timeline append-only, pending/completed, read/download ulang, privacy, scope,
+  notification, failover dan audit reconstruction tests.
 
-### F4 — Izin tidak hadir dan Penggantian satu arah · NOT STARTED
+Gate: request/insiden tidak kehilangan penanggung jawab; laporan cocok dengan
+source setelah reload. Tidak ada sanction/payroll mutation otomatis.
 
-Output: satu kasus dari pengajuan Employee → DANRU Crew → kandidat/consent atau
-eskalasi tanpa pengganti → keputusan Chief/HR/Admin sesuai policy → Apply roster
-canonical oleh actor berwenang. Reuse Leave owner, linked Duty Coverage, dan
-Approval Routing adapter existing.
+### F6 — Tukar tugas dua arah · NOT STARTED
 
-- [ ] Coverage requirement dihitung server dari roster/policy, bukan checkbox app.
-- [ ] Kandidat harus Employee/Assignment/Site/tanggal/Shift eligible dan setuju;
-  perubahan material menginvalidasi snapshot serta keputusan yang harus diulang.
-- [ ] Tidak ada auto-reject Leave karena pengganti belum ditemukan.
-- [ ] Leave approved, Coverage approved, dan roster applied tampil sebagai status
-  berbeda; Attendance/Timesheet/Payroll downstream tetap canonical.
-- [ ] Tests normal, tanpa kandidat, darurat, race, locked roster, publication,
-  Attendance-consumed roster, dan reload/retry lulus.
+- [ ] Ajuan sebelum perubahan, consent/revoke dua pihak, deadline, scope lintas
+  Crew/Site, aturan jam kerja/istirahat, dan fallback disahkan sebelum coding F6.
+- [ ] DANRU menangani scope mandat, pusat menangani fallback/konflik scope.
+- [ ] Dua roster diperiksa dan diubah atomik melalui owner; satu konflik membatalkan
+  seluruh Apply. No-show/reversal memakai histori tanpa overwrite.
+- [ ] Domain/API/database/Android E2E dan downstream regression.
 
-Gate: kasus dapat ditelusuri UI → mobile API → routing → Leave/Coverage service →
-`employee_rosters` → Attendance/read UI tanpa status palsu.
-
-### F5 — Chief, eskalasi, dan laporan kasus · NOT STARTED
-
-Output: Chief dengan mandat Site menerima kasus lintas regu, backup/takeover
-terkendali, dan laporan kasus terstruktur. Chief tidak ditentukan dari teks bebas
-`Koord. Chief` pada pengesahan roster.
-
-- [ ] Missing DANRU, DANRU sendiri mengajukan, absent/expired Chief, SLA breach,
-  dan unresolved candidate mempunyai route serta alasan eksplisit.
-- [ ] Report membedakan keputusan lapangan, keputusan domain final, dan Roster Apply;
-  append-only timeline menyimpan actor, waktu, policy, dan revision.
-- [ ] Android dan Admin menampilkan pending versus completed portion dengan jelas;
-  download/read ulang terikat tenant/Site/permission.
-- [ ] Security/privacy, failover, notification, dan audit reconstruction tests lulus.
-
-Gate: Chief dapat menyelesaikan atau meneruskan hanya tahap yang didelegasikan,
-laporan sesudah reload cocok dengan source records, dan tidak ada silent fallback.
-
-### F6 — Tukar shift dua arah · NOT STARTED
-
-Output: request tersendiri untuk dua Employee dan dua roster efektif dengan
-persetujuan keduanya, preview atomik, keputusan berlapis, dan Apply melalui Roster
-owner. Ini berbeda dari Duty Coverage satu arah maupun Perubahan Terjadwal Crew.
-
-- [ ] Kontrak consent, revoke, cut-off, rest period/overtime/coverage constraints,
-  cross-Crew/Site rules, dan final approver disahkan sebelum coding.
-- [ ] Kedua roster, Assignment, lock/publication, Attendance consumption, dan
-  policy diperiksa ulang pada Apply; satu konflik membatalkan seluruh Apply.
-- [ ] No-show/reversal dan histori diselesaikan tanpa overwrite roster lama.
-- [ ] Domain/API/database/Android E2E dan downstream Attendance tests lulus.
-
-Gate: dua pihak melihat jadwal baru yang sama setelah reload, atau keduanya tetap
+Gate: kedua pihak melihat jadwal baru yang sama setelah reload, atau keduanya tetap
 pada jadwal lama dengan alasan blocker yang konsisten.
 
-### F7 — Regression, device UAT, dan pilot terkendali · NOT STARTED
+### F7 — Regression, device UAT, dan pilot · NOT STARTED
 
-Output: combined regression, Android device UAT dengan aktor Employee/DANRU/Chief/HR,
-operator acceptance pada satu Site, support/rollback, dan keputusan rollout terpisah.
+- [ ] Combined regression dan Android UAT Employee, DANRU, Superadmin/Manager Ops
+  dengan data disposable; submit sampai laporan, offline/retry, revocation,
+  dua perangkat, fallback, emergency, dan replay keputusan.
+- [ ] Reconcile Leave/Coverage/roster/Attendance/Timesheet/Payroll; fail/skip dijelaskan.
+- [ ] Site/operator acceptance, support/recovery, canonical docs, evidence dan
+  otorisasi terpisah untuk publish/deploy/migration live/policy activation.
 
-- [ ] Uji submit, inbox, consent, keputusan, Apply, report, escalation, revocation,
-  offline/reconnect, dua device, dan reload pada disposable/staging yang aman.
-- [ ] Reconcile Leave, Coverage, roster, Attendance, Timesheet, dan Payroll impact;
-  semua fail/skip dijelaskan dengan rerun evidence.
-- [ ] Manual UAT actor dan Site yang disetujui tercatat; policy activation,
-  migration live, deployment, dan publish memerlukan otorisasi terpisah.
-- [ ] Canonical module docs dan Android roadmap diperbarui sesuai runtime yang
-  benar-benar lolos; bukti test dan sign-off disimpan di `docs/07-EVIDENCE/`.
+Gate: runtime dan device terbukti; local green bukan production DONE.
 
-Gate: tidak ada unexplained failure, person-in-role/device flow teruji, rollback
-terbukti, dan owner menerima batas fitur pilot. Local green saja bukan production DONE.
+## 5. Register D1–D5 sesudah klarifikasi pengguna
 
-## 5. Register keputusan produk yang masih terbuka
+- **D1 — DISETUJUI pengguna 2026-10-03:** concern hanya tidak hadir dengan alasan
+  apapun yang tersedia. DANRU menerima delegasi approval dan pemilihan pengganti.
+  Tidak wajib final HR rutin. Jenis/fasilitas Leave tetap memakai konfigurasi
+  yang ada; roadmap tidak meniadakan cuti seluruh tenant.
+- **D2 — DIGANTI dan DISETUJUI:** kebutuhan identitas approver tingkat kedua
+  dihapus. Tanpa DANRU, approval dan pengganti kembali ke Superadmin; Manager Ops
+  Area boleh menjadi penanggung jawab pusat sesuai scope. F2 harus menyediakan
+  pemilihan penerima yang deterministik, bukan semua orang ber-role tersebut.
+- **D3 — ARAH DIKONFIRMASI, kontrak teknis dipertahankan:** Reports To dan Crew
+  tetap sumber hubungan Employee → DANRU. Resolver boleh menelusuri Position
+  perantara dan berhenti di DANRU. Tidak ada persyaratan jabatan di atasnya.
+- **D4 — ARAH DIKONFIRMASI:** tanpa pengajuan sebelum tidak hadir menjadi insiden
+  dan memerlukan pengganti darurat; DANRU menangani atau pusat mengambil alih.
+  Jenis/besaran sanksi, actor Emergency Apply, dan tenggat review belum ditetapkan.
+  F2 tidak menunggu angka sanksi; keputusan teknis emergency diperlukan menjelang F5.
+- **D5 — ARAH DIKONFIRMASI:** tukar tugas wajar dengan ajuan terlebih dahulu dan
+  dikoordinasikan DANRU. Cut-off numerik, lintas Crew/Site, konflik dua DANRU,
+  dan aturan Apply dua arah belum dijawab; diputuskan sebelum F6.
 
-Keputusan ini tidak boleh dianggap sudah disetujui hanya karena tertulis sebagai
-contoh dalam roadmap. Namun fase yang tidak bergantung padanya dapat dikerjakan.
+Usulan lama 24 jam, approval bertingkat dan final HR wajib tidak berlaku sebagai
+keputusan. Pertanyaan tersisa diajukan saat mengerjakan fase yang memerlukannya;
+keputusan inti D1–D2 cukup untuk melanjutkan rancangan/implementasi mandat F2.
 
-- **D1 — Final authority per jenis:** jenis izin apa yang boleh DANRU-final,
-  Chief-final, atau tetap HR/Admin-final; syarat durasi, bukti, dan risiko.
-- **D2 — Chief identity:** cara Admin mengonfirmasi satu Chief Site dan backup
-  efektif ketika Position dipegang banyak orang atau pengesahan roster manual.
-- **D3 — Rantai Reports To:** apakah harus langsung ke DANRU/Chief atau boleh
-  melalui Position perantara, dan bagaimana pengecualian beda Crew dicatat.
-- **D4 — Emergency:** siapa boleh Emergency Apply dan kapan retrospective review
-  wajib; kapan DANRU hanya mengusulkan tindakan.
-- **D5 — Tukar shift:** jenis perubahan yang boleh lintas Crew/Site, batas waktu,
-  consent dua pihak, dampak istirahat/lembur, dan final approver.
+## 6. Log progres dan evidence
 
-### Usulan keputusan untuk pilot F2 — MENUNGGU PERSETUJUAN
+Setiap fase menyimpan scope, branch/commit, schema/migration, target test disposable,
+exact command, PASS/FAIL/SKIP, failure/root cause/rerun, browser/device result,
+risiko, recovery, dan tautan evidence. Tidak klaim selesai sebelum gate lulus.
 
-Usulan ini adalah nilai awal yang aman untuk implementasi bertahap, bukan policy
-aktif. Owner keputusan adalah pemilik proses HR/operasional tenant; Admin teknis
-baru mengonfigurasikan mandat sesudah keputusan tercatat.
+- 2026-10-02 F0: mapping/desain awal pada baseline `08836c0`; tidak ada test baru.
+- 2026-10-03 F1: `f4fc15e`, resolver/API/Admin awal, 7 PASS termasuk browser lokal.
+  Evidence tetap menyimpan perilaku versi awal; kebutuhan kemudian dikoreksi.
+- 2026-10-03 F2: `4f3e330` dan `95ec564`, usulan keputusan; sekarang digantikan
+  keputusan pengguna pada bagian 1 dan 5, bukan policy runtime.
+- 2026-10-03 koreksi: scope DANRU saja, fallback pusat, pengajuan sebelum kejadian,
+  emergency/no prior request dan laporan; source F1 disesuaikan, 14 PASS / 0 FAIL / 0 SKIP termasuk browser lokal.
+  Bukti `docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-danru-only.md`.
 
-1. **D1:** Pada pilot, DANRU memutuskan *kesiapan operasional pengganti dalam Crew*
-   dan Chief memutuskan eskalasi *lintas Crew dalam Site*. Status izin tidak hadir
-   tetap diputuskan HR/Admin melalui owner Leave. Jenis yang benar-benar
-   DANRU-final atau Chief-final untuk **Leave** ditetapkan per jenis setelah UAT
-   dan tidak diwariskan otomatis dari jabatan. Ini memberi keputusan nyata di
-   tahap lapangan tanpa mengubah hasil Leave diam-diam.
-2. **D2:** Admin memilih satu Employee/user Chief utama dan maksimal satu backup
-   per Site dan masa efektif, dari Assignment aktif di Site itu. Nama atau
-   `acknowledged_user_id` pada pengesahan roster hanya menjadi saran; tidak
-   otomatis memberi mandat. Backup dipakai melalui takeover/escalation beraudit.
-3. **D3:** Rantai `Reports To` boleh melalui Position perantara yang aktif, selama
-   arah Anggota → DANRU → Chief jelas. DANRU tetap dipilih dari leader Crew
-   efektif, bukan dari nama Position. Beda Crew tidak otomatis valid; perlu
-   mandat pengganti atau eskalasi yang eksplisit.
-4. **D4:** DANRU/Chief hanya mengusulkan dan mengoordinasikan keadaan darurat.
-   Emergency Apply tetap memakai permission Duty Coverage yang sudah ada,
-   dengan alasan dan retrospective review oleh actor berwenang paling lambat
-   24 jam setelah Apply. Pemegang permission di tiap tenant harus disahkan
-   sebelum pilot emergency.
-5. **D5:** Pilot tukar shift dibatasi dua Employee pada Site yang sama, roster
-   belum locked/published/Attendance-consumed, consent kedua pihak, dan validasi
-   aturan istirahat/jam kerja. Lintas Site ditunda; lintas Crew perlu Chief.
-   DANRU memberi keputusan operasional untuk Crew yang terlibat, sementara
-   final Apply tetap mengikuti otoritas Roster Admin. Pengajuan terjadwal paling
-   lambat 24 jam sebelum shift pertama; perubahan lebih mendesak memakai jalur
-   emergency terpisah. Batas ini harus disahkan sebelum F6.
-
-F2 boleh melanjutkan audit kontrak dan rancangan schema secara read-only. Penulisan
-mandat/policy yang mengubah kewenangan menunggu keputusan D1–D5, khususnya
-delegasi final Leave, emergency, dan tukar shift.
-
-Audit awal F2: `ApprovalRoutingService.create_assignment()` saat ini menerima
-`SUPERVISOR` hanya jika `users.role='supervisor'`, sedangkan persona sasaran tetap
-`users.role='employee'`. Karena itu F2 perlu kontrak mandat Employee yang
-terbatas Site/Crew/jenis/tanggal dan terhubung ke Approval Routing; mengisi
-assignment Supervisor lama dengan ID user Employee sekarang akan ditolak. Policy
-existing sudah punya draft/activate, periode, dan precedence Site, namun tidak
-boleh diaktifkan untuk persona baru sebelum validasi mandat selesai.
-
-## 6. Log progres wajib per fase
-
-Setiap update fase wajib mencatat tanggal, branch/commit, actor, scope file,
-schema/migration, feature gate, disposable DB/device target, exact test command,
-jumlah PASS/FAIL/SKIP, root cause dan rerun, browser/device result, risiko,
-recovery/rollback, serta tautan evidence. Jika satu gate gagal, fase tetap
-`IN PROGRESS` atau `BLOCKED`; jangan mengubah checkbox menjadi `[x]`.
-
-| Tanggal | Fase | Status faktual | Evidence | Gate berikutnya |
-| --- | --- | --- | --- | --- |
-| 2026-10-02 | F0 | COMPLETE hanya untuk baseline/desain read-only; 0 implementasi, 0 test baru, 0 device UAT | Bagian 2–5 roadmap ini; source pada `08836c0` | D1–D5 diputuskan saat fase terkait; mulai F1 hanya lewat task implementasi berikutnya |
-| 2026-10-03 | F1 | COMPLETE lokal: resolver, GET API, panel diagnostik Admin; 7 focused regression PASS, 0 FAIL, 0 SKIP termasuk browser Admin lokal | `docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-f1-local.md` | F2 menunggu keputusan D1–D5; browser Android/perangkat dan pilot tetap F7 |
-| 2026-10-03 | F2 | Usulan D1–D5 dicatat untuk review; belum disahkan dan belum ada perubahan mandat/policy | Bagian 5 roadmap ini; audit `services/approval_routing/foundation.py` | Pemilik proses menyetujui atau mengubah usulan sebelum implementasi kewenangan |
-
-Dokumen ini mencatat rencana dan progres, bukan izin untuk migration, perubahan
-policy produksi, deployment, Git publication, atau penggunaan data Employee nyata.
+Dokumen ini tidak memberi izin deployment, publication, live migration, perubahan
+policy production atau penggunaan data Employee nyata.

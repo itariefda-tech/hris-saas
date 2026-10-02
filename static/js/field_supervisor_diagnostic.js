@@ -60,6 +60,17 @@
     return element;
   }
   function period(from, to) { return `${from || '?'} s.d. ${to || 'terbuka'}`; }
+  const routeLabels = {
+    DANRU: 'DANRU regu',
+    ADMIN_FALLBACK: 'Fallback ke Superadmin / Manager Ops Area yang ditugaskan',
+    ADMIN_REVIEW: 'Perlu pemeriksaan Admin',
+  };
+  const fallbackLabels = {
+    NO_EFFECTIVE_CREW: 'Employee belum terikat Crew efektif.',
+    NO_EFFECTIVE_DANRU: 'Crew tidak memiliki DANRU efektif.',
+    DANRU_UNAVAILABLE: 'Akun atau Assignment DANRU tidak tersedia.',
+    SELF_REQUEST: 'Pengajuan DANRU sendiri ditangani pengelola pusat.',
+  };
   function render(data) {
     result.replaceChildren();
     const summary = document.createElement('div');
@@ -67,7 +78,7 @@
     const heading = document.createElement('strong');
     heading.textContent = `${data.status} · ${data.date}`;
     const note = document.createElement('p');
-    note.textContent = 'Diagnostik baca saja; tidak membuat mandat, permission, atau task.';
+    note.textContent = 'Hasil hubungan sumber saja. Mandat DANRU dan penerima fallback masih perlu divalidasi pada fase penugasan.';
     summary.append(heading, note);
     result.append(summary);
     const details = document.createElement('div');
@@ -78,7 +89,8 @@
       row('Assignment', data.assignment && `#${data.assignment.id} · ${period(data.assignment.start_date, data.assignment.end_date)} · Position #${data.assignment.position_id || '?'}`),
       row('Roster Group / Crew', data.crew && `${data.crew.crew_name} (#${data.crew.crew_id}) · ${period(data.crew.crew_from, data.crew.crew_to)} · Membership #${data.crew.membership_id} ${period(data.crew.member_from, data.crew.member_to)}`),
       row('DANRU', data.danru && `${data.danru.name} · Employee #${data.danru.employee_id} · User #${data.danru.user_id || '?'} · Membership #${data.danru.membership_id} ${period(data.danru.effective_from, data.danru.effective_to)}`),
-      row('Kandidat Chief', data.chief && `${data.chief.name} · Employee #${data.chief.employee_id} · User #${data.chief.user_id} · Assignment #${data.chief.assignment_id} ${period(data.chief.start_date, data.chief.end_date)} · Pengesahan #${data.chief.signature_id}`),
+      row('Usulan jalur approval', routeLabels[data.candidate_route]),
+      row('Alasan fallback', fallbackLabels[data.fallback_reason]),
       row('Reports To Position', data.reports_to_chain.map(item => `${item.name} (#${item.position_id})`).join(' → '))
     );
     result.append(details);
@@ -98,9 +110,13 @@
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!form.reportValidity()) return;
+    const current = ++generation;
     state('Memuat diagnostik…');
-    try { render(await get(root.dataset.previewUrl, { site_id: site.value, employee_id: employee.value, date: date.value })); }
-    catch (error) { state(error.message); }
+    try {
+      const data = await get(root.dataset.previewUrl, { site_id: site.value, employee_id: employee.value, date: date.value });
+      if (current === generation) render(data);
+    } catch (error) { if (current === generation) state(error.message); }
   });
+  employee.addEventListener('change', () => { ++generation; state('Employee berubah. Tinjau hubungan untuk memperbarui hasil.'); });
   loadOptions();
 })();

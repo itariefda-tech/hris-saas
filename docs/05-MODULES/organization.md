@@ -39,9 +39,11 @@ Employee employment may reference organization masters. Assignment/deployment ow
 
 The Admin Approval Routing field-supervisor diagnostic reads Position `Reports To`
 as a Position hierarchy and joins it with dated Assignment Site and Roster Group
-membership to explain a possible DANRU and Chief chain. Its `READY` result is
-informational: Position hierarchy and roster signatures do not grant approval
-authority or create a task. See
+membership to explain the Employee-to-DANRU relationship, stopping at the DANRU
+Position. Without an effective Crew/DANRU, or for the DANRU's own request, it
+recommends a scoped Superadmin/Manager Ops fallback. Its `READY` result only
+describes source consistency; mandate and fallback recipient authorization are
+not yet verified. Roster signatures do not participate in this diagnostic. See
 `docs/06-EXECUTION/active-roadmaps/field-supervisor-employee-android.md` for the
 phased mandate and Employee Android plan.
 

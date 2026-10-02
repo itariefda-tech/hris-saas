@@ -17,19 +17,18 @@ def _seed(db_path, context):
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     presensi._create_shift_rotation_schema_with_conn(conn)
-    presensi._ensure_roster_operational_signatures_schema(conn)
     tenant = context['tenant_id']
     site = context['site_id']
     client = context['client_id']
     positions = []
-    for code, name, parent in [('CHIEF', 'Chief', None), ('DANRU', 'DANRU', 0), ('STAFF', 'Staff', 1)]:
+    for code, name, parent in [('DANRU', 'DANRU', None), ('STAFF', 'Staff', 0)]:
         parent_id = positions[parent] if parent is not None else None
         positions.append(conn.execute(
             "INSERT INTO positions(name, position_code, tenant_id, reports_to_position_id, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)",
             (name, f'F1-{tenant}-{code}', tenant, parent_id),
         ).lastrowid)
     actors = {'staff': (context['employee_id'], context['employee_user_id'])}
-    for key in ('danru', 'chief'):
+    for key in ('danru',):
         user = conn.execute(
             "INSERT INTO users(email, name, role, password_hash, is_active, tier, tenant_id, created_at) VALUES (?, ?, 'employee', 'hash', 1, 'enterprise', ?, CURRENT_TIMESTAMP)",
             (f'f1-{key}-{tenant}@test.local', key, tenant),
@@ -40,7 +39,7 @@ def _seed(db_path, context):
         )
         actors[key] = (employee.lastrowid, user.lastrowid)
     assignments = {}
-    for key, position_id in [('staff', positions[2]), ('danru', positions[1]), ('chief', positions[0])]:
+    for key, position_id in [('staff', positions[1]), ('danru', positions[0])]:
         employee_id, user_id = actors[key]
         conn.execute(
             "INSERT OR IGNORE INTO employee_employments(employee_id, tenant_id, employee_number, position_id, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)",
@@ -67,10 +66,6 @@ def _seed(db_path, context):
             "INSERT INTO shift_crew_memberships(tenant_id, crew_id, employee_id, assignment_id, role, effective_from, created_at, updated_at) VALUES (?, ?, ?, ?, ?, '2026-08-01', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
             (tenant, crew, actors[key][0], assignments[key], role),
         )
-    conn.execute(
-        "INSERT INTO roster_operational_signatures(tenant_id, site_id, month_key, acknowledged_name, acknowledged_user_id, created_at, updated_at) VALUES (?, ?, '2026-08', 'chief', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-        (tenant, site, actors['chief'][1]),
-    )
     conn.commit()
     conn.close()
     return {'actors': actors, 'assignments': assignments, 'crew': crew, 'positions': positions}
@@ -80,6 +75,10 @@ def _preview(db_path, context, day='2026-08-20'):
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     try:
+        # The diagnostic must never read roster signatories, even if configured.
+        conn.set_authorizer(lambda action, table, *_: sqlite3.SQLITE_DENY
+                            if action == sqlite3.SQLITE_READ and table == 'roster_operational_signatures'
+                            else sqlite3.SQLITE_OK)
         return FieldSupervisorDiagnostic(conn, context['tenant_id']).preview(context['site_id'], context['employee_id'], day)
     finally:
         conn.close()
@@ -108,6 +107,9 @@ def test_f1_resolver_ready_and_read_only_admin_preview(duty_coverage_app):
         assert preview.status_code == 200
         assert preview.json['data']['status'] == 'READY'
         assert preview.json['data']['read_only'] is True
+        assert preview.json['data']['candidate_route'] == 'DANRU'
+        assert preview.json['data']['authorization_verified'] is False
+        assert 'chief' not in preview.json['data']
         assert client.get(f'{endpoint}/preview?site_id={contexts[tenant_b]["site_id"]}&employee_id={context["employee_id"]}&date=2026-08-20').json['data']['status'] == 'OUT_OF_SCOPE'
         assert client.get(f'{endpoint}/preview?site_id=bad&employee_id=1').status_code == 422
         _login(client, context, role='employee', user_id=context['employee_user_id'], email=f'duty-absent-a@test.local')
@@ -118,7 +120,7 @@ def test_f1_resolver_ready_and_read_only_admin_preview(duty_coverage_app):
     assert before == after
 
 
-def test_f1_ambiguity_manual_chief_and_dates(duty_coverage_app):
+def test_f1_ambiguity_and_dates(duty_coverage_app):
     _, db_path, contexts, tenant_a, _ = duty_coverage_app
     context = contexts[tenant_a]
     seed = _seed(db_path, context)
@@ -132,9 +134,6 @@ def test_f1_ambiguity_manual_chief_and_dates(duty_coverage_app):
         assert _preview(db_path, context)['status'] == 'AMBIGUOUS'
         assert _preview(db_path, context, '2026-08-22')['status'] == 'READY'
         conn.execute("DELETE FROM shift_crew_memberships WHERE tenant_id = ? AND effective_from = '2026-08-15'", (tenant_a,))
-        conn.execute("UPDATE roster_operational_signatures SET acknowledged_user_id = NULL WHERE tenant_id = ?", (tenant_a,))
-        conn.commit()
-        assert _preview(db_path, context)['status'] == 'MISSING'
         conn.execute("UPDATE assignments SET end_date = '2026-08-19' WHERE id = ?", (seed['assignments']['staff'],))
         conn.commit()
         assert _preview(db_path, context)['status'] == 'MISSING'
@@ -142,7 +141,7 @@ def test_f1_ambiguity_manual_chief_and_dates(duty_coverage_app):
         conn.commit()
         assert _preview(db_path, context)['status'] == 'MISSING'
         conn.execute("UPDATE assignments SET status = 'ACTIVE' WHERE id = ?", (seed['assignments']['staff'],))
-        conn.execute("UPDATE positions SET reports_to_position_id = NULL WHERE id = ?", (seed['positions'][2],))
+        conn.execute("UPDATE positions SET reports_to_position_id = NULL WHERE id = ?", (seed['positions'][1],))
         conn.commit()
         assert _preview(db_path, context)['status'] == 'CONFLICT'
     finally:
@@ -161,7 +160,7 @@ def test_f1_multiple_position_holders_need_explicit_crew_source(duty_coverage_ap
         ).lastrowid
         conn.execute(
             "INSERT INTO employee_employments(employee_id, tenant_id, employee_number, position_id, created_at) VALUES (?, ?, 'F1-extra', ?, CURRENT_TIMESTAMP)",
-            (extra, tenant_a, seed['positions'][1]),
+            (extra, tenant_a, seed['positions'][0]),
         )
         conn.commit()
         assert _preview(db_path, context)['status'] == 'READY'
@@ -201,7 +200,74 @@ def test_f1_admin_browser_preview_is_read_only(duty_coverage_app):
             ready = panel.locator('[data-field-supervisor-result]').get_by_text('READY · 2026-08-20')
             ready.wait_for(state='visible')
             assert panel.get_by_text('Membership #', exact=False).count() >= 1
+            assert panel.get_by_text('DANRU regu', exact=True).is_visible()
+            assert 'Chief' not in panel.inner_text()
+            conn = sqlite3.connect(db_path)
+            conn.execute("UPDATE shift_crew_memberships SET status = 'ended' WHERE tenant_id = ? AND role = 'leader'", (tenant_a,))
+            conn.commit()
+            conn.close()
+            panel.get_by_role('button', name='Tinjau hubungan').click()
+            panel.get_by_text('Fallback ke Superadmin / Manager Ops Area yang ditugaskan', exact=True).wait_for(state='visible')
             assert errors == []
             browser.close()
     finally:
         server.stop()
+
+
+@pytest.mark.parametrize(('change', 'reason'), [
+    ('no_crew', 'NO_EFFECTIVE_CREW'),
+    ('no_danru', 'NO_EFFECTIVE_DANRU'),
+    ('expired_assignment', 'DANRU_UNAVAILABLE'),
+    ('inactive_user', 'DANRU_UNAVAILABLE'),
+    ('self_request', 'SELF_REQUEST'),
+])
+def test_f1_admin_fallback_is_a_read_only_recommendation(duty_coverage_app, change, reason):
+    _, db_path, contexts, tenant_a, _ = duty_coverage_app
+    context = dict(contexts[tenant_a])
+    seed = _seed(db_path, context)
+    with sqlite3.connect(db_path) as conn:
+        if change == 'no_crew':
+            conn.execute("UPDATE shift_crew_memberships SET status = 'ended' WHERE tenant_id = ?", (tenant_a,))
+            conn.execute('UPDATE employee_employments SET position_id = NULL WHERE employee_id = ?', (context['employee_id'],))
+        elif change == 'no_danru':
+            conn.execute("UPDATE shift_crew_memberships SET status = 'ended' WHERE tenant_id = ? AND role = 'leader'", (tenant_a,))
+        elif change == 'expired_assignment':
+            conn.execute("UPDATE assignments SET end_date = '2026-08-19' WHERE id = ?", (seed['assignments']['danru'],))
+        elif change == 'inactive_user':
+            conn.execute('UPDATE users SET is_active = 0 WHERE id = ?', (seed['actors']['danru'][1],))
+        else:
+            context['employee_id'] = seed['actors']['danru'][0]
+    result = _preview(db_path, context)
+    assert result['status'] == 'READY'
+    assert result['candidate_route'] == 'ADMIN_FALLBACK'
+    assert result['fallback_reason'] == reason
+    assert result['authorization_verified'] is False
+
+
+def test_f1_reports_to_stops_at_danru_without_requiring_higher_positions(duty_coverage_app):
+    _, db_path, contexts, tenant_a, _ = duty_coverage_app
+    context = contexts[tenant_a]
+    seed = _seed(db_path, context)
+    with sqlite3.connect(db_path) as conn:
+        # Broken metadata above the delegated DANRU is outside this concern.
+        conn.execute('UPDATE positions SET reports_to_position_id = 999999 WHERE id = ?', (seed['positions'][0],))
+    result = _preview(db_path, context)
+    assert result['status'] == 'READY'
+    assert [p['position_id'] for p in result['reports_to_chain']] == list(reversed(seed['positions']))
+
+
+def test_f1_conflicting_sources_do_not_silently_choose_a_fallback(duty_coverage_app):
+    _, db_path, contexts, tenant_a, tenant_b = duty_coverage_app
+    context = contexts[tenant_a]
+    seed = _seed(db_path, context)
+    with sqlite3.connect(db_path) as conn:
+        conn.execute('UPDATE shift_crew_memberships SET assignment_id = ? WHERE employee_id = ?',
+                     (seed['assignments']['danru'], context['employee_id']))
+    result = _preview(db_path, context)
+    assert result['status'] == 'CONFLICT'
+    assert result['candidate_route'] == 'ADMIN_REVIEW'
+    foreign_context = {**context, 'site_id': contexts[tenant_b]['site_id']}
+    result = _preview(db_path, foreign_context)
+    assert result['status'] == 'OUT_OF_SCOPE'
+    assert result['candidate_route'] == 'ADMIN_REVIEW'
+    assert result['site'] is None and result['employee'] is None

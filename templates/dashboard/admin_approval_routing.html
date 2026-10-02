@@ -10,7 +10,7 @@
   </div>
   <section class="supervisor-panel supervisor-detail" data-field-supervisor-diagnostic data-options-url="{{ url_for('approval_routing_admin.field_supervisor_options_api') }}" data-preview-url="{{ url_for('approval_routing_admin.field_supervisor_preview_api') }}">
     <h2>Diagnostik hubungan supervisor lapangan</h2>
-    <p>Baca saja. Preview menunjukkan sumber Position Reports To, Assignment Site, Roster Group, DANRU, dan kandidat Chief. Hasil READY belum memberi mandat atau tugas persetujuan.</p>
+    <p>Preview hubungan Employee ke DANRU melalui Position Reports To, Assignment Site, dan Roster Group. Tanpa DANRU, usulan jalur kembali ke Superadmin atau Manager Ops Area yang ditugaskan. Hasil READY belum memvalidasi mandat atau penerima fallback dan belum membuat tugas persetujuan.</p>
     <form class="field-supervisor-filter" data-field-supervisor-form>
       <label>Site<select name="site_id" required><option value="">Pilih Site</option></select></label>
       <label>Tanggal<input name="date" type="date" value="{{ today_iso }}" required></label>

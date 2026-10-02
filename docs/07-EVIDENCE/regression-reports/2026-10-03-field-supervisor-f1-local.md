@@ -1,12 +1,12 @@
 ---
 title: Field Supervisor F1 Local Verification
 document_type: evidence
-status: ACTIVE
+status: HISTORICAL
 module: saas-platform
 concern: field-supervisor-employee-android
 owner: approval-routing
 last_verified: 2026-10-03
-verified_against_commit: worktree
+verified_against_commit: f4fc15e
 supersedes: []
 code_references:
   - services/field_supervisor_diagnostic.py
@@ -17,6 +17,10 @@ code_references:
 ---
 
 # F1 — Resolver hubungan efektif, verifikasi lokal
+
+Snapshot historical sebelum klarifikasi pengguna tentang DANRU saja. Perilaku
+Chief di bawah ini sudah digantikan; bukan rancangan aktif. Evidence terbaru:
+[F1 DANRU dan fallback pusat](2026-10-03-field-supervisor-danru-only.md).
 
 F1 menambah GET Admin `/dashboard/admin/approval-routing/api/field-supervisor/options`
 dan `/preview` di bawah guard `approval.routing.manage` existing. Resolver memakai
