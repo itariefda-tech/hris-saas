@@ -99,56 +99,39 @@ lulus, bukan jumlah baris/file. Verifikasi lokal, UAT perangkat, Git publication
 dan rollout tenant dilaporkan terpisah. Dokumen tetap DRAFT karena alur lengkap
 belum tersedia.
 
-### 2.1 Paket eksekusi dan instruksi singkat
+### 2.1 Batch percepatan lintas fase
 
-Pekerjaan setelah F1 dijalankan per batch. Satu batch mencakup pembacaan source
-yang relevan, implementasi, test pada data disposable, pembaruan dokumentasi/evidence,
-dan commit lokal yang hanya memuat scope batch tersebut. Batch berikutnya tidak
-dianggap mulai hanya karena batch sebelumnya selesai.
+Batch memakai **vertical delivery**: beberapa fase yang saling bergantung digabung
+menjadi satu instruksi besar sehingga implementasi tidak berhenti pada setiap lapisan.
+Subpekerjaan backend, Admin, API, Android, test, evidence, dan commit tetap dicatat,
+tetapi tidak menjadi checkpoint yang memerlukan instruksi pengguna baru.
 
 Instruksi singkat yang dapat digunakan:
 
-- `Jalankan batch F2-A` — kerjakan satu batch sampai gate lokalnya selesai.
-- `Lanjutkan batch berikutnya` — ambil batch berstatus READY paling awal.
-- `Status batch` — laporkan papan batch, test, commit, dan blocker tanpa coding baru.
-- `Jalankan F2 sampai selesai` — jalankan F2-A sampai F2-D berurutan; berhenti hanya
-  jika ada keputusan bisnis baru, risiko data, atau failure yang belum dapat dijelaskan.
+- `Jalankan Batch 1` — selesaikan alur utama F2 + F3 + F4 secara end-to-end.
+- `Lanjutkan batch berikutnya` — ambil batch makro READY paling awal.
+- `Status batch` — laporkan capaian, test, commit, dan blocker tanpa coding baru.
+- `Jalankan semua batch` — lanjut berurutan selama tidak muncul keputusan bisnis
+  baru, risiko data, tindakan production, atau failure yang belum dijelaskan.
 
-Setiap laporan akhir batch wajib menyebutkan hasil, file utama, jumlah
-PASS/FAIL/SKIP, batas yang belum terbukti, commit lokal, dan batch READY berikutnya.
-Push, promote, deploy, migration live, dan aktivasi policy production tetap langkah
-terpisah sesuai otorisasi pengguna.
+| Batch makro | Fase yang digabung | Hasil utuh yang harus tersedia | Status |
+| --- | --- | --- | --- |
+| Baseline | F0 + F1 | Kontrak DANRU-only dan diagnostik sumber/fallback read-only | COMPLETE lokal |
+| **Batch 1 — Alur utama approval dan pengganti** | **F2 + F3 + F4** | Admin menetapkan mandat DANRU dan penerima fallback; Employee mengajukan tidak hadir; DANRU menerima tugas di Employee Android, memutuskan izin, memilih pengganti, memperoleh consent, dan Apply menulis Leave/Roster canonical dengan audit, reload, security, serta regression | **READY — berikutnya** |
+| Batch 2 — Pengecualian dan laporan | F5 | Site tanpa DANRU, DANRU tidak tersedia/self-request, takeover pusat, tidak hadir tanpa ajuan, emergency, dan laporan kasus lengkap | QUEUED — menunggu Batch 1 |
+| Batch 3 — Tukar tugas | F6 | Dua Employee mengajukan/menyetujui pertukaran, DANRU menangani, dan dua roster diterapkan atomik | QUEUED — menunggu Batch 2 dan keputusan F6 |
+| Batch 4 — Pembuktian dan pilot | F7 | Combined regression, Android device UAT, acceptance satu Site, recovery, dan keputusan rollout | QUEUED — menunggu Batch 3 |
 
-| Batch | Scope tetap | Output/gate lokal | Dependensi | Status |
-| --- | --- | --- | --- | --- |
-| F0-A | Baseline owner dan keputusan produk | Kontrak DANRU-only serta fallback pusat tercatat | — | COMPLETE |
-| F1-A | Resolver sumber Employee → Crew → DANRU | Jalur DANRU/fallback/review deterministik tanpa menulis task | F0-A | COMPLETE |
-| F1-B | API dan diagnostik Admin baca saja | Tenant/security/browser regression dan evidence lulus | F1-A | COMPLETE |
-| F2-A | Fondasi mandat DANRU dan penerima fallback | Schema/migration reversible, service CRUD tenant-scoped, periode dan Assignment tervalidasi; belum merutekan task | F1-B | READY — berikutnya |
-| F2-B | Resolver otorisasi mandat | Mandat Employee DANRU dan penerima pusat dipilih deterministik; self, expired, overlap, lintas Site/tenant ditolak | F2-A | QUEUED |
-| F2-C | Integrasi task dan keputusan Leave | Policy opt-in membuat snapshot actor/source; keputusan DANRU/fallback masuk owner Leave dengan CAS/idempotency | F2-B | QUEUED |
-| F2-D | Admin UI dan penutupan F2 | Konfigurasi mandat/fallback, preview, revoke, audit, browser/security regression, recovery dan evidence F2 | F2-C | QUEUED |
-| F3-A | Mobile bearer API dan capability | Inbox/detail/history/action hanya untuk Employee DANRU yang ditugaskan | F2-D | QUEUED |
-| F3-B | EmployeeWorkspace Android | Menu Persetujuan Tim tanpa menghilangkan layanan Employee | F3-A | QUEUED |
-| F3-C | State dan keamanan mobile | Loading/empty/offline/retry/revoked/stale/duplicate tap serta tests lulus | F3-B | QUEUED |
-| F4-A | Link pengajuan tidak hadir | Request Leave terhubung ke case/routing sesuai alasan canonical | F3-C | QUEUED |
-| F4-B | Pemilihan pengganti dan consent | Eligibility, coverage, consent/revoke dan perubahan snapshot tervalidasi | F4-A | QUEUED |
-| F4-C | Apply dan downstream | Roster Apply canonical, reload, lock/publication/Attendance guard dan regression lulus | F4-B | QUEUED |
-| F5-A | Fallback dan takeover pusat | Site tanpa DANRU, DANRU tidak tersedia/self-request, mandate expired dan unresolved coverage punya owner | F4-C | QUEUED |
-| F5-B | Emergency tanpa ajuan | Kronologi no-prior/pending/late request, penanganan darurat dan review tercatat | F5-A | QUEUED — perlu keputusan emergency saat mulai |
-| F5-C | Laporan kasus | Timeline append-only, bagian selesai/pending, read/download ulang dan audit reconstruction | F5-B | QUEUED |
-| F6-A | Kontrak tukar tugas | Cut-off, scope Crew/Site, dua DANRU, consent/revoke, rest/overtime dan final Apply disahkan | F5-C | QUEUED — perlu keputusan saat mulai |
-| F6-B | Backend pertukaran atomik | Dua roster divalidasi dan diterapkan bersama atau seluruhnya batal | F6-A | QUEUED |
-| F6-C | Android dan E2E tukar tugas | Dua Employee dan DANRU melihat state konsisten setelah reload | F6-B | QUEUED |
-| F7-A | Combined local regression | Seluruh domain/API/database/browser test dijelaskan dan green | F6-C | QUEUED |
-| F7-B | Android device UAT | Employee, DANRU, pusat, dua perangkat dan offline/reconnect terbukti | F7-A | QUEUED |
-| F7-C | Pilot readiness | Acceptance satu Site, support/recovery, docs, rollout decision terpisah | F7-B | QUEUED |
+Batch 1 sengaja besar karena F2 tanpa F3/F4 hanya menghasilkan konfigurasi yang
+belum dapat dipakai DANRU. Gate Batch 1 adalah satu alur nyata pada data disposable:
+submit Employee → task DANRU di Android → keputusan Leave → kandidat/consent →
+Roster Apply → state yang sama sesudah reload. Fallback pusat dikonfigurasi pada
+Batch 1; skenario exception, emergency, dan pelaporan lengkap dituntaskan Batch 2.
 
-Aturan perubahan status: `READY` berarti dapat langsung dikerjakan; `QUEUED`
-menunggu dependensi; `IN PROGRESS` hanya setelah source berubah; `COMPLETE` hanya
-setelah gate dan evidence lulus; `BLOCKED` hanya untuk penghalang faktual yang
-memerlukan keputusan atau perubahan eksternal. Batch tidak boleh ditandai COMPLETE
-karena desain atau sebagian test saja.
+Setiap batch makro tetap wajib melaporkan PASS/FAIL/SKIP, failure dan rerun, file
+utama, migration/recovery, batas yang belum terbukti, commit lokal, serta batch
+berikutnya. `COMPLETE` hanya setelah seluruh gate batch lulus. Push, promote,
+deploy, migration live, dan aktivasi policy production tetap langkah terpisah.
 
 ## 3. Kontrak target dan skenario
 
@@ -246,17 +229,17 @@ Fase delivery F1–F7: **1/7 COMPLETE lokal**; keputusan F2 bukan penyelesaian r
 ### F2 — Mandat DANRU dan fallback pusat · IN PROGRESS (keputusan/audit)
 
 - [x] D1–D2 ditetapkan pengguna; D3–D5 dipersempit sesuai bagian 5.
-- [ ] **F2-A:** fondasi mandat akun Employee DANRU dan penerima pusat dengan
+- [ ] Admin menetapkan mandat akun Employee DANRU dan penerima pusat dengan
   Crew/Site, jenis izin tidak hadir, primary, periode, Assignment, migration
-  rehearsal, serta recovery; belum membuat atau mengalihkan task.
-- [ ] **F2-B:** resolver otorisasi memilih satu actor sah; self-approval, lintas
-  tenant/Site, mandate expired, primary ganda, dan sumber berubah ditolak atau
-  diarahkan ke fallback pusat secara deterministik.
-- [ ] **F2-C:** policy opt-in dan snapshot policy/mandat menghubungkan keputusan
-  final ke adapter Leave existing dengan CAS/idempotency; pemilihan pengganti
-  tetap melalui Duty Coverage dan tidak memberi permission Admin kepada DANRU.
-- [ ] **F2-D:** UI Admin mengelola/preview/revoke mandat dan fallback; audit,
-  domain/API/security/browser regression, evidence, serta dokumentasi F2 selesai.
+  rehearsal, serta recovery.
+- [ ] Resolver otorisasi memilih satu actor sah; self-approval, lintas tenant/Site,
+  mandate expired, primary ganda, dan sumber berubah ditolak atau diarahkan ke
+  fallback pusat secara deterministik.
+- [ ] Policy opt-in dan snapshot policy/mandat menghubungkan keputusan final ke
+  adapter Leave existing dengan CAS/idempotency; pemilihan pengganti tetap melalui
+  Duty Coverage dan tidak memberi permission Admin kepada DANRU.
+- [ ] UI Admin mengelola/preview/revoke mandat dan fallback; audit dan security
+  regression menjadi bagian dari gate gabungan Batch 1.
 
 Gate: satu task ditangani actor sah pada tanggal/scope, keputusan final tersimpan
 oleh owner, tidak berputar kembali ke DANRU sendiri dan tidak kehilangan owner
@@ -359,8 +342,9 @@ risiko, recovery, dan tautan evidence. Tidak klaim selesai sebelum gate lulus.
 - 2026-10-03 koreksi: scope DANRU saja, fallback pusat, pengajuan sebelum kejadian,
   emergency/no prior request dan laporan; source F1 disesuaikan, 14 PASS / 0 FAIL / 0 SKIP termasuk browser lokal.
   Bukti `docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-danru-only.md`.
-- 2026-10-03 pengelompokan: F2–F7 dibagi menjadi batch berdependensi pada bagian
-  2.1. Batch berikutnya adalah F2-A; belum ada runtime/schema baru dari pencatatan ini.
+- 2026-10-03 pengelompokan awal `74739e2` dianulir sesuai koreksi pengguna karena
+  terlalu kecil. Bagian 2.1 sekarang memakai empat batch percepatan; Batch 1
+  menggabungkan F2 + F3 + F4. Belum ada runtime/schema baru dari pencatatan ini.
 
 Dokumen ini tidak memberi izin deployment, publication, live migration, perubahan
 policy production atau penggunaan data Employee nyata.
