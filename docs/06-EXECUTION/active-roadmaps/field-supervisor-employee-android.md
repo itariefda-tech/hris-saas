@@ -362,15 +362,16 @@ baru mengonfigurasikan mandat sesudah keputusan tercatat.
    mandat pengganti atau eskalasi yang eksplisit.
 4. **D4:** DANRU/Chief hanya mengusulkan dan mengoordinasikan keadaan darurat.
    Emergency Apply tetap memakai permission Duty Coverage yang sudah ada,
-   dengan alasan dan retrospective review oleh actor berwenang. Batas waktu
-   review dan siapa pemegang permission di tiap tenant harus disahkan sebelum
-   pilot emergency.
+   dengan alasan dan retrospective review oleh actor berwenang paling lambat
+   24 jam setelah Apply. Pemegang permission di tiap tenant harus disahkan
+   sebelum pilot emergency.
 5. **D5:** Pilot tukar shift dibatasi dua Employee pada Site yang sama, roster
    belum locked/published/Attendance-consumed, consent kedua pihak, dan validasi
    aturan istirahat/jam kerja. Lintas Site ditunda; lintas Crew perlu Chief.
    DANRU memberi keputusan operasional untuk Crew yang terlibat, sementara
-   final Apply tetap mengikuti otoritas Roster. Batas waktu pengajuan dan siapa
-   final approver untuk tukar shift harus disahkan sebelum F6.
+   final Apply tetap mengikuti otoritas Roster Admin. Pengajuan terjadwal paling
+   lambat 24 jam sebelum shift pertama; perubahan lebih mendesak memakai jalur
+   emergency terpisah. Batas ini harus disahkan sebelum F6.
 
 F2 boleh melanjutkan audit kontrak dan rancangan schema secara read-only. Penulisan
 mandat/policy yang mengubah kewenangan menunggu keputusan D1–D5, khususnya
