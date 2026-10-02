@@ -195,7 +195,7 @@ Analytics tetap lintas Project dan diberi keterangan cakupan pada tampilan.
 Approval Bulk adalah tab ketiga pada binder Attendance. Satu tabel membaca pending
 Manual Attendance, regularization, dan kiriman presensi beberapa hari dari seluruh
 Project dalam tenant/scope approver
-melalui `GET /api/attendance/approvals/recent`, dengan jendela lima hari kalender
+melalui `GET /api/attendance/approvals/recent`, dengan jendela tujuh hari kalender
 terakhir termasuk hari ini berdasarkan tanggal pengajuan, bukan tanggal kerja.
 Tab dan navigasi Attendance mengikuti izin `approve_requests` atau `manage_attendance`
 yang juga diterima oleh route review dan endpoint keputusan.

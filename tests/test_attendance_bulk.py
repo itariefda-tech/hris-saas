@@ -262,7 +262,7 @@ def test_bulk_tab_visible_with_manage_attendance_permission(bulk_env, monkeypatc
     assert '<span class="hr-binder-tab__label">Approval Bulk</span>' in html
 
 
-def test_bulk_review_lists_all_scoped_projects_from_last_five_submission_days(bulk_env):
+def test_bulk_review_lists_all_scoped_projects_from_last_seven_submission_days(bulk_env):
     env = bulk_env
     batches = []
     for start, end in ((18, 20), (21, 23), (24, 26)):
@@ -283,7 +283,7 @@ def test_bulk_review_lists_all_scoped_projects_from_last_five_submission_days(bu
                      "VALUES (50901, 50100, 50200, 'Project Kedua', 'Asia/Jakarta', 1, CURRENT_TIMESTAMP)")
         for batch, submitted, site_id in zip(
             batches,
-            (today - timedelta(days=5), today - timedelta(days=4), today),
+            (today - timedelta(days=7), today - timedelta(days=6), today),
             (50300, 50300, 50901),
         ):
             conn.execute("UPDATE attendance_correction_requests SET created_at = ?, site_id = ? "
@@ -297,7 +297,7 @@ def test_bulk_review_lists_all_scoped_projects_from_last_five_submission_days(bu
     page = env["client"].get("/dashboard/approvals/attendance-bulk")
     assert page.status_code == 200
     html = page.get_data(as_text=True)
-    assert "Approval Bulk" in html and "5 hari kalender terakhir" in html
+    assert "Approval Bulk" in html and "7 hari kalender terakhir" in html
     assert "Kembali ke Approval" not in html
     assert "Muat ulang" not in html
     assert 'data-recent-approvals' in html
@@ -325,8 +325,8 @@ def test_recent_approvals_include_regular_requests_across_projects(bulk_env):
                      "VALUES (50901, 50100, 50200, 'Project Kedua', 'Asia/Jakarta', 1, CURRENT_TIMESTAMP)")
         today = date.today()
         for index, (site_id, created_at) in enumerate((
-            (50300, today - timedelta(days=5)),
-            (50300, today - timedelta(days=4)),
+            (50300, today - timedelta(days=7)),
+            (50300, today - timedelta(days=6)),
             (50901, today),
         )):
             conn.execute(

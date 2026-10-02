@@ -152,7 +152,7 @@ def test_recent_approvals_table_select_all_approves_selected_requests(bulk_env, 
     try:
         with sync_playwright() as playwright:
             browser = _launch_chromium(playwright)
-            context = browser.new_context(viewport={"width": 1280, "height": 900})
+            context = browser.new_context(viewport={"width": 1600, "height": 900})
             cookie = env["app"].session_interface.get_signing_serializer(env["app"]).dumps({
                 "user": {"id": approver.id, "email": approver.email, "role": approver.role},
                 "csrf_token": "bulk-browser-csrf",
@@ -161,6 +161,7 @@ def test_recent_approvals_table_select_all_approves_selected_requests(bulk_env, 
             page = context.new_page()
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(base + "/dashboard/approvals/attendance-bulk")
+            assert page.locator('[data-bulk-root]').evaluate("root => { const panel = root.closest('.hr-binder-panel'); const a = root.getBoundingClientRect(); const b = panel.getBoundingClientRect(); const css = getComputedStyle(panel); return Math.abs(a.left - b.left - parseFloat(css.paddingLeft)) <= 1 && Math.abs(a.width - b.width + parseFloat(css.paddingLeft) + parseFloat(css.paddingRight)) <= 1; }")
             rows = page.locator('[data-recent-approvals] tr')
             expect(rows).to_have_count(3)
             expect(page.locator('[data-recent-approvals]')).to_contain_text("Approval 2026-07-25")

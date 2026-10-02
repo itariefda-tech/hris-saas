@@ -349,7 +349,7 @@ def bulk_attendance_bp(r):
             row = dict(raw)
             if review or row["employee_user_id"] == user.id:
                 groups.setdefault(_metadata(row)["key"], []).append(row)
-        cutoff = (date.fromisoformat(r._today_key()) - timedelta(days=4)).isoformat() if review else None
+        cutoff = (date.fromisoformat(r._today_key()) - timedelta(days=6)).isoformat() if review else None
         return [batch_payload(sorted(rows, key=lambda row: row["work_date"]), conn)
             for rows in groups.values()
             if not review or (all(can_review(user, row) for row in rows)
@@ -372,7 +372,7 @@ def bulk_attendance_bp(r):
         sites = [site for site in r._list_sites_for_user_scope(user)
                  if int(site.get("tenant_id") or 0) == int(tenant_id)]
         site_by_id = {int(site["id"]): site for site in sites}
-        cutoff = (date.fromisoformat(r._today_key()) - timedelta(days=4)).isoformat()
+        cutoff = (date.fromisoformat(r._today_key()) - timedelta(days=6)).isoformat()
         items = []
         conn = r._db_connect()
         try:
