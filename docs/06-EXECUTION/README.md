@@ -65,6 +65,10 @@ prove otherwise.
   default-off orchestration and remaining controlled rollout.
 - [Supervisor Approval Dashboard](active-roadmaps/supervisor-approval-dashboard.md) —
   supervisor inbox concern; domain owners retain final authority.
+- [Supervisor Lapangan di Employee Android](active-roadmaps/field-supervisor-employee-android.md) —
+  **DRAFT**, phased DANRU/Chief approval in the existing Employee Android dashboard;
+  Reports To, Roster Group, Site mandate, and decision/report gates are tracked
+  separately from the existing administrative Supervisor workspace.
 - [Duty Coverage Layered Approval](active-roadmaps/duty-coverage-layered-approval.md) —
   optional layered adapter; canonical Roster/Duty Coverage contracts remain.
 - [Outsource Site Operations Workspace](active-roadmaps/site-operations-workspace-outsource.md)

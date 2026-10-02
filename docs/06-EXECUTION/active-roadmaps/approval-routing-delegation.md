@@ -25,6 +25,23 @@ code_references:
 
 # Roadmap Approval Routing, Delegation, dan Supervisor Workspace
 
+## Addendum 2026-10-02 — DANRU/Chief pada Employee Android
+
+Kebutuhan terbaru menambahkan [roadmap Supervisor Lapangan pada dashboard Employee
+Android](field-supervisor-employee-android.md). DANRU/Chief yang ditunjuk tetap
+Employee dan menerima task terpilih dalam dashboard Employee Android; dropdown
+`Reports To` Position dan leader Roster Group menjadi sumber validasi hubungan,
+sementara mandat/policy Approval Routing menentukan hak keputusan. Chief pada
+pengesahan roster tidak otomatis menjadi approver. Addendum ini belum
+diimplementasikan dan tidak mengubah klaim Phase 0–7 di bawah.
+
+Pernyataan di roadmap ini tentang role `supervisor` dengan workspace tersendiri
+tetap berlaku bagi Supervisor administratif existing. Butir non-scope "membuat
+Supervisor menjadi Employee portal variant" di bawah membatasi perubahan role itu;
+ia tidak melarang capability Supervisor Lapangan yang khusus ditugaskan kepada
+Employee DANRU/Chief melalui child roadmap. Source owner Leave, Duty Coverage,
+Roster, Attendance, dan Payroll tetap terpisah.
+
 Tanggal rancangan: 2026-08-17
 
 Status implementasi: **Phase 0–7 local implementation complete and default-off;

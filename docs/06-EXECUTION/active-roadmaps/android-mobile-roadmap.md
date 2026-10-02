@@ -65,6 +65,10 @@ to the tested A5 flow; it does not establish every offline, QR, or fleet scenari
   submission receipts, histories, and capability-aware Android tabs are implemented.
   Target-device workflow acceptance remains pending.
 - **A8:** assigned Supervisor inbox/detail/history and revision-safe online decisions are implemented.
+  A8 refers to the separate `supervisor` role/workspace. The newer DANRU/Chief
+  requirement keeps the Employee dashboard and is tracked in the
+  [Field Supervisor Employee Android roadmap](field-supervisor-employee-android.md);
+  its F1–F7 phases are not counted as A8 completion.
 - **A9:** Employee-self approved canonical payslip list/detail is implemented as an in-app read-only projection.
 - **A10:** candidate hardening for screenshots, backup, Keystore failure, production
   cleartext denial, sensitive-response caching, and role isolation is implemented;
