@@ -167,7 +167,7 @@
             </div>
           </div>
           {% if can_update %}
-          <button type="button" class="btn secondary btn-sm exec-quick-edit-btn" data-exec-jump="edit" data-edit-section="personal" title="Edit Kontak">Edit</button>
+          <button type="button" class="btn secondary btn-sm exec-quick-edit-btn" data-exec-jump="edit" data-edit-section="contacts" title="Edit Kontak">Edit</button>
           {% endif %}
         </header>
         <div class="exec-card__body">
@@ -435,7 +435,7 @@
             </div>
           </div>
           {% if can_update %}
-          <button type="button" class="btn secondary btn-sm exec-quick-edit-btn" data-exec-jump="edit" data-edit-section="additional" title="Edit Data Fisik">Edit</button>
+          <button type="button" class="btn secondary btn-sm exec-quick-edit-btn" data-exec-jump="edit" data-edit-section="physical" title="Edit Data Fisik">Edit</button>
           {% endif %}
         </header>
         <div class="exec-card__body">
@@ -856,10 +856,10 @@
       </div>
     </div>
 
-    <!-- The actual update form submitting to admin.employees_update -->
-    <div class="card hr-binder employee-create-binder employee-detail-edit-binder exec-embedded-binder">
+    <!-- Modern Executive Structured Edit Form (No Legacy Tab Binder) -->
+    <div class="exec-edit-form-wrapper">
       {% set employee = update_employee %}
-      {% include "dashboard/partials/employee_create_form.html" %}
+      {% include "dashboard/employees/_edit_executive.html" %}
     </div>
 
   </section>

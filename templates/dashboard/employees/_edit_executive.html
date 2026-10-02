@@ -1,0 +1,609 @@
+{% set emp = update_employee or employee %}
+{% set protected_employment_status = emp.employment_status if emp and emp.employment_status in ['inactive', 'resigned', 'terminated', 'retired', 'blacklisted'] else none %}
+
+<form id="exec-employee-edit-form" class="exec-edit-form" method="post" action="{{ form_action or url_for('admin.employees_update', employee_id=employee_id) }}" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <input type="hidden" name="employee_id" value="{{ employee_id }}" />
+
+  <!-- Top Form Alert Notification -->
+  <div class="alert error exec-form-alert" data-exec-form-alert role="alert" hidden></div>
+
+  <!-- Sticky Section Anchor Navigator -->
+  <div class="exec-edit-nav-anchor">
+    <span class="exec-edit-nav-label">Navigasi Bagian:</span>
+    <div class="exec-edit-nav-pills" role="tablist">
+      <a href="#section-edit-personal" class="exec-anchor-pill is-active" data-anchor-target="personal">👤 Identitas &amp; Pribadi</a>
+      <a href="#section-edit-contacts" class="exec-anchor-pill" data-anchor-target="contacts">📞 Kontak &amp; Keluarga</a>
+      <a href="#section-edit-employment" class="exec-anchor-pill" data-anchor-target="employment">💼 Kepegawaian &amp; Site</a>
+      <a href="#section-edit-payroll" class="exec-anchor-pill" data-anchor-target="payroll">💳 Finansial &amp; Pajak</a>
+      <a href="#section-edit-education" class="exec-anchor-pill" data-anchor-target="education">🎓 Pendidikan &amp; Karir</a>
+      <a href="#section-edit-physical" class="exec-anchor-pill" data-anchor-target="physical">🩺 Fisik &amp; Catatan</a>
+    </div>
+  </div>
+
+  <!-- SECTION 1: Identitas & Data Pribadi -->
+  <article id="section-edit-personal" class="exec-card exec-edit-section">
+    <header class="exec-card__header">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--blue">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><line x1="15" y1="8" x2="17" y2="8"/><line x1="15" y1="12" x2="17" y2="12"/><line x1="7" y1="16" x2="17" y2="16"/></svg>
+        </div>
+        <div>
+          <h3>01. Identitas &amp; Data Pribadi</h3>
+          <p>Informasi dasar identitas, nama, NIP, kependudukan resmi, dan alamat domisili</p>
+        </div>
+      </div>
+    </header>
+    <div class="exec-card__body">
+      <div class="exec-form-grid">
+        
+        <div class="form-row">
+          <label class="label" for="exec-edit-nip">NIP (Nomor Induk Pegawai) <span class="employee-required-mark">*</span></label>
+          <div class="employee-nip-field">
+            <input class="input" id="exec-edit-nip" type="text" name="employee_number" placeholder="Nomor Induk Pegawai" value="{{ emp.employee_number if emp and emp.employee_number else (emp.nik if emp and emp.nik else '') }}" required {% if not can_add %}disabled{% endif %} />
+            <button class="btn secondary employee-nip-generate-button" type="button" data-employee-nip-open title="Generate NIP Otomatis" aria-label="Generate NIP" {% if not can_add %}disabled{% endif %}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 4 5 5M4 20l3-7L17 3l4 4L11 17zM4 4v4M2 6h4M19 15v6M16 18h6"/></svg>
+              <span>Generate</span>
+            </button>
+          </div>
+          <input type="hidden" name="employee_group_code" data-employee-group-code value="{{ emp.employee_group_code if emp and emp.employee_group_code else '' }}" />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-name">Nama Lengkap <span class="employee-required-mark">*</span></label>
+          <input class="input" id="exec-edit-name" type="text" name="name" placeholder="Nama lengkap karyawan" value="{{ emp.name if emp and emp.name else (emp.full_name if emp and emp.full_name else '') }}" required {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-nik">Nomor Induk Kependudukan (NIK)</label>
+          <input class="input" id="exec-edit-nik" type="text" name="national_id_number" placeholder="16 digit nomor KTP" value="{{ emp.national_id_number if emp and emp.national_id_number else (emp.nik if emp and emp.nik else '') }}" maxlength="16" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-birth-place">Tempat Lahir</label>
+          <input class="input" id="exec-edit-birth-place" type="text" name="birth_place" placeholder="Kota/Kabupaten kelahiran" value="{{ emp.birth_place if emp and emp.birth_place else (emp.place_of_birth if emp and emp.place_of_birth else '') }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-birth-date">Tanggal Lahir</label>
+          <input class="input" id="exec-edit-birth-date" type="date" name="birth_date" value="{{ emp.birth_date if emp and emp.birth_date else (emp.date_of_birth if emp and emp.date_of_birth else '') }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-gender">Jenis Kelamin <span class="employee-required-mark">*</span></label>
+          <select class="input" id="exec-edit-gender" name="gender" required {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Jenis Kelamin</option>
+            <option value="male" {% if emp and (emp.gender == 'male' or emp.gender == 'Laki-laki') %}selected{% endif %}>Laki-laki</option>
+            <option value="female" {% if emp and (emp.gender == 'female' or emp.gender == 'Perempuan') %}selected{% endif %}>Perempuan</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-religion">Agama</label>
+          <select class="input" id="exec-edit-religion" name="religion" {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Agama</option>
+            {% for rel_key, rel_lbl in [('islam', 'Islam'), ('kristen', 'Kristen Protestan'), ('katolik', 'Katolik'), ('hindu', 'Hindu'), ('buddha', 'Buddha'), ('konghucu', 'Konghucu'), ('lainnya', 'Lainnya')] %}
+            <option value="{{ rel_key }}" {% if emp and emp.religion|lower == rel_key %}selected{% endif %}>{{ rel_lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-blood-type">Golongan Darah</label>
+          <select class="input" id="exec-edit-blood-type" name="blood_type" {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Golongan Darah</option>
+            {% for bt in ['A', 'B', 'AB', 'O'] %}
+            <option value="{{ bt }}" {% if emp and emp.blood_type == bt %}selected{% endif %}>{{ bt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-marital-status">Status Pernikahan <span class="employee-required-mark">*</span></label>
+          <select class="input" id="exec-edit-marital-status" name="marital_status" required {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Status</option>
+            <option value="single" {% if emp and (emp.marital_status == 'single' or emp.marital_status == 'Belum Menikah') %}selected{% endif %}>Lajang / Belum Menikah</option>
+            <option value="married" {% if emp and (emp.marital_status == 'married' or emp.marital_status == 'Menikah') %}selected{% endif %}>Menikah</option>
+            <option value="divorced" {% if emp and (emp.marital_status == 'divorced' or emp.marital_status == 'Cerai') %}selected{% endif %}>Cerai Hidup</option>
+            <option value="widowed" {% if emp and (emp.marital_status == 'widowed' or emp.marital_status == 'Duda/Janda') %}selected{% endif %}>Cerai Mati</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-nationality">Kewarganegaraan</label>
+          <input class="input" id="exec-edit-nationality" type="text" name="nationality" placeholder="WNI / Negara lain" value="{{ emp.nationality if emp and emp.nationality else 'Indonesia' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row exec-form-grid--full">
+          <label class="label" for="exec-edit-address">Alamat KTP / Domisili <span class="employee-required-mark">*</span></label>
+          <textarea class="input" id="exec-edit-address" name="address" rows="2" placeholder="Nama jalan, nomor rumah, RT/RW" required {% if not can_add %}disabled{% endif %}>{{ emp.address if emp and emp.address else '' }}</textarea>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-province">Provinsi</label>
+          <input class="input" id="exec-edit-province" type="text" name="province" placeholder="Provinsi" value="{{ emp.province if emp and emp.province else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-city">Kota / Kabupaten</label>
+          <input class="input" id="exec-edit-city" type="text" name="city" placeholder="Kota/Kabupaten" value="{{ emp.city if emp and emp.city else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-district">Kecamatan</label>
+          <input class="input" id="exec-edit-district" type="text" name="district" placeholder="Kecamatan" value="{{ emp.district if emp and emp.district else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-village">Kelurahan / Desa</label>
+          <input class="input" id="exec-edit-village" type="text" name="village" placeholder="Kelurahan/Desa" value="{{ emp.village if emp and emp.village else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-postal-code">Kode Pos</label>
+          <input class="input" id="exec-edit-postal-code" type="text" name="postal_code" placeholder="Kode Pos" value="{{ emp.postal_code if emp and emp.postal_code else '' }}" maxlength="10" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+      </div>
+    </div>
+  </article>
+
+  <!-- SECTION 2: Kontak Pribadi, Keluarga & Darurat -->
+  <article id="section-edit-contacts" class="exec-card exec-edit-section">
+    <header class="exec-card__header">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--green">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        </div>
+        <div>
+          <h3>02. Kontak Pribadi &amp; Kontak Darurat</h3>
+          <p>Nomor telepon, email, susunan keluarga, dan kontak penanggung jawab darurat</p>
+        </div>
+      </div>
+    </header>
+    <div class="exec-card__body">
+      <div class="exec-form-grid">
+        
+        <div class="form-row">
+          <label class="label" for="exec-edit-phone">Nomor Telepon / WhatsApp <span class="employee-required-mark">*</span></label>
+          <input class="input" id="exec-edit-phone" type="tel" name="phone" placeholder="Contoh: 081234567890" value="{{ emp.phone if emp and emp.phone else (emp.no_hp if emp and emp.no_hp else '') }}" required {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-sec-phone">Nomor Telepon Sekunder</label>
+          <input class="input" id="exec-edit-sec-phone" type="tel" name="secondary_phone" placeholder="Nomor alternatif" value="{{ emp.secondary_phone if emp and emp.secondary_phone else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-email">Email Pribadi <span class="employee-required-mark">*</span></label>
+          <input class="input" id="exec-edit-email" type="email" name="email" placeholder="email.karyawan@example.com" value="{{ emp.email if emp and emp.email else '' }}" required {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-work-email">Email Perusahaan / Kerja</label>
+          <input class="input" id="exec-edit-work-email" type="email" name="work_email" placeholder="nama@perusahaan.com" value="{{ emp.work_email if emp and emp.work_email else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-dependents">Jumlah Tanggungan Keluarga</label>
+          <input class="input" id="exec-edit-dependents" type="number" name="number_of_dependents" min="0" max="20" placeholder="0" value="{{ emp.number_of_dependents if emp and emp.number_of_dependents is not none else '0' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row"></div>
+
+        <!-- Sub-section: Kontak Darurat -->
+        <div class="exec-form-grid--full" style="margin-top: 8px;">
+          <h4 style="margin: 0 0 10px; font-size: 14px; font-weight: 750; color: var(--accent);">Kontak Darurat (Emergency Contact)</h4>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-emg-name">Nama Kontak Darurat</label>
+          <input class="input" id="exec-edit-emg-name" type="text" name="emergency_contact_name" placeholder="Nama kerabat/penanggung jawab" value="{{ emp.emergency_contact_name if emp and emp.emergency_contact_name else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-emg-rel">Hubungan Kerabat</label>
+          <input class="input" id="exec-edit-emg-rel" type="text" name="emergency_contact_relation" placeholder="Orang Tua / Pasangan / Saudara" value="{{ emp.emergency_contact_relation if emp and emp.emergency_contact_relation else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-emg-phone">Nomor Telepon Darurat</label>
+          <input class="input" id="exec-edit-emg-phone" type="tel" name="emergency_contact_phone" placeholder="Nomor telepon darurat" value="{{ emp.emergency_contact_phone if emp and emp.emergency_contact_phone else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row"></div>
+
+        <!-- Sub-section: Kontak Keluarga -->
+        <div class="exec-form-grid--full" style="margin-top: 8px;">
+          <h4 style="margin: 0 0 10px; font-size: 14px; font-weight: 750; color: var(--accent);">Data Anggota Keluarga / Pasangan</h4>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-fam-name">Nama Anggota Keluarga</label>
+          <input class="input" id="exec-edit-fam-name" type="text" name="family_contact_name" placeholder="Nama suami/istri/anak" value="{{ emp.family_contact_name if emp and emp.family_contact_name else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-fam-rel">Hubungan Keluarga</label>
+          <input class="input" id="exec-edit-fam-rel" type="text" name="family_contact_relation" placeholder="Suami / Istri / Anak" value="{{ emp.family_contact_relation if emp and emp.family_contact_relation else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-fam-phone">Nomor Telepon Keluarga</label>
+          <input class="input" id="exec-edit-fam-phone" type="tel" name="family_contact_phone" placeholder="Nomor telepon keluarga" value="{{ emp.family_contact_phone if emp and emp.family_contact_phone else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+      </div>
+    </div>
+  </article>
+
+  <!-- SECTION 3: Kepegawaian & Penempatan Operasional -->
+  <article id="section-edit-employment" class="exec-card exec-edit-section">
+    <header class="exec-card__header">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--amber">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+        </div>
+        <div>
+          <h3>03. Kepegawaian &amp; Penempatan Operasional</h3>
+          <p>Struktur organisasi, jabatan, status kepegawaian, ruang lingkup workforce, dan lokasi site</p>
+        </div>
+      </div>
+    </header>
+    <div class="exec-card__body">
+      <div class="exec-form-grid">
+        
+        <div class="form-row">
+          <label class="label" for="exec-edit-hire-date">Tanggal Mulai Bekerja (Join Date) <span class="employee-required-mark">*</span></label>
+          <input class="input" id="exec-edit-hire-date" type="date" name="hire_date" value="{{ emp.hire_date if emp and emp.hire_date else (emp.join_date if emp and emp.join_date else (emp.first_join_date if emp and emp.first_join_date else '')) }}" required {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-emp-type">Tipe Hubungan Kerja</label>
+          <select class="input" id="exec-edit-emp-type" name="employment_type" {% if not can_add %}disabled{% endif %}>
+            {% for type_val, type_lbl in [('contract', 'PKWT / Kontrak'), ('permanent', 'PKWTT / Tetap'), ('probation', 'Masa Percobaan / Probation'), ('internship', 'Magang / Internship'), ('freelance', 'Lepas / Freelance')] %}
+            <option value="{{ type_val }}" {% if emp and emp.employment_type == type_val %}selected{% endif %}>{{ type_lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-dept">Departemen</label>
+          {% if departments %}
+          <select class="input" id="exec-edit-dept" name="department_name" {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Departemen</option>
+            {% for d in departments %}
+            {% set dname = d.name if d.name is defined else d %}
+            <option value="{{ dname }}" {% if emp and (emp.department_name == dname or emp.department == dname) %}selected{% endif %}>{{ dname }}</option>
+            {% endfor %}
+          </select>
+          {% else %}
+          <input class="input" id="exec-edit-dept" type="text" name="department_name" placeholder="Nama Departemen" value="{{ emp.department_name if emp and emp.department_name else '' }}" {% if not can_add %}disabled{% endif %} />
+          {% endif %}
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-position">Jabatan (Position)</label>
+          {% if positions %}
+          <select class="input" id="exec-edit-position" name="position_name" {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Jabatan</option>
+            {% for p in positions %}
+            {% set pname = p.name if p.name is defined else p %}
+            <option value="{{ pname }}" {% if emp and (emp.position_name == pname or emp.position == pname) %}selected{% endif %}>{{ pname }}</option>
+            {% endfor %}
+          </select>
+          {% else %}
+          <input class="input" id="exec-edit-position" type="text" name="position_name" placeholder="Nama Jabatan" value="{{ emp.position_name if emp and emp.position_name else '' }}" {% if not can_add %}disabled{% endif %} />
+          {% endif %}
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-job-level">Level Jabatan</label>
+          {% if job_levels %}
+          <select class="input" id="exec-edit-job-level" name="job_level_name" {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Level</option>
+            {% for jl in job_levels %}
+            {% set jlname = jl.name if jl.name is defined else jl %}
+            <option value="{{ jlname }}" {% if emp and emp.job_level_name == jlname %}selected{% endif %}>{{ jlname }}</option>
+            {% endfor %}
+          </select>
+          {% else %}
+          <input class="input" id="exec-edit-job-level" type="text" name="job_level_name" placeholder="Staff / Supervisor / Manager" value="{{ emp.job_level_name if emp and emp.job_level_name else '' }}" {% if not can_add %}disabled{% endif %} />
+          {% endif %}
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-supervisor">ID Supervisor / Atasan Langsung</label>
+          <input class="input" id="exec-edit-supervisor" type="text" name="supervisor_employee_id" placeholder="ID Pegawai Atasan" value="{{ emp.supervisor_employee_id if emp and emp.supervisor_employee_id else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-scope">Ruang Lingkup Workforce</label>
+          <select class="input" id="exec-edit-scope" name="workforce_scope" {% if not can_add %}disabled{% endif %}>
+            <option value="customer_placement" {% if not emp or emp.workforce_scope != 'internal_ho' %}selected{% endif %}>Penempatan Client / Site Outsourcing</option>
+            <option value="internal_ho" {% if emp and emp.workforce_scope == 'internal_ho' %}selected{% endif %}>Internal Head Office</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-site">Lokasi Penempatan / Site Operasional</label>
+          {% if sites %}
+          <select class="input" id="exec-edit-site" name="assignment_site_id" {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Site / Lokasi Operasional</option>
+            {% for s in sites %}
+            <option value="{{ s.id }}" {% if emp and (s.id|string == emp.assignment_site_id|string or s.id|string == emp.site_id|string) %}selected{% endif %}>{{ s.name }}</option>
+            {% endfor %}
+          </select>
+          {% else %}
+          <input class="input" id="exec-edit-site" type="text" name="project_or_division_name" placeholder="Lokasi Site / Proyek" value="{{ emp.project_or_division_name if emp and emp.project_or_division_name else '' }}" {% if not can_add %}disabled{% endif %} />
+          {% endif %}
+        </div>
+
+        {% if protected_employment_status %}
+        <div class="form-row exec-form-grid--full">
+          <label class="label">Status Siklus Hidup Terproteksi</label>
+          <input class="input" type="text" value="{{ protected_employment_status|upper }} (Dikelola melalui menu Lifecycle Movement)" readonly disabled style="font-weight:700; color:#ef4444;" />
+          <input type="hidden" name="employment_status" value="{{ protected_employment_status }}" />
+        </div>
+        {% endif %}
+
+      </div>
+    </div>
+  </article>
+
+  <!-- SECTION 4: Finansial, BPJS & Perpajakan -->
+  <article id="section-edit-payroll" class="exec-card exec-edit-section">
+    <header class="exec-card__header">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--purple">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+        </div>
+        <div>
+          <h3>04. Finansial, BPJS &amp; Perpajakan</h3>
+          <p>Rekening payroll pembayaran gaji, perpajakan NPWP/PTKP, dan jaminan sosial ketenagakerjaan</p>
+        </div>
+      </div>
+    </header>
+    <div class="exec-card__body">
+      <div class="exec-form-grid">
+        
+        <div class="form-row">
+          <label class="label" for="exec-edit-bank">Bank Penerima Upah</label>
+          <select class="input" id="exec-edit-bank" name="bank_name" {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Bank Payroll</option>
+            {% for b in ['Bank Mandiri', 'BCA', 'BNI', 'BRI', 'CIMB Niaga', 'Bank Permata', 'Bank Danamon', 'Bank Syariah Indonesia (BSI)', 'Bank BTN', 'Bank Mega', 'Bank BTPN', 'Bank OCBC NISP', 'Bank Jabar Banten (BJB)', 'Bank DKI', 'Bank Jateng', 'Bank Jatim'] %}
+            <option value="{{ b }}" {% if emp and emp.bank_name == b %}selected{% endif %}>{{ b }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-acc-no">Nomor Rekening Bank</label>
+          <input class="input" id="exec-edit-acc-no" type="text" name="account_number" placeholder="Nomor rekening" value="{{ emp.bank_account_number if emp and emp.bank_account_number else (emp.account_number if emp and emp.account_number else '') }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-acc-holder">Atas Nama Rekening</label>
+          <input class="input" id="exec-edit-acc-holder" type="text" name="account_holder_name" placeholder="Nama sesuai buku rekening" value="{{ emp.bank_account_holder_name if emp and emp.bank_account_holder_name else (emp.account_holder_name if emp and emp.account_holder_name else (emp.name if emp and emp.name else '')) }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-bank-branch">Cabang Bank</label>
+          <input class="input" id="exec-edit-bank-branch" type="text" name="bank_branch" placeholder="Kantor cabang bank" value="{{ emp.bank_branch if emp and emp.bank_branch else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-npwp">Nomor Pokok Wajib Pajak (NPWP)</label>
+          <input class="input" id="exec-edit-npwp" type="text" name="tax_number" placeholder="15/16 digit nomor NPWP" value="{{ emp.tax_id if emp and emp.tax_id else (emp.tax_number if emp and emp.tax_number else '') }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-ptkp">Status PTKP Pajak</label>
+          <select class="input" id="exec-edit-ptkp" name="ptkp_status" {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Status PTKP</option>
+            {% for ptkp in ['TK/0', 'TK/1', 'TK/2', 'TK/3', 'K/0', 'K/1', 'K/2', 'K/3'] %}
+            <option value="{{ ptkp }}" {% if emp and emp.ptkp_status == ptkp %}selected{% endif %}>{{ ptkp }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-bpjs-kes">Nomor BPJS Kesehatan</label>
+          <input class="input" id="exec-edit-bpjs-kes" type="text" name="bpjs_health_number" placeholder="Nomor peserta BPJS Kesehatan" value="{{ emp.bpjs_kesehatan_number if emp and emp.bpjs_kesehatan_number else (emp.bpjs_health_number if emp and emp.bpjs_health_number else '') }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-bpjs-tk">Nomor BPJS Ketenagakerjaan</label>
+          <input class="input" id="exec-edit-bpjs-tk" type="text" name="bpjs_pension_number" placeholder="Nomor KPJ BPJS Ketenagakerjaan" value="{{ emp.bpjs_ketenagakerjaan_number if emp and emp.bpjs_ketenagakerjaan_number else (emp.bpjs_pension_number if emp and emp.bpjs_pension_number else (emp.bpjs_employment_number if emp and emp.bpjs_employment_number else '')) }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+      </div>
+    </div>
+  </article>
+
+  <!-- SECTION 5: Pendidikan, Karir & Sertifikasi -->
+  <article id="section-edit-education" class="exec-card exec-edit-section">
+    <header class="exec-card__header">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--blue">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        </div>
+        <div>
+          <h3>05. Pendidikan, Karir &amp; Sertifikasi</h3>
+          <p>Riwayat jenjang pendidikan formal, institusi, jurusan, dan sertifikasi keahlian profesi</p>
+        </div>
+      </div>
+    </header>
+    <div class="exec-card__body">
+      <div class="exec-form-grid">
+        
+        <div class="form-row">
+          <label class="label" for="exec-edit-edu-degree">Jenjang Pendidikan Terakhir</label>
+          <select class="input" id="exec-edit-edu-degree" name="education_degree" {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Jenjang Pendidikan</option>
+            {% for deg_val, deg_lbl in [('sd', 'SD / Sederajat'), ('smp', 'SMP / Sederajat'), ('sma_smk', 'SMA / SMK / Sederajat'), ('d3', 'Diploma III (D3)'), ('d4', 'Diploma IV (D4)'), ('s1', 'Sarjana (S1)'), ('s2', 'Magister (S2)'), ('s3', 'Doktor (S3)')] %}
+            <option value="{{ deg_val }}" {% if emp and (emp.education_level|lower == deg_val or emp.education_degree|lower == deg_val) %}selected{% endif %}>{{ deg_lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-school">Nama Institusi / Universitas / Sekolah</label>
+          <input class="input" id="exec-edit-school" type="text" name="school_name" placeholder="Nama sekolah / perguruan tinggi" value="{{ emp.institution_name if emp and emp.institution_name else (emp.school_name if emp and emp.school_name else '') }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-major">Jurusan / Program Studi</label>
+          <input class="input" id="exec-edit-major" type="text" name="major" placeholder="Jurusan" value="{{ emp.major if emp and emp.major else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-grad-year">Tahun Kelulusan</label>
+          <input class="input" id="exec-edit-grad-year" type="number" name="graduation_year" min="1950" max="2035" placeholder="Contoh: 2020" value="{{ emp.graduation_year if emp and emp.graduation_year else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-cert-type">Jenis Sertifikasi Profesi</label>
+          {% if certificate_types %}
+          <select class="input" id="exec-edit-cert-type" name="certificate_type_id" {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Jenis Sertifikasi</option>
+            {% for ct in certificate_types %}
+            <option value="{{ ct.id }}" {% if emp and emp.certificate_type_id|string == ct.id|string %}selected{% endif %}>{{ ct.name }}</option>
+            {% endfor %}
+          </select>
+          {% else %}
+          <input class="input" id="exec-edit-cert-type" type="text" name="certificate_type_id" placeholder="Nama Sertifikasi" value="{{ emp.certificate_type_id if emp and emp.certificate_type_id else '' }}" {% if not can_add %}disabled{% endif %} />
+          {% endif %}
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-cert-year">Tahun Perolehan Sertifikasi</label>
+          <input class="input" id="exec-edit-cert-year" type="number" name="certification_year" min="1980" max="2035" placeholder="Contoh: 2023" value="{{ emp.certification_year if emp and emp.certification_year else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-sim">Nomor Surat Izin Mengemudi (SIM)</label>
+          <input class="input" id="exec-edit-sim" type="text" name="sim_number" placeholder="Nomor SIM A/B/C" value="{{ emp.sim_number if emp and emp.sim_number else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-skck">Nomor SKCK Aktif</label>
+          <input class="input" id="exec-edit-skck" type="text" name="skck_number" placeholder="Nomor surat keterangan kepolisian" value="{{ emp.skck_number if emp and emp.skck_number else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+      </div>
+    </div>
+  </article>
+
+  <!-- SECTION 6: Data Fisik, Seragam & Catatan Khusus -->
+  <article id="section-edit-physical" class="exec-card exec-edit-section">
+    <header class="exec-card__header">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--green">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+        </div>
+        <div>
+          <h3>06. Data Fisik, Seragam &amp; Catatan Khusus</h3>
+          <p>Ukuran seragam operasional lapangan, postur tubuh, keterampilan teknis, dan catatan pengawas</p>
+        </div>
+      </div>
+    </header>
+    <div class="exec-card__body">
+      <div class="exec-form-grid">
+        
+        <div class="form-row">
+          <label class="label" for="exec-edit-shirt">Ukuran Seragam / Kaos</label>
+          <select class="input" id="exec-edit-shirt" name="shirt_size" {% if not can_add %}disabled{% endif %}>
+            <option value="">Pilih Ukuran Baju</option>
+            {% for sz in ['S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'] %}
+            <option value="{{ sz }}" {% if emp and emp.shirt_size|upper == sz %}selected{% endif %}>{{ sz }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-shoe">Ukuran Sepatu Kerja</label>
+          <input class="input" id="exec-edit-shoe" type="text" name="shoe_size" placeholder="Contoh: 42" value="{{ emp.shoe_size if emp and emp.shoe_size else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-height">Tinggi Badan (cm)</label>
+          <input class="input" id="exec-edit-height" type="number" name="height" min="100" max="250" placeholder="Contoh: 172" value="{{ emp.height if emp and emp.height else (emp.height_cm if emp and emp.height_cm else '') }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-weight">Berat Badan (kg)</label>
+          <input class="input" id="exec-edit-weight" type="number" name="weight" min="30" max="200" placeholder="Contoh: 65" value="{{ emp.weight if emp and emp.weight else (emp.weight_kg if emp and emp.weight_kg else '') }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-skills">Keahlian &amp; Keterampilan Teknis</label>
+          <input class="input" id="exec-edit-skills" type="text" name="skills" placeholder="Pisahkan dengan koma (contoh: Patroli, K3, Microsoft Office)" value="{{ emp.skills if emp and emp.skills else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row">
+          <label class="label" for="exec-edit-languages">Kemampuan Bahasa</label>
+          <input class="input" id="exec-edit-languages" type="text" name="languages" placeholder="Pisahkan dengan koma (contoh: Bahasa Indonesia, Inggris)" value="{{ emp.languages if emp and emp.languages else '' }}" {% if not can_add %}disabled{% endif %} />
+        </div>
+
+        <div class="form-row exec-form-grid--full">
+          <label class="label" for="exec-edit-notes">Catatan Khusus Karyawan</label>
+          <textarea class="input" id="exec-edit-notes" name="notes" rows="3" placeholder="Catatan operasional tambahan..." {% if not can_add %}disabled{% endif %}>{{ emp.notes if emp and emp.notes else '' }}</textarea>
+        </div>
+
+      </div>
+    </div>
+  </article>
+
+  <!-- Sticky Bottom Actions Bar -->
+  <div class="exec-edit-actions-footer">
+    <div class="exec-edit-actions-info">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      <span>Perubahan data yang Anda simpan akan langsung memperbarui database master employee.</span>
+    </div>
+    <div class="exec-edit-actions-buttons">
+      <button type="button" class="btn secondary" data-exec-cancel-edit>Batal &amp; Kembali ke Profil</button>
+      <button type="submit" class="btn exec-btn-save" data-exec-submit-edit {% if not can_add %}disabled{% endif %}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        <span>Simpan Perubahan Employee</span>
+      </button>
+    </div>
+  </div>
+
+</form>
+
+<!-- Modal NIP Generator Terintegrasi -->
+<dialog class="exec-modal employee-nip-dialog" data-employee-nip-dialog aria-labelledby="exec-nip-dialog-title" data-employee-id="{{ emp.id if emp and emp.id else '' }}">
+  <div class="exec-modal__frame exec-modal__frame--sm">
+    <header class="exec-modal__header">
+      <h4 id="exec-nip-dialog-title">Generate Nomor Induk Pegawai (NIP)</h4>
+      <button type="button" class="exec-modal__close-btn" data-employee-nip-close aria-label="Tutup modal">&times;</button>
+    </header>
+    <form method="dialog" class="exec-modal__body" data-employee-nip-generator-form>
+      <div class="form-row">
+        <label class="label" for="exec-nip-date">Tanggal Pertama Masuk</label>
+        <input class="input" id="exec-nip-date" type="date" required data-employee-nip-first-join-date />
+      </div>
+      <div class="form-row" style="margin-top:12px;">
+        <label class="label" for="exec-nip-group">Kelompok Pegawai</label>
+        <select class="input" id="exec-nip-group" required data-employee-nip-group>
+          <option value="">Pilih kelompok pegawai</option>
+          {% for group in employee_nip_groups|default([]) %}
+          <option value="{{ group.code }}">{{ group.name }} — {{ group.code }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-row" style="margin-top:12px;">
+        <label class="label" for="exec-nip-preview">Format NIP</label>
+        <input class="input" id="exec-nip-preview" type="text" value="YYMMDDKKXXXXX" readonly data-employee-nip-preview style="font-weight:700; font-family:monospace;" />
+      </div>
+      <p class="muted" style="margin:8px 0 0; font-size:12px;">NIP otomatis dibentuk dari kombinasi tanggal pertama masuk, kode kelompok pegawai, dan urutan sistem.</p>
+      <div class="alert error" data-employee-nip-error hidden style="margin-top:10px;"></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
+        <button type="button" class="btn secondary" data-employee-nip-close>Batal</button>
+        <button class="btn" type="submit" data-employee-nip-generate>Generate NIP</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+<div class="alert success employee-nip-success" data-employee-nip-success hidden role="status">NIP berhasil dibuat dan dimasukkan ke form.</div>

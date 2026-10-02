@@ -54,14 +54,29 @@
     });
   });
 
-  // Quick jump from card "Edit" buttons to edit pane
+  // Quick jump from card "Edit" buttons to edit pane and specific section
   container.querySelectorAll('[data-exec-jump="edit"]').forEach(btn => {
     btn.addEventListener('click', () => {
       showPane('edit');
-      const editPane = panes.edit;
-      if (editPane) {
-        editPane.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const sectionKey = btn.dataset.editSection;
+      const targetSection = sectionKey ? container.querySelector(`#section-edit-${sectionKey}`) : null;
+      if (targetSection) {
+        setTimeout(() => {
+          targetSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          targetSection.classList.add('is-highlighted');
+          setTimeout(() => targetSection.classList.remove('is-highlighted'), 2000);
+        }, 60);
+      } else if (panes.edit) {
+        panes.edit.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
+    });
+  });
+
+  // Cancel edit button: return to profile pane
+  container.querySelectorAll('[data-exec-cancel-edit]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      showPane('profile');
+      panes.profile?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
 
@@ -494,6 +509,178 @@
           btn.disabled = false;
         }
       });
+    });
+  }
+  
+  // --- 4. Executive Edit Form Controller ---
+  const editForm = container.querySelector('#exec-employee-edit-form');
+  if (editForm) {
+    // 4.1 Sticky Section Anchor Navigation
+    const anchorPills = [...editForm.querySelectorAll('.exec-anchor-pill')];
+    const editSections = [...editForm.querySelectorAll('.exec-edit-section')];
+
+    anchorPills.forEach(pill => {
+      pill.addEventListener('click', (e) => {
+        e.preventDefault();
+        const targetId = pill.getAttribute('href');
+        const targetEl = container.querySelector(targetId);
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          anchorPills.forEach(p => p.classList.toggle('is-active', p === pill));
+        }
+      });
+    });
+
+    // 4.2 ScrollSpy for active anchor pill
+    if (window.IntersectionObserver && editSections.length > 0) {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            const id = entry.target.id;
+            anchorPills.forEach(pill => {
+              const href = pill.getAttribute('href');
+              pill.classList.toggle('is-active', href === `#${id}`);
+            });
+          }
+        });
+      }, {
+        rootMargin: '-80px 0px -60% 0px',
+        threshold: 0.1
+      });
+
+      editSections.forEach(sec => observer.observe(sec));
+    }
+
+    // 4.3 NIP Generator Modal Dialog
+    const nipDialog = container.querySelector('[data-employee-nip-dialog]');
+    if (nipDialog) {
+      const nipOpenBtn = editForm.querySelector('[data-employee-nip-open]');
+      const nipCloseBtns = nipDialog.querySelectorAll('[data-employee-nip-close]');
+      const nipForm = nipDialog.querySelector('[data-employee-nip-generator-form]');
+      const nipDateInput = nipDialog.querySelector('[data-employee-nip-first-join-date]');
+      const nipGroupInput = nipDialog.querySelector('[data-employee-nip-group]');
+      const nipPreview = nipDialog.querySelector('[data-employee-nip-preview]');
+      const nipError = nipDialog.querySelector('[data-employee-nip-error]');
+      const nipSuccess = container.querySelector('[data-employee-nip-success]');
+      const nipSubmitBtn = nipDialog.querySelector('[data-employee-nip-generate]');
+      const nipTargetInput = editForm.querySelector('#exec-edit-nip');
+      const groupCodeInput = editForm.querySelector('[data-employee-group-code]');
+      const hireDateInput = editForm.querySelector('#exec-edit-hire-date');
+      const csrfToken = editForm.querySelector('input[name="csrf_token"]')?.value || '';
+
+      const previewNip = () => {
+        if (!nipPreview) return;
+        const dateVal = (nipDateInput?.value || '').replace(/-/g, '');
+        const shortDate = dateVal.length >= 8 ? dateVal.slice(2, 8) : 'YYMMDD';
+        const groupVal = nipGroupInput?.value || 'KK';
+        nipPreview.value = `${shortDate}${groupVal}XXXXX`;
+      };
+
+      nipOpenBtn?.addEventListener('click', () => {
+        if (hireDateInput?.value && nipDateInput) {
+          nipDateInput.value = hireDateInput.value;
+        }
+        if (groupCodeInput?.value && nipGroupInput) {
+          nipGroupInput.value = groupCodeInput.value;
+        }
+        if (nipError) nipError.hidden = true;
+        previewNip();
+        nipDialog.showModal();
+        nipDateInput?.focus();
+      });
+
+      nipCloseBtns.forEach(btn => btn.addEventListener('click', () => nipDialog.close()));
+      nipDialog.addEventListener('click', (e) => {
+        if (e.target === nipDialog) nipDialog.close();
+      });
+
+      nipDateInput?.addEventListener('input', previewNip);
+      nipGroupInput?.addEventListener('change', previewNip);
+
+      nipForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (nipError) nipError.hidden = true;
+        if (nipSubmitBtn) {
+          nipSubmitBtn.disabled = true;
+          nipSubmitBtn.textContent = 'Generating…';
+        }
+
+        try {
+          const resp = await fetch('/api/employees/nip/generate', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+            },
+            body: JSON.stringify({
+              first_join_date: nipDateInput?.value || '',
+              employee_group_code: nipGroupInput?.value || '',
+              employee_id: nipDialog.dataset.employeeId || null,
+            }),
+          });
+          const payload = await resp.json();
+          if (!resp.ok || !payload.ok) {
+            throw new Error(payload.message || payload.code || 'Gagal menghasilkan NIP.');
+          }
+
+          const generated = payload.data?.nip || '';
+          if (nipTargetInput) {
+            nipTargetInput.value = generated;
+            nipTargetInput.dataset.generatedNip = generated;
+            nipTargetInput.dataset.nipSource = 'GENERATOR';
+          }
+          if (hireDateInput && payload.data?.first_join_date) {
+            hireDateInput.value = payload.data.first_join_date;
+          }
+          if (groupCodeInput && payload.data?.employee_group_code) {
+            groupCodeInput.value = payload.data.employee_group_code;
+          }
+          nipDialog.close();
+          if (nipSuccess) {
+            nipSuccess.hidden = false;
+            setTimeout(() => { nipSuccess.hidden = true; }, 4000);
+          }
+        } catch (err) {
+          if (nipError) {
+            nipError.textContent = err.message || 'Gagal membuat NIP.';
+            nipError.hidden = false;
+          }
+        } finally {
+          if (nipSubmitBtn) {
+            nipSubmitBtn.disabled = false;
+            nipSubmitBtn.textContent = 'Generate NIP';
+          }
+        }
+      });
+
+      nipTargetInput?.addEventListener('input', () => {
+        const wasGen = nipTargetInput.dataset.generatedNip;
+        const isOverride = Boolean(wasGen && nipTargetInput.value !== wasGen);
+        nipTargetInput.dataset.nipSource = isOverride ? 'MANUAL' : (wasGen ? 'GENERATOR' : 'MANUAL');
+      });
+    }
+
+    // 4.4 Form Submit Validation UX
+    editForm.addEventListener('submit', (e) => {
+      const requiredInputs = [...editForm.querySelectorAll('input[required], select[required]')];
+      let firstInvalid = null;
+      for (const input of requiredInputs) {
+        if (!input.value || !input.value.trim()) {
+          firstInvalid = input;
+          break;
+        }
+      }
+      if (firstInvalid) {
+        e.preventDefault();
+        const alertEl = editForm.querySelector('[data-exec-form-alert]');
+        if (alertEl) {
+          alertEl.textContent = 'Mohon lengkapi seluruh kolom wajib bertanda bintang (*) sebelum menyimpan.';
+          alertEl.hidden = false;
+          alertEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        firstInvalid.focus();
+      }
     });
   }
 })();
