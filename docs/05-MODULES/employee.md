@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: employee
 owner: employee
-last_verified: 2026-09-30
+last_verified: 2026-10-02
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/82-EMPLOYEE_DATA_ROADMAP.md
@@ -286,6 +286,15 @@ maksimal 10 MB per file (dengan batas request global 12 MB) divalidasi sebelum E
 document storage, lalu metadata canonical dicatat di `employee_documents`. Kegagalan
 salah satu dokumen membatalkan batch metadata dan membersihkan file baru yang sudah
 sempat ditulis.
+
+Update biodata menyinkronkan `employees.name` dan `employees.full_name` dalam
+transaksi yang sama agar nama terbaru tampil konsisten setelah reload dan pada
+consumer yang membaca nama canonical.
+
+Arsip file dokumen bersifat opsional untuk membuat dan memperbarui Employee.
+Biodata dapat disimpan tanpa dokumen terunggah. Form penggantian berkas terpisah
+dari form biodata; file wajib hanya saat menjalankan aksi upload/ganti dokumen,
+dan validasi keamanan file tetap berlaku.
 
 Pada Employee Detail, Documents memakai Document Hub dari owner Employee yang sama
 untuk daftar, preview, upload, penggantian, verifikasi, dan pengarsipan berkas. Aksi

@@ -142,7 +142,7 @@ def test_browser_initial_mode_before_wizard_script(wizard_browser, mode):
     page.goto(url + '/dashboard/admin/employees/create?mode=' + mode)
     assert page.locator('#employee-create-form').get_attribute('data-create-mode') == mode
     tabs = page.locator('.employee-create-parent-tabs')
-    child_tabs = page.locator('[data-employee-create-child-group="personal"]')
+    child_tabs = page.locator('.employee-create-child-tabs[data-employee-create-child-group="personal"]')
     assert tabs.is_visible() == (mode == 'classic')
     assert child_tabs.is_visible() == (mode == 'classic')
 
@@ -320,3 +320,57 @@ def test_browser_server_retry_and_real_save(wizard_browser, phase13_db):
         assert conn.execute('SELECT COUNT(*) FROM employee_documents WHERE employee_id=?', (rows[0][0],)).fetchone()[0] == 1
         assert conn.execute('SELECT COUNT(*) FROM assignments WHERE employee_id=? AND site_id=91302', (rows[0][0],)).fetchone()[0] == 1
     assert 'Wizard Browser' in page.locator('body').inner_text()
+
+
+def test_detail_saves_without_documents_and_keeps_replace_validation(wizard_browser, phase13_db):
+    page, context, url = wizard_browser
+    page.goto(url + '/dashboard/admin/employees/9131')
+    form = page.locator('#employee-create-form')
+    replacement = page.locator('[data-doc-replace-form]')
+    assert replacement.count() == 1
+    assert replacement.evaluate('(el) => !el.closest("#employee-create-form")')
+    assert page.locator('[data-doc-replace-input-file]').evaluate('(el) => el.required && el.form.matches("[data-doc-replace-form]")')
+    assert form.locator('.employee-create-actions button[type="submit"]').evaluate('(el) => el.form.id') == 'employee-create-form'
+    form.locator('[name="name"]').fill('Updated Without Documents')
+    # The replacement file remains required only for the independent replacement action.
+    assert replacement.evaluate('(el) => el.checkValidity()') is False
+    assert form.evaluate('(el) => el.checkValidity()') is True
+    with page.expect_response(lambda response: '/employees/9131/update' in response.url) as saved:
+        form.locator('.employee-create-actions button[type="submit"]').click()
+    assert saved.value.status == 302
+    page.wait_for_load_state('networkidle')
+    assert page.locator('#employee-create-form [name="name"]').input_value() == 'Updated Without Documents', page.locator('.alert').all_text_contents()
+    page.reload()
+    assert page.locator('#employee-create-form [name="name"]').input_value() == 'Updated Without Documents'
+    with sqlite3.connect(phase13_db) as conn:
+        assert conn.execute('SELECT name, full_name FROM employees WHERE id=9131').fetchone() == ('Updated Without Documents', 'Updated Without Documents')
+        assert conn.execute('SELECT COUNT(*) FROM employee_documents WHERE employee_id=9131').fetchone()[0] == 0
+
+
+def test_detail_document_replacement_still_works(wizard_browser, phase13_db):
+    page, context, url = wizard_browser
+    page.goto(url + '/dashboard/admin/employees/9131?tab=additional-information&section=documents')
+    page.locator('#employee-doc-type-select').select_option('ktp')
+    page.locator('#employee-doc-file-input').set_input_files(
+        {'name': 'original.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4\noriginal'}
+    )
+    with page.expect_response(lambda response: response.url.endswith('/documents/upload')) as uploaded:
+        page.locator('[data-doc-upload-now-btn]').click()
+    assert uploaded.value.status == 201
+    page.locator('.doc-btn-replace').first.click()
+    modal = page.locator('[data-doc-replace-modal]')
+    assert modal.is_visible()
+    modal.locator('[data-doc-replace-submit-btn]').click()
+    assert modal.locator('[data-doc-replace-input-file]').evaluate('(el) => el.validity.valueMissing')
+    modal.locator('[data-doc-replace-input-file]').set_input_files(
+        {'name': 'replacement.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4\nreplacement'}
+    )
+    with page.expect_response(lambda response: response.url.endswith('/documents/upload')) as replaced:
+        modal.locator('[data-doc-replace-submit-btn]').click()
+    assert replaced.value.status == 201
+    page.wait_for_load_state('networkidle')
+    with sqlite3.connect(phase13_db) as conn:
+        rows = conn.execute('SELECT original_filename, deleted_at FROM employee_documents WHERE employee_id=9131 ORDER BY id').fetchall()
+        assert len(rows) == 2
+        assert rows[0][0] == 'original.pdf' and rows[0][1] is not None
+        assert rows[1] == ('replacement.pdf', None)

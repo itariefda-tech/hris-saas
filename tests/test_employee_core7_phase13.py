@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -438,14 +439,14 @@ def test_employee_detail_has_six_data_tabs_and_inline_update_forms(phase13_db):
     assert response.status_code == 200
     assert html.count('data-employee-create-parent-tab="') == 6
     assert html.count('class="employee-create-parent-panel') == 6
-    assert html.count('data-employee-create-child-tab="') == 12
+    assert len(re.findall(r'<button[^>]+data-employee-create-child-tab="', html)) == 12
     assert html.count('class="tab-btn hr-binder-tab employee-create-parent-tab') == 6
     assert 'action="/dashboard/admin/employees/9131/update"' in html
     assert "Other Tenant Unit" not in html
     assert "Other Tenant Level" not in html
     assert "Other Tenant Position" not in html
     assert 'data-initial-tab="employment"' in html
-    assert html.count('data-employee-recorded-data="') == 14
+    assert html.count('data-employee-recorded-data="') == 13
     assert "Data Tersimpan" in html
     assert 'data-csrf-token=' in html
     assert "employee_data_tab6_detail.js" not in html
@@ -673,7 +674,7 @@ def test_employee_sidebar_defaults_to_list_without_duplicate_parent_navigation(p
     assert 'class="hr-binder-panel employee-create-binder-panel"' in create_html
     assert create_html.count('data-employee-create-parent-tab="') == 6
     assert create_html.count('class="employee-create-parent-panel') == 6
-    assert create_html.count('data-employee-create-child-tab="') == 12
+    assert len(re.findall(r'<button[^>]+data-employee-create-child-tab="', create_html)) == 12
     assert create_html.count('data-employee-create-child-panel="') == 12
     assert "Employee " + "Core " + "7" not in create_html
     assert 'data-employee-create-parent-tab="' + 'documents"' not in create_html

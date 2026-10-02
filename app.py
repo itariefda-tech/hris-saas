@@ -30166,6 +30166,11 @@ def _update_employee(
             updates.append("employee_number = ?")
             params.append(employee_number)
 
+        # Detail and downstream readers prefer the canonical full_name column.
+        if "full_name" in columns:
+            updates.append("full_name = ?")
+            params.append(name)
+
         # Add extended biodata fields if they exist in the table
         extended_fields = {
             "place_of_birth": place_of_birth,

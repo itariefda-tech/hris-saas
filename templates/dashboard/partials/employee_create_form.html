@@ -437,7 +437,7 @@
                     <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
                   </div>
                   <h4>Belum Ada Dokumen Terekam</h4>
-                  <p>Karyawan belum memiliki arsip dokumen di sistem. Anda dapat mengunggah dokumen baru pada formulir di bawah ini, atau dokumen akan masuk otomatis saat karyawan mengunggah dari aplikasi mobile Android.</p>
+                  <p>Arsip dokumen bersifat opsional. Data karyawan tetap dapat disimpan tanpa unggahan dokumen. Anda dapat menambahkan dokumen kapan saja melalui formulir di bawah ini.</p>
                 </div>
                 {% endif %}
               </div>
@@ -543,46 +543,7 @@
               </div>
             </dialog>
 
-            <!-- Modal Ganti Dokumen -->
-            <dialog class="employee-doc-dialog" data-doc-replace-modal>
-              <form class="employee-doc-dialog-content" data-doc-replace-form method="dialog">
-                <div class="employee-doc-dialog-header">
-                  <div class="employee-doc-dialog-header__title">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-                    <h4>Ganti File Dokumen</h4>
-                  </div>
-                  <button type="button" class="btn secondary btn-sm" data-doc-replace-close-btn aria-label="Batal">✕</button>
-                </div>
-                <div class="employee-doc-dialog-body">
-                  <p class="muted" style="margin-bottom: 14px; font-size: 13px;">
-                    Anda akan memperbarui berkas untuk: <strong data-doc-replace-target-label>-</strong>.
-                    File lama akan diarsipkan secara aman dan digantikan dengan file yang Anda pilih di bawah.
-                  </p>
-                  <input type="hidden" name="replace_document_id" data-doc-replace-input-id />
-                  <input type="hidden" name="document_type" data-doc-replace-input-type />
-                  <div class="form-row single">
-                    <label class="label">Pilih File Baru <span class="employee-required-mark">*</span></label>
-                    <input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required data-doc-replace-input-file />
-                  </div>
-                  <div class="form-row single">
-                    <label class="label">Nomor Dokumen Baru (Opsional)</label>
-                    <input class="input" type="text" name="document_number" placeholder="Nomor resmi jika ada perubahan" data-doc-replace-input-number />
-                  </div>
-                  <div class="form-row single">
-                    <label class="label">Catatan Pembaruan (Opsional)</label>
-                    <input class="input" type="text" name="notes" placeholder="Misal: Dokumen KTP terbaru diperbarui" data-doc-replace-input-notes />
-                  </div>
-                  <div class="employee-doc-replace-status" data-doc-replace-status-text></div>
-                </div>
-                <div class="employee-doc-dialog-footer">
-                  <button type="submit" class="btn" data-doc-replace-submit-btn>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                    <span>Simpan & Ganti File</span>
-                  </button>
-                  <button type="button" class="btn secondary" data-doc-replace-close-btn>Batal</button>
-                </div>
-              </form>
-            </dialog>
+
           </div>
           {% else %}
           <h4>Documents</h4>
@@ -647,6 +608,48 @@
   </div>
   </div>
 </form>
+{% if employee_id %}
+<!-- Modal Ganti Dokumen: berada di luar form biodata agar validasi file hanya berlaku untuk aksi ini. -->
+<dialog class="employee-doc-dialog" data-doc-replace-modal>
+  <form class="employee-doc-dialog-content" data-doc-replace-form method="dialog">
+                <div class="employee-doc-dialog-header">
+                  <div class="employee-doc-dialog-header__title">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                    <h4>Ganti File Dokumen</h4>
+                  </div>
+                  <button type="button" class="btn secondary btn-sm" data-doc-replace-close-btn aria-label="Batal">✕</button>
+                </div>
+                <div class="employee-doc-dialog-body">
+                  <p class="muted" style="margin-bottom: 14px; font-size: 13px;">
+                    Anda akan memperbarui berkas untuk: <strong data-doc-replace-target-label>-</strong>.
+                    File lama akan diarsipkan secara aman dan digantikan dengan file yang Anda pilih di bawah.
+                  </p>
+                  <input type="hidden" name="replace_document_id" data-doc-replace-input-id />
+                  <input type="hidden" name="document_type" data-doc-replace-input-type />
+                  <div class="form-row single">
+                    <label class="label">Pilih File Baru <span class="employee-required-mark">*</span></label>
+                    <input class="input" type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" required data-doc-replace-input-file />
+                  </div>
+                  <div class="form-row single">
+                    <label class="label">Nomor Dokumen Baru (Opsional)</label>
+                    <input class="input" type="text" name="document_number" placeholder="Nomor resmi jika ada perubahan" data-doc-replace-input-number />
+                  </div>
+                  <div class="form-row single">
+                    <label class="label">Catatan Pembaruan (Opsional)</label>
+                    <input class="input" type="text" name="notes" placeholder="Misal: Dokumen KTP terbaru diperbarui" data-doc-replace-input-notes />
+                  </div>
+                  <div class="employee-doc-replace-status" data-doc-replace-status-text></div>
+                </div>
+                <div class="employee-doc-dialog-footer">
+                  <button type="submit" class="btn" data-doc-replace-submit-btn>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <span>Simpan & Ganti File</span>
+                  </button>
+                  <button type="button" class="btn secondary" data-doc-replace-close-btn>Batal</button>
+                </div>
+  </form>
+</dialog>
+{% endif %}
 <dialog class="employee-nip-dialog" data-employee-nip-dialog aria-labelledby="employee-nip-dialog-title" data-employee-id="{{ employee.id if employee and employee.id else '' }}">
   <form method="dialog" class="employee-nip-dialog-card" data-employee-nip-generator-form>
     <div class="employee-nip-dialog-header">
@@ -1036,6 +1039,7 @@
         }
 
         const formData = new FormData();
+        formData.append('csrf_token', csrfToken);
         formData.append('document_type', docType);
         if (nameInput?.value) formData.append('document_name', nameInput.value);
         if (numberInput?.value) formData.append('document_number', numberInput.value);
@@ -1121,16 +1125,16 @@
       });
 
       // Replace Modal
-      const replaceModal = docWorkspace.querySelector('[data-doc-replace-modal]');
-      const replaceForm = docWorkspace.querySelector('[data-doc-replace-form]');
-      const replaceTargetLabel = docWorkspace.querySelector('[data-doc-replace-target-label]');
-      const replaceInputId = docWorkspace.querySelector('[data-doc-replace-input-id]');
-      const replaceInputType = docWorkspace.querySelector('[data-doc-replace-input-type]');
-      const replaceInputFile = docWorkspace.querySelector('[data-doc-replace-input-file]');
-      const replaceInputNumber = docWorkspace.querySelector('[data-doc-replace-input-number]');
-      const replaceInputNotes = docWorkspace.querySelector('[data-doc-replace-input-notes]');
-      const replaceStatus = docWorkspace.querySelector('[data-doc-replace-status-text]');
-      const replaceCloseBtns = docWorkspace.querySelectorAll('[data-doc-replace-close-btn]');
+      const replaceModal = document.querySelector('[data-doc-replace-modal]');
+      const replaceForm = replaceModal?.querySelector('[data-doc-replace-form]');
+      const replaceTargetLabel = replaceModal?.querySelector('[data-doc-replace-target-label]');
+      const replaceInputId = replaceModal?.querySelector('[data-doc-replace-input-id]');
+      const replaceInputType = replaceModal?.querySelector('[data-doc-replace-input-type]');
+      const replaceInputFile = replaceModal?.querySelector('[data-doc-replace-input-file]');
+      const replaceInputNumber = replaceModal?.querySelector('[data-doc-replace-input-number]');
+      const replaceInputNotes = replaceModal?.querySelector('[data-doc-replace-input-notes]');
+      const replaceStatus = replaceModal?.querySelector('[data-doc-replace-status-text]');
+      const replaceCloseBtns = replaceModal?.querySelectorAll('[data-doc-replace-close-btn]') || [];
 
       replaceCloseBtns.forEach(btn => btn.addEventListener('click', () => replaceModal?.close()));
       replaceModal?.addEventListener('click', (e) => {
@@ -1169,6 +1173,7 @@
         }
 
         const formData = new FormData();
+        formData.append('csrf_token', csrfToken);
         formData.append('replace_document_id', replaceInputId.value);
         formData.append('document_type', replaceInputType.value || 'other');
         formData.append('file', file);
