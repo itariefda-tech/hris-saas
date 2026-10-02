@@ -731,7 +731,12 @@ class AbsenceCoverageRoutingService:
         )
         if not policy.get("resolved"):
             return {"routed": False, "route_key": "legacy_current", "reason": policy.get("reason")}
-        if not str(policy["route_key"]).startswith("coordinator_then_"):
+        if str(policy["route_key"]) not in {
+            "coordinator_primary",
+            "coordinator_then_supervisor",
+            "coordinator_then_admin",
+            "coordinator_then_supervisor_then_admin",
+        }:
             return {
                 "routed": False,
                 "route_key": policy["route_key"],
@@ -1084,14 +1089,12 @@ class AbsenceCoverageRoutingService:
                         )
                         case = cancelled["case"]
             routing_decision = "REJECT" if action == "REJECT" else "APPROVE"
-            domain_command = None
-            if routing_decision == "REJECT":
-                domain_command = self.leave.decision_command(
-                    int(link["leave_request_id"]),
-                    expected_revision=int(link["leave_revision_snapshot"]),
-                    actor=actor,
-                    note=reason_note,
-                )
+            domain_command = self.leave.decision_command(
+                int(link["leave_request_id"]),
+                expected_revision=int(link["leave_revision_snapshot"]),
+                actor=actor,
+                note=reason_note,
+            ) if task["route_key"] == "coordinator_primary" or routing_decision == "REJECT" else None
             route_result = self.routing.decide(
                 task["task_key"],
                 decision=routing_decision,
@@ -1103,6 +1106,47 @@ class AbsenceCoverageRoutingService:
                 note=reason_note,
                 domain_command=domain_command,
             )
+            if (
+                task["route_key"] == "coordinator_primary"
+                and action == "APPROVE_WITH_REPLACEMENT"
+                and case
+            ):
+                approved = self.coverage.decide(
+                    case["case_key"],
+                    {
+                        "command": "approve",
+                        "expected_revision": int(case["revision"]),
+                        "request_key": f"{key}.coverage-approve",
+                    },
+                    actor_user_id=actor_value.user_id,
+                    actor_role=actor_value.role,
+                )
+                candidate = approved.get("candidate") or {}
+                freshness_token = str(candidate.get("freshness_token") or "")
+                if not freshness_token:
+                    raise ApprovalRoutingError(
+                        "approval_domain_unavailable",
+                        "Freshness kandidat pengganti tidak tersedia setelah approval.",
+                        503,
+                    )
+                from services.duty_coverage import DutyCoverageApplyService
+
+                applied = DutyCoverageApplyService(
+                    self.conn,
+                    self.tenant_id,
+                    identity_secret=self.identity_secret,
+                ).apply_planned(
+                    case["case_key"],
+                    {
+                        "expected_revision": int(approved["case"]["revision"]),
+                        "candidate_freshness_token": freshness_token,
+                        "request_key": f"{key}.coverage-apply",
+                    },
+                    actor_user_id=actor_value.user_id,
+                    actor_role=actor_value.role,
+                )
+                case = applied["case"]
+                target_status = "COMPLETED"
             now = _now_ts()
             updated = self.conn.execute(
                 """
@@ -1188,9 +1232,13 @@ class AbsenceCoverageRoutingService:
                 result["notification_outbox"] = outbox
             self.conn.execute(f"RELEASE SAVEPOINT {savepoint}")
             return result
-        except Exception:
+        except Exception as error:
             self.conn.execute(f"ROLLBACK TO SAVEPOINT {savepoint}")
             self.conn.execute(f"RELEASE SAVEPOINT {savepoint}")
+            if not isinstance(error, ApprovalRoutingError) and hasattr(error, "code"):
+                raise ApprovalRoutingError(
+                    str(error.code), str(error), int(getattr(error, "http_status", 409))
+                ) from error
             raise
 
     def invalidate_if_material_changed(
@@ -1398,7 +1446,7 @@ __all__ = [
 ]
 
 class DirectLeaveSupervisorApprovalAdapter:
-    """Routes a Leave request directly to Supervisor without a coordinator layer."""
+    """Routes Leave directly to its configured Supervisor or central Admin actor."""
 
     approval_type = "leave_absence"
 
@@ -1429,11 +1477,11 @@ class DirectLeaveSupervisorApprovalAdapter:
         )
         if not policy.get("resolved"):
             return {"routed": False, "route_key": "legacy_current", "reason": policy["reason"]}
-        if str(policy["route_key"]) != "supervisor_primary":
+        if str(policy["route_key"]) not in {"supervisor_primary", "admin_direct"}:
             return {
                 "routed": False,
                 "route_key": str(policy["route_key"]),
-                "reason": "route_not_direct_supervisor",
+                "reason": "route_not_direct_approver",
             }
         return self.routing.create_instance(
             approval_type=self.approval_type,

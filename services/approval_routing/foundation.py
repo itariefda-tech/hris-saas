@@ -23,6 +23,11 @@ _MIGRATION_PATH = (
     / "migrations"
     / "20260817_approval_routing_phase2.sql"
 )
+_DANRU_PRIMARY_MIGRATION_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "migrations"
+    / "20261003_approval_routing_danru_primary.sql"
+)
 _KEY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,199}$")
 _REASON_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
 _CHECKSUM_PATTERN = re.compile(r"^[a-f0-9]{64}$")
@@ -142,6 +147,35 @@ def _new_key(prefix: str) -> str:
 def ensure_schema(conn: sqlite3.Connection) -> None:
     """Apply the idempotent Phase 2 migration without seeding policies or tasks."""
     conn.executescript(_MIGRATION_PATH.read_text(encoding="utf-8"))
+    policy_sql_row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'approval_routing_policies'"
+    ).fetchone()
+    policy_sql = str(policy_sql_row[0] or "") if policy_sql_row else ""
+    if "'coordinator_primary'" in policy_sql:
+        return
+
+    foreign_keys_before = int(conn.execute("PRAGMA foreign_keys").fetchone()[0])
+    baseline_violations = {
+        tuple(row) for row in conn.execute("PRAGMA foreign_key_check").fetchall()
+    }
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.executescript(
+            _DANRU_PRIMARY_MIGRATION_PATH.read_text(encoding="utf-8")
+        )
+        introduced_violations = {
+            tuple(row) for row in conn.execute("PRAGMA foreign_key_check").fetchall()
+        } - baseline_violations
+        if introduced_violations:
+            raise RuntimeError(
+                "Migrasi DANRU final menimbulkan pelanggaran foreign key baru."
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.execute(f"PRAGMA foreign_keys = {1 if foreign_keys_before else 0}")
 
 
 def _table_exists(conn: sqlite3.Connection, table_name: str) -> bool:

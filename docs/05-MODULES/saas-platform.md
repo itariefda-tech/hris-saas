@@ -201,3 +201,11 @@ adapter Attendance regularization, Timesheet, normal/high-risk Overtime, Movemen
 Rehire dengan legacy-bypass guard. Policy tenant belum aktif, sehingga workflow existing
 tetap `legacy_current` sampai opt-in; external rollout dan final Payroll control juga
 tetap belum diaktifkan.
+
+Field Supervisor Batch 1 menambahkan route `coordinator_primary` untuk keputusan
+final DANRU yang tetap berpersona Employee dan route `admin_direct` untuk fallback
+pusat. Mandat Site hanya dapat dibuat dari diagnostik READY yang membuktikan rantai
+Position Reports To dan leader Roster Group pada tanggal efektif. Employee mobile
+menerima capability `team_approvals`; keputusan dengan pengganti mengesahkan Leave,
+Duty Coverage, dan Apply ke `employee_rosters` dalam satu transaksi. Seluruh jalur
+tetap default-off dan memerlukan opt-in tenant/policy.

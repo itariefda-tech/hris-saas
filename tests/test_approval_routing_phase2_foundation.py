@@ -199,6 +199,7 @@ def test_registry_is_single_validated_source_and_permissions_default_off(monkeyp
         "admin_direct",
         "supervisor_primary",
         "supervisor_then_admin",
+        "coordinator_primary",
         "coordinator_then_supervisor",
         "coordinator_then_admin",
         "coordinator_then_supervisor_then_admin",
@@ -291,6 +292,90 @@ def test_migration_idempotent_immutable_and_backup_restore_rehearsal(routing_db,
         "SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'approval_%'"
     ).fetchone()[0] == 0
     restored.close()
+
+
+def test_danru_primary_schema_upgrade_preserves_policy_instance_and_guards(routing_db):
+    _, conn = routing_db
+    service = _service(conn)
+    _assignment(service)
+    policy = _policy(service)
+    instance = _instance(service)
+    policy_id = int(
+        conn.execute(
+            "SELECT id FROM approval_routing_policies WHERE policy_key = ?",
+            (policy["policy_key"],),
+        ).fetchone()[0]
+    )
+    conn.commit()
+
+    current_sql = str(
+        conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'approval_routing_policies'"
+        ).fetchone()[0]
+    )
+    legacy_sql = current_sql.replace(
+        "CREATE TABLE approval_routing_policies",
+        "CREATE TABLE approval_routing_policies_legacy",
+        1,
+    ).replace("    'coordinator_primary',\n", "")
+    assert "'coordinator_primary'" not in legacy_sql
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.executescript(
+        f"""
+        BEGIN IMMEDIATE;
+        DROP TRIGGER trg_approval_policies_no_delete;
+        {legacy_sql};
+        INSERT INTO approval_routing_policies_legacy
+        SELECT * FROM approval_routing_policies;
+        DROP TABLE approval_routing_policies;
+        ALTER TABLE approval_routing_policies_legacy RENAME TO approval_routing_policies;
+        CREATE UNIQUE INDEX uq_approval_policy_version
+          ON approval_routing_policies(tenant_id, approval_type, scope_type, COALESCE(scope_id, 0), version);
+        CREATE INDEX idx_approval_policy_resolution
+          ON approval_routing_policies(tenant_id, approval_type, status, scope_type, scope_id, effective_from, effective_to, version);
+        CREATE TRIGGER trg_approval_policies_no_delete
+        BEFORE DELETE ON approval_routing_policies BEGIN
+          SELECT RAISE(ABORT, 'approval_routing_policies cannot be deleted');
+        END;
+        COMMIT;
+        """
+    )
+    conn.execute("PRAGMA foreign_keys = ON")
+
+    ensure_schema(conn)
+    upgraded_sql = str(
+        conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'approval_routing_policies'"
+        ).fetchone()[0]
+    )
+    assert "'coordinator_primary'" in upgraded_sql
+    assert conn.execute(
+        "SELECT id FROM approval_routing_policies WHERE policy_key = ?",
+        (policy["policy_key"],),
+    ).fetchone()[0] == policy_id
+    assert conn.execute(
+        "SELECT policy_id FROM approval_instances WHERE task_key = ?",
+        (instance["task"]["task_key"],),
+    ).fetchone()[0] == policy_id
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    danru_policy = service.create_policy(
+        {
+            "approval_type": "leave_absence",
+            "scope_type": "SITE",
+            "scope_id": 101,
+            "route_key": "coordinator_primary",
+            "sla_minutes": 60,
+            "takeover_after_sla": True,
+            "effective_from": "2026-08-01",
+        },
+        actor=_admin("approval.routing.manage"),
+    )
+    assert danru_policy["route_key"] == "coordinator_primary"
+    with pytest.raises(sqlite3.IntegrityError, match="cannot be deleted"):
+        conn.execute(
+            "DELETE FROM approval_routing_policies WHERE policy_key = ?",
+            (danru_policy["policy_key"],),
+        )
 
 
 def test_policy_precedence_versioning_branch_alias_and_no_silent_fallback(routing_db):

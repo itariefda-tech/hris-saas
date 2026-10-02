@@ -10,6 +10,7 @@ ROUTE_STEPS = MappingProxyType(
         "admin_direct": ("ADMIN",),
         "supervisor_primary": ("SUPERVISOR",),
         "supervisor_then_admin": ("SUPERVISOR", "ADMIN"),
+        "coordinator_primary": ("COORDINATOR",),
         "coordinator_then_supervisor": ("COORDINATOR", "SUPERVISOR"),
         "coordinator_then_admin": ("COORDINATOR", "ADMIN"),
         "coordinator_then_supervisor_then_admin": (
@@ -145,6 +146,7 @@ APPROVAL_TYPE_REGISTRY = MappingProxyType(
                 "admin_direct",
                 "supervisor_primary",
                 "supervisor_then_admin",
+                "coordinator_primary",
                 "coordinator_then_supervisor",
                 "coordinator_then_admin",
                 "coordinator_then_supervisor_then_admin",

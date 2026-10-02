@@ -6,6 +6,7 @@
   const date = form.elements.date;
   const employee = form.elements.employee_id;
   const result = root.querySelector('[data-field-supervisor-result]');
+  const adminRoot = root.closest('[data-routing-admin]');
   let generation = 0;
 
   function state(message) {
@@ -27,6 +28,21 @@
     const response = await fetch(target, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
     const body = await response.json();
     if (!response.ok || !body.ok) throw new Error(body.message || 'Diagnostik gagal dimuat.');
+    return body.data;
+  }
+  async function post(url, payload) {
+    const response = await fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': adminRoot?.dataset.csrfToken || '',
+      },
+      body: JSON.stringify(payload),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || !body.ok) throw new Error(body.message || 'Mandat DANRU gagal disimpan.');
     return body.data;
   }
   async function loadOptions() {
@@ -78,7 +94,9 @@
     const heading = document.createElement('strong');
     heading.textContent = `${data.status} · ${data.date}`;
     const note = document.createElement('p');
-    note.textContent = 'Hasil hubungan sumber saja. Mandat DANRU dan penerima fallback masih perlu divalidasi pada fase penugasan.';
+    note.textContent = data.candidate_route === 'DANRU'
+      ? 'Reports To dan Roster Group sesuai. Mandat DANRU dapat ditetapkan untuk Site ini.'
+      : 'Hubungan belum dapat dipakai sebagai mandat DANRU.';
     summary.append(heading, note);
     result.append(summary);
     const details = document.createElement('div');
@@ -103,6 +121,33 @@
         list.append(entry);
       });
       result.append(list);
+    }
+    if (data.status === 'READY' && data.candidate_route === 'DANRU') {
+      const actions = document.createElement('div');
+      actions.className = 'supervisor-detail__actions';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn';
+      button.textContent = 'Tetapkan mandat DANRU';
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        button.textContent = 'Menyimpan…';
+        try {
+          await post(root.dataset.mandateUrl, {
+            site_id: data.site.id,
+            employee_id: data.employee.id,
+            effective_from: data.date,
+          });
+          button.textContent = 'Mandat DANRU aktif';
+          window.dispatchEvent(new CustomEvent('approval-routing:changed'));
+        } catch (error) {
+          button.disabled = false;
+          button.textContent = 'Tetapkan mandat DANRU';
+          state(error.message);
+        }
+      });
+      actions.append(button);
+      result.append(actions);
     }
   }
   site.addEventListener('change', () => { state('Pilih Employee untuk meninjau hubungan.'); loadOptions(); });

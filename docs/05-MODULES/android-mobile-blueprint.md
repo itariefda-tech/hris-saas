@@ -1164,6 +1164,10 @@ authorization, idempotency, and offline semantics are frozen.
 | `GET /supervisor/approvals/{task_key}` | Approval Routing inbox | Exact assigned step or not-found | Cached read with revision |
 | `POST /supervisor/approvals/{task_key}/decision` | Owning routing adapter | Exact assigned step + permission + revisions | Idempotent, online-only, stale is conflict |
 | `GET /supervisor/approvals/history` | Approval Routing | Current Supervisor decisions only | Cached bounded history |
+| `GET /employee/team-approvals` | Linked Leave/Duty Coverage projection | Employee dengan mandat DANRU aktif | Cache read-only; keputusan tetap online |
+| `GET /employee/team-approvals/{link_key}` | Linked Leave/Duty Coverage projection | Exact DANRU assignee | Cached detail dengan revision |
+| `GET /employee/team-approvals/{link_key}/candidates` | Duty Coverage candidate owner | Exact DANRU assignee | Online read; server menghitung eligibility/freshness |
+| `POST /employee/team-approvals/{link_key}/decision` | Approval Routing + owner Leave/Duty Coverage | Exact DANRU assignee + revisions | Idempotent online-only; route final menerapkan roster atomik |
 
 All paths above are relative to `/api/v1/mobile`.
 

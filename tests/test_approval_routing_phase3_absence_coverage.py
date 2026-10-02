@@ -131,6 +131,41 @@ def _configure_layered(conn, context, coordinator):
     return responsibility
 
 
+def _configure_danru_final(conn, context, coordinator):
+    enabled = ApprovalRoutingService(conn, context["tenant_id"], feature_enabled=True)
+    admin = _actor(
+        context["manager_id"], context["tenant_id"], "manager_operational",
+        "approval.routing.manage",
+    )
+    policy = enabled.create_policy(
+        {
+            "approval_type": "leave_absence",
+            "scope_type": "SITE",
+            "scope_id": context["site_id"],
+            "route_key": "coordinator_primary",
+            "sla_minutes": 240,
+            "takeover_after_sla": True,
+            "risk_rules": {"coverage_required_source": "canonical_roster"},
+            "effective_from": "2026-08-01",
+        },
+        actor=admin,
+    )
+    enabled.activate_policy(policy["policy_key"], actor=admin)
+    return CoordinatorResponsibilityService(
+        conn, context["tenant_id"], feature_enabled=True
+    ).create(
+        {
+            "scope_type": "SITE",
+            "scope_id": context["site_id"],
+            "employee_id": coordinator["employee_id"],
+            "user_id": coordinator["user_id"],
+            "assignment_id": coordinator["assignment_id"],
+            "effective_from": "2026-08-01",
+        },
+        actor=admin,
+    )
+
+
 def _setup(db_path, context):
     _, candidates = _prepare_phase2(db_path, context, create_case=False)
     conn = sqlite3.connect(db_path)
@@ -646,4 +681,111 @@ def test_dc_l3_coordinator_cannot_select_self_as_canonical_replacement(
     assert conn.execute(
         "SELECT status FROM leave_requests WHERE id = ?", (leave_id,)
     ).fetchone()[0] == "pending"
+    conn.close()
+
+
+def test_batch1_danru_final_route_commits_leave_without_second_approver(
+    duty_coverage_app,
+):
+    _, db_path, contexts, tenant_a, _ = duty_coverage_app
+    context = contexts[tenant_a]
+    _prepare_phase2(db_path, context, create_case=False)
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    ensure_phase3_schema(conn)
+    coordinator = _add_coordinator(conn, context)
+    responsibility = _configure_danru_final(conn, context, coordinator)
+    leave_id = _insert_absent_leave(conn, context)
+    conn.execute(
+        "DELETE FROM employee_rosters WHERE tenant_id = ? AND employee_id = ? AND roster_date = '2026-08-20'",
+        (tenant_a, context["employee_id"]),
+    )
+    conn.commit()
+    service = _service(conn, context)
+    started = service.start(
+        leave_id, request_key="batch1-danru-final-start", actor=_requester(context)
+    )
+    assert started["routed"] is True
+    detail = service.detail(started["link_key"])["link"]
+    assert detail["route_key_snapshot"] == "coordinator_primary"
+    actor = _coordinator_actor(context, coordinator)
+    decided = service.decide(
+        started["link_key"],
+        {
+            "action": "APPROVE_NO_COVERAGE",
+            "expected_link_revision": detail["revision"],
+            "expected_routing_revision": detail["routing_revision"],
+            "request_key": "batch1-danru-final-decision",
+        },
+        actor=actor,
+    )
+    assert decided["leave_status"] == "approved"
+    assert decided["routing"]["next_action"] == "COMPLETED"
+    task = ApprovalRoutingService(
+        conn, tenant_a, feature_enabled=True
+    ).repository.task(started["task_key"])
+    assert task["routing_status"] == "COMPLETED"
+    assert len(task["steps"]) == 1
+    assert task["steps"][0]["step_type"] == "COORDINATOR"
+    assert task["steps"][0]["decided_by_user_id"] == coordinator["user_id"]
+    assert int(detail["coordinator_responsibility_id"]) == int(responsibility["id"])
+    conn.close()
+
+
+def test_batch1_danru_final_route_applies_replacement_roster_atomically(
+    duty_coverage_app,
+):
+    _, db_path, contexts, tenant_a, _ = duty_coverage_app
+    context = contexts[tenant_a]
+    _, candidates = _prepare_phase2(db_path, context, create_case=False)
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    ensure_phase3_schema(conn)
+    coordinator = _add_coordinator(conn, context)
+    _configure_danru_final(conn, context, coordinator)
+    leave_id = _insert_absent_leave(conn, context)
+    conn.commit()
+
+    service = _service(conn, context)
+    started = service.start(
+        leave_id, request_key="batch1-danru-coverage-start", actor=_requester(context)
+    )
+    actor = _coordinator_actor(context, coordinator)
+    preview = service.candidates(started["link_key"], actor=actor, query="Available")
+    candidate = preview["candidates"][0]
+    detail = service.detail(started["link_key"])["link"]
+    decided = service.decide(
+        started["link_key"],
+        {
+            "action": "APPROVE_WITH_REPLACEMENT",
+            "candidate_key": candidate["candidate_key"],
+            "freshness_token": candidate["freshness_token"],
+            "consent_method": "phone",
+            "consent_note": "Pengganti bersedia melalui telepon.",
+            "expected_link_revision": detail["revision"],
+            "expected_routing_revision": detail["routing_revision"],
+            "request_key": "batch1-danru-coverage-decision",
+        },
+        actor=actor,
+    )
+    conn.commit()
+
+    assert decided["leave_status"] == "approved"
+    assert decided["link_status"] == "COMPLETED"
+    assert decided["duty_coverage_status"] == "APPLIED"
+    replacement = candidates["available"]
+    roster = conn.execute(
+        """
+        SELECT * FROM employee_rosters
+        WHERE tenant_id = ? AND employee_id = ? AND roster_date = '2026-08-20'
+        """,
+        (tenant_a, replacement["employee_id"]),
+    ).fetchone()
+    assert roster is not None
+    assert roster["source"] == "duty_coverage"
+    assert roster["source_reference"] == started["case_key"]
+    assert conn.execute(
+        "SELECT status FROM leave_duty_coverage_links WHERE link_key = ?",
+        (started["link_key"],),
+    ).fetchone()[0] == "COMPLETED"
     conn.close()

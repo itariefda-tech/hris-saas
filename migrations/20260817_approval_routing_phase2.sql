@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS approval_routing_policies (
     'admin_direct',
     'supervisor_primary',
     'supervisor_then_admin',
+    'coordinator_primary',
     'coordinator_then_supervisor',
     'coordinator_then_admin',
     'coordinator_then_supervisor_then_admin'

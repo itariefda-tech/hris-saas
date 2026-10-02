@@ -34,6 +34,127 @@ def register_employee_routes(bp, h):
         except ValueError:
             raise ValueError("Cursor tidak valid.")
 
+    def team_approval_runtime():
+        actor, denied = identity()
+        if denied is not None:
+            return None, denied
+        user, _employee, tenant = actor
+        if (
+            not h._bool_setting(h.current_app.config.get(h.APPROVAL_ROUTING_ENABLED_CONFIG), False)
+            or not h._duty_coverage_feature_enabled(int(tenant))
+            or not h._tenant_user_has_permission(user, "approval.routine.decide")
+            or not h._tenant_user_has_permission(user, "leave.approve")
+        ):
+            return None, h._mobile_error(
+                "TEAM_APPROVALS_DISABLED",
+                "Mandat Persetujuan Tim belum aktif untuk akun ini.",
+                404,
+            )
+        from services.approval_routing import AbsenceCoverageRoutingService
+
+        conn = h._db_connect()
+        service = AbsenceCoverageRoutingService(
+            conn,
+            int(tenant),
+            feature_enabled=True,
+            identity_secret=str(h.current_app.secret_key or ""),
+        )
+        return (
+            service,
+            {
+                "user_id": int(user.id),
+                "tenant_id": int(tenant),
+                "role": user.role,
+                "permissions": {"approval.routine.decide", "leave.approve"},
+            },
+        ), None
+
+    def team_approval_failure(error):
+        from services.approval_routing import ApprovalRoutingError
+        from services.duty_coverage import DutyCoverageError
+
+        if isinstance(error, (ApprovalRoutingError, DutyCoverageError)):
+            return h._mobile_error(
+                error.code.upper(),
+                error.message,
+                error.http_status,
+                retryable=error.http_status >= 500,
+            )
+        return h._mobile_error(
+            "TEAM_APPROVAL_FAILED",
+            "Persetujuan Tim gagal diproses.",
+            500,
+            retryable=True,
+        )
+
+    @bp.get("/employee/team-approvals")
+    def mobile_team_approval_list():
+        value, denied = team_approval_runtime()
+        if denied is not None:
+            return denied
+        service, approval_actor = value
+        try:
+            tasks = service.list_for_coordinator(actor=approval_actor)
+            return h._mobile_success({"items": tasks, "count": len(tasks)})
+        except Exception as error:
+            return team_approval_failure(error)
+        finally:
+            service.conn.close()
+
+    @bp.get("/employee/team-approvals/<link_key>")
+    def mobile_team_approval_detail(link_key):
+        value, denied = team_approval_runtime()
+        if denied is not None:
+            return denied
+        service, approval_actor = value
+        try:
+            service._authorized(link_key, approval_actor)
+            return h._mobile_success(service.detail(link_key))
+        except Exception as error:
+            return team_approval_failure(error)
+        finally:
+            service.conn.close()
+
+    @bp.get("/employee/team-approvals/<link_key>/candidates")
+    def mobile_team_approval_candidates(link_key):
+        value, denied = team_approval_runtime()
+        if denied is not None:
+            return denied
+        service, approval_actor = value
+        try:
+            return h._mobile_success(
+                service.candidates(
+                    link_key,
+                    actor=approval_actor,
+                    query=str(request.args.get("q") or ""),
+                )
+            )
+        except Exception as error:
+            return team_approval_failure(error)
+        finally:
+            service.conn.close()
+
+    @bp.post("/employee/team-approvals/<link_key>/decision")
+    def mobile_team_approval_decision(link_key):
+        value, denied = team_approval_runtime()
+        if denied is not None:
+            return denied
+        service, approval_actor = value
+        try:
+            payload = request.get_json(silent=True)
+            if not isinstance(payload, dict):
+                return h._mobile_error(
+                    "VALIDATION_FAILED", "Body JSON object diperlukan.", 422
+                )
+            result = service.decide(link_key, payload, actor=approval_actor)
+            service.conn.commit()
+            return h._mobile_success(result)
+        except Exception as error:
+            service.conn.rollback()
+            return team_approval_failure(error)
+        finally:
+            service.conn.close()
+
     def item(kind, row):
         keys = ("id", "leave_type", "request_kind", "date_from", "date_to", "reason", "status", "created_at", "updated_at") if kind == "leave" else (
             "id", "work_date", "correction_type", "reason", "status", "created_at", "updated_at")

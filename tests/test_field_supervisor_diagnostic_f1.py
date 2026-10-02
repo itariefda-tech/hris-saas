@@ -120,6 +120,72 @@ def test_f1_resolver_ready_and_read_only_admin_preview(duty_coverage_app):
     assert before == after
 
 
+def test_batch1_ready_evidence_creates_site_danru_mandate(duty_coverage_app):
+    application, db_path, contexts, tenant_a, _ = duty_coverage_app
+    context = contexts[tenant_a]
+    seed = _seed(db_path, context)
+    _enable_admin_control_plane(application, tenant_a)
+    application.config['DUTY_COVERAGE_ENABLED'] = True
+    presensi._set_owner_console_independent_features(
+        {presensi.DUTY_COVERAGE_FEATURE_FLAG: True}, tenant_a
+    )
+    with application.test_client() as client:
+        _login(client, context)
+        response = client.post(
+            '/dashboard/admin/approval-routing/api/field-supervisor/mandates',
+            json={
+                'site_id': context['site_id'],
+                'employee_id': context['employee_id'],
+                'effective_from': '2026-08-20',
+            },
+            headers={'X-CSRF-Token': 'duty-coverage-csrf'},
+        )
+    assert response.status_code == 201
+    data = response.get_json()['data']
+    assert data['responsibility']['scope_type'] == 'SITE'
+    assert data['responsibility']['scope_id'] == context['site_id']
+    assert data['responsibility']['employee_id'] == seed['actors']['danru'][0]
+    assert data['responsibility']['user_id'] == seed['actors']['danru'][1]
+    assert data['evidence']['requester_employee_id'] == context['employee_id']
+    assert data['evidence']['crew_id'] == seed['crew']
+    assert data['evidence']['reports_to_position_ids'] == [
+        seed['positions'][1], seed['positions'][0],
+    ]
+
+
+def test_batch1_mandate_rejects_broken_reports_to_evidence(duty_coverage_app):
+    application, db_path, contexts, tenant_a, _ = duty_coverage_app
+    context = contexts[tenant_a]
+    seed = _seed(db_path, context)
+    _enable_admin_control_plane(application, tenant_a)
+    application.config['DUTY_COVERAGE_ENABLED'] = True
+    presensi._set_owner_console_independent_features(
+        {presensi.DUTY_COVERAGE_FEATURE_FLAG: True}, tenant_a
+    )
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            'UPDATE positions SET reports_to_position_id = NULL WHERE id = ?',
+            (seed['positions'][1],),
+        )
+    with application.test_client() as client:
+        _login(client, context)
+        response = client.post(
+            '/dashboard/admin/approval-routing/api/field-supervisor/mandates',
+            json={
+                'site_id': context['site_id'],
+                'employee_id': context['employee_id'],
+                'effective_from': '2026-08-20',
+            },
+            headers={'X-CSRF-Token': 'duty-coverage-csrf'},
+        )
+    assert response.status_code == 409
+    assert response.get_json()['code'] == 'approval_assignment_required'
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute(
+            'SELECT COUNT(*) FROM duty_coverage_coordinator_assignments'
+        ).fetchone()[0] == 0
+
+
 def test_f1_ambiguity_and_dates(duty_coverage_app):
     _, db_path, contexts, tenant_a, _ = duty_coverage_app
     context = contexts[tenant_a]
@@ -174,6 +240,10 @@ def test_f1_admin_browser_preview_is_read_only(duty_coverage_app):
     context = contexts[tenant_a]
     _seed(db_path, context)
     _enable_admin_control_plane(application, tenant_a)
+    application.config['DUTY_COVERAGE_ENABLED'] = True
+    presensi._set_owner_console_independent_features(
+        {presensi.DUTY_COVERAGE_FEATURE_FLAG: True}, tenant_a
+    )
     conn = sqlite3.connect(db_path)
     conn.execute('UPDATE users SET password_hash = ? WHERE id = ?',
                  (generate_password_hash('secret123'), context['manager_id']))
@@ -202,7 +272,14 @@ def test_f1_admin_browser_preview_is_read_only(duty_coverage_app):
             assert panel.get_by_text('Membership #', exact=False).count() >= 1
             assert panel.get_by_text('DANRU regu', exact=True).is_visible()
             assert 'Chief' not in panel.inner_text()
+            mandate = panel.get_by_role('button', name='Tetapkan mandat DANRU')
+            assert mandate.is_visible()
+            mandate.click()
+            panel.get_by_role('button', name='Mandat DANRU aktif').wait_for(state='visible')
             conn = sqlite3.connect(db_path)
+            assert conn.execute(
+                'SELECT COUNT(*) FROM duty_coverage_coordinator_assignments'
+            ).fetchone()[0] == 1
             conn.execute("UPDATE shift_crew_memberships SET status = 'ended' WHERE tenant_id = ? AND role = 'leader'", (tenant_a,))
             conn.commit()
             conn.close()

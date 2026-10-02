@@ -12274,12 +12274,33 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Alasan penolakan wajib diisi."), 400
         conn = _db_connect()
         try:
-            if _leave_has_active_routing_with_conn(conn, request_id):
+            routed = _decide_admin_direct_leave_routing_with_conn(
+                conn,
+                request_id=request_id,
+                action=action,
+                note=note or None,
+                actor=user,
+            )
+            if routed is not None:
+                conn.commit()
                 return jsonify(
-                    ok=False,
-                    code="approval_routing_required",
-                    message="Leave ini wajib diputuskan melalui Approval Routing.",
-                ), 409
+                    ok=True,
+                    message=(
+                        "Pengajuan ditolak."
+                        if action == "reject"
+                        else "Pengajuan disetujui."
+                    ),
+                    data=routed,
+                ), 200
+        except Exception as error:
+            conn.rollback()
+            from services.approval_routing import ApprovalRoutingError
+
+            if isinstance(error, ApprovalRoutingError):
+                return jsonify(
+                    ok=False, code=error.code, message=error.message
+                ), error.http_status
+            raise
         finally:
             conn.close()
 
@@ -12352,12 +12373,27 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Alasan penolakan wajib diisi."), 400
         conn = _db_connect()
         try:
-            if _leave_has_active_routing_with_conn(conn, request_id):
+            routed = _decide_admin_direct_leave_routing_with_conn(
+                conn,
+                request_id=request_id,
+                action="reject",
+                note=note,
+                actor=user,
+            )
+            if routed is not None:
+                conn.commit()
                 return jsonify(
-                    ok=False,
-                    code="approval_routing_required",
-                    message="Leave ini wajib diputuskan melalui Approval Routing.",
-                ), 409
+                    ok=True, message="Pengajuan ditolak.", data=routed
+                ), 200
+        except Exception as error:
+            conn.rollback()
+            from services.approval_routing import ApprovalRoutingError
+
+            if isinstance(error, ApprovalRoutingError):
+                return jsonify(
+                    ok=False, code=error.code, message=error.message
+                ), error.http_status
+            raise
         finally:
             conn.close()
 
@@ -60574,6 +60610,68 @@ def _leave_has_active_routing_with_conn(conn: sqlite3.Connection, request_id: in
     return active is not None
 
 
+def _decide_admin_direct_leave_routing_with_conn(
+    conn: sqlite3.Connection,
+    *,
+    request_id: int,
+    action: str,
+    note: str | None,
+    actor: User,
+) -> dict | None:
+    """Commit an assigned central fallback task through the canonical Leave adapter."""
+    tenant_id = int(_resolve_tenant_id_for_user(actor) or 0)
+    task = conn.execute(
+        """
+        SELECT i.*
+        FROM approval_instances i
+        JOIN leave_requests lr ON lr.approval_reference = i.domain_reference
+        WHERE i.tenant_id = ? AND i.approval_type = 'leave_absence'
+          AND lr.id = ? AND i.routing_status IN ('ACTIVE', 'BLOCKED')
+        ORDER BY i.id DESC LIMIT 1
+        """,
+        (tenant_id, int(request_id)),
+    ).fetchone()
+    if not task:
+        return None
+    from services.approval_routing import (
+        ApprovalRoutingError,
+        DirectLeaveSupervisorApprovalAdapter,
+    )
+
+    if str(task["route_key"]) != "admin_direct":
+        raise ApprovalRoutingError(
+            "approval_routing_required",
+            "Leave ini wajib diputuskan melalui Approval Routing.",
+            409,
+        )
+    permission_keys = {
+        key for key in ("approval.routine.decide", "leave.approve")
+        if _tenant_user_has_permission(actor, key)
+    }
+    adapter = DirectLeaveSupervisorApprovalAdapter(
+        conn, tenant_id, feature_enabled=True
+    )
+    normalized_action = str(action or "").strip().lower()
+    return adapter.decide(
+        str(task["task_key"]),
+        decision="REJECT" if normalized_action == "reject" else "APPROVE",
+        expected_routing_revision=int(task["revision"]),
+        expected_domain_revision=int(task["domain_revision"]),
+        request_key=(
+            f"central-leave:{int(request_id)}:{normalized_action}:"
+            f"r{int(task['revision'])}"
+        ),
+        reason_code="CENTRAL_REJECTED" if normalized_action == "reject" else None,
+        note=note,
+        actor={
+            "user_id": int(actor.id),
+            "tenant_id": tenant_id,
+            "role": actor.role,
+            "permissions": permission_keys,
+        },
+    )
+
+
 def _start_leave_approval_routing_with_conn(
     conn: sqlite3.Connection,
     *,
@@ -60598,7 +60696,9 @@ def _start_leave_approval_routing_with_conn(
         "leave_absence", on_date=str(leave.get("date_from") or ""),
         client_id=client_id, site_id=site_id,
     )
-    if policy.get("resolved") and str(policy["route_key"]) == "supervisor_primary":
+    if policy.get("resolved") and str(policy["route_key"]) in {
+        "supervisor_primary", "admin_direct"
+    }:
         return DirectLeaveSupervisorApprovalAdapter(
             conn, int(actor["tenant_id"]), feature_enabled=True
         ).start(int(request_id), actor=actor)
@@ -83444,6 +83544,30 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
             or _tenant_user_has_permission(user, "duty_coverage.approve")
         )
     )
+    team_approvals_enabled = False
+    if (
+        user.role == "employee"
+        and _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False)
+        and _duty_coverage_feature_enabled(int(tenant_id))
+        and _tenant_user_has_permission(user, "approval.routine.decide")
+        and _tenant_user_has_permission(user, "leave.approve")
+    ):
+        conn = _db_connect()
+        try:
+            if _table_exists(conn, "duty_coverage_coordinator_assignments"):
+                team_approvals_enabled = conn.execute(
+                    """
+                    SELECT 1
+                    FROM duty_coverage_coordinator_assignments
+                    WHERE tenant_id = ? AND user_id = ? AND employee_id = ?
+                      AND status = 'ACTIVE' AND effective_from <= ?
+                      AND (effective_to IS NULL OR effective_to >= ?)
+                    LIMIT 1
+                    """,
+                    (int(tenant_id), int(user.id), int(_row_get(employee, "id") or 0), _today_key(), _today_key()),
+                ).fetchone() is not None
+        finally:
+            conn.close()
     methods = [method for method in readiness.get("allowed_methods") or [] if method in {"gps", "gps_selfie"}]
     leave_shadow = _employee_capability_shadow_for_user(
         user,
@@ -83467,6 +83591,11 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
     capabilities = {
         "attendance": {"enabled": attendance_enabled, "reason": None if attendance_enabled else "ROLE_NOT_EMPLOYEE", "version": 1},
         "supervisor_approvals": {"enabled": supervisor_enabled, "reason": None if supervisor_enabled else "NO_ASSIGNED_APPROVAL_CAPABILITY", "version": 1},
+        "team_approvals": {
+            "enabled": team_approvals_enabled,
+            "reason": None if team_approvals_enabled else "NO_ACTIVE_DANRU_MANDATE",
+            "version": 1,
+        },
         "leave": {
             "enabled": leave_enabled,
             "reason": leave_reason,
@@ -99005,16 +99134,19 @@ def approval_routing_admin_bp() -> Blueprint:
         approval_type = _managed_type(payload)
         route_key = str(payload.get("route_key") or "").strip()
         if approval_type == "leave_absence":
-            supported_routes = {"supervisor_primary", "coordinator_then_supervisor"}
+            supported_routes = {
+                "admin_direct", "supervisor_primary", "coordinator_primary",
+                "coordinator_then_supervisor",
+            }
             if route_key not in supported_routes:
                 from services.approval_routing import ApprovalRoutingError
 
                 raise ApprovalRoutingError(
                     "approval_invalid_payload",
-                    "Control plane Leave saat ini hanya mendukung Supervisor langsung atau Kepala Regu lalu Supervisor.",
+                    "Control plane Leave mendukung DANRU final, fallback pusat, Supervisor langsung, atau Kepala Regu lalu Supervisor.",
                     422,
                 )
-            if route_key == "coordinator_then_supervisor" and not _duty_coverage_feature_enabled(
+            if route_key.startswith("coordinator_") and not _duty_coverage_feature_enabled(
                 _resolve_tenant_id_for_user(_current_user())
             ):
                 from services.approval_routing import ApprovalRoutingError
@@ -99122,6 +99254,68 @@ def approval_routing_admin_bp() -> Blueprint:
             return jsonify(ok=True, data=result), 200
         except ValueError as error:
             return jsonify(ok=False, code="validation_failed", message=str(error)), 422
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/field-supervisor/mandates", methods=["POST"])
+    def field_supervisor_mandate_api():
+        from services.approval_routing import ApprovalRoutingError
+        from services.field_supervisor_diagnostic import FieldSupervisorDiagnostic
+
+        service, responsibility, actor = _approval_routing_admin_runtime()
+        try:
+            if not _duty_coverage_feature_enabled(_resolve_tenant_id_for_user(_current_user())):
+                raise ApprovalRoutingError(
+                    "approval_feature_disabled", "Duty Coverage belum diaktifkan untuk tenant ini.", 404
+                )
+            payload = dict(_get_json())
+            try:
+                diagnostic = FieldSupervisorDiagnostic(service.conn, service.tenant_id)
+                evidence = diagnostic.preview(
+                    payload.get("site_id"),
+                    payload.get("employee_id"),
+                    payload.get("effective_from"),
+                )
+            except ValueError as error:
+                raise ApprovalRoutingError(
+                    "approval_invalid_payload", str(error), 422
+                ) from error
+            danru = evidence.get("danru") or {}
+            if evidence.get("status") != "READY" or evidence.get("candidate_route") != "DANRU":
+                raise ApprovalRoutingError(
+                    "approval_assignment_required",
+                    "Mandat DANRU hanya dapat dibuat dari hubungan Reports To dan Roster Group berstatus READY.",
+                    409,
+                )
+            result = responsibility.create(
+                {
+                    "scope_type": "SITE",
+                    "scope_id": evidence["site"]["id"],
+                    "employee_id": danru.get("employee_id"),
+                    "user_id": danru.get("user_id"),
+                    "assignment_id": danru.get("assignment_id"),
+                    "effective_from": evidence["date"],
+                    "effective_to": payload.get("effective_to"),
+                },
+                actor=actor,
+            )
+            service.conn.commit()
+            return jsonify(ok=True, data={
+                "responsibility": result,
+                "evidence": {
+                    "site_id": evidence["site"]["id"],
+                    "requester_employee_id": evidence["employee"]["id"],
+                    "crew_id": evidence["crew"]["crew_id"],
+                    "danru_employee_id": danru["employee_id"],
+                    "reports_to_position_ids": [
+                        item["position_id"] for item in evidence["reports_to_chain"]
+                    ],
+                    "effective_on": evidence["date"],
+                },
+            }), 201
+        except Exception as error:
+            service.conn.rollback()
+            return _error(error)
         finally:
             service.conn.close()
 

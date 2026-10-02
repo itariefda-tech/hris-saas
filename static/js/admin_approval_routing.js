@@ -2,7 +2,7 @@
   const root = document.querySelector('[data-routing-admin]'); if (!root) return;
   const toast = root.querySelector('[data-routing-toast]');
   const routes = {
-    leave_absence: [['supervisor_primary', 'Supervisor langsung'], ['coordinator_then_supervisor', 'Kepala Regu lalu Supervisor']],
+    leave_absence: [['coordinator_primary', 'DANRU final'], ['admin_direct', 'Pusat langsung (fallback)'], ['supervisor_primary', 'Supervisor langsung'], ['coordinator_then_supervisor', 'Kepala Regu lalu Supervisor']],
     duty_coverage_planned: [['admin_direct', 'Admin langsung'], ['supervisor_primary', 'Supervisor langsung'], ['supervisor_then_admin', 'Supervisor lalu Admin'], ['coordinator_then_admin', 'Kepala Regu lalu Admin'], ['coordinator_then_supervisor', 'Kepala Regu lalu Supervisor'], ['coordinator_then_supervisor_then_admin', 'Kepala Regu, Supervisor, lalu Admin']],
   };
   const api = async (path = '', options = {}) => { const response = await fetch(`${root.dataset.apiBase}${path}`, { headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json', 'X-CSRF-Token': root.dataset.csrfToken } : {}) }, ...options }); const payload = await response.json().catch(() => ({})); if (!response.ok || payload.ok === false) { const error = new Error(payload.message || 'Permintaan gagal.'); error.code = payload.code; throw error; } return payload.data; };
@@ -15,5 +15,6 @@
   async function load() { try { render(await api()); } catch (error) { notify(error.message, true); } }
   policyForm.querySelector('[data-routing-type]').addEventListener('change', syncRouteOptions); syncRouteOptions();
   [['[data-routing-policy-form]', '/policies'], ['[data-routing-assignment-form]', '/assignments'], ['[data-routing-responsibility-form]', '/responsibilities']].forEach(([selector, path]) => { root.querySelector(selector).addEventListener('submit', async event => { event.preventDefault(); const form = event.currentTarget; try { const payload = values(form); payload.takeover_after_sla = form.elements.takeover_after_sla?.checked || false; await api(path, { method: 'POST', body: JSON.stringify(payload) }); notify('Data routing disimpan sebagai perubahan teraudit.'); form.reset(); if (form === policyForm) syncRouteOptions(); load(); } catch (error) { notify(error.message, true); } }); });
+  window.addEventListener('approval-routing:changed', load);
   load();
 })();
