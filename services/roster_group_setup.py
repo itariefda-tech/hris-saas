@@ -180,8 +180,7 @@ def execute(runtime, payload, actor, *, secret, save=False, token=None):
                 raise ValueError("Danru harus dipilih dari anggota regu tersebut.")
             summaries.append({"name": crew_name, "members": len(members), "phase": phase, "member_details": member_summary})
         start_date = date.fromisoformat(start)
-        next_month = date(start_date.year + (1 if start_date.month == 12 else 0), 1 if start_date.month == 12 else start_date.month + 1, 1)
-        output_end = next_month - timedelta(days=1)
+        output_end = date.fromisoformat(runtime._roster_period_end_for_start(start))
         if end:
             output_end = min(output_end, date.fromisoformat(end))
         rotation_request = {

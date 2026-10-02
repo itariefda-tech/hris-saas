@@ -63986,6 +63986,20 @@ def _roster_month_bounds(value: object | None = None) -> tuple[str, str, str]:
     return current.strftime("%Y-%m"), first, last
 
 
+def _roster_period_end_for_start(period_start: object) -> str:
+    """Return the inclusive end of a one-month roster period."""
+    start_key = _normalize_date_input(period_start)
+    if not start_key:
+        raise ValueError("Tanggal mulai periode roster tidak valid.")
+    start_date = date.fromisoformat(start_key)
+    next_month_first = (start_date.replace(day=28) + timedelta(days=4)).replace(day=1)
+    next_month_day = min(
+        start_date.day,
+        calendar.monthrange(next_month_first.year, next_month_first.month)[1],
+    )
+    return (next_month_first.replace(day=next_month_day) - timedelta(days=1)).isoformat()
+
+
 def _daily_roster_shift_choices(shifts, *, employee_id, site_id, client_id):
     """Use only the first configured active owner tier; never mix owner scopes."""
     for scope, field, owner in (("EMPLOYEE", "employee_id", employee_id),
@@ -87688,14 +87702,7 @@ def admin_bp() -> Blueprint:
         # day before the matching date in the following month. For example,
         # 2026-09-16 produces 2026-10-15 and 2026-09-26 produces 2026-10-25.
         try:
-            period_start_date = date.fromisoformat(period_start)
-            next_month_first = (period_start_date.replace(day=28) + timedelta(days=4)).replace(day=1)
-            next_month_day = min(
-                period_start_date.day,
-                calendar.monthrange(next_month_first.year, next_month_first.month)[1],
-            )
-            matrix_date_to = next_month_first.replace(day=next_month_day) - timedelta(days=1)
-            matrix_date_to = matrix_date_to.isoformat()
+            matrix_date_to = _roster_period_end_for_start(period_start)
         except (TypeError, ValueError):
             matrix_date_to = date_to
         site_raw = (
@@ -88143,13 +88150,7 @@ def admin_bp() -> Blueprint:
         period_start = requested_period_start or date_from
         matrix_date_from = max(date_from, period_start)
         try:
-            period_start_date = date.fromisoformat(period_start)
-            next_month_first = (period_start_date.replace(day=28) + timedelta(days=4)).replace(day=1)
-            next_month_day = min(
-                period_start_date.day,
-                calendar.monthrange(next_month_first.year, next_month_first.month)[1],
-            )
-            matrix_date_to = (next_month_first.replace(day=next_month_day) - timedelta(days=1)).isoformat()
+            matrix_date_to = _roster_period_end_for_start(period_start)
         except (TypeError, ValueError):
             matrix_date_to = date_to
 
@@ -88587,6 +88588,7 @@ def admin_bp() -> Blueprint:
                     project_site_id=body.get("project_site_id"),
                     roster_tab="rotation",
                     list_month=result.get("output_month") or _today_key()[:7],
+                    period_start=result.get("effective_from") or "",
                     site_id=(body.get("setup") or {}).get("site_id"),
                 )
             return jsonify(ok=True, **result)

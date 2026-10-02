@@ -4,13 +4,14 @@ document_type: canonical
 status: ACTIVE
 module: shift-work-mode
 owner: scheduling
-last_verified: 2026-09-26
+last_verified: 2026-10-02
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
   - docs/90-ARCHIVE/superseded-audits/work-mode/WORK_MODE_CURRENT_STATE_AUDIT.md
 code_references:
   - app.py
+  - services/roster_group_setup.py
   - migrations/20260829_shift_scheduled_change_v1.sql
   - tests/test_shift_scheduled_change_v1.py
   - tests/test_roster_group_setup.py
@@ -156,7 +157,8 @@ Assignment aktif pada Project terpilih, termasuk Employee yang belum memiliki ro
 Card legenda `KODE & JAM SHIFT` pada matriks bersifat read-only dan tidak menampilkan
 ikon edit; Setup Shift tetap dimiliki flow authoring Roster.
 Field Tanggal Mulai memilih periode kalender matriks; periode memakai tanggal mulai
-sampai hari terakhir riil bulan (28/29/30/31). Tombol panah atas/bawah di samping nama dan jabatan
+sampai satu hari sebelum tanggal yang sama pada bulan berikutnya (contoh 16 Oktober–15 November).
+Tombol panah atas/bawah di samping nama dan jabatan
 mengubah serta menomori ulang urutan tampilan di browser tanpa menulis urutan domain
 baru. Pilihan metode Harian atau Group berada setelah matriks dan hanya memilih area
 authoring; Daftar Hasil Roster tetap menggabungkan semua sumber untuk Project/bulan
@@ -215,8 +217,9 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   Assignment/setup canonical dan payload optional existing dipertahankan.
 - `POST /rosters/rotations/setup/preview` memvalidasi menggunakan writer domain existing
   dalam transaksi yang di-rollback. Preview modal menampilkan pola, Crew, anggota/Danru,
-  matriks satu siklus, serta roster tanggal hasil sampai akhir bulan tanggal mulai
-  (atau tanggal efektif selesai bila lebih awal); tidak menyimpan setup maupun roster.
+  matriks satu siklus, serta roster tanggal hasil sampai satu hari sebelum tanggal yang
+  sama pada bulan berikutnya (atau tanggal efektif selesai bila lebih awal); tidak
+  menyimpan setup maupun roster.
 - `POST /rosters/rotations/setup/save` membutuhkan token preview bertanda tangan yang
   mengikat payload, actor, tenant, dan masa berlaku 30 menit. Validasi diulang, lalu
   master Shift yang belum tersimpan, snapshot pola aktif, day slots, Crew, Membership,
@@ -287,8 +290,9 @@ dan memakai bulan parent yang sama setelah apply berhasil. Tanggal authoring Har
 berada di dalam bulan parent; daftar tidak memiliki selector bulan kedua pada metode Harian.
 Filter Project Roster berdiri sendiri; Tanggal Mulai berada pada kartu Matriks Work
 Schedule dan menjadi bagian URL melalui `period_start`. Bulan `YYYY-MM` dari tanggal
-ini membatasi matriks, tanggal authoring, Assignment, serta hasil roster. Jika tanggal
-berada setelah tanggal 1, matriks dimulai dari tanggal tersebut sampai akhir bulan.
+ini menjadi bulan jangkar authoring dan hasil roster, sedangkan matriks memakai periode
+satu bulan dari tanggal mulai sampai satu hari sebelum tanggal yang sama pada bulan
+berikutnya.
 Form Harian
 disabled sampai Project dipilih dan Project membawa konteks Client-nya secara
 canonical. Pemicu edit Pengesahan Operasional hanya dirender pada kartu matriks di

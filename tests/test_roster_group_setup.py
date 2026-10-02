@@ -135,6 +135,34 @@ def test_setup_combines_saved_site_shifts_and_new_shift_without_recreating_saved
         conn.close()
 
 
+def test_setup_non_first_day_generates_through_day_before_same_date_next_month(r1b_db):
+    _apply_schema()
+    p = payload()
+    p["effective_from"] = "2026-10-16"
+    p.pop("effective_to")
+
+    preview = run(p)
+
+    assert preview["roster_preview"]["date_from"] == "2026-10-16"
+    assert preview["roster_preview"]["date_to"] == "2026-11-15"
+    assert preview["roster_preview"]["summary"]["would_create"] == 31
+    assert preview["roster_preview"]["rows"][0]["roster_date"] == "2026-10-16"
+    assert preview["roster_preview"]["rows"][-1]["roster_date"] == "2026-11-15"
+
+    result = run(p, save=True, token=preview["preview_token"])
+    assert result["roster_count"] == 31
+    conn = presensi._db_connect()
+    try:
+        generated = conn.execute(
+            "SELECT MIN(roster_date), MAX(roster_date), COUNT(*) "
+            "FROM employee_rosters WHERE source_reference = ?",
+            (f"group-setup:{p['request_key']}",),
+        ).fetchone()
+        assert tuple(generated) == ("2026-10-16", "2026-11-15", 31)
+    finally:
+        conn.close()
+
+
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
 def test_setup_browser_selects_saved_site_shifts_for_pattern(r1b_db):
     _apply_schema()
@@ -221,6 +249,7 @@ def test_setup_http_permission_csrf_and_reload(r1b_db):
         assert preview.status_code == 200, preview.get_data(as_text=True)
         saved=client.post(base+"save", json={"setup":p,"preview_token":preview.json["preview_token"]},headers=headers)
         assert saved.status_code == 200, saved.get_data(as_text=True)
+        assert "period_start=2026-09-01" in saved.json["redirect_url"]
         page=client.get(saved.json["redirect_url"])
         assert page.status_code == 200
         html = page.get_data(as_text=True)
@@ -351,6 +380,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             page.screenshot(path=str(r1b_db.parent / 'roster-group-setup-mobile.png'), full_page=True)
             form.get_by_role('button',name='Konfirmasi & Terapkan Roster').click()
             page.wait_for_url('**list_month=2026-10**',wait_until='networkidle')
+            assert 'period_start=2026-10-16' in page.url
             page.reload(wait_until='networkidle')
             generated = page.locator('[data-rotation-preview-form]').first
             selected_template = generated.locator('[name="template_id"]').input_value()
@@ -363,7 +393,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             finally:
                 conn.close()
             assert counts()['shift_rotation_templates'] == before['shift_rotation_templates']+1
-            assert counts()['employee_rosters'] == before['employee_rosters']+32
+            assert counts()['employee_rosters'] == before['employee_rosters']+62
             context.close(); browser.close()
     finally: server.stop()
     assert not errors
