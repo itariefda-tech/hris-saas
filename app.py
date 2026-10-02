@@ -93235,7 +93235,7 @@ def admin_bp() -> Blueprint:
             "additional-information": {"physical", "notes", "documents"},
         }
         requested_section = request.args.get("section", "").strip().lower()
-        if active_tab == "documents":
+        if requested_section == "documents" or active_tab == "documents":
             active_tab = "additional-information"
             active_section = "documents"
         elif active_tab not in allowed_tabs:
@@ -93276,6 +93276,8 @@ def admin_bp() -> Blueprint:
             return _employee_core7_error_response(exc)
         finally:
             conn.close()
+        requested_mode = request.args.get("mode", "").strip().lower()
+        detail_view_mode = "classic" if requested_mode == "classic" else "v2"
         return render_template(
             "dashboard/employees/detail.html",
             user=user,
@@ -93290,6 +93292,7 @@ def admin_bp() -> Blueprint:
             activation_endpoint=url_for("admin.employees_activate", employee_id=employee_id),
             update_employee=update_form_context["employee"],
             employee_detail_mode=True,
+            detail_view_mode=detail_view_mode,
             recorded_data=recorded_data,
             departments=update_form_context["departments"],
             positions=update_form_context["positions"],

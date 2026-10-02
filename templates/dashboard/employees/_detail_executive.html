@@ -1,0 +1,922 @@
+{% set doc_list = (recorded_data.documents.documents if recorded_data is defined and recorded_data.documents is defined and recorded_data.documents.documents is defined else uploaded_documents)|default([]) %}
+{% set count_total = doc_list|length %}
+{% set count_verified = doc_list|selectattr('verification_status', 'equalto', 'verified')|list|length %}
+{% set count_pending = doc_list|rejectattr('verification_status', 'equalto', 'verified')|list|length %}
+{% set count_mobile = doc_list|selectattr('migration_source', 'equalto', 'mobile_app')|list|length %}
+{% set account_registered = (activation_readiness.account.linked_count or 0) > 0 %}
+
+{% set current_site = namespace(name=update_employee.project_or_division_name if update_employee and update_employee.project_or_division_name else '') %}
+{% if sites %}
+  {% for s in sites %}
+    {% if update_employee and (s.id|string == update_employee.assignment_site_id|string or s.id|string == update_employee.site_id|string or s.id|string == update_employee.work_location_id|string) %}
+      {% set current_site.name = s.name %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+
+<div class="exec-detail-container" data-exec-detail-container data-initial-pane="{% if active_section == 'documents' or active_tab == 'documents' %}documents{% elif request.args.get('view') == 'edit' %}edit{% else %}profile{% endif %}">
+  
+  <!-- Sub-Navigation Segmented Bar -->
+  <div class="exec-nav-shell">
+    <nav class="exec-nav-tabs" role="tablist" aria-label="Navigasi Detail Employee">
+      <button type="button" class="exec-nav-tab is-active" data-exec-target="profile" role="tab" aria-selected="true" aria-controls="exec-pane-profile">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>Biodata &amp; Profil Eksekutif</span>
+      </button>
+      <button type="button" class="exec-nav-tab" data-exec-target="documents" role="tab" aria-selected="false" aria-controls="exec-pane-documents">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>Berkas &amp; Arsip Dokumen</span>
+        <span class="exec-badge-pill">{{ count_total }}</span>
+      </button>
+      {% if can_update %}
+      <button type="button" class="exec-nav-tab" data-exec-target="edit" role="tab" aria-selected="false" aria-controls="exec-pane-edit">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        <span>Formulir Edit Lengkap</span>
+      </button>
+      {% endif %}
+    </nav>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- PANE 1: BIODATA & PROFIL EKSEKUTIF -->
+  <!-- ========================================================================= -->
+  <section id="exec-pane-profile" class="exec-pane is-active" role="tabpanel" aria-label="Biodata dan Profil Eksekutif">
+    
+    <!-- 4-Column Operational KPI Strip Standard (AGENTS.md) -->
+    <div class="project-kpis exec-kpi-grid">
+      <div class="project-kpi exec-kpi-card--blue">
+        <span>STATUS &amp; MASA KERJA</span>
+        <strong>{{ (update_employee.employment_status or employee.employment_status or 'draft')|upper }}</strong>
+        <span>{{ 'Sejak ' ~ (update_employee.join_date or update_employee.first_join_date or employee.join_date) if (update_employee.join_date or update_employee.first_join_date or employee.join_date) else 'Belum ditentukan' }}</span>
+      </div>
+      <div class="project-kpi exec-kpi-card--green">
+        <span>PENEMPATAN / SITE</span>
+        <strong>{{ current_site.name or 'Head Office' }}</strong>
+        <span>{{ 'Internal Head Office' if update_employee.workforce_scope == 'internal_ho' else 'Penempatan Client / Site' }}</span>
+      </div>
+      <div class="project-kpi exec-kpi-card--amber">
+        <span>PAYROLL &amp; REKENING</span>
+        <strong>{{ update_employee.bank_name or '-' }}</strong>
+        <span>{{ ('Rek: ' ~ update_employee.bank_account_number) if update_employee.bank_account_number else 'Rekening belum terekam' }}</span>
+      </div>
+      <div class="project-kpi exec-kpi-card--purple">
+        <span>ARSIP &amp; KELENGKAPAN</span>
+        <strong>{{ count_verified }}/{{ count_total }} Terverifikasi</strong>
+        <span>{{ 'Akun Mobile Terdaftar' if account_registered else 'Belum ada akun login' }}</span>
+      </div>
+    </div>
+
+    <!-- 2-Column Responsive Card Grid for Rich Biodata -->
+    <div class="exec-dossier-grid">
+      
+      <!-- CARD 1: Identitas Pribadi & Kependudukan -->
+      <article class="exec-card">
+        <header class="exec-card__header">
+          <div class="exec-card__title-wrap">
+            <div class="exec-card__icon exec-card__icon--blue">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><line x1="15" y1="8" x2="17" y2="8"/><line x1="15" y1="12" x2="17" y2="12"/><line x1="7" y1="16" x2="17" y2="16"/></svg>
+            </div>
+            <div>
+              <h3>Identitas Pribadi &amp; Kependudukan</h3>
+              <p>Data kependudukan resmi dan nomor identitas nasional</p>
+            </div>
+          </div>
+          {% if can_update %}
+          <button type="button" class="btn secondary btn-sm exec-quick-edit-btn" data-exec-jump="edit" data-edit-section="personal" title="Edit Data Pribadi">Edit</button>
+          {% endif %}
+        </header>
+        <div class="exec-card__body">
+          <div class="exec-data-list">
+            <div class="exec-data-item">
+              <span class="exec-data-label">Nama Lengkap</span>
+              <strong class="exec-data-value">{{ update_employee.name or employee.full_name or '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Nomor Induk Pegawai (NIP)</span>
+              <div class="exec-data-value-group">
+                <strong class="exec-data-value">{{ update_employee.employee_number or employee.employee_number or '-' }}</strong>
+                {% if update_employee.employee_number or employee.employee_number %}
+                <button type="button" class="exec-copy-btn" data-copy="{{ update_employee.employee_number or employee.employee_number }}" title="Salin NIP" aria-label="Salin NIP">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+                {% endif %}
+              </div>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Nomor Induk Kependudukan (NIK)</span>
+              <div class="exec-data-value-group">
+                <strong class="exec-data-value">{{ update_employee.nik or recorded_data.personal.identity.national_id_number or '-' }}</strong>
+                {% if update_employee.nik or recorded_data.personal.identity.national_id_number %}
+                <button type="button" class="exec-copy-btn" data-copy="{{ update_employee.nik or recorded_data.personal.identity.national_id_number }}" title="Salin NIK" aria-label="Salin NIK">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+                {% endif %}
+              </div>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Tempat &amp; Tanggal Lahir</span>
+              <strong class="exec-data-value">
+                {{ [update_employee.birth_place, update_employee.birth_date]|select|join(', ') if (update_employee.birth_place or update_employee.birth_date) else '-' }}
+              </strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Jenis Kelamin</span>
+              <strong class="exec-data-value">
+                {% if update_employee.gender == 'male' %}Laki-laki{% elif update_employee.gender == 'female' %}Perempuan{% else %}-{% endif %}
+              </strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Agama &amp; Golongan Darah</span>
+              <strong class="exec-data-value">
+                {{ (update_employee.religion|title if update_employee.religion else '-') ~ ' · Golongan ' ~ (update_employee.blood_type or '-') }}
+              </strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Status Pernikahan</span>
+              <strong class="exec-data-value">
+                {% if update_employee.marital_status == 'single' %}Lajang{% elif update_employee.marital_status == 'married' %}Menikah{% elif update_employee.marital_status == 'divorced' %}Cerai{% elif update_employee.marital_status == 'widowed' %}Duda/Janda{% else %}-{% endif %}
+                {% if update_employee.number_of_dependents is not none and update_employee.number_of_dependents > 0 %} ({{ update_employee.number_of_dependents }} tanggungan){% endif %}
+              </strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Kewarganegaraan</span>
+              <strong class="exec-data-value">{{ update_employee.nationality or 'WNI' }}</strong>
+            </div>
+            <div class="exec-data-item exec-data-item--full">
+              <span class="exec-data-label">Alamat Lengkap KTP / Domisili</span>
+              <p class="exec-data-text">{{ update_employee.address or '-' }}</p>
+              {% set loc_parts = [update_employee.village, update_employee.district, update_employee.city, update_employee.province, update_employee.postal_code]|select|join(', ') %}
+              {% if loc_parts %}
+              <small class="muted" style="display:block; margin-top:3px;">{{ loc_parts }}</small>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CARD 2: Kontak Pribadi & Darurat -->
+      <article class="exec-card">
+        <header class="exec-card__header">
+          <div class="exec-card__title-wrap">
+            <div class="exec-card__icon exec-card__icon--green">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            </div>
+            <div>
+              <h3>Kontak Pribadi &amp; Darurat</h3>
+              <p>Saluran komunikasi langsung, keluarga, dan kontak darurat</p>
+            </div>
+          </div>
+          {% if can_update %}
+          <button type="button" class="btn secondary btn-sm exec-quick-edit-btn" data-exec-jump="edit" data-edit-section="personal" title="Edit Kontak">Edit</button>
+          {% endif %}
+        </header>
+        <div class="exec-card__body">
+          <div class="exec-data-list">
+            <div class="exec-data-item">
+              <span class="exec-data-label">Nomor Telepon / WhatsApp</span>
+              <div class="exec-data-value-group">
+                {% if update_employee.phone or employee.no_hp %}
+                <a class="exec-link-phone" href="tel:{{ update_employee.phone or employee.no_hp }}">{{ update_employee.phone or employee.no_hp }}</a>
+                {% else %}
+                <span class="muted">-</span>
+                {% endif %}
+              </div>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Nomor Telepon Sekunder</span>
+              <strong class="exec-data-value">{{ update_employee.secondary_phone or '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Email Pribadi</span>
+              <div class="exec-data-value-group">
+                {% if update_employee.email or employee.email %}
+                <a class="exec-link-mail" href="mailto:{{ update_employee.email or employee.email }}">{{ update_employee.email or employee.email }}</a>
+                {% else %}
+                <span class="muted">-</span>
+                {% endif %}
+              </div>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Email Kerja (Work Email)</span>
+              <strong class="exec-data-value">{{ update_employee.work_email or employee.work_email or '-' }}</strong>
+            </div>
+            <div class="exec-data-item exec-data-item--full">
+              <span class="exec-data-label">Kontak Darurat (Emergency Contact)</span>
+              {% if update_employee.emergency_contact_name or (recorded_data.personal.emergency_contacts|default([])) %}
+                <div class="exec-sub-card">
+                  <strong>{{ update_employee.emergency_contact_name or recorded_data.personal.emergency_contacts[0].full_name }}</strong>
+                  <span class="muted">· Hubungan: {{ update_employee.emergency_contact_relation or recorded_data.personal.emergency_contacts[0].relationship or '-' }}</span>
+                  <div style="margin-top:4px;">
+                    <a class="exec-link-phone" href="tel:{{ update_employee.emergency_contact_phone or recorded_data.personal.emergency_contacts[0].phone_number }}">
+                      📞 {{ update_employee.emergency_contact_phone or recorded_data.personal.emergency_contacts[0].phone_number or '-' }}
+                    </a>
+                  </div>
+                </div>
+              {% else %}
+                <p class="muted exec-empty-text">Belum ada kontak darurat terekam.</p>
+              {% endif %}
+            </div>
+            <div class="exec-data-item exec-data-item--full">
+              <span class="exec-data-label">Data Keluarga / Pasangan</span>
+              {% if update_employee.family_contact_name or (recorded_data.personal.family_members|default([])) %}
+                <div class="exec-sub-card">
+                  <strong>{{ update_employee.family_contact_name or recorded_data.personal.family_members[0].full_name }}</strong>
+                  <span class="muted">· Hubungan: {{ update_employee.family_contact_relation or recorded_data.personal.family_members[0].relationship or '-' }}</span>
+                  <div style="margin-top:4px;">
+                    <span class="muted">Telp: {{ update_employee.family_contact_phone or recorded_data.personal.family_members[0].phone_number or '-' }}</span>
+                  </div>
+                </div>
+              {% else %}
+                <p class="muted exec-empty-text">Belum ada data anggota keluarga terekam.</p>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CARD 3: Kepegawaian & Penempatan Operasional -->
+      <article class="exec-card">
+        <header class="exec-card__header">
+          <div class="exec-card__title-wrap">
+            <div class="exec-card__icon exec-card__icon--amber">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+            </div>
+            <div>
+              <h3>Kepegawaian &amp; Penempatan Operasional</h3>
+              <p>Struktur organisasi, jabatan, tipe workforce, dan lokasi site</p>
+            </div>
+          </div>
+          {% if can_update %}
+          <button type="button" class="btn secondary btn-sm exec-quick-edit-btn" data-exec-jump="edit" data-edit-section="employment" title="Edit Kepegawaian">Edit</button>
+          {% endif %}
+        </header>
+        <div class="exec-card__body">
+          <div class="exec-data-list">
+            <div class="exec-data-item">
+              <span class="exec-data-label">Departemen</span>
+              <strong class="exec-data-value">{{ update_employee.department_name or '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Jabatan (Position)</span>
+              <strong class="exec-data-value">{{ update_employee.position_name or '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Level Jabatan</span>
+              <strong class="exec-data-value">{{ update_employee.job_level_name or '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Status Karyawan</span>
+              <strong class="exec-data-value">{{ (update_employee.employment_type or 'contract')|title }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Lokasi Operasional / Penempatan</span>
+              <strong class="exec-data-value">{{ current_site.name or update_employee.project_or_division_name or 'Kantor Utama' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Ruang Lingkup Workforce</span>
+              <strong class="exec-data-value">
+                {{ 'Internal Head Office' if update_employee.workforce_scope == 'internal_ho' else 'Penempatan Client (Outsourcing)' }}
+              </strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Tanggal Bergabung (Join Date)</span>
+              <strong class="exec-data-value">{{ update_employee.join_date or update_employee.first_join_date or '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Supervisor / Atasan Langsung</span>
+              <strong class="exec-data-value">
+                {{ ('ID: ' ~ update_employee.supervisor_employee_id) if update_employee.supervisor_employee_id else '-' }}
+              </strong>
+            </div>
+            {% if update_employee.last_working_date %}
+            <div class="exec-data-item exec-data-item--full">
+              <span class="exec-data-label">Tanggal Nonaktif &amp; Alasan</span>
+              <strong class="exec-data-value" style="color: #ef4444;">{{ update_employee.last_working_date }} — {{ update_employee.exit_reason or 'Tidak ada keterangan' }}</strong>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </article>
+
+      <!-- CARD 4: Finansial, BPJS & Perpajakan -->
+      <article class="exec-card">
+        <header class="exec-card__header">
+          <div class="exec-card__title-wrap">
+            <div class="exec-card__icon exec-card__icon--purple">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+            </div>
+            <div>
+              <h3>Finansial, BPJS &amp; Perpajakan</h3>
+              <p>Rekening payroll pembayaran upah, NPWP, dan jaminan sosial</p>
+            </div>
+          </div>
+          {% if can_update %}
+          <button type="button" class="btn secondary btn-sm exec-quick-edit-btn" data-exec-jump="edit" data-edit-section="payroll" title="Edit Payroll">Edit</button>
+          {% endif %}
+        </header>
+        <div class="exec-card__body">
+          <div class="exec-data-list">
+            <div class="exec-data-item">
+              <span class="exec-data-label">Bank Penerima Upah</span>
+              <strong class="exec-data-value">{{ update_employee.bank_name or '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Nomor Rekening Bank</span>
+              <div class="exec-data-value-group">
+                <strong class="exec-data-value">{{ update_employee.bank_account_number or '-' }}</strong>
+                {% if update_employee.bank_account_number %}
+                <button type="button" class="exec-copy-btn" data-copy="{{ update_employee.bank_account_number }}" title="Salin Rekening" aria-label="Salin Rekening">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+                {% endif %}
+              </div>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Atas Nama Rekening</span>
+              <strong class="exec-data-value">{{ update_employee.bank_account_holder_name or update_employee.name or '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Cabang Bank</span>
+              <strong class="exec-data-value">{{ update_employee.bank_branch or '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Nomor Pokok Wajib Pajak (NPWP)</span>
+              <div class="exec-data-value-group">
+                <strong class="exec-data-value">{{ update_employee.tax_id or update_employee.tax_number or '-' }}</strong>
+                {% if update_employee.tax_id or update_employee.tax_number %}
+                <button type="button" class="exec-copy-btn" data-copy="{{ update_employee.tax_id or update_employee.tax_number }}" title="Salin NPWP" aria-label="Salin NPWP">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+                {% endif %}
+              </div>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Status PTKP Pajak</span>
+              <strong class="exec-data-value">{{ update_employee.ptkp_status or '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">BPJS Kesehatan</span>
+              <strong class="exec-data-value">{{ update_employee.bpjs_kesehatan_number or update_employee.bpjs_health_number or '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">BPJS Ketenagakerjaan</span>
+              <strong class="exec-data-value">{{ update_employee.bpjs_ketenagakerjaan_number or update_employee.bpjs_employment_number or '-' }}</strong>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CARD 5: Pendidikan, Karir & Sertifikasi -->
+      <article class="exec-card">
+        <header class="exec-card__header">
+          <div class="exec-card__title-wrap">
+            <div class="exec-card__icon exec-card__icon--blue">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+            </div>
+            <div>
+              <h3>Pendidikan, Pengalaman &amp; Sertifikasi</h3>
+              <p>Riwayat pendidikan formal, karir masa lalu, dan lisensi profesi</p>
+            </div>
+          </div>
+          {% if can_update %}
+          <button type="button" class="btn secondary btn-sm exec-quick-edit-btn" data-exec-jump="edit" data-edit-section="education" title="Edit Edukasi">Edit</button>
+          {% endif %}
+        </header>
+        <div class="exec-card__body">
+          <div class="exec-data-list">
+            <div class="exec-data-item exec-data-item--full">
+              <span class="exec-data-label">Pendidikan Formal Terakhir</span>
+              {% set edus = recorded_data.education_experience.educations|default([]) %}
+              {% if edus %}
+                {% for edu in edus %}
+                <div class="exec-sub-card" style="margin-bottom:6px;">
+                  <strong>{{ edu.institution_name }}</strong>
+                  <span class="muted">· {{ edu.education_level|upper }} {{ ('- ' ~ edu.major) if edu.major else '' }} (Lulus: {{ edu.graduation_year or '-' }})</span>
+                </div>
+                {% endfor %}
+              {% elif update_employee.education_level or update_employee.institution_name %}
+                <div class="exec-sub-card">
+                  <strong>{{ update_employee.institution_name or '-' }}</strong>
+                  <span class="muted">· {{ (update_employee.education_level or '')|upper }} {{ ('- ' ~ update_employee.major) if update_employee.major else '' }} (Lulus: {{ update_employee.graduation_year or '-' }})</span>
+                </div>
+              {% else %}
+                <p class="muted exec-empty-text">Belum ada riwayat pendidikan terekam.</p>
+              {% endif %}
+            </div>
+            <div class="exec-data-item exec-data-item--full">
+              <span class="exec-data-label">Sertifikasi &amp; Lisensi Profesi</span>
+              {% set certs = recorded_data.education_experience.certifications|default([]) %}
+              {% if certs %}
+                {% for cert in certs %}
+                <div class="exec-sub-card" style="margin-bottom:6px;">
+                  <strong>{{ cert.certification_name }}</strong>
+                  <span class="muted">· No: {{ cert.certificate_number or '-' }} (Penerbit: {{ cert.issuing_organization or '-' }})</span>
+                  <small class="muted" style="display:block; margin-top:2px;">Masa Berlaku: {{ cert.issue_date or '-' }} s.d. {{ cert.expiry_date or 'Seumur Hidup' }}</small>
+                </div>
+                {% endfor %}
+              {% else %}
+                <p class="muted exec-empty-text">Belum ada sertifikasi terekam.</p>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- CARD 6: Data Fisik, Seragam & Keterampilan -->
+      <article class="exec-card">
+        <header class="exec-card__header">
+          <div class="exec-card__title-wrap">
+            <div class="exec-card__icon exec-card__icon--green">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
+            </div>
+            <div>
+              <h3>Data Fisik, Seragam &amp; Catatan Khusus</h3>
+              <p>Kelengkapan ukuran seragam operasional, postur, dan keahlian</p>
+            </div>
+          </div>
+          {% if can_update %}
+          <button type="button" class="btn secondary btn-sm exec-quick-edit-btn" data-exec-jump="edit" data-edit-section="additional" title="Edit Data Fisik">Edit</button>
+          {% endif %}
+        </header>
+        <div class="exec-card__body">
+          <div class="exec-data-list">
+            <div class="exec-data-item">
+              <span class="exec-data-label">Ukuran Seragam / Kaos</span>
+              <strong class="exec-data-value">{{ (update_employee.shirt_size or '-')|upper }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Ukuran Sepatu Kerja</span>
+              <strong class="exec-data-value">{{ update_employee.shoe_size or '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Tinggi Badan</span>
+              <strong class="exec-data-value">{{ (update_employee.height ~ ' cm') if update_employee.height else '-' }}</strong>
+            </div>
+            <div class="exec-data-item">
+              <span class="exec-data-label">Berat Badan</span>
+              <strong class="exec-data-value">{{ (update_employee.weight ~ ' kg') if update_employee.weight else '-' }}</strong>
+            </div>
+            <div class="exec-data-item exec-data-item--full">
+              <span class="exec-data-label">Keterampilan (Skills)</span>
+              <strong class="exec-data-value">{{ update_employee.skills or '-' }}</strong>
+            </div>
+            <div class="exec-data-item exec-data-item--full">
+              <span class="exec-data-label">Bahasa yang Dikuasai</span>
+              <strong class="exec-data-value">{{ update_employee.languages or '-' }}</strong>
+            </div>
+            {% if update_employee.notes %}
+            <div class="exec-data-item exec-data-item--full">
+              <span class="exec-data-label">Catatan Tambahan Karyawan</span>
+              <p class="exec-data-text">{{ update_employee.notes }}</p>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- ========================================================================= -->
+  <!-- PANE 2: DEDICATED DIGITAL DOCUMENT VAULT & FILE ARCHIVE -->
+  <!-- ========================================================================= -->
+  <section id="exec-pane-documents" class="exec-pane" role="tabpanel" aria-label="Berkas dan Arsip Dokumen" hidden>
+    
+    <div class="exec-doc-workspace" data-exec-doc-workspace data-employee-id="{{ employee_id }}" data-upload-endpoint="{{ url_for('admin.employees_documents_upload', employee_id=employee_id) if employee_id else '' }}" data-csrf-token="{{ csrf_token|default('') }}">
+      
+      <!-- Workspace Header -->
+      <div class="exec-doc-workspace__header">
+        <div>
+          <h3 class="exec-doc-workspace__title">Dokumen &amp; Arsip Digital Karyawan</h3>
+          <p class="exec-doc-workspace__subtitle">Pusat arsip berkas resmi, kartu identitas, kontrak kerja, dan dokumen yang dikirimkan via Dashboard Android.</p>
+        </div>
+        <div class="exec-doc-workspace__header-actions">
+          <button type="button" class="btn exec-btn-upload-trigger" data-exec-scroll-to-upload>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>+ Unggah Dokumen Baru</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4-Column Document KPI Metrics (Project Workspace Reference) -->
+      <div class="project-kpis exec-doc-kpis">
+        <div class="project-kpi exec-doc-kpi--total">
+          <span>TOTAL DOKUMEN</span>
+          <strong data-doc-count-total>{{ count_total }}</strong>
+          <span>Berkas tersimpan di sistem</span>
+        </div>
+        <div class="project-kpi exec-doc-kpi--verified">
+          <span>TERVERIFIKASI</span>
+          <strong data-doc-count-verified>{{ count_verified }}</strong>
+          <span>Sah &amp; memenuhi syarat</span>
+        </div>
+        <div class="project-kpi exec-doc-kpi--pending">
+          <span>PENDING REVIEW</span>
+          <strong data-doc-count-pending>{{ count_pending }}</strong>
+          <span>Perlu ditinjau / diverifikasi</span>
+        </div>
+        <div class="project-kpi exec-doc-kpi--mobile">
+          <span>DARI ANDROID APP</span>
+          <strong data-doc-count-mobile>{{ count_mobile }}</strong>
+          <span>Diterima dari aplikasi mobile</span>
+        </div>
+      </div>
+
+      <!-- Alert Notification Banner for Async Responses -->
+      <div class="exec-doc-alert" data-exec-doc-alert role="alert" hidden></div>
+
+      <!-- Filter Category Bar & View Switcher -->
+      <div class="exec-doc-toolbar">
+        <div class="exec-doc-filter-pills" role="tablist" aria-label="Filter Tipe Dokumen">
+          <button type="button" class="exec-filter-pill is-active" data-doc-filter="all">Semua ({{ count_total }})</button>
+          <button type="button" class="exec-filter-pill" data-doc-filter="identitas">KTP &amp; Identitas</button>
+          <button type="button" class="exec-filter-pill" data-doc-filter="kontrak">Kontrak / PKWT</button>
+          <button type="button" class="exec-filter-pill" data-doc-filter="sertifikasi">Sertifikasi</button>
+          <button type="button" class="exec-filter-pill" data-doc-filter="pendidikan">Pendidikan</button>
+          <button type="button" class="exec-filter-pill" data-doc-filter="mobile">📱 Dari Android ({{ count_mobile }})</button>
+        </div>
+        <div class="exec-doc-view-toggle">
+          <button type="button" class="exec-view-btn is-active" data-doc-view="grid" title="Tampilan Kartu Berkas" aria-label="Tampilan Kartu Berkas">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          </button>
+          <button type="button" class="exec-view-btn" data-doc-view="table" title="Tampilan Tabel Detail" aria-label="Tampilan Tabel Detail">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- VIEW 1: INTERACTIVE CARD GRID VIEW (DEFAULT) -->
+      <div class="exec-doc-cards-grid" data-doc-cards-container>
+        {% if doc_list %}
+          {% for doc in doc_list %}
+          {% set is_from_mobile = (doc.migration_source == 'mobile_app' or (doc.notes and '[Upload dari Android App]' in doc.notes)) %}
+          {% set type_lower = (doc.document_type or 'other')|lower %}
+          {% set category = 'identitas' if type_lower in ['ktp', 'sim', 'passport', 'kk'] else ('kontrak' if type_lower in ['contract', 'pkwt', 'spk'] else ('sertifikasi' if type_lower in ['certificate', 'certification', 'license'] else ('pendidikan' if type_lower in ['diploma', 'transcript', 'education'] else 'lainnya'))) %}
+          
+          <div class="exec-doc-card" data-doc-card-id="{{ doc.id }}" data-doc-category="{{ category }}" data-doc-is-mobile="{{ 'true' if is_from_mobile else 'false' }}">
+            <div class="exec-doc-card__top">
+              <div class="exec-doc-card__file-badge exec-doc-card__file-badge--{{ type_lower }}">
+                {% if doc.mime_type and 'pdf' in doc.mime_type or (doc.original_filename and doc.original_filename.endswith('.pdf')) %}
+                  PDF
+                {% elif doc.mime_type and 'image' in doc.mime_type or (doc.original_filename and (doc.original_filename.endswith('.jpg') or doc.original_filename.endswith('.png') or doc.original_filename.endswith('.jpeg'))) %}
+                  IMG
+                {% else %}
+                  DOC
+                {% endif %}
+              </div>
+              <div class="exec-doc-card__meta">
+                <span class="exec-doc-type-tag">{{ (doc.document_type_label or doc.document_type or 'DOKUMEN')|upper }}</span>
+                <strong class="exec-doc-card__name" title="{{ doc.document_name or doc.original_filename }}">{{ doc.document_name or doc.original_filename or doc.document_type_label }}</strong>
+                {% if doc.document_number %}
+                <span class="exec-doc-card__number">No: {{ doc.document_number }}</span>
+                {% endif %}
+              </div>
+            </div>
+
+            <div class="exec-doc-card__body">
+              <div class="exec-doc-card__source-row">
+                {% if is_from_mobile %}
+                <span class="exec-source-chip is-mobile" title="Diterima dari Aplikasi Mobile Android">📱 Mobile Android</span>
+                {% else %}
+                <span class="exec-source-chip is-web" title="Diupload melalui Web Dashboard Admin">🖥️ Web Admin</span>
+                {% endif %}
+                <span class="exec-doc-card__filesize muted">{{ (doc.file_size_bytes / 1024)|round(1) }} KB</span>
+              </div>
+
+              <div class="exec-doc-card__validity">
+                <span>Terbit: {{ doc.issued_date or '-' }}</span>
+                <span>Berlaku: {{ doc.expiry_date or 'Seumur Hidup' }}</span>
+              </div>
+
+              {% if doc.notes and '[Upload dari Android App]' not in doc.notes %}
+              <p class="exec-doc-card__note" title="{{ doc.notes }}">{{ doc.notes }}</p>
+              {% endif %}
+
+              <div class="exec-doc-card__status-row">
+                {% if doc.verification_status == 'verified' %}
+                <span class="exec-doc-status-badge is-verified">✓ Terverifikasi</span>
+                {% elif doc.verification_status == 'rejected' %}
+                <span class="exec-doc-status-badge is-rejected">✕ Ditolak</span>
+                {% else %}
+                <span class="exec-doc-status-badge is-pending">⏳ Menunggu Review</span>
+                {% endif %}
+              </div>
+            </div>
+
+            <footer class="exec-doc-card__footer">
+              <div class="exec-doc-card__actions-left">
+                <button type="button" class="btn secondary btn-sm doc-btn-preview" data-doc-preview-url="{{ url_for('admin.employees_documents_download', employee_id=employee_id, document_id=doc.id) }}?preview=1" data-doc-title="{{ doc.document_name or doc.original_filename }}" data-doc-mime="{{ doc.mime_type or '' }}" title="Preview Dokumen">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span>Preview</span>
+                </button>
+                <a href="{{ url_for('admin.employees_documents_download', employee_id=employee_id, document_id=doc.id) }}" class="btn secondary btn-sm doc-btn-download" download title="Unduh Berkas">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  <span>Unduh</span>
+                </a>
+              </div>
+              <div class="exec-doc-card__actions-right">
+                <button type="button" class="btn secondary btn-sm doc-btn-replace" data-doc-id="{{ doc.id }}" data-doc-name="{{ doc.document_name or doc.original_filename }}" data-doc-type="{{ doc.document_type }}" title="Ganti File Ini">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                  <span>Ganti</span>
+                </button>
+                {% if can_add %}
+                  {% if doc.verification_status != 'verified' %}
+                  <button type="button" class="btn btn-sm doc-btn-verify" data-doc-id="{{ doc.id }}" title="Verifikasi dokumen ini">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span>Verifikasi</span>
+                  </button>
+                  <button type="button" class="btn secondary btn-sm doc-btn-reject" data-doc-id="{{ doc.id }}" title="Tolak berkas">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  </button>
+                  {% endif %}
+                  <button type="button" class="btn secondary btn-sm doc-btn-archive" data-doc-id="{{ doc.id }}" title="Arsipkan dokumen" aria-label="Arsipkan">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                  </button>
+                {% endif %}
+              </div>
+            </footer>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div class="exec-doc-empty-state">
+            <div class="exec-doc-empty-icon" aria-hidden="true">
+              <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            </div>
+            <h4>Belum Ada Dokumen Terekam</h4>
+            <p>Arsip dokumen bersifat fleksibel. Anda dapat menambahkan KTP, Kontrak PKWT, Sertifikat, atau dokumen pendukung lainnya kapan saja melalui formulir di bawah.</p>
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- VIEW 2: STRUCTURED TABLE VIEW (ALTERNATIVE) -->
+      <div class="project-table-wrap exec-doc-table-wrap" data-doc-table-container hidden>
+        {% if doc_list %}
+        <table class="table employee-doc-table">
+          <thead>
+            <tr>
+              <th>DOKUMEN</th>
+              <th>SUMBER &amp; WAKTU</th>
+              <th>MASA BERLAKU</th>
+              <th>STATUS</th>
+              <th style="text-align: right;">AKSI</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for doc in doc_list %}
+            {% set is_from_mobile = (doc.migration_source == 'mobile_app' or (doc.notes and '[Upload dari Android App]' in doc.notes)) %}
+            <tr data-doc-row="{{ doc.id }}">
+              <td>
+                <div class="employee-doc-identity">
+                  <span class="employee-doc-type-tag employee-doc-type-tag--{{ doc.document_type|default('other') }}">
+                    {{ (doc.document_type_label or doc.document_type|default('DOC'))|upper }}
+                  </span>
+                  <div class="employee-doc-identity__details">
+                    <strong class="employee-doc-identity__name">{{ doc.document_name or doc.original_filename or doc.document_type_label }}</strong>
+                    {% if doc.document_number %}
+                    <span class="employee-doc-identity__number">No: {{ doc.document_number }}</span>
+                    {% endif %}
+                    <span class="employee-doc-identity__file muted">{{ doc.original_filename or '-' }} {% if doc.file_size_bytes %}· {{ (doc.file_size_bytes / 1024)|round(1) }} KB{% endif %}</span>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div class="employee-doc-source-meta">
+                  {% if is_from_mobile %}
+                  <span class="employee-doc-source-badge is-mobile" title="Diterima dari Mobile App Android">📱 Mobile Android</span>
+                  {% else %}
+                  <span class="employee-doc-source-badge is-web" title="Diupload melalui Web Dashboard Admin">🖥️ Web Admin</span>
+                  {% endif %}
+                  <span class="employee-doc-time muted">{{ doc.uploaded_at or doc.created_at or '-' }}</span>
+                </div>
+              </td>
+              <td>
+                <div class="employee-doc-validity-meta">
+                  <span>Terbit: {{ doc.issued_date or '-' }}</span>
+                  <span>Kedaluwarsa: {{ doc.expiry_date or 'Seumur Hidup' }}</span>
+                </div>
+              </td>
+              <td>
+                {% if doc.verification_status == 'verified' %}
+                <span class="doc-status-badge is-verified">✓ Terverifikasi</span>
+                {% elif doc.verification_status == 'rejected' %}
+                <span class="doc-status-badge is-rejected">✕ Ditolak</span>
+                {% else %}
+                <span class="doc-status-badge is-pending">⏳ Menunggu Review</span>
+                {% endif %}
+              </td>
+              <td>
+                <div class="employee-doc-action-group">
+                  <button type="button" class="btn secondary btn-sm doc-btn-preview" data-doc-preview-url="{{ url_for('admin.employees_documents_download', employee_id=employee_id, document_id=doc.id) }}?preview=1" data-doc-title="{{ doc.document_name or doc.original_filename }}" data-doc-mime="{{ doc.mime_type or '' }}" title="Preview Dokumen">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </button>
+                  <a href="{{ url_for('admin.employees_documents_download', employee_id=employee_id, document_id=doc.id) }}" class="btn secondary btn-sm doc-btn-download" download title="Unduh">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  </a>
+                  <button type="button" class="btn secondary btn-sm doc-btn-replace" data-doc-id="{{ doc.id }}" data-doc-name="{{ doc.document_name or doc.original_filename }}" data-doc-type="{{ doc.document_type }}" title="Ganti Berkas">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                  </button>
+                  {% if can_add %}
+                    {% if doc.verification_status != 'verified' %}
+                    <button type="button" class="btn btn-sm doc-btn-verify" data-doc-id="{{ doc.id }}" title="Verifikasi">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                    </button>
+                    <button type="button" class="btn secondary btn-sm doc-btn-reject" data-doc-id="{{ doc.id }}" title="Tolak">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                    {% endif %}
+                    <button type="button" class="btn secondary btn-sm doc-btn-archive" data-doc-id="{{ doc.id }}" title="Arsipkan">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                    </button>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% endif %}
+      </div>
+
+      <!-- Modern Drag-and-Drop Upload Card -->
+      <div id="exec-doc-upload-box" class="exec-card exec-upload-card">
+        <header class="exec-card__header">
+          <div class="exec-card__title-wrap">
+            <div class="exec-card__icon exec-card__icon--blue">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+            <div>
+              <h3>Unggah / Daftarkan Berkas Baru</h3>
+              <p>Simpan dokumen identitas resmi, perjanjian kerja, sertifikasi, atau dokumen pendukung</p>
+            </div>
+          </div>
+        </header>
+        <div class="exec-card__body">
+          <div class="exec-upload-grid">
+            <div class="form-row">
+              <label class="label" for="exec-doc-type-select">Jenis Dokumen <span class="employee-required-mark">*</span></label>
+              <select class="input" id="exec-doc-type-select">
+                <option value="">Pilih Jenis Dokumen...</option>
+                <optgroup label="Identitas &amp; Legal">
+                  <option value="ktp">KTP (Kartu Tanda Penduduk)</option>
+                  <option value="kk">Kartu Keluarga (KK)</option>
+                  <option value="npwp">NPWP (Pajak)</option>
+                  <option value="sim">SIM (Surat Izin Mengemudi)</option>
+                  <option value="passport">Paspor</option>
+                  <option value="bpjs_health">Kartu BPJS Kesehatan</option>
+                  <option value="bpjs_employment">Kartu BPJS Ketenagakerjaan</option>
+                  <option value="bank_account">Buku Tabungan / Rekening</option>
+                </optgroup>
+                <optgroup label="Kepegawaian &amp; Kontrak">
+                  <option value="contract">Surat Perjanjian Kerja / PKWT</option>
+                  <option value="spk">Surat Perintah Kerja (SPK)</option>
+                  <option value="nda">Perjanjian Kerahasiaan (NDA)</option>
+                  <option value="pakelaring">Surat Pengalaman Kerja (Pakelaring)</option>
+                </optgroup>
+                <optgroup label="Kualifikasi &amp; Pelatihan">
+                  <option value="diploma">Ijazah / Bukti Kelulusan</option>
+                  <option value="transcript">Transkrip Nilai</option>
+                  <option value="certificate">Sertifikat Pelatihan / Lisensi</option>
+                  <option value="skck">SKCK Kepolisian</option>
+                  <option value="medical_checkup">Surat Kesehatan / Bebas Narkoba</option>
+                </optgroup>
+                <optgroup label="Lainnya">
+                  <option value="photo">Pas Foto Resmi</option>
+                  <option value="other">Dokumen Pendukung Lainnya</option>
+                </optgroup>
+              </select>
+            </div>
+
+            <div class="form-row">
+              <label class="label" for="exec-doc-name-input">Nama / Judul Dokumen</label>
+              <input class="input" id="exec-doc-name-input" type="text" placeholder="Contoh: KTP Asli Budi Pratama" />
+            </div>
+
+            <div class="form-row">
+              <label class="label" for="exec-doc-number-input">Nomor Dokumen (Opsional)</label>
+              <input class="input" id="exec-doc-number-input" type="text" placeholder="Contoh: 3201234567890001" />
+            </div>
+
+            <div class="form-row">
+              <label class="label" for="exec-doc-issued-input">Tanggal Terbit</label>
+              <input class="input" id="exec-doc-issued-input" type="date" />
+            </div>
+
+            <div class="form-row">
+              <label class="label" for="exec-doc-expiry-input">Masa Berlaku / Kedaluwarsa</label>
+              <input class="input" id="exec-doc-expiry-input" type="date" />
+              <small class="muted">Kosongkan jika berlaku seumur hidup</small>
+            </div>
+
+            <div class="form-row form-row--wide">
+              <label class="label" for="exec-doc-notes-input">Catatan Dokumen</label>
+              <input class="input" id="exec-doc-notes-input" type="text" placeholder="Catatan atau keterangan verifikasi..." />
+            </div>
+
+            <div class="form-row form-row--wide">
+              <label class="label">File Berkas <span class="employee-required-mark">*</span></label>
+              <div class="exec-dropzone" data-exec-dropzone>
+                <input type="file" id="exec-doc-file-input" class="exec-dropzone-input" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx" />
+                <div class="exec-dropzone-content">
+                  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <p class="exec-dropzone-primary" data-exec-dropzone-text>Pilih berkas atau tarik file ke sini</p>
+                  <span class="exec-dropzone-hint">Mendukung format PDF, PNG, JPG, JPEG, WEBP (Maksimal 10 MB per berkas)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="exec-upload-actions">
+            <button type="button" class="btn exec-btn-upload-submit" data-exec-upload-now-btn>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Unggah Dokumen Sekarang</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ========================================================================= -->
+  <!-- PANE 3: FOCUSED STRUCTURED EDIT FORM -->
+  <!-- ========================================================================= -->
+  {% if can_update %}
+  <section id="exec-pane-edit" class="exec-pane" role="tabpanel" aria-label="Formulir Edit Lengkap" hidden>
+    
+    <div class="exec-edit-banner">
+      <div class="exec-edit-banner__info">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <div>
+          <strong>Mode Formulir Pembaruan Data Karyawan</strong>
+          <p>Perubahan yang disimpan di halaman ini akan langsung memperbarui database master employee.</p>
+        </div>
+      </div>
+      <div class="exec-edit-banner__action">
+        <a class="btn secondary btn-sm" href="{{ url_for('admin.employees_detail', employee_id=employee_id, mode='classic') }}">Buka Mode Tab Binder Klasik</a>
+      </div>
+    </div>
+
+    <!-- The actual update form submitting to admin.employees_update -->
+    <div class="card hr-binder employee-create-binder employee-detail-edit-binder exec-embedded-binder">
+      {% set employee = update_employee %}
+      {% include "dashboard/partials/employee_create_form.html" %}
+    </div>
+
+  </section>
+  {% endif %}
+
+  <!-- ========================================================================= -->
+  <!-- SHARED MODALS FOR DOCUMENT PREVIEW & REPLACE -->
+  <!-- ========================================================================= -->
+  <!-- Modal Preview -->
+  <dialog class="exec-modal" data-doc-preview-modal aria-labelledby="exec-doc-preview-title">
+    <div class="exec-modal__frame">
+      <header class="exec-modal__header">
+        <h4 id="exec-doc-preview-title" data-doc-preview-modal-title>Pratinjau Dokumen</h4>
+        <div class="exec-modal__header-tools">
+          <a class="btn secondary btn-sm" data-doc-preview-modal-download href="#" download>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Unduh</span>
+          </a>
+          <button type="button" class="exec-modal__close-btn" data-doc-preview-close-btn aria-label="Tutup Pratinjau">&times;</button>
+        </div>
+      </header>
+      <div class="exec-modal__body" data-doc-preview-modal-body>
+        <!-- Populated via JS -->
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Modal Replace File -->
+  <dialog class="exec-modal" data-doc-replace-modal aria-labelledby="exec-doc-replace-title">
+    <div class="exec-modal__frame exec-modal__frame--sm">
+      <header class="exec-modal__header">
+        <h4 id="exec-doc-replace-title">Ganti File Dokumen</h4>
+        <button type="button" class="exec-modal__close-btn" data-doc-replace-close-btn aria-label="Tutup">&times;</button>
+      </header>
+      <form class="exec-modal__body" data-doc-replace-form>
+        <p class="muted" style="margin-top:0;">Ganti berkas untuk: <strong data-doc-replace-target-label>-</strong></p>
+        <input type="hidden" data-doc-replace-input-id />
+        <input type="hidden" data-doc-replace-input-type />
+        <div class="form-row">
+          <label class="label">Pilih Berkas Pengganti Baru <span class="employee-required-mark">*</span></label>
+          <input type="file" class="input" data-doc-replace-input-file required accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx" />
+        </div>
+        <div class="form-row">
+          <label class="label">Perbarui Nomor Dokumen (Opsional)</label>
+          <input type="text" class="input" data-doc-replace-input-number placeholder="Nomor dokumen baru jika ada..." />
+        </div>
+        <div class="form-row">
+          <label class="label">Catatan Perubahan</label>
+          <input type="text" class="input" data-doc-replace-input-notes placeholder="Alasan penggantian dokumen..." />
+        </div>
+        <div class="alert error" data-doc-replace-status-text hidden style="margin-top:10px;"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
+          <button type="button" class="btn secondary" data-doc-replace-close-btn>Batal</button>
+          <button type="submit" class="btn" data-doc-replace-submit-btn>Simpan &amp; Ganti Berkas</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+</div>
