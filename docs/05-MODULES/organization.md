@@ -37,6 +37,14 @@ provisioned tenant starts with empty Units, Job Levels, Grades, Positions, and C
 
 Employee employment may reference organization masters. Assignment/deployment owns client/site/project placement and must not be folded into organization hierarchy. All lookups and mutations require tenant scope and backend validation.
 
+The Admin Approval Routing field-supervisor diagnostic reads Position `Reports To`
+as a Position hierarchy and joins it with dated Assignment Site and Roster Group
+membership to explain a possible DANRU and Chief chain. Its `READY` result is
+informational: Position hierarchy and roster signatures do not grant approval
+authority or create a task. See
+`docs/06-EXECUTION/active-roadmaps/field-supervisor-employee-android.md` for the
+phased mandate and Employee Android plan.
+
 ## Operational location terminology contract
 
 For operational placement, `Site = Branch = Project`: they name the same physical or

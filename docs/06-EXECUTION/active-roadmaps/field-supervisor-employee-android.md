@@ -10,6 +10,7 @@ verified_against_commit: 08836c0
 supersedes: []
 code_references:
   - app.py
+  - services/field_supervisor_diagnostic.py
   - services/organization.py
   - services/roster_group_setup.py
   - services/roster_matrix_service.py
@@ -43,8 +44,9 @@ Status saat pencatatan:
   meneruskan sisanya. Rincian wewenang final tetap ada di D1–D5.
 - **Rancangan dan pemetaan baseline: selesai secara read-only (F0).** Referensi kode
   di bagian 2 diperiksa pada `08836c0`; ini bukan hasil test atau UAT baru.
-- **Fase delivery F1–F7: 0/7 selesai.** Tidak ada source, schema, Android,
-  permission, atau production policy yang diubah oleh pencatatan roadmap ini.
+- **Fase delivery F1–F7: 1/7 selesai secara lokal.** F1 menambah resolver dan
+  diagnostik Admin baca saja; schema, Android, mandat, permission, dan policy
+  production belum diubah untuk fitur supervisor lapangan.
 - **UAT perangkat dan pilot: belum dimulai.** Foundation Approval Routing dan Duty
   Coverage yang sudah ada tidak dihitung sebagai penyelesaian fase baru.
 - `DRAFT` berarti alur target belum tersedia. Checkbox hanya menjadi `[x]` sesudah
@@ -97,10 +99,10 @@ existing tetap jalur berbeda sampai ada keputusan perubahan yang terpisah.
 
 ### Papan progres
 
-| Fase | Hasil yang harus dibuktikan | Status 2026-10-02 | Evidence saat ini |
+| Fase | Hasil yang harus dibuktikan | Status 2026-10-03 | Evidence saat ini |
 | --- | --- | --- | --- |
 | F0 | Peta source dan kontrak desain | COMPLETE — perencanaan | Bagian 2–3, source `08836c0`; tanpa test baru |
-| F1 | Resolver Reports To + Assignment + Crew + Chief | NOT STARTED | — |
+| F1 | Resolver Reports To + Assignment + Crew + Chief | COMPLETE — lokal | `docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-f1-local.md` |
 | F2 | Mandat dan policy per Site/jenis | NOT STARTED | — |
 | F3 | Mobile API dan inbox dalam Employee Android | NOT STARTED | — |
 | F4 | Izin tidak hadir + Penggantian satu arah | NOT STARTED | — |
@@ -193,23 +195,28 @@ Evidence F0 adalah referensi kode di bagian 2, permintaan pengguna 2026-10-02, d
 roadmap ini. Tidak ada test baru pada F0. `COMPLETE` hanya untuk mapping rancangan;
 keputusan D1–D5 yang terbuka bukan klaim sign-off atau implementasi.
 
-### F1 — Resolver hubungan efektif · NOT STARTED
+### F1 — Resolver hubungan efektif · COMPLETE (lokal)
 
 Output: read-only server resolver dan diagnostic Admin yang menampilkan rantai
 Position Reports To, Employee holder, active Assignment Site, Crew/membership/DANRU
 efektif, Chief kandidat, serta mismatch per tanggal. Pakai `sites.id` canonical;
 Position/Organization dan Site tidak digabung sebagai owner baru.
 
-- [ ] Resolver deterministik dengan alasan `READY`, `MISSING`, `AMBIGUOUS`,
+- [x] Resolver deterministik dengan alasan `READY`, `MISSING`, `AMBIGUOUS`,
   `OUT_OF_SCOPE`, atau `CONFLICT` tanpa membuat approval task.
-- [ ] Preview Admin menunjukkan source ID, periode, dan masalah yang harus dikoreksi;
+- [x] Preview Admin menunjukkan source ID, periode, dan masalah yang harus dikoreksi;
   tidak memberi permission saat hanya membuka halaman.
-- [ ] Test tenant isolation, overlapping membership, banyak holder Position,
+- [x] Test tenant isolation, overlapping membership, banyak holder Position,
   inactive/ended Assignment, Chief manual, dan tanggal perubahan Crew.
 
 Gate: satu calon DANRU/Chief per scope/date dapat dijelaskan dari source canonical,
 atau preview memblokir dengan alasan tepat. Bukti: service/API tests pada SQLite
 disposable, UI read-only test, dan contoh hasil preview tersanitasi.
+
+F1 memakai pengesahan roster `acknowledged_user_id` hanya sebagai kandidat Chief,
+bukan mandat. Tanpa user terikat atau Assignment efektif di Site itu, status
+memblokir. Bukti lokal dan batas UI ada pada
+`docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-f1-local.md`.
 
 ### F2 — Mandat, policy, dan penugasan task · NOT STARTED
 
@@ -344,6 +351,7 @@ recovery/rollback, serta tautan evidence. Jika satu gate gagal, fase tetap
 | Tanggal | Fase | Status faktual | Evidence | Gate berikutnya |
 | --- | --- | --- | --- | --- |
 | 2026-10-02 | F0 | COMPLETE hanya untuk baseline/desain read-only; 0 implementasi, 0 test baru, 0 device UAT | Bagian 2–5 roadmap ini; source pada `08836c0` | D1–D5 diputuskan saat fase terkait; mulai F1 hanya lewat task implementasi berikutnya |
+| 2026-10-03 | F1 | COMPLETE lokal: resolver, GET API, panel diagnostik Admin; 7 focused regression PASS, 0 FAIL, 0 SKIP termasuk browser Admin lokal | `docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-f1-local.md` | F2 menunggu keputusan D1–D5; browser Android/perangkat dan pilot tetap F7 |
 
 Dokumen ini mencatat rencana dan progres, bukan izin untuk migration, perubahan
 policy produksi, deployment, Git publication, atau penggunaan data Employee nyata.

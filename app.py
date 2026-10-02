@@ -99075,7 +99075,7 @@ def approval_routing_admin_bp() -> Blueprint:
     def page():
         service, _responsibility, _actor = _approval_routing_admin_runtime()
         try:
-            return render_template("dashboard/admin_approval_routing.html", user=_current_user())
+            return render_template("dashboard/admin_approval_routing.html", user=_current_user(), today_iso=date.today().isoformat())
         finally:
             service.conn.close()
 
@@ -99084,6 +99084,44 @@ def approval_routing_admin_bp() -> Blueprint:
         service, _responsibility, _actor = _approval_routing_admin_runtime()
         try:
             return jsonify(ok=True, data=_overview(service)), 200
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/field-supervisor/options", methods=["GET"])
+    def field_supervisor_options_api():
+        from services.field_supervisor_diagnostic import FieldSupervisorDiagnostic
+
+        service, _responsibility, _actor = _approval_routing_admin_runtime()
+        try:
+            service.conn.execute("PRAGMA query_only = ON")
+            diagnostic = FieldSupervisorDiagnostic(service.conn, service.tenant_id)
+            on_date = diagnostic._date(request.args.get("date") or date.today().isoformat())
+            site_id = request.args.get("site_id")
+            return jsonify(ok=True, data={
+                "date": on_date,
+                "sites": diagnostic.sites(),
+                "employees": diagnostic.employees(site_id, on_date) if site_id else [],
+            }), 200
+        except ValueError as error:
+            return jsonify(ok=False, code="validation_failed", message=str(error)), 422
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/field-supervisor/preview", methods=["GET"])
+    def field_supervisor_preview_api():
+        from services.field_supervisor_diagnostic import FieldSupervisorDiagnostic
+
+        service, _responsibility, _actor = _approval_routing_admin_runtime()
+        try:
+            service.conn.execute("PRAGMA query_only = ON")
+            diagnostic = FieldSupervisorDiagnostic(service.conn, service.tenant_id)
+            result = diagnostic.preview(
+                request.args.get("site_id"), request.args.get("employee_id"),
+                request.args.get("date") or date.today().isoformat(),
+            )
+            return jsonify(ok=True, data=result), 200
+        except ValueError as error:
+            return jsonify(ok=False, code="validation_failed", message=str(error)), 422
         finally:
             service.conn.close()
 
