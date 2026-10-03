@@ -37,7 +37,7 @@
     <div class="exec-card__body">
       <div class="exec-form-grid">
         
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-nip">NIP (Nomor Induk Pegawai) <span class="employee-required-mark">*</span></label>
           <div class="employee-nip-field">
             <input class="input" id="exec-edit-nip" type="text" name="employee_number" placeholder="Nomor Induk Pegawai" value="{{ emp.employee_number if emp and emp.employee_number else (emp.nik if emp and emp.nik else '') }}" required {% if not can_add %}disabled{% endif %} />
@@ -49,7 +49,7 @@
           <input type="hidden" name="employee_group_code" data-employee-group-code value="{{ emp.employee_group_code if emp and emp.employee_group_code else '' }}" />
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-name">Nama Lengkap <span class="employee-required-mark">*</span></label>
           <input class="input" id="exec-edit-name" type="text" name="name" placeholder="Nama lengkap karyawan" value="{{ emp.name if emp and emp.name else (emp.full_name if emp and emp.full_name else '') }}" required {% if not can_add %}disabled{% endif %} />
         </div>
@@ -164,39 +164,37 @@
     <div class="exec-card__body">
       <div class="exec-form-grid">
         
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-phone">Nomor Telepon / WhatsApp <span class="employee-required-mark">*</span></label>
           <input class="input" id="exec-edit-phone" type="tel" name="phone" placeholder="Contoh: 081234567890" value="{{ emp.phone if emp and emp.phone else (emp.no_hp if emp and emp.no_hp else '') }}" required {% if not can_add %}disabled{% endif %} />
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-sec-phone">Nomor Telepon Sekunder</label>
           <input class="input" id="exec-edit-sec-phone" type="tel" name="secondary_phone" placeholder="Nomor alternatif" value="{{ emp.secondary_phone if emp and emp.secondary_phone else '' }}" {% if not can_add %}disabled{% endif %} />
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-email">Email Pribadi <span class="employee-required-mark">*</span></label>
           <input class="input" id="exec-edit-email" type="email" name="email" placeholder="email.karyawan@example.com" value="{{ emp.email if emp and emp.email else '' }}" required {% if not can_add %}disabled{% endif %} />
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-work-email">Email Perusahaan / Kerja</label>
           <input class="input" id="exec-edit-work-email" type="email" name="work_email" placeholder="nama@perusahaan.com" value="{{ emp.work_email if emp and emp.work_email else '' }}" {% if not can_add %}disabled{% endif %} />
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-dependents">Jumlah Tanggungan Keluarga</label>
           <input class="input" id="exec-edit-dependents" type="number" name="number_of_dependents" min="0" max="20" placeholder="0" value="{{ emp.number_of_dependents if emp and emp.number_of_dependents is not none else '0' }}" {% if not can_add %}disabled{% endif %} />
         </div>
 
-        <div class="form-row"></div>
-
         <!-- Sub-section: Kontak Darurat -->
-        <div class="exec-form-grid--full" style="margin-top: 8px;">
-          <h4 style="margin: 0 0 10px; font-size: 14px; font-weight: 750; color: var(--accent);">Kontak Darurat (Emergency Contact)</h4>
+        <div class="exec-form-grid--full" style="margin-top: 10px;">
+          <h4 style="margin: 0 0 4px; font-size: 13px; font-weight: 750; color: var(--accent); text-align: left;">Kontak Darurat (Emergency Contact)</h4>
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-emg-name">Nama Kontak Darurat</label>
           <input class="input" id="exec-edit-emg-name" type="text" name="emergency_contact_name" placeholder="Nama kerabat/penanggung jawab" value="{{ emp.emergency_contact_name if emp and emp.emergency_contact_name else '' }}" {% if not can_add %}disabled{% endif %} />
         </div>
@@ -211,14 +209,12 @@
           <input class="input" id="exec-edit-emg-phone" type="tel" name="emergency_contact_phone" placeholder="Nomor telepon darurat" value="{{ emp.emergency_contact_phone if emp and emp.emergency_contact_phone else '' }}" {% if not can_add %}disabled{% endif %} />
         </div>
 
-        <div class="form-row"></div>
-
         <!-- Sub-section: Kontak Keluarga -->
-        <div class="exec-form-grid--full" style="margin-top: 8px;">
-          <h4 style="margin: 0 0 10px; font-size: 14px; font-weight: 750; color: var(--accent);">Data Anggota Keluarga / Pasangan</h4>
+        <div class="exec-form-grid--full" style="margin-top: 10px;">
+          <h4 style="margin: 0 0 4px; font-size: 13px; font-weight: 750; color: var(--accent); text-align: left;">Data Anggota Keluarga / Pasangan</h4>
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-fam-name">Nama Anggota Keluarga</label>
           <input class="input" id="exec-edit-fam-name" type="text" name="family_contact_name" placeholder="Nama suami/istri/anak" value="{{ emp.family_contact_name if emp and emp.family_contact_name else '' }}" {% if not can_add %}disabled{% endif %} />
         </div>
@@ -447,7 +443,7 @@
           </select>
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-school">Nama Institusi / Universitas / Sekolah</label>
           <input class="input" id="exec-edit-school" type="text" name="school_name" placeholder="Nama sekolah / perguruan tinggi" value="{{ emp.institution_name if emp and emp.institution_name else (emp.school_name if emp and emp.school_name else '') }}" {% if not can_add %}disabled{% endif %} />
         </div>
@@ -462,7 +458,7 @@
           <input class="input" id="exec-edit-grad-year" type="number" name="graduation_year" min="1950" max="2035" placeholder="Contoh: 2020" value="{{ emp.graduation_year if emp and emp.graduation_year else '' }}" {% if not can_add %}disabled{% endif %} />
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-cert-type">Jenis Sertifikasi Profesi</label>
           {% if certificate_types %}
           <select class="input" id="exec-edit-cert-type" name="certificate_type_id" {% if not can_add %}disabled{% endif %}>
@@ -481,12 +477,12 @@
           <input class="input" id="exec-edit-cert-year" type="number" name="certification_year" min="1980" max="2035" placeholder="Contoh: 2023" value="{{ emp.certification_year if emp and emp.certification_year else '' }}" {% if not can_add %}disabled{% endif %} />
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-sim">Nomor Surat Izin Mengemudi (SIM)</label>
           <input class="input" id="exec-edit-sim" type="text" name="sim_number" placeholder="Nomor SIM A/B/C" value="{{ emp.sim_number if emp and emp.sim_number else '' }}" {% if not can_add %}disabled{% endif %} />
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-skck">Nomor SKCK Aktif</label>
           <input class="input" id="exec-edit-skck" type="text" name="skck_number" placeholder="Nomor surat keterangan kepolisian" value="{{ emp.skck_number if emp and emp.skck_number else '' }}" {% if not can_add %}disabled{% endif %} />
         </div>
@@ -536,12 +532,12 @@
           <input class="input" id="exec-edit-weight" type="number" name="weight" min="30" max="200" placeholder="Contoh: 65" value="{{ emp.weight if emp and emp.weight else (emp.weight_kg if emp and emp.weight_kg else '') }}" {% if not can_add %}disabled{% endif %} />
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-skills">Keahlian &amp; Keterampilan Teknis</label>
           <input class="input" id="exec-edit-skills" type="text" name="skills" placeholder="Pisahkan dengan koma (contoh: Patroli, K3, Microsoft Office)" value="{{ emp.skills if emp and emp.skills else '' }}" {% if not can_add %}disabled{% endif %} />
         </div>
 
-        <div class="form-row">
+        <div class="form-row form-row--span-2">
           <label class="label" for="exec-edit-languages">Kemampuan Bahasa</label>
           <input class="input" id="exec-edit-languages" type="text" name="languages" placeholder="Pisahkan dengan koma (contoh: Bahasa Indonesia, Inggris)" value="{{ emp.languages if emp and emp.languages else '' }}" {% if not can_add %}disabled{% endif %} />
         </div>
