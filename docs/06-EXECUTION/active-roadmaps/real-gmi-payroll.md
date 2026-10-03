@@ -39,6 +39,61 @@ Keduanya menjadi dependency yang dirujuk sesuai kebutuhan, bukan roadmap Payroll
 kedua. Tidak perlu menyelesaikan seluruh pengembangan kedua modul untuk setiap
 perubahan Payroll.
 
+### Ringkasan posisi sekarang untuk owner
+
+**Diperbarui 4 Oktober 2026; checkpoint aplikasi `fa61807` di `dev`.**
+Mulai membaca dari ringkasan ini, peta enam tahap, lalu checklist UAT di bawah.
+Bagian Phase A–O dan checkpoint bertanggal dipakai ketika memerlukan detail teknis.
+
+| Yang ingin diketahui | Jawaban saat ini |
+|---|---|
+| **Sudah sampai mana?** | Checkpoint **tahap 2–3: konfigurasi contoh dan simulasi sudah bisa dicoba**. Arah modul tahap 1 disepakati; tahap 2–3 belum lengkap sebagai payroll operasional. |
+| **UI sudah ada?** | **Ya, di code `dev`: Global Payroll → Rancangan & Simulasi**. Ada Konfigurasi contoh, Komponen dan Hasil simulasi. Browser lokal telah diuji; ketersediaan pada server yang digunakan owner belum diverifikasi. |
+| **Apa yang sudah bekerja?** | Dua kalender bersama, preset Head Office/Outsourcing, basis bulanan/harian, 11 earning editable dari kamus 27 kode, potongan/alokasi, rincian nilai × faktor, simpan/reload draft di browser. |
+| **Apa yang belum ada pada modul GMI baru?** | Master konfigurasi tersimpan di server, payroll run/review/approval baru, perhitungan BPJS/PPh21/net final, serta pembayaran/laporan GMI lengkap. Flow Payroll existing bukan bukti bahwa seluruh flow GMI baru selesai. |
+| **Apa langkah berikutnya?** | **P0 konfigurasi versioned**: draft disimpan di server, perubahan mempunyai versi dan draft dapat dibuka ulang. Sesudah itu **run/review draft**: buat kelompok perhitungan, lihat hasil/masalah dan tinjau snapshot dengan data sintetis. |
+| **Arahnya ke mana?** | Modul dua skema yang dapat dikonfigurasi → run/review → struktur pembayaran/slip/laporan → validasi aturan/sumber aktual dan aktivasi. Head Office konteks utama; SII referensi outsourcing. |
+| **Apa yang owner cek sekarang?** | **UAT draft bentuk/alur** memakai checklist di bawah. Status owner UAT **BELUM DILAPORKAN**; tes otomatis lulus belum berarti owner menerima tampilan/alurnya. |
+
+Angka **1/15 atau 6,7%** di bagian teknis menghitung fase yang seluruh syarat
+akhirnya terpenuhi, termasuk acceptance operasional. Angka itu tidak mengukur
+persentase fitur/UI yang sudah tersedia. Untuk mengikuti development sekarang,
+lihat **checkpoint tersedia → UAT owner → langkah berikut**, bukan angka tersebut
+saja. Bukti checkpoint aplikasi berada pada
+[evidence modul draft](../../07-EVIDENCE/payroll-gmi-draft-module-2026-10-04.md).
+
+### UAT draft yang sudah bisa dicoba
+
+Gunakan aplikasi development yang memuat `dev` terbaru dan akun HR/Admin dengan
+akses Payroll. Buka **Payroll → Rancangan & Simulasi**; path langsung
+`/dashboard/admin/payroll?payroll_tab=gmiDesign` pada host aplikasi Anda.
+Jika tab belum terlihat, periksa versi aplikasi yang sedang berjalan. Commit sudah
+dipush bukan berarti aplikasi/server yang sedang dibuka otomatis diperbarui.
+
+| Cek | Tindakan owner | Hasil yang diharapkan |
+|---|---|---|
+| Buka UI | Buka tab Rancangan & Simulasi. | Konfigurasi contoh, Komponen dan Hasil simulasi tersedia; status hasil Simulasi. |
+| Dua skema | Pilih jenis contoh **Outsourcing**, tekan **Kembali ke contoh awal**, lalu **Hitung contoh dua skema**. | Dua hasil muncul: 16 bulan sebelumnya–15 bulan berjalan dan 1–akhir bulan. Seluruh input/angka memakai contoh buatan. |
+| Ubah contoh | Pada Konfigurasi: basis **Bulanan**, hari jadwal **20**, unpaid **1**, kasbon **250000**, alokasi EWA/Wagely **500000**. Biarkan potongan lain/alokasi THR nol dan rentang employment kosong. Pada Komponen, pokok **3500000**, FIX OT **500000**, keduanya bulanan; earning lainnya nol. Hitung ulang. | Pada kedua skema: earning **Rp4.000.000**, unpaid **Rp200.000**, seluruh potongan **Rp450.000**, alokasi **Rp500.000**, saldo contoh sebelum pajak/BPJS **Rp3.050.000**. Ini expected sintetis, bukan gaji/net final. |
+| Asal angka | Periksa tabel hasil; geser bila perlu. Ubah satu nilai input. | Rincian nilai × faktor dan amount terlihat; hasil lama dibatalkan setelah input berubah, lalu dapat dihitung ulang. |
+| Simpan/reload | Tekan **Simpan draf di browser**, lalu reload halaman. | Input tersimpan pada browser/akun/tenant yang sama. Hasil perlu dihitung ulang; belum tersimpan sebagai master atau payroll run server. |
+| Bagian belum selesai | Baca status pajak/BPJS/net final; coba layar sempit bila tersedia. | Ketiganya tetap **belum dikonfigurasi**. Form, tombol dan ringkasan usable; tabel detail dapat digeser. |
+
+Owner dapat menilai apakah nama komponen, pembagian tab, cara input dan rincian hasil
+mudah dipahami serta cocok untuk rancangan kerja GMI. Kehadiran nyata dan operator
+tidak diperlukan untuk UAT draft ini. UAT formula/kepesertaan/saldo aktual dan
+acceptance operasional dilakukan nanti pada tahap 6/Phase O.
+
+Catatan UAT cukup berisi **tanggal/versi aplikasi, langkah yang dicoba, sesuai atau
+perlu revisi, dan kendala/usulan**. Gunakan angka contoh; jangan masukkan identitas
+atau payroll individu ke repository. Hasil owner dicatat sebagai evidence, lalu
+status UAT pada ringkasan ini diperbarui; tidak membuat roadmap kedua.
+
+Setiap checkpoint berikut memperbarui ringkasan di atas: **posisi, UI yang tersedia,
+apa yang sudah/belum bekerja, hasil UAT owner dan satu langkah berikutnya**. UAT
+draft dapat berjalan bersamaan dengan drafting kontrak konfigurasi/run; belum ada
+hasil UAT bukan alasan meminta attendance atau keputusan operator untuk development.
+
 ### Enam tahap dan syarat selesai
 
 ```mermaid
