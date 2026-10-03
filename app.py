@@ -9603,6 +9603,39 @@ def create_app() -> Flask:
             conn.rollback()
             conn.close()
 
+    @app.route("/api/payroll/design-preview", methods=["GET", "POST"])
+    def payroll_design_preview():
+        """Read-only draft simulation; cannot generate an official Payroll record."""
+        from services.payroll_design import design_contract, preview_design
+
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(
+            user, allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_PAYROLL, permission_keys="view_payroll",
+        )
+        if denied:
+            return denied
+        if not _resolve_tenant_id_for_user(user):
+            return _json_forbidden()
+        client_scope = _client_user_client_id(user) if user.role in CLIENT_ROLES else None
+        if user.role in CLIENT_ROLES and not client_scope:
+            return _json_forbidden()
+        if user.role in ADMIN_ROLES and not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope):
+            return _payroll_required_response()
+        try:
+            if request.method == "POST" and not request.is_json:
+                return jsonify(ok=False, reason="Gunakan payload JSON untuk contoh."), 400
+            result = design_contract() if request.method == "GET" else preview_design(request.get_json(silent=True))
+            response = jsonify(ok=True, data=result)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        except (TypeError, ValueError, KeyError) as exc:
+            return jsonify(ok=False, reason=str(exc) if isinstance(exc, ValueError) else "Payload contoh tidak valid."), 422
+
     @app.route("/api/payroll/readiness/matrix", methods=["GET"])
     @app.route("/api/payroll/readiness", methods=["GET"])
     def payroll_readiness():

@@ -46,6 +46,13 @@ Defaults proposal menjadi baseline pengujian sintetis; status tetap DRAFT_REFERE
 bukan pengesahan seluruh jawaban atau kebijakan runtime. Rekonsiliasi nyata dan
 Formula Gate belum lulus.
 
+**Arah iteratif, 4 Oktober 2026:** owner meminta modul draft yang dapat disesuaikan
+belakangan, kedua skema dibangun bersama, Head Office sebagai konteks utama dan SII
+sebagai referensi outsource. Kehadiran aktual/jawaban operator tidak menahan
+pembangunan. Tab **Payroll → Rancangan & Simulasi** sudah menyediakan checkpoint
+awal; konfigurasi server serta run/review menyusul. Pilihan desain menjadi defaults
+draft; facts dan acceptance operasional tetap mengikuti register yang sama.
+
 Rujukan runtime tetap [Payroll canonical](../../05-MODULES/payroll.md), pekerjaan
 implementasi tetap [roadmap GMI](../../06-EXECUTION/active-roadmaps/real-gmi-payroll.md).
 [Evidence pembacaan workbook](../../07-EVIDENCE/gmi-payroll-workbook-review-2026-10-04.md)
@@ -476,17 +483,18 @@ tidak mengubah canonical architecture/status sertifikasi.
 Gunakan fase/batch [roadmap GMI existing](../../06-EXECUTION/active-roadmaps/real-gmi-payroll.md),
 dengan paket berikut sebagai pengelompokan praktis; tidak membuat roadmap tandingan.
 
-1. **P0: spesifikasi dan sumber.** Terima defaults desain yang applicable, mapping
-   Site/Position/Employee, dua kalender, basis upah, kamus komponen, tax/BPJS dan
-   source manifest. Simpan configuration draft tanpa aktivasi policy nyata.
-2. **P0: H/I Formula Gate.** Independent expected results, boundary tests, dua
-   kalender dan MONTHLY/DAILY cohort; semua actual opening facts yang dipakai lengkap.
-3. **P0/P1: J/K/G2/L.** Real component engine, runs, snapshots, review/approval,
-   stale-source/tenant/permission/duplicate regression dan browser verification.
-4. **P1: M/N.** Bank dan cash settlement, secure slips, liabilities, register,
-   costing/GL/reconciliation; medical/loan/THR ledger harus siap sebelum cohort terkait.
-5. **O: parallel run, UAT dan cutover.** Owner memilih scope/date, independent
-   Finance/Tax reconciliation, disposable migration/restore, izin activation target.
+1. **P0: modul dan konfigurasi draft.** Dua kalender, MONTHLY/DAILY, kamus komponen,
+   metode/nilai editable dan source requirements; parameter unknown ditandai.
+   Checkpoint preview sintetis tersedia, tanpa aktivasi policy nyata.
+2. **P0: H/I dan simulasi.** Independent expected results/boundary tests memakai
+   fixtures; review formula dapat berjalan tanpa actual opening facts.
+3. **P0/P1: J/K/G2/L draft.** Rancang konfigurasi versioned, peserta, snapshots,
+   runs/review dan official adapters dengan guard existing serta verification.
+4. **P1: M/N draft.** Struktur settlement, slips/register/liabilities; pakai fixture
+   dan snapshot yang sama sebelum integrasi/payment aktual.
+5. **Formula Gate/O: validasi dan cutover.** Saat sumber tersedia, lengkapi actual
+   scope/rates/time/ledger, applicable statutory dan reconciliation; Formula Gate
+   PASS, Finance/Tax/UAT acceptance dan otorisasi target mendahului pemakaian aktual.
 
 Approval desain dapat menutup pilihan modul dan defaults sekaligus. Operator tidak
 perlu ditanya ulang untuk setiap pilihan yang owner sudah terima; hanya fakta
@@ -507,8 +515,9 @@ actual, bukti, dan acceptance yang belum tersedia perlu dilengkapi.
 
 **P0 dilanjutkan lokal:** kamus komponen, formula draft dan reference pack sintetis
 tersedia pada [spesifikasi P0](gmi-payroll-p0-formula-specification.md). Kelanjutan
-P0 adalah review scoped defaults, approved source manifest, applicable statutory
-examples serta rekonsiliasi nyata sebelum freeze H/I. Formula/policy acceptance
+P0 adalah modul draft, konfigurasi dan run/review sintetis secara iteratif. Approved
+source manifest/statutory dan rekonsiliasi nyata diperlukan sebelum freeze H/I dan
+pemakaian aktual, bukan prerequisite seluruh pembangunan. Formula/policy acceptance
 baru, data nyata, migration operational dan production activation mengikuti mandat
 yang sesuai; checkpoint lokal tidak mengotorisasi semuanya.
 

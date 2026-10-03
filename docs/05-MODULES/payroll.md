@@ -14,6 +14,9 @@ code_references:
   - payroll_engine.py
   - tests/test_payroll_source_ds5.py
   - tests/test_attendance_payroll_playwright_e2e.py
+  - services/payroll_design.py
+  - tests/test_payroll_design.py
+  - tests/test_payroll_design_browser.py
 ---
 
 # Payroll
@@ -84,6 +87,50 @@ statutory validation dan scoped acceptance. P0 4 Oktober menyediakan draft H v0.
 dictionary/reference pack offline pada `scripts/payroll/` dan pengujian sintetis;
 production service tidak mengimpor pack tersebut dan component catalog tetap
 PROPOSED. Formula GMI belum dibekukan dan belum siap produksi.
+
+## GMI draft design and simulation
+
+Global Payroll menyediakan parent tab **Rancangan & Simulasi**, dengan bagian
+Pengaturan, Komponen dan Hasil. Ini tahap pembangunan modul iteratif: contoh
+Head Office/Outsourcing dan nilai buatan dapat diubah tanpa peserta, Site atau
+attendance aktual. Konteks SII mengikuti arahan owner/pola workbook, bukan mapping
+Site/Client baru. Paket berikutnya tetap pada roadmap GMI yang sama.
+
+`GET /api/payroll/design-preview` memberikan kontrak draft, 27 kode catalog existing
+dan preset sintetis. `POST` menghitung preview kedua kalender pada
+`services/payroll_design.py`: earning previous16–current15/payday30 dan
+calendar1–end/payday10 bulan berikutnya. Payday direncanakan ke business day
+sebelumnya memakai weekend/daftar hari libur yang dimasukkan. Preview tidak mengubah
+`_payroll_period_info`, cutoff tenant atau calculation existing.
+
+Preview memakai Decimal dan rounding rupiah HALF_UP; earning dapat memakai
+prorata hari kalender, jumlah payable day/shift eksplisit atau amount. Sebelas earning
+editable; unpaid monthly memakai kandidat `(BASE atau BASE+FIX_OT) × unpaid /
+scheduled_days`. Ini rumus draft yang dapat ditinjau, bukan aturan absence aktif.
+Daily basis tidak menambahkan potongan absence base kedua. Kasbon/other deduction
+dipisahkan dari alokasi THR/Wagely terdahulu; preview tidak membuktikan saldo,
+consent, settlement atau pembayaran.
+
+Keluaran selalu `DRAFT_SYNTHETIC`, `production_authorized=false`,
+`can_calculate_real_gmi=false`, `official_calculation_source=null`; BPJS, PPh21,
+taxable gross dan final net tetap **null**, bukan zero. Hasil cash sebelum statutory
+ditampilkan sebagai angka parsial. Input menolak field identitas/sumber aktual,
+angka tidak valid, duplicate component, alokasi THR berlebih dan sisa cash negatif.
+
+API mempertahankan role/module/tier/addon, `view_payroll`, tenant dan Client guards;
+POST preview mengikuti middleware CSRF existing. Guard boleh membaca konteks akses,
+tetapi service tidak mengakses database atau sumber payroll operasional, dan API
+tidak menulis profil/record/Timesheet/Overtime. Production engine tidak mengimpor
+reference runner offline. Save saat ini memakai localStorage per akun/tenant:
+bukan master server, versioned config, approved payroll run atau backup/share draft.
+Perubahan input menghapus hasil lama; request gagal dapat dicoba ulang.
+
+Keterbatasan saat ini: satu employment interval, tanpa effective-dated rate slices,
+episode/movement, statutory, ledger dan workflow run/review/approval GMI baru.
+Jumlah hari/shift dimasukkan eksplisit dan belum divalidasi terhadap attendance.
+Formula Gate membatasi pemakaian aktual; pengembangan draft tetap berjalan.
+Verification dan batas checkpoint ada pada
+[evidence modul draft](../07-EVIDENCE/payroll-gmi-draft-module-2026-10-04.md).
 
 ## Payroll access dan adjustment contract
 

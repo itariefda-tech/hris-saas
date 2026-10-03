@@ -210,19 +210,20 @@ manifest, not a claim that operational source IDs/rates have been populated.
 
 ## 7. Kelanjutan P0 pada roadmap existing
 
-1. Review baseline v0.1 untuk denominator, component prorata/unit, rounding, February
-   payday dan settlement treatment. Catat scoped acceptance di register; tidak perlu
-   mengulang keputusan arah yang sudah diterima.
-2. Lengkapi target year/cohort dan approved source manifest; definisikan applicable
-   statutory rule/treatment serta batas ledger/absence. Data nyata tetap di tempat
-   berizin, bukan repository fixtures.
-3. Tambahkan independent expected statutory examples dan controlled sanitized
-   reconciliation; close material UNKNOWN sebelum H freeze/I acceptance.
-4. Setelah Formula Gate PASS, lanjut kontrak K dan engine J/G2 dalam roadmap yang
-   sama. Runtime calendar/payment adaptation memerlukan accepted contract; jangan
-   mengaktifkan default hanya karena arithmetic reference lulus.
+Owner mengoreksi arah pada 4 Oktober: **bangun modul draft yang bisa disesuaikan
+tanpa menunggu jawaban operator/data attendance, dengan kedua skema bersama**.
+Reference pack di dokumen ini tetap pembanding independen; bukan production engine.
 
-Langkah lokal yang aman berikutnya adalah memperluas reference statutory dengan
-contoh resmi sesuai target tahun, setelah scope/year serta applicability tersedia.
-Pengisian fakta operasional, pengesahan kebijakan, migration operational dan aktivasi
-tetap keputusan/source tersendiri; P0 checkpoint ini bukan production-ready payroll.
+1. Checkpoint UI tersedia pada **Payroll → Rancangan & Simulasi**: dua kalender,
+   input/metode earning, potongan dan alokasi terdahulu memakai nilai sintetis.
+   Statutory/final net tetap belum dikonfigurasi. Lihat
+   [kontrak preview](../../05-MODULES/payroll.md#gmi-draft-design-and-simulation).
+2. Lanjutkan kontrak konfigurasi versioned dan run/review draft memakai fixtures.
+   Head Office konteks utama; SII referensi pola outsourcing, tanpa mapping/peserta
+   nyata. Review dapat berlangsung bersamaan dengan drafting H/I/J/K/G2.
+3. Saat sumber operasional tersedia, lengkapi target year/cohort, applicable
+   statutory, rate/time/ledger dan approved source manifest; data nyata tetap di
+   tempat berizin. Close material UNKNOWN sebelum H freeze/I acceptance.
+4. Formula Gate PASS diperlukan sebelum kalkulasi/approval **aktual**, bukan untuk
+   seluruh pembangunan modul. Rehearsal memakai resource disposable; pengesahan
+   kebijakan, migration/activation operational mengikuti mandat target tersendiri.

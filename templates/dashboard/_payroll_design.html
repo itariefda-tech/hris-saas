@@ -1,0 +1,76 @@
+<section id="gmiDesign" class="pd-panel" hidden aria-labelledby="gmiTabDesign"
+         data-endpoint="{{ url_for('payroll_design_preview') }}"
+         data-storage-key="payroll-design-v1:{{ user.tenant_id }}:{{ user.id }}">
+  <div class="pd-header">
+    <div><h3>Rancangan Payroll GMI</h3><p class="muted">Atur contoh komponen, lalu bandingkan dua skema periode sekaligus. Semua angka di sini adalah simulasi.</p></div>
+    <span class="pd-badge">Draf · dapat disesuaikan</span>
+  </div>
+  <div class="pd-kpis">
+    <div class="pd-kpi"><span>Kalender payroll</span><strong>2 skema</strong><span>16–15 dan 1–akhir bulan</span></div>
+    <div class="pd-kpi"><span>Kamus komponen</span><strong id="pdComponentCount">—</strong><span>Gaji, potongan, statutory dan alokasi</span></div>
+    <div class="pd-kpi"><span>Sumber waktu</span><strong>Contoh</strong><span>Kehadiran nyata belum diperlukan</span></div>
+    <div class="pd-kpi"><span>Status hasil</span><strong>Simulasi</strong><span>Belum menjadi payroll resmi</span></div>
+  </div>
+  <p id="pdMessage" role="status" aria-live="polite">Memuat rancangan contoh…</p>
+  <button type="button" class="btn secondary" id="pdRetry">Muat ulang rancangan</button>
+  <nav class="pd-toolbar" role="tablist" aria-label="Rancangan Payroll">
+    <button class="btn primary" type="button" id="pdTabConfig" role="tab" aria-controls="pdConfig" data-pd-tab="pdConfig">Konfigurasi contoh</button>
+    <button class="btn secondary" type="button" id="pdTabComponents" role="tab" aria-controls="pdComponents" data-pd-tab="pdComponents">Komponen</button>
+    <button class="btn secondary" type="button" id="pdTabResult" role="tab" aria-controls="pdResult" data-pd-tab="pdResult">Hasil simulasi</button>
+  </nav>
+  <form id="pdForm" hidden>
+    <section id="pdConfig" role="tabpanel" aria-labelledby="pdTabConfig">
+      <div class="pd-fields">
+        <label>Jenis contoh<select name="preset"><option value="HEAD_OFFICE">Head Office</option><option value="OUTSOURCE">Outsourcing</option></select></label>
+        <label>Bulan contoh<input name="sample_period" type="month" required></label>
+        <label>Basis gaji<select name="wage_basis"><option value="MONTHLY">Bulanan</option><option value="DAILY">Harian</option></select></label>
+        <label>Hari jadwal contoh<input name="scheduled_days" type="number" min="1" max="366" step="0.01" required></label>
+        <label>Hari yang dibayar<input name="payable_days" type="number" min="0" max="366" step="0.01" required></label>
+        <label>Shift yang dibayar<input name="payable_shifts" type="number" min="0" max="366" step="0.01" required></label>
+        <label>Hari unpaid contoh<input name="unpaid_days" type="number" min="0" max="366" step="0.01" required></label>
+        <label>Basis potongan unpaid bulanan<select name="absence_basis"><option value="BASE_PLUS_FIX_OT">Pokok + FIX OT ÷ hari jadwal</option><option value="BASE_ONLY">Pokok ÷ hari jadwal</option></select></label>
+        <label>Mulai employment contoh<input name="employment_start" type="date"></label>
+        <label>Akhir employment contoh<input name="employment_end" type="date"></label>
+        <label>Potongan kasbon contoh<input name="loan" type="number" min="0" max="1000000000000" step="1" required></label>
+        <label>Potongan lain contoh<input name="other_deduction" type="number" min="0" max="1000000000000" step="1" required></label>
+        <label>Alokasi EWA/Wagely contoh<input name="ewa_allocation" type="number" min="0" max="1000000000000" step="1" required></label>
+        <label>Alokasi pembayaran THR contoh<input name="thr_allocation" type="number" min="0" max="1000000000000" step="1" required></label>
+        <label class="pd-wide">Libur pembayaran contoh<textarea name="holidays" rows="2" placeholder="YYYY-MM-DD, pisahkan dengan koma atau baris baru"></textarea></label>
+      </div>
+      <p class="muted">Bulan ini hanya untuk mencoba kalender, bukan penetapan periode payroll nyata. Jumlah hari/shift contoh yang sama dipakai pada kedua skema. Untuk gaji harian, isi pokok dengan rate per hari dan hari dibayar yang sudah mengeluarkan unpaid. Rentang employment kosong berarti seluruh periode contoh.</p>
+    </section>
+    <section id="pdComponents" role="tabpanel" aria-labelledby="pdTabComponents" hidden>
+      <h4>Komponen earning contoh</h4>
+      <p class="muted">Nominal bebas disesuaikan. Nama Daily/Shift/Transport tidak menentukan unit; pilih metode yang sesuai rancangan.</p>
+      <div class="pd-table-wrap" tabindex="0" aria-label="Komponen earning"><table><thead><tr><th>Komponen</th><th>Nilai contoh IDR</th><th>Metode</th><th>Referensi Excel</th></tr></thead><tbody id="pdEarningRows"></tbody></table></div>
+      <h4>Komponen lain dalam kamus</h4>
+      <p class="muted">Pajak/BPJS memerlukan konfigurasi treatment dan rule berikutnya. Klaim, THR, potongan dan alokasi contoh belum memvalidasi entitlement, saldo atau bukti pembayaran nyata.</p>
+      <div class="pd-table-wrap" tabindex="0" aria-label="Kamus komponen lainnya"><table><thead><tr><th>Komponen</th><th>Jenis</th><th>Referensi</th></tr></thead><tbody id="pdOtherRows"></tbody></table></div>
+    </section>
+    <div class="pd-toolbar">
+      <button type="submit" class="btn primary" id="pdCalculate">Hitung contoh dua skema</button>
+      <button type="button" class="btn secondary" id="pdSave">Simpan draf di browser</button>
+      <button type="button" class="btn secondary" id="pdReset">Kembali ke contoh awal</button>
+    </div>
+  </form>
+  <section id="pdResult" role="tabpanel" aria-labelledby="pdTabResult" hidden>
+    <p class="muted">Hasil ini memperlihatkan earning dan potongan/alokasi contoh sebelum pajak/BPJS. Net final belum dihitung.</p>
+    <div id="pdResults" class="pd-results" aria-live="polite"><p>Hitung contoh untuk melihat kedua skema.</p></div>
+  </section>
+</section>
+<style>
+#gmiDesign[hidden],#pdForm[hidden],#pdConfig[hidden],#pdComponents[hidden],#pdResult[hidden]{display:none}
+.pd-panel{padding:20px;border-radius:16px;border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border));background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%);box-shadow:0 4px 16px rgba(0,0,0,.04);min-width:0}
+.pd-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.pd-header h3{margin:0}.pd-header p{margin:6px 0 16px}.pd-badge{padding:8px 12px;border-radius:12px;color:var(--accent);background:color-mix(in srgb,var(--panel) 70%,var(--border));font-size:12px;font-weight:750}
+.pd-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:20px}.pd-kpi{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:110px;padding:18px 20px;border-radius:16px;overflow:hidden;border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border));background:var(--panel);transition:transform .15s,box-shadow .15s}.pd-kpi:before{content:'';position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#3b82f6,#60a5fa)}.pd-kpi:nth-child(2):before{background:linear-gradient(90deg,#10b981,#34d399)}.pd-kpi:nth-child(3):before{background:linear-gradient(90deg,#f59e0b,#fbbf24)}.pd-kpi:nth-child(4):before{background:linear-gradient(90deg,#8b5cf6,#a78bfa)}.pd-kpi:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.08)}.pd-kpi>span:first-child{font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.pd-kpi strong{font-size:26px;font-weight:850;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text)}.pd-kpi>span:last-child{font-size:12px;font-weight:600;color:var(--muted)}
+.pd-toolbar{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:16px 20px;border-radius:16px;border:1px solid var(--border);background:var(--panel);margin:16px 0}.pd-toolbar button{min-height:40px;border-radius:10px}.pd-toolbar .primary{background:linear-gradient(135deg,#2563eb,#1d4ed8)}
+#gmiDesign .btn.primary,#gmiTabDesign[aria-selected=true]{background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border-color:#2563eb;box-shadow:0 2px 8px rgba(37,99,235,.25)}
+#gmiDesign .btn.primary:hover,#gmiTabDesign[aria-selected=true]:hover{background:linear-gradient(135deg,#1d4ed8,#1e40af);box-shadow:0 4px 14px rgba(37,99,235,.35)}
+#gmiDesign .btn.secondary{background:color-mix(in srgb,var(--panel) 80%,var(--border));color:var(--text);box-shadow:none}
+html[data-theme=light] #gmiDesign .btn.secondary{background:#f1f5f9;border-color:#cbd5e1;color:#1e293b}
+.pd-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.pd-fields label{display:flex;flex-direction:column;gap:6px;font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.pd-wide{grid-column:1/-1}.pd-panel input,.pd-panel select,.pd-panel textarea{box-sizing:border-box;max-width:100%;height:40px;border-radius:10px;border:1.5px solid var(--border);font-size:13.5px;padding:0 10px;background:var(--panel);color:var(--text)}.pd-panel textarea{height:auto;padding:10px}.pd-panel input:focus,.pd-panel select:focus,.pd-panel textarea:focus{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
+.pd-table-wrap{overflow-x:auto;border-radius:14px;border:1px solid var(--border)}.pd-table-wrap table{width:100%;border-collapse:collapse;min-width:620px}.pd-table-wrap th{text-transform:uppercase;font-size:11.5px;background:var(--panel)}.pd-table-wrap td,.pd-table-wrap th{padding:13px 16px;text-align:left;border-bottom:1px solid var(--border)}.pd-table-wrap tr:hover{background:color-mix(in srgb,var(--panel) 90%,var(--border))}.pd-table-wrap input{width:160px}.pd-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.pd-result{padding:18px;border:1px solid var(--border);border-radius:16px;min-width:0}.pd-result dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}.pd-result dd{margin:0;font-weight:750;font-variant-numeric:tabular-nums}.pd-result dt{color:var(--muted)}.pd-result .pd-table-wrap table{min-width:400px}
+html[data-theme=light] .pd-panel,html[data-theme=light] .pd-kpi{background:linear-gradient(145deg,#fff,#f8fafc);border-color:rgba(226,232,240,.95);box-shadow:0 3px 12px rgba(148,163,184,.1)}
+@media(max-width:1080px){.pd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pd-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.pd-kpis,.pd-fields,.pd-results{grid-template-columns:1fr}.pd-panel{padding:12px}.pd-toolbar{padding:12px;gap:10px}.pd-result dl{grid-template-columns:1fr}.pd-result dd{margin-bottom:8px}}
+</style>
+<script src="{{ url_for('static', filename='js/payroll_design.js') }}" defer></script>

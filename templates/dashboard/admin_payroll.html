@@ -8,8 +8,10 @@
   <button class="btn" id="gmiTabReadiness" role="tab" aria-controls="gmiReadiness" data-gmi-tab="gmiReadiness" type="button">Readiness</button>
   <button class="btn" id="gmiTabRecords" role="tab" aria-controls="gmiRecords" data-gmi-tab="gmiRecords" type="button">Records</button>
   <button class="btn" id="gmiTabSetup" role="tab" aria-controls="gmiSetup" data-gmi-tab="gmiSetup" type="button">Setup</button>
+  <button class="btn" id="gmiTabDesign" role="tab" aria-controls="gmiDesign" data-gmi-tab="gmiDesign" type="button">Rancangan &amp; Simulasi</button>
 </nav>
 {% include "dashboard/_payroll_matrix.html" %}
+{% include "dashboard/_payroll_design.html" %}
 <section id="gmiSetup" aria-labelledby="gmiTabSetup">
 {# Payroll Readiness - Hidden
 {% if workflow_readiness %}

@@ -33,6 +33,9 @@ prove otherwise.
   contextual source links dan persisted snapshot projection. P0 4 Oktober menambahkan
   kamus/formula draft dan executable reference pack. H/I masih memerlukan applicable
   source/statutory validation dan scoped owner acceptance.
+  Koreksi owner 4 Oktober: pengembangan draft berjalan tanpa attendance aktual;
+  dua kalender tersedia pada **Payroll → Rancangan & Simulasi**. Formula Gate
+  membatasi pemakaian aktual, bukan pembangunan layar/kontrak/simulasi.
   [Register pengesahan Payroll](../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md)
   mengumpulkan keputusan yang sudah diterima dan seluruh pertanyaan tersisa dalam satu lembar kerja.
   Full accepted phases tetap 1/15 (6,7%); Formula Gate belum PASS.

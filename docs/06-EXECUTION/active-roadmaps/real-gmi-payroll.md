@@ -18,6 +18,9 @@ code_references:
   - scripts/payroll/gmi_p0_reference.py
   - scripts/payroll/gmi_p0_contract.json
   - tests/test_payroll_gmi_p0_reference.py
+  - services/payroll_design.py
+  - tests/test_payroll_design.py
+  - tests/test_payroll_design_browser.py
 ---
 
 # REAL GMI PAYROLL — EXECUTION ROADMAP
@@ -40,64 +43,70 @@ perubahan Payroll.
 
 ```mermaid
 flowchart LR
-    T1["1. Kunci paket awal"] --> T2["2. Data dan aturan"]
-    T2 --> T3["3. Buktikan hitungan"]
-    T3 -->|"Formula Gate PASS"| T4["4. Hitung dan approve"]
-    T4 --> T5["5. Bayar dan laporkan"]
-    T5 --> T6["6. UAT dan pilot"]
+    T1["1. Bentuk modul draft"] --> T2["2. Setup dua skema"]
+    T2 --> T3["3. Simulasi sintetis"]
+    T3 --> T4["4. Run dan review draft"]
+    T4 --> T5["5. Rancang pembayaran dan laporan"]
+    T5 --> T6["6. Validasi aktual dan aktivasi"]
 ```
 
 | Tahap | Hasil yang ingin dicapai | Syarat selesai | Posisi sekarang, 4 Oktober 2026 |
 |---|---|---|---|
-| **1. Kunci paket awal** | Tentukan Site/kelompok pegawai, periode target, komponen yang berlaku dan cara operator membuka Payroll. | Batas rilis pertama tercatat dan diterima owner; hal yang ditunda jelas. | Arah dua skema sudah diterima; paket pilot dan sumber aktual belum lengkap/disahkan. |
-| **2. Siapkan data dan aturan** | Daftar pegawai/penempatan, rate gaji, sumber waktu, potongan, BPJS/pajak dan pembuat/approver siap. | Setiap input punya sumber sah, aturan/versi berlaku, dan alasan blocker yang dapat ditindaklanjuti. | Safety, foundation kompensasi dan pengecekan kesiapan tersedia lokal; metadata/sumber applicable belum lengkap. |
-| **3. Buktikan hitungan** | Cocokkan hasil per komponen dengan pembanding independen; jelaskan selisih Excel. | Formula applicable diterima; tidak ada selisih material tanpa penjelasan atau sumber wajib yang UNKNOWN. | Draft P0 dan pembanding sintetis tersedia; BPJS/PPh21 serta rekonsiliasi nyata belum lulus. **Formula Gate BLOCKED.** |
-| **4. Pasang hitung dan approval GMI** | Operator dapat calculate, melihat asal angka, review dan approve satu payroll run yang tersimpan. | Hasil tersimpan benar, dapat ditelusuri, aman saat retry/reload, dan approved tidak berubah diam-diam. | Real engine/run GMI dan Matrix hasil baru belum diimplementasikan; menunggu tahap 3. |
-| **5. Sambungkan pembayaran dan laporan** | Siapkan bank/cash, bukti pembayaran, slip dan laporan yang memakai angka approved yang sama. | Pembayaran terbukti dan tidak ganda; detail/slip/laporan/export konsisten. | Slip/export existing ada; payment lifecycle dan laporan snapshot GMI penuh masih tahap berikutnya. |
-| **6. Uji pengguna dan mulai pilot** | Operator/owner mencoba alur lengkap dan menerima rilis untuk scope yang dipilih. | UAT diterima, checks/recovery selesai, scope/target jelas; tindakan deployment mendapat otorisasi tersendiri. | UAT dan aktivasi real GMI belum selesai. |
+| **1. Bentuk modul draft** | Tentukan bentuk fitur dari Excel dan kontrak HRIS; Head Office menjadi konteks utama, SII referensi pola outsourcing. | Paket pengembangan jelas dan parameter yang perlu disesuaikan tercatat. Tidak memerlukan peserta atau periode payroll nyata. | Arah pembangunan iteratif dan dua skema diterima melalui koreksi owner, 4 Oktober. |
+| **2. Setup dua skema** | Sediakan kalender 16–15 dan 1–akhir bulan bersama; basis MONTHLY/DAILY, komponen, metode dan nilai dapat diatur. | Draft dapat diubah tanpa mengubah kebijakan aktif; pengaturan belum lengkap ditandai. | Tab **Rancangan & Simulasi** tersedia lokal: contoh Head Office/Outsourcing, 27 kode dan 11 earning editable. Penyimpanan saat ini di browser. |
+| **3. Simulasi sintetis** | Coba prorata, hari/shift, potongan dan alokasi pembayaran terdahulu dengan contoh buatan; tampilkan asal angka. | Expected sintetis, batas input dan error/retry teruji; statutory yang belum tersedia tetap belum dihitung. | Dua kalender dihitung bersama; BPJS, PPh21 dan net final tetap belum dikonfigurasi. Reference P0 tersedia. |
+| **4. Run dan review draft** | Bangun alur peserta, snapshot, exceptions dan review dalam development dengan sumber sintetis. | Draft tersimpan, retry/reload aman dan kontrak approval menjaga sumber sah; mock tidak dapat menjadi payroll operasional. | Run/review GMI belum dibangun. Kontraknya dapat dirancang sekarang; pemakaian kalkulasi aktual mengikuti Formula Gate. |
+| **5. Rancang pembayaran dan laporan** | Bangun struktur bank/cash, slip/register dan status settlement dengan fixture development. | Semua keluaran merujuk snapshot yang sama; pembayaran nyata hanya memakai angka approved dan bukti sah. | Slip/export existing tersedia; lifecycle dan laporan GMI penuh belum tersedia. |
+| **6. Validasi aktual dan aktivasi** | Lengkapi rate, attendance approved, aturan applicable, saldo, akun dan scope aktual saat sudah tersedia. Rekonsiliasi dan UAT sebelum pemakaian nyata. | Formula Gate PASS, acceptance/recovery Phase O dan otorisasi target terpenuhi. | Data kehadiran aktual belum tersedia; **ini tidak menahan tahap pengembangan 1–5**. Aktivasi operasional tetap belum siap. |
 
 Pemetaan ke fase existing: **1 = B/D + desain grain K**, **2 = A/B/C/D/E/F + G1**,
 **3 = H/I + Formula Gate**, **4 = J/K/L + G2**, **5 = M/N**, **6 = O**.
-Sebagian drafting dapat beririsan; engine GMI tetap menunggu Formula Gate PASS.
-Syarat rinci setiap fase di bawah tetap berlaku.
+Tahap 2–5 boleh dibangun bertahap dengan data sintetis dan konfigurasi draft.
+Formula Gate membatasi **kalkulasi/approval operasional**, bukan pembangunan layar,
+kontrak, simulasi atau pengujian lokal. Full exit fase teknis tetap memerlukan
+syarat rinci di bawah; prototype tidak otomatis menutup fase tersebut.
 
-**Posisi kita: persiapan tahap 2–3 sudah berjalan; tahap 1 perlu dikunci sebelum
-formula dibekukan.** P0 sebelumnya menghasilkan draft dan alat pembanding lokal,
-belum payroll produksi. Yang paling dekat adalah menetapkan paket pertama dan
-menutup sumber/aturan yang benar-benar memengaruhi paket tersebut.
+**Posisi kita: modul draft tahap 2–3 sudah tersedia lokal.** Kita membangun bentuk
+modul yang bisa disesuaikan, memakai Excel sebagai referensi struktur. Pemilihan
+bulan atau contoh nominal di simulasi tidak menetapkan payroll aktual. Langkah
+berikut adalah menyiapkan kontrak konfigurasi tersimpan dan run/review draft.
 
 ### Batas paket pertama agar pekerjaan tidak melebar
 
-Gunakan satu catatan **scope rilis** dalam
+Gunakan satu catatan **scope pengembangan dan aktivasi** dalam
 [register pengesahan](../../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md#scope-rilis-pertama-untuk-peta-owner).
-Isinya: target periode, Site/kelompok pegawai, skema/basis upah, komponen applicable,
-sumber dan akun berwenang, jalur operator, serta hal yang ditunda beserta alasannya.
-Field aktual yang belum tersedia tetap ditulis BELUM TERISI, bukan ditebak.
+Paket sekarang adalah **modul draft iteratif**, belum pelaksanaan gaji nyata.
+Defaults desain boleh dipilih dari workbook/pola repo, lalu disesuaikan belakangan.
+Fakta aktual yang belum tersedia tetap kosong atau belum dikonfigurasi.
 
-- Target Payroll tetap **dua kalender, satu mesin komponen**: 16 bulan sebelumnya–15
-  bulan berjalan dan 1–akhir bulan. Pilot operasional dapat bertahap sesuai scope
-  yang diterima; tidak membentuk engine terpisah atau menghapus target skema kedua.
-- Gaji/allowance, sumber waktu approved, potongan applicable, pajak/BPJS applicable,
-  review/approval, bukti pembayaran, slip dan laporan dasar harus lengkap untuk
-  pegawai pilot. Medical, kasbon, Wagely, THR, backpay dan Penggantian menjadi wajib
-  ketika ada pada scope tersebut; transaksi/sumber yang belum sah menjadi blocker.
+- **Dua kalender dibangun sekaligus:** 16 bulan sebelumnya–15 bulan berjalan dan
+  1–akhir bulan. Keduanya memakai komponen yang sama; MONTHLY/DAILY adalah pilihan
+  basis upah yang terpisah. Tidak perlu memilih satu kalender atau bulan aktual
+  sebelum melanjutkan pembangunan.
+- **Head Office** adalah konteks utama mencoba modul; **SII** menjadi referensi
+  pola outsourcing. Label workbook SII belum membuktikan canonical Site/Client ID.
+  Penempatan memakai `sites.id`; Project/Branch adalah alias lokasi yang sama,
+  Client tetap owner komersial. Prototype tidak menciptakan lokasi/peserta nyata.
+- Struktur gaji, allowance, waktu, kasbon/Wagely, medical, THR/backpay, statutory,
+  run/review, pembayaran dan keluaran tetap mengikuti 12 submodul existing.
+  Implementasikan bertahap; bagian unfinished ditampilkan belum dikonfigurasi.
+  Input sintetis bukan sumber attendance approved dan hasil parsial bukan net final.
 - Integrasi bank langsung, GL/invoice Client, analytics lanjutan, perombakan seluruh
   Project Workspace dan perluasan Bulk Operations bukan syarat umum rilis Payroll.
   Tambahan tersebut hanya masuk bila ada kebutuhan langsung dan scope yang diterima.
 - Temuan baru dicatat dengan dampak terhadap paket pertama. Kerjakan yang diperlukan
-  untuk kebenaran angka, akses, integritas, recovery atau alur pilot; enhancement
+  untuk kebenaran angka, akses, integritas, recovery atau alur modul; enhancement
   unrelated masuk daftar tindak lanjut. Scope yang berubah harus menyebut alasan,
   dependency, kriteria selesai dan keputusan owner, bukan otomatis menambah modul.
-- Selesai berarti seluruh kriteria applicable untuk **scope yang diterima** terbukti
-  dan diterima owner, mengikuti Phase O; tidak berarti seluruh ide enterprise pada
-  proposal harus dibangun. Kewajiban pegawai applicable tidak boleh dianggap nol
-  atau dikeluarkan hanya karena belum ada data.
+- Checkpoint draft selesai setelah flow yang disebut teruji dan batasnya jelas.
+  Pemakaian operasional memerlukan seluruh kriteria applicable diterima mengikuti
+  Phase O. Adjustment desain berikutnya tidak menulis ulang approved history.
 
-Saat operator belum dapat memberi jawaban, defaults desain dari proposal dapat
-ditinjau owner. Fakta seperti rate approved, saldo, kepesertaan, periode aktual,
-payment reference dan akun approver tetap diambil dari sumber berwenang HR/Finance;
-standar umum tidak menciptakan fakta tersebut. Tidak perlu menjawab 74 butir sekaligus:
-review yang relevan terhadap paket pertama, pertahankan status butir lainnya.
+**Tidak perlu meminta 74 keputusan atau data kehadiran untuk membangun draft.**
+Fakta seperti rate approved, saldo, kepesertaan, payment reference dan akun approver
+dilengkapi pada validasi operasional. Standar umum memberi bentuk konfigurasi,
+bukan menciptakan fakta tersebut. Defaults yang sudah diotorisasi untuk draft tidak
+perlu ditanyakan ulang sebagai prerequisite pengembangan.
 
 ### Dokumen mana yang perlu dibuka
 
@@ -124,7 +133,8 @@ ketika meninjau rumus/contoh angka. Buka dokumen lain ketika memerlukan detail/b
 
 `Draft` = rancangan dapat ditinjau; `tersedia lokal` = code/checkpoint sudah ada;
 `disetujui` = keputusan yang disebut sudah diterima; `BLOCKED` = ada prerequisite
-yang belum terpenuhi; `siap produksi` memerlukan gate Phase O. Kelimanya tidak setara.
+untuk tindakan/cakupan tertentu yang belum terpenuhi; `siap produksi` memerlukan
+gate Phase O. Formula Gate BLOCKED tidak berarti pembangunan draft ikut berhenti.
 
 **12 submodul** adalah kelompok fitur pada proposal; **15 fase/5 batch** adalah
 rincian pekerjaan implementasi; **P0/P1/P2** adalah prioritas. Peta enam tahap adalah
@@ -140,8 +150,8 @@ membuka ulang keputusan yang sudah diterima tanpa alasan perubahan yang tercatat
 
 ```text
 FOUNDATION AUDIT COMPLETE
-POLICY & AUTHORITY RESOLUTION REQUIRED
-BEFORE FORMULA FREEZE
+DRAFT MODULE DEVELOPMENT ACTIVE — BOTH CALENDARS
+ACTUAL POLICY & AUTHORITY REQUIRED BEFORE OPERATIONAL ACTIVATION
 ```
 
 Roadmap aktif utama untuk concern Payroll GMI. Dokumen ini mengatur pekerjaan
@@ -164,6 +174,12 @@ Checkpoint terbaru: Batch 2 ditutup sebagai arah policy/desain. Batch 3 memiliki
 G1 Matrix diagnostik yang selesai lokal, draft formula dan reference cases sintetis.
 H formula acceptance dan I rekonsiliasi nyata masih terbuka; G2 mengikuti Batch 4.
 Formula Gate tetap BLOCKED. Bagian checkpoint sebelumnya adalah history.
+
+**Modul draft — 4 Oktober 2026:** koreksi owner mengotorisasi pembangunan iteratif
+dua skema tanpa menunggu data attendance/keputusan operator. Tab Rancangan & Simulasi
+menyediakan input sintetis, preview/trace dan simpan draft di browser. Statutory dan
+net final belum dihitung; run/persistensi server/approval GMI belum tersedia.
+Lihat [evidence modul draft](../../07-EVIDENCE/payroll-gmi-draft-module-2026-10-04.md).
 
 **P0 lokal — 4 Oktober 2026:** tersedia kamus 27 komponen, spesifikasi H v0.1,
 requirements source manifest dan reference pack I executable sintetis. Instruksi
@@ -245,13 +261,15 @@ bukan hasil pengujian roadmap atau bukti defect tersebut telah diperbaiki.
    authority/policy. H dan I dapat beriterasi sebelum Formula Gate PASS.
 4. **Batch 4 — J + K + L:** engine, run persistence/lifecycle, review/approval, G2
    wiring calculation/trace/summary/variance. Setujui desain grain K lebih awal
-   pada B/E/H; lakukan schema dan integrasi K setelah persetujuan grain dan gate.
+   pada B/E/H. Draft kontrak/layar dan rehearsal fixture boleh dimulai sekarang;
+   integrasi/migration operasional memerlukan accepted grain dan gate aktual.
 5. **Batch 5 — M + N + O:** payment/publication, snapshot reports, owner UAT dan
    controlled-production acceptance. Implementasi selesai bukan izin deployment.
 
-**Critical path:** A → B + D (terutama POL-01/02) → C + E → F/G1 dan H ↔ I
+**Critical path pemakaian operasional:** A → B + D (terutama POL-01/02) → C + E → F/G1 dan H ↔ I
 → Formula Gate PASS → kontrak K yang disepakati → J/K → G2/L → M/N → O.
-Ini dependency graph, bukan kewajiban paralel atau urutan huruf yang mengabaikan gate.
+Draft H/I/J/K/G2/L dan struktur M/N dapat beriterasi dengan data sintetis sebelum
+gate PASS. Graph ini tidak menjadi alasan meminta data nyata sebelum pembangunan.
 
 ## PHASE A — P0 Payroll Safety
 
@@ -550,6 +568,11 @@ terpisah dari production engine J dan reviewer sign-off.
 
 ## Formula Gate — prasyarat J
 
+Gate ini prasyarat **pemakaian engine J untuk payroll aktual**, bukan prerequisite
+untuk seluruh pengembangan J/K/G2. Layar, konfigurasi, kontrak snapshot/run dan
+simulasi boleh dibangun sekarang dengan sumber sintetis yang eksplisit. Synthetic
+preview tidak dapat disubmit ke approval/payment/publikasi payslip operasional.
+
 **Current: BLOCKED / NOT PASSED.** Gate PASS hanya jika semua berikut selesai:
 
 - [ ] A safety verified; B source authority serta K period/run grain accepted.
@@ -577,8 +600,9 @@ component trace, cash/tax/employer totals, full adjustment recalc, idempotent re
 dan stale-authority guard. Overtime adapter mengonsumsi approved locked amount;
 Payroll tidak mengambil alih calculation owner Overtime.
 
-**Dependencies:** **Formula Gate PASS**, accepted K contract; persistence K dan
-integration J dikerjakan berurutan sesuai kebutuhan, tanpa schema tebakan.
+**Dependencies:** prototype/kontrak J/K dapat berkembang dari baseline draft dengan
+fixture lokal. Kalkulasi aktual memerlukan **Formula Gate PASS** dan accepted K
+contract; persistence/integration mengikuti kontrak yang direview.
 
 **Exit Criteria:** same snapshot/version menghasilkan hasil sama; tidak ada mutation
 approved history, silent zero/fallback, duplicate amount atau unexplained net gap.
@@ -587,7 +611,11 @@ approved history, silent zero/fallback, duplicate amount atau unexplained net ga
 snapshot immutability, idempotency dan net reconciliation tests.
 
 **Progress:**
-- [-] Implementasi engine setelah Formula Gate dan K contract accepted.
+- [-] Preview draft dua kalender tersedia pada `services/payroll_design.py`; tidak
+  membaca sumber payroll dan tidak menyimpan hasil engine aktual. Adapter official,
+  statutory, multi-slice dan snapshot engine J masih belum tersedia.
+- [-] Kembangkan kontrak/adapter secara iteratif; aktifkan kalkulasi aktual setelah
+  Formula Gate dan K contract accepted.
 - [ ] Buktikan calculation/trace dan sambungkan G2 menggunakan snapshot nyata.
 
 ## PHASE K — Payroll Run
@@ -603,8 +631,9 @@ Setujui earning/tax/payment grain dan Site cost allocation sebelum schema. Tinja
 existing `(employee_id, period)` uniqueness/consumers, jangan menghapus compatibility
 tanpa bukti dan strategi migrasi/recovery.
 
-**Dependencies:** B/D/E/H conceptual grain design mendahului J; implementasi
-schema/lifecycle di Batch 4 setelah kontrak accepted, A dan Formula Gate PASS.
+**Dependencies:** B/D/E/H conceptual grain design mendahului integrasi J. Desain
+dan rehearsal lifecycle boleh memakai fixture development sebelum Formula Gate;
+operational schema/activation mengikuti accepted contract, A dan gate aktual.
 
 **Exit Criteria:** dua run yang sah pada bulan sama tidak bertabrakan, retry tidak
 duplicate, approved correction tidak overwrite, control totals = participant snapshots.
@@ -734,20 +763,25 @@ benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpe
 
 ## NEXT EXECUTABLE BATCH
 
-**Current, 4 Oktober 2026 — tutup scope dan gate H/I pada Batch 3.** Ikuti
+**Current, 4 Oktober 2026 — lanjutkan modul draft tahap 2–4.** Ikuti
 [peta owner](#mulai-di-sini--peta-pemasangan-payroll-gmi). G1 diagnostic Matrix,
 foundation kompensasi dan reference pack P0 sudah tersedia lokal; tidak perlu
 mengerjakan ulang blueprint/synthetic pack sebagai deliverable yang belum ada.
 
-Langkah terdekat: isi/terima batas rilis pertama pada register; gunakan draft P0
-untuk scoped formula review, applicable statutory validation dan source manifest;
-kemudian rekonsiliasi accepted cases. Sumber nyata tetap di tempat berizin. Material
-UNKNOWN harus ditutup untuk scope terkait sebelum Formula Gate PASS.
+Tab Rancangan & Simulasi merupakan checkpoint pertama: dua kalender selalu tersedia,
+nilai/metode earning dan potongan editable, contoh Head Office/Outsourcing memakai
+angka buatan, hasil menampilkan trace dan status statutory belum dikonfigurasi.
+Simpan di browser belum merupakan master konfigurasi server atau payroll run.
 
-Final acceptance D/E dan full B/C/F tetap prerequisite yang relevan; tidak ditutup
-oleh arithmetic sintetis. Jangan menjalankan engine J/schema K/migration operational
-atau mengaktifkan compensation karena draft reference lulus. Enhancement unrelated
-tidak ditambahkan ke paket ini otomatis.
+Langkah terdekat adalah **kontrak konfigurasi versioned dan run/review draft**:
+pakai preset serta fixture yang ada untuk menentukan bentuk penyimpanan, peserta,
+snapshot dan state. Pertahankan guard tenant/permission dan ADR-005. Tidak meminta
+attendance, bulan payroll aktual atau jawaban operator sebagai syarat drafting.
+
+Penyesuaian nominal, mapping Site, aturan applicable dan akun aktual menyusul pada
+validasi operasional; Material UNKNOWN ditutup sebelum Formula Gate PASS. Fixture
+lulus tidak mengaktifkan compensation, mengesahkan statutory atau mengotorisasi
+migration/deployment operational. Enhancement unrelated tidak menambah paket ini.
 
 ## Batch 1 — Source Authority Matrix (checkpoint B)
 
@@ -1806,6 +1840,11 @@ Gate dan source/policy acceptance lulus.
 Daftar lengkap dengan ID pertanyaan, keputusan terdahulu dan form jawaban ada pada
 [register pengesahan Payroll](../../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md).
 Tabel di bawah tetap ringkasan empat gate, bukan daftar pertanyaan lengkap.
+
+**Berlaku untuk pemakaian operasional.** Setelah koreksi owner 4 Oktober, pertanyaan
+ini tidak menahan pembangunan modul. Defaults proposal/reference P0 dipakai untuk
+draft; jawaban/source actual dilengkapi saat validasi aktual. Tidak perlu meminta
+seluruh jawaban operator setiap melanjutkan checkpoint development.
 
 Empat gate berikut **BELUM SELESAI**. Jawaban operator merupakan evidence bisnis;
 validation engineering dan otorisasi deployment tetap harus dipenuhi masing-masing.

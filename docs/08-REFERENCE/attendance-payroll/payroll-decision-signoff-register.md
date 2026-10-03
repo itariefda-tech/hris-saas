@@ -82,27 +82,28 @@ ditafsirkan sebagai penerimaan angka/akun yang belum tersedia.
 
 ## Scope rilis pertama untuk peta owner
 
-Bagian ini adalah ringkasan batas rilis dari keputusan dalam register yang sama,
-bukan policy/register baru. Gunakan sebelum formula freeze agar pekerjaan berikut
-punya target selesai. Nilai yang belum tersedia tetap BELUM TERISI. Keputusan detail
-tetap memakai ID existing; acceptance scope tidak mengesahkan nominal atau policy
-yang masih unresolved.
+Bagian ini merangkum paket pengembangan dan kebutuhan aktivasi pada register yang
+sama. **Koreksi owner 4 Oktober 2026: bangun modul draft yang bisa disesuaikan;
+dua skema bersama; Head Office konteks utama, SII referensi outsourcing. Data
+kehadiran belum tersedia dan bukan prerequisite pembangunan.** Keputusan detail
+tetap memakai ID existing; mandat drafting tidak mengesahkan nominal/statutory
+aktual atau seluruh jawaban proposal.
 
 | Isi scope | Ringkasan sekarang / yang perlu dicatat | Rujukan keputusan existing |
 |---|---|---|
-| Target periode | Tahun/bulan payroll pertama dan tanggal berlaku aktual BELUM TERISI. | P01-Q1 |
-| Site dan kelompok pegawai | Canonical Site serta peserta pilot, termasuk employment/movement applicable, BELUM TERISI. Tidak menyimpan daftar PII di dokumen ini. | P01-Q1/Q2/Q5, P02-Q1/Q6 |
-| Skema dan basis upah | Target dua skema sudah diterima: cutoff16–15/payday30 dan kalender/payday10 bulan berikutnya. Mapping Site, MONTHLY/DAILY, rate version dan cutover aktual BELUM TERISI. | P01-A1/A2/A3/A6, P01-Q1/Q2, P02-Q1/Q3 |
-| Komponen/transaksi applicable | Kamus 27 kode dan proposed methods tersedia pada P0. Daftar komponen yang digunakan peserta pilot dan accepted treatment BELUM DIKUNCI. Hak/potongan applicable tidak dapat dihilangkan untuk menghindari blocker. | P02-Q3, P03-Q1/Q2, P06/P07/P08/P09/P10 |
-| Sumber approved | Referensi rate/time/Finance/statutory/YTD/ledger/payment yang diperlukan, status missing/valid dan tempat penyimpanan berizin BELUM LENGKAP. Unknown bukan zero. | P02-Q1/Q6, P04, P08/P09/P10, REC |
-| Pembuat dan pemeriksa | Account/scope maker, approver independen dan fungsi Finance/Tax aktual BELUM TERISI; gunakan setup berizin, tidak menyalin credentials. | GOV-Q1/Q2/Q3 |
-| Jalur operator | Global Payroll atau entrypoint Project existing yang akan dipakai pada pilot BELUM DITETAPKAN. Pilihan navigasi tidak menjadi engine/owner baru. | [Kontrak runtime Payroll](../../05-MODULES/payroll.md), [Project entrypoint Payroll](../../06-EXECUTION/active-roadmaps/project-workspace.md#11-phase-f--payroll); scope Phase O |
-| Yang ditunda | Proposal umum menempatkan integrasi bank langsung/analytics lanjutan dan perluasan workspace di luar kebutuhan baseline. Daftar penundaan rilis yang disepakati beserta applicability/alasan BELUM DIKUNCI. | REL-Q1/Q2, DEP; accepted release scope H/O |
+| Target periode | Draft bebas memilih bulan untuk contoh; default September 2026 bukan periode gaji aktual. Tahun/masa aktual dilengkapi sebelum validasi statutory/aktivasi. | P01-Q1 |
+| Site dan kelompok pegawai | Head Office untuk mencoba modul; SII contoh pola outsource berdasarkan arahan owner dan workbook. Tidak membuat peserta atau mapping ID nyata. Site/Project/Branch adalah satu penempatan canonical; Client terpisah. | P01-Q1/Q2/Q5, P02-Q1/Q6 |
+| Skema dan basis upah | Bangun cutoff16–15/payday30 dan kalender/payday10 bulan berikutnya sekaligus; MONTHLY/DAILY configurable. Mapping Site dan tanggal berlaku aktual menyusul. | P01-A1/A2/A3/A6, P01-Q1/Q2, P02-Q1/Q3 |
+| Komponen/transaksi applicable | Representasikan 27 kode; defaults draft bisa diubah. Preview awal menyediakan 11 earning, kasbon/potongan dan alokasi THR/Wagely; statutory tetap belum dikonfigurasi. Applicability aktual diverifikasi sebelum net final. | P02-Q3, P03-Q1/Q2, P06/P07/P08/P09/P10 |
+| Sumber approved | Pembangunan memakai input/fixture sintetis. Integrasi aktual tetap mengikuti approved Timesheet/locked Overtime, rate/Finance/statutory/YTD/ledger sah; data belum ada tidak menahan drafting. | P02-Q1/Q6, P04, P08/P09/P10, REC |
+| Pembuat dan pemeriksa | Role/guard existing dipertahankan; workflow draft dirancang dengan akun fixture. Akun aktual dan pemisahan maker/approver diverifikasi sebelum pemakaian. | GOV-Q1/Q2/Q3 |
+| Jalur operator | Mulai melalui **Global Payroll → Rancangan & Simulasi**. Project memakai entrypoint canonical existing ketika diperlukan; tidak membentuk owner/engine baru. | [Kontrak runtime Payroll](../../05-MODULES/payroll.md), [Project entrypoint Payroll](../../06-EXECUTION/active-roadmaps/project-workspace.md#11-phase-f--payroll); scope Phase O |
+| Yang ditunda | Pemakaian data/pembayaran nyata, pengesahan applicable rules, UAT/aktivasi menunggu sumber dan otorisasi target. Bank langsung, GL/invoice, analytics dan perluasan workspace bukan paket draft sekarang. | REL-Q1/Q2, DEP; accepted release scope H/O |
 
-Review hanya pilihan desain dan fakta yang applicable untuk paket tersebut. Bila
-operator belum tersedia, owner dapat meninjau defaults proposal; fakta nominal,
-saldo, kepesertaan dan bukti pembayaran tetap memerlukan sumber sah HR/Finance.
-Tidak perlu mengulang keputusan yang sudah DISETUJUI.
+Pengembangan berikut memakai defaults draft tanpa meminta 74 jawaban terlebih dulu.
+Status MENUNGGU/UNKNOWN pada fakta nominal, saldo, kepesertaan dan pembayaran
+merujuk **kesiapan operasional**, bukan larangan membangun modul. Tidak perlu
+mengulang keputusan yang sudah DISETUJUI.
 
 Penerimaan paket mencatat **scope/version, ID keputusan applicable, hal yang masih
 BLOCKED/ditunda beserta alasan, reviewer dan tanggal penerimaan**. Gunakan form

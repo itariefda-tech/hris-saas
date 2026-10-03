@@ -171,3 +171,37 @@ Known limitation: operator acceptance, actual approved rates/identities/membersh
 opening balances/YTD, source replacement, statutory target applicability, real
 reconciliation dan production authorization belum tersedia. Proposal mengisi pilihan
 desain dan SOP, bukan menciptakan fakta tersebut.
+
+## Telaah lanjutan konteks SII — 4 Oktober 2026
+
+Setelah owner menjelaskan Head Office sebagai konteks utama dan SII sebagai contoh
+outsourcing, workbook yang sama dibaca ulang lokal/read-only memakai ZIP/XML stdlib.
+Fingerprint SHA-256 tetap
+`0842744818bd1e551335df84237816ba0f78882c4699b4cfab2271e326e76a26`.
+Filter: baris Masterdata mulai row 7 dengan business key numerik teridentifikasi di
+C, dan label Project di AX mengandung `SII` tanpa membedakan kapitalisasi. Hasilnya
+**63 baris historis**, bukan 63 pegawai unik, headcount aktif atau canonical Site.
+
+| Pola pada baris berlabel SII | Jumlah occurrence nonzero | Locator |
+|---|---:|---|
+| Gaji pokok | 63 | Masterdata!J |
+| FIX OT | 63 | Masterdata!O |
+| Title allowance | 7 | Masterdata!P |
+| Wagely | 35 | Masterdata!AK |
+| Kasbon | 7 | Masterdata!AI |
+| Backpay | 10 | Masterdata!AB |
+| THR | 9 | Masterdata!AA |
+
+Sebanyak 36 baris memakai formula pokok dan 27 memakai formula FIX OT; lookup/formula
+allowance menunjukkan bahwa nama Daily/Shift tidak cukup menentukan metode unit.
+THR pada sembilan baris tersebut masih mempunyai external formula, sehingga cached
+amount tidak membuktikan entitlement atau settlement. Angka individual tidak
+disalin; file tidak dimutasi atau diunggah.
+
+Kesimpulan desain: preset outsourcing perlu merepresentasikan pokok/FIX OT beserta
+allowance dan transaksi kasbon, Wagely, THR/backpay yang dapat dikonfigurasi. Nominal
+preset UI sengaja dibuat sintetis; pola workbook tidak menetapkan rate, payday,
+denominator, treatment statutory atau mapping Site/Client SII. Head Office tetap
+konteks yang dipilih owner, bukan klaim hasil filter workbook. Implementasi dan
+verification follow-up berada pada
+[evidence modul draft](payroll-gmi-draft-module-2026-10-04.md).
