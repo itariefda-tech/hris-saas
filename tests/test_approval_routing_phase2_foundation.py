@@ -205,11 +205,13 @@ def test_registry_is_single_validated_source_and_permissions_default_off(monkeyp
         "coordinator_then_admin",
         "coordinator_then_supervisor_then_admin",
     }
-    assert len(APPROVAL_TYPE_REGISTRY) == 13
+    assert len(APPROVAL_TYPE_REGISTRY) == 14
     assert APPROVAL_TYPE_REGISTRY["payroll_compensation_rate"].decision_permission == "approve_requests"
     assert APPROVAL_TYPE_REGISTRY["payroll_compensation_exception"].allowed_routes == ("admin_direct",)
     assert APPROVAL_TYPE_REGISTRY["leave_absence"].owner == "leave"
     assert APPROVAL_TYPE_REGISTRY["duty_coverage_planned"].owner == "duty_coverage"
+    assert APPROVAL_TYPE_REGISTRY["shift_swap"].owner == "roster"
+    assert APPROVAL_TYPE_REGISTRY["shift_swap"].allowed_routes == ("coordinator_or_admin",)
     with pytest.raises(TypeError):
         APPROVAL_TYPE_REGISTRY["parallel_owner"] = object()
 

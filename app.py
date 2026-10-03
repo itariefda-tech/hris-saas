@@ -56646,7 +56646,9 @@ def _init_db() -> None:
         from services.approval_routing import ensure_schema as ensure_approval_routing_schema
         ensure_approval_routing_schema(conn)
         from services.approval_routing import ensure_phase3_schema as ensure_approval_routing_phase3_schema
+        from services.shift_swap import ensure_schema as ensure_shift_swap_schema
         ensure_approval_routing_phase3_schema(conn)
+        ensure_shift_swap_schema(conn)
         from services.mobile_api import ensure_mobile_api_schema
         ensure_mobile_api_schema(conn)
         from services.recruitment import ensure_recruitment_schema
@@ -84326,6 +84328,19 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
             "reason": None if team_approvals_enabled else "NO_ACTIVE_DANRU_MANDATE",
             "version": 1,
         },
+        "shift_swaps": {
+            "enabled": bool(
+                attendance_enabled
+                and _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False)
+                and _duty_coverage_feature_enabled(int(tenant_id))
+            ),
+            "reason": None
+            if attendance_enabled
+            and _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False)
+            and _duty_coverage_feature_enabled(int(tenant_id))
+            else "SHIFT_SWAP_NOT_AVAILABLE",
+            "version": 1,
+        },
         "leave": {
             "enabled": leave_enabled,
             "reason": leave_reason,
@@ -99467,7 +99482,8 @@ def supervisor_api_bp() -> Blueprint:
 
     def _error(error):
         from services.approval_routing import ApprovalRoutingError
-        if isinstance(error, ApprovalRoutingError):
+        from services.shift_swap import ShiftSwapError
+        if isinstance(error, (ApprovalRoutingError, ShiftSwapError)):
             return jsonify(ok=False, code=error.code, message=error.message), error.http_status
         return jsonify(ok=False, code="approval_internal_failure", message="Permintaan Persetujuan gagal."), 500
 
@@ -99838,11 +99854,12 @@ def _approval_routing_admin_runtime():
 
 def approval_routing_admin_bp() -> Blueprint:
     bp = Blueprint("approval_routing_admin", __name__, url_prefix="/dashboard/admin/approval-routing")
-    managed_types = frozenset({"leave_absence", "duty_coverage_planned"})
+    managed_types = frozenset({"leave_absence", "duty_coverage_planned", "shift_swap"})
 
     def _error(error):
         from services.approval_routing import ApprovalRoutingError
-        if isinstance(error, ApprovalRoutingError):
+        from services.shift_swap import ShiftSwapError
+        if isinstance(error, (ApprovalRoutingError, ShiftSwapError)):
             return jsonify(ok=False, code=error.code, message=error.message), error.http_status
         return jsonify(ok=False, code="approval_internal_failure", message="Operasi Approval Routing gagal."), 500
 
@@ -99856,7 +99873,7 @@ def approval_routing_admin_bp() -> Blueprint:
             raise ApprovalRoutingError(
                 "approval_invalid_payload", "Approval type control plane tidak tersedia.", 422
             )
-        if approval_type == "duty_coverage_planned" and not _duty_coverage_feature_enabled(
+        if approval_type in {"duty_coverage_planned", "shift_swap"} and not _duty_coverage_feature_enabled(
             _resolve_tenant_id_for_user(_current_user())
         ):
             from services.approval_routing import ApprovalRoutingError
@@ -99869,6 +99886,14 @@ def approval_routing_admin_bp() -> Blueprint:
     def _validate_managed_policy(payload: dict) -> str:
         approval_type = _managed_type(payload)
         route_key = str(payload.get("route_key") or "").strip()
+        if approval_type == "shift_swap" and route_key != "coordinator_or_admin":
+            from services.approval_routing import ApprovalRoutingError
+
+            raise ApprovalRoutingError(
+                "approval_invalid_payload",
+                "Tukar Tugas hanya memakai route DANRU dengan fallback pusat.",
+                422,
+            )
         if approval_type == "leave_absence":
             supported_routes = {
                 "admin_direct", "supervisor_primary", "coordinator_primary",
@@ -99904,7 +99929,7 @@ def approval_routing_admin_bp() -> Blueprint:
                        sla_minutes, takeover_after_sla, version, effective_from,
                        effective_to, status
                 FROM approval_routing_policies
-                WHERE tenant_id = ? AND approval_type IN ('leave_absence', 'duty_coverage_planned')
+                WHERE tenant_id = ? AND approval_type IN ('leave_absence', 'duty_coverage_planned', 'shift_swap')
                 ORDER BY id DESC
                 """,
                 (service.tenant_id,),
@@ -99930,7 +99955,7 @@ def approval_routing_admin_bp() -> Blueprint:
                 SELECT task_key, routing_status, revision, takeover_after_at,
                        current_step_sequence
                 FROM approval_instances
-                WHERE tenant_id = ? AND approval_type IN ('leave_absence', 'duty_coverage_planned')
+                WHERE tenant_id = ? AND approval_type IN ('leave_absence', 'duty_coverage_planned', 'shift_swap')
                   AND routing_status IN ('ACTIVE', 'BLOCKED')
                   AND takeover_after_at IS NOT NULL
                 ORDER BY takeover_after_at, id
@@ -99959,11 +99984,16 @@ def approval_routing_admin_bp() -> Blueprint:
                 (service.tenant_id, int(actor["user_id"])),
             ).fetchall()
         ]
+        from services.shift_swap import ShiftSwapService
+        shift_swaps = ShiftSwapService(
+            service.conn, service.tenant_id, feature_enabled=True
+        ).list_for_approver(actor={**actor, "employee_id": 0})
         return {
             "policies": policies,
             "responsibilities": responsibilities,
             "takeovers": takeovers,
             "field_cases": field_cases,
+            "shift_swaps": shift_swaps,
         }
 
     @bp.route("", methods=["GET"])
@@ -100156,6 +100186,23 @@ def approval_routing_admin_bp() -> Blueprint:
             result = responsibility.create(_get_json(), actor=actor)
             service.conn.commit()
             return jsonify(ok=True, data=result), 201
+        except Exception as error:
+            service.conn.rollback()
+            return _error(error)
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/shift-swaps/<swap_key>/decision", methods=["POST"])
+    def shift_swap_decision_api(swap_key: str):
+        service, _responsibility, actor = _approval_routing_admin_runtime()
+        try:
+            from services.shift_swap import ShiftSwapService
+
+            result = ShiftSwapService(
+                service.conn, service.tenant_id, feature_enabled=True
+            ).decide(swap_key, _get_json(), actor={**actor, "employee_id": 0})
+            service.conn.commit()
+            return jsonify(ok=True, data=result), 200
         except Exception as error:
             service.conn.rollback()
             return _error(error)

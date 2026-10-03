@@ -586,6 +586,25 @@ Employee dan jabatan, kode Shift per tanggal, H.K/OFF, legenda Shift, serta peng
 operasional. Endpoint export mempertahankan tenant dan Site scope pengguna serta tidak
 melakukan persistence.
 
+### Employee Tukar Tugas dua arah
+
+Tukar Tugas adalah workflow insidental terpisah dari Perubahan Terjadwal Crew dan
+Leave. Employee memilih satu roster tugas miliknya dan satu roster tugas Employee
+pasangan dalam Site yang sama melalui Android. Pasangan wajib memberi consent sebelum
+Approval Routing membuat task DANRU. Bila mandat tidak tersedia, actor DANRU adalah
+salah satu peserta, atau mandat efektif berbeda antar tanggal, route
+`coordinator_or_admin` memilih penerima pusat yang sudah ditugaskan.
+
+Pengajuan normal ditutup 12 jam sebelum Shift paling awal. Server merevalidasi
+Assignment, Shift, overlap, minimum rest tenant yang enforced, lock, publication,
+Attendance evidence, source checksum, dan CAS tepat sebelum Apply. Untuk dua tanggal,
+kedua Employee wajib memiliki roster pada kedua tanggal; seluruh dua atau empat baris
+ditukar dalam satu transaksi. `employee_rosters` tetap authority dan hanya payload
+jadwal yang berpindah, sedangkan identitas Employee, Assignment, Client, dan Site tidak.
+Event request/consent/decision bersifat append-only. Sesudah Apply, reversal harus
+berupa pengajuan baru. Emergency sesudah cut-off memakai Duty Coverage, dan Leave baru
+tetap dibutuhkan bila Employee tidak dapat menjalankan roster hasil pertukaran.
+
 ### Project Setup Shift entrypoint
 
 `/dashboard/admin/projects/<site_id>/scheduling/shift-setup` renders the existing

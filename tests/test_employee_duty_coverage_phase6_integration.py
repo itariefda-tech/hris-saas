@@ -168,6 +168,9 @@ def test_batch1_mobile_employee_dashboard_exposes_danru_final_inbox(
         assert bootstrap.get_json()["data"]["authorization"]["capabilities"][
             "team_approvals"
         ]["enabled"] is True
+        assert bootstrap.get_json()["data"]["authorization"]["capabilities"][
+            "shift_swaps"
+        ]["enabled"] is True
         inbox = client.get(
             "/api/v1/mobile/employee/team-approvals", headers=mobile_headers
         )

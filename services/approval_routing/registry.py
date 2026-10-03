@@ -236,6 +236,18 @@ APPROVAL_TYPE_REGISTRY = MappingProxyType(
             "duty_coverage.approve",
             "scheduling",
         ),
+        "shift_swap": _spec(
+            "shift_swap",
+            "routine",
+            "roster",
+            "ShiftSwapApprovalAdapter",
+            "shift_swap_requests",
+            ("PENDING_APPROVAL",),
+            "Tukar Tugas",
+            ("coordinator_or_admin",),
+            "approval.routine.decide",
+            "scheduling",
+        ),
         "employee_movement": _spec(
             "employee_movement",
             "high_risk",

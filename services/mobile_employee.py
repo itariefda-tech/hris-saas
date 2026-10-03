@@ -87,6 +87,179 @@ def register_employee_routes(bp, h):
             retryable=True,
         )
 
+    def shift_swap_runtime():
+        actor, denied = identity()
+        if denied is not None:
+            return None, denied
+        user, employee, tenant = actor
+        if (
+            not h._bool_setting(h.current_app.config.get(h.APPROVAL_ROUTING_ENABLED_CONFIG), False)
+            or not h._duty_coverage_feature_enabled(int(tenant))
+        ):
+            return None, h._mobile_error(
+                "SHIFT_SWAP_DISABLED", "Fitur Tukar Tugas belum aktif untuk tenant ini.", 404
+            )
+        from services.shift_swap import ShiftSwapService
+
+        conn = h._db_connect()
+        permissions = {
+            key for key in ("approval.routine.decide",)
+            if h._tenant_user_has_permission(user, key)
+        }
+        return (
+            ShiftSwapService(conn, int(tenant), feature_enabled=True),
+            {
+                "user_id": int(user.id),
+                "employee_id": int(employee["id"]),
+                "tenant_id": int(tenant),
+                "role": user.role,
+                "permissions": permissions,
+            },
+        ), None
+
+    def shift_swap_failure(error):
+        from services.approval_routing import ApprovalRoutingError
+        from services.shift_swap import ShiftSwapError
+
+        if isinstance(error, (ShiftSwapError, ApprovalRoutingError)):
+            return h._mobile_error(
+                error.code.upper(), error.message, error.http_status,
+                retryable=error.http_status >= 500,
+            )
+        return h._mobile_error(
+            "SHIFT_SWAP_FAILED", "Tukar Tugas gagal diproses.", 500, retryable=True
+        )
+
+    @bp.get("/employee/shift-swaps/options")
+    def mobile_shift_swap_options():
+        value, denied = shift_swap_runtime()
+        if denied is not None:
+            return denied
+        service, swap_actor = value
+        try:
+            return h._mobile_success(service.options(actor=swap_actor))
+        except Exception as error:
+            return shift_swap_failure(error)
+        finally:
+            service.conn.close()
+
+    @bp.get("/employee/shift-swaps")
+    def mobile_shift_swap_list():
+        value, denied = shift_swap_runtime()
+        if denied is not None:
+            return denied
+        service, swap_actor = value
+        try:
+            items = service.list_for_employee(actor=swap_actor)
+            return h._mobile_success({"items": items, "count": len(items)})
+        except Exception as error:
+            return shift_swap_failure(error)
+        finally:
+            service.conn.close()
+
+    @bp.post("/employee/shift-swaps")
+    def mobile_shift_swap_create():
+        value, denied = shift_swap_runtime()
+        if denied is not None:
+            return denied
+        service, swap_actor = value
+        try:
+            payload = request.get_json(silent=True)
+            if not isinstance(payload, dict):
+                return h._mobile_error("VALIDATION_FAILED", "Body JSON object diperlukan.", 422)
+            result = service.create(payload, actor=swap_actor)
+            service.conn.commit()
+            return h._mobile_success(result, 201)
+        except Exception as error:
+            service.conn.rollback()
+            return shift_swap_failure(error)
+        finally:
+            service.conn.close()
+
+    @bp.get("/employee/shift-swaps/<swap_key>")
+    def mobile_shift_swap_detail(swap_key):
+        value, denied = shift_swap_runtime()
+        if denied is not None:
+            return denied
+        service, swap_actor = value
+        try:
+            return h._mobile_success(service.detail(swap_key, actor=swap_actor))
+        except Exception as error:
+            return shift_swap_failure(error)
+        finally:
+            service.conn.close()
+
+    @bp.post("/employee/shift-swaps/<swap_key>/partner-decision")
+    def mobile_shift_swap_partner_decision(swap_key):
+        value, denied = shift_swap_runtime()
+        if denied is not None:
+            return denied
+        service, swap_actor = value
+        try:
+            payload = request.get_json(silent=True)
+            if not isinstance(payload, dict) or not isinstance(payload.get("accept"), bool):
+                return h._mobile_error("VALIDATION_FAILED", "Keputusan pasangan wajib boolean.", 422)
+            result = service.partner_decide(swap_key, accept=payload["accept"], actor=swap_actor)
+            service.conn.commit()
+            return h._mobile_success(result)
+        except Exception as error:
+            service.conn.rollback()
+            return shift_swap_failure(error)
+        finally:
+            service.conn.close()
+
+    @bp.post("/employee/shift-swaps/<swap_key>/cancel")
+    def mobile_shift_swap_cancel(swap_key):
+        value, denied = shift_swap_runtime()
+        if denied is not None:
+            return denied
+        service, swap_actor = value
+        try:
+            result = service.cancel(swap_key, actor=swap_actor)
+            service.conn.commit()
+            return h._mobile_success(result)
+        except Exception as error:
+            service.conn.rollback()
+            return shift_swap_failure(error)
+        finally:
+            service.conn.close()
+
+    @bp.get("/employee/team-shift-swaps")
+    def mobile_team_shift_swap_list():
+        value, denied = shift_swap_runtime()
+        if denied is not None:
+            return denied
+        service, swap_actor = value
+        if "approval.routine.decide" not in swap_actor["permissions"]:
+            service.conn.close()
+            return h._mobile_error("TEAM_APPROVALS_DISABLED", "Mandat DANRU belum aktif untuk akun ini.", 404)
+        try:
+            items = service.list_for_approver(actor=swap_actor)
+            return h._mobile_success({"items": items, "count": len(items)})
+        except Exception as error:
+            return shift_swap_failure(error)
+        finally:
+            service.conn.close()
+
+    @bp.post("/employee/team-shift-swaps/<swap_key>/decision")
+    def mobile_team_shift_swap_decision(swap_key):
+        value, denied = shift_swap_runtime()
+        if denied is not None:
+            return denied
+        service, swap_actor = value
+        try:
+            payload = request.get_json(silent=True)
+            if not isinstance(payload, dict):
+                return h._mobile_error("VALIDATION_FAILED", "Body JSON object diperlukan.", 422)
+            result = service.decide(swap_key, payload, actor=swap_actor)
+            service.conn.commit()
+            return h._mobile_success(result)
+        except Exception as error:
+            service.conn.rollback()
+            return shift_swap_failure(error)
+        finally:
+            service.conn.close()
+
     @bp.get("/employee/team-approvals")
     def mobile_team_approval_list():
         value, denied = team_approval_runtime()

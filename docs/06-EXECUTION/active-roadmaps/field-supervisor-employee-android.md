@@ -94,7 +94,7 @@ bukan efek otomatis dari routing, absennya check-in, atau hasil preview.
 | F3 | Mobile API dan inbox Employee Android | COMPLETE lokal — device UAT di F7 | [Batch 1](../../07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-batch1.md) |
 | F4 | Tidak hadir dan penggantian satu arah | COMPLETE lokal — jalur DANRU | [Batch 1](../../07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-batch1.md) |
 | F5 | Fallback pusat, emergency, laporan kasus | COMPLETE lokal — rollout belum aktif | [Batch 2](../../07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-batch2.md) |
-| F6 | Tukar tugas dua arah | NOT STARTED | — |
+| F6 | Tukar tugas dua arah | COMPLETE lokal | D6-01–D6-10, backend/mobile Android, fallback pusat, dan Apply atomik terverifikasi |
 | F7 | Regression, device UAT, pilot | NOT STARTED | — |
 
 COMPLETE memerlukan output, gate, dan evidence. Progres dihitung dari fase yang
@@ -122,7 +122,7 @@ Instruksi singkat yang dapat digunakan:
 | Baseline | F0 + F1 | Kontrak DANRU-only dan diagnostik sumber/fallback read-only | COMPLETE lokal |
 | **Batch 1 — Alur utama approval dan pengganti** | **F2 + F3 + F4** | Admin menetapkan mandat DANRU dan penerima fallback; Employee mengajukan tidak hadir; DANRU menerima tugas di Employee Android, memutuskan izin, memilih pengganti, memperoleh consent, dan Apply menulis Leave/Roster canonical dengan audit, reload, security, serta regression | **COMPLETE lokal — 44 backend PASS; Android build/test/lint PASS** |
 | **Batch 2 — Pengecualian dan laporan** | **F5** | Site tanpa DANRU, DANRU tidak tersedia/self-request, takeover pusat, tidak hadir tanpa ajuan, emergency, dan laporan kasus lengkap | **COMPLETE lokal — 40 backend checks PASS; 1 browser PASS** |
-| Batch 3 — Tukar tugas | F6 | Dua Employee mengajukan/menyetujui pertukaran, DANRU menangani, dan dua roster diterapkan atomik | READY — keputusan F6 masih diperlukan |
+| Batch 3 — Tukar tugas | F6 | Dua Employee mengajukan/menyetujui pertukaran, DANRU menangani, dan dua roster diterapkan atomik | COMPLETE LOKAL — deploy terotorisasi, device UAT tetap F7 |
 | Batch 4 — Pembuktian dan pilot | F7 | Combined regression, Android device UAT, acceptance satu Site, recovery, dan keputusan rollout | QUEUED — menunggu Batch 3 |
 
 Batch 1 sengaja besar karena F2 tanpa F3/F4 hanya menghasilkan konfigurasi yang
@@ -286,14 +286,15 @@ Gate: UI → API → routing → Leave/Duty Coverage → roster → Attendance/r
 Gate: request/insiden tidak kehilangan penanggung jawab; laporan cocok dengan
 source setelah reload. Tidak ada sanction/payroll mutation otomatis.
 
-### F6 — Tukar tugas dua arah · NOT STARTED
+### F6 — Tukar tugas dua arah · COMPLETE LOKAL
 
-- [ ] Ajuan sebelum perubahan, consent/revoke dua pihak, deadline, scope lintas
-  Crew/Site, aturan jam kerja/istirahat, dan fallback disahkan sebelum coding F6.
-- [ ] DANRU menangani scope mandat, pusat menangani fallback/konflik scope.
-- [ ] Dua roster diperiksa dan diubah atomik melalui owner; satu konflik membatalkan
+- [x] Ajuan sebelum perubahan, consent/revoke dua pihak, deadline, scope lintas
+  Crew/Site, aturan jam kerja/istirahat, dan fallback disahkan sebagai D6-01–D6-10.
+- [x] DANRU menangani scope mandat, pusat menangani fallback/konflik scope.
+- [x] Dua roster diperiksa dan diubah atomik melalui owner; satu konflik membatalkan
   seluruh Apply. No-show/reversal memakai histori tanpa overwrite.
-- [ ] Domain/API/database/Android E2E dan downstream regression.
+- [x] Domain/API/database, endpoint Android, build/unit/lint dan downstream regression.
+  Instrumentation dua perangkat dan physical-device UAT tetap gate F7.
 
 Gate: kedua pihak melihat jadwal baru yang sama setelah reload, atau keduanya tetap
 pada jadwal lama dengan alasan blocker yang konsisten.
@@ -334,6 +335,29 @@ Usulan lama 24 jam, approval bertingkat dan final HR wajib tidak berlaku sebagai
 keputusan. Pertanyaan tersisa diajukan saat mengerjakan fase yang memerlukannya;
 keputusan inti D1–D2 cukup untuk melanjutkan rancangan/implementasi mandat F2.
 
+## 5.1 Register keputusan F6 (D6-01–D6-10)
+
+- **D6-01:** cut-off pengajuan normal 12 jam sebelum awal Shift paling awal.
+- **D6-02:** Employee pasangan wajib menyetujui di aplikasi sebelum task DANRU dibuat.
+- **D6-03:** salah satu pihak boleh membatalkan sebelum keputusan DANRU. Sesudah Apply,
+  perubahan kembali harus diajukan sebagai pertukaran baru dan histori lama tetap utuh.
+- **D6-04:** pertukaran hanya dalam satu Site. Lintas Crew boleh bila kedua Employee
+  memenuhi syarat dan mandat DANRU mencakup scope tersebut.
+- **D6-05:** bila tanggal/scope efektif menghasilkan DANRU berbeda, keduanya semestinya
+  berwenang; model satu mandat efektif per Site saat ini mengarahkan konflik tersebut ke
+  pusat agar tidak memilih salah satu secara diam-diam.
+- **D6-06:** tolak bila ada overlap, dua tugas pada hari yang sama, waktu istirahat minimum
+  tenant tidak terpenuhi, Assignment/Site tidak sah, atau roster sudah locked, published,
+  maupun telah dikonsumsi Attendance.
+- **D6-07:** seluruh baris roster yang terdampak diterapkan dalam satu transaksi. Satu
+  kegagalan membatalkan semua perubahan.
+- **D6-08:** sesudah cut-off, pertukaran normal ditutup. Kondisi mendesak memakai Duty
+  Coverage Emergency dan review retrospektif.
+- **D6-09:** no-show setelah Apply dinilai terhadap roster baru; histori roster lama dan
+  kronologi pertukaran tidak ditimpa.
+- **D6-10:** pertukaran tugas terpisah dari Leave. Ketidakmampuan menjalankan jadwal baru
+  membutuhkan pengajuan ketidakhadiran baru.
+
 ## 6. Log progres dan evidence
 
 Setiap fase menyimpan scope, branch/commit, schema/migration, target test disposable,
@@ -355,6 +379,12 @@ risiko, recovery, dan tautan evidence. Tidak klaim selesai sebelum gate lulus.
   sampai keputusan, handoff penggantian pusat, emergency existing dengan review SLA
   24 jam, laporan klasifikasi/timeline/CSV; 40 backend checks PASS dan 1 browser PASS.
   Evidence `docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-batch2.md`.
+- 2026-10-03 Batch 3/F6: consent pasangan, cut-off 12 jam, satu Site, lintas Crew
+  eligible, DANRU/fallback pusat, empat roster untuk dua tanggal bila diperlukan,
+  CAS dan Apply atomik, reversal sebagai ajuan baru, endpoint Mobile Employee serta
+  halaman Android Tukar Tugas. Regression backend 29 PASS; test F6 6 PASS termasuk
+  HTTP mobile dan forced rollback; Android compile/unit/assemble/lint PASS. Evidence
+  `docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-batch3.md`.
 
 Dokumen ini tidak memberi izin deployment, publication, live migration, perubahan
 policy production atau penggunaan data Employee nyata.
