@@ -22,6 +22,120 @@ code_references:
 
 # REAL GMI PAYROLL — EXECUTION ROADMAP
 
+## Mulai di sini — peta pemasangan Payroll GMI
+
+**Ini satu roadmap utama pemasangan Payroll GMI.** Untuk mengikuti pekerjaan,
+cukup mulai dari bagian ini. Enam tahap berikut merangkum fase teknis yang sudah
+ada; bukan enam proyek atau backlog tambahan. Bagian setelah peta ini adalah detail
+teknis dan riwayat checkpoint untuk kebutuhan pemeriksaan.
+
+Dokumen tidak digabung secara fisik: register menyimpan keputusan, spesifikasi
+menyimpan rumus, dan evidence menyimpan bukti. Roadmap Duty Coverage memiliki
+pekerjaan sumber lembur; Project Workspace memiliki tampilan operasional per Site.
+Keduanya menjadi dependency yang dirujuk sesuai kebutuhan, bukan roadmap Payroll
+kedua. Tidak perlu menyelesaikan seluruh pengembangan kedua modul untuk setiap
+perubahan Payroll.
+
+### Enam tahap dan syarat selesai
+
+```mermaid
+flowchart LR
+    T1["1. Kunci paket awal"] --> T2["2. Data dan aturan"]
+    T2 --> T3["3. Buktikan hitungan"]
+    T3 -->|"Formula Gate PASS"| T4["4. Hitung dan approve"]
+    T4 --> T5["5. Bayar dan laporkan"]
+    T5 --> T6["6. UAT dan pilot"]
+```
+
+| Tahap | Hasil yang ingin dicapai | Syarat selesai | Posisi sekarang, 4 Oktober 2026 |
+|---|---|---|---|
+| **1. Kunci paket awal** | Tentukan Site/kelompok pegawai, periode target, komponen yang berlaku dan cara operator membuka Payroll. | Batas rilis pertama tercatat dan diterima owner; hal yang ditunda jelas. | Arah dua skema sudah diterima; paket pilot dan sumber aktual belum lengkap/disahkan. |
+| **2. Siapkan data dan aturan** | Daftar pegawai/penempatan, rate gaji, sumber waktu, potongan, BPJS/pajak dan pembuat/approver siap. | Setiap input punya sumber sah, aturan/versi berlaku, dan alasan blocker yang dapat ditindaklanjuti. | Safety, foundation kompensasi dan pengecekan kesiapan tersedia lokal; metadata/sumber applicable belum lengkap. |
+| **3. Buktikan hitungan** | Cocokkan hasil per komponen dengan pembanding independen; jelaskan selisih Excel. | Formula applicable diterima; tidak ada selisih material tanpa penjelasan atau sumber wajib yang UNKNOWN. | Draft P0 dan pembanding sintetis tersedia; BPJS/PPh21 serta rekonsiliasi nyata belum lulus. **Formula Gate BLOCKED.** |
+| **4. Pasang hitung dan approval GMI** | Operator dapat calculate, melihat asal angka, review dan approve satu payroll run yang tersimpan. | Hasil tersimpan benar, dapat ditelusuri, aman saat retry/reload, dan approved tidak berubah diam-diam. | Real engine/run GMI dan Matrix hasil baru belum diimplementasikan; menunggu tahap 3. |
+| **5. Sambungkan pembayaran dan laporan** | Siapkan bank/cash, bukti pembayaran, slip dan laporan yang memakai angka approved yang sama. | Pembayaran terbukti dan tidak ganda; detail/slip/laporan/export konsisten. | Slip/export existing ada; payment lifecycle dan laporan snapshot GMI penuh masih tahap berikutnya. |
+| **6. Uji pengguna dan mulai pilot** | Operator/owner mencoba alur lengkap dan menerima rilis untuk scope yang dipilih. | UAT diterima, checks/recovery selesai, scope/target jelas; tindakan deployment mendapat otorisasi tersendiri. | UAT dan aktivasi real GMI belum selesai. |
+
+Pemetaan ke fase existing: **1 = B/D + desain grain K**, **2 = A/B/C/D/E/F + G1**,
+**3 = H/I + Formula Gate**, **4 = J/K/L + G2**, **5 = M/N**, **6 = O**.
+Sebagian drafting dapat beririsan; engine GMI tetap menunggu Formula Gate PASS.
+Syarat rinci setiap fase di bawah tetap berlaku.
+
+**Posisi kita: persiapan tahap 2–3 sudah berjalan; tahap 1 perlu dikunci sebelum
+formula dibekukan.** P0 sebelumnya menghasilkan draft dan alat pembanding lokal,
+belum payroll produksi. Yang paling dekat adalah menetapkan paket pertama dan
+menutup sumber/aturan yang benar-benar memengaruhi paket tersebut.
+
+### Batas paket pertama agar pekerjaan tidak melebar
+
+Gunakan satu catatan **scope rilis** dalam
+[register pengesahan](../../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md#scope-rilis-pertama-untuk-peta-owner).
+Isinya: target periode, Site/kelompok pegawai, skema/basis upah, komponen applicable,
+sumber dan akun berwenang, jalur operator, serta hal yang ditunda beserta alasannya.
+Field aktual yang belum tersedia tetap ditulis BELUM TERISI, bukan ditebak.
+
+- Target Payroll tetap **dua kalender, satu mesin komponen**: 16 bulan sebelumnya–15
+  bulan berjalan dan 1–akhir bulan. Pilot operasional dapat bertahap sesuai scope
+  yang diterima; tidak membentuk engine terpisah atau menghapus target skema kedua.
+- Gaji/allowance, sumber waktu approved, potongan applicable, pajak/BPJS applicable,
+  review/approval, bukti pembayaran, slip dan laporan dasar harus lengkap untuk
+  pegawai pilot. Medical, kasbon, Wagely, THR, backpay dan Penggantian menjadi wajib
+  ketika ada pada scope tersebut; transaksi/sumber yang belum sah menjadi blocker.
+- Integrasi bank langsung, GL/invoice Client, analytics lanjutan, perombakan seluruh
+  Project Workspace dan perluasan Bulk Operations bukan syarat umum rilis Payroll.
+  Tambahan tersebut hanya masuk bila ada kebutuhan langsung dan scope yang diterima.
+- Temuan baru dicatat dengan dampak terhadap paket pertama. Kerjakan yang diperlukan
+  untuk kebenaran angka, akses, integritas, recovery atau alur pilot; enhancement
+  unrelated masuk daftar tindak lanjut. Scope yang berubah harus menyebut alasan,
+  dependency, kriteria selesai dan keputusan owner, bukan otomatis menambah modul.
+- Selesai berarti seluruh kriteria applicable untuk **scope yang diterima** terbukti
+  dan diterima owner, mengikuti Phase O; tidak berarti seluruh ide enterprise pada
+  proposal harus dibangun. Kewajiban pegawai applicable tidak boleh dianggap nol
+  atau dikeluarkan hanya karena belum ada data.
+
+Saat operator belum dapat memberi jawaban, defaults desain dari proposal dapat
+ditinjau owner. Fakta seperti rate approved, saldo, kepesertaan, periode aktual,
+payment reference dan akun approver tetap diambil dari sumber berwenang HR/Finance;
+standar umum tidak menciptakan fakta tersebut. Tidak perlu menjawab 74 butir sekaligus:
+review yang relevan terhadap paket pertama, pertahankan status butir lainnya.
+
+### Dokumen mana yang perlu dibuka
+
+**Bacaan utama untuk owner hanya tiga:** peta ini untuk urutan/status,
+[register](../../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md)
+ketika menentukan keputusan, dan
+[spesifikasi P0](../../08-REFERENCE/attendance-payroll/gmi-payroll-p0-formula-specification.md)
+ketika meninjau rumus/contoh angka. Buka dokumen lain ketika memerlukan detail/bukti.
+
+| Dokumen | Peran dalam proses | Kapan dibuka |
+|---|---|---|
+| Roadmap ini | Satu urutan kerja dan status pemasangan GMI. | Setiap melanjutkan pekerjaan. |
+| [Register keputusan](../../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md) | Keputusan diterima, usulan yang menunggu pengesahan dan fakta yang belum tersedia. | Tahap 1–3 atau ketika keputusan berubah. |
+| [Spesifikasi P0](../../08-REFERENCE/attendance-payroll/gmi-payroll-p0-formula-specification.md) | Kamus komponen, rumus draft, kebutuhan sumber dan pembanding. | Tahap 2–3; implementer memakainya kembali pada tahap 4. |
+| [Proposal modul/jawaban](../../08-REFERENCE/attendance-payroll/gmi-payroll-design-and-proposed-answers.md) | Pilihan desain berbasis Excel/standar; bukan daftar semua fitur wajib rilis pertama. | Ketika menilai pilihan di register. |
+| [Payroll canonical](../../05-MODULES/payroll.md) | Kontrak aplikasi yang sudah berjalan. | Implementer mengecek perilaku/owner; bukan roadmap alternatif. |
+| [Audit enterprise 26 September](../../07-EVIDENCE/payroll-enterprise-review-2026-09-26.md) | Baseline masalah dan alasan roadmap dibuat. Temuan awal tidak otomatis masih terbuka. | Menelusuri asal kebutuhan/temuan. |
+| [Review workbook 4 Oktober](../../07-EVIDENCE/gmi-payroll-workbook-review-2026-10-04.md) | Bukti pola Excel dan keterbatasan sumber. | Membedakan fakta file dari asumsi/approval. |
+| [Batch 3](../../07-EVIDENCE/payroll-gmi-batch3-2026-09-27.md) dan [evidence P0](../../07-EVIDENCE/payroll-gmi-p0-reference-2026-10-04.md) | Catatan apa yang sudah diuji pada checkpoint bertanggal. | Memeriksa bukti tahap 2–3; bukan pekerjaan baru. |
+| [Duty Coverage Compensation](duty-coverage-compensation.md#deferred-pr--audit-dan-keputusan-payroll) | Sumber/treatment kompensasi Penggantian; owner Timesheet/Overtime. | Bila pilot memakai Penggantian; acceptance Attendance terkait tetap prerequisite. |
+| [Project Workspace](project-workspace.md#11-phase-f--payroll), [audit existing](../../07-EVIDENCE/project-workspace-existing-state-audit.md), [entrypoints](../../07-EVIDENCE/project-workspace-operational-entrypoints-20260917.md) | Workspace WIP/dependency navigasi; dua audit tersebut evidence. Tidak menentukan formula Payroll. | Jika jalur operator pilot memakai Project; periksa entrypoint/permission/parity yang dipakai. |
+
+### Arti status dan checkpoint
+
+`Draft` = rancangan dapat ditinjau; `tersedia lokal` = code/checkpoint sudah ada;
+`disetujui` = keputusan yang disebut sudah diterima; `BLOCKED` = ada prerequisite
+yang belum terpenuhi; `siap produksi` memerlukan gate Phase O. Kelimanya tidak setara.
+
+**12 submodul** adalah kelompok fitur pada proposal; **15 fase/5 batch** adalah
+rincian pekerjaan implementasi; **P0/P1/P2** adalah prioritas. Peta enam tahap adalah
+cara membaca pekerjaan yang sama. Tidak ada jumlah/progress baru yang ditambahkan.
+Angka 1/15 atau 6,7% di bawah hanya menghitung full exit fase roadmap GMI, bukan
+persentase kematangan seluruh HRIS atau berarti foundation harus dibuat ulang.
+
+Setiap update berikut cukup menyatakan: **tahap sekarang → hasil yang terbukti →
+blocker yang tersisa → satu langkah berikutnya**. Jangan membuat roadmap baru atau
+membuka ulang keputusan yang sudah diterima tanpa alasan perubahan yang tercatat.
+
 ## Status dan batas eksekusi
 
 ```text
@@ -44,7 +158,7 @@ formula, cached value, external link, dan label kolom bukan otomatis kebijakan s
 Gunakan locator dan fingerprint pada evidence; jangan menyalin identitas, rekening,
 atau nilai payroll individual ke dokumen repository. Audit tidak diulang pada task ini.
 
-**Progress implementasi: 1/15 fase selesai = 6,7%. Total: 15 fase, 5 batch.**
+**Progress full exit fase roadmap GMI: 1/15 fase selesai = 6,7%. Total: 15 fase, 5 batch.**
 
 Checkpoint terbaru: Batch 2 ditutup sebagai arah policy/desain. Batch 3 memiliki
 G1 Matrix diagnostik yang selesai lokal, draft formula dan reference cases sintetis.
@@ -620,18 +734,20 @@ benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpe
 
 ## NEXT EXECUTABLE BATCH
 
-**Batch 3 — G1 + H/I sesuai scope yang sudah siap.** Paket penyelesaian teknis
-Batch 2 sudah diimplementasikan lokal: additive foundation, domain commands,
-resolver, approval adapters dan readiness/API. Hasil gate test dicatat pada
-implementation checkpoint/evidence; jangan menjalankan migration pada data nyata
-hanya karena file tersedia.
+**Current, 4 Oktober 2026 — tutup scope dan gate H/I pada Batch 3.** Ikuti
+[peta owner](#mulai-di-sini--peta-pemasangan-payroll-gmi). G1 diagnostic Matrix,
+foundation kompensasi dan reference pack P0 sudah tersedia lokal; tidak perlu
+mengerjakan ulang blueprint/synthetic pack sebagai deliverable yang belum ada.
 
-Kembali ke urutan batch, tanpa rangkaian persetujuan P1 desain tambahan. Batch 3
-berikutnya dapat mengerjakan blueprint/read-only Matrix dan synthetic case pack.
-Formula yang bergantung pada policy belum accepted tetap blocked. Fallback/prorata,
-metadata tax/BPJS/THR/deductions dan akun approver nyata tetap TERBUKA; activation
-compensation default-off, real GMI calculation tidak diotorisasi. Final acceptance
-D/E dan full B/C/F bergantung pada exclusions/policy, bukan tambahan dokumen P1.
+Langkah terdekat: isi/terima batas rilis pertama pada register; gunakan draft P0
+untuk scoped formula review, applicable statutory validation dan source manifest;
+kemudian rekonsiliasi accepted cases. Sumber nyata tetap di tempat berizin. Material
+UNKNOWN harus ditutup untuk scope terkait sebelum Formula Gate PASS.
+
+Final acceptance D/E dan full B/C/F tetap prerequisite yang relevan; tidak ditutup
+oleh arithmetic sintetis. Jangan menjalankan engine J/schema K/migration operational
+atau mengaktifkan compensation karena draft reference lulus. Enhancement unrelated
+tidak ditambahkan ke paket ini otomatis.
 
 ## Batch 1 — Source Authority Matrix (checkpoint B)
 
@@ -1675,6 +1791,10 @@ validation, policy-table versioning, golden-case execution, formula freeze, real
 calculation, migration, dan production activation tetap menjadi gate berikutnya.
 
 ## Next delivery — Batch 3
+
+**Riwayat rencana 27 September 2026.** G1 dan draft/reference P0 kemudian tersedia
+lokal; urutan tindakan sekarang berada pada [NEXT EXECUTABLE BATCH](#next-executable-batch)
+dan peta owner di awal dokumen. Paragraf berikut menjelaskan rencana checkpoint ini.
 
 Batch 3 mengerjakan G1 + H/I sesuai dependency: read-only Payroll Matrix/readiness
 blueprint dan deep links, formula specification versioned, policy-table validation,

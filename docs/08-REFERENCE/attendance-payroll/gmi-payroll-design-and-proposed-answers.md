@@ -20,6 +20,11 @@ code_references:
 
 # Rancangan Payroll GMI dan usulan jawaban berbasis workbook
 
+Urutan pemasangan dan batas rilis pertama berada pada
+[peta owner di roadmap utama](../../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#mulai-di-sini--peta-pemasangan-payroll-gmi).
+Dokumen ini adalah pendukung pilihan desain; 12 submodul bukan 12 proyek atau seluruh
+fitur wajib dibangun sebelum pilot.
+
 Disusun **4 Oktober 2026** atas permintaan owner: rancang Payroll untuk GMI
 outsourcing, gunakan contoh Excel untuk menjawab pertanyaan yang belum terjawab
 operator, dan gunakan referensi umum bila file tidak cukup.

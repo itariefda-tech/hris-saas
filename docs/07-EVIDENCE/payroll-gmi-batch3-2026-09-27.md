@@ -21,6 +21,11 @@ code_references:
 
 # Batch 3 — verified engineering checkpoint
 
+Current implementation sequence is the
+[six-stage owner map in the GMI roadmap](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#mulai-di-sini--peta-pemasangan-payroll-gmi).
+This file is dated verification evidence, not another roadmap or a request to repeat
+completed Batch 3 work. The later P0 checkpoint is linked from that map.
+
 User authorized recording the four outstanding gates and continuing Batch 3.
 Baseline `b8c656a`; existing direction-decision documentation changes were preserved.
 Scope: read-only readiness Matrix, G1 blueprint, H draft with all 27 proposed registry

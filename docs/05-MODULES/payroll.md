@@ -41,19 +41,21 @@ GMI readiness tetap terpisah dan wajib dipenuhi.
 
 ## Panduan membaca dokumen Payroll
 
-Untuk diskusi pengesahan gunakan **register keputusan**; **roadmap aktif** untuk
-status/blocker/pekerjaan berikutnya,
-**dokumen ini** untuk kontrak runtime, dan **evidence Batch 3** untuk hasil verifikasi
-terbaru. Evidence mencatat keadaan pada checkpoint, bukan instruksi implementasi baru.
+Untuk mengikuti pemasangan sebagai owner, mulai dari
+**[peta enam tahap pada satu roadmap GMI](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#mulai-di-sini--peta-pemasangan-payroll-gmi)**.
+Buka **register keputusan** ketika perlu pengesahan dan **spesifikasi P0** ketika
+meninjau rumus. Dokumen ini menjelaskan kontrak runtime untuk implementer; evidence
+Batch 3/P0 mencatat hasil checkpoint bertanggal, bukan roadmap/instruksi baru.
 
 | Dokumen | Fungsi dan prioritas baca |
 |---|---|
+| [Real GMI Payroll — peta owner](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#mulai-di-sini--peta-pemasangan-payroll-gmi) | Mulai di sini: enam tahap, posisi sekarang, kriteria selesai, batas rilis dan hubungan dokumen. Detail teknis tetap pada roadmap yang sama. |
 | [Register pengesahan Payroll](../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md) | Utama untuk owner/operator: semua pertanyaan, keputusan yang sudah diterima, jawaban terbuka, bukti dan form pengesahan. |
 | [Rancangan GMI dan usulan jawaban 4 Oktober 2026](../08-REFERENCE/attendance-payroll/gmi-payroll-design-and-proposed-answers.md) | Proposal: 12 submodul, dua kalender dengan basis upah terpisah, dan jawaban untuk 74 butir terbuka berbasis workbook/standar. Bukan kontrak runtime atau pengesahan formula. |
 | [P0: spesifikasi H dan reference pack I](../08-REFERENCE/attendance-payroll/gmi-payroll-p0-formula-specification.md) | Kamus 27 komponen dan pembanding sintetis executable lokal. Bukan source kalkulasi/activation runtime; Formula Gate tetap BLOCKED. |
-| [Real GMI Payroll](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md) | Utama: status batch, keputusan owner, pertanyaan operator, formula dan reconciliation gate. |
 | Payroll (dokumen ini) | Utama: batas domain dan implementasi yang benar-benar tersedia. |
 | [Batch 3](../07-EVIDENCE/payroll-gmi-batch3-2026-09-27.md) | Utama: verifikasi G1 terbaru, termasuk follow-up contextual navigation dan stored snapshots. |
+| [P0 evidence](../07-EVIDENCE/payroll-gmi-p0-reference-2026-10-04.md) | Checkpoint pembanding/verification terbaru 4 Oktober; bukan Formula Gate PASS atau production acceptance. |
 | [Batch 2 completion](../07-EVIDENCE/payroll-gmi-batch2-completion-2026-09-26.md) | Pendukung: foundation compensation, approval, migration rehearsal dan batasnya. |
 | [ADR-005](../04-DECISIONS/ADR-005-attendance-payroll-authority.md) | Wajib saat mengubah authority Attendance → Timesheet/Overtime → Payroll. |
 | [Cutoff flow](../08-REFERENCE/attendance-payroll/PAYROLL_ATTENDANCE_CUTOFF_FLOW.md) | Referensi cutoff runtime existing; bukan pengesahan pay-cycle GMI per Site. |

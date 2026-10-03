@@ -24,7 +24,10 @@ Pembaruan brainstorming berbasis workbook GMI tersedia pada [Payroll Foundation 
 
 ## Kesimpulan dan batas bukti
 
-Tindak lanjut aktif: [Real GMI Payroll Execution Roadmap](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md).
+Tindak lanjut aktif: [peta enam tahap pada Real GMI Payroll](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#mulai-di-sini--peta-pemasangan-payroll-gmi).
+Untuk mengikuti pemasangan, mulai di sana. Status/line references dalam isi audit
+ini menggambarkan checkpoint awal; status temuan terbaru mengikuti roadmap dan
+evidence tindak lanjut yang dirujuk, bukan seluruh temuan dibuka ulang.
 Roadmap memuat 15 fase / 5 batch dan gate policy/formula/Matrix/reconciliation;
 hasil implementasi Batch 1 tersedia pada [Batch 1 local evidence](payroll-gmi-batch1-2026-09-26.md).
 F01/F02/F03/F06 ditutup lokal di follow-up tersebut. Laporan ini tetap baseline evidence,

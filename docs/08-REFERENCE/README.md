@@ -19,6 +19,7 @@ Reference documents provide operator, UI, API, mapping, or audit-method details.
 
 ## Payroll GMI
 
+- **[Mulai dari peta owner enam tahap](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#mulai-di-sini--peta-pemasangan-payroll-gmi)** — satu roadmap pemasangan; dokumen di bawah adalah pendukung sesuai kebutuhan tahap.
 - [Register keputusan dan pengesahan](attendance-payroll/payroll-decision-signoff-register.md)
 - [Rancangan modul dan usulan jawaban berbasis workbook](attendance-payroll/gmi-payroll-design-and-proposed-answers.md) — proposal DRAFT; kontrak runtime tetap pada [Payroll canonical](../05-MODULES/payroll.md).
 - [P0: kamus komponen, spesifikasi H dan reference pack I](attendance-payroll/gmi-payroll-p0-formula-specification.md) — draft executable lokal, source manifest dan golden examples; Formula Gate tetap BLOCKED.

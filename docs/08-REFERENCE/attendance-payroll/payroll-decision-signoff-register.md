@@ -17,6 +17,11 @@ code_references:
 
 # Register pertanyaan dan pengesahan keputusan Payroll GMI
 
+Untuk mengikuti urutan pemasangan, mulai dari
+[peta enam tahap pada roadmap utama](../../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#mulai-di-sini--peta-pemasangan-payroll-gmi).
+Register ini dibuka ketika memerlukan keputusan/fakta suatu tahap; bukan roadmap
+tambahan dan bukan syarat menjawab seluruh pertanyaan sekaligus.
+
 Tanggal konsolidasi: **27 September 2026**. Dokumen ini mengumpulkan pertanyaan yang
 menentukan rancangan Payroll, keputusan yang sudah diterima, dan pengesahan yang
 masih diperlukan. Gunakan sebagai satu lembar kerja diskusi owner/operator.
@@ -50,11 +55,14 @@ diciptakan. Catalog runtime tetap PROPOSED dan Formula Gate BLOCKED.
 - [Payroll canonical](../../05-MODULES/payroll.md) dan [ADR-005](../../04-DECISIONS/ADR-005-attendance-payroll-authority.md): authority implementasi. Register ini tidak menggantikan keduanya dan tidak membuat roadmap/owner domain baru.
 - [Deferred Payroll decisions untuk Duty Coverage](../../06-EXECUTION/active-roadmaps/duty-coverage-compensation.md#deferred-pr--audit-dan-keputusan-payroll): dependency yang tetap dimiliki roadmap tersebut.
 
-Workbook rujukan pengguna: `PAYROLL 16 - 15 (1).xlsx`. Konsolidasi ini memakai hasil
-audit dan keputusan yang sudah tercatat, tanpa membaca ulang atau menyalin data
-personal. Dahulukan evidence workbook ketika memberi rekomendasi; jika tidak cukup,
-nyatakan bahwa rekomendasi adalah usulan desain, bukan fakta GMI. Standar umum tidak
-dapat menentukan tahun target, nominal rate, akun approver, atau saldo aktual.
+Baseline konsolidasi 27 September memakai audit `PAYROLL 16 - 15 (1).xlsx` yang
+sudah tercatat. Checkpoint 4 Oktober memakai `PAYROLL 16 - 15.xlsx` yang diberikan
+kembali; fingerprint/locator dan batasnya ada pada
+[evidence workbook 4 Oktober](../../07-EVIDENCE/gmi-payroll-workbook-review-2026-10-04.md).
+Register tidak menyalin data personal. Dahulukan evidence workbook ketika memberi
+rekomendasi; jika tidak cukup, nyatakan bahwa rekomendasi adalah usulan desain,
+bukan fakta GMI. Standar umum tidak dapat menentukan tahun target, nominal rate,
+akun approver, atau saldo aktual.
 
 ## Cara membaca status dan mengisi jawaban
 
@@ -71,6 +79,35 @@ Setiap baris memiliki ID stabil untuk jawaban. Penanggung jawab yang disebut ada
 **fungsi yang perlu menjawab/review**, bukan penunjukan akun aktual. Kolom jawaban
 terbuka sengaja kosong secara substansi; penerimaan rekomendasi terdahulu tidak boleh
 ditafsirkan sebagai penerimaan angka/akun yang belum tersedia.
+
+## Scope rilis pertama untuk peta owner
+
+Bagian ini adalah ringkasan batas rilis dari keputusan dalam register yang sama,
+bukan policy/register baru. Gunakan sebelum formula freeze agar pekerjaan berikut
+punya target selesai. Nilai yang belum tersedia tetap BELUM TERISI. Keputusan detail
+tetap memakai ID existing; acceptance scope tidak mengesahkan nominal atau policy
+yang masih unresolved.
+
+| Isi scope | Ringkasan sekarang / yang perlu dicatat | Rujukan keputusan existing |
+|---|---|---|
+| Target periode | Tahun/bulan payroll pertama dan tanggal berlaku aktual BELUM TERISI. | P01-Q1 |
+| Site dan kelompok pegawai | Canonical Site serta peserta pilot, termasuk employment/movement applicable, BELUM TERISI. Tidak menyimpan daftar PII di dokumen ini. | P01-Q1/Q2/Q5, P02-Q1/Q6 |
+| Skema dan basis upah | Target dua skema sudah diterima: cutoff16–15/payday30 dan kalender/payday10 bulan berikutnya. Mapping Site, MONTHLY/DAILY, rate version dan cutover aktual BELUM TERISI. | P01-A1/A2/A3/A6, P01-Q1/Q2, P02-Q1/Q3 |
+| Komponen/transaksi applicable | Kamus 27 kode dan proposed methods tersedia pada P0. Daftar komponen yang digunakan peserta pilot dan accepted treatment BELUM DIKUNCI. Hak/potongan applicable tidak dapat dihilangkan untuk menghindari blocker. | P02-Q3, P03-Q1/Q2, P06/P07/P08/P09/P10 |
+| Sumber approved | Referensi rate/time/Finance/statutory/YTD/ledger/payment yang diperlukan, status missing/valid dan tempat penyimpanan berizin BELUM LENGKAP. Unknown bukan zero. | P02-Q1/Q6, P04, P08/P09/P10, REC |
+| Pembuat dan pemeriksa | Account/scope maker, approver independen dan fungsi Finance/Tax aktual BELUM TERISI; gunakan setup berizin, tidak menyalin credentials. | GOV-Q1/Q2/Q3 |
+| Jalur operator | Global Payroll atau entrypoint Project existing yang akan dipakai pada pilot BELUM DITETAPKAN. Pilihan navigasi tidak menjadi engine/owner baru. | [Kontrak runtime Payroll](../../05-MODULES/payroll.md), [Project entrypoint Payroll](../../06-EXECUTION/active-roadmaps/project-workspace.md#11-phase-f--payroll); scope Phase O |
+| Yang ditunda | Proposal umum menempatkan integrasi bank langsung/analytics lanjutan dan perluasan workspace di luar kebutuhan baseline. Daftar penundaan rilis yang disepakati beserta applicability/alasan BELUM DIKUNCI. | REL-Q1/Q2, DEP; accepted release scope H/O |
+
+Review hanya pilihan desain dan fakta yang applicable untuk paket tersebut. Bila
+operator belum tersedia, owner dapat meninjau defaults proposal; fakta nominal,
+saldo, kepesertaan dan bukti pembayaran tetap memerlukan sumber sah HR/Finance.
+Tidak perlu mengulang keputusan yang sudah DISETUJUI.
+
+Penerimaan paket mencatat **scope/version, ID keputusan applicable, hal yang masih
+BLOCKED/ditunda beserta alasan, reviewer dan tanggal penerimaan**. Gunakan form
+pengesahan existing di akhir register. Batas rilis diterima belum berarti Formula
+Gate PASS, UAT selesai atau deployment diotorisasi.
 
 ## GMI-POL-01 — Periode, payday, dan lifecycle
 

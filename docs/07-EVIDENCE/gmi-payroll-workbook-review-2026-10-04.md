@@ -19,6 +19,11 @@ code_references:
 
 # Evidence pembacaan workbook dan rancangan Payroll GMI
 
+Untuk mengikuti proses pemasangan, mulai dari
+[peta owner pada satu roadmap GMI](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#mulai-di-sini--peta-pemasangan-payroll-gmi).
+Dokumen ini menjawab apa yang terlihat pada Excel; bukan roadmap atau daftar
+pekerjaan yang harus dieksekusi seluruhnya.
+
 Tanggal: **4 Oktober 2026**. Scope: analisis read-only workbook yang diberikan user,
 pembandingan source repo dan proposal modul/jawaban. Hasil rancangan berada pada
 [proposal Payroll GMI](../08-REFERENCE/attendance-payroll/gmi-payroll-design-and-proposed-answers.md).

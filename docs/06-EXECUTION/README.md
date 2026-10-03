@@ -3,7 +3,7 @@ title: Active Execution Index
 document_type: execution
 status: ACTIVE
 module: repository
-last_verified: 2026-09-26
+last_verified: 2026-10-04
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -23,13 +23,17 @@ prove otherwise.
 ## Baseline-related concerns
 
 - [Real GMI Payroll](active-roadmaps/real-gmi-payroll.md) — **ACTIVE**, 15 fase / 5 batch.
+  Owner mulai dari **[peta enam tahap](active-roadmaps/real-gmi-payroll.md#mulai-di-sini--peta-pemasangan-payroll-gmi)**
+  pada roadmap yang sama: satu urutan, batas paket pertama, posisi dan dokumen pendukung.
   Batch 1 safety verified; penyelesaian teknis Batch 2 menambahkan 7-table additive
   compensation foundation, immutable revisions/idempotency, resolver, existing-routing
   adapters dan guarded API/readiness. Default-off; migration hanya di disposable DB.
   Arah POL-01–11 diterima; detail formula/override/prorata, statutory validation dan
   real activation tetap memiliki gate pengesahan. Batch 3 G1 tersedia lokal: Matrix diagnostik,
-  contextual source links dan persisted snapshot projection. H/I masih draft/reference
-  dengan operator acceptance pending. [Register pengesahan Payroll](../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md)
+  contextual source links dan persisted snapshot projection. P0 4 Oktober menambahkan
+  kamus/formula draft dan executable reference pack. H/I masih memerlukan applicable
+  source/statutory validation dan scoped owner acceptance.
+  [Register pengesahan Payroll](../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md)
   mengumpulkan keputusan yang sudah diterima dan seluruh pertanyaan tersisa dalam satu lembar kerja.
   Full accepted phases tetap 1/15 (6,7%); Formula Gate belum PASS.
 

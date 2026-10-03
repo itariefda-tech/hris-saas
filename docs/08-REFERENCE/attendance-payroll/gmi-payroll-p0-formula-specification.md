@@ -17,6 +17,11 @@ code_references:
 
 # Payroll GMI P0 — spesifikasi dan pembanding lokal
 
+Posisi draft ini adalah persiapan tahap 2–3 pada
+[peta pemasangan owner](../../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#mulai-di-sini--peta-pemasangan-payroll-gmi).
+Gunakan peta tersebut untuk urutan/status; dokumen ini dibuka untuk meninjau rumus,
+komponen, sumber dan contoh. Ini bukan roadmap P0 yang berjalan terpisah.
+
 Instruksi owner **“lanjut bantu jalankan P0”**, 4 Oktober 2026, ditindaklanjuti dengan
 kamus 27 komponen, spesifikasi H v0.1, manifest sumber dan reference pack I yang bisa
 dijalankan lokal. Default dari [proposal rancangan](gmi-payroll-design-and-proposed-answers.md)
