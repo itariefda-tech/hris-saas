@@ -34,6 +34,14 @@ memisahkan bukti file, kontrak repo, usulan standar, regulasi, dan fakta aktual 
 belum dapat diisi. Status pengesahan di register ini tetap mengikuti acceptance
 yang benar-benar tersedia; usulan jawaban tidak otomatis DISETUJUI.
 
+**Kelanjutan P0, 4 Oktober 2026:** instruksi owner “lanjut bantu jalankan P0”
+mengotorisasi persiapan lokal. [Spesifikasi H v0.1 dan reference pack I](gmi-payroll-p0-formula-specification.md)
+memuat kamus 27 komponen, default formula yang diuji dan source manifest. Ini
+checkpoint DRAFT_REFERENCE, bukan blanket sign-off P01-Q1 sampai REL-Q6. Status
+butir di bawah tetap sesuai evidence/acceptance aktual; operator tidak diperlukan
+untuk menyusun draft, tetapi fakta nyata dan statutory acceptance tidak boleh
+diciptakan. Catalog runtime tetap PROPOSED dan Formula Gate BLOCKED.
+
 ## Sumber dan batas authority
 
 - [Decision log owner 27 September](../../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#owner-direction-decisions--pol-01pol-11-2026-09-27), [closure Batch 2](../../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#batch-2-closure--2026-09-27), dan [finalisasi precedence/approver](../../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#finalisasi-pol-02--precedence-dan-approver).

@@ -5,7 +5,7 @@ status: ACTIVE
 module: payroll
 concern: real-gmi-payroll
 owner: payroll
-last_verified: 2026-09-27
+last_verified: 2026-10-04
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -15,6 +15,9 @@ code_references:
   - templates/dashboard/admin_payroll.html
   - tests/test_payroll_source_ds5.py
   - tests/test_attendance_payroll_integration.py
+  - scripts/payroll/gmi_p0_reference.py
+  - scripts/payroll/gmi_p0_contract.json
+  - tests/test_payroll_gmi_p0_reference.py
 ---
 
 # REAL GMI PAYROLL — EXECUTION ROADMAP
@@ -48,10 +51,18 @@ G1 Matrix diagnostik yang selesai lokal, draft formula dan reference cases sinte
 H formula acceptance dan I rekonsiliasi nyata masih terbuka; G2 mengikuti Batch 4.
 Formula Gate tetap BLOCKED. Bagian checkpoint sebelumnya adalah history.
 
+**P0 lokal — 4 Oktober 2026:** tersedia kamus 27 komponen, spesifikasi H v0.1,
+requirements source manifest dan reference pack I executable sintetis. Instruksi
+melanjutkan P0 mengotorisasi draft/tests lokal, bukan blanket policy acceptance.
+Delapan kasus reference dapat diverifikasi; REC-07/08 statutory tetap BLOCKED dan
+seluruh real reconciliation masih UNKNOWN. H/I belum frozen/accepted sehingga
+progress penuh tetap 1/15; runtime calculation/activation tidak berubah.
+
 Navigasi utama:
 
 - **[Register seluruh pertanyaan dan pengesahan Payroll](../../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md)** — satu lembar diskusi: keputusan diterima, detail operator, bukti dan pengesahan tersisa.
 - [Proposal 12 submodul dan 74 usulan jawaban — 4 Oktober 2026](../../08-REFERENCE/attendance-payroll/gmi-payroll-design-and-proposed-answers.md) — workbook terbaru dan standar umum mengisi pilihan desain; [evidence](../../07-EVIDENCE/gmi-payroll-workbook-review-2026-10-04.md) membedakan fakta file dan gap runtime. Ini tidak menaikkan progress, mengganti accepted decision, atau membuka Formula Gate.
+- [P0: spesifikasi H v0.1 dan reference pack I](../../08-REFERENCE/attendance-payroll/gmi-payroll-p0-formula-specification.md) — kamus komponen dan draft formula executable; [evidence P0](../../07-EVIDENCE/payroll-gmi-p0-reference-2026-10-04.md) mencatat regression/batas checkpoint.
 - [Keputusan owner yang sudah diterima](#owner-direction-decisions--pol-01pol-11-2026-09-27).
 - [Jawaban operator dan empat gate yang belum selesai](#batch-3--operator-answer-sheet-and-implementation-boundary).
 - [Sepuluh kasus rekonsiliasi](#batch-3--i-reconciliation-case-register).
@@ -385,7 +396,10 @@ period, synthetic examples dan reconciliation I; perubahan setelah freeze membua
 version baru serta rerun affected golden cases.
 
 **Progress:**
-- [ ] Susun specification dan edge cases untuk seluruh release components.
+- [-] Draft H v0.1 P0 tersedia dengan kamus seluruh 27 kode, formula/authority/
+  version/rounding/edge cases dan source manifest. Applicable statutory, absence
+  pricing, medical/ledger detail dan effective dates belum resolved; seluruh release
+  specification belum selesai. Lihat [spesifikasi P0](../../08-REFERENCE/attendance-payroll/gmi-payroll-p0-formula-specification.md).
 - [-] Freeze setelah authority/policy dan golden reconciliation diterima.
 
 ## PHASE I — Golden Case Reconciliation
@@ -415,7 +429,9 @@ reference locators tanpa PII; controlled verification script/reference calculati
 terpisah dari production engine J dan reviewer sign-off.
 
 **Progress:**
-- [ ] Siapkan golden pack dan independent reference comparison per komponen.
+- [-] P0 menyediakan 10 reference cases dengan independent synthetic expectations,
+  trace dan real-reconciliation columns UNKNOWN; 8 reference checks dan 2 statutory
+  BLOCKED. Full component-level accepted workbook/statutory comparison belum selesai.
 - [-] Tutup difference material bersama D/H sebelum Formula Gate PASS.
 
 ## Formula Gate — prasyarat J

@@ -1,0 +1,1134 @@
+{
+  "version": "gmi.p0.reference.v0.1",
+  "state": "DRAFT_REFERENCE",
+  "authorization_scope": "User instruction 2026-10-04 to continue local P0 preparation; not blanket business-policy acceptance.",
+  "synthetic_only": true,
+  "production_authorized": false,
+  "runtime_policy_effective_from": null,
+  "rounding_proposal": {
+    "precision": 28,
+    "component_quantum": "1",
+    "mode": "ROUND_HALF_UP",
+    "slice_rounding": false,
+    "statutory_rounding": "UNRESOLVED"
+  },
+  "source_requirements": {
+    "COMPENSATION": [
+      "approved_site_position_baseline_version",
+      "dated_employee_exception_if_applicable",
+      "explicit_rate_unit_currency_effective_dates"
+    ],
+    "COMPENSATION_TIME": [
+      "COMPENSATION",
+      "approved_locked_timesheet_and_quantity_classification"
+    ],
+    "ADJUSTMENT": [
+      "approved_typed_transaction",
+      "reason_and_origin_period",
+      "original_transaction_for_reversal",
+      "statutory_nature"
+    ],
+    "BPJS": [
+      "target_contribution_month",
+      "membership_and_jkk_risk",
+      "effective_official_rates_caps_bases",
+      "employer_employee_split"
+    ],
+    "MEDICAL": [
+      "approved_entitlement",
+      "approved_claim_and_receipt",
+      "balance_and_year_boundary_rule",
+      "statutory_nature"
+    ],
+    "THR": [
+      "applicable_entitlement_rule",
+      "employment_continuity_and_wage_basis",
+      "independent_expected_entitlement"
+    ],
+    "OVERTIME": [
+      "approved_overtime_amount",
+      "locked_overtime_period",
+      "linked_approved_locked_timesheet",
+      "upstream_accepted_rate_policy"
+    ],
+    "LEDGER": [
+      "approved_opening_balance_or_zero_declaration",
+      "consent_and_deduction_basis",
+      "authorized_installment",
+      "immutable_transaction_and_reversal_history"
+    ],
+    "REG": [
+      "verified_legacy_meaning",
+      "lawful_deduction_basis",
+      "consent",
+      "approved_policy"
+    ],
+    "EWA": [
+      "provider_transaction_reconciliation",
+      "unique_obligation_allocation",
+      "separate_provider_fee_if_any",
+      "verified_settlement"
+    ],
+    "THR_PAYMENT": [
+      "verified_bank_or_cash_payment",
+      "linked_thr_obligation",
+      "unique_settlement_allocation"
+    ],
+    "ABSENCE": [
+      "approved_locked_timesheet",
+      "paid_unpaid_classification",
+      "accepted_monthly_unpaid_pricing_rule"
+    ],
+    "TAX": [
+      "target_tax_year_and_masa",
+      "tax_subject_ptkp_and_method",
+      "component_treatment",
+      "opening_ytd",
+      "effective_official_rules_and_examples"
+    ],
+    "WORKBOOK": [
+      "explicit_source_year_period",
+      "canonical_mapping_and_duplicate_quarantine",
+      "formula_and_cache_lineage"
+    ]
+  },
+  "components": [
+    {
+      "code": "BASE",
+      "name": "Gaji Pokok",
+      "runtime_category": "EARNING",
+      "runtime_source": "compensation",
+      "locator": "Masterdata!J",
+      "formula_id": "GMI-PAY-BASE-001",
+      "source_group": "COMPENSATION",
+      "proposed_method": "MONTHLY_OR_DAILY",
+      "proposed_metadata": {
+        "cash_payable": true,
+        "fixed_variable": "FIXED",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-02"
+      ]
+    },
+    {
+      "code": "FIX_OT",
+      "name": "Tunjangan FIX OT",
+      "runtime_category": "EARNING",
+      "runtime_source": "compensation",
+      "locator": "Masterdata!O",
+      "formula_id": "GMI-PAY-ALLOW-001",
+      "source_group": "COMPENSATION",
+      "proposed_method": "MONTHLY_CALENDAR_PRORATA",
+      "proposed_metadata": {
+        "cash_payable": true,
+        "fixed_variable": "FIXED",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-02",
+        "GMI-POL-03"
+      ]
+    },
+    {
+      "code": "POSITION_ALLOWANCE",
+      "name": "Tunjangan Jabatan",
+      "runtime_category": "EARNING",
+      "runtime_source": "compensation",
+      "locator": "Masterdata!P",
+      "formula_id": "GMI-PAY-ALLOW-001",
+      "source_group": "COMPENSATION",
+      "proposed_method": "MONTHLY_CALENDAR_PRORATA",
+      "proposed_metadata": {
+        "cash_payable": true,
+        "fixed_variable": "FIXED",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-02"
+      ]
+    },
+    {
+      "code": "DAILY_ALLOWANCE",
+      "name": "Tunjangan Harian",
+      "runtime_category": "EARNING",
+      "runtime_source": "compensation_timesheet",
+      "locator": "Masterdata!Q",
+      "formula_id": "GMI-PAY-ALLOW-001",
+      "source_group": "COMPENSATION_TIME",
+      "proposed_method": "EXPLICIT_MONTHLY_OR_DAY",
+      "proposed_metadata": {
+        "cash_payable": true,
+        "fixed_variable": null,
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-02",
+        "GMI-POL-05"
+      ]
+    },
+    {
+      "code": "SHIFT_ALLOWANCE",
+      "name": "Tunjangan Shift",
+      "runtime_category": "EARNING",
+      "runtime_source": "compensation_timesheet",
+      "locator": "Masterdata!R",
+      "formula_id": "GMI-PAY-ALLOW-001",
+      "source_group": "COMPENSATION_TIME",
+      "proposed_method": "EXPLICIT_MONTHLY_OR_SHIFT",
+      "proposed_metadata": {
+        "cash_payable": true,
+        "fixed_variable": null,
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-02",
+        "GMI-POL-05"
+      ]
+    },
+    {
+      "code": "TRANSPORT",
+      "name": "Transport",
+      "runtime_category": "EARNING",
+      "runtime_source": "compensation_timesheet",
+      "locator": "Masterdata!S",
+      "formula_id": "GMI-PAY-ALLOW-001",
+      "source_group": "COMPENSATION_TIME",
+      "proposed_method": "EXPLICIT_MONTHLY_OR_DAY",
+      "proposed_metadata": {
+        "cash_payable": true,
+        "fixed_variable": null,
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-02",
+        "GMI-POL-05"
+      ]
+    },
+    {
+      "code": "OTHER",
+      "name": "Penyesuaian Lain",
+      "runtime_category": "EARNING",
+      "runtime_source": "adjustment",
+      "locator": "Masterdata!T",
+      "formula_id": "GMI-PAY-ADJ-001",
+      "source_group": "ADJUSTMENT",
+      "proposed_method": "TYPED_APPROVED_ADJUSTMENT",
+      "proposed_metadata": {
+        "cash_payable": true,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "IRREGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-07",
+        "GMI-POL-10"
+      ]
+    },
+    {
+      "code": "JKK_EMPLOYER",
+      "name": "JKK Pemberi Kerja",
+      "runtime_category": "EMPLOYER_CONTRIBUTION",
+      "runtime_source": "bpjs",
+      "locator": "Masterdata!U/AO (aggregate)",
+      "formula_id": "GMI-PAY-BPJS-001",
+      "source_group": "BPJS",
+      "proposed_method": "STATUTORY_PENDING",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYER",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-09",
+        "GMI-POL-10"
+      ]
+    },
+    {
+      "code": "JKM_EMPLOYER",
+      "name": "JKM Pemberi Kerja",
+      "runtime_category": "EMPLOYER_CONTRIBUTION",
+      "runtime_source": "bpjs",
+      "locator": "Masterdata!U/AO (aggregate)",
+      "formula_id": "GMI-PAY-BPJS-001",
+      "source_group": "BPJS",
+      "proposed_method": "STATUTORY_PENDING",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYER",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-09",
+        "GMI-POL-10"
+      ]
+    },
+    {
+      "code": "JHT_EMPLOYER",
+      "name": "JHT Pemberi Kerja",
+      "runtime_category": "EMPLOYER_CONTRIBUTION",
+      "runtime_source": "bpjs",
+      "locator": "Masterdata!V/AO",
+      "formula_id": "GMI-PAY-BPJS-001",
+      "source_group": "BPJS",
+      "proposed_method": "STATUTORY_PENDING",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYER",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-09",
+        "GMI-POL-10"
+      ]
+    },
+    {
+      "code": "JP_EMPLOYER",
+      "name": "JP Pemberi Kerja",
+      "runtime_category": "EMPLOYER_CONTRIBUTION",
+      "runtime_source": "bpjs",
+      "locator": "Masterdata!W/AO",
+      "formula_id": "GMI-PAY-BPJS-001",
+      "source_group": "BPJS",
+      "proposed_method": "STATUTORY_PENDING",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYER",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-09",
+        "GMI-POL-10"
+      ]
+    },
+    {
+      "code": "HEALTH_EMPLOYER",
+      "name": "BPJS Kesehatan Pemberi Kerja",
+      "runtime_category": "EMPLOYER_CONTRIBUTION",
+      "runtime_source": "bpjs",
+      "locator": "Masterdata!X/AQ",
+      "formula_id": "GMI-PAY-BPJS-001",
+      "source_group": "BPJS",
+      "proposed_method": "STATUTORY_PENDING",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYER",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-09",
+        "GMI-POL-10"
+      ]
+    },
+    {
+      "code": "MEDICAL",
+      "name": "Klaim Medical",
+      "runtime_category": "EARNING",
+      "runtime_source": "adjustment",
+      "locator": "Masterdata!Y",
+      "formula_id": "GMI-PAY-ADJ-001",
+      "source_group": "MEDICAL",
+      "proposed_method": "APPROVED_CLAIM_PENDING_NATURE",
+      "proposed_metadata": {
+        "cash_payable": true,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "IRREGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-07",
+        "GMI-POL-10"
+      ]
+    },
+    {
+      "code": "THR",
+      "name": "THR",
+      "runtime_category": "EARNING",
+      "runtime_source": "payroll_run",
+      "locator": "Masterdata!AA",
+      "formula_id": "GMI-PAY-THR-001",
+      "source_group": "THR",
+      "proposed_method": "STATUTORY_OBLIGATION_PENDING",
+      "proposed_metadata": {
+        "cash_payable": true,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "IRREGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-06",
+        "GMI-POL-10"
+      ]
+    },
+    {
+      "code": "BACKPAY_CANDIDATE",
+      "name": "Kekurangan Gaji / Backpay",
+      "runtime_category": "EARNING",
+      "runtime_source": "adjustment",
+      "locator": "Masterdata!AB",
+      "formula_id": "GMI-PAY-ADJ-001",
+      "source_group": "ADJUSTMENT",
+      "proposed_method": "TYPED_APPROVED_ADJUSTMENT",
+      "proposed_metadata": {
+        "cash_payable": true,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "IRREGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-07"
+      ]
+    },
+    {
+      "code": "ACTUAL_OT",
+      "name": "Lembur Disetujui",
+      "runtime_category": "EARNING",
+      "runtime_source": "approved_overtime",
+      "locator": "Masterdata!AE:AG",
+      "formula_id": "GMI-PAY-OT-001",
+      "source_group": "OVERTIME",
+      "proposed_method": "CONSUME_APPROVED_LOCKED_AMOUNT",
+      "proposed_metadata": {
+        "cash_payable": true,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-03",
+        "GMI-POL-04"
+      ]
+    },
+    {
+      "code": "LOAN",
+      "name": "Kasbon",
+      "runtime_category": "DEDUCTION",
+      "runtime_source": "deduction_ledger",
+      "locator": "Masterdata!AI",
+      "formula_id": "GMI-PAY-DED-001",
+      "source_group": "LEDGER",
+      "proposed_method": "BOUNDED_AUTHORIZED_INSTALLMENT",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-08"
+      ]
+    },
+    {
+      "code": "REG",
+      "name": "Registrasi Legacy",
+      "runtime_category": "DEDUCTION",
+      "runtime_source": "deduction_ledger",
+      "locator": "Masterdata!AJ",
+      "formula_id": "GMI-PAY-DED-001",
+      "source_group": "REG",
+      "proposed_method": "BLOCKED_LEGAL_BASIS_AND_CONSENT",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "IRREGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-08"
+      ]
+    },
+    {
+      "code": "WAGELY",
+      "name": "Wagely / EWA Settlement",
+      "runtime_category": "DEDUCTION",
+      "runtime_source": "deduction_ledger",
+      "locator": "Masterdata!AK",
+      "formula_id": "GMI-PAY-NET-001",
+      "source_group": "EWA",
+      "proposed_method": "LINKED_SETTLEMENT_ONLY_IN_REFERENCE",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "design_difference": "Runtime mapping remains DEDUCTION. Reference uses prior-payment allocation; requires accepted migration contract before runtime change.",
+      "policy_ids": [
+        "GMI-POL-08"
+      ]
+    },
+    {
+      "code": "THR_OFFSET",
+      "name": "Alokasi Pembayaran THR",
+      "runtime_category": "INFORMATION_ONLY",
+      "runtime_source": "payment_allocation",
+      "locator": "Masterdata!AL",
+      "formula_id": "GMI-PAY-NET-001",
+      "source_group": "THR_PAYMENT",
+      "proposed_method": "LINKED_SETTLEMENT",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "IRREGULAR",
+        "employee_employer": "NEITHER",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-06"
+      ]
+    },
+    {
+      "code": "OTHER_DEDUCTION",
+      "name": "Potongan Lain",
+      "runtime_category": "DEDUCTION",
+      "runtime_source": "deduction_ledger",
+      "locator": "Masterdata!AM",
+      "formula_id": "GMI-PAY-DED-001",
+      "source_group": "LEDGER",
+      "proposed_method": "APPROVED_LEDGER_AMOUNT",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "IRREGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-08"
+      ]
+    },
+    {
+      "code": "UNPAID_ABSENCE",
+      "name": "Ketidakhadiran Tidak Berbayar",
+      "runtime_category": "DEDUCTION",
+      "runtime_source": "approved_timesheet",
+      "locator": "Masterdata!AN",
+      "formula_id": "GMI-PAY-ABS-001",
+      "source_group": "ABSENCE",
+      "proposed_method": "BLOCKED_UNPAID_PRICING_POLICY",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-04",
+        "GMI-POL-05"
+      ]
+    },
+    {
+      "code": "JHT_EMPLOYEE",
+      "name": "JHT Employee",
+      "runtime_category": "DEDUCTION",
+      "runtime_source": "bpjs",
+      "locator": "Masterdata!AP (aggregate)",
+      "formula_id": "GMI-PAY-BPJS-001",
+      "source_group": "BPJS",
+      "proposed_method": "STATUTORY_PENDING",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-09",
+        "GMI-POL-10"
+      ]
+    },
+    {
+      "code": "JP_EMPLOYEE",
+      "name": "JP Employee",
+      "runtime_category": "DEDUCTION",
+      "runtime_source": "bpjs",
+      "locator": "Masterdata!AP (aggregate)",
+      "formula_id": "GMI-PAY-BPJS-001",
+      "source_group": "BPJS",
+      "proposed_method": "STATUTORY_PENDING",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-09",
+        "GMI-POL-10"
+      ]
+    },
+    {
+      "code": "HEALTH_EMPLOYEE",
+      "name": "BPJS Kesehatan Employee",
+      "runtime_category": "DEDUCTION",
+      "runtime_source": "bpjs",
+      "locator": "Masterdata!AR",
+      "formula_id": "GMI-PAY-BPJS-001",
+      "source_group": "BPJS",
+      "proposed_method": "STATUTORY_PENDING",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-09",
+        "GMI-POL-10"
+      ]
+    },
+    {
+      "code": "PPH21",
+      "name": "PPh 21",
+      "runtime_category": "TAX",
+      "runtime_source": "tax",
+      "locator": "Masterdata!AS:AU",
+      "formula_id": "GMI-PAY-TAX-TER-001",
+      "source_group": "TAX",
+      "proposed_method": "STATUTORY_PENDING",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": "VARIABLE",
+        "regular_irregular": "REGULAR",
+        "employee_employer": "EMPLOYEE",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-01",
+        "GMI-POL-10"
+      ]
+    },
+    {
+      "code": "WORKBOOK_TOTALS",
+      "name": "Total Referensi Workbook",
+      "runtime_category": "INFORMATION_ONLY",
+      "runtime_source": "workbook_reference",
+      "locator": "Masterdata!AC:AD/AH/AV:AW",
+      "formula_id": "GMI-PAY-NET-001",
+      "source_group": "WORKBOOK",
+      "proposed_method": "COMPARISON_ONLY",
+      "proposed_metadata": {
+        "cash_payable": false,
+        "fixed_variable": null,
+        "regular_irregular": null,
+        "employee_employer": "NEITHER",
+        "taxable_pph21": null,
+        "bpjs_tk_base": null,
+        "bpjs_health_base": null,
+        "effective_from": null,
+        "effective_to": null
+      },
+      "state": "DRAFT_REFERENCE",
+      "policy_version": "gmi.p0.reference.v0.1",
+      "runtime_activation_ready": false,
+      "policy_ids": [
+        "GMI-POL-11"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "REC-01",
+      "name": "Full monthly wage in cutoff 16-15",
+      "kind": "MONTHLY",
+      "inputs": {
+        "period_start": "2026-08-16",
+        "period_end": "2026-09-15",
+        "episodes": [
+          {
+            "start": "2026-08-16",
+            "end": "2026-09-15"
+          }
+        ],
+        "rate_slices": [
+          {
+            "start": "2026-08-16",
+            "end": "2026-09-15",
+            "rate": "3100000",
+            "unit": "MONTHLY",
+            "version_ref": "SYNTHETIC-RATE-1"
+          }
+        ]
+      },
+      "expected": {
+        "amount": "3100000",
+        "eligible_days": 31,
+        "denominator_days": 31
+      },
+      "missing_sources": [
+        "approved_rate_card",
+        "approved_time_snapshots",
+        "statutory_target_profile"
+      ]
+    },
+    {
+      "id": "REC-02",
+      "name": "Calendar scheme with next-month weekend payday",
+      "kind": "CALENDAR",
+      "inputs": {
+        "year": 2026,
+        "month": 9,
+        "scheme": "CALENDAR_MONTH",
+        "holidays": []
+      },
+      "expected": {
+        "period_start": "2026-09-01",
+        "period_end": "2026-09-30",
+        "scheduled_payday": "2026-10-10",
+        "planned_payday": "2026-10-09"
+      },
+      "missing_sources": [
+        "site_pay_group_version",
+        "bank_holiday_calendar"
+      ]
+    },
+    {
+      "id": "REC-03",
+      "name": "Joiner entitled to 15 of 31 calendar days",
+      "kind": "MONTHLY",
+      "inputs": {
+        "period_start": "2026-01-01",
+        "period_end": "2026-01-31",
+        "episodes": [
+          {
+            "start": "2026-01-17",
+            "end": "2026-01-31"
+          }
+        ],
+        "rate_slices": [
+          {
+            "start": "2026-01-01",
+            "end": "2026-01-31",
+            "rate": "3100000",
+            "unit": "MONTHLY",
+            "version_ref": "SYNTHETIC-RATE-1"
+          }
+        ]
+      },
+      "expected": {
+        "amount": "1500000",
+        "eligible_days": 15,
+        "denominator_days": 31
+      },
+      "missing_sources": [
+        "verified_employment_episode",
+        "approved_rate_card",
+        "tax_joiner_ytd"
+      ]
+    },
+    {
+      "id": "REC-04",
+      "name": "Leaver followed by rehire, unpaid employment gap",
+      "kind": "MONTHLY",
+      "inputs": {
+        "period_start": "2026-04-01",
+        "period_end": "2026-04-30",
+        "episodes": [
+          {
+            "start": "2026-04-01",
+            "end": "2026-04-10"
+          },
+          {
+            "start": "2026-04-21",
+            "end": "2026-04-30"
+          }
+        ],
+        "rate_slices": [
+          {
+            "start": "2026-04-01",
+            "end": "2026-04-30",
+            "rate": "3000000",
+            "unit": "MONTHLY",
+            "version_ref": "SYNTHETIC-RATE-1"
+          }
+        ]
+      },
+      "expected": {
+        "amount": "2000000",
+        "eligible_days": 20,
+        "denominator_days": 30
+      },
+      "missing_sources": [
+        "verified_employment_episodes",
+        "final_tax_profile",
+        "approved_rate_card"
+      ]
+    },
+    {
+      "id": "REC-05",
+      "name": "Mid-period approved rate change",
+      "kind": "MONTHLY",
+      "inputs": {
+        "period_start": "2026-04-01",
+        "period_end": "2026-04-30",
+        "episodes": [
+          {
+            "start": "2026-04-01",
+            "end": "2026-04-30"
+          }
+        ],
+        "rate_slices": [
+          {
+            "start": "2026-04-01",
+            "end": "2026-04-15",
+            "rate": "3000000",
+            "unit": "MONTHLY",
+            "version_ref": "SYNTHETIC-RATE-OLD"
+          },
+          {
+            "start": "2026-04-16",
+            "end": "2026-04-30",
+            "rate": "6000000",
+            "unit": "MONTHLY",
+            "version_ref": "SYNTHETIC-RATE-NEW"
+          }
+        ]
+      },
+      "expected": {
+        "amount": "4500000",
+        "eligible_days": 30,
+        "denominator_days": 30
+      },
+      "missing_sources": [
+        "approved_dated_rate_versions",
+        "assignment_site_costing_slices"
+      ]
+    },
+    {
+      "id": "REC-06",
+      "name": "THR net obligation already settled, no second payment",
+      "kind": "CASH",
+      "inputs": {
+        "earnings": {
+          "THR": "3000000"
+        },
+        "employer_non_cash": {},
+        "deductions": {},
+        "allocations": [
+          {
+            "code": "THR_OFFSET",
+            "allocation_ref": "SYNTHETIC-ALLOCATION-1",
+            "transaction_ref": "SYNTHETIC-PAYMENT-1",
+            "obligation_ref": "SYNTHETIC-THR-1",
+            "obligation_net": "3000000",
+            "amount": "3000000"
+          }
+        ],
+        "tax_preview": "0"
+      },
+      "expected": {
+        "cash_gross": "3000000",
+        "net_entitlement_preview": "3000000",
+        "settled_allocations": "3000000",
+        "remaining_payable_preview": "0",
+        "taxable_gross": null,
+        "final_net_pay": null
+      },
+      "missing_sources": [
+        "thr_entitlement_rule_and_history",
+        "verified_thr_payment",
+        "actual_tax_recognition"
+      ]
+    },
+    {
+      "id": "REC-07",
+      "name": "BPJS program bases, caps and contribution month",
+      "kind": "STATUTORY_BLOCKER",
+      "inputs": {},
+      "expected": null,
+      "missing_sources": [
+        "target_contribution_month",
+        "verified_membership",
+        "jkk_risk",
+        "applicable_program_rates_and_caps",
+        "approved_component_bpjs_treatment"
+      ]
+    },
+    {
+      "id": "REC-08",
+      "name": "PPh21 TER boundaries, multiple runs and final YTD",
+      "kind": "STATUTORY_BLOCKER",
+      "inputs": {},
+      "expected": null,
+      "missing_sources": [
+        "target_tax_year_and_masa",
+        "tax_subject_ptkp_method",
+        "approved_component_tax_treatment",
+        "opening_ytd_and_prior_withholding",
+        "applicable_official_examples"
+      ]
+    },
+    {
+      "id": "REC-09",
+      "name": "Authorized installment reduces synthetic loan balance",
+      "kind": "LOAN",
+      "inputs": {
+        "balance": "1000000",
+        "authorized_amount": "250000",
+        "action": "INSTALLMENT",
+        "transaction_ref": "SYNTHETIC-INSTALLMENT-1",
+        "seen_refs": []
+      },
+      "expected": "750000",
+      "missing_sources": [
+        "approved_opening_loan_balance",
+        "consent_and_installment_authorization",
+        "unique_ledger_transaction_history"
+      ]
+    },
+    {
+      "id": "REC-10",
+      "name": "Overlapping rate source rejected even when values equal",
+      "kind": "MONTHLY",
+      "inputs": {
+        "period_start": "2026-04-01",
+        "period_end": "2026-04-30",
+        "episodes": [
+          {
+            "start": "2026-04-01",
+            "end": "2026-04-30"
+          }
+        ],
+        "rate_slices": [
+          {
+            "start": "2026-04-01",
+            "end": "2026-04-15",
+            "rate": "3000000",
+            "unit": "MONTHLY",
+            "version_ref": "SYNTHETIC-RATE-1"
+          },
+          {
+            "start": "2026-04-15",
+            "end": "2026-04-30",
+            "rate": "3000000",
+            "unit": "MONTHLY",
+            "version_ref": "SYNTHETIC-RATE-2"
+          }
+        ]
+      },
+      "expected": null,
+      "expected_error": "rate_slice_overlap",
+      "missing_sources": [
+        "canonical_import_mapping",
+        "source_revision_and_supersession",
+        "staging_quarantine_review"
+      ]
+    }
+  ]
+}

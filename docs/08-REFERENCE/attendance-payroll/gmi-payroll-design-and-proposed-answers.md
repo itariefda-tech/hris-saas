@@ -35,6 +35,12 @@ fakta aktual yang tidak tersedia tetap disebutkan secara spesifik. Persetujuan
 terdahulu dipertahankan. Proposal tidak mengubah status pengesahan, formula runtime,
 permission, saldo, atau activation gate.
 
+**Checkpoint P0, 4 Oktober 2026:** atas instruksi melanjutkan P0 tersedia
+[kamus 27 komponen, spesifikasi H v0.1 dan reference pack I executable](gmi-payroll-p0-formula-specification.md).
+Defaults proposal menjadi baseline pengujian sintetis; status tetap DRAFT_REFERENCE,
+bukan pengesahan seluruh jawaban atau kebijakan runtime. Rekonsiliasi nyata dan
+Formula Gate belum lulus.
+
 Rujukan runtime tetap [Payroll canonical](../../05-MODULES/payroll.md), pekerjaan
 implementasi tetap [roadmap GMI](../../06-EXECUTION/active-roadmaps/real-gmi-payroll.md).
 [Evidence pembacaan workbook](../../07-EVIDENCE/gmi-payroll-workbook-review-2026-10-04.md)
@@ -494,12 +500,12 @@ actual, bukti, dan acceptance yang belum tersedia perlu dilengkapi.
 | Akun maker/independent approver/backup dan authority Finance/Tax/UAT | Tidak ada source account assignment pada workbook. |
 | Independent reconciliation hasil pilot dan otorisasi target | Tidak dapat diganti dengan synthetic arithmetic atau dokumentasi desain. |
 
-**Langkah berikutnya P0:** gunakan proposal ini untuk menerima kamus komponen,
-default perhitungan dan kalender dalam satu review owner; kemudian lanjutkan H/I
-pada sumber yang lengkap. Spesifikasi draft, configuration draft dan test sintetis
-aman dikerjakan dalam scope lokal yang diotorisasi. Formula/policy acceptance baru,
-data nyata, migration operational dan production activation mengikuti mandat yang
-sesuai; proposal ini tidak mengotorisasi semuanya.
+**P0 dilanjutkan lokal:** kamus komponen, formula draft dan reference pack sintetis
+tersedia pada [spesifikasi P0](gmi-payroll-p0-formula-specification.md). Kelanjutan
+P0 adalah review scoped defaults, approved source manifest, applicable statutory
+examples serta rekonsiliasi nyata sebelum freeze H/I. Formula/policy acceptance
+baru, data nyata, migration operational dan production activation mengikuti mandat
+yang sesuai; checkpoint lokal tidak mengotorisasi semuanya.
 
 [tax]: https://jdih.kemenkeu.go.id/download/e60a82e0-b218-40f5-9d18-b924aa1e11ce/2023pmkeuangan168.pdf
 [ter]: https://jdih.kemenkeu.go.id/dok/pp-58-tahun-2023

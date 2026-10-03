@@ -3,8 +3,8 @@ title: Reference Index
 document_type: reference
 status: ACTIVE
 module: repository
-last_verified: 2026-08-10
-verified_against_commit: 92ddc03
+last_verified: 2026-10-04
+verified_against_commit: worktree
 supersedes: []
 code_references: []
 ---
@@ -21,3 +21,4 @@ Reference documents provide operator, UI, API, mapping, or audit-method details.
 
 - [Register keputusan dan pengesahan](attendance-payroll/payroll-decision-signoff-register.md)
 - [Rancangan modul dan usulan jawaban berbasis workbook](attendance-payroll/gmi-payroll-design-and-proposed-answers.md) — proposal DRAFT; kontrak runtime tetap pada [Payroll canonical](../05-MODULES/payroll.md).
+- [P0: kamus komponen, spesifikasi H dan reference pack I](attendance-payroll/gmi-payroll-p0-formula-specification.md) — draft executable lokal, source manifest dan golden examples; Formula Gate tetap BLOCKED.
