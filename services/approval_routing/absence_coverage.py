@@ -608,6 +608,58 @@ class CoordinatorResponsibilityService:
             )
         return dict(row)
 
+    def revoke(
+        self,
+        responsibility_key: str,
+        *,
+        reason: object,
+        actor: Mapping[str, object] | object,
+    ) -> dict:
+        actor_value = self.routing._actor(actor)
+        self.routing._require_admin_actor(actor_value)
+        self.routing._require_permission(actor_value, "approval.routing.manage")
+        clean_reason = str(reason or "").strip()
+        if not clean_reason:
+            raise ApprovalRoutingError(
+                "approval_reason_required", "Alasan revoke wajib diisi.", 422
+            )
+        if len(clean_reason) > 500:
+            raise ApprovalRoutingError(
+                "approval_invalid_payload", "Alasan revoke maksimal 500 karakter.", 422
+            )
+        current = self.get(responsibility_key)
+        if str(current["status"]) != "ACTIVE":
+            raise ApprovalRoutingError(
+                "approval_stale_revision",
+                "Responsibility Kepala Regu sudah tidak aktif.",
+                409,
+            )
+        now = _now_ts()
+        updated = self.conn.execute(
+            """
+            UPDATE duty_coverage_coordinator_assignments
+            SET status = 'REVOKED', ended_by_user_id = ?, ended_at = ?,
+                end_reason = ?, updated_by_user_id = ?, updated_at = ?
+            WHERE tenant_id = ? AND responsibility_key = ? AND status = 'ACTIVE'
+            """,
+            (
+                actor_value.user_id,
+                now,
+                clean_reason,
+                actor_value.user_id,
+                now,
+                self.tenant_id,
+                responsibility_key,
+            ),
+        )
+        if updated.rowcount != 1:
+            raise ApprovalRoutingError(
+                "approval_stale_revision",
+                "Responsibility Kepala Regu telah berubah.",
+                409,
+            )
+        return self.get(responsibility_key)
+
     def resolve(self, *, site_id: int, client_id: int, on_date: str) -> dict:
         for scope_type, scope_id in (("SITE", int(site_id)), ("CLIENT", int(client_id))):
             rows = self.conn.execute(
@@ -733,6 +785,7 @@ class AbsenceCoverageRoutingService:
             return {"routed": False, "route_key": "legacy_current", "reason": policy.get("reason")}
         if str(policy["route_key"]) not in {
             "coordinator_primary",
+            "coordinator_or_admin",
             "coordinator_then_supervisor",
             "coordinator_then_admin",
             "coordinator_then_supervisor_then_admin",
@@ -742,11 +795,29 @@ class AbsenceCoverageRoutingService:
                 "route_key": policy["route_key"],
                 "reason": "route_without_coordinator",
             }
-        coordinator = self.responsibilities.resolve(
-            site_id=context["site_id"],
-            client_id=context["client_id"],
-            on_date=context["duty_date"],
-        )
+        try:
+            coordinator = self.responsibilities.resolve(
+                site_id=context["site_id"],
+                client_id=context["client_id"],
+                on_date=context["duty_date"],
+            )
+        except ApprovalRoutingError as error:
+            if (
+                str(policy["route_key"]) != "coordinator_or_admin"
+                or error.code != "approval_assignment_required"
+            ):
+                raise
+            return DirectLeaveSupervisorApprovalAdapter(
+                self.conn, self.tenant_id, feature_enabled=True
+            ).start(leave_request_id, actor=actor)
+        if (
+            str(policy["route_key"]) == "coordinator_or_admin"
+            and int(coordinator["user_id"])
+            == int(leave.get("employee_user_id") or 0)
+        ):
+            return DirectLeaveSupervisorApprovalAdapter(
+                self.conn, self.tenant_id, feature_enabled=True
+            ).start(leave_request_id, actor=actor)
         existing = self.conn.execute(
             """
             SELECT l.*, i.task_key FROM leave_duty_coverage_links l
@@ -1094,7 +1165,7 @@ class AbsenceCoverageRoutingService:
                 expected_revision=int(link["leave_revision_snapshot"]),
                 actor=actor,
                 note=reason_note,
-            ) if task["route_key"] == "coordinator_primary" or routing_decision == "REJECT" else None
+            ) if task["route_key"] in {"coordinator_primary", "coordinator_or_admin"} or routing_decision == "REJECT" else None
             route_result = self.routing.decide(
                 task["task_key"],
                 decision=routing_decision,
@@ -1107,7 +1178,7 @@ class AbsenceCoverageRoutingService:
                 domain_command=domain_command,
             )
             if (
-                task["route_key"] == "coordinator_primary"
+                task["route_key"] in {"coordinator_primary", "coordinator_or_admin"}
                 and action == "APPROVE_WITH_REPLACEMENT"
                 and case
             ):
@@ -1361,26 +1432,39 @@ class AbsenceCoverageRoutingService:
                 (item for item in task["steps"] if int(item["sequence"]) == int(task["current_step_sequence"])),
                 None,
             )
+            is_takeover = bool(
+                step
+                and int(step.get("assigned_user_id") or 0) == actor_value.user_id
+                and int(step.get("original_assigned_user_id") or 0) != actor_value.user_id
+                and actor_value.role in {"hr_superadmin", "manager_operational", "admin_asistent"}
+                and "approval.takeover" in actor_value.permissions
+                and "approval.routine.decide" in actor_value.permissions
+                and "leave.approve" in actor_value.permissions
+            )
             if (
                 link["status"] != "PENDING_COORDINATOR"
                 or not step
                 or step["status"] != "PENDING"
                 or step["step_type"] != "COORDINATOR"
                 or int(step["assigned_user_id"]) != actor_value.user_id
-                or int(link["coordinator_user_id"]) != actor_value.user_id
+                or (
+                    int(link["coordinator_user_id"]) != actor_value.user_id
+                    and not is_takeover
+                )
             ):
                 raise ApprovalRoutingError(
                     "approval_task_not_found", "Linked approval Kepala Regu tidak ditemukan.", 404
                 )
-            responsibility = self.responsibilities.resolve(
-                site_id=int(task["site_id"]),
-                client_id=int(task["client_id"]),
-                on_date=str(link["duty_date"]),
-            )
-            if int(responsibility["id"]) != int(link["coordinator_responsibility_id"]):
-                raise ApprovalRoutingError(
-                    "approval_assignment_required", "Responsibility Kepala Regu tidak lagi valid.", 409
+            if not is_takeover:
+                responsibility = self.responsibilities.resolve(
+                    site_id=int(task["site_id"]),
+                    client_id=int(task["client_id"]),
+                    on_date=str(link["duty_date"]),
                 )
+                if int(responsibility["id"]) != int(link["coordinator_responsibility_id"]):
+                    raise ApprovalRoutingError(
+                        "approval_assignment_required", "Responsibility Kepala Regu tidak lagi valid.", 409
+                    )
             if task.get("requester_user_id") and int(task["requester_user_id"]) == actor_value.user_id:
                 raise ApprovalRoutingError(
                     "approval_self_decision_denied", "Requester tidak boleh memutuskan izin sendiri.", 403
@@ -1477,7 +1561,9 @@ class DirectLeaveSupervisorApprovalAdapter:
         )
         if not policy.get("resolved"):
             return {"routed": False, "route_key": "legacy_current", "reason": policy["reason"]}
-        if str(policy["route_key"]) not in {"supervisor_primary", "admin_direct"}:
+        if str(policy["route_key"]) not in {
+            "supervisor_primary", "admin_direct", "coordinator_or_admin"
+        }:
             return {
                 "routed": False,
                 "route_key": str(policy["route_key"]),

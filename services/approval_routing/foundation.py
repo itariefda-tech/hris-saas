@@ -28,6 +28,11 @@ _DANRU_PRIMARY_MIGRATION_PATH = (
     / "migrations"
     / "20261003_approval_routing_danru_primary.sql"
 )
+_DANRU_FALLBACK_MIGRATION_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "migrations"
+    / "20261003_approval_routing_danru_fallback.sql"
+)
 _KEY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,199}$")
 _REASON_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
 _CHECKSUM_PATTERN = re.compile(r"^[a-f0-9]{64}$")
@@ -151,7 +156,13 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'approval_routing_policies'"
     ).fetchone()
     policy_sql = str(policy_sql_row[0] or "") if policy_sql_row else ""
-    if "'coordinator_primary'" in policy_sql:
+    migration_paths: list[Path] = []
+    if "'coordinator_primary'" not in policy_sql:
+        migration_paths.append(_DANRU_PRIMARY_MIGRATION_PATH)
+        migration_paths.append(_DANRU_FALLBACK_MIGRATION_PATH)
+    elif "'coordinator_or_admin'" not in policy_sql:
+        migration_paths.append(_DANRU_FALLBACK_MIGRATION_PATH)
+    if not migration_paths:
         return
 
     foreign_keys_before = int(conn.execute("PRAGMA foreign_keys").fetchone()[0])
@@ -160,15 +171,14 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
     }
     conn.execute("PRAGMA foreign_keys = OFF")
     try:
-        conn.executescript(
-            _DANRU_PRIMARY_MIGRATION_PATH.read_text(encoding="utf-8")
-        )
+        for migration_path in migration_paths:
+            conn.executescript(migration_path.read_text(encoding="utf-8"))
         introduced_violations = {
             tuple(row) for row in conn.execute("PRAGMA foreign_key_check").fetchall()
         } - baseline_violations
         if introduced_violations:
             raise RuntimeError(
-                "Migrasi DANRU final menimbulkan pelanggaran foreign key baru."
+                "Migrasi route DANRU menimbulkan pelanggaran foreign key baru."
             )
         conn.commit()
     except Exception:
@@ -771,7 +781,12 @@ class ApprovalRoutingService:
             raise ApprovalRoutingError(
                 "approval_domain_not_actionable", "Hanya draft policy yang dapat diaktifkan.", 409
             )
-        for step_type in ROUTE_STEPS[policy["route_key"]]:
+        configuration_steps = (
+            ("COORDINATOR", "ADMIN")
+            if policy["route_key"] == "coordinator_or_admin"
+            else ROUTE_STEPS[policy["route_key"]]
+        )
+        for step_type in configuration_steps:
             if step_type != "COORDINATOR":
                 self._resolved_assignments(
                     approval_type=policy["approval_type"],
@@ -838,7 +853,12 @@ class ApprovalRoutingService:
             )
         target_steps = []
         issues = []
-        for step_type in ROUTE_STEPS[policy["route_key"]]:
+        configuration_steps = (
+            ("COORDINATOR", "ADMIN")
+            if policy["route_key"] == "coordinator_or_admin"
+            else ROUTE_STEPS[policy["route_key"]]
+        )
+        for step_type in configuration_steps:
             if step_type == "COORDINATOR":
                 target_steps.append(
                     {
@@ -1082,6 +1102,18 @@ class ApprovalRoutingService:
                 "approval_stale_revision", "Active routing instance memakai snapshot berbeda.", 409
             )
         route_steps = ROUTE_STEPS[policy["route_key"]]
+        if policy["route_key"] == "coordinator_or_admin":
+            coordinator_id = int(coordinator_user_id or 0)
+            coordinator = self.conn.execute(
+                "SELECT tenant_id, is_active FROM users WHERE id = ?", (coordinator_id,)
+            ).fetchone()
+            coordinator_ready = bool(
+                coordinator
+                and int(coordinator["tenant_id"] or 0) == self.tenant_id
+                and int(coordinator["is_active"] or 0) == 1
+                and coordinator_id != int(normalized_requester_user_id or 0)
+            )
+            route_steps = ("COORDINATOR",) if coordinator_ready else ("ADMIN",)
         if not route_steps:
             return {"routed": False, "route_key": "legacy_current", "reason": "legacy_policy"}
         target_steps: list[tuple[str, dict | None, int]] = []

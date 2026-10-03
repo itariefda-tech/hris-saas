@@ -12383,6 +12383,20 @@ def create_app() -> Flask:
             )
             if routed is not None:
                 conn.commit()
+                coverage_url = None
+                tenant_id = _resolve_tenant_id_for_user(user)
+                if (
+                    action == "approve"
+                    and tenant_id
+                    and _duty_coverage_feature_enabled(tenant_id)
+                    and _tenant_user_has_permission(user, "duty_coverage.coordinate")
+                ):
+                    coverage_url = url_for(
+                        "admin.rosters",
+                        roster_tab="duty-coverage",
+                        leave_request_id=request_id,
+                        duty_date=record.get("date_from") or "",
+                    )
                 return jsonify(
                     ok=True,
                     message=(
@@ -12391,6 +12405,8 @@ def create_app() -> Flask:
                         else "Pengajuan disetujui."
                     ),
                     data=routed,
+                    coverage_url=coverage_url,
+                    coverage_badge="Perlu Pengganti" if coverage_url else None,
                 ), 200
         except Exception as error:
             conn.rollback()
@@ -61328,9 +61344,13 @@ def _decide_admin_direct_leave_routing_with_conn(
     tenant_id = int(_resolve_tenant_id_for_user(actor) or 0)
     task = conn.execute(
         """
-        SELECT i.*
+        SELECT i.*, s.step_type AS current_step_type,
+               s.assigned_user_id AS current_assigned_user_id,
+               s.status AS current_step_status
         FROM approval_instances i
         JOIN leave_requests lr ON lr.approval_reference = i.domain_reference
+        JOIN approval_steps s ON s.instance_id = i.id
+          AND s.sequence = i.current_step_sequence
         WHERE i.tenant_id = ? AND i.approval_type = 'leave_absence'
           AND lr.id = ? AND i.routing_status IN ('ACTIVE', 'BLOCKED')
         ORDER BY i.id DESC LIMIT 1
@@ -61344,7 +61364,11 @@ def _decide_admin_direct_leave_routing_with_conn(
         DirectLeaveSupervisorApprovalAdapter,
     )
 
-    if str(task["route_key"]) != "admin_direct":
+    if (
+        str(task["route_key"]) not in {"admin_direct", "coordinator_or_admin"}
+        or str(task["current_step_type"]) != "ADMIN"
+        or str(task["current_step_status"]) != "PENDING"
+    ):
         raise ApprovalRoutingError(
             "approval_routing_required",
             "Leave ini wajib diputuskan melalui Approval Routing.",
@@ -99788,7 +99812,10 @@ def _approval_routing_admin_runtime():
         abort(404)
     permission_keys = {
         key
-        for key in ("approval.routing.manage", "approval.takeover")
+        for key in (
+            "approval.routing.manage", "approval.takeover",
+            "approval.routine.decide", "leave.approve", "duty_coverage.coordinate",
+        )
         if _tenant_user_has_permission(user, key)
     }
     if "approval.routing.manage" not in permission_keys:
@@ -99845,6 +99872,7 @@ def approval_routing_admin_bp() -> Blueprint:
         if approval_type == "leave_absence":
             supported_routes = {
                 "admin_direct", "supervisor_primary", "coordinator_primary",
+                "coordinator_or_admin",
                 "coordinator_then_supervisor",
             }
             if route_key not in supported_routes:
@@ -99867,7 +99895,7 @@ def approval_routing_admin_bp() -> Blueprint:
                 )
         return approval_type
 
-    def _overview(service):
+    def _overview(service, actor):
         policies = [
             dict(row)
             for row in service.conn.execute(
@@ -99910,7 +99938,33 @@ def approval_routing_admin_bp() -> Blueprint:
                 (service.tenant_id,),
             ).fetchall()
         ]
-        return {"policies": policies, "responsibilities": responsibilities, "takeovers": takeovers}
+        field_cases = [
+            dict(row)
+            for row in service.conn.execute(
+                """
+                SELECT l.link_key, l.duty_date, l.status, l.revision AS link_revision,
+                       i.task_key, i.revision AS routing_revision,
+                       c.case_key, c.status AS duty_coverage_status
+                FROM leave_duty_coverage_links l
+                JOIN approval_instances i ON i.id = l.approval_instance_id
+                JOIN approval_steps s ON s.instance_id = i.id
+                  AND s.sequence = i.current_step_sequence
+                LEFT JOIN duty_coverage_cases c ON c.id = l.duty_coverage_case_id
+                WHERE l.tenant_id = ? AND l.status = 'PENDING_COORDINATOR'
+                  AND i.routing_status IN ('ACTIVE', 'BLOCKED')
+                  AND s.status = 'PENDING' AND s.assigned_user_id = ?
+                  AND s.original_assigned_user_id <> s.assigned_user_id
+                ORDER BY l.duty_date, l.id
+                """,
+                (service.tenant_id, int(actor["user_id"])),
+            ).fetchall()
+        ]
+        return {
+            "policies": policies,
+            "responsibilities": responsibilities,
+            "takeovers": takeovers,
+            "field_cases": field_cases,
+        }
 
     @bp.route("", methods=["GET"])
     def page():
@@ -99924,7 +99978,7 @@ def approval_routing_admin_bp() -> Blueprint:
     def overview_api():
         service, _responsibility, _actor = _approval_routing_admin_runtime()
         try:
-            return jsonify(ok=True, data=_overview(service)), 200
+            return jsonify(ok=True, data=_overview(service, _actor)), 200
         finally:
             service.conn.close()
 
@@ -100108,11 +100162,145 @@ def approval_routing_admin_bp() -> Blueprint:
         finally:
             service.conn.close()
 
+    @bp.route("/api/field-reports", methods=["GET"])
+    def field_reports_api():
+        from services.field_supervisor_report import FieldSupervisorCaseReportService
+
+        service, _responsibility, _actor = _approval_routing_admin_runtime()
+        try:
+            return jsonify(
+                ok=True,
+                data=FieldSupervisorCaseReportService(
+                    service.conn, service.tenant_id
+                ).list(),
+            ), 200
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/field-reports/<reference>/timeline", methods=["GET"])
+    def field_report_timeline_api(reference: str):
+        from services.field_supervisor_report import FieldSupervisorCaseReportService
+
+        service, _responsibility, _actor = _approval_routing_admin_runtime()
+        try:
+            try:
+                result = FieldSupervisorCaseReportService(
+                    service.conn, service.tenant_id
+                ).timeline(reference)
+            except LookupError as error:
+                return jsonify(ok=False, message=str(error)), 404
+            return jsonify(ok=True, data=result), 200
+        finally:
+            service.conn.close()
+
+    @bp.route("/field-reports.csv", methods=["GET"])
+    def field_reports_csv():
+        from services.field_supervisor_report import FieldSupervisorCaseReportService
+
+        service, _responsibility, _actor = _approval_routing_admin_runtime()
+        try:
+            report = FieldSupervisorCaseReportService(service.conn, service.tenant_id).list()
+            output = io.StringIO()
+            fields = [
+                "duty_date", "classification", "state", "site_id",
+                "absent_employee_id", "replacement_employee_id",
+                "leave_request_id", "leave_status", "route_key",
+                "routing_status", "mode", "coverage_status", "reason_code",
+                "leave_created_at", "case_created_at", "case_updated_at",
+                "timeline_event_count", "link_key", "case_key",
+            ]
+            writer = csv.DictWriter(output, fieldnames=fields)
+            writer.writeheader()
+            for row in report["rows"]:
+                writer.writerow({field: row.get(field) for field in fields})
+            response = Response(output.getvalue(), mimetype="text/csv; charset=utf-8")
+            response.headers["Content-Disposition"] = (
+                f'attachment; filename="field-supervisor-cases-{date.today().isoformat()}.csv"'
+            )
+            return response
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/responsibilities/<responsibility_key>/revoke", methods=["POST"])
+    def revoke_responsibility_api(responsibility_key: str):
+        service, responsibility, actor = _approval_routing_admin_runtime()
+        try:
+            result = responsibility.revoke(
+                responsibility_key,
+                reason=dict(_get_json()).get("reason"),
+                actor=actor,
+            )
+            service.conn.commit()
+            return jsonify(ok=True, data=result), 200
+        except Exception as error:
+            service.conn.rollback()
+            return _error(error)
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/field-cases/<link_key>", methods=["GET"])
+    def field_case_detail_api(link_key: str):
+        from services.approval_routing import AbsenceCoverageRoutingService
+
+        service, _responsibility, actor = _approval_routing_admin_runtime()
+        try:
+            field_service = AbsenceCoverageRoutingService(
+                service.conn,
+                service.tenant_id,
+                feature_enabled=True,
+                identity_secret=str(current_app.secret_key or ""),
+            )
+            field_service._authorized(link_key, actor)
+            detail = field_service.detail(link_key)
+            detail["candidates"] = field_service.candidates(
+                link_key, actor=actor, query=str(request.args.get("q") or "")
+            )
+            return jsonify(ok=True, data=detail), 200
+        except Exception as error:
+            return _error(error)
+        finally:
+            service.conn.close()
+
+    @bp.route("/api/field-cases/<link_key>/decision", methods=["POST"])
+    def field_case_decision_api(link_key: str):
+        from services.approval_routing import AbsenceCoverageRoutingService
+
+        service, _responsibility, actor = _approval_routing_admin_runtime()
+        try:
+            result = AbsenceCoverageRoutingService(
+                service.conn,
+                service.tenant_id,
+                feature_enabled=True,
+                identity_secret=str(current_app.secret_key or ""),
+            ).decide(link_key, dict(_get_json()), actor=actor)
+            service.conn.commit()
+            return jsonify(ok=True, data=result), 200
+        except Exception as error:
+            service.conn.rollback()
+            return _error(error)
+        finally:
+            service.conn.close()
+
     @bp.route("/api/tasks/<task_key>/takeover", methods=["POST"])
     def takeover_api(task_key: str):
         service, _responsibility, actor = _approval_routing_admin_runtime()
         try:
             payload = _get_json()
+            task = service.repository.task(task_key)
+            if (
+                task
+                and task.get("approval_type") == "leave_absence"
+                and not {"approval.routine.decide", "leave.approve"}.issubset(
+                    actor["permissions"]
+                )
+            ):
+                from services.approval_routing import ApprovalRoutingError
+
+                raise ApprovalRoutingError(
+                    "approval_permission_denied",
+                    "Actor takeover belum memiliki permission untuk memutuskan Leave.",
+                    403,
+                )
             result = service.takeover(
                 task_key,
                 expected_routing_revision=int(payload.get("expected_routing_revision") or 0),

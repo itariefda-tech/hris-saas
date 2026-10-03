@@ -271,3 +271,20 @@ Position Reports To dan leader Roster Group pada tanggal efektif. Employee mobil
 menerima capability `team_approvals`; keputusan dengan pengganti mengesahkan Leave,
 Duty Coverage, dan Apply ke `employee_rosters` dalam satu transaksi. Seluruh jalur
 tetap default-off dan memerlukan opt-in tenant/policy.
+
+Field Supervisor Batch 2 menambahkan route `coordinator_or_admin`. Route ini memakai
+mandat DANRU aktif pada Site/Client, tetapi membentuk step `ADMIN` dari assignment
+pusat yang sudah dikonfigurasi bila mandat tidak tersedia, kedaluwarsa/direvoke,
+user DANRU nonaktif, atau DANRU adalah requester. Mandat dapat direvoke dengan alasan
+teraudit. Takeover sesudah SLA memindahkan pending step kepada actor pusat yang juga
+memiliki permission keputusan Leave, lalu actor tersebut dapat melanjutkan linked
+Leave/Duty Coverage sampai keputusan owner domain. Approval pusat mengembalikan
+handoff ke workspace Duty Coverage untuk pencarian pengganti.
+
+Control plane menyediakan read model laporan tenant-scoped dan unduhan CSV. Read
+model menggabungkan Approval Routing, Leave, linked Duty Coverage, dan emergency
+case tanpa menjadi writer baru; klasifikasinya membedakan prior request, pending
+prior request, late request, pending late request, serta no prior request. Timeline
+direkonstruksi dari event append-only. Emergency Apply tetap memakai guard Duty
+Coverage existing, explicit confirmation, dan review retrospektif 24 jam. Jalur ini
+tidak membuat sanksi atau mutasi Payroll otomatis.

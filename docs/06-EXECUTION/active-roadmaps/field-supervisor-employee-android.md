@@ -81,7 +81,8 @@ bukan efek otomatis dari routing, absennya check-in, atau hasil preview.
 - F2–F4 alur utama selesai lokal: mandat DANRU berasal dari bukti Reports To dan
   Roster Group, route final/fallback tersedia, Employee Android mempunyai inbox,
   dan keputusan dengan pengganti menulis Leave/Roster canonical secara atomik.
-  F5–F7 belum dimulai. Tidak ada aktivasi policy produksi atau UAT perangkat.
+  F5 selesai lokal; F6–F7 belum dimulai. Tidak ada aktivasi policy produksi atau
+  UAT perangkat.
 
 ### Papan progres
 
@@ -92,7 +93,7 @@ bukan efek otomatis dari routing, absennya check-in, atau hasil preview.
 | F2 | Mandat DANRU, keputusan final, penerima fallback | COMPLETE lokal — rollout belum aktif | [Batch 1](../../07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-batch1.md) |
 | F3 | Mobile API dan inbox Employee Android | COMPLETE lokal — device UAT di F7 | [Batch 1](../../07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-batch1.md) |
 | F4 | Tidak hadir dan penggantian satu arah | COMPLETE lokal — jalur DANRU | [Batch 1](../../07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-batch1.md) |
-| F5 | Fallback pusat, emergency, laporan kasus | NOT STARTED | — |
+| F5 | Fallback pusat, emergency, laporan kasus | COMPLETE lokal — rollout belum aktif | [Batch 2](../../07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-batch2.md) |
 | F6 | Tukar tugas dua arah | NOT STARTED | — |
 | F7 | Regression, device UAT, pilot | NOT STARTED | — |
 
@@ -120,8 +121,8 @@ Instruksi singkat yang dapat digunakan:
 | --- | --- | --- | --- |
 | Baseline | F0 + F1 | Kontrak DANRU-only dan diagnostik sumber/fallback read-only | COMPLETE lokal |
 | **Batch 1 — Alur utama approval dan pengganti** | **F2 + F3 + F4** | Admin menetapkan mandat DANRU dan penerima fallback; Employee mengajukan tidak hadir; DANRU menerima tugas di Employee Android, memutuskan izin, memilih pengganti, memperoleh consent, dan Apply menulis Leave/Roster canonical dengan audit, reload, security, serta regression | **COMPLETE lokal — 44 backend PASS; Android build/test/lint PASS** |
-| Batch 2 — Pengecualian dan laporan | F5 | Site tanpa DANRU, DANRU tidak tersedia/self-request, takeover pusat, tidak hadir tanpa ajuan, emergency, dan laporan kasus lengkap | QUEUED — menunggu Batch 1 |
-| Batch 3 — Tukar tugas | F6 | Dua Employee mengajukan/menyetujui pertukaran, DANRU menangani, dan dua roster diterapkan atomik | QUEUED — menunggu Batch 2 dan keputusan F6 |
+| **Batch 2 — Pengecualian dan laporan** | **F5** | Site tanpa DANRU, DANRU tidak tersedia/self-request, takeover pusat, tidak hadir tanpa ajuan, emergency, dan laporan kasus lengkap | **COMPLETE lokal — 40 backend checks PASS; 1 browser PASS** |
+| Batch 3 — Tukar tugas | F6 | Dua Employee mengajukan/menyetujui pertukaran, DANRU menangani, dan dua roster diterapkan atomik | READY — keputusan F6 masih diperlukan |
 | Batch 4 — Pembuktian dan pilot | F7 | Combined regression, Android device UAT, acceptance satu Site, recovery, dan keputusan rollout | QUEUED — menunggu Batch 3 |
 
 Batch 1 sengaja besar karena F2 tanpa F3/F4 hanya menghasilkan konfigurasi yang
@@ -226,8 +227,8 @@ ini; laporan insiden menjadi bahan keputusan proses disiplin yang berwenang.
 Gate: calon DANRU atau usulan fallback dapat dijelaskan dengan source dan alasan;
 READY tidak mengklaim mandat/penerima fallback terverifikasi. Bukti koreksi:
 `docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-danru-only.md`.
-Fase delivery F1–F7: **4/7 COMPLETE lokal**. UAT perangkat, rollout tenant,
-publication, migration live, dan fallback/emergency lengkap tetap belum dilakukan.
+Fase delivery F1–F7: **5/7 COMPLETE lokal**. UAT perangkat, rollout tenant,
+publication, migration live, dan pertukaran tugas dua arah tetap belum dilakukan.
 
 ### F2 — Mandat DANRU dan fallback pusat · COMPLETE lokal
 
@@ -271,15 +272,15 @@ melihat request Site lain. Device UAT tetap gate F7.
 
 Gate: UI → API → routing → Leave/Duty Coverage → roster → Attendance/read UI terbukti.
 
-### F5 — Fallback, emergency, dan laporan · NOT STARTED
+### F5 — Fallback, emergency, dan laporan · COMPLETE LOKAL
 
-- [ ] Pusat menangani Site tanpa DANRU, DANRU tidak tersedia, pengajuan sendiri,
+- [x] Pusat menangani Site tanpa DANRU, DANRU tidak tersedia, pengajuan sendiri,
   mandate expired, unresolved coverage, dan takeover beralasan.
-- [ ] Bedakan no prior request, pending prior request, late request dan keputusan;
+- [x] Bedakan no prior request, pending prior request, late request dan keputusan;
   simpan waktu sebenarnya, fakta lapangan, dan hasil review.
-- [ ] Emergency pengganti dan laporan lengkap; domain guard tetap berlaku. Batas
+- [x] Emergency pengganti dan laporan lengkap; domain guard tetap berlaku. Batas
   SLA dan Emergency Apply ditetapkan sebelum mengaktifkan jalur tersebut.
-- [ ] Timeline append-only, pending/completed, read/download ulang, privacy, scope,
+- [x] Timeline append-only, pending/completed, read/download ulang, privacy, scope,
   notification, failover dan audit reconstruction tests.
 
 Gate: request/insiden tidak kehilangan penanggung jawab; laporan cocok dengan
@@ -350,6 +351,10 @@ risiko, recovery, dan tautan evidence. Tidak klaim selesai sebelum gate lulus.
 - 2026-10-03 pengelompokan awal `74739e2` dianulir sesuai koreksi pengguna karena
   terlalu kecil. Bagian 2.1 sekarang memakai empat batch percepatan; Batch 1
   menggabungkan F2 + F3 + F4. Belum ada runtime/schema baru dari pencatatan ini.
+- 2026-10-03 Batch 2/F5: route dinamis DANRU atau pusat, revoke mandat, takeover
+  sampai keputusan, handoff penggantian pusat, emergency existing dengan review SLA
+  24 jam, laporan klasifikasi/timeline/CSV; 40 backend checks PASS dan 1 browser PASS.
+  Evidence `docs/07-EVIDENCE/regression-reports/2026-10-03-field-supervisor-batch2.md`.
 
 Dokumen ini tidak memberi izin deployment, publication, live migration, perubahan
 policy production atau penggunaan data Employee nyata.

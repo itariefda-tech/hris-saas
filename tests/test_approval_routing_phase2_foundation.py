@@ -200,6 +200,7 @@ def test_registry_is_single_validated_source_and_permissions_default_off(monkeyp
         "supervisor_primary",
         "supervisor_then_admin",
         "coordinator_primary",
+        "coordinator_or_admin",
         "coordinator_then_supervisor",
         "coordinator_then_admin",
         "coordinator_then_supervisor_then_admin",
@@ -349,6 +350,7 @@ def test_danru_primary_schema_upgrade_preserves_policy_instance_and_guards(routi
         ).fetchone()[0]
     )
     assert "'coordinator_primary'" in upgraded_sql
+    assert "'coordinator_or_admin'" in upgraded_sql
     assert conn.execute(
         "SELECT id FROM approval_routing_policies WHERE policy_key = ?",
         (policy["policy_key"],),
