@@ -25,6 +25,7 @@
     .badge::before{content:"";width:14px;height:14px;border-radius:999px;background:#9ca3af;box-shadow:0 0 0 3px rgba(156,163,175,.16)}
     .badge.ok::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
     .badge.off{color:#4b5563}.badge.off::before{background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
+    .tenant-table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:14px}
     table{width:100%;border-collapse:collapse}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left}
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
@@ -41,13 +42,13 @@
       <a href="{{ url_for('platform_console') }}">Overview</a>
       <a href="{{ url_for('platform_setup') }}">Setup</a>
       <a href="{{ url_for('platform_tenants') }}">Akun Bisnis</a>
-      <a href="{{ url_for('platform_tenant_requests') }}">Permintaan Akun Bisnis</a>
+      <a href="{{ url_for('platform_tenant_requests') }}">Pusat Persetujuan</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
       <a href="{{ url_for('platform_security') }}">Security</a>
     </nav>
-    <table>
-      <thead><tr><th>Name</th><th>Kode</th><th>Slug</th><th>Email PIC/Request</th><th>Organization</th><th>Subscription</th><th>Readiness</th><th>Access</th></tr></thead>
+    <div class="tenant-table-wrap"><table>
+      <thead><tr><th>Name</th><th>Kode</th><th>Slug</th><th>Email PIC/Request</th><th>Organization</th><th>Subscription</th><th>Berlaku sampai</th><th>Readiness</th><th>Access</th></tr></thead>
       <tbody>
         {% for tenant in tenants %}
         <tr>
@@ -63,6 +64,7 @@
           </td>
           <td>{{ tenant.organization_type }}</td>
           <td>{{ tenant.package_key }} / {{ tenant.subscription_status }}</td>
+          <td>{{ 'Permanen' if tenant.access_term == 'perpetual' else (tenant.period_end or '-') }}</td>
           <td>
             <span class="badge {{ 'ok' if tenant.readiness_ready else 'off' }}">{{ 'Ready' if tenant.readiness_ready else 'Needs setup' }}</span>
             <div style="margin-top:6px;font-size:12px;color:#64748b;">
@@ -75,10 +77,10 @@
           <td><span class="badge {{ 'ok' if tenant.access_allowed else 'off' }}">{{ 'On' if tenant.access_allowed else 'Off' }}</span></td>
         </tr>
         {% else %}
-        <tr><td colspan="8">Belum ada akun bisnis.</td></tr>
+        <tr><td colspan="9">Belum ada akun bisnis.</td></tr>
         {% endfor %}
       </tbody>
-    </table>
+    </table></div>
   </main>
   <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
 </body>

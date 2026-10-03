@@ -14,11 +14,13 @@
     .badge.ok::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.16)}
     .badge.off{color:#4b5563}.badge.off::before{background:#6b7280;box-shadow:0 0 0 3px rgba(107,114,128,.14)}
     .readiness{margin-top:18px;border:1px solid #d6dbe6;border-radius:8px;padding:16px}.readiness-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}.readiness-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:12px}.readiness-item{border:1px solid #e5e7eb;border-radius:8px;padding:10px}.readiness-item strong{display:block}.readiness-item small{display:block;color:#64748b;margin-top:4px}.readiness-actions{display:flex;gap:8px;flex-wrap:wrap}.btn{border:1px solid #c8d2e1;border-radius:6px;padding:8px 10px;background:#fff;color:inherit;text-decoration:none;cursor:pointer}.btn.primary{background:#111827;color:#fff;border-color:#111827}
+    .access-panel{margin-top:18px;padding:18px 20px;background:var(--panel);border:1px solid var(--border);border-radius:16px}.access-panel form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end}.access-panel label{display:grid;gap:6px;font-size:11px;font-weight:750;text-transform:uppercase;color:var(--muted)}.access-panel [hidden]{display:none!important}.access-panel input,.access-panel select,.access-panel textarea{width:100%;height:40px;padding:8px;border:1.5px solid var(--border);border-radius:10px;background:var(--panel);color:var(--text)}.access-panel textarea{height:65px;resize:vertical}.access-history{overflow-x:auto}.access-history table{width:100%;border-collapse:collapse}.access-history th,.access-history td{padding:10px;border-bottom:1px solid var(--border);text-align:left}.access-panel .primary{background:linear-gradient(135deg,#2563eb,#1d4ed8);color:white;border:0;border-radius:10px;height:40px;font-weight:750}
   </style>
 </head>
 <body>
   <main class="wrap">
     <h1>Status Onboarding Akun Bisnis</h1>
+    {% with messages = get_flashed_messages() %}{% if messages %}{% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}{% endif %}{% endwith %}
     <nav class="nav">
       <a href="{{ url_for('tenant_console') }}">Konsol Akun Bisnis</a>
       <a href="{{ url_for('tenant_modules_console') }}">Modules</a>
@@ -27,10 +29,33 @@
     <section class="grid">
       <div class="card"><div>Akun Bisnis</div><strong>{{ payload.tenant.name }}</strong></div>
       <div class="card"><div>Onboarding</div><span class="badge {{ 'ok' if payload.ready else 'off' }}">{{ payload.tenant.onboarding_state or 'draft' }}</span></div>
+      {% if payload.subscription.status == 'trial' %}
       <div class="card"><div>Trial</div><span class="badge {{ 'ok' if payload.trial_status in ['active','warning'] else 'off' }}">{{ payload.trial_status }}</span></div>
       <div class="card"><div>Trial expires</div><strong>{{ payload.tenant.trial_expires_at or '-' }}</strong></div>
+      {% else %}
+      <div class="card"><div>Model Akses</div><strong>{{ 'Permanen' if payload.subscription.access_term == 'perpetual' else (payload.subscription.status or 'none') }}</strong></div>
+      <div class="card"><div>Berlaku sampai</div><strong>{{ payload.subscription.current_period_end or 'Tanpa tanggal akhir' }}</strong></div>
+      {% endif %}
       <div class="card"><div>Package</div><strong>{{ payload.subscription.package_key or '-' }}</strong></div>
       <div class="card"><div>Access</div><span class="badge {{ 'ok' if payload.access_allowed else 'off' }}">{{ 'On' if payload.access_allowed else 'Off' }}</span></div>
+    </section>
+    <section class="access-panel" aria-labelledby="access-title">
+      <h2 id="access-title">Permintaan Perubahan Akses</h2>
+      <p>Pengajuan tidak mengubah akses sampai disetujui Platform Owner. Pembayaran terverifikasi diproses otomatis melalui alur pembayaran.</p>
+      {% if can_request_access and payload.subscription.status == 'trial' and not access_requests|selectattr('status','equalto','pending')|list %}
+      <form method="post" action="{{ url_for('tenant_access_request_create') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <label>Jenis permintaan<select name="decision" id="access-decision"><option value="extend_trial">Perpanjang trial</option><option value="activate_fixed">Aktif berjangka</option><option value="activate_perpetual">Aktif permanen</option></select></label>
+        <label id="access-end-label">Tanggal akhir<input type="date" name="period_end" id="access-end" required /></label>
+        <label id="access-package-label" hidden>Paket<select name="package_key" id="access-package" disabled>{% for package in allowed_packages %}<option value="{{ package }}" {{ 'selected' if package == payload.subscription.package_key else '' }}>{{ package }}</option>{% endfor %}</select></label>
+        <label>Alasan<textarea name="reason" maxlength="500" required placeholder="Jelaskan kebutuhan bisnis"></textarea></label>
+        <button class="primary" type="submit">Kirim Permintaan</button>
+      </form>
+      {% elif access_requests|selectattr('status','equalto','pending')|list %}<p>Permintaan sedang menunggu keputusan Owner.</p>{% endif %}
+      <div class="access-history"><table><thead><tr><th>Diajukan</th><th>Jenis</th><th>Berakhir</th><th>Status</th><th>Catatan Owner</th></tr></thead><tbody>
+        {% for item in access_requests %}<tr><td>{{ item.created_at }}</td><td>{{ item.decision }}</td><td>{{ item.requested_period_end or 'Tanpa batas' }}</td><td>{{ item.status }}</td><td>{{ item.review_reason or '-' }}</td></tr>
+        {% else %}<tr><td colspan="5">Belum ada pengajuan.</td></tr>{% endfor %}
+      </tbody></table></div>
     </section>
     <section class="readiness">
       <div class="readiness-head">
@@ -61,5 +86,8 @@
       </div>
     </section>
   </main>
+  <script>
+    (function(){var d=document.getElementById('access-decision'),e=document.getElementById('access-end'),el=document.getElementById('access-end-label'),p=document.getElementById('access-package'),pl=document.getElementById('access-package-label');if(!d)return;function sync(){var perpetual=d.value==='activate_perpetual',trial=d.value==='extend_trial';el.hidden=perpetual;e.disabled=perpetual;e.required=!perpetual;pl.hidden=trial;p.disabled=trial;}d.addEventListener('change',sync);sync();})();
+  </script>
 </body>
 </html>

@@ -2038,7 +2038,7 @@ def create_app() -> Flask:
 
     app.register_blueprint(organization_bp())
     _init_db()
-    _ensure_initial_tenant_admins_for_converted_requests()
+    # Admin recovery is Owner initiated; startup must not issue undisclosed credentials.
     _ensure_demo_trial_tenant_from_env()
 
     @app.route("/api/auth/login", methods=["POST"])
@@ -3305,8 +3305,39 @@ def create_app() -> Flask:
             active_page="tenants",
             tenant=dict(tenant),
             payload=_tenant_console_payload(tenant_id),
+            allowed_packages=_package_recommendation_for_org_type(
+                _row_get(tenant, "organization_type")
+            )["allowed_packages"],
+            access_history=_tenant_access_history(tenant_id),
+            access_requests=_list_tenant_access_requests(tenant_id=tenant_id),
+            today_key=_today_key(),
             tenant_wipe_containment_message=TENANT_WIPE_CONTAINMENT_MESSAGE,
         )
+
+    @app.route("/platform/tenants/<int:tenant_id>/access", methods=["POST"])
+    def platform_tenant_access_change(tenant_id: int):
+        user = _current_user()
+        _require_platform_owner(user)
+        try:
+            submitted = _create_tenant_access_request(
+                tenant_id,
+                decision=(request.form.get("decision") or "").strip(),
+                expected_subscription_id=(request.form.get("subscription_id") or "").strip(),
+                reason=(request.form.get("reason") or "").strip(),
+                period_end=(request.form.get("period_end") or "").strip(),
+                package_key=(request.form.get("package_key") or "").strip(),
+                actor=user,
+                source="owner",
+            )
+            result = _decide_tenant_access_request(
+                submitted["id"], approve=True, actor=user,
+                review_reason=(request.form.get("reason") or "").strip(),
+            )
+        except ValueError as exc:
+            flash(str(exc))
+        else:
+            flash(result["message"])
+        return redirect(url_for("platform_tenant_detail", tenant_id=tenant_id))
 
     @app.route("/platform/tenants/<int:tenant_id>/wipe", methods=["POST"])
     def platform_tenant_wipe(tenant_id: int):
@@ -3381,8 +3412,35 @@ def create_app() -> Flask:
                 TENANT_REGISTRATION_PENDING,
                 TENANT_REGISTRATION_REJECTED,
                 TENANT_REGISTRATION_CONVERTED,
+                TENANT_REGISTRATION_PROVISION_FAILED,
+                TENANT_REGISTRATION_PROVISIONING,
             ],
+            access_requests=(
+                _list_tenant_access_requests(status="pending")
+                + _list_tenant_access_requests(status="resolved")
+            ),
         )
+
+    @app.route("/platform/tenant-requests/access/<int:request_id>/decision", methods=["POST"])
+    def platform_tenant_access_request_decision(request_id: int):
+        user = _current_user()
+        _require_platform_owner(user)
+        action = (request.form.get("action") or "").strip()
+        if action not in {"approve", "reject"}:
+            abort(400)
+        try:
+            result = _decide_tenant_access_request(
+                request_id,
+                approve=action == "approve",
+                actor=user,
+                review_reason=(request.form.get("review_reason") or "").strip(),
+                period_end=(request.form.get("period_end") or "").strip(),
+                package_key=(request.form.get("package_key") or "").strip(),
+            )
+            flash(result["message"])
+        except ValueError as exc:
+            flash(str(exc))
+        return redirect(url_for("platform_tenant_requests") + "#access")
 
     @app.route("/platform/tenant-requests/<int:request_id>", methods=["GET"])
     def platform_tenant_request_detail(request_id: int):
@@ -3408,14 +3466,17 @@ def create_app() -> Flask:
         if registration.get("converted_tenant_id"):
             initial_admin = _ensure_initial_tenant_admin_for_registration(registration, actor=user)
             if initial_admin and initial_admin.get("password"):
-                flash(f"Login akun bisnis: {initial_admin.get('email')} / {initial_admin.get('password')}")
+                return _owner_initial_admin_response(
+                    int(registration["converted_tenant_id"]), initial_admin,
+                )
             flash("Permintaan sudah dibuat menjadi akun bisnis trial.")
             return redirect(url_for("platform_tenant_detail", tenant_id=registration["converted_tenant_id"]))
-        if registration.get("status") == TENANT_REGISTRATION_REJECTED:
-            flash("Permintaan akun bisnis yang sudah ditolak tidak dapat diprovision.")
+        if registration.get("status") not in {TENANT_REGISTRATION_PENDING, TENANT_REGISTRATION_APPROVED}:
+            flash("Permintaan akun bisnis ini tidak lagi menunggu persetujuan.")
             return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
-
-        _review_tenant_registration_request(request_id, TENANT_REGISTRATION_APPROVED, user)
+        if not _claim_tenant_registration_request(request_id, user):
+            flash("Permintaan sedang diproses atau telah diputuskan oleh Owner lain.")
+            return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
         result = _provision_tenant_foundation(
             tenant_name=registration.get("company_name") or "",
             organization_type=registration.get("organization_type") or TENANT_ORG_OUTSOURCING,
@@ -3429,24 +3490,36 @@ def create_app() -> Flask:
             actor=user,
         )
         if not result.get("ok"):
+            if result.get("tenant_id"):
+                _mark_tenant_registration_failed(request_id, int(result["tenant_id"]), user)
+            else:
+                _release_tenant_registration_claim(request_id)
             flash(result.get("message") or "Provisioning akun bisnis tidak dapat dilanjutkan.")
             return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
         _mark_tenant_registration_provisioned(request_id, result["tenant_id"], user)
         initial_admin = result.get("initial_admin") or {}
-        if initial_admin:
-            flash(
-                "Permintaan akun bisnis disetujui. Akun bisnis trial 30 hari sudah dibuat. "
-                f"Login akun bisnis: {initial_admin.get('email')} / trial1234"
-            )
-        else:
-            flash("Permintaan akun bisnis disetujui. Akun bisnis trial 30 hari sudah dibuat.")
+        if initial_admin and initial_admin.get("password"):
+            return _owner_initial_admin_response(result["tenant_id"], initial_admin)
+        flash("Permintaan akun bisnis disetujui. Akun bisnis trial 30 hari sudah dibuat.")
         return redirect(url_for("platform_tenant_detail", tenant_id=result["tenant_id"]))
 
     @app.route("/platform/tenant-requests/<int:request_id>/reject", methods=["POST"])
     def platform_tenant_request_reject(request_id: int):
         user = _current_user()
         _require_platform_owner(user)
-        registration = _review_tenant_registration_request(request_id, TENANT_REGISTRATION_REJECTED, user)
+        current = _get_tenant_registration_request(request_id)
+        if not current:
+            abort(404)
+        if current.get("status") != TENANT_REGISTRATION_PENDING:
+            flash("Hanya permintaan yang masih menunggu yang dapat ditolak.")
+            return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
+        review_reason = (request.form.get("review_reason") or "").strip()
+        if not review_reason or len(review_reason) > 500:
+            flash("Alasan penolakan wajib diisi (maksimal 500 karakter).")
+            return redirect(url_for("platform_tenant_request_detail", request_id=request_id))
+        registration = _review_tenant_registration_request(
+            request_id, TENANT_REGISTRATION_REJECTED, user, review_reason=review_reason,
+        )
         if not registration:
             abort(404)
         flash("Permintaan akun bisnis ditolak.")
@@ -3479,18 +3552,7 @@ def create_app() -> Flask:
         if registration_request_id and registration_request_id.isdigit():
             registration = _get_tenant_registration_request(int(registration_request_id))
             if registration:
-                attempted = {
-                    "tenant_name": registration.get("company_name") or "",
-                    "organization_type": registration.get("organization_type") or TENANT_ORG_OUTSOURCING,
-                    "package_key": registration.get("recommended_package") or SUBSCRIPTION_PACKAGE_HRIS_ENTERPRISE,
-                    "registration_request_id": registration.get("id"),
-                    "estimated_employees": registration.get("estimated_employees") or "",
-                    "estimated_branches": registration.get("estimated_branches") or "",
-                    "contact_name": registration.get("contact_name") or "",
-                    "contact_email": registration.get("contact_email") or "",
-                    "contact_phone": registration.get("contact_phone") or "",
-                    "notes": registration.get("notes") or "",
-                }
+                return redirect(url_for("platform_tenant_request_detail", request_id=registration["id"]))
         return render_template(
             "dashboard/onboarding_create.html",
             user=user,
@@ -3538,8 +3600,15 @@ def create_app() -> Flask:
             return redirect(url_for("platform_onboarding"))
         registration = None
         registration_request_id = (request.form.get("registration_request_id") or "").strip()
-        if registration_request_id.isdigit():
+        if registration_request_id:
+            if not registration_request_id.isdigit():
+                abort(400)
             registration = _get_tenant_registration_request(int(registration_request_id))
+            if not registration or registration.get("status") != TENANT_REGISTRATION_PENDING or registration.get("converted_tenant_id"):
+                flash("Permintaan pendaftaran tidak lagi menunggu persetujuan.")
+                return redirect(url_for("platform_tenant_requests"))
+            flash("Setujui permintaan pendaftaran dari Pusat Persetujuan. Form onboarding ini hanya untuk pembuatan manual oleh Owner.")
+            return redirect(url_for("platform_tenant_request_detail", request_id=int(registration_request_id)))
         result = _provision_tenant_foundation(
             tenant_name=tenant_name,
             organization_type=org_type,
@@ -3578,8 +3647,14 @@ def create_app() -> Flask:
                     "notes": notes,
                 },
             ), 400
-        if registration_request_id.isdigit():
-            _mark_tenant_registration_provisioned(int(registration_request_id), result["tenant_id"], user)
+        _record_tenant_registration_event(
+            "tenant_registration_owner_manual_approved", user,
+            request_id=None,
+            summary="Platform Owner membuat akun bisnis trial secara manual.",
+            details={"tenant_id": result["tenant_id"], "trial_days": trial_days},
+        )
+        if (result.get("initial_admin") or {}).get("password"):
+            return _owner_initial_admin_response(result["tenant_id"], result["initial_admin"])
         return redirect(url_for("platform_onboarding_detail", tenant_id=result["tenant_id"]))
 
     @app.route("/platform/onboarding/<int:tenant_id>", methods=["GET"])
@@ -3629,7 +3704,32 @@ def create_app() -> Flask:
             "dashboard/onboarding_status.html",
             user=user,
             payload=_tenant_onboarding_payload(tenant_id),
+            access_requests=_list_tenant_access_requests(tenant_id=tenant_id),
+            can_request_access=_tenant_user_has_permission(user, "manage_subscription"),
+            allowed_packages=_package_recommendation_for_org_type(
+                _get_tenant_by_id(tenant_id)["organization_type"]
+            )["allowed_packages"],
         )
+
+    @app.route("/tenant/access-requests", methods=["POST"])
+    def tenant_access_request_create():
+        user = _current_user()
+        tenant_id, denied = _require_tenant_console_access(user, permission_keys="manage_subscription")
+        if denied:
+            return denied
+        try:
+            _create_tenant_access_request(
+                tenant_id,
+                decision=(request.form.get("decision") or "").strip(),
+                period_end=(request.form.get("period_end") or "").strip(),
+                package_key=(request.form.get("package_key") or "").strip(),
+                reason=(request.form.get("reason") or "").strip(),
+                actor=user,
+            )
+            flash("Permintaan akses dikirim ke Platform Owner.")
+        except ValueError as exc:
+            flash(str(exc))
+        return redirect(url_for("tenant_onboarding_status"))
 
     @app.route("/tenant/onboarding/repair", methods=["POST"])
     def tenant_onboarding_repair():
@@ -12820,11 +12920,15 @@ TENANT_REGISTRATION_PENDING = "pending_review"
 TENANT_REGISTRATION_APPROVED = "approved"
 TENANT_REGISTRATION_REJECTED = "rejected"
 TENANT_REGISTRATION_CONVERTED = "converted"
+TENANT_REGISTRATION_PROVISION_FAILED = "provision_failed"
+TENANT_REGISTRATION_PROVISIONING = "provisioning"
 TENANT_REGISTRATION_STATUSES = {
     TENANT_REGISTRATION_PENDING,
     TENANT_REGISTRATION_APPROVED,
     TENANT_REGISTRATION_REJECTED,
     TENANT_REGISTRATION_CONVERTED,
+    TENANT_REGISTRATION_PROVISION_FAILED,
+    TENANT_REGISTRATION_PROVISIONING,
 }
 ONBOARDING_STATE_DRAFT = "draft"
 ONBOARDING_STATE_RECOMMENDED = "recommended"
@@ -17067,6 +17171,8 @@ def _platform_tenant_rows() -> list[dict]:
                 "request_contact_name": request_contact.get("contact_name") or "",
                 "request_contact_email": request_contact.get("contact_email") or "",
                 "subscription_status": subscription.get("status") or "none",
+                "access_term": subscription.get("access_term") or "legacy",
+                "period_end": subscription.get("current_period_end"),
                 "package_key": subscription.get("package_key") or "-",
                 "access_allowed": bool(summary.get("access_allowed")),
                 "module_count": len(summary.get("modules") or []),
@@ -17080,6 +17186,36 @@ def _platform_tenant_rows() -> list[dict]:
             }
         )
     return rows
+
+
+def _tenant_access_history(tenant_id: int) -> list[dict]:
+    conn = _db_connect()
+    try:
+        rows = conn.execute(
+            """
+            SELECT action, actor_email, details_json, created_at
+            FROM audit_logs
+            WHERE tenant_id = ? AND entity_type = 'subscription'
+              AND action IN ('EXTEND_TRIAL', 'ACTIVATE_FIXED', 'ACTIVATE_PERPETUAL')
+            ORDER BY id DESC LIMIT 10
+            """,
+            (tenant_id,),
+        ).fetchall()
+        result = []
+        for row in rows:
+            details = json.loads(row["details_json"] or "{}")
+            after = details.get("after_json") or {}
+            result.append({
+                "action": row["action"],
+                "actor_email": row["actor_email"],
+                "reason": details.get("reason") or "-",
+                "package_key": after.get("package_key") or "-",
+                "period_end": after.get("period_end"),
+                "created_at": row["created_at"],
+            })
+        return result
+    finally:
+        conn.close()
 
 
 def _tenant_request_contacts_by_tenant_ids(tenant_ids: list[int]) -> dict[int, dict]:
@@ -17861,7 +17997,9 @@ def _list_tenant_registration_requests(status: str | None = None) -> list[dict]:
         conn.close()
 
 
-def _review_tenant_registration_request(request_id: int, status: str, actor: User | None) -> dict | None:
+def _review_tenant_registration_request(
+    request_id: int, status: str, actor: User | None, *, review_reason: str = "",
+) -> dict | None:
     if status not in {TENANT_REGISTRATION_APPROVED, TENANT_REGISTRATION_REJECTED, TENANT_REGISTRATION_CONVERTED}:
         return None
     existing = _get_tenant_registration_request(request_id)
@@ -17871,17 +18009,20 @@ def _review_tenant_registration_request(request_id: int, status: str, actor: Use
     reviewed_by = actor.id if actor and int(actor.id or 0) > 0 and _get_user_by_id(int(actor.id)) else None
     conn = _db_connect()
     try:
-        conn.execute(
+        changed = conn.execute(
             """
             UPDATE tenant_registration_requests
-            SET status = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ?
-            WHERE id = ?
+            SET status = ?, reviewed_by = ?, review_reason = ?, reviewed_at = ?, updated_at = ?
+            WHERE id = ? AND status = ?
             """,
-            (status, reviewed_by, now, now, request_id),
-        )
+            (status, reviewed_by, review_reason or None, now, now,
+             request_id, TENANT_REGISTRATION_PENDING),
+        ).rowcount
         conn.commit()
     finally:
         conn.close()
+    if changed != 1:
+        return None
     updated = _get_tenant_registration_request(request_id)
     action = {
         TENANT_REGISTRATION_APPROVED: "tenant_registration_approved",
@@ -17893,7 +18034,8 @@ def _review_tenant_registration_request(request_id: int, status: str, actor: Use
         actor,
         request_id=request_id,
         summary=f"Tenant registration {status}.",
-        details={"before_status": existing.get("status"), "after_status": status},
+        details={"before_status": existing.get("status"), "after_status": status,
+                 "review_reason": review_reason},
     )
     return updated
 
@@ -17907,27 +18049,98 @@ def _mark_tenant_registration_provisioned(request_id: int | None, tenant_id: int
     try:
         if not _table_exists(conn, "tenant_registration_requests"):
             return
-        conn.execute(
+        changed = conn.execute(
             """
             UPDATE tenant_registration_requests
             SET status = ?, converted_tenant_id = ?, reviewed_by = COALESCE(reviewed_by, ?),
                 reviewed_at = COALESCE(reviewed_at, ?), updated_at = ?
-            WHERE id = ?
+            WHERE id = ? AND status = ? AND converted_tenant_id IS NULL
             """,
-            (TENANT_REGISTRATION_CONVERTED, tenant_id, reviewed_by, now, now, request_id),
-        )
-    finally:
+            (TENANT_REGISTRATION_CONVERTED, tenant_id, reviewed_by, now, now,
+             request_id, TENANT_REGISTRATION_PROVISIONING),
+        ).rowcount
+        if changed != 1:
+            raise ValueError("Permintaan pendaftaran berubah selama provisioning.")
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
         conn.close()
+    _record_tenant_registration_event(
+        "tenant_registration_approved", actor, request_id=request_id,
+        summary="Platform Owner approved tenant registration and provisioned trial.",
+        details={"tenant_id": tenant_id},
+    )
+
+
+def _claim_tenant_registration_request(request_id: int, actor: User | None) -> bool:
+    conn = _db_connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        changed = conn.execute(
+            """UPDATE tenant_registration_requests
+               SET status = ?, updated_at = ?
+               WHERE id = ? AND status IN (?, ?) AND converted_tenant_id IS NULL
+                 AND failed_tenant_id IS NULL""",
+            (TENANT_REGISTRATION_PROVISIONING, _now_ts(), request_id,
+             TENANT_REGISTRATION_PENDING, TENANT_REGISTRATION_APPROVED),
+        ).rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    if changed:
+        _record_tenant_registration_event(
+            "tenant_registration_provision_claimed", actor, request_id=request_id,
+            summary="Platform Owner claimed tenant registration provisioning.",
+        )
+    return bool(changed)
+
+
+def _release_tenant_registration_claim(request_id: int) -> None:
+    conn = _db_connect()
+    try:
+        conn.execute(
+            "UPDATE tenant_registration_requests SET status = ?, updated_at = ? WHERE id = ? AND status = ?",
+            (TENANT_REGISTRATION_PENDING, _now_ts(), request_id, TENANT_REGISTRATION_PROVISIONING),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _mark_tenant_registration_failed(request_id: int, tenant_id: int, actor: User | None) -> None:
+    conn = _db_connect()
+    try:
+        conn.execute(
+            """UPDATE tenant_registration_requests
+               SET status = ?, failed_tenant_id = ?, updated_at = ?
+               WHERE id = ? AND status IN (?, ?)""",
+            (TENANT_REGISTRATION_PROVISION_FAILED, tenant_id, _now_ts(), request_id,
+             TENANT_REGISTRATION_PROVISIONING, TENANT_REGISTRATION_APPROVED),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _record_tenant_registration_event(
+        "tenant_registration_provision_failed", actor, request_id=request_id,
+        summary="Tenant registration provisioning left a failed tenant for manual review.",
+        details={"failed_tenant_id": tenant_id},
+    )
 
 
 def _delete_tenant_registration_request(request_id: int | None, actor: User | None = None) -> dict:
     registration = _get_tenant_registration_request(request_id)
     if not registration:
         return {"ok": False, "message": "Permintaan akun bisnis tidak ditemukan."}
+    if registration["status"] != TENANT_REGISTRATION_PENDING:
+        return {"ok": False, "message": "Riwayat permintaan yang telah diputuskan atau gagal diprovision harus dipertahankan."}
     conn = _db_connect()
     try:
-        cursor = conn.execute("DELETE FROM tenant_registration_requests WHERE id = ?", (request_id,))
+        cursor = conn.execute(
+            "DELETE FROM tenant_registration_requests WHERE id = ? AND status = ?",
+            (request_id, TENANT_REGISTRATION_PENDING),
+        )
         conn.commit()
         deleted = int(cursor.rowcount if cursor.rowcount is not None else 0)
     finally:
@@ -18244,7 +18457,16 @@ def _provision_default_modules(tenant_id: int, package_key: object, addons: obje
     return {"subscription_id": subscription.get("id"), "package_key": subscription.get("package_key")}
 
 
-INITIAL_TENANT_ADMIN_PASSWORD = "trial1234"
+def _owner_initial_admin_response(tenant_id: int, initial_admin: dict) -> Response:
+    response = Response(render_template(
+        "dashboard/platform_initial_admin_credential.html",
+        tenant_id=tenant_id,
+        initial_admin=initial_admin,
+    ))
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return response
 
 
 def _initial_tenant_admin_role(organization_type: object) -> str:
@@ -18275,6 +18497,7 @@ def _provision_initial_tenant_admin(
     if error:
         raise ValueError(error)
     role = _initial_tenant_admin_role(organization_type)
+    initial_password = secrets.token_urlsafe(18)
     display_name = re.sub(r"\s+", " ", str(name or "").strip()) or normalized_email.split("@")[0]
     now = _now_ts()
     conn = _db_connect()
@@ -18291,7 +18514,7 @@ def _provision_initial_tenant_admin(
                 display_name,
                 normalized_email,
                 role,
-                _generate_password_hash(INITIAL_TENANT_ADMIN_PASSWORD),
+                _generate_password_hash(initial_password),
                 now,
                 now,
                 tenant_id,
@@ -18319,7 +18542,7 @@ def _provision_initial_tenant_admin(
         "id": user_id,
         "email": normalized_email,
         "role": role,
-        "password": INITIAL_TENANT_ADMIN_PASSWORD,
+        "password": initial_password,
     }
 
 
@@ -18602,7 +18825,7 @@ def _provision_tenant_foundation(
                 conn.execute(
                     """
                     UPDATE subscriptions
-                    SET current_period_start = ?, current_period_end = ?, updated_at = ?
+                    SET current_period_start = ?, current_period_end = ?, access_term = 'trial', updated_at = ?
                     WHERE id = ?
                     """,
                     (trial_started_at, trial_expires_at, _now_ts(), int(subscription["id"])),
@@ -18696,6 +18919,9 @@ def _refresh_tenant_trial_status(tenant_id: int | None) -> str:
     tenant = _get_tenant_by_id(tenant_id)
     if not tenant:
         return TRIAL_STATUS_RESTRICTED
+    subscription = _get_current_tenant_subscription(tenant_id)
+    if subscription and subscription.get("status") != SUBSCRIPTION_STATUS_TRIAL:
+        return str(_row_get(tenant, "trial_status") or TRIAL_STATUS_RESTRICTED)
     status = _trial_status_for_dates(_row_get(tenant, "trial_started_at"), _row_get(tenant, "trial_expires_at"))
     if status != _row_get(tenant, "trial_status"):
         state = ONBOARDING_STATE_RESTRICTED if status == TRIAL_STATUS_EXPIRED else _row_get(tenant, "onboarding_state", ONBOARDING_STATE_READY)
@@ -23143,6 +23369,11 @@ def _subscription_access_allowed(subscription: dict | sqlite3.Row | None, today:
     status = _normalize_subscription_status(_row_get(subscription, "status"))
     if status in {SUBSCRIPTION_STATUS_TRIAL, SUBSCRIPTION_STATUS_ACTIVE}:
         period_end = _subscription_date(_row_get(subscription, "current_period_end"))
+        access_term = str(_row_get(subscription, "access_term") or "legacy")
+        if access_term == "perpetual":
+            return status == SUBSCRIPTION_STATUS_ACTIVE and period_end is None
+        if access_term in {"trial", "fixed"} and period_end is None:
+            return False
         return period_end is None or period_end >= current_day
     if status == SUBSCRIPTION_STATUS_PAST_DUE:
         grace_until = _subscription_date(_row_get(subscription, "grace_until"))
@@ -23301,6 +23532,369 @@ def _get_current_tenant_subscription(tenant_id: int | None) -> dict | None:
             (tenant_id,),
         ).fetchone()
         return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def _apply_owner_tenant_access_change(
+    tenant_id: int,
+    *,
+    decision: str,
+    expected_subscription_id: str,
+    reason: str,
+    period_end: str,
+    package_key: str,
+    actor: User,
+    _conn: sqlite3.Connection | None = None,
+) -> dict:
+    if decision not in {"extend_trial", "activate_fixed", "activate_perpetual"}:
+        raise ValueError("Keputusan akses tidak valid.")
+    if not reason or len(reason) > 500:
+        raise ValueError("Alasan keputusan wajib diisi (maksimal 500 karakter).")
+    if not expected_subscription_id.isdigit():
+        raise ValueError("Status subscription berubah. Muat ulang detail akun bisnis.")
+    parsed_end = None
+    if decision != "activate_perpetual":
+        try:
+            parsed_end = datetime.strptime(period_end, "%Y-%m-%d").date()
+        except ValueError:
+            raise ValueError("Tanggal akhir wajib memakai format YYYY-MM-DD.") from None
+        if parsed_end.strftime("%Y-%m-%d") != period_end:
+            raise ValueError("Tanggal akhir tidak valid.")
+    elif period_end:
+        raise ValueError("Akses permanen tidak boleh memiliki tanggal akhir.")
+
+    conn = _conn if _conn is not None else _db_connect()
+    try:
+        if _conn is None:
+            conn.execute("BEGIN IMMEDIATE")
+        tenant = conn.execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
+        if not tenant or tenant["slug"] == TENANT_DEFAULT_SLUG:
+            raise ValueError("Akun bisnis ini tidak dapat diubah melalui keputusan akses.")
+        if str(tenant["status"] or "").lower() not in {"active", "trial"}:
+            raise ValueError("Akun bisnis nonaktif tidak dapat diberi akses.")
+        current = conn.execute(
+            "SELECT * FROM subscriptions WHERE tenant_id = ? AND is_current = 1 ORDER BY id DESC LIMIT 1",
+            (tenant_id,),
+        ).fetchone()
+        if not current or current["id"] != int(expected_subscription_id):
+            raise ValueError("Status subscription berubah. Muat ulang detail akun bisnis.")
+        if current["status"] != SUBSCRIPTION_STATUS_TRIAL:
+            raise ValueError("Aksi ini hanya berlaku untuk akun bisnis yang masih berstatus trial.")
+        current_end = _subscription_date(current["current_period_end"])
+        if decision == "extend_trial":
+            if not current_end or parsed_end <= current_end or parsed_end < date.today():
+                raise ValueError("Tanggal akhir trial baru harus melewati tanggal akhir saat ini.")
+            package = current["package_key"]
+            status = SUBSCRIPTION_STATUS_TRIAL
+            access_term = "trial"
+            start = current["current_period_start"]
+            plan = current["billing_plan_key"]
+        else:
+            allowed = _package_recommendation_for_org_type(tenant["organization_type"])["allowed_packages"]
+            if package_key not in SUBSCRIPTION_PACKAGE_OPTIONS or package_key not in allowed:
+                raise ValueError("Paket tidak valid untuk jenis akun bisnis ini.")
+            if decision == "activate_fixed" and parsed_end < date.today():
+                raise ValueError("Tanggal akhir subscription harus hari ini atau sesudahnya.")
+            package = package_key
+            status = SUBSCRIPTION_STATUS_ACTIVE
+            access_term = "perpetual" if decision == "activate_perpetual" else "fixed"
+            start = _today_key()
+            plan = f"{package.lower()}_{access_term}_manual"
+        now = _now_ts()
+        before = {
+            "subscription_id": current["id"],
+            "status": current["status"],
+            "package_key": current["package_key"],
+            "period_end": current["current_period_end"],
+            "access_term": current["access_term"],
+        }
+        conn.execute(
+            "UPDATE subscriptions SET is_current = 0, updated_at = ? WHERE tenant_id = ? AND is_current = 1",
+            (now, tenant_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO subscriptions (
+                tenant_id, package_key, status, access_term, billing_plan_key,
+                current_period_start, current_period_end, source, metadata_json,
+                is_current, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'owner_console', ?, 1, ?, ?)
+            """,
+            (
+                tenant_id, package, status, access_term, plan, start,
+                parsed_end.isoformat() if parsed_end else None,
+                json.dumps({"reason": reason, "previous_subscription_id": current["id"]}, ensure_ascii=True),
+                now, now,
+            ),
+        )
+        new_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        if package == current["package_key"]:
+            conn.execute(
+                """
+                INSERT INTO subscription_addons (
+                    subscription_id, tenant_id, addon_key, status, activated_at,
+                    source, metadata_json, created_at, updated_at
+                )
+                SELECT ?, tenant_id, addon_key, status, activated_at,
+                       source, metadata_json, ?, ?
+                FROM subscription_addons WHERE subscription_id = ? AND status = 'active'
+                """,
+                (new_id, now, now, current["id"]),
+            )
+        if decision == "extend_trial":
+            trial_status = _trial_status_for_dates(tenant["trial_started_at"], parsed_end.isoformat())
+            next_state = (
+                ONBOARDING_STATE_READY
+                if tenant["onboarding_state"] == ONBOARDING_STATE_RESTRICTED
+                and tenant["trial_status"] == TRIAL_STATUS_EXPIRED
+                else tenant["onboarding_state"]
+            )
+            conn.execute(
+                """
+                UPDATE tenants SET trial_expires_at = ?, trial_status = ?,
+                    onboarding_state = ?, updated_at = ? WHERE id = ?
+                """,
+                (parsed_end.isoformat(), trial_status, next_state, now, tenant_id),
+            )
+        elif tenant["onboarding_state"] == ONBOARDING_STATE_RESTRICTED and tenant["trial_status"] == TRIAL_STATUS_EXPIRED:
+            conn.execute(
+                "UPDATE tenants SET onboarding_state = ?, updated_at = ? WHERE id = ?",
+                (ONBOARDING_STATE_READY, now, tenant_id),
+            )
+        _sync_tenant_modules_for_subscription(conn, new_id, now)
+        after = {
+            "subscription_id": new_id,
+            "status": status,
+            "package_key": package,
+            "period_end": parsed_end.isoformat() if parsed_end else None,
+            "access_term": access_term,
+        }
+        _log_audit_event(
+            "subscription", new_id, decision.upper(), actor,
+            "Platform Owner mengubah akses akun bisnis.",
+            {"tenant_id": tenant_id, "reason": reason, "before_json": before, "after_json": after},
+            _conn=conn,
+        )
+        if _conn is None:
+            conn.commit()
+    except Exception:
+        if _conn is None:
+            conn.rollback()
+        raise
+    finally:
+        if _conn is None:
+            conn.close()
+    return {"message": "Keputusan akses Akun Bisnis berhasil disimpan.", "subscription_id": new_id}
+
+
+def _list_tenant_access_requests(*, tenant_id: int | None = None, status: str | None = None) -> list[dict]:
+    conn = _db_connect()
+    try:
+        where = []
+        params: list[object] = []
+        if tenant_id is not None:
+            where.append("r.tenant_id = ?")
+            params.append(tenant_id)
+        if status == "resolved":
+            where.append("r.status != 'pending'")
+        elif status is not None:
+            where.append("r.status = ?")
+            params.append(status)
+        clause = f"WHERE {' AND '.join(where)}" if where else ""
+        limit_clause = "" if status == "pending" else "LIMIT 200"
+        rows = conn.execute(
+            f"""
+            SELECT r.*, t.name AS tenant_name, t.company_code,
+                   requester.email AS requester_email, reviewer.email AS reviewer_email
+            FROM tenant_access_requests r
+            JOIN tenants t ON t.id = r.tenant_id
+            LEFT JOIN users requester ON requester.id = r.requested_by_user_id
+            LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by_user_id
+            {clause}
+            ORDER BY CASE WHEN r.status = 'pending' THEN 0 ELSE 1 END,
+                     r.created_at DESC, r.id DESC
+            {limit_clause}
+            """,
+            tuple(params),
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def _create_tenant_access_request(
+    tenant_id: int,
+    *,
+    decision: str,
+    period_end: str,
+    package_key: str,
+    reason: str,
+    actor: User,
+    source: str = "tenant",
+    expected_subscription_id: str = "",
+) -> dict:
+    if decision not in {"extend_trial", "activate_fixed", "activate_perpetual"}:
+        raise ValueError("Jenis permintaan akses tidak valid.")
+    if source not in {"tenant", "owner"}:
+        raise ValueError("Sumber permintaan akses tidak valid.")
+    if source == "owner" and actor.role not in OWNER_ROLES:
+        raise ValueError("Hanya Platform Owner yang dapat mengajukan keputusan langsung.")
+    if source == "tenant" and actor.tenant_id != tenant_id:
+        raise ValueError("Permintaan akses harus berasal dari Akun Bisnis sendiri.")
+    reason = reason.strip()
+    if not reason or len(reason) > 500:
+        raise ValueError("Alasan permintaan wajib diisi (maksimal 500 karakter).")
+    parsed_end = None
+    if decision != "activate_perpetual":
+        try:
+            parsed_end = datetime.strptime(period_end, "%Y-%m-%d").date()
+        except ValueError:
+            raise ValueError("Tanggal akhir wajib memakai format YYYY-MM-DD.") from None
+        if parsed_end.isoformat() != period_end:
+            raise ValueError("Tanggal akhir tidak valid.")
+    elif period_end:
+        raise ValueError("Permintaan permanen tidak boleh memiliki tanggal akhir.")
+    conn = _db_connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        tenant = conn.execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
+        current = conn.execute(
+            "SELECT * FROM subscriptions WHERE tenant_id = ? AND is_current = 1 ORDER BY id DESC LIMIT 1",
+            (tenant_id,),
+        ).fetchone()
+        if not tenant or tenant["slug"] == TENANT_DEFAULT_SLUG or not current:
+            raise ValueError("Akun Bisnis tidak tersedia untuk permintaan akses.")
+        if str(tenant["status"] or "").lower() not in {"active", "trial"}:
+            raise ValueError("Akun Bisnis nonaktif tidak dapat mengajukan perubahan akses.")
+        if expected_subscription_id and (
+            not expected_subscription_id.isdigit() or int(expected_subscription_id) != current["id"]
+        ):
+            raise ValueError("Subscription berubah. Muat ulang halaman sebelum mengajukan permintaan.")
+        if current["status"] != SUBSCRIPTION_STATUS_TRIAL:
+            raise ValueError("Hanya Akun Bisnis trial yang dapat mengajukan perubahan ini.")
+        if decision == "extend_trial":
+            old_end = _subscription_date(current["current_period_end"])
+            if not old_end or parsed_end <= old_end or parsed_end < date.today():
+                raise ValueError("Tanggal trial baru harus setelah tanggal trial saat ini dan belum berlalu.")
+            package = current["package_key"]
+        else:
+            package = package_key or current["package_key"]
+            allowed = _package_recommendation_for_org_type(tenant["organization_type"])["allowed_packages"]
+            if package not in SUBSCRIPTION_PACKAGE_OPTIONS or package not in allowed:
+                raise ValueError("Paket tidak valid untuk jenis Akun Bisnis ini.")
+            if parsed_end and parsed_end < date.today():
+                raise ValueError("Tanggal akhir subscription tidak boleh berlalu.")
+        existing = conn.execute(
+            "SELECT id FROM tenant_access_requests WHERE tenant_id = ? AND status = 'pending'",
+            (tenant_id,),
+        ).fetchone()
+        if existing:
+            raise ValueError(f"Permintaan akses #{existing['id']} masih menunggu keputusan Owner.")
+        now = _now_ts()
+        requester_id = actor.id if actor.id and _get_user_by_id(actor.id) else None
+        conn.execute(
+            """
+            INSERT INTO tenant_access_requests (
+                tenant_id, base_subscription_id, decision, requested_period_end,
+                requested_package_key, reason, status, source, requested_by_user_id,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
+            """,
+            (tenant_id, current["id"], decision, period_end or None, package,
+             reason, source, requester_id, now, now),
+        )
+        request_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        _log_audit_event(
+            "tenant_access_request", request_id, "SUBMITTED", actor,
+            "Permintaan perubahan akses Akun Bisnis diajukan.",
+            {"tenant_id": tenant_id, "decision": decision, "base_subscription_id": current["id"]},
+            _conn=conn,
+        )
+        conn.commit()
+        return {"id": request_id, "tenant_id": tenant_id}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _decide_tenant_access_request(
+    request_id: int,
+    *,
+    approve: bool,
+    actor: User,
+    review_reason: str,
+    period_end: str = "",
+    package_key: str = "",
+) -> dict:
+    if actor.role not in OWNER_ROLES:
+        raise ValueError("Hanya Platform Owner yang dapat mengambil keputusan akses.")
+    review_reason = review_reason.strip()
+    if not approve and (not review_reason or len(review_reason) > 500):
+        raise ValueError("Alasan penolakan wajib diisi (maksimal 500 karakter).")
+    if len(review_reason) > 500:
+        raise ValueError("Catatan Owner maksimal 500 karakter.")
+    conn = _db_connect()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM tenant_access_requests WHERE id = ?", (request_id,)).fetchone()
+        if not row or row["status"] != "pending":
+            raise ValueError("Permintaan tidak ditemukan atau sudah diputuskan.")
+        current = conn.execute(
+            "SELECT id FROM subscriptions WHERE tenant_id = ? AND is_current = 1 ORDER BY id DESC LIMIT 1",
+            (row["tenant_id"],),
+        ).fetchone()
+        now = _now_ts()
+        reviewer_id = actor.id if actor.id and _get_user_by_id(actor.id) else None
+        if not current or current["id"] != row["base_subscription_id"]:
+            conn.execute(
+                "UPDATE tenant_access_requests SET status = 'stale', reviewed_at = ?, updated_at = ? WHERE id = ?",
+                (now, now, request_id),
+            )
+            _log_audit_event(
+                "tenant_access_request", request_id, "STALE", actor,
+                "Permintaan akses dibatalkan karena subscription berubah.",
+                {"tenant_id": row["tenant_id"]}, _conn=conn,
+            )
+            conn.commit()
+            return {"ok": False, "message": "Subscription berubah. Permintaan ditandai kedaluwarsa; minta pengajuan baru."}
+        applied_id = None
+        if approve:
+            applied = _apply_owner_tenant_access_change(
+                int(row["tenant_id"]),
+                decision=row["decision"],
+                expected_subscription_id=str(row["base_subscription_id"]),
+                reason=review_reason or row["reason"],
+                period_end=period_end or row["requested_period_end"] or "",
+                package_key=package_key or row["requested_package_key"] or "",
+                actor=actor,
+                _conn=conn,
+            )
+            applied_id = applied["subscription_id"]
+        status = "approved" if approve else "rejected"
+        conn.execute(
+            """
+            UPDATE tenant_access_requests
+            SET status = ?, reviewed_by_user_id = ?, review_reason = ?,
+                applied_subscription_id = ?, reviewed_at = ?, updated_at = ?
+            WHERE id = ? AND status = 'pending'
+            """,
+            (status, reviewer_id, review_reason or None, applied_id, now, now, request_id),
+        )
+        _log_audit_event(
+            "tenant_access_request", request_id, status.upper(), actor,
+            "Platform Owner memutuskan permintaan akses Akun Bisnis.",
+            {"tenant_id": row["tenant_id"], "decision": row["decision"],
+             "request_reason": row["reason"], "review_reason": review_reason,
+             "applied_subscription_id": applied_id}, _conn=conn,
+        )
+        conn.commit()
+        return {"ok": True, "message": "Permintaan akses disetujui." if approve else "Permintaan akses ditolak."}
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
@@ -23475,6 +24069,14 @@ def _activate_tenant_subscription(
     plan_key = billing_plan_key or f"{package.lower()}_monthly"
     conn = _db_connect()
     try:
+        if source == "payment_webhook":
+            conn.execute("BEGIN IMMEDIATE")
+            current = conn.execute(
+                "SELECT * FROM subscriptions WHERE tenant_id = ? AND is_current = 1 ORDER BY id DESC LIMIT 1",
+                (tenant_id,),
+            ).fetchone()
+            if current and current["source"] == "owner_console" and current["access_term"] == "perpetual":
+                return dict(current)
         conn.execute(
             "UPDATE subscriptions SET is_current = 0, updated_at = ? WHERE tenant_id = ? AND is_current = 1",
             (now, tenant_id),
@@ -23502,6 +24104,27 @@ def _activate_tenant_subscription(
             ),
         )
         subscription_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
+        if _table_exists(conn, "tenant_access_requests"):
+            stale_ids = [row["id"] for row in conn.execute(
+                """SELECT id FROM tenant_access_requests
+                   WHERE tenant_id = ? AND status = 'pending' AND base_subscription_id != ?""",
+                (tenant_id, subscription_id),
+            ).fetchall()]
+            if stale_ids:
+                conn.execute(
+                    """UPDATE tenant_access_requests SET status = 'stale', reviewed_at = ?, updated_at = ?
+                       WHERE tenant_id = ? AND status = 'pending' AND base_subscription_id != ?""",
+                    (now, now, tenant_id, subscription_id),
+                )
+                for stale_id in stale_ids:
+                    _log_audit_event(
+                        "tenant_access_request", stale_id, "STALE",
+                        actor or User(id=0, email="subscription-system@system.local",
+                                      role="system", tenant_id=tenant_id),
+                        "Permintaan akses kedaluwarsa setelah subscription berubah.",
+                        {"tenant_id": tenant_id, "new_subscription_id": subscription_id, "source": source},
+                        _conn=conn,
+                    )
         conn.commit()
     finally:
         conn.close()
@@ -23539,15 +24162,25 @@ def _set_tenant_subscription_status(
     grace_until: str | None = None,
     cancel_at_period_end: bool | None = None,
     actor: User | None = None,
+    source: str = "manual",
 ) -> dict | None:
     normalized_status = _normalize_subscription_status(status)
     now = _now_ts()
     conn = _db_connect()
     try:
+        if source == "payment_webhook":
+            conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM subscriptions WHERE id = ?", (subscription_id,)).fetchone()
         if not row:
             return None
         tenant_id = int(row["tenant_id"])
+        if source == "payment_webhook":
+            current = conn.execute(
+                "SELECT * FROM subscriptions WHERE tenant_id = ? AND is_current = 1 ORDER BY id DESC LIMIT 1",
+                (tenant_id,),
+            ).fetchone()
+            if current and (current["id"] != row["id"] or (current["source"] == "owner_console" and current["access_term"] == "perpetual")):
+                return dict(current)
         cancelled_at = now if normalized_status == SUBSCRIPTION_STATUS_CANCELLED else row["cancelled_at"]
         conn.execute(
             """
@@ -23967,6 +24600,36 @@ def _process_payment_event(payload: dict) -> dict:
     metadata = {"payment_event_id": payload.get("event_id") or payload.get("id"), "gateway": payload.get("gateway") or "generic"}
     api_key_info = None
 
+    current = _get_current_tenant_subscription(tenant_id)
+    if current and current.get("source") == "owner_console" and current.get("access_term") == "perpetual":
+        invoice_status = (
+            INVOICE_STATUS_PAID if event_type in {PAYMENT_EVENT_CHECKOUT_COMPLETED, PAYMENT_EVENT_PAYMENT_SUCCEEDED}
+            else INVOICE_STATUS_PAST_DUE if event_type == PAYMENT_EVENT_PAYMENT_FAILED
+            else INVOICE_STATUS_VOID
+        )
+        invoice = _upsert_invoice(
+            tenant_id,
+            int(current["id"]),
+            invoice_key,
+            invoice_status,
+            float(data.get("amount_due") or amount or 0),
+            float(data.get("amount_paid") or (amount if invoice_status == INVOICE_STATUS_PAID else 0)),
+            currency,
+            paid_at=(data.get("paid_at") or _now_ts()) if invoice_status == INVOICE_STATUS_PAID else None,
+            due_date=data.get("due_date"),
+            period_start=str(period_start) if period_start else None,
+            period_end=str(period_end) if period_end else None,
+            metadata={**metadata, "access_decision_preserved": True},
+        )
+        return {
+            "tenant_id": tenant_id,
+            "client_id": client_id,
+            "subscription": current,
+            "invoice": invoice,
+            "api_key": None,
+            "access_decision_preserved": True,
+        }
+
     if event_type in {PAYMENT_EVENT_CHECKOUT_COMPLETED, PAYMENT_EVENT_PAYMENT_SUCCEEDED}:
         auto_api_raw = data.get("auto_generate_api_key", True)
         auto_api_requested = str(auto_api_raw).strip().lower() not in {"0", "false", "no", "off"}
@@ -23996,11 +24659,12 @@ def _process_payment_event(payload: dict) -> dict:
             period_end=str(period_end) if period_end else None,
             metadata=metadata,
         )
-        api_key_info = _auto_generate_payment_api_key(
-            tenant_id,
-            client_id,
-            auto_api_requested,
-        )
+        if subscription.get("access_term") != "perpetual":
+            api_key_info = _auto_generate_payment_api_key(
+                tenant_id,
+                client_id,
+                auto_api_requested,
+            )
     elif event_type == PAYMENT_EVENT_PAYMENT_FAILED:
         current = _get_current_tenant_subscription(tenant_id)
         if current:
@@ -24008,6 +24672,7 @@ def _process_payment_event(payload: dict) -> dict:
                 int(current["id"]),
                 SUBSCRIPTION_STATUS_PAST_DUE,
                 grace_until=str(grace_until),
+                source="payment_webhook",
             )
         else:
             subscription = _activate_tenant_subscription(
@@ -24041,6 +24706,7 @@ def _process_payment_event(payload: dict) -> dict:
                 int(current["id"]),
                 SUBSCRIPTION_STATUS_CANCELLED,
                 cancel_at_period_end=bool(data.get("cancel_at_period_end", True)),
+                source="payment_webhook",
             )
             if current
             else None
@@ -24062,6 +24728,10 @@ def _process_payment_event(payload: dict) -> dict:
         "subscription": subscription,
         "invoice": invoice,
         "api_key": api_key_info,
+        "access_decision_preserved": bool(
+            subscription and subscription.get("source") == "owner_console"
+            and subscription.get("access_term") == "perpetual"
+        ),
     }
 
 
@@ -51641,11 +52311,14 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
             status TEXT NOT NULL DEFAULT 'pending_review',
             reviewed_by INTEGER,
             reviewed_at TEXT,
+            review_reason TEXT,
             converted_tenant_id INTEGER,
+            failed_tenant_id INTEGER,
             created_at TEXT,
             updated_at TEXT,
             FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL,
-            FOREIGN KEY (converted_tenant_id) REFERENCES tenants(id) ON DELETE SET NULL
+            FOREIGN KEY (converted_tenant_id) REFERENCES tenants(id) ON DELETE SET NULL,
+            FOREIGN KEY (failed_tenant_id) REFERENCES tenants(id) ON DELETE SET NULL
         )
         """
     )
@@ -51761,6 +52434,7 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
             tenant_id INTEGER NOT NULL,
             package_key TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'trial',
+            access_term TEXT NOT NULL DEFAULT 'legacy',
             billing_plan_key TEXT,
             current_period_start TEXT,
             current_period_end TEXT,
@@ -51773,6 +52447,36 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
             created_at TEXT,
             updated_at TEXT,
             FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+        )
+        """
+    )
+    _ensure_column(conn, "tenant_registration_requests", "failed_tenant_id", "failed_tenant_id INTEGER")
+    _ensure_column(conn, "tenant_registration_requests", "review_reason", "review_reason TEXT")
+    _ensure_column(conn, "subscriptions", "access_term", "access_term TEXT NOT NULL DEFAULT 'legacy'")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tenant_access_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tenant_id INTEGER NOT NULL,
+            base_subscription_id INTEGER NOT NULL,
+            decision TEXT NOT NULL CHECK (decision IN ('extend_trial', 'activate_fixed', 'activate_perpetual')),
+            requested_period_end TEXT,
+            requested_package_key TEXT,
+            reason TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'stale')),
+            source TEXT NOT NULL DEFAULT 'tenant' CHECK (source IN ('tenant', 'owner')),
+            requested_by_user_id INTEGER,
+            reviewed_by_user_id INTEGER,
+            review_reason TEXT,
+            applied_subscription_id INTEGER,
+            created_at TEXT NOT NULL,
+            reviewed_at TEXT,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+            FOREIGN KEY (base_subscription_id) REFERENCES subscriptions(id),
+            FOREIGN KEY (requested_by_user_id) REFERENCES users(id),
+            FOREIGN KEY (reviewed_by_user_id) REFERENCES users(id),
+            FOREIGN KEY (applied_subscription_id) REFERENCES subscriptions(id)
         )
         """
     )
@@ -52223,6 +52927,8 @@ def _ensure_workforce_saas_core(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_projects_tenant_client_branch ON projects(tenant_id, client_id, branch_id, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_modules_tenant_key ON tenant_modules(tenant_id, module_key, is_enabled)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_subscriptions_tenant_current ON subscriptions(tenant_id, is_current, status)")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_tenant_access_one_pending ON tenant_access_requests(tenant_id) WHERE status = 'pending'")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_tenant_access_review ON tenant_access_requests(status, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_subscription_addons_tenant ON subscription_addons(tenant_id, addon_key, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_payment_events_type_status ON payment_webhook_events(event_type, processing_status, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_invoices_tenant_status ON invoices(tenant_id, status, created_at)")
@@ -56059,7 +56765,7 @@ def _ensure_demo_trial_tenant_from_env() -> None:
                 """
                 UPDATE subscriptions
                 SET status = ?, current_period_start = ?, current_period_end = ?,
-                    source = COALESCE(NULLIF(source, ''), 'demo_bootstrap'), updated_at = ?
+                    access_term = 'trial', source = COALESCE(NULLIF(source, ''), 'demo_bootstrap'), updated_at = ?
                 WHERE id = ?
                 """,
                 (SUBSCRIPTION_STATUS_TRIAL, trial_started_at, trial_expires_at, _now_ts(), subscription_id),

@@ -31,6 +31,19 @@
     .danger-zone h2{margin:0 0 8px;color:#991b1b}.danger-zone p{margin:0 0 14px;max-width:720px}
     .danger-zone button{border:1px solid #9ca3af;background:#e5e7eb;color:#4b5563;border-radius:6px;padding:9px 12px;font-weight:800;cursor:not-allowed}
     .flash{border:1px solid #22c55e;background:#f0fdf4;color:#166534;border-radius:8px;padding:11px 13px;margin:0 0 14px}
+    .access-panel{margin:20px 0;padding:20px;border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border));border-radius:16px;background:var(--panel);box-shadow:0 4px 16px rgba(0,0,0,.04)}
+    .access-panel h2{margin:0 0 6px}.access-panel p{color:var(--muted)}
+    .access-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+    .access-form{display:flex;flex-direction:column;gap:14px;padding:18px;border:1px solid var(--border);border-radius:14px;background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%)}
+    .access-form h3{margin:0}.access-form .form-row{display:flex;flex-direction:column;gap:6px}
+    .access-form [hidden]{display:none}
+    .access-form label{font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+    .access-form input,.access-form select,.access-form textarea{width:100%;max-width:100%;box-sizing:border-box;border:1.5px solid var(--border);border-radius:10px;background:var(--panel);color:var(--text);font:inherit;padding:8px 10px}
+    .access-form input,.access-form select{height:40px}.access-form textarea{min-height:74px;resize:vertical}
+    .access-form input:focus,.access-form select:focus,.access-form textarea:focus{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
+    .access-form button{align-self:flex-start;min-height:40px;padding:0 20px;border:0;border-radius:10px;color:#fff;font-weight:750;background:linear-gradient(135deg,#2563eb,#1d4ed8);cursor:pointer}
+    .access-history{overflow-x:auto;border:1px solid var(--border);border-radius:14px}
+    @media(max-width:760px){.access-grid{grid-template-columns:1fr}.access-panel{padding:16px}}
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
 </head>
@@ -46,6 +59,7 @@
       <a href="{{ url_for('platform_console') }}">Overview</a>
       <a href="{{ url_for('platform_setup') }}">Setup</a>
       <a href="{{ url_for('platform_tenants') }}">Akun Bisnis</a>
+      <a href="{{ url_for('platform_tenant_requests') }}#access">Pusat Persetujuan</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
       <a href="{{ url_for('platform_security') }}">Security</a>
@@ -65,6 +79,45 @@
       <div class="card"><div>Clients</div><strong>{{ payload.counts.clients }}</strong></div>
       <div class="card"><div>Sites</div><strong>{{ payload.counts.sites }}</strong></div>
       <div class="card"><div>Employees</div><strong>{{ payload.counts.employees }}</strong></div>
+    </section>
+    <section class="access-panel" aria-labelledby="access-title">
+      <h2 id="access-title">Keputusan Akses Akun Bisnis</h2>
+      <p>Status {{ payload.subscription_status }} · Jenis {{ payload.subscription.access_term or 'legacy' }} · Berlaku sampai {{ payload.subscription.current_period_end or 'tanpa tanggal akhir' }}.</p>
+      {% if payload.subscription_status == 'trial' and tenant.slug != 'default-operator' %}
+      <div class="access-grid">
+        <form class="access-form" method="post" action="{{ url_for('platform_tenant_access_change', tenant_id=tenant.id) }}">
+          <h3>Perpanjang trial</h3>
+          <p>Trial saat ini berakhir {{ payload.subscription.current_period_end or '-' }}. Tanggal baru harus lebih akhir.</p>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="subscription_id" value="{{ payload.subscription.id }}" />
+          <input type="hidden" name="decision" value="extend_trial" />
+          <div class="form-row"><label for="trial-period-end">Tanggal akhir baru</label><input id="trial-period-end" name="period_end" type="date" min="{{ today_key }}" required /></div>
+          <div class="form-row"><label for="trial-reason">Alasan persetujuan</label><textarea id="trial-reason" name="reason" maxlength="500" required></textarea></div>
+          <button type="submit">Setujui Perpanjangan</button>
+        </form>
+        <form class="access-form" method="post" action="{{ url_for('platform_tenant_access_change', tenant_id=tenant.id) }}" data-access-conversion>
+          <h3>Aktifkan akses komersial</h3>
+          <p>Pilih masa berlaku dan paket. Jika paket berubah, add-on trial dilepas. API key integrasi dikelola terpisah.</p>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="subscription_id" value="{{ payload.subscription.id }}" />
+          <div class="form-row"><label for="access-decision">Model akses</label><select id="access-decision" name="decision"><option value="activate_fixed">Berperiode</option><option value="activate_perpetual">Permanen</option></select></div>
+          <div class="form-row"><label for="access-package">Paket</label><select id="access-package" name="package_key" required>{% for package in allowed_packages %}<option value="{{ package }}" {{ 'selected' if package == payload.subscription.package_key else '' }}>{{ package }}</option>{% endfor %}</select></div>
+          <div class="form-row" data-access-end-row><label for="access-period-end">Tanggal akhir akses</label><input id="access-period-end" name="period_end" type="date" min="{{ today_key }}" required /></div>
+          <div class="form-row"><label for="access-reason">Alasan persetujuan / referensi komersial</label><textarea id="access-reason" name="reason" maxlength="500" required></textarea></div>
+          <button type="submit">Aktifkan Akses</button>
+        </form>
+      </div>
+      {% endif %}
+      <h3>Riwayat keputusan Owner</h3>
+      <div class="access-history"><table>
+        <thead><tr><th>Waktu</th><th>Keputusan</th><th>Owner</th><th>Paket / akhir</th><th>Alasan</th></tr></thead>
+        <tbody>{% for item in access_history %}<tr><td>{{ item.created_at }}</td><td>{{ item.action }}</td><td>{{ item.actor_email }}</td><td>{{ item.package_key }} / {{ item.period_end or 'permanen' }}</td><td>{{ item.reason }}</td></tr>{% else %}<tr><td colspan="5">Belum ada keputusan akses.</td></tr>{% endfor %}</tbody>
+      </table></div>
+      <h3>Permintaan akses</h3>
+      <div class="access-history"><table><thead><tr><th>Diajukan</th><th>Jenis</th><th>Status</th><th>Detail</th></tr></thead><tbody>
+        {% for item in access_requests %}<tr><td>{{ item.created_at }}</td><td>{{ item.decision }}</td><td>{{ item.status }}</td><td><a href="{{ url_for('platform_tenant_requests') }}#access">Lihat di Pusat Persetujuan</a></td></tr>
+        {% else %}<tr><td colspan="4">Belum ada permintaan akses.</td></tr>{% endfor %}
+      </tbody></table></div>
     </section>
     <h2>Operational Readiness</h2>
     <table>
@@ -98,5 +151,20 @@
     {% endif %}
   </main>
   <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
+  <script>
+    const conversion = document.querySelector('[data-access-conversion]');
+    if (conversion) {
+      const decision = conversion.querySelector('[name="decision"]');
+      const endRow = conversion.querySelector('[data-access-end-row]');
+      const endDate = conversion.querySelector('[name="period_end"]');
+      decision.addEventListener('change', () => {
+        const perpetual = decision.value === 'activate_perpetual';
+        endRow.hidden = perpetual;
+        endDate.disabled = perpetual;
+        endDate.required = !perpetual;
+        if (perpetual) endDate.value = '';
+      });
+    }
+  </script>
 </body>
 </html>

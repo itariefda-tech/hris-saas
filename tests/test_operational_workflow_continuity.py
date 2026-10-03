@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sqlite3
 import sys
@@ -1680,7 +1681,19 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
             data={"csrf_token": CSRF},
         )
         assert request_page.status_code == 200
-        assert approved.status_code == 302
+        assert approved.status_code == 200
+        assert approved.headers["Cache-Control"] == "no-store, private"
+        initial_password_match = re.search(r'data-initial-admin-password>([^<]+)', approved.get_data(as_text=True))
+        assert initial_password_match is not None
+        initial_password = initial_password_match.group(1)
+        assert initial_password != "trial1234"
+        assert initial_password not in approved.headers.get("Set-Cookie", "")
+        repeated = client.post(
+            f"/platform/tenant-requests/{request_id}/approve",
+            data={"csrf_token": CSRF},
+        )
+        assert repeated.status_code == 302
+        assert initial_password not in repeated.headers.get("Set-Cookie", "")
 
         provisioned = presensi._get_tenant_registration_request(request_id)
         tenant_id = provisioned["converted_tenant_id"]
@@ -1714,7 +1727,7 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
             json={
                 "identifier": "e2e.pic@test.local",
                 "email": "e2e.pic@test.local",
-                "password": "trial1234",
+                "password": initial_password,
                 "login_type": "email",
                 "theme": "light",
             },

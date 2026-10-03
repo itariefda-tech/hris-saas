@@ -25,6 +25,7 @@
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.item span{display:block;color:#64748b;font-size:12px}.item strong{display:block;margin-top:3px}
     .badge{display:inline-flex;align-items:center;min-height:24px;padding:3px 9px;border-radius:999px;border:1px solid #d1d5db;background:#f3f4f6;color:#374151;font-size:12px;font-weight:700;text-transform:capitalize}
     .actions form{margin:0}.actions button{padding:9px 12px;border:1px solid #d6dbe6;border-radius:6px;background:#fff;cursor:pointer}.actions .primary{border-color:#2563eb;background:#2563eb;color:#fff}.actions .danger{border-color:#dc2626;background:#fee2e2;color:#991b1b}
+    .actions textarea{display:block;min-width:min(320px,80vw);min-height:72px;margin:0 0 8px;padding:8px;border:1.5px solid var(--border);border-radius:10px;background:var(--panel);color:var(--text)}
     .flash{border:1px solid #22c55e;background:#f0fdf4;color:#166534;border-radius:8px;padding:11px 13px;margin:0 0 14px}
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
@@ -39,7 +40,7 @@
     </div>
     <nav class="console-nav">
       <a href="{{ url_for('platform_setup') }}">Setup</a>
-      <a href="{{ url_for('platform_tenant_requests') }}">Permintaan Akun Bisnis</a>
+      <a href="{{ url_for('platform_tenant_requests') }}">Pusat Persetujuan</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_console') }}">Overview</a>
     </nav>
@@ -71,6 +72,7 @@
         <div class="item"><span>Phone / WhatsApp</span><strong>{{ request.contact_phone }}</strong></div>
       </div>
       <p>{{ request.notes or 'Tidak ada catatan.' }}</p>
+      {% if request.review_reason %}<p><strong>Alasan keputusan Owner:</strong> {{ request.review_reason }}</p>{% endif %}
     </section>
 
     {% if request.converted_tenant_id %}
@@ -79,24 +81,27 @@
       <p><a href="{{ url_for('platform_tenant_detail', tenant_id=request.converted_tenant_id) }}">Buka akun bisnis #{{ request.converted_tenant_id }}</a></p>
     </section>
     {% endif %}
+    {% if request.failed_tenant_id %}<section class="panel"><h2>Provisioning perlu ditinjau</h2><p>Akun Bisnis #{{ request.failed_tenant_id }} terbentuk sebagian dan ditahan. Periksa detail serta audit sebelum tindakan lanjutan.</p><a href="{{ url_for('platform_tenant_detail', tenant_id=request.failed_tenant_id) }}">Buka detail Akun Bisnis</a></section>{% endif %}
 
     <section class="actions" aria-label="Review actions">
-      {% if not request.converted_tenant_id and request.status != 'rejected' %}
+      {% if not request.converted_tenant_id and request.status in ['pending_review', 'approved'] %}
       <form method="post" action="{{ url_for('platform_tenant_request_approve', request_id=request.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <button class="primary" type="submit">Approve & Start Trial</button>
       </form>
       {% endif %}
-      {% if not request.converted_tenant_id and request.status != 'rejected' %}
+      {% if not request.converted_tenant_id and request.status == 'pending_review' %}
       <form method="post" action="{{ url_for('platform_tenant_request_reject', request_id=request.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <label for="registration-review-reason">Alasan penolakan</label><textarea id="registration-review-reason" name="review_reason" maxlength="500" required></textarea>
         <button class="danger" type="submit">Reject</button>
       </form>
       {% endif %}
-      <form method="post" action="{{ url_for('platform_tenant_request_delete', request_id=request.id) }}" onsubmit="return confirm('Hapus permintaan akun bisnis {{ request.company_name }}? Akun bisnis yang sudah dibuat tidak ikut dihapus.');">
+      {% if request.status == 'pending_review' %}<form method="post" action="{{ url_for('platform_tenant_request_delete', request_id=request.id) }}" onsubmit="return confirm('Hapus permintaan akun bisnis {{ request.company_name }}?');">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <button class="danger" type="submit">Delete Request</button>
       </form>
+      {% endif %}
     </section>
   </main>
   <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>

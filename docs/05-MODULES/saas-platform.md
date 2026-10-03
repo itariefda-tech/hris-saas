@@ -44,6 +44,65 @@ API contract, persistence, or Platform Owner approval/provisioning workflow.
 
 Company Profile completion can gate tenant admin workflows. Tests must establish it before interpreting a redirect as a module failure. Package/module enablement never replaces permission and tenant-resource checks.
 
+## Platform Owner access decisions
+
+`/platform/tenant-requests` is the Owner approval center for public registration
+and access changes to an existing trial Akun Bisnis. Registration remains pending
+until Owner approval provisions the trial. A failed provision before tenant creation
+remains pending; a failure after partial tenant creation is recorded as
+`provision_failed` with `failed_tenant_id` and cannot be retried blindly. The legacy
+registration route claims a `provisioning` state with compare-and-set before work,
+so simultaneous Owner actions cannot each start a new tenant.
+The legacy
+onboarding form cannot consume a registration request ID to bypass review. Manual
+Owner-created tenants have a separate audit event. Reviewed registration history
+cannot be deleted through the old request-delete route. Registration rejection
+requires a stored and audited reason.
+
+Initial tenant admin provisioning now hashes an independently generated random
+password for each account. Owner approval and manual onboarding show the plaintext
+once in a `no-store` response; it is never placed in flash/session, URL or audit.
+Reopening an already converted registration does not reveal the password. Startup
+does not silently backfill a missing admin with an undisclosed credential; Owner
+can revisit the converted registration to initiate recovery.
+
+Tenant admins with `manage_subscription` can request an extension or conversion
+from `/tenant/onboarding/status`. A request does not grant access. The
+`tenant_access_requests` record stores the base subscription, requester, decision,
+reason, state, reviewer and applied subscription; one pending request per tenant is
+enforced by a partial unique index. Owner approval compares the base subscription
+with the current row and commits the request decision and entitlement change in one
+transaction. A changed subscription makes the request stale. Owner actions from
+`/platform/tenants/<id>` create and decide the same request record as a shortcut.
+Subscription activation also marks pending requests against the old subscription
+stale within the activation transaction, including verified payment activation.
+
+The valid signed payment webhook continues to activate paid access automatically;
+it is not queued for manual Owner approval. Provider signature checks and event
+idempotency remain the authorization boundary for this path. An API key is an
+integration credential, never proof of subscription approval.
+
+`/platform/tenants/<id>` exposes Owner-only decisions for an existing trial Akun Bisnis:
+extend the trial to a later date, activate a dated subscription, or activate a
+perpetual entitlement. Each decision requires a reason and the current subscription
+ID to reject stale forms. It creates a new current `subscriptions` row and keeps the
+prior row as history; the audit log records the actor, reason, and before/after state.
+Trial extension updates `subscriptions.current_period_end` and the tenant trial
+expiry/status in one transaction. If trial expiry alone restricted onboarding, a
+successful extension or conversion restores readiness. Converted subscriptions do not
+recalculate onboarding restriction from the historical trial expiry. Owner and tenant
+onboarding pages display the current entitlement after conversion.
+
+`subscriptions.access_term` explicitly marks new Owner decisions as `trial`, `fixed`,
+or `perpetual`. `legacy` preserves existing subscriptions during the additive schema
+upgrade. Fixed and trial entitlements require an end date; perpetual requires active
+status and no end date. An Owner conversion may select an allowed package; active
+add-ons carry over only when the package stays the same. API keys remain separate
+integration credentials and are not created by an Owner access decision. Payment
+webhook processing remains a separate activation path. Once an Owner grants a
+perpetual entitlement, later payment events may update invoice evidence but do not
+replace that entitlement or generate an API key.
+
 Status is `PARTIAL`: local runtime foundations are broad, while production billing/provider orchestration, hosted workers/schedulers, PostgreSQL equivalence, and deployment observability require external evidence.
 
 Android Mobile Phase A1 adds a Platform/Auth-owned, default-off adapter at

@@ -4703,6 +4703,408 @@ def test_phase16_1_expired_trial_restricts_premium_module(workforce_saas_baselin
     assert presensi._tenant_module_enabled(tenant_id, presensi.MODULE_API_ACCESS) is False
 
 
+def test_owner_extends_expired_trial_with_atomic_dates_and_audit(workforce_saas_baseline_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Owner Extension Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+        trial_days=14,
+    )
+    tenant_id = result["tenant_id"]
+    old = presensi._get_current_tenant_subscription(tenant_id)
+    yesterday = (presensi.date.today() - presensi.timedelta(days=1)).isoformat()
+    new_end = (presensi.date.today() + presensi.timedelta(days=14)).isoformat()
+    with sqlite3.connect(workforce_saas_baseline_db) as conn:
+        conn.execute("UPDATE tenants SET trial_expires_at = ? WHERE id = ?", (yesterday, tenant_id))
+        conn.execute("UPDATE subscriptions SET current_period_end = ? WHERE id = ?", (yesterday, old["id"]))
+    assert presensi._refresh_tenant_trial_status(tenant_id) == presensi.TRIAL_STATUS_EXPIRED
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        detail = client.get(f"/platform/tenants/{tenant_id}")
+        assert b"Setujui Perpanjangan" in detail.data
+        invalid = client.post(
+            f"/platform/tenants/{tenant_id}/access",
+            data={"csrf_token": "csrf-workforce-saas-baseline", "subscription_id": old["id"],
+                  "decision": "extend_trial", "period_end": yesterday, "reason": "UAT tambahan"},
+        )
+        assert invalid.status_code == 302
+        assert presensi._get_current_tenant_subscription(tenant_id)["id"] == old["id"]
+        accepted = client.post(
+            f"/platform/tenants/{tenant_id}/access",
+            data={"csrf_token": "csrf-workforce-saas-baseline", "subscription_id": old["id"],
+                  "decision": "extend_trial", "period_end": new_end, "reason": "UAT tambahan"},
+        )
+        assert accepted.status_code == 302
+        stale = client.post(
+            f"/platform/tenants/{tenant_id}/access",
+            data={"csrf_token": "csrf-workforce-saas-baseline", "subscription_id": old["id"],
+                  "decision": "extend_trial", "period_end": new_end, "reason": "Duplikat"},
+        )
+        assert stale.status_code == 302
+        history_page = client.get(f"/platform/tenants/{tenant_id}")
+        assert b"UAT tambahan" in history_page.data
+
+    current = presensi._get_current_tenant_subscription(tenant_id)
+    tenant = dict(presensi._get_tenant_by_id(tenant_id))
+    assert current["id"] != old["id"]
+    assert current["current_period_end"] == tenant["trial_expires_at"] == new_end
+    assert current["access_term"] == "trial"
+    assert tenant["onboarding_state"] == presensi.ONBOARDING_STATE_READY
+    assert presensi._tenant_subscription_summary(tenant_id)["access_allowed"] is True
+    with sqlite3.connect(workforce_saas_baseline_db) as conn:
+        assert conn.execute("SELECT is_current FROM subscriptions WHERE id = ?", (old["id"],)).fetchone()[0] == 0
+        assert conn.execute(
+            "SELECT COUNT(*) FROM audit_logs WHERE tenant_id = ? AND action = 'EXTEND_TRIAL'",
+            (tenant_id,),
+        ).fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("decision,access_term", [
+    ("activate_fixed", "fixed"),
+    ("activate_perpetual", "perpetual"),
+])
+def test_owner_converts_expired_trial_without_api_key(decision, access_term, workforce_saas_baseline_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name=f"Owner {access_term} Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+        trial_days=14,
+    )
+    tenant_id = result["tenant_id"]
+    old = presensi._get_current_tenant_subscription(tenant_id)
+    yesterday = (presensi.date.today() - presensi.timedelta(days=1)).isoformat()
+    paid_end = (presensi.date.today() + presensi.timedelta(days=30)).isoformat()
+    with sqlite3.connect(workforce_saas_baseline_db) as conn:
+        conn.execute("UPDATE tenants SET trial_expires_at = ? WHERE id = ?", (yesterday, tenant_id))
+        conn.execute("UPDATE subscriptions SET current_period_end = ? WHERE id = ?", (yesterday, old["id"]))
+    assert presensi._refresh_tenant_trial_status(tenant_id) == presensi.TRIAL_STATUS_EXPIRED
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        response = client.post(
+            f"/platform/tenants/{tenant_id}/access",
+            data={"csrf_token": "csrf-workforce-saas-baseline", "subscription_id": old["id"],
+                  "decision": decision, "period_end": paid_end if access_term == "fixed" else "",
+                  "package_key": presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+                  "reason": "Kontrak disetujui"},
+        )
+        assert response.status_code == 302
+        page = client.get(f"/platform/tenants/{tenant_id}")
+        assert b"Kontrak disetujui" in page.data
+        assert b"Setujui Perpanjangan" not in page.data
+        onboarding_page = client.get(f"/platform/onboarding/{tenant_id}")
+        assert onboarding_page.status_code == 200
+        assert b"Akses Saat Ini" in onboarding_page.data
+
+    current = presensi._get_current_tenant_subscription(tenant_id)
+    assert current["status"] == presensi.SUBSCRIPTION_STATUS_ACTIVE
+    assert current["access_term"] == access_term
+    assert current["current_period_end"] == (paid_end if access_term == "fixed" else None)
+    assert presensi._tenant_subscription_summary(tenant_id)["access_allowed"] is True
+    assert presensi._refresh_tenant_trial_status(tenant_id) == presensi.TRIAL_STATUS_EXPIRED
+    assert dict(presensi._get_tenant_by_id(tenant_id))["onboarding_state"] == presensi.ONBOARDING_STATE_READY
+    assert presensi._list_tenant_api_keys(tenant_id, include_inactive=True) == []
+    _insert_phase16_tenant_admin(
+        workforce_saas_baseline_db, tenant_id=tenant_id, user_id=995,
+        email="tenant.access@test.local",
+    )
+    with flask_app.test_client() as client:
+        _session_user(
+            client, user_id=995, email="tenant.access@test.local",
+            role="hr_superadmin", tenant_id=tenant_id,
+        )
+        tenant_page = client.get("/tenant/onboarding/status")
+        assert tenant_page.status_code == 200
+        assert b"Model Akses" in tenant_page.data
+        assert b"Trial expires" not in tenant_page.data
+    if access_term == "fixed":
+        assert presensi._subscription_access_allowed(
+            current, today=presensi.date.today() + presensi.timedelta(days=31)
+        ) is False
+    else:
+        assert presensi._activate_tenant_subscription(
+            tenant_id, presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+            source="payment_webhook", status=presensi.SUBSCRIPTION_STATUS_ACTIVE,
+        )["id"] == current["id"]
+        assert presensi._set_tenant_subscription_status(
+            old["id"], presensi.SUBSCRIPTION_STATUS_CANCELLED,
+            source="payment_webhook",
+        )["id"] == current["id"]
+        for index, event_type in enumerate((
+            presensi.PAYMENT_EVENT_PAYMENT_FAILED,
+            presensi.PAYMENT_EVENT_SUBSCRIPTION_CANCELLED,
+            presensi.PAYMENT_EVENT_PAYMENT_SUCCEEDED,
+        )):
+            event = presensi._process_payment_event({
+                "event_id": f"late-owner-{index}", "type": event_type,
+                "data": {"tenant_id": tenant_id, "invoice_id": f"LATE-OWNER-{index}",
+                         "package_key": presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+                         "amount": 1000, "period_end": yesterday},
+            })
+            assert event["access_decision_preserved"] is True
+            assert event["api_key"] is None
+            assert presensi._get_current_tenant_subscription(tenant_id)["id"] == current["id"]
+            assert presensi._tenant_subscription_summary(tenant_id)["access_allowed"] is True
+    with sqlite3.connect(workforce_saas_baseline_db) as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM audit_logs WHERE tenant_id = ? AND action = ?",
+            (tenant_id, decision.upper()),
+        ).fetchone()[0] == 1
+
+
+def test_tenant_access_decision_requires_owner_and_csrf(workforce_saas_baseline_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Owner Guard Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )
+    tenant_id = result["tenant_id"]
+    old = presensi._get_current_tenant_subscription(tenant_id)
+    data = {"csrf_token": "csrf-workforce-saas-baseline", "subscription_id": old["id"],
+            "decision": "activate_perpetual", "package_key": presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+            "reason": "Kontrak"}
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=200, email="global-admin@test.local", role="hr_superadmin")
+        assert client.post(f"/platform/tenants/{tenant_id}/access", data=data).status_code == 403
+        _owner_console_session(client)
+        assert client.post(
+            f"/platform/tenants/{tenant_id}/access", data={**data, "csrf_token": "bad"}
+        ).status_code == 403
+        assert client.post(
+            f"/platform/tenants/{tenant_id}/access",
+            data={**data, "period_end": (presensi.date.today() + presensi.timedelta(days=30)).isoformat()},
+        ).status_code == 302
+        assert client.post(
+            f"/platform/tenants/{tenant_id}/access",
+            data={**data, "package_key": "UNKNOWN_PACKAGE"},
+        ).status_code == 302
+    assert presensi._get_current_tenant_subscription(tenant_id)["id"] == old["id"]
+
+
+def test_tenant_access_request_waits_for_owner_and_records_atomic_decision(workforce_saas_baseline_db):
+    created = presensi._provision_tenant_foundation(
+        tenant_name="Access Request Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )
+    tenant_id = created["tenant_id"]
+    initial = presensi._get_current_tenant_subscription(tenant_id)
+    _insert_phase16_tenant_admin(
+        workforce_saas_baseline_db, tenant_id=tenant_id, user_id=996,
+        email="tenant.request@test.local",
+    )
+    end = (presensi.date.today() + presensi.timedelta(days=60)).isoformat()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=996, email="tenant.request@test.local",
+                      role="hr_superadmin", tenant_id=tenant_id)
+        submitted = client.post("/tenant/access-requests", data={
+            "csrf_token": "csrf-workforce-saas-baseline", "decision": "extend_trial",
+            "period_end": end, "reason": "Butuh evaluasi tambahan",
+        })
+        assert submitted.status_code == 302
+        assert client.get("/tenant/onboarding/status").status_code == 200
+        duplicate = client.post("/tenant/access-requests", data={
+            "csrf_token": "csrf-workforce-saas-baseline", "decision": "extend_trial",
+            "period_end": end, "reason": "Duplikat",
+        })
+        assert duplicate.status_code == 302
+    assert presensi._get_current_tenant_subscription(tenant_id)["id"] == initial["id"]
+    pending = presensi._list_tenant_access_requests(tenant_id=tenant_id)
+    assert len(pending) == 1 and pending[0]["status"] == "pending"
+    request_id = pending[0]["id"]
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=996, email="tenant.request@test.local",
+                      role="hr_superadmin", tenant_id=tenant_id)
+        assert client.post(f"/platform/tenant-requests/access/{request_id}/decision", data={
+            "csrf_token": "csrf-workforce-saas-baseline", "action": "approve",
+        }).status_code == 403
+        _owner_console_session(client)
+        assert client.post(f"/platform/tenant-requests/access/{request_id}/decision", data={
+            "csrf_token": "wrong", "action": "approve",
+        }).status_code == 403
+        assert client.get("/platform/tenant-requests").status_code == 200
+        approved = client.post(f"/platform/tenant-requests/access/{request_id}/decision", data={
+            "csrf_token": "csrf-workforce-saas-baseline", "action": "approve",
+            "period_end": end, "review_reason": "Evaluasi diterima",
+        })
+        assert approved.status_code == 302
+        assert client.post(f"/platform/tenant-requests/access/{request_id}/decision", data={
+            "csrf_token": "csrf-workforce-saas-baseline", "action": "approve",
+        }).status_code == 302
+    current = presensi._get_current_tenant_subscription(tenant_id)
+    assert current["id"] != initial["id"]
+    assert current["current_period_end"] == end
+    decided = presensi._list_tenant_access_requests(tenant_id=tenant_id)[0]
+    assert decided["status"] == "approved"
+    assert decided["applied_subscription_id"] == current["id"]
+    with sqlite3.connect(workforce_saas_baseline_db) as conn:
+        assert conn.execute(
+            "SELECT COUNT(*) FROM audit_logs WHERE entity_type = 'tenant_access_request' AND entity_id = ?",
+            (request_id,),
+        ).fetchone()[0] == 2
+
+
+def test_registration_old_onboarding_cannot_bypass_review_or_retry_partial_failure(
+    workforce_saas_baseline_db, monkeypatch,
+):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        submitted = client.post("/tenant/register", data={
+            "company_name": "Protected Registration", "organization_type": presensi.TENANT_ORG_SINGLE_BRANCH,
+            "contact_name": "PIC Protected", "contact_email": "protected@test.local",
+            "contact_phone": "081222000111",
+        })
+        assert submitted.status_code == 200
+    with sqlite3.connect(workforce_saas_baseline_db) as conn:
+        request_id = conn.execute(
+            "SELECT id FROM tenant_registration_requests WHERE contact_email = 'protected@test.local'"
+        ).fetchone()[0]
+        before_count = conn.execute("SELECT COUNT(*) FROM tenants").fetchone()[0]
+    form = {"csrf_token": "csrf-workforce-saas-baseline", "registration_request_id": str(request_id),
+            "tenant_name": "Another Company", "organization_type": presensi.TENANT_ORG_SINGLE_BRANCH,
+            "package_key": presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO, "contact_name": "Other",
+            "contact_email": "other@test.local", "contact_phone": "081222000222"}
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        blocked = client.post("/platform/onboarding/create", data=form)
+        assert blocked.status_code == 302
+        assert blocked.headers["Location"].endswith(f"/platform/tenant-requests/{request_id}")
+    with sqlite3.connect(workforce_saas_baseline_db) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM tenants").fetchone()[0] == before_count
+
+    partial = presensi._provision_tenant_foundation(
+        tenant_name="Failed Partial Tenant", organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )["tenant_id"]
+    monkeypatch.setattr(presensi, "_provision_tenant_foundation", lambda **_kwargs: {
+        "ok": False, "tenant_id": partial, "message": "Simulated provision failure",
+    })
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        failed = client.post(f"/platform/tenant-requests/{request_id}/approve", data={
+            "csrf_token": "csrf-workforce-saas-baseline",
+        })
+        assert failed.status_code == 302
+        assert client.post(f"/platform/tenant-requests/{request_id}/approve", data={
+            "csrf_token": "csrf-workforce-saas-baseline",
+        }).status_code == 302
+        detail = client.get(f"/platform/tenant-requests/{request_id}")
+        assert b"Provisioning perlu ditinjau" in detail.data
+    with sqlite3.connect(workforce_saas_baseline_db) as conn:
+        state = conn.execute(
+            "SELECT status, failed_tenant_id, converted_tenant_id FROM tenant_registration_requests WHERE id = ?",
+            (request_id,),
+        ).fetchone()
+        assert state == ("provision_failed", partial, None)
+    assert presensi._claim_tenant_registration_request(request_id, None) is False
+
+
+def test_access_request_becomes_stale_after_subscription_changes(workforce_saas_baseline_db):
+    created = presensi._provision_tenant_foundation(
+        tenant_name="Stale Access Request", organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )
+    tenant_id = created["tenant_id"]
+    _insert_phase16_tenant_admin(
+        workforce_saas_baseline_db, tenant_id=tenant_id, user_id=997,
+        email="tenant.stale@test.local",
+    )
+    end = (presensi.date.today() + presensi.timedelta(days=45)).isoformat()
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as client:
+        _session_user(client, user_id=997, email="tenant.stale@test.local",
+                      role="hr_superadmin", tenant_id=tenant_id)
+        assert client.post("/tenant/access-requests", data={
+            "csrf_token": "csrf-workforce-saas-baseline", "decision": "extend_trial",
+            "period_end": end, "reason": "Perpanjang evaluasi",
+        }).status_code == 302
+    request_id = presensi._list_tenant_access_requests(tenant_id=tenant_id)[0]["id"]
+    payment_subscription = presensi._activate_tenant_subscription(
+        tenant_id, presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+        source="payment_webhook", status=presensi.SUBSCRIPTION_STATUS_ACTIVE,
+    )
+    assert presensi._list_tenant_access_requests(tenant_id=tenant_id)[0]["status"] == "stale"
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        decision = client.post(f"/platform/tenant-requests/access/{request_id}/decision", data={
+            "csrf_token": "csrf-workforce-saas-baseline", "action": "approve",
+        })
+        assert decision.status_code == 302
+    assert presensi._get_current_tenant_subscription(tenant_id)["id"] == payment_subscription["id"]
+    assert presensi._list_tenant_access_requests(tenant_id=tenant_id)[0]["status"] == "stale"
+
+
+def test_existing_subscriptions_gain_legacy_access_term_without_losing_access(workforce_saas_baseline_db):
+    tenant_id = presensi._default_tenant_id()
+    before = presensi._get_current_tenant_subscription(tenant_id)
+    with sqlite3.connect(workforce_saas_baseline_db) as conn:
+        conn.execute("ALTER TABLE subscriptions DROP COLUMN access_term")
+    presensi._init_db()
+    after = presensi._get_current_tenant_subscription(tenant_id)
+    assert after["id"] == before["id"]
+    assert after["access_term"] == "legacy"
+    assert presensi._subscription_access_allowed(after) == presensi._subscription_access_allowed(before)
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
+def test_owner_access_browser_perpetual_flow(workforce_saas_baseline_db):
+    result = presensi._provision_tenant_foundation(
+        tenant_name="Owner Browser Tenant",
+        organization_type=presensi.TENANT_ORG_SINGLE_BRANCH,
+        selected_package=presensi.SUBSCRIPTION_PACKAGE_HRIS_PRO,
+    )
+    tenant_id = result["tenant_id"]
+    email = "owner.access.browser@test.local"
+    presensi._create_user(
+        name="Platform Owner", email=email, role=presensi.OWNER_ROLE_PLATFORM,
+        password="secret123", tier="enterprise",
+    )
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    port = _free_port()
+    server = _ServerThread(flask_app, port)
+    server.start()
+    base_url = f"http://127.0.0.1:{port}"
+    try:
+        with sync_playwright() as playwright:
+            browser = _launch_chromium(playwright)
+            context = browser.new_context(base_url=base_url, viewport={"width": 390, "height": 844})
+            _login_browser_context(context, base_url, email)
+            page = context.new_page()
+            response = page.goto(f"{base_url}/platform/tenants/{tenant_id}", wait_until="networkidle")
+            assert response is not None and response.status == 200
+            form = page.locator("[data-access-conversion]")
+            assert form.is_visible()
+            form.locator('[name="decision"]').select_option("activate_perpetual")
+            assert form.locator('[name="period_end"]').is_disabled()
+            assert not form.locator("[data-access-end-row]").is_visible()
+            form.locator('[name="reason"]').fill("Pembelian permanen disetujui")
+            form.get_by_role("button", name="Aktifkan Akses").click()
+            page.wait_for_url(f"**/platform/tenants/{tenant_id}")
+            assert page.get_by_text("Pembelian permanen disetujui").is_visible()
+            assert not page.get_by_role("button", name="Setujui Perpanjangan").count()
+            center = page.goto(f"{base_url}/platform/tenant-requests#access", wait_until="networkidle")
+            assert center is not None and center.status == 200
+            assert page.get_by_role("heading", name="Pusat Persetujuan Akun Bisnis").is_visible()
+            assert page.locator("#access").get_by_text("Owner Browser Tenant").is_visible()
+            context.close()
+            browser.close()
+    finally:
+        server.stop()
+    assert presensi._get_current_tenant_subscription(tenant_id)["access_term"] == "perpetual"
+
+
 def test_phase16_1_tenant_onboarding_route_is_tenant_scoped(workforce_saas_baseline_db):
     tenant_a = presensi._provision_tenant_foundation(
         tenant_name="Phase16.1 Scoped A",
@@ -4809,8 +5211,10 @@ def test_phase16_2_onboarding_full_flow_and_console_smoke(workforce_saas_baselin
                 "contact_phone": "081234567890",
             },
         )
-        assert create.status_code == 302
-        detail_path = create.headers["Location"]
+        assert create.status_code == 200
+        assert create.headers["Cache-Control"] == "no-store, private"
+        assert b"data-initial-admin-password" in create.data
+        detail_path = f"/platform/onboarding/{presensi._get_user_by_email('phase16.2.owner@test.local')['tenant_id']}"
         detail = client.get(detail_path)
         platform_console = client.get("/platform/console")
         platform_tenants = client.get("/platform/tenants")
@@ -4928,10 +5332,11 @@ def test_tenant_registration_public_submit_and_owner_review_flow(workforce_saas_
 
     assert listing.status_code == 200
     assert detail.status_code == 200
-    assert approve.status_code == 302
+    assert approve.status_code == 200
+    assert approve.headers["Cache-Control"] == "no-store, private"
+    assert b"data-initial-admin-password" in approve.data
     assert convert.status_code == 302
-    assert approve.headers["Location"].startswith("/platform/tenants/")
-    assert convert.headers["Location"] == approve.headers["Location"]
+    assert convert.headers["Location"].startswith("/platform/tenants/")
     assert tenant_detail.status_code == 200
     assert "Tenant Registration Single" in tenant_detail.get_data(as_text=True)
 
@@ -5019,9 +5424,15 @@ def test_tenant_registration_recommendations_and_reject(workforce_saas_baseline_
 
     with flask_app.test_client() as client:
         _owner_console_session(client)
-        reject = client.post(
+        missing_reason = client.post(
             f"/platform/tenant-requests/{multi_row[0]}/reject",
             data={"csrf_token": "csrf-workforce-saas-baseline"},
+        )
+        assert missing_reason.status_code == 302
+        assert presensi._get_tenant_registration_request(multi_row[0])["status"] == presensi.TENANT_REGISTRATION_PENDING
+        reject = client.post(
+            f"/platform/tenant-requests/{multi_row[0]}/reject",
+            data={"csrf_token": "csrf-workforce-saas-baseline", "review_reason": "Data belum memenuhi syarat"},
         )
 
     assert reject.status_code == 302
@@ -5064,11 +5475,12 @@ def test_phase6_onboarding_prefill_shows_recommendation_profile(workforce_saas_b
         _owner_console_session(client)
         response = client.get(f"/platform/onboarding?registration_request_id={registration['id']}")
 
-    assert response.status_code == 200
-    html = response.get_data(as_text=True)
-    assert "Phase6 Multi Prefill" in html
-    assert presensi.EXPERIENCE_PROFILE_MULTI_BRANCH_PRO_BUNDLE in html
-    assert presensi.PRODUCT_BUNDLE_PRO_PLUS in html
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith(f"/platform/tenant-requests/{registration['id']}")
+    with flask_app.test_client() as client:
+        _owner_console_session(client)
+        detail = client.get(response.headers["Location"])
+    assert "Phase6 Multi Prefill" in detail.get_data(as_text=True)
 
 
 def test_phase2_experience_profile_resolver_maps_package_org_and_bundle():

@@ -15,7 +15,7 @@
       } catch (e) {}
     })();
   </script>
-  <title>Owner Dashboard - Permintaan Akun Bisnis</title>
+  <title>Owner Dashboard - Pusat Persetujuan Akun Bisnis</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <style>
     .console-wrap{max-width:1180px;margin:0 auto;padding:24px}.console-nav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
@@ -27,12 +27,15 @@
     table{width:100%;border-collapse:collapse}th,td{padding:9px;border-bottom:1px solid #e4e8f0;text-align:left;vertical-align:top}
     .flash{border:1px solid #22c55e;background:#f0fdf4;color:#166534;border-radius:8px;padding:11px 13px;margin:0 0 14px}
     .inline-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.inline-actions form{margin:0}.delete-request{border:1px solid #dc2626;background:#fee2e2;color:#991b1b;border-radius:6px;padding:7px 9px;font-weight:700;cursor:pointer}
+    .approval-panel{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:18px 20px;margin:18px 0;box-shadow:0 4px 16px rgba(0,0,0,.04)}
+    .approval-panel h2{margin:0 0 5px}.approval-panel p{margin:0 0 15px;color:var(--muted)}.project-table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:14px}
+    .review-form{display:grid;gap:8px;min-width:260px}.review-form label{display:grid;gap:4px;font-size:11px;font-weight:750;text-transform:uppercase;color:var(--muted)}.review-form input,.review-form textarea{width:100%;min-height:40px;padding:8px;border:1.5px solid var(--border);border-radius:10px;background:var(--panel);color:var(--text)}.review-form textarea{min-height:56px;resize:vertical}.review-actions{display:flex;gap:8px}.review-actions button{padding:9px 12px;border:0;border-radius:10px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:white;font-weight:750;cursor:pointer}.review-actions button.danger{background:rgba(239,68,68,.15);color:#dc2626}
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
 </head>
 <body class="platform-console-body">
   <main class="console-wrap">
-    <h1>Permintaan Pendaftaran Akun Bisnis</h1>
+    <h1>Pusat Persetujuan Akun Bisnis</h1>
     <div class="console-actions">
       <button type="button" class="themeToggle toggle" aria-label="Ubah tema" data-theme-toggle><div class="handle"></div><span>Theme</span></button>
       <a class="owner-return" href="{{ url_for('dashboard_owner') }}">Owner Console</a>
@@ -42,27 +45,25 @@
       <a href="{{ url_for('platform_console') }}">Overview</a>
       <a href="{{ url_for('platform_setup') }}">Setup</a>
       <a href="{{ url_for('platform_tenants') }}">Akun Bisnis</a>
-      <a href="{{ url_for('platform_tenant_requests') }}">Permintaan Akun Bisnis</a>
+      <a href="{{ url_for('platform_tenant_requests') }}">Pusat Persetujuan</a>
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
       <a href="{{ url_for('platform_security') }}">Security</a>
     </nav>
 
+    <nav class="filters" aria-label="Bagian persetujuan"><a href="#registration">Pendaftaran</a><a href="#access">Perubahan Akses</a></nav>
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}{% for message in messages %}<div class="flash">{{ message }}</div>{% endfor %}{% endif %}
+    {% endwith %}
+    <section class="approval-panel" id="registration">
+    <h2>Pendaftaran Akun Bisnis</h2><p>Permintaan baru menunggu keputusan Owner sebelum trial dibuat.</p>
     <div class="filters" aria-label="Filter status request">
       <a class="{{ 'active' if not selected_status else '' }}" href="{{ url_for('platform_tenant_requests') }}">All</a>
       {% for status in status_options %}
       <a class="{{ 'active' if selected_status == status else '' }}" href="{{ url_for('platform_tenant_requests', status=status) }}">{{ 'approved+converted' if status == 'converted' else status }}</a>
       {% endfor %}
     </div>
-    {% with messages = get_flashed_messages() %}
-      {% if messages %}
-        {% for message in messages %}
-        <div class="flash">{{ message }}</div>
-        {% endfor %}
-      {% endif %}
-    {% endwith %}
-
-    <table>
+    <div class="project-table-wrap"><table>
       <thead><tr><th>Company</th><th>Organization</th><th>Recommendation</th><th>Contact</th><th>Status</th><th>Created</th><th>Action</th></tr></thead>
       <tbody>
         {% for item in requests %}
@@ -73,20 +74,40 @@
           <td>{{ item.contact_name }}<br />{{ item.contact_email }}<br />{{ item.contact_phone }}</td>
           <td><span class="badge">{{ 'approved+converted' if item.status == 'converted' else item.status }}</span></td>
           <td>{{ item.created_at }}</td>
-          <td>
-            <div class="inline-actions">
-              <form method="post" action="{{ url_for('platform_tenant_request_delete', request_id=item.id) }}" onsubmit="return confirm('Hapus permintaan akun bisnis {{ item.company_name }}? Akun bisnis yang sudah dibuat tidak ikut dihapus.');">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <button class="delete-request" type="submit">Delete</button>
-              </form>
-            </div>
-          </td>
+          <td><a href="{{ url_for('platform_tenant_request_detail', request_id=item.id) }}">Tinjau</a></td>
         </tr>
         {% else %}
         <tr><td colspan="7">Belum ada permintaan akun bisnis.</td></tr>
         {% endfor %}
       </tbody>
-    </table>
+    </table></div></section>
+    <section class="approval-panel" id="access">
+      <h2>Perubahan Akses</h2><p>Perpanjangan trial dan aktivasi berjangka atau permanen membutuhkan keputusan Owner. Pembayaran terverifikasi melalui webhook mengikuti proses aktivasi otomatis.</p>
+      <div class="project-table-wrap"><table>
+        <thead><tr><th>Akun Bisnis</th><th>Permintaan</th><th>Alasan</th><th>Status</th><th>Keputusan</th></tr></thead>
+        <tbody>
+        {% for item in access_requests %}
+          <tr>
+            <td><a href="{{ url_for('platform_tenant_detail', tenant_id=item.tenant_id) }}">{{ item.tenant_name }}</a><br />{{ item.company_code or '' }}<br /><small>{{ item.source }} · {{ item.requester_email or 'Platform Owner' }}</small></td>
+            <td>{{ {'extend_trial':'Perpanjang trial','activate_fixed':'Aktif berjangka','activate_perpetual':'Aktif permanen'}.get(item.decision,item.decision) }}<br />Paket: {{ item.requested_package_key }}<br />Akhir: {{ item.requested_period_end or 'Tanpa batas' }}<br /><small>{{ item.created_at }}</small></td>
+            <td>{{ item.reason }}</td>
+            <td><span class="badge">{{ item.status }}</span>{% if item.review_reason %}<br /><small>{{ item.review_reason }}</small>{% endif %}</td>
+            <td>
+              {% if item.status == 'pending' %}
+              <form class="review-form" method="post" action="{{ url_for('platform_tenant_access_request_decision', request_id=item.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                {% if item.decision != 'activate_perpetual' %}<label>Tanggal akhir<input type="date" name="period_end" value="{{ item.requested_period_end or '' }}" required /></label>{% endif %}
+                {% if item.decision != 'extend_trial' %}<label>Paket<input name="package_key" value="{{ item.requested_package_key }}" required /></label>{% endif %}
+                <label>Catatan Owner<textarea name="review_reason" maxlength="500" placeholder="Wajib untuk penolakan"></textarea></label>
+                <div class="review-actions"><button name="action" value="approve" type="submit">Setujui</button><button class="danger" name="action" value="reject" type="submit" formnovalidate>Tolak</button></div>
+              </form>
+              {% elif item.applied_subscription_id %}Subscription #{{ item.applied_subscription_id }}{% else %}-{% endif %}
+            </td>
+          </tr>
+        {% else %}<tr><td colspan="5">Belum ada permintaan perubahan akses.</td></tr>{% endfor %}
+        </tbody>
+      </table></div>
+    </section>
   </main>
   <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
 </body>

@@ -93,10 +93,7 @@
     <section class="panel">
       <form class="onboarding-form" method="post" action="{{ url_for('platform_onboarding_create') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        {% if attempted.registration_request_id %}
-        <input type="hidden" name="registration_request_id" value="{{ attempted.registration_request_id }}" />
-        {% endif %}
-        <div class="onboarding-hint">Admin awal akun bisnis akan dibuat dari email contact person. Password login default tetap <strong>trial1234</strong>.</div>
+        <div class="onboarding-hint">Admin awal akun bisnis dibuat dari email contact person. Password acak ditampilkan satu kali kepada Platform Owner setelah akun dibuat.</div>
         <label for="tenant_name">Nama perusahaan / organisasi
           <input id="tenant_name" name="tenant_name" value="{{ attempted.tenant_name if attempted is defined else '' }}" required />
         </label>

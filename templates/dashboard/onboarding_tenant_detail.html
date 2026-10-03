@@ -58,7 +58,11 @@
       <div class="card"><div>Recommended</div><strong>{{ payload.recommendation.recommended_package }}</strong></div>
       <div class="card"><div>Subscription</div><strong>{{ payload.subscription.package_key or '-' }}</strong></div>
       <div class="card"><div>Onboarding</div><span class="badge {{ 'ok' if payload.ready else 'off' }}">{{ payload.tenant.onboarding_state }}</span></div>
+      {% if payload.subscription.status == 'trial' %}
       <div class="card"><div>Trial</div><span class="badge {{ 'ok' if payload.trial_status in ['active','warning'] else 'off' }}">{{ payload.trial_status }}</span></div>
+      {% else %}
+      <div class="card"><div>Akses Saat Ini</div><span class="badge {{ 'ok' if payload.access_allowed else 'off' }}">{{ 'Permanen' if payload.subscription.access_term == 'perpetual' else (payload.subscription.status or 'none') }}</span></div>
+      {% endif %}
       <div class="card"><div>API keys</div><strong>{{ payload.api_keys|length }}</strong></div>
     </section>
     <h2>Modules</h2>

@@ -411,7 +411,8 @@ This table lists operator-visible screens and groups data-only GET endpoints sep
 | Platform Overview | `/platform/console`, `/owner/platform` | `platform_console` | `dashboard/platform_console.html` | Platform Owner | ACTIVE |
 | Platform Setup | `/platform/setup` | `platform_setup` | `dashboard/platform_setup.html` | Bootstrap Platform Owner | ACTIVE-PARTIAL |
 | Platform tenants | `/platform/tenants[/<id>]` | `platform_tenants/detail` | platform tenant templates | Platform Owner | ACTIVE |
-| Tenant requests | `/platform/tenant-requests[/<id>]` | request endpoints | request templates | Platform Owner | ACTIVE |
+| Business account approval center | `/platform/tenant-requests[/<id>]`, `/platform/tenant-requests/access/<id>/decision` | registration/access decision endpoints | request templates | Platform Owner | ACTIVE |
+| Tenant access request | `/tenant/access-requests` | `tenant_access_request_create` | tenant onboarding status | Tenant `manage_subscription` | ACTIVE |
 | Platform onboarding | `/platform/onboarding[/<id>]` | onboarding endpoints | onboarding templates | Platform Owner | ACTIVE |
 | Platform security/API keys | `/platform/security`, `/platform/api-keys` | platform endpoints | platform templates | Platform Owner | ACTIVE-PARTIAL |
 | Tenant console | `/tenant/console` | `tenant_console` | `dashboard/tenant_console.html` | Tenant admin permission | ACTIVE |
