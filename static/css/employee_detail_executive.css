@@ -1033,32 +1033,80 @@ html[data-theme="light"] .exec-doc-card {
 
 .exec-form-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 20px;
-}
-
-@media (max-width: 768px) {
-  .exec-form-grid {
-    grid-template-columns: 1fr;
-  }
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 18px;
 }
 
 .exec-form-grid .form-row {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  text-align: left;
   gap: 6px;
+  min-width: 0;
+  grid-column: span 1;
 }
 
-.exec-form-grid .form-row--wide {
+/* Span modifiers for 4-column layout */
+.exec-form-grid .form-row--span-1,
+.exec-form-grid .exec-col-1 {
+  grid-column: span 1;
+}
+
+.exec-form-grid .form-row--span-2,
+.exec-form-grid .exec-col-2 {
+  grid-column: span 2;
+}
+
+.exec-form-grid .form-row--span-3,
+.exec-form-grid .exec-col-3 {
+  grid-column: span 3;
+}
+
+.exec-form-grid .form-row--wide,
+.exec-form-grid .exec-form-grid--full,
+.exec-form-grid .exec-col-4,
+.exec-form-grid .exec-col-full {
   grid-column: 1 / -1;
 }
 
-.exec-form-grid .form-row .label {
+@media (max-width: 1200px) {
+  .exec-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .exec-form-grid .form-row--span-3,
+  .exec-form-grid .exec-col-3 {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 640px) {
+  .exec-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .exec-form-grid .form-row,
+  .exec-form-grid .form-row--span-2,
+  .exec-form-grid .form-row--span-3,
+  .exec-form-grid .exec-col-2,
+  .exec-form-grid .exec-col-3 {
+    grid-column: span 1;
+  }
+}
+
+.exec-form-grid .form-row .label,
+.exec-form-grid .label,
+.exec-edit-form .label {
   font-size: 11px;
   font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--muted);
+  text-align: left !important;
+  align-self: flex-start !important;
+  display: block;
+  width: 100%;
+  margin: 0 0 2px 0;
 }
 
 .exec-form-grid .form-row .input {
@@ -1192,3 +1240,20 @@ html[data-theme="light"] .exec-edit-actions-footer {
   font-weight: 750;
   box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35);
 }
+
+.employee-nip-dialog .form-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: 6px;
+}
+
+.employee-nip-dialog .form-row .label,
+.employee-nip-dialog .label {
+  text-align: left !important;
+  align-self: flex-start !important;
+  display: block;
+  width: 100%;
+}
+
