@@ -4,7 +4,7 @@ document_type: reference
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-09-27
+last_verified: 2026-10-04
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -25,6 +25,14 @@ masih diperlukan. Gunakan sebagai satu lembar kerja diskusi owner/operator.
 statutory validation, hasil rekonsiliasi nyata, dan aktivasi belum otomatis disahkan.**
 Jawaban yang sudah disetujui tidak perlu diminta ulang. Perubahan keputusan harus
 menyebut ID, alasan, versi dan tanggal efektif; jangan menimpa history persetujuan.
+
+**Update 4 Oktober 2026:** tersedia [rancangan modul dan usulan jawaban untuk seluruh
+74 butir terbuka](gmi-payroll-design-and-proposed-answers.md), berdasarkan workbook
+yang diberikan kembali dan referensi resmi/praktik umum. Gunakan proposal tersebut
+untuk membaca jawaban desain konkret ketika operator belum tersedia. Penanda W/R/S/L/F
+memisahkan bukti file, kontrak repo, usulan standar, regulasi, dan fakta aktual yang
+belum dapat diisi. Status pengesahan di register ini tetap mengikuti acceptance
+yang benar-benar tersedia; usulan jawaban tidak otomatis DISETUJUI.
 
 ## Sumber dan batas authority
 
@@ -327,3 +335,4 @@ Pengumpulan jawaban dapat dimulai sekarang; production activation menunggu izin 
 | Tanggal | Rekam perubahan | Authority |
 |---|---|---|
 | 2026-09-27 | Konsolidasi keputusan owner 26–27 September, pertanyaan operator, golden cases, deferred dependency dan activation gates; tidak ada keputusan bisnis baru. | Permintaan owner untuk satu Markdown register; sumber tertaut di atas. |
+| 2026-10-04 | Tautkan proposal 12 submodul dan 74 usulan jawaban, dengan evidence pembacaan workbook terbaru. Accepted direction/status belum diubah menjadi formula freeze atau production authorization. | Permintaan owner merancang berdasarkan file dan memakai referensi umum saat operator belum menjawab. |

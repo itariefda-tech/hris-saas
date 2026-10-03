@@ -49,6 +49,7 @@ terbaru. Evidence mencatat keadaan pada checkpoint, bukan instruksi implementasi
 | Dokumen | Fungsi dan prioritas baca |
 |---|---|
 | [Register pengesahan Payroll](../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md) | Utama untuk owner/operator: semua pertanyaan, keputusan yang sudah diterima, jawaban terbuka, bukti dan form pengesahan. |
+| [Rancangan GMI dan usulan jawaban 4 Oktober 2026](../08-REFERENCE/attendance-payroll/gmi-payroll-design-and-proposed-answers.md) | Proposal: 12 submodul, dua kalender dengan basis upah terpisah, dan jawaban untuk 74 butir terbuka berbasis workbook/standar. Bukan kontrak runtime atau pengesahan formula. |
 | [Real GMI Payroll](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md) | Utama: status batch, keputusan owner, pertanyaan operator, formula dan reconciliation gate. |
 | Payroll (dokumen ini) | Utama: batas domain dan implementasi yang benar-benar tersedia. |
 | [Batch 3](../07-EVIDENCE/payroll-gmi-batch3-2026-09-27.md) | Utama: verifikasi G1 terbaru, termasuk follow-up contextual navigation dan stored snapshots. |

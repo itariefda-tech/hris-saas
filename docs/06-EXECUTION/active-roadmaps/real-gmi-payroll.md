@@ -51,6 +51,7 @@ Formula Gate tetap BLOCKED. Bagian checkpoint sebelumnya adalah history.
 Navigasi utama:
 
 - **[Register seluruh pertanyaan dan pengesahan Payroll](../../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md)** — satu lembar diskusi: keputusan diterima, detail operator, bukti dan pengesahan tersisa.
+- [Proposal 12 submodul dan 74 usulan jawaban — 4 Oktober 2026](../../08-REFERENCE/attendance-payroll/gmi-payroll-design-and-proposed-answers.md) — workbook terbaru dan standar umum mengisi pilihan desain; [evidence](../../07-EVIDENCE/gmi-payroll-workbook-review-2026-10-04.md) membedakan fakta file dan gap runtime. Ini tidak menaikkan progress, mengganti accepted decision, atau membuka Formula Gate.
 - [Keputusan owner yang sudah diterima](#owner-direction-decisions--pol-01pol-11-2026-09-27).
 - [Jawaban operator dan empat gate yang belum selesai](#batch-3--operator-answer-sheet-and-implementation-boundary).
 - [Sepuluh kasus rekonsiliasi](#batch-3--i-reconciliation-case-register).

@@ -16,3 +16,8 @@ Reference documents provide operator, UI, API, mapping, or audit-method details.
 ## UI/UX patterns
 
 - [Side Filter Panel v1](ui-ux/SIDE_FILTER_PANEL_V1.md)
+
+## Payroll GMI
+
+- [Register keputusan dan pengesahan](attendance-payroll/payroll-decision-signoff-register.md)
+- [Rancangan modul dan usulan jawaban berbasis workbook](attendance-payroll/gmi-payroll-design-and-proposed-answers.md) — proposal DRAFT; kontrak runtime tetap pada [Payroll canonical](../05-MODULES/payroll.md).
