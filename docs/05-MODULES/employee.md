@@ -116,7 +116,25 @@ In classic mode, the Mode Wizard action sits beside Import in the binder toolbar
 in wizard mode, Mode Tab remains above the stepper on step 01 only.
 There is no separate method-selection panel. Switching methods reuses the same
 live form controls, preserving entered values and selected files. This option does
-not apply to Employee Detail/Update, List, Import, or the Employee dashboard V2.
+not apply to Employee List, Import, or the Employee dashboard V2.
+
+### Employee Detail: alternative V2 Executive Dossier & Document Vault method
+
+`/dashboard/admin/employees/<int:employee_id>` defaults to the Modern Executive Dossier
+view mode (`?mode=v2` is also supported). A **Mode Tab** switcher button in the header
+actions allows toggling to the classic tab binder mode (`?mode=classic`), where it becomes
+**Mode Modern** to return. `?mode=classic` preserves an explicit tab-mode selection on reload.
+The V2 view splits concerns into three dedicated, uncluttered workspaces:
+1. **Biodata & Profil Eksekutif:** 4-column operational KPI cards, read-first structured
+   dossier cards (identitas kependudukan, kontak & keluarga/darurat, kepegawaian & site placement,
+   finansial & perpajakan, pendidikan & sertifikasi, serta fisik & seragam) dengan quick copy-to-clipboard.
+2. **Berkas & Arsip Dokumen:** Ruang arsip dokumen mandiri (first-class view) dengan 4-column KPI
+   dokumen (total, terverifikasi, pending review, diterima dari Android), filter kategori,
+   dual view switcher (Card Grid View vs Table View), in-page preview modal (PDF/gambar), replace modal,
+   dan drag-and-drop upload zone dengan feedback asynchronous.
+3. **Formulir Edit Lengkap:** Mode pembaruan data terstruktur yang me-reuse writer form yang sama
+   (`admin.employees_update`), lengkap dengan tautan kembali ke Mode Tab Binder jika diinginkan.
+
 The V2 stepper is the sole step heading/navigation: there is no duplicate title,
 description or step-counter section below it. The classic binder toolbar (including
 its Import button) is hidden in V2 and restored when switching back to Mode Tab.

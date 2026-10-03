@@ -4,10 +4,10 @@
     <a class="employee-detail-back" href="{{ url_for('admin.employees') }}">← Kembali ke Employee List</a>
     <h2>{{ employee.full_name or '-' }}</h2>
     <div class="employee-detail-meta">
-      <span>{{ employee.employee_number or '-' }}</span>
-      <span>{{ employee.employment_status or 'draft' }}</span>
-      <span>Position {{ employee.position_id or '-' }}</span>
-      <span>Department {{ employee.department_id or '-' }}</span>
+      <span>NIP: {{ employee.employee_number or '-' }}</span>
+      <span class="employee-header-status-badge is-{{ (employee.employment_status or 'draft')|lower }}">{{ (employee.employment_status or 'draft')|replace('_', ' ')|title }}</span>
+      <span>{{ update_employee.position_name if update_employee and update_employee.position_name else (employee.position_name or ('Position ' ~ (employee.position_id or '-'))) }}</span>
+      <span>{{ update_employee.department_name if update_employee and update_employee.department_name else (employee.department_name or ('Department ' ~ (employee.department_id or '-'))) }}</span>
       <span>{{ employee.work_email or employee.email or '-' }}</span>
     </div>
   </div>
@@ -16,10 +16,21 @@
     <span>Profile completeness</span>
   </div>
   <div class="employee-detail-actions">
+    {% if detail_view_mode == 'classic' %}
+    <a class="btn secondary employee-detail-mode-toggle" href="{{ url_for('admin.employees_detail', employee_id=employee_id, mode='v2') }}" title="Beralih ke Tampilan Modern" aria-label="Beralih ke Tampilan Modern">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      <span>Mode Modern</span>
+    </a>
+    {% else %}
+    <a class="btn secondary employee-detail-mode-toggle" href="{{ url_for('admin.employees_detail', employee_id=employee_id, mode='classic') }}" title="Beralih ke Mode Tab Binder" aria-label="Beralih ke Mode Tab Binder">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8V4h6v4m0-4h6v4m0-4h6v4M3 8h18v12H3z"/></svg>
+      <span>Mode Tab</span>
+    </a>
+    {% endif %}
     <a class="btn secondary employee-detail-movement-action" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id) }}">Create Movement</a>
     <a class="btn secondary employee-detail-movement-action" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id, status='APPLIED') }}">Movement History</a>
   </div>
-  {% if active_tab == 'personal' and active_section == 'basic' %}
+  {% if (active_tab == 'personal' and active_section == 'basic') or (detail_view_mode != 'classic' and not activation_readiness.root_is_active) %}
   {% set account_registered = (activation_readiness.account.linked_count or 0) > 0 %}
   <div class="employee-detail-readiness" data-employee-activation-card>
     <div class="employee-readiness-statuses" aria-label="Status kesiapan Employee">

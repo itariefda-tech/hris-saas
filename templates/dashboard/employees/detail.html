@@ -5,16 +5,22 @@
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_data_tab6_detail.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_detail_executive.css') }}?v={{ boot_id|default('') }}" />
 {% endblock %}
 
 {% block body %}
-<div class="employee-detail-shell" data-employee-detail data-employee-id="{{ employee_id }}" data-active-tab="{{ active_tab }}" data-active-section="{{ active_section }}" data-csrf-token="{{ csrf_token }}" data-action-activation="{{ activation_endpoint }}">
+<div class="employee-detail-shell" data-employee-detail data-employee-id="{{ employee_id }}" data-active-tab="{{ active_tab }}" data-active-section="{{ active_section }}" data-csrf-token="{{ csrf_token }}" data-action-activation="{{ activation_endpoint }}" data-detail-mode="{{ detail_view_mode|default('v2') }}">
   {% include "dashboard/employees/_header.html" %}
+  {% if detail_view_mode == 'classic' %}
   <div class="card hr-binder employee-create-binder employee-detail-edit-binder">
     {% set employee = update_employee %}
     {% include "dashboard/partials/employee_create_form.html" %}
   </div>
+  {% else %}
+    {% include "dashboard/employees/_detail_executive.html" %}
+  {% endif %}
 </div>
+<script src="{{ url_for('static', filename='js/employee_detail_executive.js') }}?v={{ boot_id|default('') }}" defer></script>
 <script>
 (() => {
   const shell = document.querySelector('[data-employee-detail]');
