@@ -110,7 +110,7 @@ def test_employee_list_declares_compact_and_single_row_view_contracts():
         assert f'data-field-key="{field_key}"' in template
     assert 'data-inline-placement-controls="compact"' in template
     assert 'data-inline-placement-controls="straight"' in template
-    assert 'data-employee-table-scroll data-view-mode="compact" tabindex="0" role="region"' in template
+    assert 'data-employee-table-scroll data-view-mode="straight" tabindex="0" role="region"' in template
     assert '.employee-table-wrap[data-view-mode="straight"] {' in template
     assert 'scrollbar-gutter: stable;' in template
     assert '.employee-list-table[data-view-mode="straight"] {' in template
@@ -311,6 +311,11 @@ def test_employee_list_view_toggle_persists_and_keeps_straight_editor_available(
         action_header = table.locator('th.col-freeze-action')
         table_wrap = page.locator("#employee-list-table")
 
+        assert table.get_attribute("data-view-mode") == "straight"
+        assert straight_no_header.is_visible()
+        assert compact_header.is_hidden()
+
+        page.get_by_role("button", name="Ringkas", exact=True).click()
         assert table.get_attribute("data-view-mode") == "compact"
         assert compact_header.is_visible()
         assert straight_no_header.is_hidden()
