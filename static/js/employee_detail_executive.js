@@ -4,16 +4,16 @@
    Preview, Verify, Reject, Replace), and Micro-Interactions (Copy to Clipboard).
    ========================================================================== */
 (() => {
-  const container = document.querySelector('[data-exec-detail-container]');
+  const container = document.querySelector('[data-exec-detail-container]') || document.querySelector('.employee-detail-shell');
   if (!container || container.dataset.execInitialized) return;
   container.dataset.execInitialized = 'true';
 
   // --- 1. Sub-Navigation Pane Controller ---
-  const navTabs = [...container.querySelectorAll('.exec-nav-tab')];
+  const navTabs = [...document.querySelectorAll('.exec-nav-tab')];
   const panes = {
-    profile: container.querySelector('#exec-pane-profile'),
-    documents: container.querySelector('#exec-pane-documents'),
-    edit: container.querySelector('#exec-pane-edit'),
+    profile: document.querySelector('#exec-pane-profile'),
+    documents: document.querySelector('#exec-pane-documents'),
+    edit: document.querySelector('#exec-pane-edit'),
   };
 
   const showPane = (targetKey, updateUrl = true) => {
@@ -83,6 +83,47 @@
   // Initial pane selection
   const initialPane = container.dataset.initialPane || 'profile';
   showPane(initialPane, false);
+
+  // --- 1.1 Mode Toggle Hardening: Triple-Click Guard for Legacy Tab Mode ---
+  // Smooth migration guard: prevents accidental single clicks. Requires 3 rapid clicks within 800ms to open classic tab mode.
+  const classicToggle = container.querySelector('.employee-detail-mode-toggle[href*="mode=classic"], [data-mode-toggle="classic"]')
+    || document.querySelector('.employee-detail-mode-toggle[href*="mode=classic"], [data-mode-toggle="classic"]');
+  if (classicToggle) {
+    let clickCount = 0;
+    let resetTimer = null;
+    const RAPID_WINDOW_MS = 800;
+    const REQUIRED_CLICKS = 3;
+
+    classicToggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      clearTimeout(resetTimer);
+      clickCount += 1;
+
+      // Subtle tactile micro-feedback on each click
+      classicToggle.classList.add('is-activating');
+      setTimeout(() => classicToggle.classList.remove('is-activating'), 200);
+
+      if (clickCount >= REQUIRED_CLICKS) {
+        clickCount = 0;
+        const targetUrl = classicToggle.getAttribute('href') || classicToggle.href;
+        if (targetUrl) {
+          window.location.href = targetUrl;
+        }
+      } else {
+        resetTimer = setTimeout(() => {
+          clickCount = 0;
+        }, RAPID_WINDOW_MS);
+      }
+    });
+
+    classicToggle.addEventListener('auxclick', (e) => {
+      e.preventDefault();
+    });
+
+    classicToggle.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+    });
+  }
 
   // --- 2. Copy to Clipboard Micro-Interaction ---
   container.querySelectorAll('[data-copy]').forEach(btn => {

@@ -8,19 +8,6 @@
   <!-- Top Form Alert Notification -->
   <div class="alert error exec-form-alert" data-exec-form-alert role="alert" hidden></div>
 
-  <!-- Sticky Section Anchor Navigator -->
-  <div class="exec-edit-nav-anchor">
-    <span class="exec-edit-nav-label">Navigasi Bagian:</span>
-    <div class="exec-edit-nav-pills" role="tablist">
-      <a href="#section-edit-personal" class="exec-anchor-pill is-active" data-anchor-target="personal">👤 Identitas &amp; Pribadi</a>
-      <a href="#section-edit-contacts" class="exec-anchor-pill" data-anchor-target="contacts">📞 Kontak &amp; Keluarga</a>
-      <a href="#section-edit-employment" class="exec-anchor-pill" data-anchor-target="employment">💼 Kepegawaian &amp; Site</a>
-      <a href="#section-edit-payroll" class="exec-anchor-pill" data-anchor-target="payroll">💳 Finansial &amp; Pajak</a>
-      <a href="#section-edit-education" class="exec-anchor-pill" data-anchor-target="education">🎓 Pendidikan &amp; Karir</a>
-      <a href="#section-edit-physical" class="exec-anchor-pill" data-anchor-target="physical">🩺 Fisik &amp; Catatan</a>
-    </div>
-  </div>
-
   <!-- SECTION 1: Identitas & Data Pribadi -->
   <article id="section-edit-personal" class="exec-card exec-edit-section">
     <header class="exec-card__header">
@@ -558,10 +545,10 @@
       <span>Perubahan data yang Anda simpan akan langsung memperbarui database master employee.</span>
     </div>
     <div class="exec-edit-actions-buttons">
-      <button type="button" class="btn secondary" data-exec-cancel-edit>Batal &amp; Kembali ke Profil</button>
+      <button type="button" class="btn secondary" data-exec-cancel-edit>Keluar</button>
       <button type="submit" class="btn exec-btn-save" data-exec-submit-edit {% if not can_add %}disabled{% endif %}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-        <span>Simpan Perubahan Employee</span>
+        <span>Simpan Perubahan</span>
       </button>
     </div>
   </div>

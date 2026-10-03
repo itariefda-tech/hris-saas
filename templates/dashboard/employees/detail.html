@@ -9,7 +9,7 @@
 {% endblock %}
 
 {% block body %}
-<div class="employee-detail-shell" data-employee-detail data-employee-id="{{ employee_id }}" data-active-tab="{{ active_tab }}" data-active-section="{{ active_section }}" data-csrf-token="{{ csrf_token }}" data-action-activation="{{ activation_endpoint }}" data-detail-mode="{{ detail_view_mode|default('v2') }}">
+<div class="employee-detail-shell" data-employee-detail data-employee-id="{{ employee_id }}" data-active-tab="{{ active_tab }}" data-active-section="{{ active_section }}" data-csrf-token="{{ csrf_token }}" data-action-activation="{{ activation_endpoint }}" data-detail-mode="{{ detail_view_mode|default('v2') }}" {% if detail_view_mode != 'classic' %}data-exec-detail-container data-initial-pane="{% if active_section == 'documents' or active_tab == 'documents' %}documents{% elif request.args.get('view') == 'edit' %}edit{% else %}profile{% endif %}"{% endif %}>
   {% include "dashboard/employees/_header.html" %}
   {% if detail_view_mode == 'classic' %}
   <div class="card hr-binder employee-create-binder employee-detail-edit-binder">

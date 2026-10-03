@@ -1,3 +1,4 @@
+{% if detail_view_mode == 'classic' %}
 <header class="card employee-detail-header">
   <div class="employee-detail-avatar" aria-hidden="true">{{ (employee.full_name or '?')[:1]|upper }}</div>
   <div class="employee-detail-identity">
@@ -16,21 +17,17 @@
     <span>Profile completeness</span>
   </div>
   <div class="employee-detail-actions">
-    {% if detail_view_mode == 'classic' %}
-    <a class="btn secondary employee-detail-mode-toggle" href="{{ url_for('admin.employees_detail', employee_id=employee_id, mode='v2') }}" title="Beralih ke Tampilan Modern" aria-label="Beralih ke Tampilan Modern">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-      <span>Mode Modern</span>
+    <a class="btn secondary employee-detail-mode-toggle employee-detail-icon-btn" href="{{ url_for('admin.employees_detail', employee_id=employee_id, mode='v2') }}" title="Mode Modern" aria-label="Mode Modern">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
     </a>
-    {% else %}
-    <a class="btn secondary employee-detail-mode-toggle" href="{{ url_for('admin.employees_detail', employee_id=employee_id, mode='classic') }}" title="Beralih ke Mode Tab Binder" aria-label="Beralih ke Mode Tab Binder">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8V4h6v4m0-4h6v4m0-4h6v4M3 8h18v12H3z"/></svg>
-      <span>Mode Tab</span>
+    <a class="btn secondary employee-detail-movement-action employee-detail-icon-btn" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id) }}" title="Create Movement" aria-label="Create Movement">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8l3 3-3 3"/><path d="M15 11h7"/></svg>
     </a>
-    {% endif %}
-    <a class="btn secondary employee-detail-movement-action" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id) }}">Create Movement</a>
-    <a class="btn secondary employee-detail-movement-action" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id, status='APPLIED') }}">Movement History</a>
+    <a class="btn secondary employee-detail-movement-action employee-detail-icon-btn" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id, status='APPLIED') }}" title="Movement History" aria-label="Movement History">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    </a>
   </div>
-  {% if (active_tab == 'personal' and active_section == 'basic') or (detail_view_mode != 'classic' and not activation_readiness.root_is_active) %}
+  {% if (active_tab == 'personal' and active_section == 'basic') %}
   {% set account_registered = (activation_readiness.account.linked_count or 0) > 0 %}
   <div class="employee-detail-readiness" data-employee-activation-card>
     <div class="employee-readiness-statuses" aria-label="Status kesiapan Employee">
@@ -77,3 +74,180 @@
   </div>
   {% endif %}
 </header>
+
+{% else %}
+<!-- ========================================================================= -->
+<!-- MODERN EXECUTIVE UNIFIED MASTER HEADER (HERO + READINESS KPIS + NAV SHELF) -->
+<!-- ========================================================================= -->
+{% set doc_list = (recorded_data.documents.documents if recorded_data is defined and recorded_data.documents is defined and recorded_data.documents.documents is defined else uploaded_documents)|default([]) %}
+{% set count_total = doc_list|length %}
+{% set account_registered = (activation_readiness.account.linked_count or 0) > 0 %}
+
+{% set current_site = namespace(name=update_employee.project_or_division_name if update_employee and update_employee.project_or_division_name else '') %}
+{% if sites %}
+  {% for s in sites %}
+    {% if update_employee and (s.id|string == update_employee.assignment_site_id|string or s.id|string == update_employee.site_id|string or s.id|string == update_employee.work_location_id|string) %}
+      {% set current_site.name = s.name %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+
+<header class="card exec-master-header" data-exec-master-header>
+  <!-- TOP ZONE: HERO PROFILE IDENTITY & QUICK CONTROLS -->
+  <div class="exec-master-header__hero">
+    <div class="exec-master-header__identity-wrap">
+      <div class="exec-header-identity-row">
+        <div class="exec-header-avatar" aria-hidden="true">
+          <span>{{ (employee.full_name or '?')[:1]|upper }}</span>
+        </div>
+        <div class="exec-header-info">
+          <div class="exec-header-title-line">
+            <h2 class="exec-header-name">{{ employee.full_name or '-' }}</h2>
+            <span class="employee-header-status-badge is-{{ (employee.employment_status or 'draft')|lower }}">
+              <span class="status-dot"></span>
+              {{ (employee.employment_status or 'draft')|replace('_', ' ')|title }}
+            </span>
+          </div>
+          <div class="exec-header-chips">
+            <span class="exec-chip exec-chip--nip" title="Nomor Induk Pegawai">NIP: {{ employee.employee_number or '-' }}</span>
+            {% set pos = update_employee.position_name if update_employee and update_employee.position_name else (employee.position_name or ('Position ' ~ (employee.position_id or '-'))) %}
+            <span class="exec-chip exec-chip--pos" title="Posisi / Jabatan">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+              <span>{{ pos }}</span>
+            </span>
+            {% if current_site.name %}
+            <span class="exec-chip exec-chip--site" title="Penempatan Kerja / Site">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/><circle cx="12" cy="10" r="3"/></svg>
+              <span>{{ current_site.name }}</span>
+            </span>
+            {% endif %}
+            {% set email = employee.work_email or employee.email %}
+            {% if email %}
+            <span class="exec-chip exec-chip--email" title="Email Pegawai">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+              <span>{{ email }}</span>
+            </span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Controls: Completeness Widget & Action Buttons -->
+    <div class="exec-master-header__controls">
+      <div class="exec-completeness-card">
+        <div class="exec-completeness-text">
+          <strong class="exec-completeness-value">{{ employee_summary.completeness.percent or 0 }}%</strong>
+          <span class="exec-completeness-sub">Profile completeness</span>
+        </div>
+        <div class="exec-completeness-track" title="Kelengkapan Profil: {{ employee_summary.completeness.percent or 0 }}%">
+          <div class="exec-completeness-fill" style="width: {{ employee_summary.completeness.percent or 0 }}%;"></div>
+        </div>
+      </div>
+      <div class="employee-detail-actions exec-header-action-btns">
+        <a class="btn secondary employee-detail-mode-toggle employee-detail-icon-btn" href="{{ url_for('admin.employees_detail', employee_id=employee_id, mode='classic') }}" title="Mode Tab" aria-label="Mode Tab" data-mode-toggle="classic">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M9 4v6"/></svg>
+        </a>
+        <a class="btn secondary employee-detail-movement-action employee-detail-icon-btn" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id) }}" title="Create Movement" aria-label="Create Movement">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8l3 3-3 3"/><path d="M15 11h7"/></svg>
+        </a>
+        <a class="btn secondary employee-detail-movement-action employee-detail-icon-btn" href="{{ url_for('admin.employees_movement_status_page', employee_id=employee_id, status='APPLIED') }}" title="Movement History" aria-label="Movement History">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- MIDDLE ZONE: UNIFIED EXECUTIVE READINESS KPIS (AGENTS.MD CANONICAL PALETTE) -->
+  {% if (active_tab == 'personal' and active_section == 'basic') or not activation_readiness.root_is_active %}
+  <div class="employee-detail-readiness exec-master-header__readiness" data-employee-activation-card>
+    <div class="project-kpis exec-readiness-grid" aria-label="Status kesiapan Employee">
+      
+      <!-- KPI 1: Status Akun (Blue Accent Strip) -->
+      <div class="project-kpi exec-readiness-kpi exec-readiness-kpi--blue">
+        <span class="exec-kpi-label">STATUS AKUN</span>
+        <strong class="exec-kpi-value {% if account_registered %}is-ready{% else %}is-pending{% endif %}">
+          {{ 'Registered' if account_registered else 'Unregistered' }}
+        </strong>
+        <span class="exec-kpi-desc">
+          {% if activation_readiness.account.status == 'active' %}Akun login Employee aktif.
+          {% elif activation_readiness.account.status == 'inactive' %}Akun sudah terdaftar tetapi belum aktif.
+          {% elif activation_readiness.account.status == 'ambiguous' %}Terdapat duplikasi akun login.
+          {% else %}Belum ada akun login Employee.{% endif %}
+        </span>
+      </div>
+
+      <!-- KPI 2: Kesiapan Pengaktifan (Green Accent Strip) -->
+      <div class="project-kpi exec-readiness-kpi exec-readiness-kpi--green">
+        <span class="exec-kpi-label">KESIAPAN PENGAKTIFAN</span>
+        <strong class="exec-kpi-value {% if activation_readiness.root_is_active or activation_readiness.ready_for_activation %}is-ready{% else %}is-pending{% endif %}">
+          {% if activation_readiness.root_is_active %}Sudah Aktif
+          {% elif activation_readiness.ready_for_activation %}Memenuhi Syarat
+          {% else %}Belum Memenuhi Syarat{% endif %}
+        </strong>
+        <span class="exec-kpi-desc">
+          {% if activation_readiness.root_is_active %}Employee sudah aktif secara operasional.
+          {% elif activation_readiness.ready_for_activation %}Data wajib pengaktifan lengkap.
+          {% else %}Lengkapi data wajib yang tercantum di bawah.{% endif %}
+        </span>
+      </div>
+
+      <!-- KPI 3: Kesiapan Assignment (Amber/Purple Accent Strip) -->
+      <div class="project-kpi exec-readiness-kpi exec-readiness-kpi--amber">
+        <span class="exec-kpi-label">KESIAPAN ASSIGNMENT</span>
+        <strong class="exec-kpi-value {% if activation_readiness.assignment_eligible %}is-ready{% else %}is-pending{% endif %}">
+          {{ 'Memenuhi Syarat' if activation_readiness.assignment_eligible else 'Belum Memenuhi Syarat' }}
+        </strong>
+        <span class="exec-kpi-desc">
+          {% if activation_readiness.assignment_eligible %}Employee dapat dipilih untuk Assignment baru.
+          {% elif not activation_readiness.root_is_active %}Employee harus diaktifkan terlebih dahulu.
+          {% else %}Masih ada data wajib Assignment belum lengkap.{% endif %}
+        </span>
+      </div>
+    </div>
+
+    {% if not activation_readiness.root_is_active %}
+    <div class="employee-activation-workflow exec-activation-workflow-inline">
+      <h4>Pengaktifan Employee</h4>
+      {% if activation_readiness.blockers %}
+      <p>Lengkapi data berikut sebelum Employee dapat diaktifkan:</p>
+      <ul>{% for blocker in activation_readiness.blockers %}<li>{{ blocker.message or blocker.code }}</li>{% endfor %}</ul>
+      {% else %}<p>Data wajib sudah memenuhi syarat pengaktifan.</p>{% endif %}
+      <form data-employee-activation-form>
+        <input type="hidden" name="expected_readiness_version" value="{{ activation_readiness.readiness_version or '' }}" />
+        <label class="form-row"><span class="label">Status Setelah Diaktifkan</span><select class="input" name="target_status" {% if not activation_readiness.ready_for_activation %}disabled{% endif %}><option value="active">Active</option><option value="probation">Probation</option><option value="contract">Contract</option><option value="permanent">Permanent</option></select></label>
+        <label class="form-row"><span class="label">Alasan Pengaktifan</span><input class="input" name="reason" maxlength="500" {% if not activation_readiness.ready_for_activation %}disabled{% endif %} /></label>
+        <div role="status" data-employee-activation-status></div>
+        <button class="btn" type="submit" {% if not activation_readiness.ready_for_activation %}disabled{% endif %}>Aktifkan Employee</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <!-- BOTTOM ZONE: INTEGRATED SUB-NAVIGATION SEGMENTED SHELF -->
+  <div class="exec-master-header__nav-shelf">
+    <nav class="exec-nav-tabs" role="tablist" aria-label="Navigasi Detail Employee">
+      <button type="button" class="exec-nav-tab is-active" data-exec-target="profile" role="tab" aria-selected="true" aria-controls="exec-pane-profile">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>Biodata &amp; Profil Eksekutif</span>
+      </button>
+      <button type="button" class="exec-nav-tab" data-exec-target="documents" role="tab" aria-selected="false" aria-controls="exec-pane-documents">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>Berkas &amp; Arsip Dokumen</span>
+        <span class="exec-badge-pill">{{ count_total }}</span>
+      </button>
+      {% if can_update %}
+      <button type="button" class="exec-nav-tab" data-exec-target="edit" role="tab" aria-selected="false" aria-controls="exec-pane-edit">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        <span>Formulir Edit Lengkap</span>
+      </button>
+      {% endif %}
+    </nav>
+    <a class="exec-header-back-link" href="{{ url_for('admin.employees') }}">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      <span>Kembali ke Employee List</span>
+    </a>
+  </div>
+</header>
+{% endif %}

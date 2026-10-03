@@ -75,15 +75,6 @@ def test_employee_detail_executive_edit_form_parity_and_no_binder(phase13_db):
         assert 'id="exec-employee-edit-form"' in html_v2
         assert 'class="exec-edit-form"' in html_v2
 
-        # Assert sticky section anchor navigator is present
-        assert 'class="exec-edit-nav-anchor"' in html_v2
-        assert 'href="#section-edit-personal"' in html_v2
-        assert 'href="#section-edit-contacts"' in html_v2
-        assert 'href="#section-edit-employment"' in html_v2
-        assert 'href="#section-edit-payroll"' in html_v2
-        assert 'href="#section-edit-education"' in html_v2
-        assert 'href="#section-edit-physical"' in html_v2
-
         # Assert 6 structured executive sections are present
         assert 'id="section-edit-personal"' in html_v2
         assert 'id="section-edit-contacts"' in html_v2
