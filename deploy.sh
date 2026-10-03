@@ -225,7 +225,14 @@ PY
 validate_live_database() {
     local database_path="$1"
     local baseline_foreign_keys="$2"
-    python3 - "$database_path" "$baseline_foreign_keys" <<'PY'
+    local check_location="${3:-host}"
+    local -a python_command=(python3)
+    if [ "$check_location" = container ]; then
+        python_command=(docker exec -i "$CONTAINER_NAME" python3)
+    elif [ "$check_location" != host ]; then
+        die "lokasi validasi database tidak dikenal: $check_location"
+    fi
+    "${python_command[@]}" - "$database_path" "$baseline_foreign_keys" <<'PY'
 import sqlite3
 import sys
 
@@ -331,7 +338,7 @@ main() {
     wait_for_health || rollback_application
 
     log "Validasi database setelah startup"
-    validate_live_database "$DB_FILE" "$baseline_foreign_keys" || rollback_application
+    validate_live_database "/data/presensi.db" "$baseline_foreign_keys" container || rollback_application
 
     docker tag "$release_image" "$IMAGE_NAME:latest"
 

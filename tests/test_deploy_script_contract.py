@@ -29,6 +29,7 @@ def test_deploy_script_preserves_release_and_database_guardrails():
     assert '-e PRESENSI_GENERATED_ROOT="/data/generated"' in source
     assert '-e EMPLOYEE_IMPORT_STORAGE_ROOT="/data/employee-imports"' in source
     assert 'production_preflight "$REPO_DIR/.env" "$DATA_DIR"' in source
+    assert 'validate_live_database "/data/presensi.db" "$baseline_foreign_keys" container || rollback_application' in source
     assert '--preflight)' in source
 
     assert 'cp "$DB_FILE"' not in source
@@ -105,7 +106,8 @@ def test_deploy_database_backup_is_consistent_and_fk_delta_is_enforced(tmp_path)
 
     assert result.stdout.strip() == "1"
     assert backup.exists()
-    assert backup.stat().st_mode & 0o777 == 0o600
+    if os.name != "nt":
+        assert backup.stat().st_mode & 0o777 == 0o600
     subprocess.run(
         ["bash", "-c", f"source {script}; validate_live_database {source} 1"],
         check=True,
@@ -123,6 +125,36 @@ def test_deploy_database_backup_is_consistent_and_fk_delta_is_enforced(tmp_path)
 
     assert failed.returncode != 0
     assert "foreign-key violation bertambah" in failed.stderr
+
+
+def test_live_database_postflight_runs_inside_container(tmp_path):
+    database = tmp_path / "presensi.db"
+    with sqlite3.connect(database) as connection:
+        connection.execute("CREATE TABLE postflight (id INTEGER PRIMARY KEY)")
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    docker = fake_bin / "docker"
+    docker.write_text(
+        "#!/usr/bin/env bash\n"
+        "printf '%s\\n' \"$*\" > \"$DOCKER_CALL_LOG\"\n"
+        "[ \"$1\" = exec ] && [ \"$2\" = -i ] && [ \"$3\" = hris-saas ] || exit 8\n"
+        "shift 3\n"
+        "exec \"$@\"\n",
+        encoding="utf-8",
+    )
+    docker.chmod(0o755)
+    call_log = tmp_path / "docker-call.log"
+    script = shlex.quote(str(DEPLOY_SCRIPT))
+    source = shlex.quote(str(database))
+    result = subprocess.run(
+        ["bash", "-c", f"source {script}; validate_live_database {source} 0 container"],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PATH": f"{fake_bin}{os.pathsep}{os.environ['PATH']}", "DOCKER_CALL_LOG": str(call_log)},
+    )
+    assert result.returncode == 0, result.stderr
+    assert "integrity=ok" in result.stdout
+    assert call_log.read_text(encoding="utf-8").startswith("exec -i hris-saas python3 - ")
 
 
 def test_deploy_database_backup_refuses_to_overwrite_an_existing_snapshot(tmp_path):

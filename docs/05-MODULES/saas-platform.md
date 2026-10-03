@@ -217,6 +217,9 @@ divalidasi, membuat target snapshot baru secara atomik dengan mode `0600` tanpa 
 menimpa snapshot yang sudah ada, memberi immutable image per commit, melakukan health/database gate, dan
 memulihkan image aplikasi sebelumnya bila release baru gagal. Restore database dan
 migration/cutover domain tetap tindakan terpisah yang membutuhkan keputusan eksplisit.
+Preflight dan backup SQLite berjalan dari host sebelum pergantian container; validasi
+integrity/FK setelah startup berjalan di container aktif melalui mount `/data/presensi.db`
+agar memakai konteks akses yang sama dengan aplikasi saat beroperasi.
 Build context Docker dibatasi oleh `.dockerignore`; `.env`, database, upload, backup,
 test, dan dokumentasi tidak disalin ke image. Data produksi tetap berada di mount
 `/opt/hris-saas-data`, bukan di checkout Git.
