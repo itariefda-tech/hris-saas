@@ -10,12 +10,8 @@
 {% block body %}
 <div id="attendanceWorkspace" class="attendance-global-shell attendance-workspace">
 
-  <!-- 1. MODERN EXECUTIVE NAVIGATION TABS -->
-  {% set live_report_active = 'attendance_live' %}
-  {% include "dashboard/_live_report_tabs.html" %}
-
   <!-- ========================================================================= -->
-  <!-- 2. OPERATIONAL SCOPE / LOCATION SELECTOR CARD                             -->
+  <!-- 1. OPERATIONAL SCOPE / LOCATION SELECTOR CARD                             -->
   <!-- ========================================================================= -->
   <section class="exec-card attendance-scope-card" aria-label="Filter Attendance Live Report">
     <header class="exec-card__header exec-card__header--blue">
@@ -27,7 +23,7 @@
           </svg>
         </div>
         <div>
-          <h3 class="exec-card__title">Lokasi Operasional / Project Scope</h3>
+          <h3 class="exec-card__title">Project</h3>
           <p class="exec-card__subtitle">Pilih lokasi project untuk memuat telemetri kehadiran real-time dan log audit forensik</p>
         </div>
       </div>
@@ -55,6 +51,12 @@
       </form>
     </div>
   </section>
+
+  <!-- ========================================================================= -->
+  <!-- 2. MODERN EXECUTIVE NAVIGATION TABS                                       -->
+  <!-- ========================================================================= -->
+  {% set live_report_active = 'attendance_live' %}
+  {% include "dashboard/_live_report_tabs.html" %}
 
   <!-- ========================================================================= -->
   <!-- 3. MAIN CONTENT: HERO EMPTY STATE OR OPERATIONAL TELEMETRY DECK           -->

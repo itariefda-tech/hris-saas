@@ -4,17 +4,15 @@
 {% set subtitle = "Attendance live report dan manual approval" %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_global.css') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_global.css') }}?v={{ boot_id|default('') }}" />
 {% endblock %}
 
 {% block body %}
-<div class="attendance-global-shell">
+<div id="attendanceWorkspace" class="attendance-global-shell attendance-workspace">
 
-  <!-- 1. MODERN EXECUTIVE NAVIGATION TABS -->
-  {% set live_report_active = "manual_approval" %}
-  {% include "dashboard/_live_report_tabs.html" %}
-
-  <!-- 2. OPERATIONAL SCOPE / LOCATION SELECTOR CARD -->
+  <!-- ========================================================================= -->
+  <!-- 1. OPERATIONAL SCOPE / LOCATION SELECTOR CARD                             -->
+  <!-- ========================================================================= -->
   <section class="exec-card attendance-scope-card attendance-project-filter-panel" aria-label="Filter Manual Approval">
     <header class="exec-card__header exec-card__header--blue">
       <div class="exec-card__title-wrap">
@@ -25,7 +23,7 @@
           </svg>
         </div>
         <div>
-          <h3 class="exec-card__title">Lokasi Operasional / Project Scope</h3>
+          <h3 class="exec-card__title">Project</h3>
           <p class="exec-card__subtitle">Pilih lokasi project untuk memuat antrean persetujuan presensi &amp; cuti</p>
         </div>
       </div>
@@ -55,8 +53,16 @@
     </div>
   </section>
 
-  <!-- 3. APPROVAL MAIN DECK & SUBTABS -->
-  <div class="exec-card approval-main-deck card">
+  <!-- ========================================================================= -->
+  <!-- 2. MODERN EXECUTIVE NAVIGATION TABS                                       -->
+  <!-- ========================================================================= -->
+  {% set live_report_active = "manual_approval" %}
+  {% include "dashboard/_live_report_tabs.html" %}
+
+  <!-- ========================================================================= -->
+  <!-- 3. APPROVAL MAIN DECK & SUBTABS                                           -->
+  <!-- ========================================================================= -->
+  <div class="exec-card approval-main-deck">
     <div class="approval-subtabs-bar">
       <div class="tabs live-report-child-tabs live-report-child-tabs--compact" role="tablist" aria-label="Manual Approval Sections">
         <button class="tab-btn live-report-child-tab active" data-tab="attendance" type="button" role="tab" aria-selected="true">

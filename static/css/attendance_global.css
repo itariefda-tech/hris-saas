@@ -11,11 +11,12 @@
    ========================================================================== */
 
 /* Shell Container */
+/* Shell Container */
 #attendanceWorkspace.attendance-workspace,
 .attendance-global-shell {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
@@ -30,15 +31,14 @@ nav.gmi-filter#attendanceTabs,
 .attendance-nav-container {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding: 10px 14px;
-  border-radius: 18px;
+  padding: 8px 12px;
+  border-radius: 16px;
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
-  margin-bottom: 20px;
+  margin-bottom: 12px;
   box-sizing: border-box;
 }
 
@@ -64,10 +64,10 @@ html[data-theme="light"] .attendance-nav-container {
 }
 
 #attendanceTabs a.btn,
+#attendanceTabs a.btn.attendance-nav-btn,
 #attendanceTabs .attendance-nav-btn,
 .attendance-cockpit-nav a.btn,
-.attendance-nav-btn,
-.attendance-nav-tab {
+.attendance-nav-btn {
   display: inline-flex !important;
   align-items: center !important;
   gap: 8px !important;
@@ -85,22 +85,23 @@ html[data-theme="light"] .attendance-nav-container {
   transition: all 0.18s ease !important;
   white-space: nowrap !important;
   box-shadow: none !important;
+  transform: none !important;
 }
 
 #attendanceTabs a.btn svg,
+#attendanceTabs a.btn.attendance-nav-btn svg,
 #attendanceTabs .attendance-nav-btn svg,
 .attendance-cockpit-nav a.btn svg,
-.attendance-nav-btn svg,
-.attendance-nav-tab svg {
-  flex-shrink: 0;
-  stroke: currentColor;
+.attendance-nav-btn svg {
+  flex-shrink: 0 !important;
+  stroke: currentColor !important;
 }
 
 #attendanceTabs a.btn:hover,
+#attendanceTabs a.btn.attendance-nav-btn:hover,
 #attendanceTabs .attendance-nav-btn:hover,
 .attendance-cockpit-nav a.btn:hover,
-.attendance-nav-btn:hover,
-.attendance-nav-tab:hover {
+.attendance-nav-btn:hover {
   background: color-mix(in srgb, var(--panel) 75%, var(--border)) !important;
   color: var(--text) !important;
   text-decoration: none !important;
@@ -108,11 +109,11 @@ html[data-theme="light"] .attendance-nav-container {
 
 html[data-theme="light"] #attendanceTabs a.btn,
 html[data-theme="light"] #attendanceTabs a.btn.secondary,
+html[data-theme="light"] #attendanceTabs a.btn.attendance-nav-btn,
 html[data-theme="light"] #attendanceTabs .attendance-nav-btn,
 html[data-theme="light"] .attendance-cockpit-nav a.btn,
 html[data-theme="light"] .attendance-cockpit-nav a.btn.secondary,
-html[data-theme="light"] .attendance-nav-btn,
-html[data-theme="light"] .attendance-nav-tab {
+html[data-theme="light"] .attendance-nav-btn {
   background: transparent !important;
   color: #64748b !important;
   border-color: transparent !important;
@@ -121,17 +122,20 @@ html[data-theme="light"] .attendance-nav-tab {
 
 html[data-theme="light"] #attendanceTabs a.btn:hover,
 html[data-theme="light"] #attendanceTabs a.btn.secondary:hover,
+html[data-theme="light"] #attendanceTabs a.btn.attendance-nav-btn:hover,
 html[data-theme="light"] #attendanceTabs .attendance-nav-btn:hover,
 html[data-theme="light"] .attendance-cockpit-nav a.btn:hover,
 html[data-theme="light"] .attendance-cockpit-nav a.btn.secondary:hover,
-html[data-theme="light"] .attendance-nav-btn:hover,
-html[data-theme="light"] .attendance-nav-tab:hover {
+html[data-theme="light"] .attendance-nav-btn:hover {
   background: #f1f5f9 !important;
   color: #0f172a !important;
 }
 
+/* Active Selected Tab (Strict 1:1 Parity with Payroll #gmiTabs button.btn.primary) */
 #attendanceTabs a.btn.primary,
 #attendanceTabs a.btn.active,
+#attendanceTabs a.btn[aria-selected="true"],
+#attendanceTabs a.btn[aria-current="page"],
 #attendanceTabs .attendance-nav-btn.primary,
 #attendanceTabs .attendance-nav-btn.active,
 #attendanceTabs .attendance-nav-btn[aria-selected="true"],
@@ -140,29 +144,86 @@ html[data-theme="light"] .attendance-nav-tab:hover {
 .attendance-cockpit-nav a.btn.active,
 .attendance-nav-btn.primary,
 .attendance-nav-btn.active,
-.attendance-nav-tab.active,
 .attendance-nav-btn[aria-selected="true"],
-.attendance-nav-btn[aria-current="page"] {
+.attendance-nav-btn[aria-current="page"],
+html[data-theme="light"] #attendanceTabs a.btn.primary,
+html[data-theme="light"] #attendanceTabs a.btn.active,
+html[data-theme="light"] #attendanceTabs a.btn[aria-selected="true"],
+html[data-theme="light"] #attendanceTabs a.btn[aria-current="page"],
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn.primary,
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn.active,
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn[aria-selected="true"],
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn[aria-current="page"],
+html[data-theme="light"] .attendance-cockpit-nav a.btn.primary,
+html[data-theme="light"] .attendance-cockpit-nav a.btn.active,
+html[data-theme="light"] .attendance-nav-btn.primary,
+html[data-theme="light"] .attendance-nav-btn.active,
+html[data-theme="light"] .attendance-nav-btn[aria-selected="true"],
+html[data-theme="light"] .attendance-nav-btn[aria-current="page"] {
   background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
   color: #ffffff !important;
-  border-color: #2563eb !important;
+  border: 1px solid #2563eb !important;
   box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35) !important;
   text-decoration: none !important;
+  transform: none !important;
 }
 
 #attendanceTabs a.btn.primary:hover,
 #attendanceTabs a.btn.active:hover,
+#attendanceTabs a.btn[aria-selected="true"]:hover,
+#attendanceTabs a.btn[aria-current="page"]:hover,
 #attendanceTabs .attendance-nav-btn.primary:hover,
 #attendanceTabs .attendance-nav-btn.active:hover,
+#attendanceTabs .attendance-nav-btn[aria-selected="true"]:hover,
+#attendanceTabs .attendance-nav-btn[aria-current="page"]:hover,
 .attendance-cockpit-nav a.btn.primary:hover,
 .attendance-cockpit-nav a.btn.active:hover,
 .attendance-nav-btn.primary:hover,
 .attendance-nav-btn.active:hover,
-.attendance-nav-tab.active:hover,
-.attendance-nav-btn[aria-selected="true"]:hover,
-.attendance-nav-btn[aria-current="page"]:hover {
+html[data-theme="light"] #attendanceTabs a.btn.primary:hover,
+html[data-theme="light"] #attendanceTabs a.btn.active:hover,
+html[data-theme="light"] #attendanceTabs a.btn[aria-selected="true"]:hover,
+html[data-theme="light"] #attendanceTabs a.btn[aria-current="page"]:hover,
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn.primary:hover,
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn.active:hover,
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn[aria-selected="true"]:hover,
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn[aria-current="page"]:hover {
   background: linear-gradient(135deg, #1d4ed8, #1e40af) !important;
+  border-color: #1d4ed8 !important;
   box-shadow: 0 6px 18px rgba(37, 99, 235, 0.45) !important;
+  color: #ffffff !important;
+}
+
+#attendanceTabs a.btn.primary *,
+#attendanceTabs a.btn.active *,
+#attendanceTabs a.btn[aria-selected="true"] *,
+#attendanceTabs a.btn[aria-current="page"] *,
+#attendanceTabs .attendance-nav-btn.primary *,
+#attendanceTabs .attendance-nav-btn.active *,
+#attendanceTabs .attendance-nav-btn[aria-selected="true"] *,
+#attendanceTabs .attendance-nav-btn[aria-current="page"] *,
+.attendance-cockpit-nav a.btn.primary *,
+.attendance-cockpit-nav a.btn.active *,
+.attendance-nav-btn.primary *,
+.attendance-nav-btn.active *,
+.attendance-nav-btn[aria-selected="true"] *,
+.attendance-nav-btn[aria-current="page"] *,
+html[data-theme="light"] #attendanceTabs a.btn.primary *,
+html[data-theme="light"] #attendanceTabs a.btn.active *,
+html[data-theme="light"] #attendanceTabs a.btn[aria-selected="true"] *,
+html[data-theme="light"] #attendanceTabs a.btn[aria-current="page"] *,
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn.primary *,
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn.active *,
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn[aria-selected="true"] *,
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn[aria-current="page"] *,
+html[data-theme="light"] .attendance-cockpit-nav a.btn.primary *,
+html[data-theme="light"] .attendance-cockpit-nav a.btn.active *,
+html[data-theme="light"] .attendance-nav-btn.primary *,
+html[data-theme="light"] .attendance-nav-btn.active *,
+html[data-theme="light"] .attendance-nav-btn[aria-selected="true"] *,
+html[data-theme="light"] .attendance-nav-btn[aria-current="page"] * {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
 }
 
 /* Nav badge pills */
@@ -266,7 +327,7 @@ html[data-theme="light"] .attendance-nav-meta {
   transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
   min-width: 0;
   box-sizing: border-box;
-  margin-bottom: 20px;
+  margin-bottom: 12px;
 }
 
 html[data-theme="light"] #attendanceWorkspace .exec-card,
@@ -294,7 +355,7 @@ html[data-theme="light"] .exec-card {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 18px 22px;
+  padding: 11px 18px;
   border-bottom: 1.5px solid rgba(37, 99, 235, 0.28);
   background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%);
   border-radius: 16px 16px 0 0;
@@ -499,7 +560,7 @@ html[data-theme="light"] .exec-badge-pill--amber {
 #attendanceWorkspace .exec-card__body,
 .attendance-global-shell .exec-card__body,
 .exec-card__body {
-  padding: 22px;
+  padding: 13px 18px;
   background: var(--panel);
   box-sizing: border-box;
 }
@@ -514,7 +575,7 @@ html[data-theme="light"] .exec-card__body {
    3. OPERATIONAL SCOPE / PROJECT SELECTOR CARD
    ========================================================================== */
 .attendance-scope-card {
-  margin-bottom: 20px;
+  margin-bottom: 12px;
 }
 
 .attendance-scope-form {
@@ -594,13 +655,13 @@ html[data-theme="light"] .attendance-scope-badge strong {
    ========================================================================== */
 #attendanceWorkspace .attendance-hero-empty,
 .attendance-hero-empty {
-  padding: 56px 32px;
+  padding: 34px 20px;
   text-align: center;
   border-radius: 20px;
   border: 1.5px dashed var(--border);
   background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 94%, transparent), var(--panel));
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.03);
-  margin-bottom: 20px;
+  margin-bottom: 12px;
 }
 
 html[data-theme="light"] #attendanceWorkspace .attendance-hero-empty,
@@ -614,13 +675,13 @@ html[data-theme="light"] .attendance-hero-empty {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 72px;
-  height: 72px;
-  border-radius: 22px;
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
   background: linear-gradient(135deg, rgba(37, 99, 235, 0.15), rgba(13, 148, 136, 0.12));
   border: 1px solid rgba(37, 99, 235, 0.25);
   color: var(--accent);
-  margin-bottom: 20px;
+  margin-bottom: 12px;
 }
 
 html[data-theme="light"] .attendance-hero-empty__icon-deck {
@@ -713,8 +774,8 @@ html[data-theme="light"] .attendance-hero-pillar__text {
 .attendance-kpi-deck {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 20px;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
 #attendanceWorkspace .attendance-kpi-card,
@@ -723,8 +784,8 @@ html[data-theme="light"] .attendance-hero-pillar__text {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 112px;
-  padding: 18px 20px;
+  min-height: 94px;
+  padding: 11px 15px;
   border-radius: 16px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
@@ -822,12 +883,12 @@ html[data-theme="light"] .attendance-kpi-card__link {
 .attendance-global-shell form#attendanceReportFilters {
   display: grid !important;
   grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
-  gap: 16px !important;
-  padding: 18px 20px !important;
+  gap: 12px !important;
+  padding: 11px 16px !important;
   background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
   border: 1px solid var(--border) !important;
   border-radius: 16px !important;
-  margin-bottom: 20px !important;
+  margin-bottom: 12px !important;
   align-items: flex-end !important;
   width: 100% !important;
   box-sizing: border-box !important;
@@ -1412,9 +1473,9 @@ html[data-theme="light"] .approval-main-deck {
 }
 
 .approval-subtabs-bar {
-  padding: 12px 18px 0;
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--panel) 94%, var(--border));
+  padding: 8px 14px 0;
+  border-bottom: 1.5px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 95%, var(--accent) 3%);
 }
 
 html[data-theme="light"] .approval-subtabs-bar {
@@ -1427,14 +1488,14 @@ html[data-theme="light"] .approval-subtabs-bar {
   gap: 8px;
   overflow-x: auto;
   border-bottom: none !important;
-  padding: 0 0 10px 0;
+  padding: 0 0 8px 0;
 }
 
 .live-report-child-tab {
   display: inline-flex !important;
   align-items: center !important;
   gap: 8px !important;
-  padding: 8px 16px !important;
+  padding: 7px 14px !important;
   border-radius: 10px !important;
   font-size: 13px !important;
   font-weight: 700 !important;
@@ -1444,6 +1505,11 @@ html[data-theme="light"] .approval-subtabs-bar {
   cursor: pointer !important;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
   white-space: nowrap !important;
+}
+
+.live-report-child-tab svg {
+  flex-shrink: 0 !important;
+  stroke: currentColor !important;
 }
 
 .live-report-child-tab:hover {
@@ -1460,15 +1526,42 @@ html[data-theme="light"] .live-report-child-tab:hover {
   color: #0f172a !important;
 }
 
+/* Active Selected Subtab (Pure White text & icon, Blue Gradient background) */
 .live-report-child-tab.active,
-.live-report-child-tab[aria-selected="true"] {
+.live-report-child-tab[aria-selected="true"],
+button.tab-btn.live-report-child-tab.active,
+button.tab-btn.live-report-child-tab[aria-selected="true"],
+html[data-theme="light"] .live-report-child-tab.active,
+html[data-theme="light"] .live-report-child-tab[aria-selected="true"],
+html[data-theme="light"] button.tab-btn.live-report-child-tab.active,
+html[data-theme="light"] button.tab-btn.live-report-child-tab[aria-selected="true"] {
   color: #ffffff !important;
   background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
   box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28) !important;
+  border-color: #2563eb !important;
+}
+
+.live-report-child-tab.active *,
+.live-report-child-tab[aria-selected="true"] *,
+button.tab-btn.live-report-child-tab.active *,
+button.tab-btn.live-report-child-tab[aria-selected="true"] *,
+html[data-theme="light"] .live-report-child-tab.active *,
+html[data-theme="light"] .live-report-child-tab[aria-selected="true"] *,
+html[data-theme="light"] button.tab-btn.live-report-child-tab.active *,
+html[data-theme="light"] button.tab-btn.live-report-child-tab[aria-selected="true"] * {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+
+.live-report-child-tab.active .badge.pending,
+html[data-theme="light"] .live-report-child-tab.active .badge.pending {
+  background: rgba(255, 255, 255, 0.25) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.4) !important;
 }
 
 .approval-tab-content {
-  padding: 20px;
+  padding: 12px 16px;
 }
 
 html[data-theme="light"] .approval-tab-content {
@@ -1632,7 +1725,7 @@ html[data-theme="light"] .workflow-analytics-period-field .input {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
-  margin-bottom: 24px;
+  margin-bottom: 14px;
 }
 
 .workflow-analytics-kpis article {
@@ -1640,7 +1733,7 @@ html[data-theme="light"] .workflow-analytics-period-field .input {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 16px;
+  padding: 11px 14px;
   border-radius: 14px;
   background: var(--panel);
   border: 1px solid var(--border);
