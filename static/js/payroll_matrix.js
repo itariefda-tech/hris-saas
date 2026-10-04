@@ -82,6 +82,7 @@
         const url = new URL(check.resolution_url, location.origin);
         if (url.origin === location.origin) {
           if (['timesheet','overtime','assignment'].includes(check.owner)) {
+            if (form.elements.site_id.value) url.searchParams.set('site_id', form.elements.site_id.value);
             url.searchParams.set('employee_id',String(item.employee_id));
             url.searchParams.set('period_start',item.readiness.period_start);
             url.searchParams.set('period_end',item.readiness.period_end);
@@ -134,7 +135,7 @@
   status.addEventListener('change',render);view.addEventListener('change',render);
   const saved = new URLSearchParams(location.search);
   for (const field of form.elements) {
-    if (field.name && saved.has(`gmi_${field.name}`)) field.value=saved.get(`gmi_${field.name}`);
+    if (field.name && field.name !== 'site_id' && saved.has(`gmi_${field.name}`)) field.value=saved.get(`gmi_${field.name}`);
   }
   if (form.elements.period_start.value && form.elements.period_end.value && form.checkValidity()) load(0);
 })();

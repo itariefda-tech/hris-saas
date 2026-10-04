@@ -1,4 +1,4 @@
-<section id="gmiStart" aria-labelledby="gmiTabStart">
+<section id="gmiStart" aria-labelledby="gmiTabStart" {% if payroll_active_tab != 'gmiStart' %}hidden{% endif %}>
   <!-- Panel 1: Panduan Alur Kerja Payroll (Header Accent Blue) -->
   <div class="payroll-guide-panel exec-card">
     <header class="exec-card__header exec-card__header--blue">
@@ -22,14 +22,14 @@
         <li class="payroll-guide-step-card">
           <div>
             <strong>1. Coba rancangan dua skema GMI</strong>
-            <p>Pilih contoh Head Office atau Outsourcing, atur komponen gaji, dan hitung kedua periode secara instan. Semua angka contoh bersifat buatan. Draf saat ini tersimpan di browser; hasilnya belum menjadi slip gaji resmi.</p>
+            <p>Pilih Project pada filter di atas, atur komponen gaji, dan hitung kedua periode. Contoh Head Office/Outsourcing mengikuti konteks Project. Angka contoh bersifat buatan; draf disimpan di browser per Project.</p>
           </div>
           <button class="btn primary" type="button" data-payroll-open-tab="gmiDesign">Buka Rancangan &amp; Simulasi</button>
         </li>
         <li class="payroll-guide-step-card">
           <div>
             <strong>2. Periksa kesiapan sumber upstream HRIS</strong>
-            <p>Pilih Employee/Site dan rentang tanggal pada Sumber Data, lalu Periksa. Lihat sumber untuk membuka workspace yang perlu dilengkapi (Roster, Attendance, Timesheet, BPJS, Bank). Pemeriksaan ini membaca data HRIS dan tidak menghitung gaji GMI.</p>
+            <p>Atur rentang tanggal pada Sumber Data untuk Project terpilih, lalu Periksa. Lihat sumber untuk membuka workspace yang perlu dilengkapi (Roster, Attendance, Timesheet, BPJS, Bank). Pemeriksaan ini membaca data HRIS dan tidak menghitung gaji GMI.</p>
           </div>
           <button class="btn secondary" type="button" data-payroll-open-tab="gmiReadiness">Buka Sumber Data</button>
         </li>

@@ -7,15 +7,23 @@
   const payrollEnabled = true;
   const payrollCanManage = workspace.dataset.canManage === 'true';
   const payrollCanApprove = workspace.dataset.canApprove === 'true';
+  const payrollSiteId = workspace.dataset.siteId || '';
+  function projectUrl(path) {
+    const url = new URL(path, location.origin);
+    if (payrollSiteId) url.searchParams.set('site_id', payrollSiteId);
+    return `${url.pathname}${url.search}`;
+  }
   let currentPayrollId = null;
   let profileRequest = 0, profileController, profileReady = false, profileBusy = false;
+  let employeeRequest = 0, employeeController, employeesReady = false;
 
   function syncProfileControls() {
     const form = document.getElementById('payrollGenerateForm');
     form.querySelectorAll('input, select, button').forEach(control => {
       if (control.id === 'btnCancelGenerate') return;
       control.disabled = !payrollCanManage || profileBusy ||
-        (control.id !== 'employeeEmail' && !profileReady);
+        (control.id === 'employeeEmail' && !employeesReady) ||
+        (!['employeeEmail', 'period'].includes(control.id) && !profileReady);
     });
     form.setAttribute('aria-busy', String(profileBusy));
     document.getElementById('btnRetryPayrollProfile').disabled =
@@ -65,19 +73,29 @@
   // Load employees
   function loadEmployees() {
     const employeeSelect = document.getElementById('employeeEmail');
-
-    fetch('/api/employees')
-      .then(r => r.json())
+    const request = ++employeeRequest;
+    employeesReady = false;
+    employeeController?.abort(); employeeController = new AbortController();
+    employeeSelect.replaceChildren(new Option('Memuat Employee…', ''));
+    employeeSelect.disabled = true;
+    const params = new URLSearchParams({period: document.getElementById('period').value});
+    const endpoint = payrollSiteId ? projectUrl(`/api/payroll/project-employees?${params}`) : '/api/employees';
+    fetch(endpoint, {signal: employeeController.signal, cache: 'no-store'})
+      .then(async r => {const body = await r.json(); if (!r.ok) throw new Error(body.message || 'Employee tidak dapat dimuat.'); return body;})
       .then(response => {
+        if (request !== employeeRequest) return;
         if (response.ok) {
-          employeeSelect.innerHTML = '<option value="">Select Employee</option>';
+          employeeSelect.replaceChildren(new Option(response.data.length ? 'Pilih Employee' : 'Tidak ada Employee pada Project/periode ini', ''));
           response.data.forEach(emp => {
             const option = new Option(`${emp.name} (${emp.email})`, emp.email);
             employeeSelect.add(option);
           });
+          employeesReady = true; syncProfileControls();
         } else throw new Error('Employee tidak dapat dimuat. Periksa akses Employee dan muat ulang halaman.');
       })
       .catch(error => {
+        if (request !== employeeRequest || error.name === 'AbortError') return;
+        employeeSelect.replaceChildren(new Option('Employee gagal dimuat', ''));
         showAlert(error.message || 'Gagal memuat Employee. Muat ulang halaman untuk mencoba kembali.', 'error');
       });
   }
@@ -93,6 +111,7 @@
     });
     return {
       employee_email: document.getElementById('employeeEmail').value,
+      ...(payrollSiteId ? {site_id: payrollSiteId, period: document.getElementById('period').value} : {}),
       salary_base: parseFloat(document.getElementById('salaryBase').value || '0'),
       payroll_scheme: document.getElementById('payrollProfileScheme')?.value || '',
       potongan_telat_rate: parseFloat(document.getElementById('potonganTelat').value || '50000'),
@@ -146,7 +165,8 @@
     profileController = new AbortController();
     showAlert('Memuat profil Employee terpilih…', 'info');
     try {
-      const response = await fetch(`/api/payroll/profile?employee_email=${encodeURIComponent(email)}`, {
+      const query = new URLSearchParams({employee_email: email, period: document.getElementById('period').value});
+      const response = await fetch(projectUrl(`/api/payroll/profile?${query}`), {
         signal: profileController.signal, cache: 'no-store'
       });
       const body = await response.json();
@@ -163,7 +183,7 @@
   }
 
   async function persistPayrollProfile(payload) {
-    const response = await fetch('/api/payroll/profile', {
+    const response = await fetch(projectUrl('/api/payroll/profile'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -191,56 +211,9 @@
     }
   }
 
-  // Load sites for filter
-  function loadSites() {
-    const siteSelect = document.getElementById('siteSelect');
-    fetch('/api/sites')
-      .then(r => r.json())
-      .then(response => {
-        if (response.ok) {
-          siteSelect.innerHTML = '<option value="">All Sites</option>';
-          response.data.forEach(s => {
-            const option = new Option(s.name || s.address || `Site ${s.id}`, s.id);
-            option.dataset.clientId = String(s.client_id || '');
-            siteSelect.add(option);
-          });
-          if ([...siteSelect.options].some((option) => option.value === payrollInitialScope.get('site_id'))) {
-            siteSelect.value = payrollInitialScope.get('site_id');
-          }
-          updatePayrollFilterCascade();
-        } else throw new Error('Filter Site tidak dapat dimuat. Periksa akses Site dan muat ulang halaman.');
-      })
-      .catch(error => {
-        showAlert(error.message || 'Gagal memuat filter Site.', 'error');
-      });
-  }
-
-  function setPayrollOptionVisibility(option, visible) {
-    option.hidden = !visible;
-    option.disabled = !visible;
-  }
-
-  function updatePayrollFilterCascade(options = {}) {
-    const clientSelect = document.getElementById('clientSelect');
-    const siteSelect = document.getElementById('siteSelect');
-    const clientId = clientSelect?.value || '';
-    if (!siteSelect) return;
-
-    Array.from(siteSelect.options).forEach(option => {
-      if (!option.value) {
-        setPayrollOptionVisibility(option, true);
-        return;
-      }
-      setPayrollOptionVisibility(option, !clientId || option.dataset.clientId === clientId);
-    });
-
-    if (options.resetSite || (siteSelect.value && siteSelect.selectedOptions[0]?.disabled)) {
-      siteSelect.value = '';
-    }
-  }
-
   function loadClients() {
     const clientSelect = document.getElementById('clientSelect');
+    if (!clientSelect) return;
     fetch('/api/clients')
       .then(r => r.json())
       .then(response => {
@@ -253,7 +226,6 @@
           if ([...clientSelect.options].some((option) => option.value === payrollInitialScope.get('client_id'))) {
             clientSelect.value = payrollInitialScope.get('client_id');
           }
-          updatePayrollFilterCascade();
         } else throw new Error('Filter Client tidak dapat dimuat. Periksa akses Client dan muat ulang halaman.');
       })
       .catch(error => {
@@ -263,8 +235,9 @@
 
   function payrollRecordQuery() {
     const params = new URLSearchParams({period: document.getElementById('periodSelect').value});
-    for (const [id, key] of [['clientSelect','client_id'], ['siteSelect','site_id'], ['workforceScopeSelect','workforce_scope'], ['statusSelect','status']]) {
-      const value = document.getElementById(id).value;
+    if (payrollSiteId) params.set('site_id', payrollSiteId);
+    for (const [id, key] of [['clientSelect','client_id'], ['workforceScopeSelect','workforce_scope'], ['statusSelect','status']]) {
+      const value = document.getElementById(id)?.value;
       if (value && value !== 'all') params.set(key, value);
     }
     return params;
@@ -477,7 +450,7 @@
 
   // Show payroll detail
   function showPayrollDetail(payrollId) {
-    fetch(`/api/payroll/${payrollId}`)
+    fetch(projectUrl(`/api/payroll/${payrollId}`))
       .then(r => r.json())
       .then(response => {
         if (response.ok) {
@@ -585,7 +558,7 @@
     try {
       await persistPayrollProfile(profilePayload);
       profileSaved = true;
-      const response = await fetch('/api/payroll/generate', {
+      const response = await fetch(projectUrl('/api/payroll/generate'), {
         method: 'POST',
         headers: {'Content-Type': 'application/json', ...(payrollCsrfToken ? {'X-CSRF-Token': payrollCsrfToken} : {})},
         body: JSON.stringify(formData)
@@ -688,7 +661,7 @@
 
   function savePayrollAdjustment() {
     if (!currentPayrollId || !payrollEnabled) return;
-    fetch(`/api/payroll/${currentPayrollId}/update`, {
+    fetch(projectUrl(`/api/payroll/${currentPayrollId}/update`), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -714,7 +687,7 @@
 
   function approvePayroll() {
     if (!currentPayrollId) return;
-    fetch(`/api/payroll/${currentPayrollId}/approve`, {
+    fetch(projectUrl(`/api/payroll/${currentPayrollId}/approve`), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -744,17 +717,28 @@
     initializePeriodOptions();
     loadEmployees();
     loadClients();
-    loadSites();
+    document.getElementById('payrollProjectSelect').addEventListener('change', event => {
+      const url = new URL(location.href);
+      const tab = url.searchParams.get('payroll_tab');
+      if (tab === 'gmiRecords') url.searchParams.set('period', document.getElementById('periodSelect').value);
+      if (tab === 'gmiSetup') url.searchParams.set('period', document.getElementById('period').value);
+      if (event.target.value) url.searchParams.set('site_id', event.target.value);
+      else url.searchParams.delete('site_id');
+      ['client_id', 'gmi_site_id', 'gmi_after'].forEach(key => url.searchParams.delete(key));
+      location.assign(url);
+    });
+    document.getElementById('period').addEventListener('change', () => {
+      if (!payrollSiteId) return;
+      loadPayrollProfile(''); loadEmployees();
+    });
 
     // Load payroll button
     document.getElementById('btnLoadPayroll').addEventListener('click', loadPayrollData);
-    ['periodSelect', 'clientSelect', 'siteSelect', 'workforceScopeSelect', 'statusSelect'].forEach(id => {
-      document.getElementById(id).addEventListener('change', invalidateRecords);
+    ['periodSelect', 'clientSelect', 'workforceScopeSelect', 'statusSelect'].forEach(id => {
+      document.getElementById(id)?.addEventListener('change', invalidateRecords);
     });
-    document.getElementById('clientSelect').addEventListener('change', () => {
-      updatePayrollFilterCascade({ resetSite: true });
-    });
-    document.getElementById('siteSelect').addEventListener('change', updatePayrollFilterCascade);
+    if (payrollSiteId && document.getElementById('gmiTabRecords').getAttribute('aria-selected') === 'true') loadPayrollData();
+    document.getElementById('gmiTabRecords').addEventListener('click', () => {if (payrollSiteId) loadPayrollData();});
 
     // Setup payroll collapse button
     document.getElementById('btnTogglePayrollSetup').addEventListener('click', () => {

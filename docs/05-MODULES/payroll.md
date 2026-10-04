@@ -94,10 +94,13 @@ PROPOSED. Formula GMI belum dibekukan dan belum siap produksi.
 ## GMI draft design and simulation
 
 Global Payroll menyediakan parent tab **Rancangan & Simulasi**, dengan bagian
-Pengaturan, Komponen dan Hasil. Ini tahap pembangunan modul iteratif: contoh
-Head Office/Outsourcing dan nilai buatan dapat diubah tanpa peserta, Site atau
-attendance aktual. Konteks SII mengikuti arahan owner/pola workbook, bukan mapping
-Site/Client baru. Paket berikutnya tetap pada roadmap GMI yang sama.
+Pengaturan, Komponen dan Hasil. Filter **Project** bersama berada di atas parent
+navigation dan memakai canonical `sites.id`. Contoh Head Office/Outsourcing ditentukan
+dari metadata Site/Client internal yang sudah ada, bukan pencocokan nama Project.
+Field **Jenis Contoh Skema** dihapus. Pilih satu Project untuk membuka simulasi;
+nominal tetap sintetis dan tidak membutuhkan peserta atau attendance aktual.
+Konteks SII mengikuti arahan owner/pola workbook, bukan mapping Site/Client baru.
+Paket berikutnya tetap pada roadmap GMI yang sama.
 
 `GET /api/payroll/design-preview` memberikan kontrak draft, 27 kode catalog existing
 dan preset sintetis. `POST` menghitung preview kedua kalender pada
@@ -122,9 +125,10 @@ angka tidak valid, duplicate component, alokasi THR berlebih dan sisa cash negat
 
 API mempertahankan role/module/tier/addon, `view_payroll`, tenant dan Client guards;
 POST preview mengikuti middleware CSRF existing. Guard boleh membaca konteks akses,
-tetapi service tidak mengakses database atau sumber payroll operasional, dan API
+serta Site/Client metadata untuk konteks `?site_id=...`; service simulasi tidak
+mengakses database atau sumber payroll operasional, dan API
 tidak menulis profil/record/Timesheet/Overtime. Production engine tidak mengimpor
-reference runner offline. Save saat ini memakai localStorage per akun/tenant:
+reference runner offline. Save saat ini memakai localStorage per akun/tenant/Project:
 bukan master server, versioned config, approved payroll run atau backup/share draft.
 Perubahan input menghapus hasil lama; request gagal dapat dicoba ulang.
 
@@ -142,6 +146,34 @@ Simulasi → Sumber Data → Records Existing → Pengaturan Existing** after th
 existing `payroll_tab` IDs/deep links remain supported. Guide actions open the
 corresponding tab. Sumber Data reads the canonical readiness diagnostic and source
 links; it is not a GMI calculation/activation action.
+
+The shared Project filter remains visible above every parent tab. `site_id` survives
+tab changes, reload and contextual Project Workspace entry links. Changing Project
+reloads the page with that scope and clears earlier profile/detail/result state.
+Sumber Data has no independent Site dropdown; its hidden `site_id` comes from the
+server-selected Project and overrides obsolete `gmi_site_id` URL values. Records
+Load/CSV and detail/update/approve use the same selected snapshot `payroll.site_id`;
+a legacy `branch_id` number alone cannot qualify a record for that Project.
+
+`GET /api/payroll/project-employees?site_id=...&period=YYYY-MM` projects the canonical
+Employee cohort from tenant-matched ACTIVE/ENDED Assignment overlapping the existing
+earning period. Current Employee Site/status does not replace historical membership.
+Profile GET/POST validates that cohort; profiles retain Employee ownership. Scoped
+fallback to the latest Payroll input only reads snapshots with that same canonical
+Site; current Employee placement and legacy Branch numbers cannot widen it. Scoped
+Generate rechecks dated Assignment against the canonical source period, rejects
+mixed-Site scope or a conflicting existing snapshot, and stores the validated Site
+with the existing approved/locked Timesheet/Overtime result. It does not create a
+second per-Site run grain. Project/tenant/permission validation runs on the server.
+
+With **Semua Project**, diagnostics and existing Records/Profile retain the global
+entry behavior; simulation asks the operator to select one Project. Existing calendar
+and cutoff settings remain tenant-wide and are explicitly labelled **Default Tenant**.
+Saving cutoff returns to the same Project and Setup tab. Per-Project GMI server
+configuration remains the next roadmap batch. Project Workspace can later reuse this
+contract through the same `site_id` entry point; it does not own a second location.
+Unscoped browser drafts from the earlier UI remain in their original storage keys;
+they are not automatically assigned to an arbitrary Project.
 
 Work Plan Review/bulk approval, legacy work-plan comparator and manual overtime
 hours/multiplier/override controls were removed from this page. Their backend

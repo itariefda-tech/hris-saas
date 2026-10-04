@@ -45,7 +45,8 @@ perubahan Payroll.
 ### Ringkasan posisi sekarang untuk owner
 
 **Diperbarui 4 Oktober 2026; UAT draft `fa61807` diterima owner tanpa kendala;
-checkpoint perapian Payroll Management pada worktree `dev`.**
+perapian Payroll Management diikuti checkpoint filter Project bersama lokal
+pada branch `fix/payroll-global-project-scope` (belum dipromosikan/deploy).**
 Mulai membaca dari ringkasan ini, peta enam tahap, lalu checklist UAT di bawah.
 Bagian Phase A–O dan checkpoint bertanggal dipakai ketika memerlukan detail teknis.
 
@@ -53,6 +54,7 @@ Bagian Phase A–O dan checkpoint bertanggal dipakai ketika memerlukan detail te
 |---|---|
 | **Sudah sampai mana?** | **UAT bentuk/alur simulasi tahap 2–3 diterima**, lalu Payroll Management dirapikan sebagai checkpoint G1. Konfigurasi server dan run/review GMI masih langkah berikut; tahap 2–3 belum lengkap sebagai payroll operasional. |
 | **UI sudah ada?** | **Ya: Global Payroll → Mulai di sini** menjadi panduan. Tab berikutnya Rancangan & Simulasi, Sumber Data, Records Existing dan Pengaturan Existing. Versi pada host aplikasi owner tetap perlu mengikuti code `dev`; tidak ada deployment otomatis. |
+| **Project dipilih di mana?** | Filter bersama **Lokasi Operasional / Project Scope** berada di atas seluruh top navigation Payroll global. Rancangan, Sumber Data, Records/CSV dan pilihan Employee mengikuti `sites.id` terpilih. Dropdown Jenis Contoh Skema dihapus; draft browser terpisah per Project. Default cutoff existing tetap tenant-wide dengan label eksplisit. |
 | **Apa yang sudah bekerja?** | Dua kalender bersama, preset Head Office/Outsourcing, basis bulanan/harian, 11 earning editable dari kamus 27 kode, potongan/alokasi, rincian nilai × faktor, simpan/reload draft di browser. |
 | **Apa yang belum ada pada modul GMI baru?** | Master konfigurasi tersimpan di server, payroll run/review/approval baru, perhitungan BPJS/PPh21/net final, serta pembayaran/laporan GMI lengkap. Flow Payroll existing bukan bukti bahwa seluruh flow GMI baru selesai. |
 | **Apa langkah berikutnya?** | **P0 konfigurasi versioned**: draft disimpan di server, perubahan mempunyai versi dan draft dapat dibuka ulang. Sesudah itu **run/review draft**: buat kelompok perhitungan, lihat hasil/masalah dan tinjau snapshot dengan data sintetis. |
@@ -80,10 +82,10 @@ dipush bukan berarti aplikasi/server yang sedang dibuka otomatis diperbarui.
 | Cek | Tindakan owner | Hasil yang diharapkan |
 |---|---|---|
 | Buka UI | Buka tab Rancangan & Simulasi. | Konfigurasi contoh, Komponen dan Hasil simulasi tersedia; status hasil Simulasi. |
-| Dua skema | Pilih jenis contoh **Outsourcing**, tekan **Kembali ke contoh awal**, lalu **Hitung contoh dua skema**. | Dua hasil muncul: 16 bulan sebelumnya–15 bulan berjalan dan 1–akhir bulan. Seluruh input/angka memakai contoh buatan. |
+| Dua skema | Pilih **Project outsourcing** pada filter bersama di atas navigation, tekan **Kembali ke contoh awal**, lalu **Hitung contoh dua skema**. | Dua hasil muncul: 16 bulan sebelumnya–15 bulan berjalan dan 1–akhir bulan. Seluruh input/angka memakai contoh buatan. |
 | Ubah contoh | Pada Konfigurasi: basis **Bulanan**, hari jadwal **20**, unpaid **1**, kasbon **250000**, alokasi EWA/Wagely **500000**. Biarkan potongan lain/alokasi THR nol dan rentang employment kosong. Pada Komponen, pokok **3500000**, FIX OT **500000**, keduanya bulanan; earning lainnya nol. Hitung ulang. | Pada kedua skema: earning **Rp4.000.000**, unpaid **Rp200.000**, seluruh potongan **Rp450.000**, alokasi **Rp500.000**, saldo contoh sebelum pajak/BPJS **Rp3.050.000**. Ini expected sintetis, bukan gaji/net final. |
 | Asal angka | Periksa tabel hasil; geser bila perlu. Ubah satu nilai input. | Rincian nilai × faktor dan amount terlihat; hasil lama dibatalkan setelah input berubah, lalu dapat dihitung ulang. |
-| Simpan/reload | Tekan **Simpan draf di browser**, lalu reload halaman. | Input tersimpan pada browser/akun/tenant yang sama. Hasil perlu dihitung ulang; belum tersimpan sebagai master atau payroll run server. |
+| Simpan/reload | Tekan **Simpan draf di browser**, lalu reload halaman. | Input tersimpan pada browser/akun/tenant/Project yang sama. Berpindah Project membuka draft Project tersebut. Hasil perlu dihitung ulang; belum tersimpan sebagai master atau payroll run server. |
 | Bagian belum selesai | Baca status pajak/BPJS/net final; coba layar sempit bila tersedia. | Ketiganya tetap **belum dikonfigurasi**. Form, tombol dan ringkasan usable; tabel detail dapat digeser. |
 
 Owner dapat menilai apakah nama komponen, pembagian tab, cara input dan rincian hasil
@@ -104,8 +106,9 @@ hasil UAT bukan alasan meminta attendance atau keputusan operator untuk developm
 ### Dari halaman mana mulai, dan lanjut batch mana setelah UAT?
 
 Mulai dari **Payroll Management → Mulai di sini**. Untuk rancangan GMI, buka
-**Rancangan & Simulasi**; dua kalender memakai struktur komponen yang sama.
-Untuk melihat apakah data HRIS sudah siap, buka **Sumber Data**, pilih Employee/Site
+**Rancangan & Simulasi** setelah memilih Project di atas navigation; dua kalender
+memakai struktur komponen yang sama. Untuk melihat apakah data HRIS sudah siap,
+buka **Sumber Data** untuk Project terpilih, atur pencarian Employee
 dan tanggal, tekan Periksa, lalu **Lihat sumber**. Tautan per blocker menuju owner
 Employee/Assignment/Timesheet/Overtime sesuai akses. Diagnostik tidak menghasilkan
 gaji dan belum mengizinkan engine GMI aktual.
@@ -856,6 +859,12 @@ baru dari test report. Update canonical Payroll/ADR hanya sesuai perubahan yang
 benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpenuhi.
 
 ## NEXT EXECUTABLE BATCH
+
+Checkpoint UI global 4 Oktober: satu filter Project di atas parent navigation,
+draft terpisah per Site dan kontrak API source/record/profile mengikuti scope yang
+sama. [Evidence filter Project](../../07-EVIDENCE/payroll-global-project-scope-2026-10-04.md)
+menyimpan verification lokal; acceptance UAT draft terdahulu tetap evidence versi
+terdahulu. Checkpoint ini tidak menutup konfigurasi versioned atau run/review GMI.
 
 **Current, 4 Oktober 2026 — UAT simulasi diterima; lanjutkan P0 konfigurasi C/E
 dan kontrak K menuju Batch 4 J/K/G2/L (tahap 2–4).** Ikuti

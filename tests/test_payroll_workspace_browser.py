@@ -167,9 +167,9 @@ def test_export_filter_history_readonly_escaped_text_and_mobile(workspace_browse
     conn.execute("UPDATE payroll SET official_calculation_source='attendance_summary_by_cycle' WHERE id=?", (pid,))
     conn.commit(); conn.close()
     before = p._get_payroll_by_id(pid)
-    page.goto("/dashboard/admin/payroll?payroll_tab=gmiRecords&period=2026-07", wait_until="networkidle")
-    page.locator("#clientSelect").select_option("50200")
-    page.locator("#siteSelect").select_option("50300")
+    page.goto("/dashboard/admin/payroll?payroll_tab=gmiRecords&period=2026-07&site_id=50300", wait_until="networkidle")
+    assert page.locator("#payrollProjectSelect").input_value() == "50300"
+    assert page.locator("#siteSelect, #clientSelect").count() == 0
     page.locator("#workforceScopeSelect").select_option("customer")
     page.locator("#statusSelect").select_option("draft")
     with page.expect_response(lambda response: "/api/payroll/list?" in response.url) as listed:

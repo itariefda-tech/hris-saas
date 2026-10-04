@@ -74,14 +74,19 @@
   }
   async function load() {
     form.hidden = true; message.textContent = 'Memuat rancangan contoh…';
+    if (!document.getElementById('payrollWorkspace').dataset.siteId) {
+      message.textContent = 'Pilih satu Project pada filter di atas untuk membuka rancangan dan simulasi.';
+      return;
+    }
     try {
       const response = await fetch(root.dataset.endpoint, {headers: {Accept: 'application/json'}});
       const payload = await response.json(); if (!response.ok || !payload.ok) throw new Error('Rancangan tidak dapat dimuat. Periksa akses, lalu coba lagi.');
       contract = payload.data;
       let saved;
       try {saved = JSON.parse(localStorage.getItem(root.dataset.storageKey) || 'null');} catch (_) {message.textContent = 'Penyimpanan browser belum tersedia; contoh tetap bisa digunakan.';}
-      let valid = saved && saved.version === contract.version && contract.presets[saved.draft?.preset];
-      try {render(valid ? saved.draft : contract.presets.HEAD_OFFICE);} catch (_) {valid = false; render(contract.presets.HEAD_OFFICE);}
+      let valid = saved && saved.version === contract.version && saved.site_id === contract.project.site_id && saved.draft?.preset === contract.project.preset;
+      try {render(valid ? saved.draft : contract.draft);} catch (_) {valid = false; render(contract.draft);}
+      root.querySelector('#pdProjectContext').textContent = `${contract.project.name} · ${contract.project.preset === 'HEAD_OFFICE' ? 'Head Office' : 'Outsourcing'}`;
       form.hidden = false; tab('pdConfig'); message.textContent = valid ? 'Draf dari browser dimuat. Hitung ulang untuk melihat hasil.' : 'Contoh siap. Data kehadiran nyata tidak diperlukan untuk mencoba rancangan.';
     } catch (error) {message.textContent = error.message; results.replaceChildren();}
   }
@@ -113,7 +118,6 @@
     const panel = event.target.closest('[role="tabpanel"]');
     if (panel) tab(panel.id);
   }, true);
-  form.elements.preset.addEventListener('change', event => {if (contract) {render(contract.presets[event.target.value]); message.textContent = 'Contoh jenis kerja dimuat; nominal tetap angka sintetis yang dapat diubah.';}});
   form.elements.wage_basis.addEventListener('change', () => {const row = root.querySelector('#pdEarningRows tr[data-code="BASE"] [data-method]'); if (row) row.value = form.elements.wage_basis.value === 'DAILY' ? 'PAYABLE_DAY' : 'MONTHLY_PRORATA';});
   form.addEventListener('submit', async event => {
     event.preventDefault(); if (!contract) return;
@@ -123,6 +127,7 @@
       const response = await fetch(root.dataset.endpoint, {method: 'POST', signal: controller.signal, headers: {'Content-Type': 'application/json', 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || ''}, body: JSON.stringify(read())});
       const payload = await response.json(); if (id !== requestId) return;
       if (!response.ok || !payload.ok) throw new Error(payload.reason || 'Contoh gagal dihitung.');
+      if (payload.data.project?.site_id !== contract.project.site_id) throw new Error('Konteks Project berubah. Muat ulang rancangan.');
       if (payload.data.mode !== 'DRAFT_SYNTHETIC' || payload.data.production_authorized !== false) throw new Error('Hasil bukan simulasi draft yang sesuai.');
       show(payload.data); message.textContent = 'Dua skema selesai dihitung sebagai simulasi; hasil belum menjadi payroll resmi.';
     } catch (error) {if (error.name !== 'AbortError' && id === requestId) message.textContent = `${error.message} Sesuaikan contoh atau coba lagi.`;}
@@ -130,9 +135,9 @@
   });
   root.querySelector('#pdSave').addEventListener('click', () => {
     if (!contract || !form.reportValidity()) return;
-    try {localStorage.setItem(root.dataset.storageKey, JSON.stringify({version: contract.version, draft: read()})); message.textContent = 'Draf tersimpan di browser ini untuk akun dan tenant Anda. Dapat dimuat kembali setelah reload.';} catch (_) {message.textContent = 'Browser tidak dapat menyimpan draf. Contoh tetap dapat dihitung.';}
+    try {localStorage.setItem(root.dataset.storageKey, JSON.stringify({version: contract.version, site_id: contract.project.site_id, draft: read()})); message.textContent = 'Draf tersimpan di browser ini untuk akun, tenant dan Project terpilih. Dapat dimuat kembali setelah reload.';} catch (_) {message.textContent = 'Browser tidak dapat menyimpan draf. Contoh tetap dapat dihitung.';}
   });
-  root.querySelector('#pdReset').addEventListener('click', () => {if (contract) {render(contract.presets[form.elements.preset.value]); tab('pdConfig'); message.textContent = 'Form kembali ke contoh awal. Simpan jika ingin memperbarui draf browser.';}});
+  root.querySelector('#pdReset').addEventListener('click', () => {if (contract) {render(contract.draft); tab('pdConfig'); message.textContent = 'Form kembali ke contoh awal Project terpilih. Simpan jika ingin memperbarui draf browser.';}});
   root.querySelector('#pdRetry').addEventListener('click', () => {invalidate(); load();});
   tab('pdConfig'); load();
 })();

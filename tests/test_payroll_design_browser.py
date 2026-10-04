@@ -33,14 +33,15 @@ def test_design_preview_two_schemes_adjust_save_reload_retry_and_mobile(payroll,
             page = context.new_page()
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
-            page.goto("/dashboard/admin/payroll?payroll_tab=gmiDesign", wait_until="networkidle")
+            page.goto("/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300", wait_until="networkidle")
             assert page.locator("#gmiDesign").is_visible()
             page.locator("#pdForm").wait_for(state="visible")
             assert page.locator("#pdForm").is_visible()
             assert page.locator("#pdComponentCount").inner_text() == "27"
             assert "37, 99, 235" in page.locator("#pdCalculate").evaluate("element => getComputedStyle(element).backgroundImage")
             assert page.locator("#pdTabConfig").get_attribute("aria-selected") == "true"
-            page.locator('#pdForm [name="preset"]').select_option("OUTSOURCE")
+            assert page.locator('#pdForm [name="preset"]').count() == 0
+            assert 'Outsourcing' in page.locator('#pdProjectContext').inner_text()
             page.locator('#pdForm [name="scheduled_days"]').fill("20")
             page.locator('#pdForm [name="unpaid_days"]').fill("1")
             page.locator('#pdForm [name="loan"]').fill("250000")
@@ -50,7 +51,7 @@ def test_design_preview_two_schemes_adjust_save_reload_retry_and_mobile(payroll,
             assert page.locator('#pdEarningRows tr[data-code="FIX_OT"] [data-value]').input_value() == "500000"
             page.locator("#pdSave").click()
             assert "tersimpan di browser" in page.locator("#pdMessage").inner_text()
-            with page.expect_response(lambda response: response.url.endswith("/api/payroll/design-preview") and response.request.method == "POST") as preview:
+            with page.expect_response(lambda response: "/api/payroll/design-preview?site_id=50300" in response.url and response.request.method == "POST") as preview:
                 page.locator("#pdCalculate").click()
             assert preview.value.status == 200
             assert all(row["final_net_pay"] is None for row in preview.value.json()["data"]["calendars"])
@@ -68,12 +69,12 @@ def test_design_preview_two_schemes_adjust_save_reload_retry_and_mobile(payroll,
             assert page.locator("#gmiDesign").is_visible()
             page.locator("#pdForm").wait_for(state="visible")
             assert page.locator('#pdForm [name="loan"]').input_value() == "100000"
-            assert page.locator('#pdForm [name="preset"]').input_value() == "OUTSOURCE"
-            page.route("**/api/payroll/design-preview", lambda route: route.fulfill(status=503, json={"ok": False}))
+            assert 'Outsourcing' in page.locator('#pdProjectContext').inner_text()
+            page.route("**/api/payroll/design-preview?*", lambda route: route.fulfill(status=503, json={"ok": False}))
             page.locator("#pdCalculate").click()
             page.wait_for_function("document.querySelector('#pdMessage').textContent.includes('coba lagi')")
             assert page.locator("#pdResults article").count() == 0
-            page.unroute("**/api/payroll/design-preview")
+            page.unroute("**/api/payroll/design-preview?*")
             page.locator("#pdCalculate").click()
             page.locator("#pdResults article").first.wait_for()
             page.locator("#pdTabConfig").click()

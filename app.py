@@ -9443,6 +9443,8 @@ def create_app() -> Flask:
         if not _payroll_employee_access_allowed(user, employee_email):
             return _json_forbidden()
 
+        selected_project = _payroll_selected_project(user, request.args.get("site_id"))
+
         try:
             salary_base = float(salary_base)
             potongan_telat_rate = float(potongan_telat_rate)
@@ -9481,6 +9483,7 @@ def create_app() -> Flask:
                 advanced_config=advanced_config,
                 require_canonical=True,
                 actor=user,
+                project_site_id=selected_project["id"] if selected_project else None,
             )
             _upsert_payroll_profile_for_employee(
                 employee_email,
@@ -9508,6 +9511,8 @@ def create_app() -> Flask:
                     after_state=payroll_record,
                 )
             return jsonify(ok=True, message="Payroll berhasil dibuat.", data=payroll_record), 200
+        except HTTPException:
+            raise
         except ValueError as err:
             return jsonify(ok=False, message=str(err)), 400
         except Exception:
@@ -9626,15 +9631,57 @@ def create_app() -> Flask:
             return _json_forbidden()
         if not _payroll_enabled(user, client_scope):
             return _payroll_required_response()
+        selected_project = _payroll_selected_project(user, request.args.get("site_id"))
         try:
             if request.method == "POST" and not request.is_json:
                 return jsonify(ok=False, reason="Gunakan payload JSON untuk contoh."), 400
             result = design_contract() if request.method == "GET" else preview_design(request.get_json(silent=True))
+            if selected_project:
+                preset = "HEAD_OFFICE" if _is_internal_ho_site_record(selected_project) else "OUTSOURCE"
+                project = {"site_id": selected_project["id"], "name": selected_project["name"], "preset": preset}
+                if request.method == "GET":
+                    result["draft"] = result["presets"][preset]
+                elif result["preset"] != preset:
+                    return jsonify(ok=False, reason="Contoh skema tidak sesuai Project terpilih."), 409
+                result["project"] = project
             response = jsonify(ok=True, data=result)
             response.headers["Cache-Control"] = "no-store"
             return response
         except (TypeError, ValueError, KeyError) as exc:
             return jsonify(ok=False, reason=str(exc) if isinstance(exc, ValueError) else "Payload contoh tidak valid."), 422
+
+    @app.route("/api/payroll/project-employees", methods=["GET"])
+    def payroll_project_employees():
+        """Employee selector for the selected Project and existing pay-cycle period."""
+        from services.payroll_scope import project_employees
+
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(user, allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_PAYROLL, permission_keys="view_payroll")
+        if denied:
+            return denied
+        client_scope = _client_user_client_id(user) if user.role in CLIENT_ROLES else None
+        if user.role in CLIENT_ROLES and not client_scope:
+            return _json_forbidden()
+        if user.role in ADMIN_ROLES and not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope):
+            return _payroll_required_response()
+        site = _payroll_selected_project(user, request.args.get("site_id"))
+        if not site:
+            return jsonify(ok=False, message="Pilih Project terlebih dahulu."), 400
+        period = _payroll_project_period(user, request.args.get("period"))
+        conn = _db_connect()
+        try:
+            rows = project_employees(conn, tenant_id=_resolve_tenant_id_for_user(user), site_id=site["id"],
+                period_start=period["period_start"], period_end=period["period_end"])
+        finally:
+            conn.close()
+        response = jsonify(ok=True, data=rows, meta={"site_id": site["id"], **period})
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.route("/api/payroll/readiness/matrix", methods=["GET"])
     @app.route("/api/payroll/readiness", methods=["GET"])
@@ -9694,8 +9741,9 @@ def create_app() -> Flask:
                 if request.args.get("position_id") and selected_position is None:
                     raise ValueError("invalid_position")
                 selected_site = request.args.get("site_id", type=int)
-                if request.args.get("site_id") and (selected_site is None or selected_site <= 0):
+                if request.args.get("site_id") and (selected_site is None or not 0 < selected_site <= 9223372036854775807):
                     raise ValueError("invalid_site")
+                _payroll_selected_project(user, request.args.get("site_id"))
                 if site_scope and selected_site and site_scope != selected_site:
                     return _json_forbidden()
                 result = readiness_matrix(conn, tenant_id=tenant_id,
@@ -9707,12 +9755,13 @@ def create_app() -> Flask:
                     search=request.args.get("search", "").strip(),
                     after=int(request.args.get("after", "0")), owner_links=links)
             else:
+                selected_project = _payroll_selected_project(user, request.args.get("site_id"))
                 result = PayrollReadinessService(conn).evaluate(
                     tenant_id=tenant_id, employee_id=employee_id,
                     period_start=request.args.get("period_start", ""),
                     period_end=request.args.get("period_end", ""),
                     run_type=request.args.get("run_type", ""),
-                    client_id=client_scope, site_id=site_scope, owner_links=links,
+                    client_id=client_scope, site_id=selected_project["id"] if selected_project else site_scope, owner_links=links,
                 )
             projections = [item["readiness"] for item in result["items"]] if matrix_request else [result]
             for projection in projections:
@@ -9785,6 +9834,7 @@ def create_app() -> Flask:
             site_id_val = int(site_id) if site_id_provided else None
         except ValueError:
             return jsonify(ok=False, message="site_id tidak valid."), 400
+        _payroll_selected_project(user, site_id)
         if user.role in CLIENT_ROLES:
             client_filter = client_scope
             if site_id_val is None:
@@ -9798,6 +9848,7 @@ def create_app() -> Flask:
 
         payroll_list = _list_payroll_by_period(
             period,
+            tenant_id=_resolve_tenant_id_for_user(user),
             site_id=site_id_val,
             client_id=client_filter,
             payroll_schedule=schedule_filter,
@@ -9922,6 +9973,16 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Employee email wajib diisi."), 400
         if not _payroll_employee_access_allowed(user, employee_email):
             return _json_forbidden()
+        query_site = _payroll_selected_project(user, request.args.get("site_id"))
+        selected_project = _payroll_selected_project(user, source.get("site_id"))
+        if query_site and selected_project and query_site["id"] != selected_project["id"]:
+            abort(400)
+        selected_project = query_site or selected_project
+        if selected_project:
+            _payroll_require_project_employee(user, selected_project, employee_email, source.get("period"))
+            if user.role in ADMIN_ROLES:
+                # Profile remains Employee-owned; dated Site membership controls this entry point.
+                client_scope = site_scope = None
         if client_scope is not None and not _employee_email_in_payroll_scope(
             employee_email,
             client_id=client_scope,
@@ -9937,7 +9998,8 @@ def create_app() -> Flask:
             latest = _latest_payroll_input_for_employee(
                 employee_email,
                 client_id=client_scope,
-                site_id=site_scope,
+                site_id=selected_project["id"] if selected_project else site_scope,
+                canonical_site_only=bool(selected_project),
             )
             return jsonify(ok=True, data=profile or latest or {}), 200
         try:
@@ -10259,6 +10321,7 @@ def create_app() -> Flask:
             return jsonify(ok=False, message="Payroll tidak ditemukan."), 404
         if not _tenant_scope_allows_employee(user, record.get("employee_id")):
             return _json_forbidden()
+        _payroll_require_project_record(user, record)
         if user.role in CLIENT_ROLES and not _payroll_record_in_scope(
             record,
             client_id=client_scope,
@@ -10327,6 +10390,7 @@ def create_app() -> Flask:
             site_id=site_scope,
         ):
             return _json_forbidden()
+        _payroll_require_project_record(user, record)
         if (record.get("status") or "").lower() == "approved":
             return jsonify(ok=False, message="Payroll approved tidak dapat diubah."), 400
         try:
@@ -10396,6 +10460,7 @@ def create_app() -> Flask:
             site_id=site_scope,
         ):
             return _json_forbidden()
+        _payroll_require_project_record(user, record)
         if (record.get("status") or "").lower() == "approved":
             return jsonify(ok=False, message="Payroll sudah approved."), 400
         try:
@@ -73788,6 +73853,60 @@ def _require_payroll_route_guard(user: User, **kwargs):
     return _require_enterprise_route_guard(user, **kwargs)
 
 
+def _payroll_selected_project(user: User, raw_site_id: object) -> dict | None:
+    """Validate the optional Payroll entry context using canonical sites.id."""
+    if raw_site_id in (None, ""):
+        return None
+    raw = str(raw_site_id)
+    if not raw.isdigit() or not 0 < int(raw) <= 9223372036854775807:
+        abort(400)
+    tenant_id = _resolve_tenant_id_for_user(user)
+    site = _get_site_by_id(int(raw))
+    if not tenant_id or not site or int(_row_get(site, "tenant_id") or 0) != int(tenant_id):
+        abort(403)
+    if user.role in CLIENT_ROLES:
+        if int(_row_get(site, "client_id") or 0) != int(_client_user_client_id(user) or 0):
+            abort(403)
+        site_scope = _client_user_site_id(user)
+        if site_scope and int(raw) != int(site_scope):
+            abort(403)
+    elif user.role not in OWNER_ROLES and not _tenant_scope_allows_site(user, int(raw)):
+        abort(403)
+    return dict(site)
+
+
+def _payroll_project_period(user: User, raw_period: object) -> dict:
+    period = _normalize_period_input(raw_period)
+    if raw_period and not period:
+        abort(400)
+    config = _payroll_cycle_cutoff_config(_resolve_tenant_id_for_user(user))
+    return _payroll_period_info(period or _today_key()[:7], config["payroll_schedule"])
+
+
+def _payroll_require_project_employee(user: User, site: dict, employee_email: str,
+                                      raw_period: object, *, exclusive: bool = False) -> None:
+    from services.payroll_scope import employee_in_project
+
+    period = (_resolve_pay_cycle(employee_email, _normalize_period_input(raw_period))
+              if exclusive else _payroll_project_period(user, raw_period))
+    conn = _db_connect()
+    try:
+        allowed = employee_in_project(conn, tenant_id=_resolve_tenant_id_for_user(user),
+            site_id=site["id"], employee_email=employee_email,
+            period_start=period["period_start"], period_end=period["period_end"],
+            exclusive=exclusive)
+    finally:
+        conn.close()
+    if not allowed:
+        abort(403)
+
+
+def _payroll_require_project_record(user: User, record: dict) -> None:
+    site = _payroll_selected_project(user, request.args.get("site_id"))
+    if site and int(record.get("site_id") or 0) != int(site["id"]):
+        abort(403)
+
+
 def _payroll_employee_access_allowed(user: User, employee_email: str) -> bool:
     employee = _employee_by_email(employee_email, only_active=False)
     return bool(employee and _tenant_scope_allows_employee(user, employee.get("id")))
@@ -73841,6 +73960,7 @@ def _create_payroll_record(
     advanced_config: dict | None = None,
     require_canonical: bool = True,
     actor: User | None = None,
+    project_site_id: int | None = None,
 ) -> int:
     """Create payroll record for an employee"""
     if not require_canonical:
@@ -73856,6 +73976,12 @@ def _create_payroll_record(
         if existing and (existing.get("status") or "").lower() == "approved":
             raise ValueError("Payroll approved tidak dapat digenerate ulang.")
         client_id, branch_id = _enterprise_scope_for_employee_email(employee_email)
+        if project_site_id is not None:
+            project = _payroll_selected_project(actor, project_site_id)
+            _payroll_require_project_employee(actor, project, employee_email, period, exclusive=True)
+            if existing and int(existing.get("site_id") or 0) != int(project_site_id):
+                raise ValueError("existing_payroll_project_conflict")
+            client_id, branch_id = project["client_id"], project["id"]
 
         # Calculate payroll
         canonical_authority = (
@@ -74102,7 +74228,7 @@ def _list_payroll_by_period(
             clauses.append("p.client_id = ?")
             params.append(client_id)
         if site_id is not None:
-            clauses.append("COALESCE(p.site_id, p.branch_id) = ?")
+            clauses.append("p.site_id = ?")
             params.append(site_id)
         if tenant_id is not None:
             clauses.append("e.tenant_id = ?")
@@ -74364,6 +74490,7 @@ def _latest_payroll_input_for_employee(
     *,
     client_id: int | None = None,
     site_id: int | None = None,
+    canonical_site_only: bool = False,
 ) -> dict | None:
     normalized = (employee_email or "").strip().lower()
     if not normalized:
@@ -74378,8 +74505,12 @@ def _latest_payroll_input_for_employee(
             clauses.append("(p.client_id = ? OR e.client_id = ? OR s.client_id = ?)")
             params.extend([client_id, client_id, client_id])
         if site_id is not None:
-            clauses.append("(p.site_id = ? OR p.branch_id = ? OR e.site_id = ?)")
-            params.extend([site_id, site_id, site_id])
+            if canonical_site_only:
+                clauses.append("p.site_id = ?")
+                params.append(site_id)
+            else:
+                clauses.append("(p.site_id = ? OR p.branch_id = ? OR e.site_id = ?)")
+                params.extend([site_id, site_id, site_id])
         cur = conn.execute(
             f"""
             SELECT p.*, e.name AS employee_name
@@ -97552,10 +97683,17 @@ def admin_bp() -> Blueprint:
                 message="Aktifkan add-on Payroll dari owner credential untuk membuka modul payroll.",
             )
         tenant_id = _resolve_tenant_id_for_user(user)
+        selected_project = _payroll_selected_project(user, request.args.get("site_id"))
+        payroll_sites = _list_sites_for_tenant(tenant_id) if tenant_id else []
+        active_tab = request.args.get("payroll_tab")
+        if active_tab not in {"gmiStart", "gmiDesign", "gmiReadiness", "gmiRecords", "gmiSetup"}:
+            active_tab = "gmiStart"
         return render_template(
             "dashboard/admin_payroll.html",
             user=user,
-            payroll_matrix_sites=list(_admin_policy_context_for_user(user).get("sites") or []),
+            payroll_matrix_sites=payroll_sites,
+            payroll_selected_project=selected_project,
+            payroll_active_tab=active_tab,
             payroll_matrix_positions=_assignment_structure_positions(user, tenant_id=tenant_id),
             payroll_enabled=_payroll_enabled(user),
             workflow_readiness=_admin_workflow_page_readiness(user),
@@ -97573,6 +97711,7 @@ def admin_bp() -> Blueprint:
         tenant_id = _resolve_tenant_id_for_user(user)
         if not tenant_id:
             abort(400)
+        selected_project = _payroll_selected_project(user, request.form.get("site_id"))
         try:
             before = _payroll_cycle_cutoff_config(tenant_id)
             after = _save_payroll_cycle_cutoff_config(tenant_id, request.form)
@@ -97587,7 +97726,8 @@ def admin_bp() -> Blueprint:
             flash("Skema Gaji & Cutoff berhasil disimpan.")
         except ValueError as exc:
             flash(str(exc))
-        return redirect(url_for("admin.payroll", payroll_tab="gmiSetup"))
+        return redirect(url_for("admin.payroll", payroll_tab="gmiSetup",
+            **({"site_id": selected_project["id"]} if selected_project else {})))
 
     @bp.route("/billing", methods=["GET"])
     def billing():

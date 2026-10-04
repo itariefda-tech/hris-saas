@@ -1,6 +1,6 @@
-<section id="gmiDesign" class="pd-panel exec-card" hidden aria-labelledby="gmiTabDesign"
-         data-endpoint="{{ url_for('payroll_design_preview') }}"
-         data-storage-key="payroll-design-v1:{{ user.tenant_id }}:{{ user.id }}">
+<section id="gmiDesign" class="pd-panel exec-card" {% if payroll_active_tab != 'gmiDesign' %}hidden{% endif %} aria-labelledby="gmiTabDesign"
+         data-endpoint="{{ url_for('payroll_design_preview', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
+         data-storage-key="payroll-design-v1:{{ user.tenant_id }}:{{ user.id }}:site:{{ payroll_selected_project.id if payroll_selected_project else 'all' }}">
   <header class="pd-header exec-card__header exec-card__header--blue">
     <div class="exec-card__title-wrap">
       <div class="exec-card__icon exec-card__icon--blue">
@@ -62,12 +62,9 @@
           <div class="pd-sub-card__body">
             <div class="pd-form-grid pd-grid-3">
               <div class="form-row">
-                <label class="label" for="pdPreset">Jenis Contoh Skema</label>
-                <select class="input" id="pdPreset" name="preset">
-                  <option value="HEAD_OFFICE">Head Office</option>
-                  <option value="OUTSOURCE">Outsourcing</option>
-                </select>
-                <small class="field-hint">Preset aturan tunjangan &amp; potongan default</small>
+                <span class="label">Project Acuan</span>
+                <strong id="pdProjectContext">{{ payroll_selected_project.name if payroll_selected_project else 'Pilih Project pada filter di atas' }}</strong>
+                <small class="field-hint">Contoh skema mengikuti konteks Project terpilih.</small>
               </div>
               <div class="form-row">
                 <label class="label" for="pdSamplePeriod">Bulan Periode Contoh <span class="required-mark">*</span></label>
