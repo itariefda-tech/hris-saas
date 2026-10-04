@@ -9635,10 +9635,10 @@ def create_app() -> Flask:
         if not project:
             return jsonify(ok=False, reason="Pilih satu Project pada filter di atas untuk membuka Setup Payroll."), 422
         directory = app.config.get("PAYROLL_SETUP_SOURCE_DIR", os.path.join(app.root_path, "instance", "private", "payroll-setup"))
-        source = load_source(directory, tenant_id=tenant_id, site_id=project["id"])
+        source = load_source(directory, tenant_id=tenant_id, site_id=project["id"], project_name=project["name"])
         if not source:
             response = jsonify(ok=False, code="PAYROLL_SETUP_NOT_READY",
-                               reason=f"Project {project['name']} belum siap disetup. Setup Payroll saat ini hanya disiapkan untuk PMR Bitung.")
+                               reason=f"Project {project['name']} belum siap disetup. Setup Payroll saat ini hanya disiapkan untuk PT. PRIMA MAKMUR BITUNG.")
             response.status_code = 409
         else:
             try:
@@ -97735,7 +97735,7 @@ def admin_bp() -> Blueprint:
         from services.payroll_setup import load_source
         setup_directory = current_app.config.get("PAYROLL_SETUP_SOURCE_DIR", os.path.join(current_app.root_path, "instance", "private", "payroll-setup"))
         setup_available = bool(selected_project and tenant_id and load_source(
-            setup_directory, tenant_id=tenant_id, site_id=selected_project["id"]))
+            setup_directory, tenant_id=tenant_id, site_id=selected_project["id"], project_name=selected_project["name"]))
         active_tab = request.args.get("payroll_tab")
         if active_tab not in {"gmiStart", "gmiDesign", "gmiReadiness", "gmiRecords", "gmiSetup"}:
             active_tab = "gmiStart"

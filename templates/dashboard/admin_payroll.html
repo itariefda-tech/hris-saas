@@ -24,7 +24,7 @@
   </header>
   <div class="exec-card__body">
     {% if payroll_selected_project and not payroll_project_setup_available %}
-    <p class="alert info" id="payrollSetupScopeAlert" role="alert">Project {{ payroll_selected_project.name }} belum siap disetup. Setup Payroll saat ini hanya disiapkan untuk PMR Bitung.</p>
+    <p class="alert info" id="payrollSetupScopeAlert" role="alert">Project {{ payroll_selected_project.name }} belum siap disetup. Setup Payroll saat ini hanya disiapkan untuk PT. PRIMA MAKMUR BITUNG.</p>
     {% endif %}
     <form class="payroll-scope-form" method="get" action="{{ url_for('admin.payroll') }}" id="payrollProjectForm">
       <input type="hidden" name="payroll_tab" value="{{ payroll_active_tab }}">
@@ -71,7 +71,7 @@
 {% include "dashboard/_payroll_matrix.html" %}
 {% include "dashboard/_payroll_design.html" %}
 <section id="gmiSetup" aria-labelledby="gmiTabSetup" {% if payroll_active_tab != 'gmiSetup' %}hidden{% endif %}>
-<p class="payroll-workspace-note">Pengaturan ini dipakai engine Payroll existing. Setup Payroll PMR Bitung menyiapkan tarif Project dan belum menggantikan pengaturan operasional ini.</p>
+<p class="payroll-workspace-note">Pengaturan ini dipakai engine Payroll existing. Setup Payroll PT. PRIMA MAKMUR BITUNG menyiapkan tarif Project dan belum menggantikan pengaturan operasional ini.</p>
 <div class="card payroll-cycle-cutoff-card" style="margin-bottom:20px;">
   <header class="card-header-actions exec-card__header exec-card__header--purple" style="justify-content:space-between;align-items:center;">
     <div class="exec-card__title-wrap">

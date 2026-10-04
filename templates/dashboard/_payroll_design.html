@@ -2,12 +2,12 @@
  data-endpoint="{{ url_for('payroll_project_setup', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
  data-storage-key="payroll-setup-v1:{{ user.tenant_id }}:{{ user.id }}:site:{{ payroll_selected_project.id if payroll_selected_project else 'all' }}">
   <header class="pd-header exec-card__header exec-card__header--blue">
-    <div><h3 class="exec-card__title">Setup Payroll</h3><p class="exec-card__subtitle">Siapkan periode dan tarif per jabatan PMR Bitung dari PAYROLL 16 - 15.xlsx.</p></div>
+    <div><h3 class="exec-card__title">Setup Payroll</h3><p class="exec-card__subtitle">Siapkan periode dan tarif per jabatan PT. PRIMA MAKMUR BITUNG dari PAYROLL 16 - 15.xlsx.</p></div>
     <span class="exec-badge-pill exec-badge-pill--blue">Konfigurasi Project</span>
   </header>
   <div class="exec-card__body pd-body">
     <div class="pd-kpis">
-      <div class="pd-kpi"><span>Project setup</span><strong>PMR Bitung</strong><span>Project lain belum siap disetup</span></div>
+      <div class="pd-kpi"><span>Project setup</span><strong>PT. PRIMA MAKMUR BITUNG</strong><span>Project lain belum siap disetup</span></div>
       <div class="pd-kpi"><span>Skema periode</span><strong>16–15</strong><span>Sesuai workbook sumber</span></div>
       <div class="pd-kpi"><span>Sumber tarif</span><strong>Lookup</strong><span>Tarif per bulan dan jabatan</span></div>
       <div class="pd-kpi"><span>Status</span><strong>Setup</strong><span>Lengkapi sebelum payroll run</span></div>
@@ -27,7 +27,7 @@
             <div class="pd-form-grid pd-grid-3">
               <div class="form-row"><span class="label">Project</span><strong id="pdProjectContext">{{ payroll_selected_project.name if payroll_selected_project else 'Pilih Project' }}</strong><small class="field-hint">Lokasi dari filter Project.</small></div>
               <div class="form-row"><label class="label" for="pdSetupPeriod">Bulan Periode Payroll <span class="required-mark">*</span></label><input class="input" id="pdSetupPeriod" name="period" type="month" min="1900-01" max="9998-12" required><small class="field-hint">Tanggal 16 bulan sebelumnya–15 bulan terpilih.</small></div>
-              <div class="form-row"><label class="label" for="pdPosition">Jabatan <span class="required-mark">*</span></label><select class="input" id="pdPosition" name="rate_key" required disabled><option value="">Pilih periode terlebih dahulu</option></select><small class="field-hint">Jabatan sesuai Lookup PMR Bitung.</small></div>
+              <div class="form-row"><label class="label" for="pdPosition">Jabatan <span class="required-mark">*</span></label><select class="input" id="pdPosition" name="rate_key" required disabled><option value="">Pilih periode terlebih dahulu</option></select><small class="field-hint">Jabatan sesuai Lookup PT. PRIMA MAKMUR BITUNG.</small></div>
               <div class="form-row"><span class="label">Basis Gaji</span><strong>Bulanan</strong><small class="field-hint">Tarif Lookup; tanggal berlaku perlu diverifikasi.</small></div>
               <div class="form-row"><span class="label">Schedule / Divisor Excel</span><strong id="pdScheduledDays">—</strong><small class="field-hint">Pembagi sumber; bukan jumlah hadir employee.</small></div>
               <div class="form-row"><span class="label">Referensi Potongan Absen</span><strong>(Pokok + FIX OT) ÷ Schedule</strong><small class="field-hint">Masterdata!AF/AN; treatment akan divalidasi.</small></div>
@@ -38,7 +38,7 @@
       </section>
       <section id="pdComponents" role="tabpanel" aria-labelledby="pdTabComponents" hidden>
         <div class="pd-sub-card">
-          <header class="pd-sub-card__header pd-sub-card__header--green"><div><h4 class="pd-sub-card__title">Tarif Komponen per Jabatan</h4><p class="pd-sub-card__subtitle">Nilai awal berasal dari Lookup PMR Bitung. Nilai kosong perlu dilengkapi secara eksplisit; perubahan belum menjadi tarif approved.</p></div></header>
+          <header class="pd-sub-card__header pd-sub-card__header--green"><div><h4 class="pd-sub-card__title">Tarif Komponen per Jabatan</h4><p class="pd-sub-card__subtitle">Nilai awal berasal dari Lookup PT. PRIMA MAKMUR BITUNG. Nilai kosong perlu dilengkapi secara eksplisit; perubahan belum menjadi tarif approved.</p></div></header>
           <div class="pd-sub-card__body"><div class="pd-table-wrap" tabindex="0" aria-label="Tarif komponen Payroll"><table><thead><tr><th>Komponen</th><th>Nilai Setup IDR</th><th>Nilai Excel IDR</th><th>Sumber Excel</th></tr></thead><tbody id="pdEarningRows"><tr><td colspan="4">Pilih periode dan jabatan untuk memuat tarif.</td></tr></tbody></table></div></div>
         </div>
       </section>

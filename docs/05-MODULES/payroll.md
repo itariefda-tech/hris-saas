@@ -91,7 +91,7 @@ dictionary/reference pack offline pada `scripts/payroll/` dan pengujian sintetis
 production service tidak mengimpor pack tersebut dan component catalog tetap
 PROPOSED. Formula GMI belum dibekukan dan belum siap produksi.
 
-## Setup Payroll PMR Bitung
+## Setup Payroll PT. PRIMA MAKMUR BITUNG
 
 Global Payroll menyediakan tab **Setup Payroll**, menggantikan label Rancangan &
 Simulasi. Konfigurasi awal memakai sheet Lookup dari workbook `PAYROLL 16 - 15.xlsx`
@@ -108,12 +108,33 @@ menolak duplicate bulan/jabatan, dan mempertahankan null pada tarif kosong.
 Hasil private extract ditempatkan pada
 `instance/private/payroll-setup/<tenant_id>/<site_id>.json` yang diabaikan Git,
 atau directory server `PAYROLL_SETUP_SOURCE_DIR`. Binding Site wajib eksplisit
-dan diverifikasi dari canonical Site; source alias PMR BITUNG tidak menciptakan
-lokasi baru. Runtime tidak bergantung pada file Downloads atau openpyxl.
+dan diverifikasi dari canonical Site **PT. PRIMA MAKMUR BITUNG**; `PMR BITUNG`
+hanya alias workbook lama, bukan nama Site tujuan atau lokasi baru. Extract baru
+menyimpan nama canonical; extract lama tetap diterima dengan binding tenant/Site
+yang tepat. Runtime tidak bergantung pada file Downloads atau openpyxl.
 Importer memakai openpyxl hanya untuk ekstraksi lokal.
 
+Saat menyiapkan source pada database tujuan, gunakan importer dengan `--database`
+dan `--tenant-id` tujuan. Database SQLite dibuka read-only; nama
+**PT. PRIMA MAKMUR BITUNG** dicari hanya pada tenant tersebut untuk mengambil
+`sites.id` tujuan. Jangan menyalin ID lokal ke VPS. Nama yang tidak ditemukan
+ditolak; nama ganda membutuhkan `--site-id` eksplisit yang tetap diperiksa.
+Mode lama `--tenant-id` + `--site-id` dipertahankan untuk caller dengan ID yang
+telah diverifikasi, tetapi tidak melakukan resolusi database.
+
+```sh
+python scripts/payroll/import_pmr_setup.py "PAYROLL 16 - 15.xlsx" \
+  --database /path/ke/database-tujuan.db --tenant-id <tenant_id_tujuan> \
+  --output-dir /path/private/payroll-setup
+```
+
+File private wajib tersedia pada runtime tujuan (`PAYROLL_SETUP_SOURCE_DIR`
+atau default `instance/private/payroll-setup`). Perubahan nama pada code tidak
+membuat file private tersedia di VPS; provisioning dan deployment tetap terpisah.
+
 `GET /api/payroll/setup?site_id=...` memakai guard Payroll, tenant, Client dan
-canonical Site sebelum memuat source. File tenant/Site yang tidak cocok tidak
+canonical Site sebelum memuat source. Nama Site terpilih harus canonical
+**PT. PRIMA MAKMUR BITUNG** (case/whitespace dinormalisasi). File tenant/Site yang tidak cocok tidak
 dipakai. Project tanpa extract mendapat 409 `PAYROLL_SETUP_NOT_READY`, form
 disembunyikan dan alert belum siap disetup tampil pada halaman server-rendered
 untuk seluruh parent tab. Semua Project meminta pemilihan satu Project.
@@ -140,7 +161,7 @@ Endpoint `/api/payroll/design-preview` dan service draft terdahulu tetap tersedi
 untuk compatibility/tests, tetapi halaman Setup tidak memanggilnya.
 
 Labels/hints rata kiri mengikuti panel, input, theme dan responsive Project Workspace.
-Verification: [PMR Bitung setup evidence](../07-EVIDENCE/payroll-pmr-bitung-setup-2026-10-04.md).
+Verification: [PT. PRIMA MAKMUR BITUNG setup evidence](../07-EVIDENCE/payroll-pmr-bitung-setup-2026-10-04.md).
 
 ## Payroll Management entry and existing flow
 

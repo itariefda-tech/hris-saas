@@ -56,6 +56,8 @@ def test_setup_reads_exact_bound_source_without_operational_mutation(pmr_setup):
               ('payroll', 'payroll_employee_profiles', 'timesheets', 'overtime_period_locks', 'assignments')}
     response = request_setup(fixture)
     assert response.status_code == 200 and response.headers['Cache-Control'] == 'no-store'
+    assert response.get_json()['data']['source']['source_project'] == 'PT. PRIMA MAKMUR BITUNG'
+    assert response.get_json()['data']['project']['name'] == 'PT. PRIMA MAKMUR BITUNG'
     assert response.get_json()['data']['rates'] == source['rates']
     assert response.get_json()['data']['rates'][0]['components'][-1]['value'] is None
     result = request_setup(fixture, method='POST', payload=setup_payload(source))
@@ -128,8 +130,11 @@ def test_extract_only_lookup_pmr_preserves_blanks_and_excludes_identity(monkeypa
     path = tmp_path / 'fixture.xlsx'; path.write_bytes(b'disposable-source')
     result = extract_workbook(path, tenant_id=50100, site_id=50300)
     assert len(result['rates']) == 1 and result['rates'][0]['components'][-1]['value'] is None
+    assert result['source_project'] == 'PT. PRIMA MAKMUR BITUNG'
     assert result['rates'][0]['components'][0]['locator'] == 'Lookup!F6'
     assert 'ignored' not in json.dumps(result)
     assert workbook.closed is True
+    values[0] = 'PT. PRIMA MAKMUR BITUNG'
+    assert len(extract_workbook(path, tenant_id=50100, site_id=50300)['rates']) == 1
     values[1] = 'unknown'
     with pytest.raises(ValueError): extract_workbook(path, tenant_id=50100, site_id=50300)

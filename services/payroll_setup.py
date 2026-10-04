@@ -1,4 +1,4 @@
-"""Payroll setup from an explicitly bound, private PMR Bitung workbook extract.
+"""Payroll setup from an explicitly bound, private PT. PRIMA MAKMUR BITUNG workbook extract.
 
 Setup validates configuration only. It never authorizes a payroll calculation.
 """
@@ -12,7 +12,8 @@ from pathlib import Path
 from services.payroll_design import decimal_input
 
 VERSION = 'gmi.project-setup.v1'
-SOURCE_PROJECT = 'PMR BITUNG'
+SOURCE_PROJECT = 'PT. PRIMA MAKMUR BITUNG'
+WORKBOOK_PROJECT_ALIAS = 'PMR BITUNG'
 COMPONENTS = (
     ('BASE', 'Gaji Pokok', 'F'), ('FIX_OT', 'Tunjangan FIX OT', 'G'),
     ('POSITION_ALLOWANCE', 'Tunjangan Jabatan', 'H'),
@@ -20,6 +21,22 @@ COMPONENTS = (
     ('SHIFT_ALLOWANCE', 'Tunjangan Shift', 'J'),
     ('TRANSPORT', 'Tunjangan Transport', 'K'), ('OTHER', 'Lain Lain', 'L'),
 )
+
+
+def normalized_project_name(value):
+    return ' '.join(str(value or '').upper().split())
+
+
+def resolve_setup_site(conn, *, tenant_id, site_id=None):
+    """Resolve the destination identity inside its tenant, never reuse local IDs."""
+    rows = conn.execute('SELECT id, name FROM sites WHERE tenant_id = ?', (tenant_id,)).fetchall()
+    matches = [row for row in rows if normalized_project_name(row[1]) == SOURCE_PROJECT
+               and (site_id is None or row[0] == site_id)]
+    if not matches:
+        raise ValueError(f'Site {SOURCE_PROJECT} tidak ditemukan pada tenant tujuan; periksa tenant dan Site ID.')
+    if len(matches) != 1:
+        raise ValueError(f'Nama Site {SOURCE_PROJECT} ganda pada tenant tujuan; pilih --site-id secara eksplisit.')
+    return int(matches[0][0])
 
 
 def setup_decimal(value, *, maximum='1000000000000'):
@@ -40,7 +57,7 @@ def extract_workbook(path, *, tenant_id, site_id):
             raise ValueError('Struktur Lookup Excel tidak sesuai.')
         rows, seen = [], set()
         for row in sheet.iter_rows(min_row=6, max_col=13):
-            if str(row[0].value or '').strip().upper() != SOURCE_PROJECT:
+            if normalized_project_name(row[0].value) not in {SOURCE_PROJECT, WORKBOOK_PROJECT_ALIAS}:
                 continue
             month_name = str(row[1].value or '').strip()
             months = {name.lower(): i for i, name in enumerate(calendar.month_name) if i}
@@ -63,7 +80,7 @@ def extract_workbook(path, *, tenant_id, site_id):
             rows.append(dict(key=f'{month:02d}:{position}', month=month, position=position,
                              scheduled_days=schedule, components=components))
         if not rows:
-            raise ValueError('PMR Bitung tidak ditemukan pada Lookup.')
+            raise ValueError(f'{SOURCE_PROJECT} tidak ditemukan pada Lookup.')
         return dict(version=VERSION, tenant_id=int(tenant_id), site_id=int(site_id),
                     source_project=SOURCE_PROJECT, filename=Path(path).name,
                     fingerprint=hashlib.sha256(Path(path).read_bytes()).hexdigest(),
@@ -76,14 +93,17 @@ def extract_workbook(path, *, tenant_id, site_id):
         workbook.close()
 
 
-def load_source(directory, *, tenant_id, site_id):
+def load_source(directory, *, tenant_id, site_id, project_name=None):
+    if project_name is not None and normalized_project_name(project_name) != SOURCE_PROJECT:
+        return None
     path = Path(directory) / str(int(tenant_id)) / f'{int(site_id)}.json'
     try:
         source = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
     if (not isinstance(source, dict) or source.get('version') != VERSION or source.get('tenant_id') != tenant_id
-            or source.get('site_id') != site_id or source.get('source_project') != SOURCE_PROJECT):
+            or source.get('site_id') != site_id
+            or source.get('source_project') not in (SOURCE_PROJECT, WORKBOOK_PROJECT_ALIAS)):
         return None
     if (not isinstance(source.get('rates'), list) or not source['rates']
             or not isinstance(source.get('filename'), str)
@@ -111,6 +131,8 @@ def load_source(directory, *, tenant_id, site_id):
             return None
     except (KeyError, TypeError, ValueError):
         return None
+    # Preserve existing private extracts while presenting the canonical Site name.
+    source['source_project'] = SOURCE_PROJECT
     return source
 
 
