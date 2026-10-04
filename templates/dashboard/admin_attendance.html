@@ -4,11 +4,11 @@
 {% set subtitle = "Attendance live report dan manual approval" %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_global.css') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_global.css') }}?v={{ boot_id|default('') }}" />
 {% endblock %}
 
 {% block body %}
-<div class="attendance-global-shell">
+<div id="attendanceWorkspace" class="attendance-global-shell attendance-workspace">
 
   <!-- 1. MODERN EXECUTIVE NAVIGATION TABS -->
   {% set live_report_active = 'attendance_live' %}
@@ -60,7 +60,7 @@
   <!-- 3. MAIN CONTENT: HERO EMPTY STATE OR OPERATIONAL TELEMETRY DECK           -->
   <!-- ========================================================================= -->
   {% if not selected_site %}
-  <div class="attendance-hero-empty site-placeholder">
+  <div class="attendance-hero-empty">
     <div class="attendance-hero-empty__icon-deck">
       <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <circle cx="12" cy="12" r="2"/>
@@ -99,31 +99,31 @@
 
   <!-- 4. 6-COLUMN KPI DECK (Canonical 3px Top Accent Strips) -->
   <section class="attendance-kpi-deck admin-attendance-kpi" aria-label="Ringkasan Metrik Kehadiran">
-    <div class="attendance-kpi-card attendance-kpi-card--blue card">
+    <div class="attendance-kpi-card attendance-kpi-card--blue">
       <span class="attendance-kpi-card__label">Total Record</span>
       <strong class="attendance-kpi-card__val value">{{ attendance_kpis.total_records }}</strong>
       <span class="attendance-kpi-card__sub">Log presensi tercatat</span>
     </div>
 
-    <div class="attendance-kpi-card attendance-kpi-card--green card">
+    <div class="attendance-kpi-card attendance-kpi-card--green">
       <span class="attendance-kpi-card__label">Hadir Hari Ini</span>
       <strong class="attendance-kpi-card__val value">{{ attendance_kpis.present_today }}</strong>
       <span class="attendance-kpi-card__sub">Tepat waktu &amp; terverifikasi</span>
     </div>
 
-    <div class="attendance-kpi-card attendance-kpi-card--amber card">
+    <div class="attendance-kpi-card attendance-kpi-card--amber">
       <span class="attendance-kpi-card__label">Terlambat</span>
       <strong class="attendance-kpi-card__val value">{{ attendance_kpis.late_today }}</strong>
       <span class="attendance-kpi-card__sub">Melewati batas toleransi</span>
     </div>
 
-    <div class="attendance-kpi-card attendance-kpi-card--purple card">
+    <div class="attendance-kpi-card attendance-kpi-card--purple">
       <span class="attendance-kpi-card__label">Belum Checkout</span>
       <strong class="attendance-kpi-card__val value">{{ attendance_kpis.open_checkout_today }}</strong>
       <span class="attendance-kpi-card__sub">Sesi kerja masih aktif</span>
     </div>
 
-    <div class="attendance-kpi-card attendance-kpi-card--orange card">
+    <div class="attendance-kpi-card attendance-kpi-card--orange">
       <span class="attendance-kpi-card__label">Manual Pending</span>
       <strong class="attendance-kpi-card__val value">{{ manual_pending_count }}</strong>
       {% if manual_pending_count > 0 and can_approve_manual %}
@@ -133,7 +133,7 @@
       {% endif %}
     </div>
 
-    <div class="attendance-kpi-card attendance-kpi-card--rose card">
+    <div class="attendance-kpi-card attendance-kpi-card--rose">
       <span class="attendance-kpi-card__label">Absen / Tidak Hadir</span>
       <strong class="attendance-kpi-card__val value">{{ attendance_kpis.absent_today }}</strong>
       <span class="attendance-kpi-card__sub">Tanpa keterangan / Off</span>

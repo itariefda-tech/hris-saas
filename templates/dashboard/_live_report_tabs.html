@@ -1,4 +1,4 @@
-<nav class="attendance-cockpit-nav attendance-nav-container hr-binder-tabs gmi-filter" role="tablist" aria-label="Global Attendance Workspace">
+<nav id="attendanceTabs" class="attendance-cockpit-nav attendance-nav-container hr-binder-tabs gmi-filter" role="tablist" aria-label="Global Attendance Workspace">
   <div class="attendance-cockpit-buttons attendance-nav-tabs">
     {% if permissions.get("view_attendance") and menu_visibility.get("attendance", true) %}
     <a class="btn attendance-nav-btn attendance-nav-tab hr-binder-tab {% if live_report_active == 'attendance_live' %}primary active{% else %}secondary{% endif %}" 

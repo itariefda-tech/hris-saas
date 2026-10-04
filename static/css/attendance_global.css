@@ -11,6 +11,7 @@
    ========================================================================== */
 
 /* Shell Container */
+#attendanceWorkspace.attendance-workspace,
 .attendance-global-shell {
   display: flex;
   flex-direction: column;
@@ -23,6 +24,8 @@
 /* ==========================================================================
    1. FLOATING COCKPIT NAVIGATION (Matching Payroll #gmiTabs Cockpit Nav)
    ========================================================================== */
+#attendanceTabs.attendance-cockpit-nav,
+nav.gmi-filter#attendanceTabs,
 .attendance-cockpit-nav,
 .attendance-nav-container {
   display: flex;
@@ -39,11 +42,13 @@
   box-sizing: border-box;
 }
 
+html[data-theme="light"] #attendanceTabs.attendance-cockpit-nav,
+html[data-theme="light"] nav.gmi-filter#attendanceTabs,
 html[data-theme="light"] .attendance-cockpit-nav,
 html[data-theme="light"] .attendance-nav-container {
-  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
-  border-color: rgba(226, 232, 240, 0.95);
-  box-shadow: 0 4px 16px rgba(148, 163, 184, 0.12);
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 4px 16px rgba(148, 163, 184, 0.12) !important;
 }
 
 .attendance-cockpit-buttons,
@@ -58,27 +63,32 @@ html[data-theme="light"] .attendance-nav-container {
   border: none;
 }
 
+#attendanceTabs a.btn,
+#attendanceTabs .attendance-nav-btn,
 .attendance-cockpit-nav a.btn,
 .attendance-nav-btn,
 .attendance-nav-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 8px 18px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13.5px;
-  font-weight: 750;
-  letter-spacing: 0.01em;
-  cursor: pointer;
-  text-decoration: none;
-  transition: all 0.18s ease;
-  white-space: nowrap;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-height: 42px !important;
+  padding: 8px 18px !important;
+  border-radius: 12px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  font-size: 13.5px !important;
+  font-weight: 750 !important;
+  letter-spacing: 0.01em !important;
+  cursor: pointer !important;
+  text-decoration: none !important;
+  transition: all 0.18s ease !important;
+  white-space: nowrap !important;
+  box-shadow: none !important;
 }
 
+#attendanceTabs a.btn svg,
+#attendanceTabs .attendance-nav-btn svg,
 .attendance-cockpit-nav a.btn svg,
 .attendance-nav-btn svg,
 .attendance-nav-tab svg {
@@ -86,21 +96,46 @@ html[data-theme="light"] .attendance-nav-container {
   stroke: currentColor;
 }
 
+#attendanceTabs a.btn:hover,
+#attendanceTabs .attendance-nav-btn:hover,
 .attendance-cockpit-nav a.btn:hover,
 .attendance-nav-btn:hover,
 .attendance-nav-tab:hover {
-  background: color-mix(in srgb, var(--panel) 75%, var(--border));
-  color: var(--text);
-  text-decoration: none;
+  background: color-mix(in srgb, var(--panel) 75%, var(--border)) !important;
+  color: var(--text) !important;
+  text-decoration: none !important;
 }
 
+html[data-theme="light"] #attendanceTabs a.btn,
+html[data-theme="light"] #attendanceTabs a.btn.secondary,
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn,
+html[data-theme="light"] .attendance-cockpit-nav a.btn,
+html[data-theme="light"] .attendance-cockpit-nav a.btn.secondary,
+html[data-theme="light"] .attendance-nav-btn,
+html[data-theme="light"] .attendance-nav-tab {
+  background: transparent !important;
+  color: #64748b !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] #attendanceTabs a.btn:hover,
+html[data-theme="light"] #attendanceTabs a.btn.secondary:hover,
+html[data-theme="light"] #attendanceTabs .attendance-nav-btn:hover,
 html[data-theme="light"] .attendance-cockpit-nav a.btn:hover,
+html[data-theme="light"] .attendance-cockpit-nav a.btn.secondary:hover,
 html[data-theme="light"] .attendance-nav-btn:hover,
 html[data-theme="light"] .attendance-nav-tab:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
 }
 
+#attendanceTabs a.btn.primary,
+#attendanceTabs a.btn.active,
+#attendanceTabs .attendance-nav-btn.primary,
+#attendanceTabs .attendance-nav-btn.active,
+#attendanceTabs .attendance-nav-btn[aria-selected="true"],
+#attendanceTabs .attendance-nav-btn[aria-current="page"],
 .attendance-cockpit-nav a.btn.primary,
 .attendance-cockpit-nav a.btn.active,
 .attendance-nav-btn.primary,
@@ -115,6 +150,10 @@ html[data-theme="light"] .attendance-nav-tab:hover {
   text-decoration: none !important;
 }
 
+#attendanceTabs a.btn.primary:hover,
+#attendanceTabs a.btn.active:hover,
+#attendanceTabs .attendance-nav-btn.primary:hover,
+#attendanceTabs .attendance-nav-btn.active:hover,
 .attendance-cockpit-nav a.btn.primary:hover,
 .attendance-cockpit-nav a.btn.active:hover,
 .attendance-nav-btn.primary:hover,
@@ -213,6 +252,9 @@ html[data-theme="light"] .attendance-nav-meta {
 /* ==========================================================================
    2. EXECUTIVE CARD ARCHITECTURE (Matching Payroll & Project Workspace)
    ========================================================================== */
+#attendanceWorkspace .exec-card,
+#attendanceWorkspace .attendance-report-card,
+#attendanceWorkspace .attendance-scope-card,
 .attendance-global-shell .exec-card,
 .exec-card {
   position: relative;
@@ -227,19 +269,24 @@ html[data-theme="light"] .attendance-nav-meta {
   margin-bottom: 20px;
 }
 
+html[data-theme="light"] #attendanceWorkspace .exec-card,
+html[data-theme="light"] #attendanceWorkspace .attendance-report-card,
+html[data-theme="light"] #attendanceWorkspace .attendance-scope-card,
 html[data-theme="light"] .attendance-global-shell .exec-card,
 html[data-theme="light"] .exec-card {
-  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
-  border-color: rgba(226, 232, 240, 0.95);
-  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05);
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
 }
 
+#attendanceWorkspace .exec-card:hover,
 .attendance-global-shell .exec-card:hover,
 .exec-card:hover {
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.07);
 }
 
 /* ── Distinct Panel Header Styling (Different Color from Section Content) ── */
+#attendanceWorkspace .exec-card__header,
 .attendance-global-shell .exec-card__header,
 .exec-card__header {
   display: flex;
@@ -255,70 +302,81 @@ html[data-theme="light"] .exec-card {
   box-sizing: border-box;
 }
 
+html[data-theme="light"] #attendanceWorkspace .exec-card__header,
 html[data-theme="light"] .attendance-global-shell .exec-card__header,
 html[data-theme="light"] .exec-card__header {
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  border-bottom: 1.5px solid #bfdbfe;
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
 }
 
 /* Header Accent: Blue */
+#attendanceWorkspace .exec-card__header--blue,
 .attendance-global-shell .exec-card__header--blue,
 .exec-card__header--blue {
   border-bottom-color: rgba(37, 99, 235, 0.35);
   background: linear-gradient(135deg, rgba(37, 99, 235, 0.22) 0%, rgba(99, 102, 241, 0.28) 100%);
 }
+html[data-theme="light"] #attendanceWorkspace .exec-card__header--blue,
 html[data-theme="light"] .attendance-global-shell .exec-card__header--blue,
 html[data-theme="light"] .exec-card__header--blue {
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  border-bottom-color: #bfdbfe;
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom-color: #bfdbfe !important;
 }
 
 /* Header Accent: Teal */
+#attendanceWorkspace .exec-card__header--teal,
 .attendance-global-shell .exec-card__header--teal,
 .exec-card__header--teal {
   border-bottom-color: rgba(13, 148, 136, 0.35);
   background: linear-gradient(135deg, rgba(13, 148, 136, 0.22) 0%, rgba(20, 184, 166, 0.28) 100%);
 }
+html[data-theme="light"] #attendanceWorkspace .exec-card__header--teal,
 html[data-theme="light"] .attendance-global-shell .exec-card__header--teal,
 html[data-theme="light"] .exec-card__header--teal {
-  background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%);
-  border-bottom-color: #99f6e4;
+  background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%) !important;
+  border-bottom-color: #99f6e4 !important;
 }
 
 /* Header Accent: Green */
+#attendanceWorkspace .exec-card__header--green,
 .attendance-global-shell .exec-card__header--green,
 .exec-card__header--green {
   border-bottom-color: rgba(16, 185, 129, 0.35);
   background: linear-gradient(135deg, rgba(16, 185, 129, 0.20) 0%, rgba(5, 150, 105, 0.25) 100%);
 }
+html[data-theme="light"] #attendanceWorkspace .exec-card__header--green,
 html[data-theme="light"] .attendance-global-shell .exec-card__header--green,
 html[data-theme="light"] .exec-card__header--green {
-  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
-  border-bottom-color: #a7f3d0;
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%) !important;
+  border-bottom-color: #a7f3d0 !important;
 }
 
 /* Header Accent: Amber */
+#attendanceWorkspace .exec-card__header--amber,
 .attendance-global-shell .exec-card__header--amber,
 .exec-card__header--amber {
   border-bottom-color: rgba(245, 158, 11, 0.35);
   background: linear-gradient(135deg, rgba(245, 158, 11, 0.20) 0%, rgba(217, 119, 6, 0.25) 100%);
 }
+html[data-theme="light"] #attendanceWorkspace .exec-card__header--amber,
 html[data-theme="light"] .attendance-global-shell .exec-card__header--amber,
 html[data-theme="light"] .exec-card__header--amber {
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-  border-bottom-color: #fde68a;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+  border-bottom-color: #fde68a !important;
 }
 
 /* Header Accent: Purple */
+#attendanceWorkspace .exec-card__header--purple,
 .attendance-global-shell .exec-card__header--purple,
 .exec-card__header--purple {
   border-bottom-color: rgba(139, 92, 246, 0.35);
   background: linear-gradient(135deg, rgba(139, 92, 246, 0.22) 0%, rgba(124, 58, 237, 0.28) 100%);
 }
+html[data-theme="light"] #attendanceWorkspace .exec-card__header--purple,
 html[data-theme="light"] .attendance-global-shell .exec-card__header--purple,
 html[data-theme="light"] .exec-card__header--purple {
-  background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);
-  border-bottom-color: #e9d5ff;
+  background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%) !important;
+  border-bottom-color: #e9d5ff !important;
 }
 
 /* Header Title Wrap & Squircle Icons */
@@ -438,6 +496,7 @@ html[data-theme="light"] .exec-badge-pill--amber {
 }
 
 /* ── Section Content Body (Contrasting Surface) ── */
+#attendanceWorkspace .exec-card__body,
 .attendance-global-shell .exec-card__body,
 .exec-card__body {
   padding: 22px;
@@ -445,9 +504,10 @@ html[data-theme="light"] .exec-badge-pill--amber {
   box-sizing: border-box;
 }
 
+html[data-theme="light"] #attendanceWorkspace .exec-card__body,
 html[data-theme="light"] .attendance-global-shell .exec-card__body,
 html[data-theme="light"] .exec-card__body {
-  background: #ffffff;
+  background: #ffffff !important;
 }
 
 /* ==========================================================================
@@ -532,6 +592,7 @@ html[data-theme="light"] .attendance-scope-badge strong {
 /* ==========================================================================
    4. HERO EMPTY STATE (When no project is selected)
    ========================================================================== */
+#attendanceWorkspace .attendance-hero-empty,
 .attendance-hero-empty {
   padding: 56px 32px;
   text-align: center;
@@ -542,10 +603,11 @@ html[data-theme="light"] .attendance-scope-badge strong {
   margin-bottom: 20px;
 }
 
+html[data-theme="light"] #attendanceWorkspace .attendance-hero-empty,
 html[data-theme="light"] .attendance-hero-empty {
-  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
-  border-color: #cbd5e1;
-  box-shadow: 0 4px 16px rgba(148, 163, 184, 0.08);
+  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%) !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 4px 16px rgba(148, 163, 184, 0.08) !important;
 }
 
 .attendance-hero-empty__icon-deck {
@@ -647,6 +709,7 @@ html[data-theme="light"] .attendance-hero-pillar__text {
 /* ==========================================================================
    5. 6-COLUMN KPI DECK (Canonical AGENTS.md Standard, matching Payroll KPIs)
    ========================================================================== */
+#attendanceWorkspace .attendance-kpi-deck,
 .attendance-kpi-deck {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -654,6 +717,7 @@ html[data-theme="light"] .attendance-hero-pillar__text {
   margin-bottom: 20px;
 }
 
+#attendanceWorkspace .attendance-kpi-card,
 .attendance-kpi-card {
   position: relative;
   display: flex;
@@ -670,12 +734,15 @@ html[data-theme="light"] .attendance-hero-pillar__text {
   box-sizing: border-box;
 }
 
+html[data-theme="light"] #attendanceWorkspace .attendance-kpi-card,
 html[data-theme="light"] .attendance-kpi-card {
-  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
-  border-color: rgba(226, 232, 240, 0.95);
-  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08);
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08) !important;
+  color: var(--text) !important;
 }
 
+#attendanceWorkspace .attendance-kpi-card:hover,
 .attendance-kpi-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
