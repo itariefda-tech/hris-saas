@@ -45,15 +45,15 @@ perubahan Payroll.
 ### Ringkasan posisi sekarang untuk owner
 
 **Diperbarui 4 Oktober 2026; UAT draft `fa61807` diterima owner tanpa kendala;
-perapian Payroll Management diikuti checkpoint filter Project bersama lokal
-pada branch `fix/payroll-global-project-scope` (belum dipromosikan/deploy).**
+checkpoint filter Project bersama Payroll telah dipromosikan dan dideploy ke host
+aplikasi pada `7d77f62`.**
 Mulai membaca dari ringkasan ini, peta enam tahap, lalu checklist UAT di bawah.
 Bagian Phase A–O dan checkpoint bertanggal dipakai ketika memerlukan detail teknis.
 
 | Yang ingin diketahui | Jawaban saat ini |
 |---|---|
 | **Sudah sampai mana?** | **UAT bentuk/alur simulasi tahap 2–3 diterima**, lalu Payroll Management dirapikan sebagai checkpoint G1. Konfigurasi server dan run/review GMI masih langkah berikut; tahap 2–3 belum lengkap sebagai payroll operasional. |
-| **UI sudah ada?** | **Ya: Global Payroll → Mulai di sini** menjadi panduan. Tab berikutnya Rancangan & Simulasi, Sumber Data, Records Existing dan Pengaturan Existing. Versi pada host aplikasi owner tetap perlu mengikuti code `dev`; tidak ada deployment otomatis. |
+| **UI sudah ada?** | **Ya: Global Payroll → Mulai di sini** menjadi panduan. Tab berikutnya Rancangan & Simulasi, Sumber Data, Records Existing dan Pengaturan Existing. Filter Project bersama tersedia pada host aplikasi owner sejak deploy `7d77f62`. |
 | **Project dipilih di mana?** | Filter bersama **Lokasi Operasional / Project Scope** berada di atas seluruh top navigation Payroll global. Rancangan, Sumber Data, Records/CSV dan pilihan Employee mengikuti `sites.id` terpilih. Dropdown Jenis Contoh Skema dihapus; draft browser terpisah per Project. Default cutoff existing tetap tenant-wide dengan label eksplisit. |
 | **Apa yang sudah bekerja?** | Dua kalender bersama, preset Head Office/Outsourcing, basis bulanan/harian, 11 earning editable dari kamus 27 kode, potongan/alokasi, rincian nilai × faktor, simpan/reload draft di browser. |
 | **Apa yang belum ada pada modul GMI baru?** | Master konfigurasi tersimpan di server, payroll run/review/approval baru, perhitungan BPJS/PPh21/net final, serta pembayaran/laporan GMI lengkap. Flow Payroll existing bukan bukti bahwa seluruh flow GMI baru selesai. |

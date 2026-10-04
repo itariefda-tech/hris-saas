@@ -5,7 +5,7 @@ status: HISTORICAL
 module: payroll
 owner: payroll
 last_verified: 2026-10-04
-verified_against_commit: worktree
+verified_against_commit: 7d77f62e62ab
 code_references:
   - app.py
   - services/payroll_scope.py
@@ -60,8 +60,9 @@ Project-owned Payroll domain or complete the versioned GMI configuration/run bat
 
 ## Verification and corrections
 
-All mutation checks used disposable synthetic SQLite fixtures and local Chromium.
-No operational Employee, Attendance, Payroll or production resource was used.
+All implementation mutation checks used disposable synthetic SQLite fixtures and
+local Chromium. No operational Employee, Attendance or Payroll rows were used by
+the checks. The production deployment itself did not mutate application data.
 
 1. Initial scoped/API regression: **79 PASS, 2 FAIL, 0 SKIP**. Scoped Generate caught
    a scope-denial HTTP exception as a generic 500; the exception now retains its
@@ -97,8 +98,20 @@ documents were validated.
 
 ## Boundaries and next checkpoint
 
-Local implementation/evidence only. No Git promotion, deployment, live database
-migration, actual GMI formula acceptance or production activation is included.
-The earlier owner UAT acceptance belongs to its prior draft checkpoint; this filter
-change is ready for owner UI review after all scoped checks passed. That review
-is the next UX checkpoint and can use the development app with synthetic inputs.
+## Deployment evidence — 4 October 2026
+
+- Promoted/deployed commit: `7d77f62e62ab165396b4f7554f453f4234027c9c`.
+- Target: production host `hris-prod-01`, checkout `/opt/hris-saas`, branch `main`.
+- Server checkout was clean before deploy and fast-forwarded from `0d792ee` to the
+  promoted `origin/main`; deploy script preflight passed.
+- Deployment built immutable image `hris-saas-app:7d77f62e62ab` and created the
+  consistent SQLite backup `/opt/hris-saas-data/backups/presensi-7d77f62e62ab-20261004-190028.db`.
+- Postflight: container healthy; internal `/healthz` HTTP 200; public HTTPS HTTP 200;
+  SQLite `integrity_check=ok`; foreign-key violations `0 → 0`; error-marker count in
+  the five-minute post-deploy window `0`; server checkout clean at the deployed SHA.
+- No database migration, payroll-row mutation, GMI formula acceptance or production
+  activation occurred.
+
+The filter change is ready for owner UI review with synthetic simulation inputs.
+That review does not approve the GMI formula/policy or enable actual GMI calculation;
+formula, policy and production-cutover acceptance remain pending.
