@@ -1,300 +1,55 @@
 <section id="gmiDesign" class="pd-panel exec-card" {% if payroll_active_tab != 'gmiDesign' %}hidden{% endif %} aria-labelledby="gmiTabDesign"
-         data-endpoint="{{ url_for('payroll_design_preview', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
-         data-storage-key="payroll-design-v1:{{ user.tenant_id }}:{{ user.id }}:site:{{ payroll_selected_project.id if payroll_selected_project else 'all' }}">
+ data-endpoint="{{ url_for('payroll_project_setup', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
+ data-storage-key="payroll-setup-v1:{{ user.tenant_id }}:{{ user.id }}:site:{{ payroll_selected_project.id if payroll_selected_project else 'all' }}">
   <header class="pd-header exec-card__header exec-card__header--blue">
-    <div class="exec-card__title-wrap">
-      <div class="exec-card__icon exec-card__icon--blue">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <line x1="4" y1="21" x2="4" y2="14"/>
-          <line x1="4" y1="10" x2="4" y2="3"/>
-          <line x1="12" y1="21" x2="12" y2="12"/>
-          <line x1="12" y1="8" x2="12" y2="3"/>
-          <line x1="20" y1="21" x2="20" y2="16"/>
-          <line x1="20" y1="12" x2="20" y2="3"/>
-          <line x1="1" y1="14" x2="7" y2="14"/>
-          <line x1="9" y1="8" x2="15" y2="8"/>
-          <line x1="17" y1="16" x2="23" y2="16"/>
-        </svg>
-      </div>
-      <div>
-        <h3 class="exec-card__title">Rancangan Payroll GMI</h3>
-        <p class="exec-card__subtitle">Atur contoh komponen, lalu bandingkan dua skema periode (16–15 &amp; 1–akhir bulan) sekaligus. Semua angka di sini adalah simulasi.</p>
-      </div>
-    </div>
-    <span class="exec-badge-pill exec-badge-pill--blue pd-badge">Draf · Simulasi Dua Skema</span>
+    <div><h3 class="exec-card__title">Setup Payroll</h3><p class="exec-card__subtitle">Siapkan periode dan tarif per jabatan PMR Bitung dari PAYROLL 16 - 15.xlsx.</p></div>
+    <span class="exec-badge-pill exec-badge-pill--blue">Konfigurasi Project</span>
   </header>
-
   <div class="exec-card__body pd-body">
     <div class="pd-kpis">
-      <div class="pd-kpi"><span>Kalender payroll</span><strong>2 skema</strong><span>16–15 dan 1–akhir bulan</span></div>
-      <div class="pd-kpi"><span>Kamus komponen</span><strong id="pdComponentCount">—</strong><span>Gaji, potongan, statutory dan alokasi</span></div>
-      <div class="pd-kpi"><span>Sumber waktu</span><strong>Contoh</strong><span>Kehadiran nyata belum diperlukan</span></div>
-      <div class="pd-kpi"><span>Status hasil</span><strong>Simulasi</strong><span>Belum menjadi payroll resmi</span></div>
+      <div class="pd-kpi"><span>Project setup</span><strong>PMR Bitung</strong><span>Project lain belum siap disetup</span></div>
+      <div class="pd-kpi"><span>Skema periode</span><strong>16–15</strong><span>Sesuai workbook sumber</span></div>
+      <div class="pd-kpi"><span>Sumber tarif</span><strong>Lookup</strong><span>Tarif per bulan dan jabatan</span></div>
+      <div class="pd-kpi"><span>Status</span><strong>Setup</strong><span>Lengkapi sebelum payroll run</span></div>
     </div>
-    <p id="pdMessage" role="status" aria-live="polite">Memuat rancangan contoh…</p>
-    <button type="button" class="btn secondary" id="pdRetry">Muat ulang rancangan</button>
-    <nav class="pd-toolbar" role="tablist" aria-label="Rancangan Payroll">
-      <button class="btn primary" type="button" id="pdTabConfig" role="tab" aria-controls="pdConfig" data-pd-tab="pdConfig">Konfigurasi contoh</button>
+    <p id="pdMessage" role="status" aria-live="polite">{% if payroll_selected_project %}Memuat Setup Payroll…{% else %}Pilih satu Project pada filter di atas untuk membuka Setup Payroll.{% endif %}</p>
+    <button type="button" class="btn secondary" id="pdRetry">Muat ulang setup</button>
+    <nav class="pd-toolbar" role="tablist" aria-label="Setup Payroll" id="pdTabs" hidden>
+      <button class="btn primary" type="button" id="pdTabConfig" role="tab" aria-controls="pdConfig" data-pd-tab="pdConfig">Pengaturan</button>
       <button class="btn secondary" type="button" id="pdTabComponents" role="tab" aria-controls="pdComponents" data-pd-tab="pdComponents">Komponen</button>
-      <button class="btn secondary" type="button" id="pdTabResult" role="tab" aria-controls="pdResult" data-pd-tab="pdResult">Hasil simulasi</button>
+      <button class="btn secondary" type="button" id="pdTabResult" role="tab" aria-controls="pdResult" data-pd-tab="pdResult">Review Setup</button>
     </nav>
     <form id="pdForm" hidden>
       <section id="pdConfig" role="tabpanel" aria-labelledby="pdTabConfig">
-        <!-- Sub-card 1: Parameter Skema & Kalender Acuan -->
         <div class="pd-sub-card">
-          <header class="pd-sub-card__header pd-sub-card__header--blue">
-            <div class="exec-card__title-wrap">
-              <div class="exec-card__icon exec-card__icon--blue">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-                  <line x1="16" y1="2" x2="16" y2="6"/>
-                  <line x1="8" y1="2" x2="8" y2="6"/>
-                  <line x1="3" y1="10" x2="21" y2="10"/>
-                </svg>
-              </div>
-              <div>
-                <h4 class="pd-sub-card__title">1. Parameter Skema &amp; Kalender Acuan</h4>
-                <p class="pd-sub-card__subtitle">Tentukan profil aturan kerja, bulan kalender simulasi, dan basis perhitungan gaji</p>
-              </div>
-            </div>
-            <span class="exec-badge-pill exec-badge-pill--blue">Skema &amp; Kalender</span>
-          </header>
+          <header class="pd-sub-card__header pd-sub-card__header--blue"><div><h4 class="pd-sub-card__title">Periode &amp; Jabatan</h4><p class="pd-sub-card__subtitle">Pilih periode setup, lalu tarif jabatan pada bulan yang sama.</p></div></header>
           <div class="pd-sub-card__body">
             <div class="pd-form-grid pd-grid-3">
-              <div class="form-row">
-                <span class="label">Project Acuan</span>
-                <strong id="pdProjectContext">{{ payroll_selected_project.name if payroll_selected_project else 'Pilih Project pada filter di atas' }}</strong>
-                <small class="field-hint">Contoh skema mengikuti konteks Project terpilih.</small>
-              </div>
-              <div class="form-row">
-                <label class="label" for="pdSamplePeriod">Bulan Periode Contoh <span class="required-mark">*</span></label>
-                <input class="input" id="pdSamplePeriod" name="sample_period" type="month" required>
-                <small class="field-hint">Acuan kalender hari kerja &amp; simulasi payday</small>
-              </div>
-              <div class="form-row">
-                <label class="label" for="pdWageBasis">Basis Perhitungan Gaji</label>
-                <select class="input" id="pdWageBasis" name="wage_basis">
-                  <option value="MONTHLY">Bulanan (Prorata)</option>
-                  <option value="DAILY">Harian (Rate × Hari)</option>
-                </select>
-                <small class="field-hint">Metode kalkulasi gaji pokok dasar</small>
-              </div>
+              <div class="form-row"><span class="label">Project</span><strong id="pdProjectContext">{{ payroll_selected_project.name if payroll_selected_project else 'Pilih Project' }}</strong><small class="field-hint">Lokasi dari filter Project.</small></div>
+              <div class="form-row"><label class="label" for="pdSetupPeriod">Bulan Periode Payroll <span class="required-mark">*</span></label><input class="input" id="pdSetupPeriod" name="period" type="month" min="1900-01" max="9998-12" required><small class="field-hint">Tanggal 16 bulan sebelumnya–15 bulan terpilih.</small></div>
+              <div class="form-row"><label class="label" for="pdPosition">Jabatan <span class="required-mark">*</span></label><select class="input" id="pdPosition" name="rate_key" required disabled><option value="">Pilih periode terlebih dahulu</option></select><small class="field-hint">Jabatan sesuai Lookup PMR Bitung.</small></div>
+              <div class="form-row"><span class="label">Basis Gaji</span><strong>Bulanan</strong><small class="field-hint">Tarif Lookup; tanggal berlaku perlu diverifikasi.</small></div>
+              <div class="form-row"><span class="label">Schedule / Divisor Excel</span><strong id="pdScheduledDays">—</strong><small class="field-hint">Pembagi sumber; bukan jumlah hadir employee.</small></div>
+              <div class="form-row"><span class="label">Referensi Potongan Absen</span><strong>(Pokok + FIX OT) ÷ Schedule</strong><small class="field-hint">Masterdata!AF/AN; treatment akan divalidasi.</small></div>
             </div>
-          </div>
-        </div>
-
-        <!-- Sub-card 2: Parameter Hari & Kehadiran Operasional -->
-        <div class="pd-sub-card">
-          <header class="pd-sub-card__header pd-sub-card__header--green">
-            <div class="exec-card__title-wrap">
-              <div class="exec-card__icon exec-card__icon--green">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10"/>
-                  <polyline points="12 6 12 12 16 14"/>
-                </svg>
-              </div>
-              <div>
-                <h4 class="pd-sub-card__title">2. Parameter Hari &amp; Kehadiran Operasional</h4>
-                <p class="pd-sub-card__subtitle">Input simulasi hari kerja jadwal, kehadiran dibayar, unpaid leave, serta masa aktif employment</p>
-              </div>
-            </div>
-            <span class="exec-badge-pill exec-badge-pill--green">Kehadiran &amp; Shift</span>
-          </header>
-          <div class="pd-sub-card__body">
-            <div class="pd-form-grid pd-grid-4">
-              <div class="form-row">
-                <label class="label" for="pdScheduledDays">Hari Jadwal Contoh <span class="required-mark">*</span></label>
-                <input class="input" id="pdScheduledDays" name="scheduled_days" type="number" min="1" max="366" step="0.01" required>
-                <small class="field-hint">Total hari kerja kalender</small>
-              </div>
-              <div class="form-row">
-                <label class="label" for="pdPayableDays">Hari Yang Dibayar <span class="required-mark">*</span></label>
-                <input class="input" id="pdPayableDays" name="payable_days" type="number" min="0" max="366" step="0.01" required>
-                <small class="field-hint">Hari kerja yang berhak bayar</small>
-              </div>
-              <div class="form-row">
-                <label class="label" for="pdPayableShifts">Shift Yang Dibayar <span class="required-mark">*</span></label>
-                <input class="input" id="pdPayableShifts" name="payable_shifts" type="number" min="0" max="366" step="0.01" required>
-                <small class="field-hint">Shift berhak premi / lembur</small>
-              </div>
-              <div class="form-row">
-                <label class="label" for="pdUnpaidDays">Hari Unpaid Contoh <span class="required-mark">*</span></label>
-                <input class="input" id="pdUnpaidDays" name="unpaid_days" type="number" min="0" max="366" step="0.01" required>
-                <small class="field-hint">Alpa / izin tanpa gaji</small>
-              </div>
-            </div>
-            <div class="pd-form-grid pd-grid-3" style="margin-top:16px;">
-              <div class="form-row">
-                <label class="label" for="pdAbsenceBasis">Formula Potongan Unpaid Bulanan</label>
-                <select class="input" id="pdAbsenceBasis" name="absence_basis">
-                  <option value="BASE_PLUS_FIX_OT">Pokok + FIX OT ÷ hari jadwal</option>
-                  <option value="BASE_ONLY">Pokok ÷ hari jadwal</option>
-                </select>
-                <small class="field-hint">Komponen pembagi potongan unpaid</small>
-              </div>
-              <div class="form-row">
-                <label class="label" for="pdEmploymentStart">Mulai Employment Contoh</label>
-                <input class="input" id="pdEmploymentStart" name="employment_start" type="date">
-                <small class="field-hint">Kosongkan jika aktif penuh</small>
-              </div>
-              <div class="form-row">
-                <label class="label" for="pdEmploymentEnd">Akhir Employment Contoh</label>
-                <input class="input" id="pdEmploymentEnd" name="employment_end" type="date">
-                <small class="field-hint">Kosongkan jika aktif penuh</small>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Sub-card 3: Potongan Kasbon, Alokasi Pembiayaan & Hari Libur -->
-        <div class="pd-sub-card">
-          <header class="pd-sub-card__header pd-sub-card__header--amber">
-            <div class="exec-card__title-wrap">
-              <div class="exec-card__icon exec-card__icon--amber">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/>
-                  <path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/>
-                  <path d="M18 12a2 2 0 0 0 0 4h4v-4z"/>
-                </svg>
-              </div>
-              <div>
-                <h4 class="pd-sub-card__title">3. Potongan Kasbon, Alokasi Pembiayaan &amp; Libur Pembayaran</h4>
-                <p class="pd-sub-card__subtitle">Simulasi pinjaman kasbon, early wage access (EWA), alokasi THR, serta tanggal libur perbankan</p>
-              </div>
-            </div>
-            <span class="exec-badge-pill exec-badge-pill--amber">Potongan &amp; Alokasi</span>
-          </header>
-          <div class="pd-sub-card__body">
-            <div class="pd-form-grid pd-grid-4">
-              <div class="form-row">
-                <label class="label" for="pdLoan">Potongan Kasbon Contoh (IDR) <span class="required-mark">*</span></label>
-                <input class="input" id="pdLoan" name="loan" type="number" min="0" max="1000000000000" step="1" required>
-                <small class="field-hint">Cicilan kasbon pinjaman</small>
-              </div>
-              <div class="form-row">
-                <label class="label" for="pdOtherDeduction">Potongan Lain Contoh (IDR) <span class="required-mark">*</span></label>
-                <input class="input" id="pdOtherDeduction" name="other_deduction" type="number" min="0" max="1000000000000" step="1" required>
-                <small class="field-hint">Potongan denda atau lain-lain</small>
-              </div>
-              <div class="form-row">
-                <label class="label" for="pdEwaAllocation">Alokasi EWA / Wagely (IDR) <span class="required-mark">*</span></label>
-                <input class="input" id="pdEwaAllocation" name="ewa_allocation" type="number" min="0" max="1000000000000" step="1" required>
-                <small class="field-hint">Pencairan gaji lebih awal</small>
-              </div>
-              <div class="form-row">
-                <label class="label" for="pdThrAllocation">Alokasi Pembayaran THR (IDR) <span class="required-mark">*</span></label>
-                <input class="input" id="pdThrAllocation" name="thr_allocation" type="number" min="0" max="1000000000000" step="1" required>
-                <small class="field-hint">Alokasi THR periode simulasi</small>
-              </div>
-              <div class="form-row form-row--full" style="grid-column: 1 / -1; margin-top: 4px;">
-                <label class="label" for="pdHolidays">Libur Pembayaran Contoh</label>
-                <textarea class="input pd-textarea-holidays" id="pdHolidays" name="holidays" rows="2" placeholder="YYYY-MM-DD, pisahkan dengan koma atau baris baru (contoh: 2026-10-09)"></textarea>
-                <small class="field-hint">Daftar tanggal libur perbankan atau hari libur nasional yang mempengaruhi jadwal transfer penggajian</small>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="exec-callout exec-callout--blue" style="margin-top:18px;">
-          <div class="exec-callout__icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
-            </svg>
-          </div>
-          <div class="exec-callout__content">
-            <strong>Catatan Operasional Simulasi</strong>
-            <p>Bulan ini hanya untuk mencoba kalender, bukan penetapan periode payroll nyata. Jumlah hari/shift contoh yang sama dipakai pada kedua skema. Untuk gaji harian, isi pokok dengan rate per hari dan hari dibayar yang sudah mengeluarkan unpaid. Rentang employment kosong berarti seluruh periode contoh.</p>
+            <div class="exec-callout exec-callout--amber" style="margin-top:16px;"><div class="exec-callout__content"><strong>Periode sumber perlu ditinjau</strong><p id="pdSourceNotes"></p></div></div>
           </div>
         </div>
       </section>
-
       <section id="pdComponents" role="tabpanel" aria-labelledby="pdTabComponents" hidden>
         <div class="pd-sub-card">
-          <header class="pd-sub-card__header pd-sub-card__header--green">
-            <div class="exec-card__title-wrap">
-              <div class="exec-card__icon exec-card__icon--green">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
-                  <polyline points="17 6 23 6 23 12"/>
-                </svg>
-              </div>
-              <div>
-                <h4 class="pd-sub-card__title">Komponen Earning Contoh</h4>
-                <p class="pd-sub-card__subtitle">Nominal bebas disesuaikan. Nama Daily/Shift/Transport tidak menentukan unit; pilih metode yang sesuai rancangan.</p>
-              </div>
-            </div>
-            <span class="exec-badge-pill exec-badge-pill--green">11 Earning Rules</span>
-          </header>
-          <div class="pd-sub-card__body">
-            <div class="pd-table-wrap" tabindex="0" aria-label="Komponen earning">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Komponen</th>
-                    <th>Nilai Contoh IDR</th>
-                    <th>Metode Perhitungan</th>
-                    <th>Referensi Formula Excel</th>
-                  </tr>
-                </thead>
-                <tbody id="pdEarningRows"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-        <div class="pd-sub-card" style="margin-top:20px;">
-          <header class="pd-sub-card__header pd-sub-card__header--purple">
-            <div class="exec-card__title-wrap">
-              <div class="exec-card__icon exec-card__icon--purple">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-                </svg>
-              </div>
-              <div>
-                <h4 class="pd-sub-card__title">Kamus Komponen Statutori &amp; Potongan</h4>
-                <p class="pd-sub-card__subtitle">Pajak/BPJS memerlukan konfigurasi treatment dan rule berikutnya. Klaim, THR, potongan dan alokasi contoh belum memvalidasi entitlement nyata.</p>
-              </div>
-            </div>
-            <span class="exec-badge-pill exec-badge-pill--purple">Kamus Standar</span>
-          </header>
-          <div class="pd-sub-card__body">
-            <div class="pd-table-wrap" tabindex="0" aria-label="Kamus komponen lainnya">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Komponen</th>
-                    <th>Jenis / Kategori</th>
-                    <th>Referensi Master</th>
-                  </tr>
-                </thead>
-                <tbody id="pdOtherRows"></tbody>
-              </table>
-            </div>
-          </div>
+          <header class="pd-sub-card__header pd-sub-card__header--green"><div><h4 class="pd-sub-card__title">Tarif Komponen per Jabatan</h4><p class="pd-sub-card__subtitle">Nilai awal berasal dari Lookup PMR Bitung. Nilai kosong perlu dilengkapi secara eksplisit; perubahan belum menjadi tarif approved.</p></div></header>
+          <div class="pd-sub-card__body"><div class="pd-table-wrap" tabindex="0" aria-label="Tarif komponen Payroll"><table><thead><tr><th>Komponen</th><th>Nilai Setup IDR</th><th>Nilai Excel IDR</th><th>Sumber Excel</th></tr></thead><tbody id="pdEarningRows"><tr><td colspan="4">Pilih periode dan jabatan untuk memuat tarif.</td></tr></tbody></table></div></div>
         </div>
       </section>
-
       <div class="pd-toolbar">
-        <button type="submit" class="btn primary" id="pdCalculate">Hitung contoh dua skema</button>
-        <button type="button" class="btn secondary" id="pdSave">Simpan draf di browser</button>
-        <button type="button" class="btn secondary" id="pdReset">Kembali ke contoh awal</button>
+        <button type="submit" class="btn primary" id="pdCalculate" disabled>Periksa Setup</button>
+        <button type="button" class="btn secondary" id="pdSave" disabled>Simpan setup di browser</button>
+        <button type="button" class="btn secondary" id="pdReset" disabled>Kembali ke tarif Excel</button>
       </div>
     </form>
-    <section id="pdResult" role="tabpanel" aria-labelledby="pdTabResult" hidden>
-      <div class="exec-callout exec-callout--amber" style="margin-bottom:18px;">
-        <div class="exec-callout__icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-          </svg>
-        </div>
-        <div class="exec-callout__content">
-          <strong>Ruang Lingkup Hasil Simulasi</strong>
-          <p>Hasil ini memperlihatkan earning dan potongan/alokasi contoh sebelum pajak/BPJS. Net final belum dihitung karena membutuhkan konfigurasi statutory terverifikasi.</p>
-        </div>
-      </div>
-      <div id="pdResults" class="pd-results" aria-live="polite"><p>Hitung contoh untuk melihat kedua skema.</p></div>
-    </section>
+    <section id="pdResult" role="tabpanel" aria-labelledby="pdTabResult" hidden><div id="pdResults" aria-live="polite"><p>Periksa setup untuk melihat status kelengkapan.</p></div></section>
+    <p class="field-hint">Setup ini menyiapkan konfigurasi. BPJS, PPh21, payroll run dan net final masih perlu dilengkapi. Penyimpanan browser berlaku untuk akun, tenant dan Project ini.</p>
   </div>
 </section>
 <script src="{{ url_for('static', filename='js/payroll_design.js') }}" defer></script>

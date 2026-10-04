@@ -9608,6 +9608,53 @@ def create_app() -> Flask:
             conn.rollback()
             conn.close()
 
+    @app.route("/api/payroll/setup", methods=["GET", "POST"])
+    def payroll_project_setup():
+        from services.payroll_setup import load_source, setup_contract, validate_setup
+
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(
+            user, allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_PAYROLL, permission_keys="view_payroll",
+        )
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id:
+            return _json_forbidden()
+        client_scope = _client_user_client_id(user) if user.role in CLIENT_ROLES else None
+        if user.role in CLIENT_ROLES and not client_scope:
+            return _json_forbidden()
+        if user.role in ADMIN_ROLES and not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope):
+            return _payroll_required_response()
+        project = _payroll_selected_project(user, request.args.get("site_id"))
+        if not project:
+            return jsonify(ok=False, reason="Pilih satu Project pada filter di atas untuk membuka Setup Payroll."), 422
+        directory = app.config.get("PAYROLL_SETUP_SOURCE_DIR", os.path.join(app.root_path, "instance", "private", "payroll-setup"))
+        source = load_source(directory, tenant_id=tenant_id, site_id=project["id"])
+        if not source:
+            response = jsonify(ok=False, code="PAYROLL_SETUP_NOT_READY",
+                               reason=f"Project {project['name']} belum siap disetup. Setup Payroll saat ini hanya disiapkan untuk PMR Bitung.")
+            response.status_code = 409
+        else:
+            try:
+                if request.method == "GET":
+                    data = setup_contract(source, project)
+                else:
+                    if not request.is_json:
+                        return jsonify(ok=False, reason="Gunakan payload JSON untuk setup."), 400
+                    data = validate_setup(request.get_json(silent=True), source)
+                    data["project"] = {"site_id": project["id"], "name": project["name"]}
+                response = jsonify(ok=True, data=data)
+            except (ValueError, TypeError, KeyError) as exc:
+                return jsonify(ok=False, reason=str(exc) if isinstance(exc, ValueError) else "Payload setup tidak valid."), 422
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
     @app.route("/api/payroll/design-preview", methods=["GET", "POST"])
     def payroll_design_preview():
         """Read-only draft simulation; cannot generate an official Payroll record."""
@@ -97685,6 +97732,10 @@ def admin_bp() -> Blueprint:
         tenant_id = _resolve_tenant_id_for_user(user)
         selected_project = _payroll_selected_project(user, request.args.get("site_id"))
         payroll_sites = _list_sites_for_tenant(tenant_id) if tenant_id else []
+        from services.payroll_setup import load_source
+        setup_directory = current_app.config.get("PAYROLL_SETUP_SOURCE_DIR", os.path.join(current_app.root_path, "instance", "private", "payroll-setup"))
+        setup_available = bool(selected_project and tenant_id and load_source(
+            setup_directory, tenant_id=tenant_id, site_id=selected_project["id"]))
         active_tab = request.args.get("payroll_tab")
         if active_tab not in {"gmiStart", "gmiDesign", "gmiReadiness", "gmiRecords", "gmiSetup"}:
             active_tab = "gmiStart"
@@ -97693,6 +97744,7 @@ def admin_bp() -> Blueprint:
             user=user,
             payroll_matrix_sites=payroll_sites,
             payroll_selected_project=selected_project,
+            payroll_project_setup_available=setup_available,
             payroll_active_tab=active_tab,
             payroll_matrix_positions=_assignment_structure_positions(user, tenant_id=tenant_id),
             payroll_enabled=_payroll_enabled(user),

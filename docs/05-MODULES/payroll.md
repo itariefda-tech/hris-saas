@@ -91,58 +91,60 @@ dictionary/reference pack offline pada `scripts/payroll/` dan pengujian sintetis
 production service tidak mengimpor pack tersebut dan component catalog tetap
 PROPOSED. Formula GMI belum dibekukan dan belum siap produksi.
 
-## GMI draft design and simulation
+## Setup Payroll PMR Bitung
 
-Global Payroll menyediakan parent tab **Rancangan & Simulasi**, dengan bagian
-Pengaturan, Komponen dan Hasil. Filter **Project** bersama berada di atas parent
-navigation dan memakai canonical `sites.id`. Contoh Head Office/Outsourcing ditentukan
-dari metadata Site/Client internal yang sudah ada, bukan pencocokan nama Project.
-Field **Jenis Contoh Skema** dihapus. Pilih satu Project untuk membuka simulasi;
-nominal tetap sintetis dan tidak membutuhkan peserta atau attendance aktual.
-Konteks SII mengikuti arahan owner/pola workbook, bukan mapping Site/Client baru.
-Paket berikutnya tetap pada roadmap GMI yang sama.
+Global Payroll menyediakan tab **Setup Payroll**, menggantikan label Rancangan &
+Simulasi. Konfigurasi awal memakai sheet Lookup dari workbook `PAYROLL 16 - 15.xlsx`
+untuk **PMR BITUNG** saja: tarif per bulan dan jabatan CHIEF/DANRU/SECWAN/SO,
+7 komponen BASE/FIX_OT/POSITION_ALLOWANCE/DAILY_ALLOWANCE/SHIFT_ALLOWANCE/
+TRANSPORT/OTHER, dan Schedule sumber. Nominal bukan preset buatan. Baris personal,
+rekening, NPWP, Attendance, transaksi THR/Kasbon dan net employee tidak diimpor.
+Jabatan Lookup adalah label source; checkpoint ini tidak membuat Position master
+atau baseline approved baru. Mapping ke canonical positions.id mengikuti tahap
+approved compensation berikutnya.
 
-`GET /api/payroll/design-preview` memberikan kontrak draft, 27 kode catalog existing
-dan preset sintetis. `POST` menghitung preview kedua kalender pada
-`services/payroll_design.py`: earning previous16–current15/payday30 dan
-calendar1–end/payday10 bulan berikutnya. Payday direncanakan ke business day
-sebelumnya memakai weekend/daftar hari libur yang dimasukkan. Preview tidak mengubah
-`_payroll_period_info`, cutoff tenant atau calculation existing.
+`scripts/payroll/import_pmr_setup.py` mengambil hanya Project source yang tepat,
+menolak duplicate bulan/jabatan, dan mempertahankan null pada tarif kosong.
+Hasil private extract ditempatkan pada
+`instance/private/payroll-setup/<tenant_id>/<site_id>.json` yang diabaikan Git,
+atau directory server `PAYROLL_SETUP_SOURCE_DIR`. Binding Site wajib eksplisit
+dan diverifikasi dari canonical Site; source alias PMR BITUNG tidak menciptakan
+lokasi baru. Runtime tidak bergantung pada file Downloads atau openpyxl.
+Importer memakai openpyxl hanya untuk ekstraksi lokal.
 
-Preview memakai Decimal dan rounding rupiah HALF_UP; earning dapat memakai
-prorata hari kalender, jumlah payable day/shift eksplisit atau amount. Sebelas earning
-editable; unpaid monthly memakai kandidat `(BASE atau BASE+FIX_OT) × unpaid /
-scheduled_days`. Ini rumus draft yang dapat ditinjau, bukan aturan absence aktif.
-Daily basis tidak menambahkan potongan absence base kedua. Kasbon/other deduction
-dipisahkan dari alokasi THR/Wagely terdahulu; preview tidak membuktikan saldo,
-consent, settlement atau pembayaran.
+`GET /api/payroll/setup?site_id=...` memakai guard Payroll, tenant, Client dan
+canonical Site sebelum memuat source. File tenant/Site yang tidak cocok tidak
+dipakai. Project tanpa extract mendapat 409 `PAYROLL_SETUP_NOT_READY`, form
+disembunyikan dan alert belum siap disetup tampil pada halaman server-rendered
+untuk seluruh parent tab. Semua Project meminta pemilihan satu Project.
 
-Keluaran selalu `DRAFT_SYNTHETIC`, `production_authorized=false`,
-`can_calculate_real_gmi=false`, `official_calculation_source=null`; BPJS, PPh21,
-taxable gross dan final net tetap **null**, bukan zero. Hasil cash sebelum statutory
-ditampilkan sebagai angka parsial. Input menolak field identitas/sumber aktual,
-angka tidak valid, duplicate component, alokasi THR berlebih dan sisa cash negatif.
+Operator memilih bulan/tahun setup secara eksplisit, lalu jabatan dengan tarif
+Lookup bulan yang sama. REPORT!D3 dan Timesheet!N6/AB6 memuat periode berbeda;
+Lookup tidak membuktikan tahun efektif. UI menampilkan catatan sumber dan tidak
+menentukan tahun/tanggal berlaku otomatis. Skema awal PMR adalah 16 bulan sebelumnya
+sampai 15 bulan setup; Schedule Excel adalah divisor sumber, bukan attendance count.
 
-API mempertahankan role/module/tier/addon, `view_payroll`, tenant dan Client guards;
-POST preview mengikuti middleware CSRF existing. Guard boleh membaca konteks akses,
-serta Site/Client metadata untuk konteks `?site_id=...`; service simulasi tidak
-mengakses database atau sumber payroll operasional, dan API
-tidak menulis profil/record/Timesheet/Overtime. Production engine tidak mengimpor
-reference runner offline. Save saat ini memakai localStorage per akun/tenant/Project:
-bukan master server, versioned config, approved payroll run atau backup/share draft.
-Perubahan input menghapus hasil lama; request gagal dapat dicoba ulang.
+`POST /api/payroll/setup` memeriksa kontrak configuration, fingerprint source,
+periode/jabatan dan 7 nilai decimal non-negatif tanpa menghitung gaji employee.
+Tarif kosong harus dilengkapi eksplisit, tidak dinormalisasi menjadi zero.
+Hasil `PROJECT_SETUP` selalu `production_authorized=false`,
+`can_calculate_real_gmi=false` dan `final_net_pay=null`. Review tetap menjelaskan
+tanggal berlaku/approved compensation, approved/locked Timesheet/Overtime, statutory
+dan payroll run yang belum tersedia. API tidak menulis payroll atau profile.
 
-Keterbatasan saat ini: satu employment interval, tanpa effective-dated rate slices,
-episode/movement, statutory, ledger dan workflow run/review/approval GMI baru.
-Jumlah hari/shift dimasukkan eksplisit dan belum divalidasi terhadap attendance.
-Formula Gate membatasi pemakaian aktual; pengembangan draft tetap berjalan.
-Verification dan batas checkpoint ada pada
-[evidence modul draft](../07-EVIDENCE/payroll-gmi-draft-module-2026-10-04.md).
+Simpan memakai localStorage dengan key baru per akun/tenant/Project, periode/jabatan
+dan fingerprint workbook. Draft UI lama tidak dipakai sebagai setup source. Perubahan periode,
+jabatan atau tarif membatalkan review lama; source baru menginvalidasi draft lama.
+Penyimpanan browser belum menjadi master versioned/approved di server.
+Endpoint `/api/payroll/design-preview` dan service draft terdahulu tetap tersedia
+untuk compatibility/tests, tetapi halaman Setup tidak memanggilnya.
+
+Labels/hints rata kiri mengikuti panel, input, theme dan responsive Project Workspace.
+Verification: [PMR Bitung setup evidence](../07-EVIDENCE/payroll-pmr-bitung-setup-2026-10-04.md).
 
 ## Payroll Management entry and existing flow
 
-Global Payroll defaults to **Mulai di sini**. Its parent tabs are **Rancangan &
-Simulasi → Sumber Data → Records Existing → Pengaturan Existing** after the guide;
+Global Payroll defaults to **Mulai di sini**. Its parent tabs are **Setup Payroll → Sumber Data → Records Existing → Pengaturan Existing** after the guide;
 existing `payroll_tab` IDs/deep links remain supported. Guide actions open the
 corresponding tab. Sumber Data reads the canonical readiness diagnostic and source
 links; it is not a GMI calculation/activation action.
@@ -167,7 +169,7 @@ with the existing approved/locked Timesheet/Overtime result. It does not create 
 second per-Site run grain. Project/tenant/permission validation runs on the server.
 
 With **Semua Project**, diagnostics and existing Records/Profile retain the global
-entry behavior; simulation asks the operator to select one Project. Existing calendar
+entry behavior; Setup Payroll asks the operator to select one Project. Existing calendar
 and cutoff settings remain tenant-wide and are explicitly labelled **Default Tenant**.
 Saving cutoff returns to the same Project and Setup tab. Per-Project GMI server
 configuration remains the next roadmap batch. Project Workspace can later reuse this

@@ -44,22 +44,34 @@ perubahan Payroll.
 
 ### Ringkasan posisi sekarang untuk owner
 
-**Diperbarui 4 Oktober 2026; UAT draft `fa61807` diterima owner tanpa kendala;
-checkpoint filter Project bersama Payroll telah dipromosikan dan dideploy ke host
-aplikasi pada `7d77f62`.**
-Mulai membaca dari ringkasan ini, peta enam tahap, lalu checklist UAT di bawah.
-Bagian Phase A–O dan checkpoint bertanggal dipakai ketika memerlukan detail teknis.
+**Arahan terbaru 4 Oktober 2026: mulai Setup Payroll dengan data PMR Bitung pada
+`PAYROLL 16 - 15.xlsx`.** Halaman lama menjadi **Setup Payroll**, label field
+rata kiri, dan Project lain mendapat alert **belum siap disetup**. Satu filter
+Project global dan canonical `sites.id` tetap digunakan.
 
-| Yang ingin diketahui | Jawaban saat ini |
-|---|---|
-| **Sudah sampai mana?** | **UAT bentuk/alur simulasi tahap 2–3 diterima**, lalu Payroll Management dirapikan sebagai checkpoint G1. Konfigurasi server dan run/review GMI masih langkah berikut; tahap 2–3 belum lengkap sebagai payroll operasional. |
-| **UI sudah ada?** | **Ya: Global Payroll → Mulai di sini** menjadi panduan. Tab berikutnya Rancangan & Simulasi, Sumber Data, Records Existing dan Pengaturan Existing. Filter Project bersama tersedia pada host aplikasi owner sejak deploy `7d77f62`. |
-| **Project dipilih di mana?** | Filter bersama **Lokasi Operasional / Project Scope** berada di atas seluruh top navigation Payroll global. Rancangan, Sumber Data, Records/CSV dan pilihan Employee mengikuti `sites.id` terpilih. Dropdown Jenis Contoh Skema dihapus; draft browser terpisah per Project. Default cutoff existing tetap tenant-wide dengan label eksplisit. |
-| **Apa yang sudah bekerja?** | Dua kalender bersama, preset Head Office/Outsourcing, basis bulanan/harian, 11 earning editable dari kamus 27 kode, potongan/alokasi, rincian nilai × faktor, simpan/reload draft di browser. |
-| **Apa yang belum ada pada modul GMI baru?** | Master konfigurasi tersimpan di server, payroll run/review/approval baru, perhitungan BPJS/PPh21/net final, serta pembayaran/laporan GMI lengkap. Flow Payroll existing bukan bukti bahwa seluruh flow GMI baru selesai. |
-| **Apa langkah berikutnya?** | **P0 konfigurasi versioned**: draft disimpan di server, perubahan mempunyai versi dan draft dapat dibuka ulang. Sesudah itu **run/review draft**: buat kelompok perhitungan, lihat hasil/masalah dan tinjau snapshot dengan data sintetis. |
-| **Arahnya ke mana?** | Modul dua skema yang dapat dikonfigurasi → run/review → struktur pembayaran/slip/laporan → validasi aturan/sumber aktual dan aktivasi. Head Office konteks utama; SII referensi outsourcing. |
-| **Apa hasil UAT owner?** | Owner melaporkan **“Sudah; sesuai tanpa kendala”** untuk Rancangan & Simulasi pada 4 Oktober 2026. Ini acceptance bentuk/alur draft, bukan pengesahan rumus, gaji individu, sumber aktual atau pembayaran. Detail versi host/hasil formula aktual tidak dilaporkan. |
+- **Tersedia lokal:** sheet Lookup PMR BITUNG, 48 tarif bulan/jabatan
+  CHIEF/DANRU/SECWAN/SO, 7 komponen tarif dan Schedule. Source private terikat pada
+  tenant/Site yang telah diverifikasi, di luar Git. Tidak ada baris personal yang diimpor.
+- **Flow setup:** pilih PMR Bitung → pilih bulan/tahun → pilih jabatan →
+  tinjau tarif Excel → lengkapi nilai kosong → Periksa Setup → simpan di browser.
+  Periode dan tahun efektif belum dipilih otomatis. REPORT/Timesheet memuat header
+  periode berbeda; operator melihat catatan sumber.
+- **Project lain:** form setup disembunyikan; alert muncul sejak HTML awal di seluruh
+  parent tab. API menolak Project tanpa source binding. Flow existing tetap mengikuti
+  scope Project yang sama.
+- **Batas:** penyimpanan browser belum master server approved. Effective date,
+  approved compensation, BPJS/PPh21, payroll run/review dan net final masih terbuka.
+  Pemeriksaan setup tidak menghitung gaji atau mengotorisasi pembayaran.
+- **Berikutnya:** konfigurasi versioned server untuk PMR Bitung, tanggal berlaku
+  dan approval tarif; setelah itu peserta/run/review dari sumber canonical.
+  Pengembangan dan semua automated test menggunakan data disposable. Target operasional,
+  cutover dan deployment membutuhkan authorization terpisah.
+- **UAT terdahulu:** owner menerima bentuk/alur draft sebelum arahan PMR Bitung.
+  Acceptance tersebut tidak menggantikan UAT Setup Payroll baru.
+
+Evidence checkpoint baru: [Setup PMR Bitung](../../07-EVIDENCE/payroll-pmr-bitung-setup-2026-10-04.md).
+Bagian teknis dan checkpoint lama di bawah adalah riwayat; arahan PMR Bitung ini
+menggantikan prioritas preset Head Office/SII dan pengembangan angka buatan pada UI.
 
 Angka **1/15 atau 6,7%** di bagian teknis menghitung fase yang seluruh syarat
 akhirnya terpenuhi, termasuk acceptance operasional. Angka itu tidak mengukur
@@ -68,7 +80,7 @@ lihat **checkpoint tersedia → UAT owner → langkah berikut**, bukan angka ter
 saja. Bukti checkpoint aplikasi berada pada
 [evidence modul draft](../../07-EVIDENCE/payroll-gmi-draft-module-2026-10-04.md).
 
-### UAT draft yang sudah bisa dicoba
+### Riwayat UAT draft sebelum Setup PMR Bitung
 
 **Status: diterima owner, 4 Oktober 2026, tanpa kendala.** Checklist tetap disimpan
 sebagai acuan; tidak perlu mengulang UAT yang sama untuk memulai konfigurasi/run draft.
@@ -103,107 +115,72 @@ apa yang sudah/belum bekerja, hasil UAT owner dan satu langkah berikutnya**. UAT
 draft dapat berjalan bersamaan dengan drafting kontrak konfigurasi/run; belum ada
 hasil UAT bukan alasan meminta attendance atau keputusan operator untuk development.
 
-### Dari halaman mana mulai, dan lanjut batch mana setelah UAT?
+### Dari halaman mana mulai, dan lanjut batch mana?
 
-Mulai dari **Payroll Management → Mulai di sini**. Untuk rancangan GMI, buka
-**Rancangan & Simulasi** setelah memilih Project di atas navigation; dua kalender
-memakai struktur komponen yang sama. Untuk melihat apakah data HRIS sudah siap,
-buka **Sumber Data** untuk Project terpilih, atur pencarian Employee
-dan tanggal, tekan Periksa, lalu **Lihat sumber**. Tautan per blocker menuju owner
-Employee/Assignment/Timesheet/Overtime sesuai akses. Diagnostik tidak menghasilkan
-gaji dan belum mengizinkan engine GMI aktual.
+Buka **Payroll Management → Setup Payroll**. Pada filter Project pilih
+**PT. PRIMA MAKMUR BITUNG**, lalu pilih periode dan jabatan Lookup. Komponen
+diisi dari tarif Excel PMR BITUNG; nilai kosong dilengkapi secara eksplisit.
+**Periksa Setup** memvalidasi configuration dan menampilkan tahap yang masih terbuka.
+**Simpan setup di browser** menyimpan per akun/tenant/Site/periode/jabatan.
+Project lain mendapat alert **belum siap disetup**.
 
-Flow operasional **existing** yang masih tersambung:
-**Pengaturan Existing → pilih Employee / muat profil → simpan profil → sumber
-Timesheet approved/locked + Overtime approved / periode terkunci → Simpan Profil &
-Generate → Records Existing / Detail → review dan penyesuaian draft → Approve**.
-Profil disimpan di server; klik Generate menyimpan input profil terlebih dahulu.
-Jika Generate ditolak karena sumber belum siap, profil tetap tersimpan dan belum
-ada hasil payroll baru yang berhasil dibuat. Records historis/approved read-only.
-Flow ini bukan pengganti run GMI baru atau bukti formula GMI/BPJS/PPh21 final.
+Untuk memeriksa data HRIS upstream, buka **Sumber Data** pada Project yang sama.
+Filter Employee/tanggal dan tautan sumber mengikuti domain owner dan akses actor.
+Pemeriksaan readiness tidak menghasilkan gaji atau mengotorisasi kalkulasi GMI.
 
-| Urutan setelah UAT draft | Pemetaan teknis existing | Hasil konkret / batas |
-|---|---|---|
-| **Checkpoint sekarang: rapikan halaman dan alur existing** | **Phase G1 / Batch 3**, dengan regression A/B/F | Hilangkan kontrol Work Plan Review/comparator/manual OT yang dihentikan; pertahankan histori dan reader/API compatibility. Panduan dan flow profil → Generate → Detail harus teruji. |
-| **P0 berikut: konfigurasi server dengan versi** | Lanjutkan **C/E** yang sudah dirancang pada Batch 1–2 sebagai prerequisite **K / Batch 4** | Simpan template kedua kalender dan versi komponen; draft bisa dibuka ulang. Reuse Compensation Payroll-owned untuk rate Site+Position / Employee exception; tidak membuat master salary/penempatan kedua. Save browser dan profile current existing belum memenuhi ini. |
-| **Run/review GMI dengan fixture** | **K → J draft → G2/L, Batch 4** | Buat kelompok perhitungan, peserta, snapshot, trace, error dan review; retry/reload tidak menduplikasi. Sumber buatan tetap diberi status draft; approval/payment aktual tetap ditolak. Tidak perlu attendance nyata untuk membangun flow ini. |
-| **Sambungkan dan validasi sumber aktual** | Tutup **B/F + H/I / Batch 3**, lalu aktifkan **J/K/G2/L / Batch 4** setelah Formula Gate | Ganti adapter input contoh dengan sumber canonical dan rate approved/effective; bandingkan setiap komponen serta total. Jika kehadiran belum ada, langkah data aktual belum bisa dibuktikan, tetapi pembangunan modul tetap berjalan. |
-| **Slip, pembayaran, laporan dan aktivasi** | **M/N/O / Batch 5** | Pakai snapshot approved, pisahkan approval/payment/publication; UAT aktual dan acceptance aktivasi tersendiri. Export CSV bukan bukti pembayaran. |
+Flow operasional **existing** tetap:
+**Pengaturan Existing → Employee/profil → simpan profil → Timesheet approved/locked
++ Overtime approved/period locked → Generate → Records/Detail → review → Approve**.
+Profil tersimpan di server; kegagalan Generate sesudah Save tidak membatalkan profil.
+Record historis/approved read-only. Flow existing belum menjadi lifecycle run GMI baru.
 
-**Tidak mengulang Batch 1/2 atau meminta keputusan operator sebagai syarat
-pembangunan.** Jalur development terdekat adalah **P0 konfigurasi C/E → Batch 4
-K/J/G2/L**. H/I tetap terbuka untuk validasi aktual; UAT simulasi yang diterima tidak
-mengubah Formula Gate menjadi PASS. Bukti audit dan acceptance ada pada
-[evidence Payroll Management](../../07-EVIDENCE/payroll-management-flow-audit-2026-10-04.md).
+Urutan delivery berikutnya pada roadmap yang sama:
+**konfigurasi server PMR versioned/effective-dated → approval compensation →
+peserta/run/review dari sumber canonical → statutory/reconciliation → payment/slip**.
+P0 C/E dan kontrak K menuju Batch 4 J/K/G2/L tetap dependency teknis. UAT terdahulu
+dan source Lookup saja tidak menutup Formula Gate H/I atau mengaktifkan pembayaran.
 
 ### Enam tahap dan syarat selesai
 
 ```mermaid
 flowchart LR
-    T1["1. Bentuk modul draft"] --> T2["2. Setup dua skema"]
-    T2 --> T3["3. Simulasi sintetis"]
-    T3 --> T4["4. Run dan review draft"]
-    T4 --> T5["5. Rancang pembayaran dan laporan"]
-    T5 --> T6["6. Validasi aktual dan aktivasi"]
+    T1["1. Source PMR Bitung"] --> T2["2. Setup konfigurasi"]
+    T2 --> T3["3. Validasi tarif dan formula"]
+    T3 --> T4["4. Run dan review"]
+    T4 --> T5["5. Pembayaran dan laporan"]
+    T5 --> T6["6. UAT aktual dan aktivasi"]
 ```
 
-| Tahap | Hasil yang ingin dicapai | Syarat selesai | Posisi sekarang, 4 Oktober 2026 |
-|---|---|---|---|
-| **1. Bentuk modul draft** | Tentukan bentuk fitur dari Excel dan kontrak HRIS; Head Office menjadi konteks utama, SII referensi pola outsourcing. | Paket pengembangan jelas dan parameter yang perlu disesuaikan tercatat. Tidak memerlukan peserta atau periode payroll nyata. | Arah pembangunan iteratif dan dua skema diterima melalui koreksi owner, 4 Oktober. |
-| **2. Setup dua skema** | Sediakan kalender 16–15 dan 1–akhir bulan bersama; basis MONTHLY/DAILY, komponen, metode dan nilai dapat diatur. | Draft dapat diubah tanpa mengubah kebijakan aktif; pengaturan belum lengkap ditandai. | Tab **Rancangan & Simulasi** tersedia lokal: contoh Head Office/Outsourcing, 27 kode dan 11 earning editable. Penyimpanan saat ini di browser. |
-| **3. Simulasi sintetis** | Coba prorata, hari/shift, potongan dan alokasi pembayaran terdahulu dengan contoh buatan; tampilkan asal angka. | Expected sintetis, batas input dan error/retry teruji; statutory yang belum tersedia tetap belum dihitung. | Dua kalender dihitung bersama; BPJS, PPh21 dan net final tetap belum dikonfigurasi. Reference P0 tersedia. |
-| **4. Run dan review draft** | Bangun alur peserta, snapshot, exceptions dan review dalam development dengan sumber sintetis. | Draft tersimpan, retry/reload aman dan kontrak approval menjaga sumber sah; mock tidak dapat menjadi payroll operasional. | Run/review GMI belum dibangun. Kontraknya dapat dirancang sekarang; pemakaian kalkulasi aktual mengikuti Formula Gate. |
-| **5. Rancang pembayaran dan laporan** | Bangun struktur bank/cash, slip/register dan status settlement dengan fixture development. | Semua keluaran merujuk snapshot yang sama; pembayaran nyata hanya memakai angka approved dan bukti sah. | Slip/export existing tersedia; lifecycle dan laporan GMI penuh belum tersedia. |
-| **6. Validasi aktual dan aktivasi** | Lengkapi rate, attendance approved, aturan applicable, saldo, akun dan scope aktual saat sudah tersedia. Rekonsiliasi dan UAT sebelum pemakaian nyata. | Formula Gate PASS, acceptance/recovery Phase O dan otorisasi target terpenuhi. | Data kehadiran aktual belum tersedia; **ini tidak menahan tahap pengembangan 1–5**. Aktivasi operasional tetap belum siap. |
+| Tahap | Hasil dan syarat selesai | Posisi sekarang |
+|---|---|---|
+| **1. Source PMR Bitung** | Source workbook dipetakan ke canonical tenant/Site; tidak mengimpor personal records sebagai master baru. | Lookup 48 tarif bulan/jabatan disiapkan private. Header periode berbeda tetap terlihat. |
+| **2. Setup konfigurasi** | Tarif dan periode bisa ditinjau/dilakukan setup; berikutnya tersimpan per versi dengan effective date dan approval. | Setup Payroll, review input dan simpan/reload browser tersedia. Master server belum tersedia. |
+| **3. Validasi tarif dan formula** | Approved source, tahun berlaku, applicable BPJS/PPh21 dan rekonsiliasi memenuhi Formula Gate. | Source tarif aktual tersedia; tahun/effective date, statutory dan acceptance masih terbuka. Net final belum dihitung. |
+| **4. Run dan review** | Peserta/snapshot/retry/exception/review terhubung ke approved compensation dan authority ADR-005. | Lifecycle run GMI baru belum dibangun; flow existing tetap canonical. |
+| **5. Pembayaran dan laporan** | Bank/cash, register, slip dan settlement merujuk snapshot approved yang sama. | Slip/export existing tersedia; lifecycle GMI penuh belum tersedia. |
+| **6. UAT aktual dan aktivasi** | Rehearsal, reconciliation, recovery, acceptance dan authorization target terpenuhi. | Belum diotorisasi untuk migration, deployment atau payment aktual. |
 
-Pemetaan ke fase existing: **1 = B/D + desain grain K**, **2 = A/B/C/D/E/F + G1**,
+Pemetaan ke fase existing: **1 = B/D + grain K**, **2 = A/B/C/D/E/F + G1**,
 **3 = H/I + Formula Gate**, **4 = J/K/L + G2**, **5 = M/N**, **6 = O**.
-Tahap 2–5 boleh dibangun bertahap dengan data sintetis dan konfigurasi draft.
-Formula Gate membatasi **kalkulasi/approval operasional**, bukan pembangunan layar,
-kontrak, simulasi atau pengujian lokal. Full exit fase teknis tetap memerlukan
-syarat rinci di bawah; prototype tidak otomatis menutup fase tersebut.
+Pengembangan boleh memakai fixtures disposable. Gate operasional tetap memerlukan
+actual source/policy acceptance; fixture PASS tidak menciptakan fakta tersebut.
 
-**Posisi kita: modul draft tahap 2–3 sudah tersedia lokal.** Kita membangun bentuk
-modul yang bisa disesuaikan, memakai Excel sebagai referensi struktur. Pemilihan
-bulan atau contoh nominal di simulasi tidak menetapkan payroll aktual. Langkah
-berikut adalah menyiapkan kontrak konfigurasi tersimpan dan run/review draft.
+### Batas paket sekarang agar pekerjaan tidak melebar
 
-### Batas paket pertama agar pekerjaan tidak melebar
-
-Gunakan satu catatan **scope pengembangan dan aktivasi** dalam
-[register pengesahan](../../08-REFERENCE/attendance-payroll/payroll-decision-signoff-register.md#scope-rilis-pertama-untuk-peta-owner).
-Paket sekarang adalah **modul draft iteratif**, belum pelaksanaan gaji nyata.
-Defaults desain boleh dipilih dari workbook/pola repo, lalu disesuaikan belakangan.
-Fakta aktual yang belum tersedia tetap kosong atau belum dikonfigurasi.
-
-- **Dua kalender dibangun sekaligus:** 16 bulan sebelumnya–15 bulan berjalan dan
-  1–akhir bulan. Keduanya memakai komponen yang sama; MONTHLY/DAILY adalah pilihan
-  basis upah yang terpisah. Tidak perlu memilih satu kalender atau bulan aktual
-  sebelum melanjutkan pembangunan.
-- **Head Office** adalah konteks utama mencoba modul; **SII** menjadi referensi
-  pola outsourcing. Label workbook SII belum membuktikan canonical Site/Client ID.
-  Penempatan memakai `sites.id`; Project/Branch adalah alias lokasi yang sama,
-  Client tetap owner komersial. Prototype tidak menciptakan lokasi/peserta nyata.
-- Struktur gaji, allowance, waktu, kasbon/Wagely, medical, THR/backpay, statutory,
-  run/review, pembayaran dan keluaran tetap mengikuti 12 submodul existing.
-  Implementasikan bertahap; bagian unfinished ditampilkan belum dikonfigurasi.
-  Input sintetis bukan sumber attendance approved dan hasil parsial bukan net final.
-- Integrasi bank langsung, GL/invoice Client, analytics lanjutan, perombakan seluruh
-  Project Workspace dan perluasan Bulk Operations bukan syarat umum rilis Payroll.
-  Tambahan tersebut hanya masuk bila ada kebutuhan langsung dan scope yang diterima.
-- Temuan baru dicatat dengan dampak terhadap paket pertama. Kerjakan yang diperlukan
-  untuk kebenaran angka, akses, integritas, recovery atau alur modul; enhancement
-  unrelated masuk daftar tindak lanjut. Scope yang berubah harus menyebut alasan,
-  dependency, kriteria selesai dan keputusan owner, bukan otomatis menambah modul.
-- Checkpoint draft selesai setelah flow yang disebut teruji dan batasnya jelas.
-  Pemakaian operasional memerlukan seluruh kriteria applicable diterima mengikuti
-  Phase O. Adjustment desain berikutnya tidak menulis ulang approved history.
-
-**Tidak perlu meminta 74 keputusan atau data kehadiran untuk membangun draft.**
-Fakta seperti rate approved, saldo, kepesertaan, payment reference dan akun approver
-dilengkapi pada validasi operasional. Standar umum memberi bentuk konfigurasi,
-bukan menciptakan fakta tersebut. Defaults yang sudah diotorisasi untuk draft tidak
-perlu ditanyakan ulang sebagai prerequisite pengembangan.
+- **Hanya PMR Bitung:** Project lain ditunda dan tidak menerima preset setup buatan.
+  Lokasi tetap canonical `sites.id`; PMR BITUNG adalah alias workbook dari Site yang
+  telah dipetakan eksplisit. Client tetap owner komersial.
+- **Skema awal 16–15:** sesuai source PMR. Dua skema/basis upah dalam desain umum
+  tetap riwayat/kapabilitas compatibility; prioritas setup sekarang mengikuti PMR.
+- Tarif source tidak otomatis menjadi compensation approved. Tahun/effective date
+  diverifikasi karena Lookup tidak menyatakan tahun dan header period berbeda.
+- Unpaid, actual Overtime, THR, Kasbon/Wagely, medical dan statutory mengikuti
+  source/transaction owner masing-masing; nominal per employee tidak diganti dengan
+  angka generic atau diambil otomatis dari workbook sebagai payroll resmi.
+- Master versioned server, approval, run/review, statutory dan payment dikerjakan
+  bertahap. Saat ini simpan browser belum memenuhi server persistence.
+- Bank integration, GL/Client invoice, analytics, domain lain dan deployment tidak
+  ditambahkan ke task setup ini. Approved history dan sumber ADR-005 dipertahankan.
 
 ### Dokumen mana yang perlu dibuka
 
@@ -860,34 +837,23 @@ benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpe
 
 ## NEXT EXECUTABLE BATCH
 
-Checkpoint UI global 4 Oktober: satu filter Project di atas parent navigation,
-draft terpisah per Site dan kontrak API source/record/profile mengikuti scope yang
-sama. [Evidence filter Project](../../07-EVIDENCE/payroll-global-project-scope-2026-10-04.md)
-menyimpan verification lokal; acceptance UAT draft terdahulu tetap evidence versi
-terdahulu. Checkpoint ini tidak menutup konfigurasi versioned atau run/review GMI.
+**Current, 4 Oktober 2026: Setup Payroll PMR Bitung dari source Excel.** Lanjutkan
+P0 konfigurasi C/E dan kontrak K dengan satu Project ini. Project lain belum siap
+disetup dan tidak memakai preset buatan. G1 diagnostic Matrix, foundation compensation
+dan reference P0 tetap tersedia sebagai dependency engineering.
 
-**Current, 4 Oktober 2026 — UAT simulasi diterima; lanjutkan P0 konfigurasi C/E
-dan kontrak K menuju Batch 4 J/K/G2/L (tahap 2–4).** Ikuti
-[peta owner](#mulai-di-sini--peta-pemasangan-payroll-gmi). G1 diagnostic Matrix,
-foundation kompensasi dan reference pack P0 sudah tersedia lokal; tidak perlu
-mengerjakan ulang blueprint/synthetic pack sebagai deliverable yang belum ada.
+Checkpoint sekarang memuat source Lookup private terikat tenant/Site, pemilihan
+periode/jabatan, tarif komponen, validasi input, review kelengkapan dan simpan/reload
+browser. Master server versioned dan approval belum dibangun. Tahap berikutnya
+menambahkan kontrak persistence PMR Bitung, effective date dan approval per revisi;
+sesudah itu peserta, snapshot, exceptions dan review run dari authority ADR-005.
 
-Tab Rancangan & Simulasi merupakan checkpoint pertama: dua kalender selalu tersedia,
-nilai/metode earning dan potongan editable, contoh Head Office/Outsourcing memakai
-angka buatan, hasil menampilkan trace dan status statutory belum dikonfigurasi.
-Simpan di browser belum merupakan master konfigurasi server atau payroll run.
-Owner telah melaporkan UAT tanpa kendala. Perapian Payroll Management adalah
-checkpoint G1 tambahan; tidak menutup full Phase G atau Formula Gate H/I.
+Perbedaan tahun/periode workbook tidak diselesaikan dengan dugaan. Actual effective
+date, applicable statutory, source approvals dan rekonsiliasi harus diterima sebelum
+Formula Gate PASS. Fixture lulus tidak mengaktifkan compensation, payroll payment,
+migration atau deployment. Source nyata tetap private; tests memakai fixture disposable.
 
-Langkah terdekat adalah **kontrak konfigurasi versioned dan run/review draft**:
-pakai preset serta fixture yang ada untuk menentukan bentuk penyimpanan, peserta,
-snapshot dan state. Pertahankan guard tenant/permission dan ADR-005. Tidak meminta
-attendance, bulan payroll aktual atau jawaban operator sebagai syarat drafting.
-
-Penyesuaian nominal, mapping Site, aturan applicable dan akun aktual menyusul pada
-validasi operasional; Material UNKNOWN ditutup sebelum Formula Gate PASS. Fixture
-lulus tidak mengaktifkan compensation, mengesahkan statutory atau mengotorisasi
-migration/deployment operational. Enhancement unrelated tidak menambah paket ini.
+Verification checkpoint: [Setup PMR Bitung](../../07-EVIDENCE/payroll-pmr-bitung-setup-2026-10-04.md).
 
 ## Batch 1 — Source Authority Matrix (checkpoint B)
 
