@@ -215,7 +215,7 @@
 
   <section id="employee-create-parent-panel-payroll-finance" class="employee-create-parent-panel" role="tabpanel" data-employee-create-parent-panel="payroll-finance" hidden>
     <div class="employee-create-card">
-      <div class="employee-create-child-panel">
+      <div class="employee-create-child-panel" id="employee-create-child-payroll" role="tabpanel" data-employee-create-child-panel="payroll" data-employee-create-child-group="payroll-finance">
         <h4>Payroll</h4>
         <div class="employee-create-grid">
           <div class="form-row"><label class="label" for="employee-bank-name">Nama Bank</label><input class="input" id="employee-bank-name" type="text" name="bank_name" placeholder="Nama bank utama" value="{{ employee.bank_name if employee and employee.bank_name else '' }}" {% if not can_add %}disabled{% endif %} /></div>
@@ -231,7 +231,7 @@
 
   <section id="employee-create-parent-panel-legal-compliance" class="employee-create-parent-panel" role="tabpanel" data-employee-create-parent-panel="legal-compliance" hidden>
     <div class="employee-create-card">
-      <div class="employee-create-child-panel">
+      <div class="employee-create-child-panel" id="employee-create-child-legal" role="tabpanel" data-employee-create-child-panel="legal" data-employee-create-child-group="legal-compliance">
         <h4>Legal</h4>
         <div class="employee-create-grid">
           <div class="form-row"><label class="label" for="employee-national-id-number">Nomor KTP</label><input class="input" id="employee-national-id-number" type="text" name="national_id_number" placeholder="Nomor KTP" value="{{ employee.national_id_number if employee and employee.national_id_number else '' }}" {% if not can_add %}disabled{% endif %} /></div>

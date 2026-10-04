@@ -1,37 +1,103 @@
-<section class="gmi-panel" id="gmiReadiness" aria-labelledby="gmiTitle">
-  <h3 id="gmiTitle">Payroll Readiness Matrix</h3>
-  <p class="muted">Periksa kelengkapan sumber sebelum review Payroll. Status ini belum mengizinkan perhitungan GMI.</p>
-  <form id="gmiFilter" class="gmi-filter">
-    <label>Mulai periode<input name="period_start" type="date" required></label>
-    <label>Akhir periode<input name="period_end" type="date" required></label>
-    <label>Jenis run<select name="run_type"><option>REGULAR</option><option>THR</option><option>BONUS</option><option>OFF_CYCLE</option><option>FINAL_PAY</option><option>ADJUSTMENT</option><option>CORRECTION</option></select></label>
-    <label>Employee<input name="search" maxlength="100" placeholder="Nama atau ID"></label>
-    <label>Site<select name="site_id"><option value="">Semua Site</option>{% for site in payroll_matrix_sites %}<option value="{{ site.id }}">{{ site.name }}</option>{% endfor %}</select></label>
-    <label>Position<select name="position_id"><option value="">Semua Position</option>{% for position in payroll_matrix_positions %}<option value="{{ position.id }}">{{ position.name }}</option>{% endfor %}</select></label>
-    <button class="btn primary" type="submit">Periksa sumber</button>
-  </form>
-  <div class="gmi-filter">
-    <label>Status halaman<select id="gmiStatus"><option value="">Semua</option><option>READY</option><option>WARNING</option><option>BLOCKED</option></select></label>
-    <label>Tampilan<select id="gmiView"><option value="simple">Simple</option><option value="detailed">Detailed</option></select></label>
-    <button class="btn secondary" type="button" id="gmiRetry">Muat ulang</button>
-    <button class="btn secondary" type="button" id="gmiNext" disabled>Halaman berikutnya</button>
+<section class="gmi-panel exec-card" id="gmiReadiness" aria-labelledby="gmiTitle">
+  <header class="gmi-panel-header exec-card__header exec-card__header--amber">
+    <div class="exec-card__title-wrap">
+      <div class="exec-card__icon exec-card__icon--amber">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+          <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
+          <path d="m9 14 2 2 4-4"/>
+        </svg>
+      </div>
+      <div>
+        <h3 id="gmiTitle" class="exec-card__title">Payroll Readiness Matrix</h3>
+        <p class="exec-card__subtitle">Audit kelengkapan upstream data: Roster, Attendance, Timesheet terkunci, Overtime approved, BPJS, Pajak &amp; Rekening Bank</p>
+      </div>
+    </div>
+    <span class="exec-badge-pill exec-badge-pill--amber">Upstream Audit</span>
+  </header>
+
+  <div class="exec-card__body">
+    <form id="gmiFilter" class="gmi-filter matrix-filter-form">
+      <div class="matrix-filter-grid">
+        <div class="form-row">
+          <label class="label" for="gmiPeriodStart">Mulai Periode <span class="required-mark">*</span></label>
+          <input class="input" id="gmiPeriodStart" name="period_start" type="date" required>
+        </div>
+        <div class="form-row">
+          <label class="label" for="gmiPeriodEnd">Akhir Periode <span class="required-mark">*</span></label>
+          <input class="input" id="gmiPeriodEnd" name="period_end" type="date" required>
+        </div>
+        <div class="form-row">
+          <label class="label" for="gmiRunType">Jenis Run Payroll</label>
+          <select class="input" id="gmiRunType" name="run_type">
+            <option>REGULAR</option>
+            <option>THR</option>
+            <option>BONUS</option>
+            <option>OFF_CYCLE</option>
+            <option>FINAL_PAY</option>
+            <option>ADJUSTMENT</option>
+            <option>CORRECTION</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="gmiSearch">Pencarian Employee</label>
+          <input class="input" id="gmiSearch" name="search" maxlength="100" placeholder="Nama atau ID...">
+        </div>
+        <div class="form-row">
+          <label class="label" for="gmiSiteId">Site Operasional</label>
+          <select class="input" id="gmiSiteId" name="site_id">
+            <option value="">Semua Site</option>
+            {% for site in payroll_matrix_sites %}
+            <option value="{{ site.id }}">{{ site.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="gmiPositionId">Jabatan / Position</label>
+          <select class="input" id="gmiPositionId" name="position_id">
+            <option value="">Semua Position</option>
+            {% for position in payroll_matrix_positions %}
+            <option value="{{ position.id }}">{{ position.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row matrix-filter-action">
+          <button class="btn primary" type="submit" style="width:100%;justify-content:center;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <span>Periksa Sumber</span>
+          </button>
+        </div>
+      </div>
+    </form>
+    <div class="gmi-filter matrix-op-bar">
+      <div class="matrix-op-bar__left">
+        <div class="form-row">
+          <label class="label" for="gmiStatus">Status Kesiapan</label>
+          <select class="input" id="gmiStatus">
+            <option value="">Semua Status</option>
+            <option>READY</option>
+            <option>WARNING</option>
+            <option>BLOCKED</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="gmiView">Detail Tampilan</label>
+          <select class="input" id="gmiView">
+            <option value="simple">Simple</option>
+            <option value="detailed">Detailed</option>
+          </select>
+        </div>
+      </div>
+      <div class="matrix-op-bar__right">
+        <button class="btn secondary" type="button" id="gmiRetry">Muat ulang</button>
+        <button class="btn secondary" type="button" id="gmiNext" disabled>Halaman berikutnya</button>
+      </div>
+    </div>
+    <p id="gmiMessage" role="status" aria-live="polite">Pilih periode, lalu periksa sumber.</p>
+    <div class="gmi-table" tabindex="0" aria-label="Readiness Employee"><table><thead><tr><th>Employee</th><th>Salary</th><th>Assignment</th><th>Attendance</th><th>OT</th><th>BPJS</th><th>Tax</th><th>Bank</th><th>Payroll</th><th>Detail</th></tr></thead><tbody id="gmiRows"></tbody></table></div>
+    <div id="gmiDetails" aria-live="polite"></div>
   </div>
-  <p id="gmiMessage" role="status" aria-live="polite">Pilih periode, lalu periksa sumber.</p>
-  <div class="gmi-table" tabindex="0" aria-label="Readiness Employee"><table><thead><tr><th>Employee</th><th>Salary</th><th>Assignment</th><th>Attendance</th><th>OT</th><th>BPJS</th><th>Tax</th><th>Bank</th><th>Payroll</th><th>Detail</th></tr></thead><tbody id="gmiRows"></tbody></table></div>
-  <div id="gmiDetails" aria-live="polite"></div>
 </section>
-<style>
-.gmi-filter[hidden],#gmiSetup[hidden],#gmiRecords[hidden],#gmiReadiness[hidden]{display:none}
-.gmi-panel{margin-bottom:20px;padding:20px;border-radius:16px;border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border));background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%);box-shadow:0 4px 16px rgba(0,0,0,.04);min-width:0}
-.gmi-filter{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:16px 20px;border-radius:16px;border:1px solid var(--border);background:var(--panel);margin-bottom:12px}
-.gmi-filter label{display:flex;flex-direction:column;gap:6px;font-size:11px;font-weight:750;text-transform:uppercase;color:var(--muted);letter-spacing:.05em}
-.gmi-filter input,.gmi-filter select{height:40px;max-width:100%;border-radius:10px;border:1.5px solid var(--border);font-size:13.5px;background:var(--panel);color:var(--text);padding:0 10px}
-.gmi-filter input:focus,.gmi-filter select:focus{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
-.gmi-filter button{min-height:40px}.gmi-filter .primary{background:linear-gradient(135deg,#2563eb,#1d4ed8)}
-.gmi-table{overflow-x:auto;border:1px solid var(--border);border-radius:14px}.gmi-table table{width:100%;border-collapse:collapse}.gmi-table th{text-transform:uppercase;font-size:11.5px;background:var(--panel)}.gmi-table td,.gmi-table th{padding:13px 16px;text-align:left;border-bottom:1px solid var(--border)}
-.gmi-check{padding:12px;margin-top:10px;border-radius:12px;background:color-mix(in srgb,var(--panel) 60%,var(--border));overflow-wrap:anywhere}.gmi-check a{display:inline-block;margin:8px}
-.gmi-badge{font-size:12px;font-weight:750}.gmi-badge[data-status=BLOCKED]{color:#ef4444}.gmi-badge[data-status=READY]{color:#10b981}.gmi-badge[data-status=WARNING]{color:#f59e0b}
-html[data-theme=light] .gmi-panel{background:linear-gradient(145deg,#fff,#f8fafc);border-color:rgba(226,232,240,.95);box-shadow:0 3px 12px rgba(148,163,184,.1)}html[data-theme=light] .gmi-badge[data-status=BLOCKED]{color:#dc2626}html[data-theme=light] .gmi-badge[data-status=READY]{color:#059669}
-@media(max-width:600px){.gmi-panel{padding:12px}.gmi-filter{padding:12px}.gmi-filter label{width:100%;min-width:0}.gmi-filter input,.gmi-filter select{width:100%}}
-</style>
 <script src="{{ url_for('static', filename='js/payroll_matrix.js') }}" defer></script>

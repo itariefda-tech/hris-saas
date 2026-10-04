@@ -3,17 +3,19 @@
 {% set heading = 'Live Report' if review else 'Pengajuan beberapa hari' %}
 {% set subtitle = 'Attendance live report dan manual approval' if review else 'Ajukan izin sakit atau presensi susulan dengan rincian tanggal dan bukti.' %}
 {% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_global.css') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_bulk.css') }}?v={{ boot_id }}">
 {% if not review %}<style>.shell,.shell.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}.shell>.sidebar{display:none}.content{max-width:1150px;width:100%;box-sizing:border-box;margin:auto}</style>{% endif %}
 {% endblock %}
 {% block body %}
 {% if review %}
-<div class="hr-settings-shell"><div class="card hr-binder">
+<div class="attendance-global-shell">
   {% set live_report_active = 'bulk_approval' %}
   {% include 'dashboard/_live_report_tabs.html' %}
-  <div class="hr-binder-panel">
+  <div class="hr-binder-panel" style="padding:0; background:transparent; border:none;">
 {% endif %}
-<section class="bulk-workspace" data-bulk-root data-review="{{ '1' if review else '0' }}">
+
+<section class="bulk-workspace {% if review %}exec-card{% endif %}" data-bulk-root data-review="{{ '1' if review else '0' }}">
   {% if not review %}<a class="btn secondary" href="{{ url_for('dashboard_employee') }}">Kembali ke Dashboard</a>{% endif %}
   {% if not review %}
   <nav class="bulk-tabs" aria-label="Pengajuan beberapa hari">
@@ -55,37 +57,74 @@
     </form>
   </section>
   {% endif %}
-  <section class="card" data-bulk-panel="history" {% if not review %}hidden{% endif %}>
-    <div class="bulk-heading"><div><h2>{{ 'Approval Bulk' if review else 'Riwayat pengajuan' }}</h2>{% if review %}<p class="muted">Pengajuan Attendance dari semua Project dalam 7 hari kalender terakhir, termasuk presensi beberapa hari.</p>{% endif %}</div><button type="button" class="btn secondary" data-bulk-refresh aria-label="Refresh daftar approval"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0 1 12-2l2.5 5M4 12l2.5 5a7 7 0 0 0 12-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Refresh</span></button></div>
+
+  <section class="{% if not review %}card{% endif %}" data-bulk-panel="history" {% if not review %}hidden{% endif %}>
     {% if review %}
-    <div class="bulk-review-toolbar">
-      <button class="btn secondary bulk-review-toggle" type="button" data-recent-bulk-toggle aria-pressed="false" aria-controls="recentApprovalsTable" disabled>
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="m7 12 3 3 7-7"></path></svg>
-        <span data-recent-bulk-toggle-label>Bulk</span>
-      </button>
-      <div class="bulk-review-selection" data-recent-selection-toolbar hidden>
-        <span class="muted" data-recent-selection-count role="status" aria-live="polite">0 pengajuan dipilih</span>
-        <button class="btn primary" type="button" data-recent-approve-selected disabled>Setujui terpilih</button>
-        <button class="btn danger" type="button" data-recent-reject-selected disabled>Tolak terpilih</button>
+    <header class="exec-card__header exec-card__header--blue">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--blue">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+            <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
+            <path d="m9 14 2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <h3 class="exec-card__title">Approval Bulk Attendance</h3>
+          <p class="exec-card__subtitle">Pengajuan Attendance dari semua Project dalam 7 hari kalender terakhir, termasuk presensi beberapa hari.</p>
+        </div>
       </div>
-    </div>
-    <p class="muted bulk-review-scroll-hint">Geser tabel ke samping untuk melihat rincian lainnya.</p>
-    <div class="project-table-wrap bulk-review-table-wrap">
-      <table class="table bulk-review-table" id="recentApprovalsTable" aria-label="Approval Attendance semua Project dalam 7 hari terakhir">
-        <thead><tr>
-          <th scope="col" class="bulk-review-project-head"><span data-recent-project-heading>Project</span><label data-recent-select-all-wrap hidden>Semua <input type="checkbox" data-recent-select-all aria-label="Pilih semua pengajuan pada daftar ini" /></label></th><th scope="col">Employee</th><th scope="col">Diajukan</th>
-          <th scope="col">Tanggal Kerja</th><th scope="col">Jenis / Jam</th><th scope="col">Alasan</th>
-          <th scope="col">Bukti</th>
-          <th scope="col" class="bulk-review-action-head">Aksi</th>
-        </tr></thead>
-        <tbody data-recent-approvals aria-live="polite"><tr><td colspan="8" class="muted">Memuat approval semua Project…</td></tr></tbody>
-      </table>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span class="exec-badge-pill exec-badge-pill--green"><span class="attendance-nav-pulse-dot"></span> Live Queue</span>
+        <button type="button" class="btn secondary" data-bulk-refresh aria-label="Refresh daftar approval" style="height:38px; border-radius:10px; font-weight:700; display:inline-flex; align-items:center;">
+          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" style="margin-right:6px;"><path d="M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0 1 12-2l2.5 5M4 12l2.5 5a7 7 0 0 0 12-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </header>
+    {% else %}
+    <div class="bulk-heading">
+      <div>
+        <h2>Riwayat pengajuan</h2>
+      </div>
+      <button type="button" class="btn secondary" data-bulk-refresh aria-label="Refresh daftar approval">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0 1 12-2l2.5 5M4 12l2.5 5a7 7 0 0 0 12-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Refresh</span>
+      </button>
     </div>
     {% endif %}
-    {% if not review %}<div data-bulk-history aria-live="polite">Memuat pengajuan…</div><h3>Izin sakit / cuti</h3><div data-bulk-leaves></div>{% endif %}
+
+    <div {% if review %}class="exec-card__body"{% endif %}>
+      {% if review %}
+      <div class="bulk-review-toolbar" style="margin-bottom:16px;">
+        <button class="btn secondary bulk-review-toggle" type="button" data-recent-bulk-toggle aria-pressed="false" aria-controls="recentApprovalsTable" disabled style="height:38px; border-radius:10px; font-weight:700;">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="m7 12 3 3 7-7"></path></svg>
+          <span data-recent-bulk-toggle-label>Bulk</span>
+        </button>
+        <div class="bulk-review-selection" data-recent-selection-toolbar hidden>
+          <span class="muted" data-recent-selection-count role="status" aria-live="polite">0 pengajuan dipilih</span>
+          <button class="btn primary" type="button" data-recent-approve-selected disabled style="height:38px; border-radius:10px; font-weight:700;">Setujui terpilih</button>
+          <button class="btn danger" type="button" data-recent-reject-selected disabled style="height:38px; border-radius:10px; font-weight:700;">Tolak terpilih</button>
+        </div>
+      </div>
+      <p class="muted bulk-review-scroll-hint">Geser tabel ke samping untuk melihat rincian lainnya.</p>
+      <div class="attendance-table-wrap project-table-wrap bulk-review-table-wrap">
+        <table class="attendance-table table bulk-review-table" id="recentApprovalsTable" aria-label="Approval Attendance semua Project dalam 7 hari terakhir">
+          <thead><tr>
+            <th scope="col" class="bulk-review-project-head"><span data-recent-project-heading>Project</span><label data-recent-select-all-wrap hidden>Semua <input type="checkbox" data-recent-select-all aria-label="Pilih semua pengajuan pada daftar ini" /></label></th><th scope="col">Employee</th><th scope="col">Diajukan</th>
+            <th scope="col">Tanggal Kerja</th><th scope="col">Jenis / Jam</th><th scope="col">Alasan</th>
+            <th scope="col">Bukti</th>
+            <th scope="col" class="bulk-review-action-head">Aksi</th>
+          </tr></thead>
+          <tbody data-recent-approvals aria-live="polite"><tr><td colspan="8" class="muted" style="text-align:center; padding:32px;">Memuat approval semua Project…</td></tr></tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% if not review %}<div data-bulk-history aria-live="polite">Memuat pengajuan…</div><h3>Izin sakit / cuti</h3><div data-bulk-leaves></div>{% endif %}
+    </div>
   </section>
   <p data-bulk-status role="status" aria-live="polite"></p>
 </section>
-{% if review %}</div></div></div>{% endif %}
+{% if review %}</div></div>{% endif %}
 <script src="{{ url_for('static', filename='js/attendance_bulk.js') }}?v={{ boot_id }}" defer></script>
 {% endblock %}

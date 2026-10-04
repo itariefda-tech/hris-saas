@@ -572,7 +572,9 @@
                 {% else %}
                 <span class="exec-source-chip is-web" title="Diupload melalui Web Dashboard Admin">🖥️ Web Admin</span>
                 {% endif %}
+                {% if doc.file_size_bytes|default(none) %}
                 <span class="exec-doc-card__filesize muted">{{ (doc.file_size_bytes / 1024)|round(1) }} KB</span>
+                {% endif %}
               </div>
 
               <div class="exec-doc-card__validity">
@@ -667,7 +669,7 @@
                     {% if doc.document_number %}
                     <span class="employee-doc-identity__number">No: {{ doc.document_number }}</span>
                     {% endif %}
-                    <span class="employee-doc-identity__file muted">{{ doc.original_filename or '-' }} {% if doc.file_size_bytes %}· {{ (doc.file_size_bytes / 1024)|round(1) }} KB{% endif %}</span>
+                    <span class="employee-doc-identity__file muted">{{ doc.original_filename or '-' }} {% if doc.file_size_bytes|default(none) %}· {{ (doc.file_size_bytes / 1024)|round(1) }} KB{% endif %}</span>
                   </div>
                 </div>
               </td>

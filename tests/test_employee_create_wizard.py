@@ -324,7 +324,7 @@ def test_browser_server_retry_and_real_save(wizard_browser, phase13_db):
 
 def test_detail_saves_without_documents_and_keeps_replace_validation(wizard_browser, phase13_db):
     page, context, url = wizard_browser
-    page.goto(url + '/dashboard/admin/employees/9131')
+    page.goto(url + '/dashboard/admin/employees/9131?mode=classic')
     form = page.locator('#employee-create-form')
     replacement = page.locator('[data-doc-replace-form]')
     assert replacement.count() == 1
@@ -339,6 +339,7 @@ def test_detail_saves_without_documents_and_keeps_replace_validation(wizard_brow
         form.locator('.employee-create-actions button[type="submit"]').click()
     assert saved.value.status == 302
     page.wait_for_load_state('networkidle')
+    page.goto(url + '/dashboard/admin/employees/9131?mode=classic')
     assert page.locator('#employee-create-form [name="name"]').input_value() == 'Updated Without Documents', page.locator('.alert').all_text_contents()
     page.reload()
     assert page.locator('#employee-create-form [name="name"]').input_value() == 'Updated Without Documents'
@@ -349,7 +350,7 @@ def test_detail_saves_without_documents_and_keeps_replace_validation(wizard_brow
 
 def test_detail_document_replacement_still_works(wizard_browser, phase13_db):
     page, context, url = wizard_browser
-    page.goto(url + '/dashboard/admin/employees/9131?tab=additional-information&section=documents')
+    page.goto(url + '/dashboard/admin/employees/9131?mode=classic&tab=additional-information&section=documents')
     page.locator('#employee-doc-type-select').select_option('ktp')
     page.locator('#employee-doc-file-input').set_input_files(
         {'name': 'original.pdf', 'mimeType': 'application/pdf', 'buffer': b'%PDF-1.4\noriginal'}

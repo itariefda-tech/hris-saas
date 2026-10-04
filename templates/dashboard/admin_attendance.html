@@ -3,280 +3,386 @@
 {% set heading = "Live Report" %}
 {% set subtitle = "Attendance live report dan manual approval" %}
 
-{% block body %}
-<div class="hr-settings-shell">
-<div class="card hr-binder">
-  {% set live_report_active = "attendance_live" %}
-  {% include "dashboard/_live_report_tabs.html" %}
-  <div class="hr-binder-panel">
-<section class="card attendance-project-filter-panel" aria-label="Filter Attendance Live Report">
-  <form class="attendance-project-filter-grid" method="get" action="{{ url_for('admin.attendance') }}" data-attendance-project-filter>
-    <span class="sr-only">Work Mode mengikuti Roster Employee.</span>
-    <div class="form-row">
-      <select class="input" id="attendance-project-filter" name="site_id" aria-label="Pilih Project">
-        <option value="">Pilih Project</option>
-        {% for site in sites %}
-        <option value="{{ site.id }}" {% if selected_site and selected_site.id == site.id %}selected{% endif %}>{{ site.name or ("Project #" ~ site.id) }}</option>
-        {% endfor %}
-      </select>
-    </div>
-  </form>
-</section>
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_global.css') }}" />
+{% endblock %}
 
-{# Attendance Readiness - Hidden
-{% if workflow_readiness %}
-<section class="card" data-admin-workflow-readiness style="margin-bottom:16px;">
-  <div class="card-header-actions" style="justify-content:space-between;">
-    <div>
-      <h4>Attendance Readiness</h4>
-      <div class="muted small">{{ workflow_readiness.active_employee_count }} employee aktif{% if selected_site %} pada site ini{% endif %}.</div>
+{% block body %}
+<div class="attendance-global-shell">
+
+  <!-- 1. MODERN EXECUTIVE NAVIGATION TABS -->
+  {% set live_report_active = 'attendance_live' %}
+  {% include "dashboard/_live_report_tabs.html" %}
+
+  <!-- ========================================================================= -->
+  <!-- 2. OPERATIONAL SCOPE / LOCATION SELECTOR CARD                             -->
+  <!-- ========================================================================= -->
+  <section class="exec-card attendance-scope-card" aria-label="Filter Attendance Live Report">
+    <header class="exec-card__header exec-card__header--blue">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--blue">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+            <circle cx="12" cy="10" r="3"/>
+          </svg>
+        </div>
+        <div>
+          <h3 class="exec-card__title">Lokasi Operasional / Project Scope</h3>
+          <p class="exec-card__subtitle">Pilih lokasi project untuk memuat telemetri kehadiran real-time dan log audit forensik</p>
+        </div>
+      </div>
+      <div class="exec-badge-pill exec-badge-pill--green">
+        <span class="attendance-nav-pulse-dot"></span> Live Telemetry Aktif
+      </div>
+    </header>
+    <div class="exec-card__body">
+      <form class="attendance-scope-form attendance-project-filter-grid" method="get" action="{{ url_for('admin.attendance') }}" data-attendance-project-filter>
+        <span class="sr-only">Work Mode mengikuti Roster Employee.</span>
+        <div class="attendance-scope-select-wrap form-row">
+          <select class="input attendance-scope-select" id="attendance-project-filter" name="site_id" aria-label="Pilih Project">
+            <option value="">Pilih Project Operasional</option>
+            {% for site in sites %}
+            <option value="{{ site.id }}" {% if selected_site and selected_site.id == site.id %}selected{% endif %}>{{ site.name or ("Project #" ~ site.id) }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% if selected_site %}
+        <div class="attendance-scope-badge">
+          <span>Project Aktif:</span>
+          <strong>{{ selected_site.name }}</strong>
+        </div>
+        {% endif %}
+      </form>
     </div>
-    <span class="badge {{ 'approved' if workflow_readiness.ok else 'pending' }}">{{ 'Siap presensi' if workflow_readiness.ok else 'Perlu setup' }}</span>
-  </div>
-  {% if workflow_readiness.blockers %}
-  <div class="table-wrap" style="margin-top:10px;">
-    <table class="table" aria-label="Attendance readiness blockers">
-      <tbody>
-        {% for blocker in workflow_readiness.blockers %}
-        <tr>
-          <td><strong>{{ blocker.label }}</strong><br><span class="muted">{{ blocker.detail }}</span></td>
-          <td style="text-align:right;"><a class="btn small secondary" href="{{ blocker.href }}">Buka</a></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  </section>
+
+  <!-- ========================================================================= -->
+  <!-- 3. MAIN CONTENT: HERO EMPTY STATE OR OPERATIONAL TELEMETRY DECK           -->
+  <!-- ========================================================================= -->
+  {% if not selected_site %}
+  <div class="attendance-hero-empty site-placeholder">
+    <div class="attendance-hero-empty__icon-deck">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="2"/>
+        <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>
+      </svg>
+    </div>
+    <h3 class="attendance-hero-empty__title">Pilih Project Operasional</h3>
+    <p class="attendance-hero-empty__desc">
+      Silakan pilih salah satu Project atau Lokasi Kerja pada selector di atas untuk menampilkan rekapitulasi kehadiran real-time, filter log telemetri, dan audit forensik perangkat.
+    </p>
+    <div class="attendance-hero-empty__pillars">
+      <div class="attendance-hero-pillar">
+        <div class="attendance-hero-pillar__head">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span>Geofence &amp; GPS</span>
+        </div>
+        <p class="attendance-hero-pillar__text">Validasi koordinat presensi dan radius toleransi jarak meter terhadap lokasi kerja.</p>
+      </div>
+      <div class="attendance-hero-pillar">
+        <div class="attendance-hero-pillar__head">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span>Biometrik &amp; Selfie</span>
+        </div>
+        <p class="attendance-hero-pillar__text">Verifikasi foto selfie langsung saat check-in dan check-out untuk kepastian kehadiran.</p>
+      </div>
+      <div class="attendance-hero-pillar">
+        <div class="attendance-hero-pillar__head">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          <span>Device Integrity</span>
+        </div>
+        <p class="attendance-hero-pillar__text">Deteksi otomatis shared device, multi-account, serta anomali perangkat presensi.</p>
+      </div>
+    </div>
   </div>
   {% else %}
-  <p class="muted small" style="margin:10px 0 0;">Employee, assignment, policy, dan scope site sudah siap untuk presensi.</p>
+
+  <!-- 4. 6-COLUMN KPI DECK (Canonical 3px Top Accent Strips) -->
+  <section class="attendance-kpi-deck admin-attendance-kpi" aria-label="Ringkasan Metrik Kehadiran">
+    <div class="attendance-kpi-card attendance-kpi-card--blue card">
+      <span class="attendance-kpi-card__label">Total Record</span>
+      <strong class="attendance-kpi-card__val value">{{ attendance_kpis.total_records }}</strong>
+      <span class="attendance-kpi-card__sub">Log presensi tercatat</span>
+    </div>
+
+    <div class="attendance-kpi-card attendance-kpi-card--green card">
+      <span class="attendance-kpi-card__label">Hadir Hari Ini</span>
+      <strong class="attendance-kpi-card__val value">{{ attendance_kpis.present_today }}</strong>
+      <span class="attendance-kpi-card__sub">Tepat waktu &amp; terverifikasi</span>
+    </div>
+
+    <div class="attendance-kpi-card attendance-kpi-card--amber card">
+      <span class="attendance-kpi-card__label">Terlambat</span>
+      <strong class="attendance-kpi-card__val value">{{ attendance_kpis.late_today }}</strong>
+      <span class="attendance-kpi-card__sub">Melewati batas toleransi</span>
+    </div>
+
+    <div class="attendance-kpi-card attendance-kpi-card--purple card">
+      <span class="attendance-kpi-card__label">Belum Checkout</span>
+      <strong class="attendance-kpi-card__val value">{{ attendance_kpis.open_checkout_today }}</strong>
+      <span class="attendance-kpi-card__sub">Sesi kerja masih aktif</span>
+    </div>
+
+    <div class="attendance-kpi-card attendance-kpi-card--orange card">
+      <span class="attendance-kpi-card__label">Manual Pending</span>
+      <strong class="attendance-kpi-card__val value">{{ manual_pending_count }}</strong>
+      {% if manual_pending_count > 0 and can_approve_manual %}
+      <a class="attendance-kpi-card__link" href="{{ url_for('admin.approvals', tab='attendance') }}">Review Approval &rarr;</a>
+      {% else %}
+      <span class="attendance-kpi-card__sub">Tidak ada antrean</span>
+      {% endif %}
+    </div>
+
+    <div class="attendance-kpi-card attendance-kpi-card--rose card">
+      <span class="attendance-kpi-card__label">Absen / Tidak Hadir</span>
+      <strong class="attendance-kpi-card__val value">{{ attendance_kpis.absent_today }}</strong>
+      <span class="attendance-kpi-card__sub">Tanpa keterangan / Off</span>
+    </div>
+  </section>
+
+  <!-- 5. ATTENDANCE REPORT & FORENSIC TELEMETRY PANEL -->
+  <section class="exec-card attendance-report-card" id="attendance-report-card" aria-label="Attendance Report &amp; Telemetry">
+    <header class="exec-card__header exec-card__header--teal">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--teal">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="20" x2="18" y2="10"/>
+            <line x1="12" y1="20" x2="12" y2="4"/>
+            <line x1="6" y1="20" x2="6" y2="14"/>
+          </svg>
+        </div>
+        <div>
+          <h3 class="exec-card__title">Attendance Telemetry &amp; Report</h3>
+          <p class="exec-card__subtitle attendance-report-subtitle">Tabel rekaman presensi per rentang tanggal dengan validasi forensik perangkat.</p>
+        </div>
+      </div>
+      <span class="exec-badge-pill exec-badge-pill--blue">Data Persisted</span>
+    </header>
+
+    <div class="exec-card__body">
+      <!-- 12-Column Structured Filter Console -->
+      <form id="attendanceReportFilters" class="attendance-filter-grid attendance-report-filters" method="get" action="{{ url_for('admin.attendance') }}">
+        <input type="hidden" name="site_id" value="{{ selected_site.id }}" />
+
+        <div class="attendance-filter-item attendance-filter-item--view filter-col filter-view">
+          <label for="attendanceReportView">Mode Tampilan</label>
+          <select id="attendanceReportView" name="view" class="input">
+            <option value="live" {% if report_view == 'live' %}selected{% endif %}>Live Presensi (Aktif)</option>
+            <option value="range" {% if report_view == 'range' %}selected{% endif %}>Laporan Rentang Tanggal</option>
+          </select>
+        </div>
+
+        <div class="attendance-filter-item attendance-filter-item--name filter-col filter-name">
+          <label for="attendanceReportSearch">Cari Nama / Email</label>
+          <input id="attendanceReportSearch" name="search" type="text" class="input" placeholder="Ketik nama atau email..." value="{{ filter_search }}" autocomplete="off" />
+        </div>
+
+        <div class="attendance-filter-item attendance-filter-item--method filter-col filter-method">
+          <label for="attendanceReportMethod">Metode Presensi</label>
+          <select id="attendanceReportMethod" name="method" class="input">
+            <option value="" {% if not filter_method %}selected{% endif %}>Semua Metode</option>
+            <option value="gps" {% if filter_method == 'gps' %}selected{% endif %}>GPS (Lokasi)</option>
+            <option value="gps_selfie" {% if filter_method == 'gps_selfie' %}selected{% endif %}>GPSelfie (Biometrik)</option>
+            <option value="qr" {% if filter_method == 'qr' %}selected{% endif %}>QR Code</option>
+            <option value="manual" {% if filter_method == 'manual' %}selected{% endif %}>Manual Approval</option>
+          </select>
+        </div>
+
+        <div class="attendance-filter-item attendance-filter-item--risk filter-col filter-risk">
+          <label for="attendanceReportRisk">Tingkat Risiko</label>
+          <select id="attendanceReportRisk" name="risk_level" class="input">
+            <option value="" {% if not filter_risk %}selected{% endif %}>Semua Risk</option>
+            <option value="low" {% if filter_risk == 'low' %}selected{% endif %}>Low (Normal)</option>
+            <option value="medium" {% if filter_risk == 'medium' %}selected{% endif %}>Medium</option>
+            <option value="high" {% if filter_risk == 'high' %}selected{% endif %}>High (Anomali)</option>
+          </select>
+        </div>
+
+        <!-- Baris 2: Tanggal & Aksi -->
+        <div class="attendance-filter-item attendance-filter-item--range filter-col filter-range">
+          <label for="attendanceReportRangeFrom">Rentang Tanggal (Dari - Sampai)</label>
+          <div class="attendance-range-pair attendance-range-inputs">
+            <div class="range-input date-input">
+              <input id="attendanceReportRangeFrom" name="from" value="{{ filter_range_from }}" type="text" class="input" placeholder="DD/MM/YYYY" data-date-mode="date" autocomplete="off" />
+            </div>
+            <div class="range-input date-input">
+              <input id="attendanceReportRangeTo" name="to" value="{{ filter_range_to }}" type="text" class="input" placeholder="DD/MM/YYYY" data-date-mode="date" autocomplete="off" />
+            </div>
+          </div>
+        </div>
+
+        <div class="attendance-filter-item attendance-filter-item--actions filter-col filter-actions">
+          <div class="attendance-filter-actions filter-actions">
+            <button class="btn primary" type="submit">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right:6px;" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              Terapkan Filter
+            </button>
+            <a class="btn secondary" id="attendanceReportReset" href="{{ url_for('admin.attendance') }}{% if selected_site %}?site_id={{ selected_site.id }}{% endif %}" data-reset-url="{{ url_for('admin.attendance') }}{% if selected_site %}?site_id={{ selected_site.id }}{% endif %}">
+              Reset
+            </a>
+          </div>
+        </div>
+      </form>
+
+      <div class="attendance-filter-helper attendance-report-helper" id="attendanceReportHelper">{{ helper_text }}</div>
+      <div class="alert error" id="attendanceReportAlert" style="display:none; margin-bottom:16px;"></div>
+
+      <!-- Telemetry Data Table -->
+      <div class="attendance-table-wrap table-wrap attendance-report-table-wrap">
+        <table class="attendance-table table attendance-report-table" id="attendanceReportTable" aria-label="Log Telemetri Kehadiran">
+          <thead>
+            <tr>
+              <th>Pegawai &amp; Akun</th>
+              <th>Tanggal &amp; Metode</th>
+              <th>Check-in / Check-out</th>
+              <th>Skor Risiko &amp; Flags</th>
+              <th>Forensik GPS &amp; Perangkat</th>
+              <th>Sumber &amp; Audit</th>
+            </tr>
+          </thead>
+          <tbody id="attendanceReportBody">
+            {% if records %}
+            {% for r in records %}
+            <tr>
+              <td>
+                <div class="attendance-profile-cell">
+                  <div class="attendance-avatar">
+                    {{ (r.employee or 'U')[:1]|upper }}
+                  </div>
+                  <div class="attendance-profile-info">
+                    <span class="attendance-profile-name">{{ r.employee }}</span>
+                    <span class="attendance-profile-email">{{ r.email }}</span>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div style="display:flex; flex-direction:column; gap:4px;">
+                  <strong style="font-size:13px; font-variant-numeric:tabular-nums;">{{ r.date|ddmmyyyy }}</strong>
+                  <div>
+                    {% if r.method == 'gps' %}
+                    <span class="attendance-method-badge attendance-method-badge--gps">GPS</span>
+                    {% elif r.method == 'gps_selfie' %}
+                    <span class="attendance-method-badge attendance-method-badge--selfie">GPSelfie</span>
+                    {% elif r.method == 'qr' %}
+                    <span class="attendance-method-badge attendance-method-badge--qr">QR</span>
+                    {% elif r.method == 'manual' %}
+                    <span class="attendance-method-badge attendance-method-badge--manual">Manual</span>
+                    {% else %}
+                    <span class="attendance-method-badge">{{ r.method|upper }}</span>
+                    {% endif %}
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div style="display:flex; flex-direction:column; gap:4px;">
+                  <span class="attendance-time-pill">
+                    <span class="attendance-time-tag attendance-time-tag--in">IN</span>
+                    {{ r.check_in or '-' }}
+                  </span>
+                  <span class="attendance-time-pill">
+                    <span class="attendance-time-tag attendance-time-tag--out">OUT</span>
+                    {{ r.check_out or '-' }}
+                  </span>
+                </div>
+              </td>
+              <td>
+                <div style="display:flex; flex-direction:column; gap:4px;">
+                  <div>
+                    {% set r_level = (r.risk_level or 'low')|lower %}
+                    {% if r_level == 'high' %}
+                    <span class="attendance-risk-badge attendance-risk-badge--high">High ({{ r.risk_score or 0 }})</span>
+                    {% elif r_level == 'medium' %}
+                    <span class="attendance-risk-badge attendance-risk-badge--medium">Medium ({{ r.risk_score or 0 }})</span>
+                    {% else %}
+                    <span class="attendance-risk-badge attendance-risk-badge--low">Low ({{ r.risk_score or 0 }})</span>
+                    {% endif %}
+                  </div>
+                  <span style="font-size:11.5px; color:var(--muted);">
+                    {{ r.risk_flags_summary or r.review_status or 'Normal' }}
+                  </span>
+                </div>
+              </td>
+              <td>
+                <div style="display:flex; flex-direction:column; gap:4px;">
+                  <span style="font-size:12.5px; font-variant-numeric:tabular-nums; font-weight:600;">
+                    Dist: {{ r.gps_distance_m if r.gps_distance_m is not none else '-' }}m · Akurasi: {{ r.gps_accuracy_m if r.gps_accuracy_m is not none else '-' }}m
+                  </span>
+                  <div>
+                    {% if r.device_shared_flag %}
+                    <span class="attendance-device-pill attendance-device-pill--warn">⚠️ Shared Device</span>
+                    {% elif r.new_device_flag %}
+                    <span class="attendance-device-pill">🆕 New Device</span>
+                    {% else %}
+                    <span class="attendance-device-pill">✓ Device OK</span>
+                    {% endif %}
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div style="display:flex; flex-direction:column; gap:4px;">
+                  <span style="font-size:11.5px; font-weight:750; text-transform:uppercase; color:var(--muted);">
+                    {{ r.source }}
+                  </span>
+                  <div>
+                    {% if r.forensic_id %}
+                    <a class="attendance-forensic-btn" href="/api/attendance/forensic/{{ r.forensic_id }}" target="_blank" rel="noopener">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                      Forensic
+                    </a>
+                    {% else %}
+                    <span style="font-size:11px; color:var(--muted);">{{ r.created_at|display_datetime }}</span>
+                    {% endif %}
+                  </div>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+            {% else %}
+            <tr>
+              <td colspan="6" style="text-align:center; padding:48px 20px; color:var(--muted);">
+                <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+                  </svg>
+                  <strong style="font-size:14px; color:var(--text);">Belum Ada Data Presensi</strong>
+                  <span style="font-size:12.5px;">Tidak ditemukan data telemetri presensi untuk rentang tanggal atau filter yang dipilih.</span>
+                </div>
+              </td>
+            </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- CSV Export Footer Bar -->
+      <div class="attendance-export-bar attendance-report-export">
+        <div class="attendance-export-note">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
+          </svg>
+          <span class="attendance-report-csv-note" id="attendanceReportCsvNote">
+            Tekan tombol CSV untuk menarik data telemetri kehadiran dalam format spreadsheet (.csv).
+          </span>
+        </div>
+        <button class="btn secondary" type="button" id="attendanceReportCsvButton" data-csv-url="{{ url_for('admin.attendance_csv') }}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          Tarik Data CSV
+        </button>
+      </div>
+
+    </div>
+  </section>
   {% endif %}
-</section>
-{% endif %}
-#}
 
-{% if not selected_site %}
-<div class="card site-placeholder">
-  <p class="muted" style="margin:0; font-size:14px;">
-    Pilih Project untuk melihat ringkasan Attendance.
-  </p>
-</div>
-{% else %}
-<div class="muted small" style="margin-bottom:8px;">
-  Project aktif: <strong>{{ selected_site.name }}</strong>
-</div>
-<div class="admin-attendance-panel">
-<section class="card-grid admin-attendance-kpi">
-  <article class="card">
-    <h4>Total Record</h4>
-    <div class="value">{{ attendance_kpis.total_records }}</div>
-  </article>
-  <article class="card">
-    <h4>Hadir Hari Ini</h4>
-    <div class="value">{{ attendance_kpis.present_today }}</div>
-  </article>
-  <article class="card">
-    <h4>Terlambat</h4>
-    <div class="value">{{ attendance_kpis.late_today }}</div>
-  </article>
-  <article class="card">
-    <h4>Belum Checkout</h4>
-      <div class="value">{{ attendance_kpis.open_checkout_today }}</div>
-  </article>
-  <article class="card">
-    <h4>Manual Pending</h4>
-    <div class="value">{{ manual_pending_count }}</div>
-    {% if manual_pending_count > 0 and can_approve_manual %}
-    <div class="muted small" style="margin-top:6px;">
-      <a href="{{ url_for('admin.approvals', tab='attendance') }}" style="color:var(--accent); font-weight:700;">Review di Approval &rarr;</a>
-    </div>
-    {% else %}
-    <div class="muted small" style="margin-top:6px;">Tidak ada pending</div>
-    {% endif %}
-  </article>
-  <article class="card">
-    <h4>Absen/Tidak Hadir</h4>
-    <div class="value">{{ attendance_kpis.absent_today }}</div>
-  </article>
-</section>
+  {% for msg in get_flashed_messages() %}
+  <div class="alert info" style="margin-top:16px;">{{ msg }}</div>
+  {% endfor %}
 
-<section class="card attendance-report-card" id="attendance-report-card">
-  <div class="card-header-actions" style="justify-content:space-between;">
-    <div>
-      <h4>Attendance Report</h4>
-      <div class="muted small attendance-report-subtitle">Tabel report per rentang tanggal.</div>
-    </div>
-  </div>
-  <form id="attendanceReportFilters" class="attendance-report-filters" method="get" action="{{ url_for('admin.attendance') }}">
-    <input type="hidden" name="site_id" value="{{ selected_site.id }}" />
-    <div class="filter-col filter-view">
-      <label for="attendanceReportView">Tampilan</label>
-      <select id="attendanceReportView" name="view" class="input">
-        <option value="live" {% if report_view == 'live' %}selected{% endif %}>Live Presensi</option>
-        <option value="range" {% if report_view == 'range' %}selected{% endif %}>Laporan rentang</option>
-      </select>
-    </div>
-    <div class="filter-col filter-name">
-      <label for="attendanceReportSearch">Nama/e-mail</label>
-      <input id="attendanceReportSearch" name="search" type="text" class="input" placeholder="Semua" value="{{ filter_search }}" autocomplete="off" />
-    </div>
-    <div class="filter-col filter-method">
-      <label for="attendanceReportMethod">Metode</label>
-      <select id="attendanceReportMethod" name="method" class="input">
-        <option value="" {% if not filter_method %}selected{% endif %}>Semua</option>
-        <option value="gps" {% if filter_method == 'gps' %}selected{% endif %}>GPS</option>
-        <option value="gps_selfie" {% if filter_method == 'gps_selfie' %}selected{% endif %}>GPSelf</option>
-        <option value="qr" {% if filter_method == 'qr' %}selected{% endif %}>QR</option>
-        <option value="manual" {% if filter_method == 'manual' %}selected{% endif %}>Manual</option>
-      </select>
-    </div>
-    <div class="filter-col filter-risk">
-      <label for="attendanceReportRisk">Risk</label>
-      <select id="attendanceReportRisk" name="risk_level" class="input">
-        <option value="" {% if not filter_risk %}selected{% endif %}>Semua</option>
-        <option value="low" {% if filter_risk == 'low' %}selected{% endif %}>Low</option>
-        <option value="medium" {% if filter_risk == 'medium' %}selected{% endif %}>Medium</option>
-        <option value="high" {% if filter_risk == 'high' %}selected{% endif %}>High</option>
-      </select>
-    </div>
-    <div class="filter-col filter-range">
-      <label for="attendanceReportRangeFrom">Range</label>
-      <div class="attendance-range-inputs">
-        <div class="range-input">
-          <div class="date-input">
-            <input id="attendanceReportRangeFrom" name="from" value="{{ filter_range_from }}" type="text" class="input" placeholder="DD/MM/YYYY" data-date-mode="date" autocomplete="off" />
-          </div>
-        </div>
-        <div class="range-input">
-          <div class="date-input">
-            <input id="attendanceReportRangeTo" name="to" value="{{ filter_range_to }}" type="text" class="input" placeholder="DD/MM/YYYY" data-date-mode="date" autocomplete="off" />
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="filter-col filter-actions">
-      <div class="filter-actions">
-        <a class="btn secondary" id="attendanceReportReset" href="{{ url_for('admin.attendance') }}{% if selected_site %}?site_id={{ selected_site.id }}{% endif %}" data-reset-url="{{ url_for('admin.attendance') }}{% if selected_site %}?site_id={{ selected_site.id }}{% endif %}">Reset</a>
-        <button class="btn primary" type="submit">Apply</button>
-      </div>
-    </div>
-  </form>
-  <div class="attendance-report-helper" id="attendanceReportHelper">{{ helper_text }}</div>
-  <div class="alert error" id="attendanceReportAlert" style="display:none;"></div>
-  <div class="muted small attendance-report-note">Sumber: sqlite = data persisted, manual = hasil approval manual.</div>
-  <div class="table-wrap attendance-report-table-wrap">
-    <table class="table attendance-report-table" id="attendanceReportTable">
-      <thead>
-        <tr>
-          <th>Nama Pegawai<br><span class="attendance-head-sub">Email</span></th>
-          <th>Tanggal<br><span class="attendance-head-sub">Metode</span></th>
-          <th>Check-in<br><span class="attendance-head-sub">Check-out</span></th>
-          <th>Risk<br><span class="attendance-head-sub">Flags</span></th>
-          <th>Forensic<br><span class="attendance-head-sub">GPS/Device/Selfie</span></th>
-          <th>Sumber<br><span class="attendance-head-sub">Dicatat</span></th>
-        </tr>
-      </thead>
-      <tbody id="attendanceReportBody">
-        {% if records %}
-        {% for r in records %}
-        <tr>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ r.employee }}</strong>
-                <span>Nama pegawai</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ r.email }}</strong>
-                <span>Email</span>
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ r.date|ddmmyyyy }}</strong>
-                <span>Tanggal</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ r.method }}</strong>
-                <span>Metode</span>
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ r.check_in or '-' }}</strong>
-                <span>Check-in</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ r.check_out or '-' }}</strong>
-                <span>Check-out</span>
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ r.risk_score or 0 }} / {{ r.risk_level or 'low' }}</strong>
-                <span>Risk score</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ r.review_status or 'open' }}</strong>
-                <span>{{ r.risk_flags_summary or '-' }}</span>
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ r.gps_accuracy_m if r.gps_accuracy_m is not none else '-' }}m / {{ r.gps_distance_m if r.gps_distance_m is not none else '-' }}m</strong>
-                <span>GPS</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>
-                  {% if r.device_shared_flag %}Shared device{% elif r.new_device_flag %}New device{% else %}Device ok{% endif %}
-                  / {{ r.face_match_status or 'not_checked' }}
-                </strong>
-                <span>Device / Face</span>
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ r.source }}</strong>
-                <span>Sumber</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ r.created_at|display_datetime }}</strong>
-                <span>
-                  {% if r.forensic_id %}
-                  <a href="/api/attendance/forensic/{{ r.forensic_id }}" target="_blank" rel="noopener">Detail</a>
-                  {% else %}
-                  Dicatat
-                  {% endif %}
-                </span>
-              </div>
-            </div>
-          </td>
-        </tr>
-        {% endfor %}
-        {% endif %}
-      </tbody>
-    </table>
-  </div>
-  <div class="attendance-report-export">
-    <div class="attendance-report-csv-note" id="attendanceReportCsvNote">Tekan tombol CSV untuk menarik data CSV.</div>
-    <button class="btn secondary" type="button" id="attendanceReportCsvButton" data-csv-url="{{ url_for('admin.attendance_csv') }}">Tarik data CSV</button>
-  </div>
-</section>
-{% for msg in get_flashed_messages() %}
-<div class="alert info">{{ msg }}</div>
-{% endfor %}
-    </div>
-{% endif %}
-  </div>
 </div>
-</div>
+
 <script src="{{ url_for('static', filename='js/dashboard_admin.js') }}"></script>
 {% endblock %}

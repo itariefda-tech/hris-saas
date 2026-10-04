@@ -3,164 +3,218 @@
 {% set heading = "Live Report" %}
 {% set subtitle = "Attendance live report dan manual approval" %}
 
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_global.css') }}" />
+{% endblock %}
+
 {% block body %}
-<div class="hr-settings-shell">
-<div class="card hr-binder">
+<div class="attendance-global-shell">
+
+  <!-- 1. MODERN EXECUTIVE NAVIGATION TABS -->
   {% set live_report_active = "manual_approval" %}
   {% include "dashboard/_live_report_tabs.html" %}
-  <div class="hr-binder-panel">
-<section class="card attendance-project-filter-panel" aria-label="Filter Manual Approval">
-  <form class="attendance-project-filter-grid" method="get" action="{{ url_for('admin.approvals') }}" data-manual-approval-project-filter>
-    <input type="hidden" name="tab" value="{{ request.args.get('tab', 'attendance') }}">
-    <div class="form-row">
-      <select class="input" id="manual-approval-project-filter" name="site_id" aria-label="Pilih Project">
-        <option value="">Pilih Project</option>
-        {% for site in sites %}
-        <option value="{{ site.id }}" {% if selected_site and selected_site.id == site.id %}selected{% endif %}>{{ site.name or ("Project #" ~ site.id) }}</option>
-        {% endfor %}
-      </select>
-    </div>
-  </form>
-</section>
-<div class="card">
-  <div class="tabs live-report-child-tabs live-report-child-tabs--compact" role="tablist" aria-label="Manual Approval Sections">
-    <button class="tab-btn live-report-child-tab active" data-tab="attendance" type="button" role="tab" aria-selected="true"><span>Attendance</span></button>
-    <button class="tab-btn live-report-child-tab" data-tab="leave" type="button" role="tab" aria-selected="false"><span>Leave</span></button>
-    {% if can_approve_movement %}<button class="tab-btn live-report-child-tab" data-tab="movement" type="button" role="tab" aria-selected="false"><span>Movement & Rehire</span><span class="badge pending">{{ movement_approval_items|length }}</span></button>{% endif %}
-    {% if can_approve_movement %}<button class="tab-btn live-report-child-tab" data-tab="workflow-analytics" type="button" role="tab" aria-selected="false"><span>Workflow Analytics</span></button>{% endif %}
-  </div>
 
-  {% if can_approve_movement %}
-  <div class="tab-panel" id="tab-movement">
-    <div class="muted small">Movement & Rehire menampilkan inbox lintas Project.</div>
-    <div class="alert info">Inbox ini hanya menampilkan request menunggu approval. Reminder dan escalation tidak pernah melakukan auto-approve.</div>
-    <div class="table-wrap">
-      <table class="table approval-table" aria-label="Movement and Rehire approval inbox">
-        <thead><tr><th>Request</th><th>Employee</th><th>Effective</th><th>SLA</th><th>Requester</th><th>Aksi</th></tr></thead>
-        <tbody>
-          {% for item in movement_approval_items %}
-          <tr>
-            <td><strong>{{ item.movement_number }}</strong><div class="muted">{{ "Rehire" if item.movement_type == "REHIRE" else item.movement_type|replace("_", " ")|title }}</div></td>
-            <td><strong>{{ item.employee_name or "-" }}</strong><div class="muted">{{ item.employee_number or "-" }}</div></td>
-            <td>{{ item.effective_date or "-" }}</td>
-            <td><span class="badge {{ 'danger' if item.sla_status == 'overdue' else 'pending' if item.sla_status == 'due_soon' else 'success' }}">{{ item.sla_status|replace("_", " ")|title }}</span><div class="muted">{{ item.sla_hours_remaining if item.sla_hours_remaining is not none else "-" }} jam · Eskalasi {{ item.approval_escalation_level or 0 }}</div></td>
-            <td>User #{{ item.requested_by_user_id or "-" }}<div class="muted">{{ item.requested_at or "-" }}</div></td>
-            <td><a class="btn small primary" href="{{ url_for('admin.employees_movement_status_page', rehire_status='PENDING_APPROVAL' if item.movement_type == 'REHIRE' else none, status='PENDING_APPROVAL' if item.movement_type != 'REHIRE' else none, employee_id=item.employee_id) }}">Review</a></td>
-          </tr>
-          {% else %}
-          <tr><td colspan="6" class="muted">Tidak ada Movement/Rehire menunggu approval.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+  <!-- 2. OPERATIONAL SCOPE / LOCATION SELECTOR CARD -->
+  <section class="exec-card attendance-scope-card attendance-project-filter-panel" aria-label="Filter Manual Approval">
+    <header class="exec-card__header exec-card__header--blue">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--blue">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+            <circle cx="12" cy="10" r="3"/>
+          </svg>
+        </div>
+        <div>
+          <h3 class="exec-card__title">Lokasi Operasional / Project Scope</h3>
+          <p class="exec-card__subtitle">Pilih lokasi project untuk memuat antrean persetujuan presensi &amp; cuti</p>
+        </div>
+      </div>
+      <div class="exec-badge-pill exec-badge-pill--blue">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        Approval Mode
+      </div>
+    </header>
+    <div class="exec-card__body">
+      <form class="attendance-scope-form attendance-project-filter-grid" method="get" action="{{ url_for('admin.approvals') }}" data-manual-approval-project-filter>
+        <input type="hidden" name="tab" value="{{ request.args.get('tab', 'attendance') }}">
+        <div class="attendance-scope-select-wrap form-row">
+          <select class="input attendance-scope-select" id="manual-approval-project-filter" name="site_id" aria-label="Pilih Project">
+            <option value="">Pilih Project</option>
+            {% for site in sites %}
+            <option value="{{ site.id }}" {% if selected_site and selected_site.id == site.id %}selected{% endif %}>{{ site.name or ("Project #" ~ site.id) }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% if selected_site %}
+        <div class="attendance-scope-badge">
+          <span>Project Aktif:</span>
+          <strong>{{ selected_site.name }}</strong>
+        </div>
+        {% endif %}
+      </form>
     </div>
-  </div>
-  {% endif %}
+  </section>
 
-  {% if can_approve_movement %}
-  {% set workflow_summary = workflow_analytics.summary or {} %}
-  <div class="tab-panel" id="tab-workflow-analytics">
-    <div class="muted small">Workflow Analytics menampilkan data lintas Project.</div>
-    <form class="workflow-analytics-period-form" method="get" action="{{ url_for('admin.approvals') }}" aria-label="Filter periode Workflow Analytics">
-      <input type="hidden" name="tab" value="workflow-analytics" />
-      {% if selected_site %}<input type="hidden" name="site_id" value="{{ selected_site.id }}" />{% endif %}
-      <label class="workflow-analytics-period-field"><span>Dari</span><input class="input" type="date" name="workflow_date_from" value="{{ workflow_analytics.period.date_from }}" /></label>
-      <label class="workflow-analytics-period-field"><span>Sampai</span><input class="input" type="date" name="workflow_date_to" value="{{ workflow_analytics.period.date_to }}" /></label>
-      <button class="btn secondary" type="submit">Apply</button>
-      {% if can_export_workflow %}<a class="btn" href="{{ url_for('admin.employees_workflow_analytics_export', date_from=workflow_analytics.period.date_from, date_to=workflow_analytics.period.date_to) }}">Export Audit CSV</a>{% endif %}
-    </form>
-    <div class="workflow-analytics-kpis">
-      <article><span>Total Request</span><strong>{{ workflow_summary.total or 0 }}</strong></article>
-      <article><span>Pending Approval</span><strong>{{ workflow_summary.pending_approval or 0 }}</strong></article>
-      <article><span>SLA Breach</span><strong>{{ workflow_summary.sla_breached or 0 }}</strong><small>{{ workflow_summary.sla_breach_rate_percent or 0 }}%</small></article>
-      <article><span>Rata-rata Approval</span><strong>{{ workflow_summary.avg_approval_hours if workflow_summary.avg_approval_hours is not none else '-' }}</strong><small>jam</small></article>
-      <article><span>Rata-rata Apply</span><strong>{{ workflow_summary.avg_apply_hours if workflow_summary.avg_apply_hours is not none else '-' }}</strong><small>jam</small></article>
-      <article><span>Failed</span><strong>{{ workflow_summary.failed or 0 }}</strong></article>
-    </div>
-    <div class="workflow-analytics-grid">
-      <section class="card">
-        <h3>Tren Workflow</h3>
-        <div class="table-wrap"><table class="table"><thead><tr><th>Tanggal</th><th>Diajukan</th><th>Diputuskan</th><th>Applied</th><th>Breach</th></tr></thead><tbody>
-          {% for item in workflow_analytics.trend %}<tr><td>{{ item.date }}</td><td>{{ item.requested }}</td><td>{{ item.decided }}</td><td>{{ item.applied }}</td><td>{{ item.breached }}</td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada data pada periode ini.</td></tr>{% endfor %}
-        </tbody></table></div>
-      </section>
-      <section class="card">
-        <h3>Performa Approver</h3>
-        <div class="table-wrap"><table class="table"><thead><tr><th>Approver</th><th>Keputusan</th><th>Approve/Reject</th><th>Avg Jam</th><th>Breach</th></tr></thead><tbody>
-          {% for item in workflow_analytics.approvers %}<tr><td>User #{{ item.user_id }}</td><td>{{ item.decisions }}</td><td>{{ item.approved }}/{{ item.rejected }}</td><td>{{ item.avg_approval_hours if item.avg_approval_hours is not none else '-' }}</td><td>{{ item.breached }} ({{ item.breach_rate_percent }}%)</td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada keputusan Approver.</td></tr>{% endfor %}
-        </tbody></table></div>
-      </section>
-    </div>
-  </div>
-  {% endif %}
-
-  <!-- Attendance Tab -->
-  <div class="tab-panel active" id="tab-attendance">
-    {% if not selected_site %}
-    <div class="card site-placeholder"><p class="muted" style="margin:0; font-size:14px;">Pilih Project untuk melihat Manual Approval Attendance.</p></div>
-    {% else %}
-    <div class="approval-tab-toolbar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
-      <div class="tabs" style="margin:0;">
-        <button class="tab-btn attendance-status-filter active" data-status="pending" type="button">Pending</button>
-        <button class="tab-btn attendance-status-filter" data-status="approved" type="button">Approved</button>
-        <button class="tab-btn attendance-status-filter" data-status="rejected" type="button">Rejected</button>
+  <!-- 3. APPROVAL MAIN DECK & SUBTABS -->
+  <div class="exec-card approval-main-deck card">
+    <div class="approval-subtabs-bar">
+      <div class="tabs live-report-child-tabs live-report-child-tabs--compact" role="tablist" aria-label="Manual Approval Sections">
+        <button class="tab-btn live-report-child-tab active" data-tab="attendance" type="button" role="tab" aria-selected="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Attendance</span>
+        </button>
+        <button class="tab-btn live-report-child-tab" data-tab="leave" type="button" role="tab" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Leave</span>
+        </button>
+        {% if can_approve_movement %}
+        <button class="tab-btn live-report-child-tab" data-tab="movement" type="button" role="tab" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          <span>Movement & Rehire</span>
+          <span class="badge pending">{{ movement_approval_items|length }}</span>
+        </button>
+        {% endif %}
+        {% if can_approve_movement %}
+        <button class="tab-btn live-report-child-tab" data-tab="workflow-analytics" type="button" role="tab" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Workflow Analytics</span>
+        </button>
+        {% endif %}
       </div>
     </div>
-    <div id="attendanceAlert" class="alert info" style="display:none;"></div>
-    <div class="table-wrap">
-      <table class="table approval-table approval-attendance-table" aria-label="Manual attendance">
-        <thead>
-          <tr>
-            <th>Diajukan<br><span class="attendance-head-sub">Pegawai</span></th>
-            <th>Tanggal<br><span class="attendance-head-sub">Waktu</span></th>
-            <th>Aksi<br><span class="attendance-head-sub">Alasan</span></th>
-            <th>Status<br><span class="attendance-head-sub">Aksi</span></th>
-          </tr>
-        </thead>
-        <tbody id="attendanceRows" data-can-approve-manual="{{ '1' if can_approve_manual else '0' }}" data-limit="200">
-          <tr>
-            <td colspan="4" class="muted">
-              <span class="spinner" aria-hidden="true"></span>
-              Memuat data...
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    {% endif %}
-  </div>
 
-  <!-- Leave Tab -->
-  <div class="tab-panel" id="tab-leave">
-    {% if not selected_site %}
-    <div class="card site-placeholder"><p class="muted" style="margin:0; font-size:14px;">Pilih Project untuk melihat Manual Approval Leave.</p></div>
-    {% else %}
-    <div id="leaveAlert" class="alert info" style="display:none;"></div>
-    <div class="table-wrap">
-      <table class="table approval-table approval-leave-table" aria-label="Leave pending">
-        <thead>
-          <tr>
-            <th>Diajukan<br><span class="attendance-head-sub">Pegawai</span></th>
-            <th>Tipe<br><span class="attendance-head-sub">Alasan</span></th>
-            <th>Tanggal<br><span class="attendance-head-sub">Status</span></th>
-            <th>Approve<br><span class="attendance-head-sub">Aksi</span></th>
-          </tr>
-        </thead>
-        <tbody id="leaveRows" data-can-approve-leave="{{ '1' if can_approve_leave else '0' }}" data-limit="200">
-          <tr>
-            <td colspan="4" class="muted">
-              <span class="spinner" aria-hidden="true"></span>
-              Memuat data...
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    {% endif %}
-  </div>
+    <div class="approval-tab-content">
 
-</div>
+      {% if can_approve_movement %}
+      <div class="tab-panel" id="tab-movement">
+        <div class="muted small" style="margin-bottom:8px;">Movement & Rehire menampilkan inbox lintas Project.</div>
+        <div class="alert info" style="margin-bottom:16px;">Inbox ini hanya menampilkan request menunggu approval. Reminder dan escalation tidak pernah melakukan auto-approve.</div>
+        <div class="attendance-table-wrap table-wrap">
+          <table class="table approval-table" aria-label="Movement and Rehire approval inbox">
+            <thead><tr><th>Request</th><th>Employee</th><th>Effective</th><th>SLA</th><th>Requester</th><th>Aksi</th></tr></thead>
+            <tbody>
+              {% for item in movement_approval_items %}
+              <tr>
+                <td><strong>{{ item.movement_number }}</strong><div class="muted">{{ "Rehire" if item.movement_type == "REHIRE" else item.movement_type|replace("_", " ")|title }}</div></td>
+                <td><strong>{{ item.employee_name or "-" }}</strong><div class="muted">{{ item.employee_number or "-" }}</div></td>
+                <td>{{ item.effective_date or "-" }}</td>
+                <td><span class="badge {{ 'danger' if item.sla_status == 'overdue' else 'pending' if item.sla_status == 'due_soon' else 'success' }}">{{ item.sla_status|replace("_", " ")|title }}</span><div class="muted">{{ item.sla_hours_remaining if item.sla_hours_remaining is not none else "-" }} jam · Eskalasi {{ item.approval_escalation_level or 0 }}</div></td>
+                <td>User #{{ item.requested_by_user_id or "-" }}<div class="muted">{{ item.requested_at or "-" }}</div></td>
+                <td><a class="btn small primary" href="{{ url_for('admin.employees_movement_status_page', rehire_status='PENDING_APPROVAL' if item.movement_type == 'REHIRE' else none, status='PENDING_APPROVAL' if item.movement_type != 'REHIRE' else none, employee_id=item.employee_id) }}">Review</a></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="6" class="muted" style="text-align:center; padding:32px;">Tidak ada Movement/Rehire menunggu approval.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      {% if can_approve_movement %}
+      {% set workflow_summary = workflow_analytics.summary or {} %}
+      <div class="tab-panel" id="tab-workflow-analytics">
+        <div class="muted small">Workflow Analytics menampilkan data lintas Project.</div>
+        <form class="workflow-analytics-period-form" method="get" action="{{ url_for('admin.approvals') }}" aria-label="Filter periode Workflow Analytics">
+          <input type="hidden" name="tab" value="workflow-analytics" />
+          {% if selected_site %}<input type="hidden" name="site_id" value="{{ selected_site.id }}" />{% endif %}
+          <label class="workflow-analytics-period-field"><span>Dari</span><input class="input" type="date" name="workflow_date_from" value="{{ workflow_analytics.period.date_from }}" /></label>
+          <label class="workflow-analytics-period-field"><span>Sampai</span><input class="input" type="date" name="workflow_date_to" value="{{ workflow_analytics.period.date_to }}" /></label>
+          <button class="btn secondary" type="submit">Apply</button>
+          {% if can_export_workflow %}<a class="btn" href="{{ url_for('admin.employees_workflow_analytics_export', date_from=workflow_analytics.period.date_from, date_to=workflow_analytics.period.date_to) }}">Export Audit CSV</a>{% endif %}
+        </form>
+        <div class="workflow-analytics-kpis">
+          <article><span>Total Request</span><strong>{{ workflow_summary.total or 0 }}</strong></article>
+          <article><span>Pending Approval</span><strong>{{ workflow_summary.pending_approval or 0 }}</strong></article>
+          <article><span>SLA Breach</span><strong>{{ workflow_summary.sla_breached or 0 }}</strong><small>{{ workflow_summary.sla_breach_rate_percent or 0 }}%</small></article>
+          <article><span>Rata-rata Approval</span><strong>{{ workflow_summary.avg_approval_hours if workflow_summary.avg_approval_hours is not none else '-' }}</strong><small>jam</small></article>
+          <article><span>Rata-rata Apply</span><strong>{{ workflow_summary.avg_apply_hours if workflow_summary.avg_apply_hours is not none else '-' }}</strong><small>jam</small></article>
+          <article><span>Failed</span><strong>{{ workflow_summary.failed or 0 }}</strong></article>
+        </div>
+        <div class="workflow-analytics-grid">
+          <section class="card">
+            <h3>Tren Workflow</h3>
+            <div class="attendance-table-wrap table-wrap"><table class="table"><thead><tr><th>Tanggal</th><th>Diajukan</th><th>Diputuskan</th><th>Applied</th><th>Breach</th></tr></thead><tbody>
+              {% for item in workflow_analytics.trend %}<tr><td>{{ item.date }}</td><td>{{ item.requested }}</td><td>{{ item.decided }}</td><td>{{ item.applied }}</td><td>{{ item.breached }}</td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada data pada periode ini.</td></tr>{% endfor %}
+            </tbody></table></div>
+          </section>
+          <section class="card">
+            <h3>Performa Approver</h3>
+            <div class="attendance-table-wrap table-wrap"><table class="table"><thead><tr><th>Approver</th><th>Keputusan</th><th>Approve/Reject</th><th>Avg Jam</th><th>Breach</th></tr></thead><tbody>
+              {% for item in workflow_analytics.approvers %}<tr><td>User #{{ item.user_id }}</td><td>{{ item.decisions }}</td><td>{{ item.approved }}/{{ item.rejected }}</td><td>{{ item.avg_approval_hours if item.avg_approval_hours is not none else '-' }}</td><td>{{ item.breached }} ({{ item.breach_rate_percent }}%)</td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada keputusan Approver.</td></tr>{% endfor %}
+            </tbody></table></div>
+          </section>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Attendance Tab -->
+      <div class="tab-panel active" id="tab-attendance">
+        {% if not selected_site %}
+        <div class="card site-placeholder attendance-hero-empty"><p class="muted" style="margin:0; font-size:14px;">Pilih Project untuk melihat Manual Approval Attendance.</p></div>
+        {% else %}
+        <div class="approval-tab-toolbar">
+          <div class="tabs approval-status-tabs" style="margin:0;">
+            <button class="tab-btn attendance-status-filter active" data-status="pending" type="button">Pending</button>
+            <button class="tab-btn attendance-status-filter" data-status="approved" type="button">Approved</button>
+            <button class="tab-btn attendance-status-filter" data-status="rejected" type="button">Rejected</button>
+          </div>
+        </div>
+        <div id="attendanceAlert" class="alert info" style="display:none; margin-bottom:14px;"></div>
+        <div class="attendance-table-wrap table-wrap">
+          <table class="table approval-table approval-attendance-table" aria-label="Manual attendance">
+            <thead>
+              <tr>
+                <th>Diajukan<br><span class="attendance-head-sub">Pegawai</span></th>
+                <th>Tanggal<br><span class="attendance-head-sub">Waktu</span></th>
+                <th>Aksi<br><span class="attendance-head-sub">Alasan</span></th>
+                <th>Status<br><span class="attendance-head-sub">Aksi</span></th>
+              </tr>
+            </thead>
+            <tbody id="attendanceRows" data-can-approve-manual="{{ '1' if can_approve_manual else '0' }}" data-limit="200">
+              <tr>
+                <td colspan="4" class="muted" style="text-align:center; padding:32px;">
+                  <span class="spinner" aria-hidden="true"></span>
+                  Memuat data...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Leave Tab -->
+      <div class="tab-panel" id="tab-leave">
+        {% if not selected_site %}
+        <div class="card site-placeholder attendance-hero-empty"><p class="muted" style="margin:0; font-size:14px;">Pilih Project untuk melihat Manual Approval Leave.</p></div>
+        {% else %}
+        <div id="leaveAlert" class="alert info" style="display:none; margin-bottom:14px;"></div>
+        <div class="attendance-table-wrap table-wrap">
+          <table class="table approval-table approval-leave-table" aria-label="Leave pending">
+            <thead>
+              <tr>
+                <th>Diajukan<br><span class="attendance-head-sub">Pegawai</span></th>
+                <th>Tipe<br><span class="attendance-head-sub">Alasan</span></th>
+                <th>Tanggal<br><span class="attendance-head-sub">Status</span></th>
+                <th>Approve<br><span class="attendance-head-sub">Aksi</span></th>
+              </tr>
+            </thead>
+            <tbody id="leaveRows" data-can-approve-leave="{{ '1' if can_approve_leave else '0' }}" data-limit="200">
+              <tr>
+                <td colspan="4" class="muted" style="text-align:center; padding:32px;">
+                  <span class="spinner" aria-hidden="true"></span>
+                  Memuat data...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      </div>
+
+    </div>
   </div>
-</div>
 </div>
 
 <!-- Approval Modal -->
