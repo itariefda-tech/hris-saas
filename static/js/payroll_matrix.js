@@ -31,7 +31,14 @@
       });
     }
     const requested = new URLSearchParams(location.search).get('payroll_tab');
-    selectTab(tabs.some(t=>t.dataset.gmiTab===requested) ? requested : 'gmiReadiness');
+    const defaultTab = tabs.some(t=>t.dataset.gmiTab==='gmiStart') ? 'gmiStart' : tabs[0].dataset.gmiTab;
+    selectTab(tabs.some(t=>t.dataset.gmiTab===requested) ? requested : defaultTab);
+    for (const button of document.querySelectorAll('[data-payroll-open-tab]')) {
+      button.addEventListener('click', () => {
+        const tab = tabs.find(t => t.dataset.gmiTab === button.dataset.payrollOpenTab);
+        if (tab) {selectTab(tab.dataset.gmiTab);tab.focus();}
+      });
+    }
   }
   const form = document.getElementById('gmiFilter');
   const rows = document.getElementById('gmiRows');

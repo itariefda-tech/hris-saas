@@ -17,6 +17,9 @@ code_references:
   - services/payroll_design.py
   - tests/test_payroll_design.py
   - tests/test_payroll_design_browser.py
+  - static/js/payroll_workspace.js
+  - templates/dashboard/_payroll_start.html
+  - tests/test_payroll_workspace_browser.py
 ---
 
 # Payroll
@@ -131,6 +134,52 @@ Jumlah hari/shift dimasukkan eksplisit dan belum divalidasi terhadap attendance.
 Formula Gate membatasi pemakaian aktual; pengembangan draft tetap berjalan.
 Verification dan batas checkpoint ada pada
 [evidence modul draft](../07-EVIDENCE/payroll-gmi-draft-module-2026-10-04.md).
+
+## Payroll Management entry and existing flow
+
+Global Payroll defaults to **Mulai di sini**. Its parent tabs are **Rancangan &
+Simulasi → Sumber Data → Records Existing → Pengaturan Existing** after the guide;
+existing `payroll_tab` IDs/deep links remain supported. Guide actions open the
+corresponding tab. Sumber Data reads the canonical readiness diagnostic and source
+links; it is not a GMI calculation/activation action.
+
+Work Plan Review/bulk approval, legacy work-plan comparator and manual overtime
+hours/multiplier/override controls were removed from this page. Their backend
+retirement guards, historical snapshots, export audit columns and compatibility
+contracts remain. Existing profile Overtime Rate remains an upstream Overtime
+input; Payroll consumes approved locked amounts and cannot override them here.
+
+Pengaturan Existing retains the current tenant calendar/cutoff and current Employee
+Payroll Profile. They are active inputs to the existing engine, separate from the
+proposed simultaneous GMI calendars and effective-dated Compensation foundation.
+**Simpan Profil & Generate** awaits successful profile persistence before invoking
+canonical Generate. Save failure never submits Generate; source failure after save
+keeps the saved profile and explicitly reports that generation failed. These are
+two transactions, not an atomic combined command. Permission/tenant/source guards
+remain server-side and do not change. Optional THR/tax period overrides stay with
+the Generate form; Records filters do not determine its Employee or period.
+
+Changing Employee clears prior values/period overrides; stale profile responses
+cannot overwrite the latest selection. Missing profiles start empty; failed loads
+disable writes until retry succeeds. Explicit zero late/absence rates survive
+profile serialization, partial updates, Generate and latest-input projection.
+
+Records filters are shared by Load and **Export CSV**, including workforce scope.
+Changing a filter invalidates displayed rows/KPIs and obsolete requests. CSV keeps
+existing columns for historical consumers; string formula prefixes are escaped.
+Employee/Site text is escaped in the rendered table. Historical and approved rows
+disable adjustment/approval in the UI as required by their API contracts. Feedback
+is visible outside the parent panels and inside the open Detail modal; optional
+feedback nodes cannot turn successful persistence into a fake failure. The KPI counts slips with extra components,
+not verified/completed slips. Guide, filters and KPI surfaces follow Project
+Workspace theme and responsive layout.
+
+Owner accepted the draft simulation shape/flow on 4 October 2026; operational
+operator/policy UAT remains separate. Server GMI template versions, run/review and
+actual formula activation remain pending in the
+[single roadmap](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md).
+See [workspace audit evidence](../07-EVIDENCE/payroll-management-flow-audit-2026-10-04.md)
+for verification and limits.
 
 ## Payroll access dan adjustment contract
 

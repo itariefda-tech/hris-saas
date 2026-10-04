@@ -1,0 +1,16 @@
+<section id="gmiStart" aria-labelledby="gmiTabStart">
+  <div class="payroll-guide-panel">
+    <h3>Mulai menggunakan Payroll</h3>
+    <p>Rancangan GMI tersedia untuk mencoba dua skema. Payroll existing tetap tersedia untuk hasil yang bersumber dari data HRIS. Pilih langkah sesuai kebutuhan Anda.</p>
+    <ol class="payroll-guide-steps">
+      <li><div><strong>1. Coba rancangan dua skema</strong><p>Pilih contoh Head Office atau Outsourcing, atur komponen dan hitung kedua periode. Semua angka contoh bersifat buatan. Draf saat ini tersimpan di browser; hasilnya belum menjadi slip gaji.</p></div><button class="btn primary" type="button" data-payroll-open-tab="gmiDesign">Buka Rancangan &amp; Simulasi</button></li>
+      <li><div><strong>2. Periksa kesiapan sumber HRIS</strong><p>Pilih Employee/Site dan rentang tanggal pada Sumber Data, lalu Periksa. Lihat sumber untuk membuka workspace yang perlu dilengkapi. Pemeriksaan ini membaca data HRIS dan tidak menghitung gaji GMI.</p></div><button class="btn secondary" type="button" data-payroll-open-tab="gmiReadiness">Buka Sumber Data</button></li>
+      <li><div><strong>3. Kelola hasil Payroll existing</strong><p>Untuk alur existing: siapkan profil, pastikan Timesheet dan Overtime selesai direview serta periode terkunci, lalu Generate. Pada Records, Load periode, buka Detail, periksa komponen, simpan penyesuaian draft jika perlu dan Approve sesuai akses.</p></div><div class="btn-row"><button class="btn secondary" type="button" data-payroll-open-tab="gmiSetup">Profil &amp; Generate Existing</button><button class="btn secondary" type="button" data-payroll-open-tab="gmiRecords">Buka Records Existing</button></div></li>
+    </ol>
+  </div>
+  <div class="payroll-guide-panel">
+    <h3>Arah lanjutan modul GMI</h3>
+    <p>Setelah UAT rancangan: konfigurasi dengan versi tersimpan di server → payroll run dan review snapshot → validasi rumus serta sumber HRIS → slip, pembayaran dan laporan → UAT aktual dan aktivasi. Struktur modul dapat dilanjutkan dengan data buatan sebelum kehadiran nyata tersedia.</p>
+    <p class="muted">Data aktual mengikuti Employee &amp; Assignment → Roster / Attendance → Timesheet approved/locked + Overtime approved / periode terkunci → Payroll. Site adalah identitas penempatan; Client adalah customer pemilik kontrak. Simulasi tidak dapat diubah menjadi gaji nyata hanya dengan mengganti label.</p>
+  </div>
+</section>

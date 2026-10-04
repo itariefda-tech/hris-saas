@@ -1,0 +1,215 @@
+"""Payroll workspace flows against a disposable DB and a local authenticated server."""
+import csv
+from io import StringIO
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+import app as p
+from tests.test_payroll_batch1_safety import payroll  # noqa: F401
+from tests.test_outsource_enterprise_playwright_smoke import (
+    _ServerThread, _free_port, _launch_chromium, _login_browser_context, sync_playwright,
+)
+
+_authenticated_current_user = p._current_user
+
+
+@pytest.fixture
+def workspace_browser(payroll, monkeypatch):
+    if sync_playwright is None:
+        pytest.skip("Playwright missing")
+    application, actor, pid, _ = payroll
+    monkeypatch.setattr(p, "_current_user", _authenticated_current_user)
+    monkeypatch.setattr(p, "_company_profile_onboarding_gate_denial", lambda *a, **k: None)
+    conn = p._db_connect()
+    conn.execute("UPDATE users SET password_hash=? WHERE id=?", (p._generate_password_hash("secret123"), actor.id))
+    conn.commit(); conn.close()
+    server = _ServerThread(application, _free_port())
+    base = f"http://127.0.0.1:{server.server.server_port}"
+    server.start()
+    try:
+        with sync_playwright() as pw:
+            browser = _launch_chromium(pw)
+            context = browser.new_context(base_url=base, viewport={"width": 1440, "height": 1000})
+            _login_browser_context(context, base, actor.email)
+            page = context.new_page(); errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            yield page, context, pid, actor
+            assert errors == []
+            browser.close()
+    finally:
+        server.stop()
+
+
+def select_profile(page, email="stage5@test.local"):
+    with page.expect_response(lambda response: "/api/payroll/profile?" in response.url) as loaded:
+        page.locator("#employeeEmail").select_option(email)
+    assert loaded.value.status == 200
+    page.locator("#salaryBase:enabled").wait_for()
+
+
+def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace_browser):
+    page, _, pid, _ = workspace_browser
+    page.goto("/dashboard/admin/payroll?period=2026-07", wait_until="networkidle")
+    # A cached template can lack the newly added optional feedback node. It must
+    # not turn successful profile/Payroll persistence into a fake Generate failure.
+    page.locator("#payrollDetailAlert").evaluate("el => el.remove()")
+    assert page.locator("#gmiStart").is_visible()
+    assert page.locator("#payrollWorkPlanReview, #payrollDryRunSection, #btnApproveWorkPlanReview, #btnBulkApproveWorkPlanReview, #payrollOvertimeHours, #payrollOvertimeAmount, #payrollOvertimeMultiplier").count() == 0
+    page.locator('[data-payroll-open-tab="gmiReadiness"]').click()
+    assert page.locator("#gmiReadiness").is_visible()
+    page.locator("#gmiTabStart").click()
+    page.locator('[data-payroll-open-tab="gmiSetup"]').click()
+    page.locator("#btnTogglePayrollSetup").click()
+    select_profile(page)
+    page.locator("#salaryBase").fill("6000000")
+    page.locator("#potonganTelat").fill("0")
+    page.locator("#potonganAbsen").fill("0")
+    page.locator("#payrollProfileScheme").select_option("FULL_MONTHLY_DEDUCTION")
+    page.locator('[data-payroll-allowance="tetap"]').fill("700000")
+    page.locator('[data-payroll-deduction="loan"]').fill("350000")
+    page.locator("#payrollOvertimeRate").fill("90000")
+    page.locator("#payrollTaxStatus").select_option("TK1")
+    page.locator("#payrollBpjsEnabled").uncheck()
+    posted = []
+    page.on("request", lambda request: posted.append(request) if request.method == "POST" and "/api/payroll/" in request.url else None)
+    with page.expect_response(lambda response: response.url.endswith("/api/payroll/generate")) as generated:
+        page.locator('#payrollGenerateForm [type="submit"]').click()
+    assert generated.value.status == 200, generated.value.text()
+    assert [urlsplit(request.url).path for request in posted] == ["/api/payroll/profile", "/api/payroll/generate"]
+    assert not {"overtime_hours", "overtime_amount", "overtime_multiplier", "workforce_scope"} & posted[-1].post_data_json.keys()
+    record = generated.value.json()["data"]
+    assert record["id"] == pid
+    assert record["official_calculation_source"] == "approved_timesheet_and_overtime"
+    assert record["breakdown"]["overtime"]["amount"] == pytest.approx(225000)
+    assert record["tunjangan"] == 700000
+    assert record["potongan_lain"] == 350000
+    try:
+        page.locator("#payrollDetailModal.show").wait_for()
+    except Exception as error:
+        raise AssertionError(page.locator("#payrollAlert").inner_text()) from error
+    assert page.locator("#gmiRecords").is_visible()
+    profile = p._get_payroll_profile_for_employee("stage5@test.local")
+    assert profile["salary_base"] == 6000000
+    assert profile["potongan_telat_rate"] == profile["potongan_absen_rate"] == 0
+    assert profile["tax_status"] == "TK1"
+    assert profile["bpjs_enabled"] is False
+    page.reload(wait_until="networkidle")
+    page.locator("#gmiTabSetup").click(); page.locator("#btnTogglePayrollSetup").click()
+    select_profile(page)
+    assert page.locator("#salaryBase").input_value() == "6000000"
+    assert page.locator("#potonganAbsen").input_value() == "0"
+    assert page.locator('[data-payroll-allowance="tetap"]').input_value() == "700000"
+
+
+def test_profile_switch_reset_error_retry_and_failed_save_do_not_generate(workspace_browser):
+    page, _, _, _ = workspace_browser
+    conn = p._db_connect()
+    conn.execute("""INSERT INTO employees (tenant_id,nik,name,email,no_hp,address,gender,status_nikah,is_active,client_id,site_id)
+        VALUES (50100,'SYN-WORKSPACE-2','Synthetic No Profile','no-profile@test.local','','','M','single',1,50200,50300)""")
+    conn.commit(); conn.close()
+    p._upsert_payroll_profile_for_employee("stage5@test.local", potongan_telat_rate=0, potongan_absen_rate=0)
+    page.goto("/dashboard/admin/payroll?payroll_tab=gmiSetup&period=2026-07", wait_until="networkidle")
+    page.locator("#btnTogglePayrollSetup").click(); select_profile(page)
+    assert page.locator("#potonganTelat").input_value() == "0"
+    page.locator("#payrollThrAmount").fill("1000000")
+    select_profile(page, "no-profile@test.local")
+    assert page.locator("#salaryBase").input_value() == ""
+    assert page.locator('[data-payroll-allowance="tetap"]').input_value() == ""
+    assert page.locator("#payrollThrAmount").input_value() == ""
+    page.route("**/api/payroll/profile?*", lambda route: route.fulfill(status=403, json={"ok": False, "message": "Profil tidak dapat diakses."}))
+    page.locator("#employeeEmail").select_option("stage5@test.local")
+    page.wait_for_function("document.querySelector('#payrollAlert').textContent.includes('tidak dapat diakses')")
+    assert page.locator("#salaryBase").input_value() == ""
+    assert page.locator("#btnSavePayrollProfile").is_disabled()
+    assert page.locator('#payrollGenerateForm [type="submit"]').is_disabled()
+    page.unroute("**/api/payroll/profile?*")
+    page.locator("#btnRetryPayrollProfile").click(); page.locator("#salaryBase:enabled").wait_for()
+    assert page.locator("#salaryBase").input_value() == "10000000"
+    attempted = []
+    page.on("request", lambda request: attempted.append(request.url) if request.method == "POST" else None)
+    page.route("**/api/payroll/profile", lambda route: route.fulfill(status=503, json={"ok": False, "message": "Simpan gagal."}))
+    before = p._get_payroll_by_employee_period("stage5@test.local", "2026-07")
+    page.locator('#payrollGenerateForm [type="submit"]').click()
+    page.wait_for_function("document.querySelector('#payrollAlert').textContent.includes('Simpan gagal')")
+    assert not any(url.endswith("/api/payroll/generate") for url in attempted)
+    assert p._get_payroll_by_employee_period("stage5@test.local", "2026-07") == before
+    assert page.locator("#payrollAlert").is_visible()
+
+
+def test_cutoff_form_persists_and_returns_to_settings_tab(workspace_browser):
+    page, _, _, actor = workspace_browser
+    page.goto("/dashboard/admin/payroll?payroll_tab=gmiSetup", wait_until="networkidle")
+    page.locator("#payrollCycleSchedule").select_option("MID_MONTH")
+    page.locator("#payrollCutoffDay").fill("15")
+    page.locator("#payrollCutoffTime").fill("23:59")
+    page.locator("#payrollReviewDays").fill("2")
+    page.locator("#payrollCycleEffectiveFrom").fill("2026-01-01")
+    with page.expect_response(lambda response: response.request.method == "POST" and "/payroll/settings/pay-cycle-cutoff" in response.url) as saved:
+        page.locator('[data-payroll-cycle-cutoff-form] [type="submit"]').click()
+    assert saved.value.status == 302, saved.value.text()
+    page.wait_for_url("**/payroll?payroll_tab=gmiSetup")
+    assert page.locator("#gmiSetup").is_visible()
+    assert page.locator("#payrollCycleSchedule").input_value() == "MID_MONTH"
+    config = p._payroll_cycle_cutoff_config(actor.tenant_id)
+    assert config["payroll_schedule"] == "MID_MONTH"
+    assert config["cutoff_day"] == 15 and config["review_days"] == 2
+    page.reload(wait_until="networkidle")
+    assert page.locator("#gmiSetup").is_visible()
+    assert page.locator("#payrollCutoffTime").input_value() == "23:59"
+
+
+def test_export_filter_history_readonly_escaped_text_and_mobile(workspace_browser, tmp_path):
+    page, _, pid, _ = workspace_browser
+    hostile_name = '=SUM(1,2) <img src=x onerror="window.payrollInjected=true">'
+    conn = p._db_connect()
+    conn.execute("UPDATE employees SET name=? WHERE id=50500", (hostile_name,))
+    conn.execute("UPDATE payroll SET official_calculation_source='attendance_summary_by_cycle' WHERE id=?", (pid,))
+    conn.commit(); conn.close()
+    before = p._get_payroll_by_id(pid)
+    page.goto("/dashboard/admin/payroll?payroll_tab=gmiRecords&period=2026-07", wait_until="networkidle")
+    page.locator("#clientSelect").select_option("50200")
+    page.locator("#siteSelect").select_option("50300")
+    page.locator("#workforceScopeSelect").select_option("customer")
+    page.locator("#statusSelect").select_option("draft")
+    with page.expect_response(lambda response: "/api/payroll/list?" in response.url) as listed:
+        page.locator("#btnLoadPayroll").click()
+    assert listed.value.status == 200
+    page.locator("#payrollRows button").first.wait_for()
+    assert hostile_name in page.locator("#payrollRows").inner_text()
+    assert page.locator("#payrollRows img").count() == 0
+    assert page.evaluate("window.payrollInjected === undefined")
+    assert page.locator("#btnExportExcel").inner_text() == "Export CSV"
+    with page.expect_response(lambda response: "/api/payroll/list?" in response.url) as exported, page.expect_download() as downloaded:
+        page.locator("#btnExportExcel").click()
+    assert parse_qs(urlsplit(listed.value.url).query) == parse_qs(urlsplit(exported.value.url).query)
+    downloaded.value.save_as(tmp_path / "export.csv")
+    csv_rows = list(csv.reader(StringIO((tmp_path / "export.csv").read_text())))
+    assert len(csv_rows) == 2
+    assert csv_rows[1][0] == "'" + hostile_name
+    assert len(csv_rows[0]) == len(csv_rows[1]) == 47
+    page.locator("#payrollRows button").first.click(); page.locator("#payrollDetailModal.show").wait_for()
+    assert "Legacy" in page.locator("#detailOfficialSource").inner_text()
+    assert page.locator("#btnSavePayroll").is_disabled()
+    assert page.locator("#btnApprovePayroll").is_disabled()
+    page.locator("#btnCloseDetail").click()
+    page.locator("#periodSelect").select_option("")
+    page.locator("#gmiTabSetup").click(); page.locator("#btnTogglePayrollSetup").click()
+    assert page.locator("#period").input_value() == "2026-07"
+    page.locator("#gmiTabStart").click()
+    page.locator('[data-payroll-open-tab="gmiDesign"]').click()
+    assert page.locator("#gmiDesign").is_visible()
+    page.locator("#gmiTabStart").click()
+    for theme in ("light", "dark"):
+        page.evaluate("theme => document.documentElement.dataset.theme=theme", theme)
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.locator("#gmiTabRecords").click()
+        assert page.locator("#payrollKpis").evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 1
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.locator("#gmiTabStart").click()
+        page.locator("#gmiTabSetup").click()
+        assert page.locator("#generateForm").is_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.locator("#gmiTabStart").click()
+    assert p._get_payroll_by_id(pid) == before

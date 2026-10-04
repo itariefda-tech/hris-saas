@@ -48,6 +48,7 @@ def test_action_permissions_are_separate(payroll, monkeypatch):
     for endpoint, kwargs in actions:
         assert call(application, actor, endpoint, "POST", **kwargs)[0] == 403, endpoint
     assert call(application, actor, "payroll_detail", payroll_id=pid)[0] == 200
+
     monkeypatch.setattr(p, "_tenant_user_has_permission", lambda u, key: key == "manage_payroll")
     assert call(application, actor, "payroll_update", "POST", {"tunjangan": 1000}, payroll_id=pid)[0] == 200
     assert call(application, actor, "payroll_approve", "POST", payroll_id=pid)[0] == 403
@@ -59,6 +60,32 @@ def test_action_permissions_are_separate(payroll, monkeypatch):
     unscoped = p.User(id=59998, email="unscoped@test.local", role="hr_superadmin", name="Unscoped", tier="enterprise")
     monkeypatch.setattr(p, "_current_user", lambda: unscoped)
     assert call(application, unscoped, "payroll_list")[0] == 403
+
+
+def test_explicit_zero_deduction_rates_survive_profile_save_partial_update_and_generate(payroll):
+    application, actor, _, _ = payroll
+    payload = {"employee_email": "stage5@test.local", "salary_base": 6000000,
+               "potongan_telat_rate": 0, "potongan_absen_rate": 0}
+    status, body = call(application, actor, "payroll_profile", "POST", payload)
+    assert status == 200
+    assert body["data"]["potongan_telat_rate"] == body["data"]["potongan_absen_rate"] == 0
+    p._upsert_payroll_profile_for_employee("stage5@test.local", salary_base=6000000)
+    profile = p._get_payroll_profile_for_employee("stage5@test.local")
+    assert profile["potongan_telat_rate"] == profile["potongan_absen_rate"] == 0
+    status, body = call(application, actor, "payroll_generate", "POST", dict(payload, period="2026-07"))
+    assert status == 200
+    assert body["data"]["late_deduction_rate"] == body["data"]["absent_deduction_rate"] == 0
+    assert body["data"]["official_calculation_source"] == "approved_timesheet_and_overtime"
+    latest = p._latest_payroll_input_for_employee("stage5@test.local")
+    assert latest["potongan_telat_rate"] == latest["potongan_absen_rate"] == 0
+    workflow = p._canonical_workflow_process_item(
+        stage="payroll", employee=p._employee_by_email("stage5@test.local"),
+        period_start="2026-07-18", period_end="2026-07-18", payroll_period="2026-07",
+        actor=actor, batch_key="synthetic-zero-rates",
+    )
+    record = p._get_payroll_by_id(workflow["payroll_id"])
+    assert record["late_deduction_rate"] == record["absent_deduction_rate"] == 0
+    assert workflow["approval_bypassed"] is False
 
 
 def test_foreign_tenant_resource_reads_and_writes_are_denied(payroll, monkeypatch):

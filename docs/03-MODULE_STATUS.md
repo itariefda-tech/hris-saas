@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: repository
 owner: platform
-last_verified: 2026-09-27
+last_verified: 2026-10-04
 verified_against_commit: worktree
 supersedes:
   - docs/07-EVIDENCE/regression-reports/progress_updated_moudul_HRIS_Enterprise_outsource.md
@@ -40,7 +40,7 @@ before starting this code. Local copy/drop rehearsals do not certify live migrat
 | Attendance | FUNCTIONAL — MANUAL DEVICE UAT PENDING | [attendance.md](05-MODULES/attendance.md) | Roster readiness → events → calculations is certified; physical GPS/camera/QR remains manual. |
 | Leave | FUNCTIONAL | [leave.md](05-MODULES/leave.md) | Request lifecycle, canonical approval state, Attendance effect, and paid/unpaid Payroll effect are certified. |
 | Timesheet & Overtime | FUNCTIONAL | [timesheet-overtime.md](05-MODULES/timesheet-overtime.md) | Generate/review/approve/lock, Overtime approval/calculation/period lock, and Payroll consumption are certified. |
-| Payroll | FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING | [payroll.md](05-MODULES/payroll.md) | Official locked Timesheet/Overtime source and representative calculation/approval are certified; target policy/cutover sign-off remains. |
+| Payroll | FUNCTIONAL — MANUAL OPERATOR/POLICY UAT PENDING | [payroll.md](05-MODULES/payroll.md) | Existing official locked Timesheet/Overtime flow remains; Payroll Management has a guide and retired controls removed. GMI synthetic shape/flow UAT accepted by owner 2026-10-04; server configuration/run and actual policy/cutover sign-off remain pending on the single GMI roadmap. |
 | PKWT | PARTIAL | [pkwt.md](05-MODULES/pkwt.md) | Exact Employee identity and period containment exist; target-environment operation remains. |
 | Reporting | PARTIAL | [reporting.md](05-MODULES/reporting.md) | Read-only projections/exports exist; each report still requires parity with its domain owner. |
 | Patrol Ops | PARTIAL / ADD-ON | [patrol-ops.md](05-MODULES/patrol-ops.md) | Optional guarded add-on exists; production evidence remains explicit. |

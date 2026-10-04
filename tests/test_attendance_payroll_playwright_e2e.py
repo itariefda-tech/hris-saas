@@ -2,6 +2,7 @@ from datetime import date
 import json
 from pathlib import Path
 import sys
+import threading
 
 import pytest
 
@@ -111,6 +112,15 @@ def test_canonical_attendance_to_payroll_browser_flow_persists_and_revalidates_a
     flask_app.config.update(TESTING=True)
     port = _free_port()
     server = _ServerThread(flask_app, port)
+    # Drain in-flight requests before monkeypatch restores the fixture DB path.
+    # Employee pages prefetch panels and poll settings; shutting only the accept
+    # loop can leave a request using a different DB after test teardown.
+    request_threads = []
+    process_request_thread = server.server.process_request_thread
+    def tracked_request_thread(request, client_address):
+        request_threads.append(threading.current_thread())
+        process_request_thread(request, client_address)
+    server.server.process_request_thread = tracked_request_thread
     server.start()
     base_url = f"http://127.0.0.1:{port}"
     page_errors = []
@@ -131,7 +141,8 @@ def test_canonical_attendance_to_payroll_browser_flow_persists_and_revalidates_a
                 "pageerror",
                 lambda error: page_errors.append(f"{employee_page.url}: {error}"),
             )
-            employee_page.goto(f"{base_url}/dashboard/pegawai-enterprise/attendance", wait_until="networkidle")
+            employee_page.goto(f"{base_url}/dashboard/pegawai-enterprise/attendance", wait_until="domcontentloaded")
+            employee_page.locator("[data-v2-capture-gps]:enabled").wait_for()
             assert employee_page.locator("[data-v2-att-method]").get_attribute("value") == "gps"
             employee_page.locator("[data-v2-capture-gps]").click()
             employee_page.locator("[data-v2-coordinate-line]").filter(has_text="/").wait_for()
@@ -151,7 +162,8 @@ def test_canonical_attendance_to_payroll_browser_flow_persists_and_revalidates_a
                 employee_page.locator('[data-v2-attendance-action="checkout"]').click()
             assert checkout_response.value.status == 200
             employee_page.locator("[data-v2-attendance-status-line]").filter(has_text="Check-out tercatat").wait_for()
-            employee_page.reload(wait_until="networkidle")
+            employee_page.reload(wait_until="domcontentloaded")
+            employee_page.locator("[data-v2-attendance-list]:visible").filter(has_text="checkout").wait_for()
             attendance_text = employee_page.locator("[data-v2-attendance-list]:visible").inner_text().lower()
             assert "checkin" in attendance_text
             assert "checkout" in attendance_text
@@ -245,11 +257,7 @@ def test_canonical_attendance_to_payroll_browser_flow_persists_and_revalidates_a
             assert page.locator('[data-tso-period-action="lock"]').count() == 0
 
             page.goto(f"{base_url}/dashboard/admin/payroll", wait_until="networkidle")
-            page.locator("#periodSelect").evaluate(
-                "(node, value) => { if (![...node.options].some(o => o.value === value)) node.add(new Option(value, value)); }",
-                seeded["period"],
-            )
-            page.locator("#periodSelect").select_option(seeded["period"])
+            page.locator("#gmiTabSetup").click()
             page.locator("#btnTogglePayrollSetup").click()
             page.locator(
                 f'#employeeEmail option[value="{seeded["employee_email"]}"]'
@@ -279,6 +287,11 @@ def test_canonical_attendance_to_payroll_browser_flow_persists_and_revalidates_a
             browser.close()
     finally:
         server.stop()
+        server.join(timeout=5)
+        for thread in request_threads:
+            thread.join(timeout=10)
+        assert not any(thread.is_alive() for thread in request_threads), "Fixture requests must finish before DB teardown"
+        server.server.server_close()
 
     conn = presensi._db_connect()
     try:

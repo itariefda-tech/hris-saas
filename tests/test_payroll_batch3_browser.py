@@ -20,6 +20,7 @@ def test_matrix_browser_desktop_mobile_retry_reload(payroll, monkeypatch):
             _login_browser_context(context,base,actor.email)
             page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.goto('/dashboard/admin/payroll',wait_until='networkidle')
+            page.locator('#gmiTabReadiness').click()
             def query():
                 page.locator('#gmiFilter [name=period_start]').fill('2026-07-18')
                 page.locator('#gmiFilter [name=period_end]').fill('2026-07-18')

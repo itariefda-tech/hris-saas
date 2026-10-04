@@ -1992,20 +1992,24 @@ def test_shift_workmode_phase9_payroll_work_plan_review_helper():
     assert summary["cutover_ready"] is False
 
 
-def test_shift_workmode_phase9_payroll_review_ui_markers():
+def test_shift_workmode_phase9_payroll_retired_review_is_archival_only():
     root = Path(presensi.__file__).resolve().parent
     payroll_template = (root / "templates" / "dashboard" / "admin_payroll.html").read_text(encoding="utf-8")
+    payroll_js = (root / "static" / "js" / "payroll_workspace.js").read_text(encoding="utf-8")
     client_js = (root / "static" / "js" / "client_dashboard.js").read_text(encoding="utf-8")
 
-    assert "data-payroll-work-plan-review" in payroll_template
-    assert "payrollReviewStatus" in payroll_template
-    assert "payrollWorkPlanReviewNote" in payroll_template
-    assert "work_plan_review" in payroll_template
-    assert "Critical Diff Keys" in payroll_template
-    assert "Under Minimum Work Days" in payroll_template
+    assert "data-payroll-work-plan-review" not in payroll_template
+    assert "payrollReviewStatus" not in payroll_template
+    assert "payrollWorkPlanReviewNote" not in payroll_template
+    assert "payrollDryRunSection" not in payroll_template
+    assert "work_plan_review" in payroll_js  # historical CSV contract remains
+    assert "Critical Diff Keys" in payroll_js
+    assert "Under Minimum Work Days" in payroll_js
+    assert "/work-plan-review/" not in payroll_js
     assert "under_minimum_work_days" in client_js
     assert "Potongan Kurang Minimum" in client_js
-    assert "recent_roster_audit" in payroll_template
+    assert "recent_roster_audit" not in payroll_template
+    assert "btnApprovePayroll" in payroll_template
 
 
 def test_shift_workmode_phase10_payroll_v2_cutover_status_is_retired(workforce_saas_baseline_db):
@@ -2257,8 +2261,9 @@ def test_shift_workmode_phase12_ui_and_endpoint_markers():
     assert "settings_payroll_v2_pilot_runbook" in app_text
     assert "settings_payroll_v2_sync_schedules" in app_text
     assert "_sync_employee_schedules_to_rosters" in app_text
-    assert "btnBulkApproveWorkPlanReview" in payroll_template
-    assert "payrollReviewPendingApproval" in payroll_template
+    assert "btnBulkApproveWorkPlanReview" not in payroll_template
+    assert "payrollReviewPendingApproval" not in payroll_template
+    assert "btnApprovePayroll" in payroll_template
     assert "data-payroll-v2-default-policy" in settings_template
     assert "data-payroll-v2-pilot-runbook" in settings_template
     assert "data-payroll-v2-schedule-sync" in settings_template

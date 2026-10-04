@@ -21,6 +21,9 @@ code_references:
   - services/payroll_design.py
   - tests/test_payroll_design.py
   - tests/test_payroll_design_browser.py
+  - static/js/payroll_workspace.js
+  - templates/dashboard/_payroll_start.html
+  - tests/test_payroll_workspace_browser.py
 ---
 
 # REAL GMI PAYROLL — EXECUTION ROADMAP
@@ -41,19 +44,20 @@ perubahan Payroll.
 
 ### Ringkasan posisi sekarang untuk owner
 
-**Diperbarui 4 Oktober 2026; checkpoint aplikasi `fa61807` di `dev`.**
+**Diperbarui 4 Oktober 2026; UAT draft `fa61807` diterima owner tanpa kendala;
+checkpoint perapian Payroll Management pada worktree `dev`.**
 Mulai membaca dari ringkasan ini, peta enam tahap, lalu checklist UAT di bawah.
 Bagian Phase A–O dan checkpoint bertanggal dipakai ketika memerlukan detail teknis.
 
 | Yang ingin diketahui | Jawaban saat ini |
 |---|---|
-| **Sudah sampai mana?** | Checkpoint **tahap 2–3: konfigurasi contoh dan simulasi sudah bisa dicoba**. Arah modul tahap 1 disepakati; tahap 2–3 belum lengkap sebagai payroll operasional. |
-| **UI sudah ada?** | **Ya, di code `dev`: Global Payroll → Rancangan & Simulasi**. Ada Konfigurasi contoh, Komponen dan Hasil simulasi. Browser lokal telah diuji; ketersediaan pada server yang digunakan owner belum diverifikasi. |
+| **Sudah sampai mana?** | **UAT bentuk/alur simulasi tahap 2–3 diterima**, lalu Payroll Management dirapikan sebagai checkpoint G1. Konfigurasi server dan run/review GMI masih langkah berikut; tahap 2–3 belum lengkap sebagai payroll operasional. |
+| **UI sudah ada?** | **Ya: Global Payroll → Mulai di sini** menjadi panduan. Tab berikutnya Rancangan & Simulasi, Sumber Data, Records Existing dan Pengaturan Existing. Versi pada host aplikasi owner tetap perlu mengikuti code `dev`; tidak ada deployment otomatis. |
 | **Apa yang sudah bekerja?** | Dua kalender bersama, preset Head Office/Outsourcing, basis bulanan/harian, 11 earning editable dari kamus 27 kode, potongan/alokasi, rincian nilai × faktor, simpan/reload draft di browser. |
 | **Apa yang belum ada pada modul GMI baru?** | Master konfigurasi tersimpan di server, payroll run/review/approval baru, perhitungan BPJS/PPh21/net final, serta pembayaran/laporan GMI lengkap. Flow Payroll existing bukan bukti bahwa seluruh flow GMI baru selesai. |
 | **Apa langkah berikutnya?** | **P0 konfigurasi versioned**: draft disimpan di server, perubahan mempunyai versi dan draft dapat dibuka ulang. Sesudah itu **run/review draft**: buat kelompok perhitungan, lihat hasil/masalah dan tinjau snapshot dengan data sintetis. |
 | **Arahnya ke mana?** | Modul dua skema yang dapat dikonfigurasi → run/review → struktur pembayaran/slip/laporan → validasi aturan/sumber aktual dan aktivasi. Head Office konteks utama; SII referensi outsourcing. |
-| **Apa yang owner cek sekarang?** | **UAT draft bentuk/alur** memakai checklist di bawah. Status owner UAT **BELUM DILAPORKAN**; tes otomatis lulus belum berarti owner menerima tampilan/alurnya. |
+| **Apa hasil UAT owner?** | Owner melaporkan **“Sudah; sesuai tanpa kendala”** untuk Rancangan & Simulasi pada 4 Oktober 2026. Ini acceptance bentuk/alur draft, bukan pengesahan rumus, gaji individu, sumber aktual atau pembayaran. Detail versi host/hasil formula aktual tidak dilaporkan. |
 
 Angka **1/15 atau 6,7%** di bagian teknis menghitung fase yang seluruh syarat
 akhirnya terpenuhi, termasuk acceptance operasional. Angka itu tidak mengukur
@@ -63,6 +67,9 @@ saja. Bukti checkpoint aplikasi berada pada
 [evidence modul draft](../../07-EVIDENCE/payroll-gmi-draft-module-2026-10-04.md).
 
 ### UAT draft yang sudah bisa dicoba
+
+**Status: diterima owner, 4 Oktober 2026, tanpa kendala.** Checklist tetap disimpan
+sebagai acuan; tidak perlu mengulang UAT yang sama untuk memulai konfigurasi/run draft.
 
 Gunakan aplikasi development yang memuat `dev` terbaru dan akun HR/Admin dengan
 akses Payroll. Buka **Payroll → Rancangan & Simulasi**; path langsung
@@ -93,6 +100,38 @@ Setiap checkpoint berikut memperbarui ringkasan di atas: **posisi, UI yang terse
 apa yang sudah/belum bekerja, hasil UAT owner dan satu langkah berikutnya**. UAT
 draft dapat berjalan bersamaan dengan drafting kontrak konfigurasi/run; belum ada
 hasil UAT bukan alasan meminta attendance atau keputusan operator untuk development.
+
+### Dari halaman mana mulai, dan lanjut batch mana setelah UAT?
+
+Mulai dari **Payroll Management → Mulai di sini**. Untuk rancangan GMI, buka
+**Rancangan & Simulasi**; dua kalender memakai struktur komponen yang sama.
+Untuk melihat apakah data HRIS sudah siap, buka **Sumber Data**, pilih Employee/Site
+dan tanggal, tekan Periksa, lalu **Lihat sumber**. Tautan per blocker menuju owner
+Employee/Assignment/Timesheet/Overtime sesuai akses. Diagnostik tidak menghasilkan
+gaji dan belum mengizinkan engine GMI aktual.
+
+Flow operasional **existing** yang masih tersambung:
+**Pengaturan Existing → pilih Employee / muat profil → simpan profil → sumber
+Timesheet approved/locked + Overtime approved / periode terkunci → Simpan Profil &
+Generate → Records Existing / Detail → review dan penyesuaian draft → Approve**.
+Profil disimpan di server; klik Generate menyimpan input profil terlebih dahulu.
+Jika Generate ditolak karena sumber belum siap, profil tetap tersimpan dan belum
+ada hasil payroll baru yang berhasil dibuat. Records historis/approved read-only.
+Flow ini bukan pengganti run GMI baru atau bukti formula GMI/BPJS/PPh21 final.
+
+| Urutan setelah UAT draft | Pemetaan teknis existing | Hasil konkret / batas |
+|---|---|---|
+| **Checkpoint sekarang: rapikan halaman dan alur existing** | **Phase G1 / Batch 3**, dengan regression A/B/F | Hilangkan kontrol Work Plan Review/comparator/manual OT yang dihentikan; pertahankan histori dan reader/API compatibility. Panduan dan flow profil → Generate → Detail harus teruji. |
+| **P0 berikut: konfigurasi server dengan versi** | Lanjutkan **C/E** yang sudah dirancang pada Batch 1–2 sebagai prerequisite **K / Batch 4** | Simpan template kedua kalender dan versi komponen; draft bisa dibuka ulang. Reuse Compensation Payroll-owned untuk rate Site+Position / Employee exception; tidak membuat master salary/penempatan kedua. Save browser dan profile current existing belum memenuhi ini. |
+| **Run/review GMI dengan fixture** | **K → J draft → G2/L, Batch 4** | Buat kelompok perhitungan, peserta, snapshot, trace, error dan review; retry/reload tidak menduplikasi. Sumber buatan tetap diberi status draft; approval/payment aktual tetap ditolak. Tidak perlu attendance nyata untuk membangun flow ini. |
+| **Sambungkan dan validasi sumber aktual** | Tutup **B/F + H/I / Batch 3**, lalu aktifkan **J/K/G2/L / Batch 4** setelah Formula Gate | Ganti adapter input contoh dengan sumber canonical dan rate approved/effective; bandingkan setiap komponen serta total. Jika kehadiran belum ada, langkah data aktual belum bisa dibuktikan, tetapi pembangunan modul tetap berjalan. |
+| **Slip, pembayaran, laporan dan aktivasi** | **M/N/O / Batch 5** | Pakai snapshot approved, pisahkan approval/payment/publication; UAT aktual dan acceptance aktivasi tersendiri. Export CSV bukan bukti pembayaran. |
+
+**Tidak mengulang Batch 1/2 atau meminta keputusan operator sebagai syarat
+pembangunan.** Jalur development terdekat adalah **P0 konfigurasi C/E → Batch 4
+K/J/G2/L**. H/I tetap terbuka untuk validasi aktual; UAT simulasi yang diterima tidak
+mengubah Formula Gate menjadi PASS. Bukti audit dan acceptance ada pada
+[evidence Payroll Management](../../07-EVIDENCE/payroll-management-flow-audit-2026-10-04.md).
 
 ### Enam tahap dan syarat selesai
 
@@ -818,7 +857,8 @@ benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpe
 
 ## NEXT EXECUTABLE BATCH
 
-**Current, 4 Oktober 2026 — lanjutkan modul draft tahap 2–4.** Ikuti
+**Current, 4 Oktober 2026 — UAT simulasi diterima; lanjutkan P0 konfigurasi C/E
+dan kontrak K menuju Batch 4 J/K/G2/L (tahap 2–4).** Ikuti
 [peta owner](#mulai-di-sini--peta-pemasangan-payroll-gmi). G1 diagnostic Matrix,
 foundation kompensasi dan reference pack P0 sudah tersedia lokal; tidak perlu
 mengerjakan ulang blueprint/synthetic pack sebagai deliverable yang belum ada.
@@ -827,6 +867,8 @@ Tab Rancangan & Simulasi merupakan checkpoint pertama: dua kalender selalu terse
 nilai/metode earning dan potongan editable, contoh Head Office/Outsourcing memakai
 angka buatan, hasil menampilkan trace dan status statutory belum dikonfigurasi.
 Simpan di browser belum merupakan master konfigurasi server atau payroll run.
+Owner telah melaporkan UAT tanpa kendala. Perapian Payroll Management adalah
+checkpoint G1 tambahan; tidak menutup full Phase G atau Formula Gate H/I.
 
 Langkah terdekat adalah **kontrak konfigurasi versioned dan run/review draft**:
 pakai preset serta fixture yang ada untuk menentukan bentuk penyimpanan, peserta,
@@ -985,6 +1027,15 @@ Resolver contract rancangan:
 serta immutable approved result. **Yang belum:** compensation history table, effective
 resolver, source precedence, mid-period prorata dan migration. C design checkpoint
 selesai; final C tetap menunggu POL-02 dan E.
+
+**Catatan authority untuk paragraf historis di atas:** deskripsi tersebut adalah
+checkpoint Batch 1, bukan status runtime terbaru. Foundation history/resolver dan
+migration Compensation telah tersedia pada Batch 2 di
+`services/payroll_compensation.py` dan
+`migrations/20260926_payroll_compensation_batch2.sql`, default-off dan tanpa backfill.
+Kontrak terbaru ada di [Payroll canonical](../../05-MODULES/payroll.md).
+UI konfigurasi GMI berikutnya harus memakai ownership/versi tersebut; foundation
+tersedia tidak berarti migration/approval rate atau activation operasional selesai.
 
 ## Batch 1 — Conceptual Run Grain untuk gate B/H/K
 

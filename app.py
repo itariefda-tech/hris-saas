@@ -47652,8 +47652,8 @@ def _canonical_workflow_process_item(
         employee.get("email") or "",
         payroll_period or period_start[:7],
         salary_base,
-        potongan_telat_rate=float(profile.get("potongan_telat_rate") or PAYROLL_DEFAULT_LATE_DEDUCTION),
-        potongan_absen_rate=float(profile.get("potongan_absen_rate") or PAYROLL_DEFAULT_ABSENT_DEDUCTION),
+        potongan_telat_rate=float(profile.get("potongan_telat_rate") if profile.get("potongan_telat_rate") is not None else PAYROLL_DEFAULT_LATE_DEDUCTION),
+        potongan_absen_rate=float(profile.get("potongan_absen_rate") if profile.get("potongan_absen_rate") is not None else PAYROLL_DEFAULT_ABSENT_DEDUCTION),
         require_canonical=True,
         actor=actor,
     )
@@ -74400,8 +74400,8 @@ def _latest_payroll_input_for_employee(
             "employee_email": record.get("employee_email"),
             "employee_name": record.get("employee_name"),
             "salary_base": record.get("salary_base") or 0,
-            "potongan_telat_rate": record.get("late_deduction_rate") or PAYROLL_DEFAULT_LATE_DEDUCTION,
-            "potongan_absen_rate": record.get("absent_deduction_rate") or PAYROLL_DEFAULT_ABSENT_DEDUCTION,
+            "potongan_telat_rate": record.get("late_deduction_rate") if record.get("late_deduction_rate") is not None else PAYROLL_DEFAULT_LATE_DEDUCTION,
+            "potongan_absen_rate": record.get("absent_deduction_rate") if record.get("absent_deduction_rate") is not None else PAYROLL_DEFAULT_ABSENT_DEDUCTION,
             "potongan_lain": record.get("potongan_lain") or 0,
             "tunjangan": record.get("tunjangan") or 0,
             "period": record.get("period"),
@@ -74428,8 +74428,8 @@ def _payroll_profile_payload(row: dict | None) -> dict | None:
             if row.get("payroll_scheme") in {PAYROLL_SCHEME_PRORATED, PAYROLL_SCHEME_FULL_MONTHLY}
             else None
         ),
-        "potongan_telat_rate": row.get("late_deduction_rate") or PAYROLL_DEFAULT_LATE_DEDUCTION,
-        "potongan_absen_rate": row.get("absent_deduction_rate") or PAYROLL_DEFAULT_ABSENT_DEDUCTION,
+        "potongan_telat_rate": row.get("late_deduction_rate") if row.get("late_deduction_rate") is not None else PAYROLL_DEFAULT_LATE_DEDUCTION,
+        "potongan_absen_rate": row.get("absent_deduction_rate") if row.get("absent_deduction_rate") is not None else PAYROLL_DEFAULT_ABSENT_DEDUCTION,
         "potongan_lain": row.get("potongan_lain") or 0,
         "tunjangan": row.get("tunjangan") or 0,
         "tax_status": row.get("tax_status") or "",
@@ -74557,8 +74557,8 @@ def _upsert_payroll_profile_for_employee(
             if payroll_scheme in {PAYROLL_SCHEME_PRORATED, PAYROLL_SCHEME_FULL_MONTHLY}
             else current.get("payroll_scheme")
         ),
-        "late_deduction_rate": float(potongan_telat_rate if potongan_telat_rate is not None else current.get("potongan_telat_rate") or PAYROLL_DEFAULT_LATE_DEDUCTION),
-        "absent_deduction_rate": float(potongan_absen_rate if potongan_absen_rate is not None else current.get("potongan_absen_rate") or PAYROLL_DEFAULT_ABSENT_DEDUCTION),
+        "late_deduction_rate": float(potongan_telat_rate if potongan_telat_rate is not None else current.get("potongan_telat_rate") if current.get("potongan_telat_rate") is not None else PAYROLL_DEFAULT_LATE_DEDUCTION),
+        "absent_deduction_rate": float(potongan_absen_rate if potongan_absen_rate is not None else current.get("potongan_absen_rate") if current.get("potongan_absen_rate") is not None else PAYROLL_DEFAULT_ABSENT_DEDUCTION),
         "potongan_lain": float(potongan_lain if potongan_lain is not None else (_payroll_component_total(deduction_payload) if deductions is not None else current.get("potongan_lain") or 0)),
         "tunjangan": float(tunjangan if tunjangan is not None else (_payroll_component_total(allowance_payload) if allowances is not None else current.get("tunjangan") or 0)),
         "tax_status": _normalize_tax_status(tax_status if tax_status is not None else current.get("tax_status") or ""),
@@ -97587,7 +97587,7 @@ def admin_bp() -> Blueprint:
             flash("Skema Gaji & Cutoff berhasil disimpan.")
         except ValueError as exc:
             flash(str(exc))
-        return redirect(url_for("admin.payroll"))
+        return redirect(url_for("admin.payroll", payroll_tab="gmiSetup"))
 
     @bp.route("/billing", methods=["GET"])
     def billing():
