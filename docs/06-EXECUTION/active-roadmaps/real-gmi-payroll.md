@@ -44,13 +44,16 @@ perubahan Payroll.
 
 ### Ringkasan posisi sekarang untuk owner
 
-**Rilis UAT 5 Oktober 2026 telah dipush ke `dev`, dipromosikan ke `main`, dan
-dideploy ke VPS pada image `0010126f1a8d`.** Healthcheck aplikasi dan integritas
-database lulus. Pengguna dapat memeriksa halaman Setup Payroll dan Project filter,
-tetapi form tarif belum terbuka di VPS karena sumber rate privat dan tabel schema
-belum dipasang. UAT simpan/reload konfigurasi belum tersedia; gaji final tetap
-blocked. Rincian release, backup, tes dan cakupan UAT ada di
-[evidence deploy UAT](../../07-EVIDENCE/payroll-pmr-uat-deployment-2026-10-05.md).
+**Aktivasi UAT VPS 5 Oktober 2026 telah diizinkan pengguna.** Schema additive
+Compensation/Setup sudah dipasang setelah backup dan rehearsal, tanpa perubahan
+baris bisnis; sumber privat dan pilihan khusus periode 2026-09 sudah tersedia di
+volume persistent. Perbaikan pembacaan `PAYROLL_SETUP_SOURCE_DIR` dipush ke `dev`
+dan dipromosikan ke `main`, kemudian dideploy pada image `7cebe91d36c8` yang healthy.
+Integritas database `ok`, foreign-key violations nol. Form tarif dan penyimpanan
+DRAFT siap untuk UAT operator; authenticated live save/reload belum dilakukan.
+Rincian deployment, backup, tes dan
+batas UAT ada di [evidence aktivasi storage](../../07-EVIDENCE/payroll-pmr-uat-storage-2026-10-05.md).
+Gaji final dan approval tarif tetap blocked.
 
 **Preflight read-only VPS, 5 Oktober 2026:** Site canonical PT. PRIMA MAKMUR BITUNG
 memiliki 25 Assignment efektif (21 Security Officer, 2 SECWAN, 2 DANRU).
@@ -58,7 +61,7 @@ Seluruh 518 hari kerja di roster memiliki sepasang punch import mentah; 257 hari
 Libur Kerja tanpa punch. Namun tidak ada hasil Attendance final, Timesheet, atau
 Overtime period lock. PTKP kosong pada seluruh cohort, profil Finance belum
 verified, dan nomor/status BPJS belum lengkap. Tabel Compensation/Setup versi baru
-belum terpasang di VPS, routing approval tarif belum ada, serta katalog komponen
+belum terpasang pada saat preflight (sekarang sudah dipasang), routing approval tarif belum ada, serta katalog komponen
 masih PROPOSED. **Gaji final dan approval tarif tetap BLOCKED.** Source angka,
 jumlah dan urutan tindakan ada di [preflight periode](../../07-EVIDENCE/payroll-pmr-preflight-2026-10-05.md).
 
@@ -75,7 +78,8 @@ scheduled payday 30 September, mapping canonical Position, active/inactive rate,
 Compensation draft sebagai owner tarif, lalu konfigurasi immutable versioned
 per Site/periode. Reload server, idempotent retry, stale-version dan scoped guards
 diimplementasikan. Schema dipasang eksplisit; tidak ada auto-migration/activation.
-Konfigurasi masih DRAFT dan belum dipasang di VPS. Actual statutory, catalogue
+Penyimpanan versi DRAFT sudah dipasang di VPS; operator belum menyimpan konfigurasi
+periode melalui session mereka. Actual statutory, catalogue
 treatment acceptance, compensation approval dan approved/locked time tetap gate
 berikutnya. Tanggal pembayaran aktual/tax recognition tidak disamakan dengan
 scheduled payday. Pengguna mengikuti rekomendasi **Gross** berdasarkan jejak potongan
@@ -101,8 +105,9 @@ terdistribusi melalui Git.
   tenant/Site yang telah diverifikasi, di luar Git. Tidak ada baris personal yang diimpor.
 - **Flow setup:** pilih PT. PRIMA MAKMUR BITUNG → pilih bulan/tahun → pilih jabatan →
   tinjau tarif Excel → aktif/nonaktif eksplisit → pilih Position → Periksa Setup →
-  simpan versi server (setelah migration/feature deployment).
-  Periode dan tahun efektif belum dipilih otomatis. REPORT/Timesheet memuat header
+  simpan versi server dengan status DRAFT.
+  Default khusus periode 2026-09 berasal dari keputusan pengguna; periode lain
+  tetap memerlukan pilihan eksplisit. REPORT/Timesheet memuat header
   periode berbeda; operator melihat catatan sumber.
 - **Project lain:** form setup disembunyikan; alert muncul sejak HTML awal di seluruh
   parent tab. API menolak Project tanpa source binding. Flow existing tetap mengikuti
@@ -887,11 +892,13 @@ benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpe
 
 ## NEXT EXECUTABLE BATCH
 
-Rilis UAT sudah tersedia di VPS. Untuk membuka UAT form tarif/persistence diperlukan
-langkah terpisah memasang schema additive Compensation/Setup dan menyediakan sumber
-tarif Site-bound pada storage privat. Ini menulis ke sumber daya production dan
-memerlukan otorisasi eksplisit sebelum dijalankan. Sampai itu dilakukan, uji halaman
-filter dan status fail-closed saja; jangan mengklaim konfigurasi sudah tersimpan.
+Aktivasi schema dan sumber privat sudah diizinkan dan diterapkan pada VPS.
+Checkpoint berikutnya adalah **manual UAT operator**: buka Setup Payroll untuk
+Site 7/periode 2026-09, periksa tarif dan mapping SO/SECWAN/DANRU, simpan DRAFT lalu
+reload untuk memeriksa persistence dan versi. Sumber Excel tersedia; konfigurasi
+periode belum tersimpan sampai operator menjalankan Save melalui session mereka.
+Periksa juga alert belum siap pada Project lain. UAT ini tidak memberi approval tarif
+atau mengaktifkan kalkulasi final. [Bukti aktivasi](../../07-EVIDENCE/payroll-pmr-uat-storage-2026-10-05.md).
 
 Preflight operasional 5 Oktober menemukan 25 profil PTKP belum terisi,
 20 profil Finance unverified dan 5 profil belum ada. Tidak ada
@@ -904,7 +911,7 @@ serta penerimaan treatment komponen/routing sebelum tarif dapat diajukan ke
 Compensation. Jangan menjalankan kalkulasi gaji final dari import event mentah.
 
 **Current, 5 Oktober 2026: konfigurasi server draft PT. PRIMA MAKMUR BITUNG periode
-16 Agustus–15 September 2026 tersedia lokal.** Tarif September dari Lookup, explicit
+16 Agustus–15 September 2026 tersedia untuk UAT VPS.** Tarif September dari Lookup, explicit
 inactive blanks, effective interval, scheduled payday 30 September, canonical Position
 mapping, 27 komponen, BPJS per program dan metode PPh21 tersambung ke versi immutable.
 Tarif tetap milik Compensation. Rekomendasi Gross dan half-up hasil akhir earning
@@ -912,8 +919,7 @@ non-statutory diterima sebagai pilihan draft periode ini, dengan sumber tersimpa
 Project lain tetap belum siap disetup. G1 diagnostic Matrix dan reference P0 tetap
 dependency engineering; draft tidak mengaktifkan Formula Gate.
 
-Prioritas berikutnya: rollout additive terpisah setelah authorization, lalu mapping
-rate untuk seluruh Position yang muncul pada Assignment periode, accepted catalogue
+Setelah UAT: validasi mapping rate untuk seluruh Position yang muncul pada Assignment periode, accepted catalogue
 treatment/routing dan Compensation approval. Lengkapi applicability/profile BPJS,
 PTKP/TER/YTD, formula/unit/absence eligibility, approved/locked time dan snapshot run.
 Jangan menganggap Attendance import normal sebagai Timesheet approval atau gaji final.

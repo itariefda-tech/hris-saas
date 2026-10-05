@@ -1,7 +1,7 @@
 ---
 title: PT. PRIMA MAKMUR BITUNG Setup Payroll UAT deployment
 document_type: evidence
-status: EVIDENCE
+status: ACTIVE
 module: payroll
 owner: payroll
 last_verified: 2026-10-05
@@ -34,6 +34,12 @@ appeared during the startup wait, then health check passed and container became
 healthy; no rollback was needed.
 
 ## Available UAT on VPS
+
+**Correction from the subsequent authorized activation:** the source was already
+present in the persistent `/data/payroll-setup` directory. This checkpoint checked
+the application default directory; the application had not mapped the environment
+setting into Flask config. See [storage activation](payroll-pmr-uat-storage-2026-10-05.md)
+for the corrected diagnosis, migration, source defaults and later deployment.
 
 After an authorized Payroll user signs in, they can review the shared Project
 filter, Setup Payroll tab, title, scope alert and loading/error states. Selecting
