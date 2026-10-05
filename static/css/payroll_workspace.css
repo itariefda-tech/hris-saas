@@ -6,9 +6,10 @@
 
 /* ── Base Container & Layout ── */
 #payrollWorkspace.payroll-workspace {
+  --payroll-panel-gap: 14px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--payroll-panel-gap, 14px);
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
@@ -16,8 +17,39 @@
 #payrollWorkspace .card,
 #payrollWorkspace .table-wrap { min-width: 0; max-width: 100%; }
 
+/* Unified panel spacing across direct children and section children */
+#payrollWorkspace > *,
+#payrollWorkspace > section > *,
+#payrollWorkspace > #gmiStart > *,
+#payrollWorkspace > #gmiDesign > *,
+#payrollWorkspace > #gmiReadiness > *,
+#payrollWorkspace > #gmiRecords > *,
+#payrollWorkspace > #gmiSetup > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+#payrollWorkspace > section,
+#payrollWorkspace > #gmiStart,
+#payrollWorkspace > #gmiDesign,
+#payrollWorkspace > #gmiReadiness,
+#payrollWorkspace > #gmiRecords,
+#payrollWorkspace > #gmiSetup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--payroll-panel-gap, 14px);
+  margin: 0;
+  padding: 0;
+  width: 100%;
+}
+
+#payrollWorkspace > section[hidden],
+#payrollWorkspace > [hidden] {
+  display: none !important;
+}
+
 /* ── Executive Cards & Surfaces ── */
-.payroll-workspace .exec-card.payroll-scope-card { margin-bottom: 0; }
+.payroll-workspace .exec-card.payroll-scope-card { margin: 0; }
 .payroll-scope-form { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
 .payroll-scope-select-wrap { position: relative; flex: 0 1 480px; min-width: 0; }
 .payroll-scope-select-wrap::after { content: ''; position: absolute; right: 16px; top: 16px; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); pointer-events: none; }
@@ -48,7 +80,7 @@
   transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
   min-width: 0;
   box-sizing: border-box;
-  margin-bottom: 20px;
+  margin: 0;
 }
 
 html[data-theme="light"] .payroll-workspace .exec-card,
@@ -286,17 +318,22 @@ html[data-theme="light"] .payroll-workspace .exec-badge-pill--purple {
 /* ── Section Content Body (Contrasting Surface) ── */
 .payroll-workspace .exec-card__body,
 .payroll-workspace .payroll-guide-body,
+.payroll-workspace .pd-body,
 .payroll-workspace .card-body {
   padding: 22px;
   background: var(--panel);
   box-sizing: border-box;
   min-width: 0;
   max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--payroll-panel-gap, 14px);
 }
 .payroll-workspace .payroll-output-card .table-wrap table { min-width: 1000px; }
 
 html[data-theme="light"] .payroll-workspace .exec-card__body,
 html[data-theme="light"] .payroll-workspace .payroll-guide-body,
+html[data-theme="light"] .payroll-workspace .pd-body,
 html[data-theme="light"] .payroll-workspace .card-body {
   background: #ffffff;
 }
@@ -313,7 +350,7 @@ nav.gmi-filter#gmiTabs {
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
-  margin-bottom: 22px;
+  margin: 0;
 }
 
 html[data-theme="light"] #gmiTabs.payroll-cockpit-nav,
@@ -370,7 +407,7 @@ html[data-theme="light"] #gmiTabs button.btn[data-gmi-tab]:hover {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
-  margin-bottom: 22px;
+  margin: 0;
 }
 
 .payroll-workspace .payroll-kpi,
@@ -468,7 +505,7 @@ html[data-theme="light"] .payroll-workspace .pd-kpi {
   border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--panel);
-  margin-bottom: 16px;
+  margin: 0;
   box-sizing: border-box;
 }
 
@@ -500,7 +537,7 @@ html[data-theme="light"] .payroll-workspace .header-actions {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
   overflow: hidden;
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
-  margin-bottom: 20px;
+  margin: 0;
   box-sizing: border-box;
 }
 
@@ -1139,7 +1176,7 @@ html[data-theme="light"] .gmi-badge[data-status="BLOCKED"] {
 
 /* ── Readiness Matrix Filter Grid & Operations Bar ── */
 .payroll-workspace .matrix-filter-form {
-  margin-bottom: 14px;
+  margin: 0;
 }
 
 .payroll-workspace .matrix-filter-grid {
@@ -1161,6 +1198,7 @@ html[data-theme="light"] .gmi-badge[data-status="BLOCKED"] {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+  margin: 0;
 }
 
 .payroll-workspace .matrix-op-bar__left {
@@ -1179,9 +1217,9 @@ html[data-theme="light"] .gmi-badge[data-status="BLOCKED"] {
 
 /* ── Readiness Audit Details Pane (#gmiDetails & .gmi-check) ── */
 .payroll-workspace #gmiDetails {
-  margin-top: 22px;
+  margin: 0;
   display: grid;
-  gap: 14px;
+  gap: var(--payroll-panel-gap, 14px);
 }
 
 .payroll-workspace #gmiDetails h4 {
@@ -1289,7 +1327,16 @@ html[data-theme="light"] #payrollDetailModal .modal-footer {
 #pdSourceRows input { min-width: 230px; }
 #pdBpjsPrograms .input { min-width: 155px; }
 #pdBpjsPrograms [data-bpjs-field="rule_reference"] { min-width: 240px; }
-#gmiDesign .pd-sub-card + .pd-sub-card { margin-top: 16px; }
+#gmiDesign .pd-sub-card + .pd-sub-card { margin-top: 0; }
+.payroll-workspace #pdForm,
+.payroll-workspace #pdConfig,
+.payroll-workspace #pdComponents,
+.payroll-workspace #pdSources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--payroll-panel-gap, 14px);
+  margin: 0;
+}
 
 /* ── Responsive Breakpoints ── */
 @media (max-width: 1080px) {

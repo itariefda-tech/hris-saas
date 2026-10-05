@@ -67,7 +67,7 @@
 {% include "dashboard/_payroll_design.html" %}
 <section id="gmiSetup" aria-labelledby="gmiTabSetup" {% if payroll_active_tab != 'gmiSetup' %}hidden{% endif %}>
 <p class="payroll-workspace-note">Pengaturan ini dipakai engine Payroll existing. Setup Payroll PT. PRIMA MAKMUR BITUNG menyiapkan tarif Project dan belum menggantikan pengaturan operasional ini.</p>
-<div class="card payroll-cycle-cutoff-card" style="margin-bottom:20px;">
+<div class="card payroll-cycle-cutoff-card exec-card">
   <header class="card-header-actions exec-card__header exec-card__header--purple" style="justify-content:space-between;align-items:center;">
     <div class="exec-card__title-wrap">
       <div class="exec-card__icon exec-card__icon--purple">
@@ -557,8 +557,9 @@
   border:1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   background:color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
   border-radius:16px; box-shadow:0 4px 16px rgba(0,0,0,.04);
+  margin: 0;
 }
-.payroll-guide-panel {padding:20px;margin-bottom:16px;}
+.payroll-guide-panel {padding:20px;}
 .payroll-guide-panel h3 {margin:0 0 8px;}
 .payroll-guide-panel p, .payroll-workspace-note {color:var(--muted);line-height:1.6;}
 .payroll-guide-steps {list-style:none;padding:0;margin:16px 0 0;display:grid;gap:12px;}
@@ -566,7 +567,7 @@
 .payroll-guide-steps li>div:first-child {flex:1;min-width:0;}
 .payroll-guide-steps p {margin:6px 0 0;}
 .payroll-guide-steps .btn-row {flex-wrap:wrap;}
-.payroll-kpis {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:20px;}
+.payroll-kpis {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0;}
 .payroll-kpi {position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-height:110px;padding:18px 20px;border-radius:16px;border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border));background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%);box-shadow:0 4px 16px rgba(0,0,0,.04);transition:transform .2s,box-shadow .2s;}
 .payroll-kpi::before {content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#3b82f6,#60a5fa);}
 .payroll-kpi:nth-child(2)::before {background:linear-gradient(90deg,#10b981,#34d399);}
@@ -602,7 +603,7 @@ html[data-theme="light"] .payroll-workspace .btn.secondary {background:#f1f5f9;b
 }
 
 .payroll-output-card {
-  margin-top: 1rem;
+  margin-top: 0;
 }
 
 .payroll-setup-header {
