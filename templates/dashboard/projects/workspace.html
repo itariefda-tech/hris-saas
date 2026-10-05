@@ -979,6 +979,45 @@
         <div><span>Kartu KPI</span><strong>8 Kartu Operasional (From &rarr; To)</strong></div>
       </div>
     </article>
+    <article class="card">
+      {% set cutoff_scheme = project_context.site.payroll_cutoff_scheme or 'MONTH_END' %}
+      <div class="project-context-header__actions">
+        <div>
+          <h3 style="margin:0;">Skema Periode Gaji &amp; Cut-off Absensi</h3>
+          <p class="muted" style="margin:4px 0 0; font-size:12.5px;">Menentukan siklus 1 bulan cut-off gaji dan rekapitulasi kehadiran matriks project ini.</p>
+        </div>
+        <span class="proj-stat__badge {% if cutoff_scheme == 'MID_MONTH' %}proj-stat__badge--purple{% else %}proj-stat__badge--blue{% endif %}">
+          {{ '16 - 15 Bulan Berikutnya' if cutoff_scheme == 'MID_MONTH' else '1 - Akhir Bulan' }}
+        </span>
+      </div>
+      <form method="post" action="{{ url_for('admin.project_payroll_scheme_update', site_id=project_context.site_id) }}" style="margin-top:14px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:14px;">
+          <label style="display:flex; flex-direction:column; gap:6px; padding:12px 14px; border-radius:12px; border:1.5px solid {% if cutoff_scheme != 'MID_MONTH' %}var(--accent){% else %}var(--border){% endif %}; background:{% if cutoff_scheme != 'MID_MONTH' %}color-mix(in srgb, var(--accent) 8%, var(--panel)){% else %}var(--panel){% endif %}; cursor:pointer; transition:all 0.15s ease;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <input type="radio" name="payroll_cutoff_scheme" value="MONTH_END" {% if cutoff_scheme != 'MID_MONTH' %}checked{% endif %} style="margin:0;" />
+              <strong style="font-size:13.5px; color:var(--text);">1 &ndash; Akhir Bulan (Default)</strong>
+            </div>
+            <span class="muted" style="font-size:11.5px; line-height:1.4; padding-left:22px;">
+              Periode 1 s/d 30/31 kalender berjalan. Cocok untuk penggajian akhir bulan / awal bulan.
+            </span>
+          </label>
+          <label style="display:flex; flex-direction:column; gap:6px; padding:12px 14px; border-radius:12px; border:1.5px solid {% if cutoff_scheme == 'MID_MONTH' %}var(--accent){% else %}var(--border){% endif %}; background:{% if cutoff_scheme == 'MID_MONTH' %}color-mix(in srgb, var(--accent) 8%, var(--panel)){% else %}var(--panel){% endif %}; cursor:pointer; transition:all 0.15s ease;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <input type="radio" name="payroll_cutoff_scheme" value="MID_MONTH" {% if cutoff_scheme == 'MID_MONTH' %}checked{% endif %} style="margin:0;" />
+              <strong style="font-size:13.5px; color:var(--text);">16 &ndash; 15 Bulan Berikutnya</strong>
+            </div>
+            <span class="muted" style="font-size:11.5px; line-height:1.4; padding-left:22px;">
+              Periode 16 bulan sebelumnya s/d 15 bulan berjalan. Cocok untuk penggajian pertengahan bulan (tgl 20/25).
+            </span>
+          </label>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; border-top:1px solid var(--border); padding-top:12px;">
+          <small class="muted" style="font-size:12px;">Tabel matriks kehadiran live report otomatis menyesuaikan skema terpilih.</small>
+          <button class="btn primary" type="submit">Simpan Skema Gaji</button>
+        </div>
+      </form>
+    </article>
   </div>
   {% endif %}
 

@@ -1885,3 +1885,690 @@ html[data-theme="light"] .modal-footer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ==========================================================================
+   ATTENDANCE MATRIX & PAYROLL CUTOFF SCHEME STYLING
+   Compliant with Project Workspace Executive Standard & AGENTS.md
+   ========================================================================== */
+
+/* Sub-Tab View Switcher */
+.attendance-view-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 92%, var(--border));
+}
+
+html[data-theme="light"] .attendance-view-switcher {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  border-color: rgba(226, 232, 240, 0.95);
+  box-shadow: 0 2px 8px rgba(148, 163, 184, 0.08);
+}
+
+.attendance-view-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 16px;
+  border-radius: 10px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 750;
+  text-decoration: none;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.attendance-view-tab:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--panel) 70%, var(--border));
+}
+
+.attendance-view-tab.active {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  border-color: #1d4ed8;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
+}
+
+.attendance-view-tab.active svg {
+  stroke: #ffffff;
+}
+
+/* Scheme Callout Pill Box in Filter Bar */
+.attendance-scheme-pill-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 4px 14px;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: color-mix(in srgb, var(--panel) 88%, var(--accent) 6%);
+  box-sizing: border-box;
+}
+
+html[data-theme="light"] .attendance-scheme-pill-box {
+  background: #f0f7ff;
+  border-color: #bfdbfe;
+}
+
+.attendance-scheme-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.attendance-scheme-badge--month_end {
+  background: rgba(37, 99, 235, 0.15);
+  color: #3b82f6;
+  border: 1px solid rgba(37, 99, 235, 0.3);
+}
+
+.attendance-scheme-badge--mid_month {
+  background: rgba(139, 92, 246, 0.15);
+  color: #a78bfa;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+}
+
+html[data-theme="light"] .attendance-scheme-badge--month_end {
+  color: #1d4ed8;
+  border-color: #93c5fd;
+}
+
+html[data-theme="light"] .attendance-scheme-badge--mid_month {
+  color: #6d28d9;
+  border-color: #c4b5fd;
+}
+
+.attendance-scheme-dates {
+  font-size: 12.5px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.attendance-scheme-link {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: all 0.15s ease;
+}
+
+.attendance-scheme-link:hover {
+  text-decoration: underline;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+/* Matrix Toolbar */
+.attendance-matrix-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 94%, var(--border));
+}
+
+html[data-theme="light"] .attendance-matrix-toolbar {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.attendance-matrix-toolbar__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.matrix-toolbar-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.matrix-toolbar-title strong {
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.matrix-toolbar-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 750;
+  background: color-mix(in srgb, var(--panel) 80%, var(--border));
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.matrix-toolbar-count {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.matrix-toolbar-count strong {
+  color: var(--text);
+  font-weight: 750;
+}
+
+.attendance-matrix-toolbar__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-compact {
+  min-height: 32px !important;
+  height: 32px !important;
+  padding: 4px 12px !important;
+  font-size: 12px !important;
+  border-radius: 8px !important;
+}
+
+/* Matrix Scrolling Container */
+.attendance-matrix-container {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  position: relative;
+  box-sizing: border-box;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: auto;
+  scrollbar-color: color-mix(in srgb, var(--accent) 70%, var(--border)) color-mix(in srgb, var(--panel) 80%, var(--border));
+  margin-bottom: 16px;
+}
+
+.attendance-matrix-container::-webkit-scrollbar {
+  height: 12px;
+}
+
+.attendance-matrix-container::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--panel) 80%, var(--border));
+  border-radius: 8px;
+  margin: 3px 6px;
+}
+
+.attendance-matrix-container::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 60%, var(--border));
+  border-radius: 8px;
+  border: 2px solid var(--panel);
+}
+
+.attendance-matrix-container::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
+/* Matrix Table Structure */
+.attendance-matrix-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+}
+
+.attendance-matrix-table th,
+.attendance-matrix-table td {
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 8px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.attendance-matrix-table thead th {
+  background: color-mix(in srgb, var(--panel, #101a30) 85%, #64748b 15%);
+  font-weight: 750;
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+
+.attendance-matrix-table tbody tr:hover td {
+  background-color: color-mix(in srgb, var(--accent) 4%, var(--panel));
+}
+
+/* Sticky Columns Left */
+.attendance-matrix-table .sticky-col {
+  position: sticky;
+  z-index: 10;
+  background: var(--panel, #101a30) !important;
+}
+
+.attendance-matrix-table thead .sticky-col {
+  z-index: 15;
+  background: color-mix(in srgb, var(--panel, #101a30) 85%, #64748b 15%) !important;
+}
+
+.attendance-matrix-table .col-no {
+  left: 0;
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  padding: 6px 4px !important;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.attendance-matrix-table .col-emp-compact {
+  left: 44px;
+  width: 220px;
+  min-width: 190px;
+  max-width: 240px;
+  text-align: left !important;
+  padding: 6px 12px !important;
+  box-shadow: 4px 0 10px -2px rgba(0, 0, 0, 0.18);
+  border-right: 2px solid var(--border) !important;
+}
+
+.attendance-matrix-table .matrix-emp-compact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1.2;
+}
+
+.attendance-matrix-table .matrix-emp-name {
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+  display: block;
+}
+
+.attendance-matrix-table .matrix-emp-job {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 200px;
+  display: block;
+}
+
+.attendance-matrix-table .matrix-emp-nik {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* Sticky Columns Right (Totals) */
+.attendance-matrix-table .sticky-col-right {
+  position: sticky;
+  z-index: 10;
+  background: var(--panel, #101a30) !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.attendance-matrix-table thead .sticky-col-right {
+  z-index: 15;
+  background: color-mix(in srgb, var(--panel, #101a30) 85%, #64748b 15%) !important;
+}
+
+.col-att-hadir {
+  right: 200px;
+  width: 50px;
+  min-width: 50px;
+  border-left: 2px solid var(--border) !important;
+  box-shadow: -4px 0 10px -2px rgba(0, 0, 0, 0.18);
+  background: color-mix(in srgb, var(--panel, #101a30) 90%, #10b981 10%) !important;
+  color: #10b981;
+}
+
+.col-att-telat {
+  right: 150px;
+  width: 50px;
+  min-width: 50px;
+  background: color-mix(in srgb, var(--panel, #101a30) 90%, #f59e0b 10%) !important;
+  color: #f59e0b;
+}
+
+.col-att-leave {
+  right: 100px;
+  width: 50px;
+  min-width: 50px;
+  background: color-mix(in srgb, var(--panel, #101a30) 90%, #8b5cf6 10%) !important;
+  color: #8b5cf6;
+}
+
+.col-att-alpa {
+  right: 50px;
+  width: 50px;
+  min-width: 50px;
+  background: color-mix(in srgb, var(--panel, #101a30) 90%, #ef4444 10%) !important;
+  color: #ef4444;
+}
+
+.col-att-off {
+  right: 0;
+  width: 50px;
+  min-width: 50px;
+  background: color-mix(in srgb, var(--panel, #101a30) 90%, #64748b 10%) !important;
+  color: var(--muted);
+}
+
+/* Date Header Subhead */
+.matrix-date-subhead th {
+  padding: 4px 2px !important;
+}
+
+.col-date-th {
+  min-width: 38px;
+  width: 38px;
+}
+
+.col-date-th.is-weekend {
+  background: color-mix(in srgb, #ef4444 10%, var(--panel)) !important;
+  color: #ef4444;
+}
+
+.col-date-th.is-today {
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel)) !important;
+  border-top: 2px solid var(--accent);
+}
+
+.matrix-th-date {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.matrix-th-day {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.col-date-th.is-weekend .matrix-th-day {
+  color: #ef4444;
+  font-weight: 750;
+}
+
+.matrix-th-num {
+  font-size: 13.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Matrix Table Cells */
+.col-matrix-cell {
+  padding: 4px 3px !important;
+  min-width: 38px;
+  width: 38px;
+}
+
+.is-weekend-cell {
+  background: color-mix(in srgb, #ef4444 4%, transparent);
+}
+
+.is-today-cell {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+/* Attendance Status Badges */
+.matrix-att-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 850;
+  line-height: 1;
+  text-align: center;
+  user-select: none;
+  cursor: default;
+  transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.matrix-att-badge:hover {
+  transform: scale(1.18);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+/* Badge Color Tokens */
+.matrix-badge--present {
+  background: rgba(16, 185, 129, 0.18);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.matrix-badge--late {
+  background: rgba(245, 158, 11, 0.18);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.matrix-badge--sick {
+  background: rgba(249, 115, 22, 0.18);
+  color: #f97316;
+  border: 1px solid rgba(249, 115, 22, 0.45);
+}
+
+.matrix-badge--permit {
+  background: rgba(59, 130, 246, 0.18);
+  color: #3b82f6;
+  border: 1px solid rgba(59, 130, 246, 0.45);
+}
+
+.matrix-badge--leave {
+  background: rgba(139, 92, 246, 0.18);
+  color: #a78bfa;
+  border: 1px solid rgba(139, 92, 246, 0.45);
+}
+
+.matrix-badge--off {
+  background: rgba(100, 116, 139, 0.15);
+  color: #94a3b8;
+  border: 1px solid rgba(100, 116, 139, 0.35);
+  font-size: 9.5px;
+  letter-spacing: -0.02em;
+}
+
+.matrix-badge--absent {
+  background: rgba(239, 68, 68, 0.22);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  font-weight: 900;
+}
+
+.matrix-badge--future {
+  background: transparent;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  font-size: 15px;
+  opacity: 0.6;
+}
+
+/* Footer Summary Row */
+.matrix-summary-row td {
+  background: color-mix(in srgb, var(--panel, #101a30) 85%, #64748b 15%);
+  font-weight: 750;
+  font-size: 12px;
+}
+
+.matrix-summary-title {
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  font-weight: 800;
+}
+
+.matrix-daily-total {
+  font-size: 12.5px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.matrix-grand-val {
+  font-size: 13.5px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Matrix Legend Deck */
+.attendance-matrix-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 94%, var(--border));
+  margin-bottom: 16px;
+}
+
+html[data-theme="light"] .attendance-matrix-legend {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.attendance-matrix-legend__title {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.attendance-matrix-legend__items {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.attendance-matrix-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* Light Theme Overrides for Attendance Matrix */
+html[data-theme="light"] .attendance-matrix-table thead th,
+html[data-theme="light"] .attendance-matrix-table thead .sticky-col,
+html[data-theme="light"] .attendance-matrix-table thead .sticky-col-right {
+  background: #eef2f7 !important;
+  color: var(--ink);
+}
+
+html[data-theme="light"] .attendance-matrix-table td.sticky-col {
+  background: #ffffff !important;
+}
+
+html[data-theme="light"] .attendance-matrix-table .col-summary-label {
+  background: #f1f5f9 !important;
+}
+
+html[data-theme="light"] .attendance-matrix-table .col-att-hadir {
+  background: #ecfdf5 !important;
+  color: #059669 !important;
+}
+
+html[data-theme="light"] .attendance-matrix-table .col-att-telat {
+  background: #fffbeb !important;
+  color: #d97706 !important;
+}
+
+html[data-theme="light"] .attendance-matrix-table .col-att-leave {
+  background: #f5f3ff !important;
+  color: #7c3aed !important;
+}
+
+html[data-theme="light"] .attendance-matrix-table .col-att-alpa {
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+}
+
+html[data-theme="light"] .attendance-matrix-table .col-att-off {
+  background: #f8fafc !important;
+  color: #64748b !important;
+}
+
+html[data-theme="light"] .matrix-summary-row td {
+  background: #f1f5f9 !important;
+}
+
+html[data-theme="light"] .matrix-badge--present {
+  background: rgba(16, 185, 129, 0.15);
+  color: #059669;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+html[data-theme="light"] .matrix-badge--late {
+  background: rgba(245, 158, 11, 0.15);
+  color: #d97706;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+html[data-theme="light"] .matrix-badge--sick {
+  background: rgba(249, 115, 22, 0.15);
+  color: #ea580c;
+  border-color: rgba(249, 115, 22, 0.45);
+}
+
+html[data-theme="light"] .matrix-badge--permit {
+  background: rgba(59, 130, 246, 0.15);
+  color: #2563eb;
+  border-color: rgba(59, 130, 246, 0.45);
+}
+
+html[data-theme="light"] .matrix-badge--leave {
+  background: rgba(139, 92, 246, 0.15);
+  color: #7c3aed;
+  border-color: rgba(139, 92, 246, 0.45);
+}
+
+html[data-theme="light"] .matrix-badge--off {
+  background: rgba(100, 116, 139, 0.12);
+  color: #475569;
+  border-color: rgba(100, 116, 139, 0.35);
+}
+
+html[data-theme="light"] .matrix-badge--absent {
+  background: rgba(239, 68, 68, 0.15);
+  color: #dc2626;
+  border-color: rgba(239, 68, 68, 0.45);
+}

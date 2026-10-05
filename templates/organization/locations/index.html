@@ -91,6 +91,13 @@
       <label class="label" for="site-notes">Catatan :</label>
       <input class="input" id="site-notes" type="text" name="notes" placeholder="Catatan (opsional)" />
     </div>
+    <div class="form-row">
+      <label class="label" for="site-payroll-scheme">Skema Periode Gaji :</label>
+      <select class="input" id="site-payroll-scheme" name="payroll_cutoff_scheme">
+        <option value="MONTH_END" selected>1 - Akhir Bulan (Default)</option>
+        <option value="MID_MONTH">16 - 15 Bulan Berikutnya</option>
+      </select>
+    </div>
     <div class="form-row single" style="grid-column: 1 / -1;">
       <div class="form-inline" style="align-items:center; justify-content:space-between; gap:12px;">
         <div class="muted">
@@ -269,6 +276,13 @@
         <div class="form-row">
           <label class="label" for="site-notes-{{ s.id }}">Catatan</label>
           <input class="input" id="site-notes-{{ s.id }}" type="text" name="notes" value="{{ s.notes or '' }}" />
+        </div>
+        <div class="form-row">
+          <label class="label" for="site-payroll-scheme-{{ s.id }}">Skema Periode Gaji</label>
+          <select class="input" id="site-payroll-scheme-{{ s.id }}" name="payroll_cutoff_scheme">
+            <option value="MONTH_END" {% if s.payroll_cutoff_scheme != 'MID_MONTH' %}selected{% endif %}>1 - Akhir Bulan (Default)</option>
+            <option value="MID_MONTH" {% if s.payroll_cutoff_scheme == 'MID_MONTH' %}selected{% endif %}>16 - 15 Bulan Berikutnya</option>
+          </select>
         </div>
         <div class="btn-row" style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
           <div class="muted">

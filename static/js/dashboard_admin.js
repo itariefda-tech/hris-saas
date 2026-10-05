@@ -192,6 +192,11 @@ function initAttendanceReportFilters(){
     });
   }
   form.addEventListener("submit", (event) => {
+    const viewInput = form.querySelector("[name='view']");
+    if (viewInput && viewInput.value === "matrix") {
+      clearCsvAlert();
+      return;
+    }
     const fromValue = (fromInput?.value || "").trim();
     const toValue = (toInput?.value || "").trim();
     if (!fromValue || !toValue) {
@@ -241,6 +246,14 @@ function initAttendanceReportFilters(){
   };
   const updateCsvButtonState = () => {
     if (!csvButton) return;
+    const viewInput = form.querySelector("[name='view']");
+    if (viewInput && viewInput.value === "matrix") {
+      if (csvNote) {
+        csvNote.textContent = "Tekan tombol CSV untuk menarik data kehadiran 1 periode gaji.";
+      }
+      clearCsvAlert();
+      return;
+    }
     const fromValue = (fromInput?.value || "").trim();
     const toValue = (toInput?.value || "").trim();
     const hasRange = Boolean(fromValue && toValue);
@@ -273,11 +286,18 @@ function initAttendanceReportFilters(){
     fromInput.addEventListener("change", updateCsvButtonState);
   }
   if (toInput) {
-    toInput.addEventListener("input", updateCsvButtonState);
     toInput.addEventListener("change", updateCsvButtonState);
   }
   if (csvButton) {
     csvButton.addEventListener("click", () => {
+      const viewInput = form.querySelector("[name='view']");
+      if (viewInput && viewInput.value === "matrix") {
+        const csvUrl = csvButton.dataset.csvUrl;
+        if (!csvUrl) return;
+        const params = new URLSearchParams(new FormData(form));
+        window.open(`${csvUrl}?${params.toString()}`, "_blank");
+        return;
+      }
       updateCsvButtonState();
       const fromValue = (fromInput?.value || "").trim();
       const toValue = (toInput?.value || "").trim();

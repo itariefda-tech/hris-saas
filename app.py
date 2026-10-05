@@ -32069,6 +32069,7 @@ def _list_sites() -> list[dict]:
                 s.scope_type,
                 s.is_internal,
                 s.is_default,
+                COALESCE(s.payroll_cutoff_scheme, 'MONTH_END') AS payroll_cutoff_scheme,
                 s.is_active,
                 s.created_at,
                 CASE
@@ -32107,6 +32108,7 @@ def _list_sites_by_client(client_id: int) -> list[dict]:
                 s.pic_email,
                 NULL AS shift_mode,
                 NULL AS shift_data,
+                COALESCE(s.payroll_cutoff_scheme, 'MONTH_END') AS payroll_cutoff_scheme,
                 s.is_active,
                 s.created_at
             FROM sites s
@@ -37200,24 +37202,30 @@ def _create_site(
     pic_name: str | None = None,
     pic_email: str | None = None,
     tenant_id: int | None = None,
+    payroll_cutoff_scheme: str | None = None,
 ) -> int:
     client_name = _client_name_by_id(client_id) or ""
     tenant_id = tenant_id or _resolve_tenant_id_for_client(client_id)
+    scheme = "MID_MONTH" if payroll_cutoff_scheme == "MID_MONTH" else "MONTH_END"
     conn = _db_connect()
     try:
         site_columns = _table_columns(conn, "sites")
         tenant_column = "tenant_id, " if "tenant_id" in site_columns else ""
         tenant_placeholder = "?, " if "tenant_id" in site_columns else ""
         tenant_values = (tenant_id,) if "tenant_id" in site_columns else ()
+        scheme_column = "payroll_cutoff_scheme, " if "payroll_cutoff_scheme" in site_columns else ""
+        scheme_placeholder = "?, " if "payroll_cutoff_scheme" in site_columns else ""
+        scheme_values = (scheme,) if "payroll_cutoff_scheme" in site_columns else ()
         cur = conn.execute(
             f"""
             INSERT INTO sites (
-                {tenant_column}client_id, client_name, name, timezone, work_mode, latitude,
+                {tenant_column}{scheme_column}client_id, client_name, name, timezone, work_mode, latitude,
                 longitude, radius_meters, notes, pic_name, pic_email, is_active, created_at
             )
-            VALUES ({tenant_placeholder}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES ({tenant_placeholder}{scheme_placeholder}?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             tenant_values
+            + scheme_values
             + (
                 client_id,
                 client_name,
@@ -37254,6 +37262,7 @@ def _update_site(
     shift_data: list[dict] | None = None,
     pic_name: str | None = None,
     pic_email: str | None = None,
+    payroll_cutoff_scheme: str | None = None,
 ) -> None:
     client_name = _client_name_by_id(client_id) or ""
     conn = _db_connect()
@@ -37263,12 +37272,15 @@ def _update_site(
             (site_id,),
         ).fetchone()
         previous_client_id = int(previous["client_id"] or 0) if previous else 0
+        site_columns = _table_columns(conn, "sites")
+        scheme_clause = ", payroll_cutoff_scheme = ?" if "payroll_cutoff_scheme" in site_columns and payroll_cutoff_scheme in {"MONTH_END", "MID_MONTH"} else ""
+        scheme_params = (payroll_cutoff_scheme,) if scheme_clause else ()
         conn.execute(
-            """
+            f"""
             UPDATE sites
             SET client_id = ?, client_name = ?, name = ?, timezone = ?,
                 latitude = ?, longitude = ?, radius_meters = ?, notes = ?,
-                updated_at = ?
+                updated_at = ?{scheme_clause}
             WHERE id = ?
             """,
             (
@@ -37281,8 +37293,9 @@ def _update_site(
                 radius_meters,
                 notes or None,
                 _now_ts(),
-                site_id,
-            ),
+            )
+            + scheme_params
+            + (site_id,),
         )
         if previous_client_id and previous_client_id != int(client_id or 0) and _table_exists(conn, "client_user_sites"):
             affected_user_ids = [
@@ -54754,6 +54767,7 @@ def _init_db() -> None:
                 scope_type TEXT DEFAULT 'customer',
                 is_internal INTEGER DEFAULT 0,
                 is_default INTEGER DEFAULT 0,
+                payroll_cutoff_scheme TEXT DEFAULT 'MONTH_END',
                 is_active INTEGER DEFAULT 1,
                 created_at TEXT,
                 updated_at TEXT,
@@ -54769,6 +54783,14 @@ def _init_db() -> None:
             _ensure_column(conn, "sites", "scope_type", "scope_type TEXT DEFAULT 'customer'")
             _ensure_column(conn, "sites", "is_internal", "is_internal INTEGER DEFAULT 0")
             _ensure_column(conn, "sites", "is_default", "is_default INTEGER DEFAULT 0")
+            _ensure_column(conn, "sites", "payroll_cutoff_scheme", "payroll_cutoff_scheme TEXT DEFAULT 'MONTH_END'")
+            conn.execute(
+                """
+                UPDATE sites
+                SET payroll_cutoff_scheme = 'MONTH_END'
+                WHERE payroll_cutoff_scheme IS NULL OR payroll_cutoff_scheme = ''
+                """
+            )
             conn.execute(
                 """
                 UPDATE sites
@@ -85817,6 +85839,305 @@ def mobile_api_bp() -> Blueprint:
     return bp
 
 
+def _build_attendance_matrix(
+    site_id: int,
+    period_key: str | None = None,
+    payroll_schedule: str | None = None,
+    search_query: str | None = None,
+    client_scope_emails: set[str] | None = None,
+) -> dict:
+    if not period_key:
+        now = datetime.now()
+        period_key = f"{now.year:04d}-{now.month:02d}"
+    schedule = payroll_schedule if payroll_schedule in {"MONTH_END", "MID_MONTH"} else "MONTH_END"
+    period_info = _payroll_period_info(period_key, schedule)
+    start_str = period_info["period_start"]
+    end_str = period_info["period_end"]
+    start_dt = datetime.strptime(start_str, "%Y-%m-%d").date()
+    end_dt = datetime.strptime(end_str, "%Y-%m-%d").date()
+    today_str = _today_key()
+
+    days = []
+    cur_dt = start_dt
+    weekday_names = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
+    while cur_dt <= end_dt:
+        dt_str = cur_dt.strftime("%Y-%m-%d")
+        w_idx = cur_dt.weekday()
+        days.append({
+            "date": dt_str,
+            "day": cur_dt.strftime("%d"),
+            "month": cur_dt.strftime("%m"),
+            "day_name": weekday_names[w_idx],
+            "is_weekend": (w_idx in {5, 6}),
+            "is_today": (dt_str == today_str),
+        })
+        cur_dt += timedelta(days=1)
+
+    employees_raw = _list_employees_by_site(site_id)
+    employees = []
+    seen_emp_ids = set()
+    for emp in employees_raw:
+        emp_id = emp.get("id")
+        email = (emp.get("email") or "").strip().lower()
+        if not email or emp_id in seen_emp_ids:
+            continue
+        if client_scope_emails is not None and email not in client_scope_emails:
+            continue
+        if search_query:
+            sq = search_query.lower()
+            name = str(emp.get("name") or "").lower()
+            nik = str(emp.get("nik") or "").lower()
+            if sq not in name and sq not in nik and sq not in email:
+                continue
+        seen_emp_ids.add(emp_id)
+        employees.append(emp)
+    employees.sort(key=lambda x: str(x.get("name") or "").lower())
+
+    conn = _db_connect()
+    try:
+        att_map = {}
+        if _table_exists(conn, "attendance"):
+            cur = conn.execute(
+                """
+                SELECT
+                    COALESCE(date, substr(created_at, 1, 10)) AS att_date,
+                    lower(employee_email) AS email,
+                    action, time, late_flag, method, risk_level
+                FROM attendance
+                WHERE COALESCE(site_id, branch_id) = ?
+                  AND COALESCE(date, substr(created_at, 1, 10)) >= ?
+                  AND COALESCE(date, substr(created_at, 1, 10)) <= ?
+                ORDER BY created_at ASC
+                """,
+                (site_id, start_str, end_str),
+            )
+            for r in cur.fetchall():
+                em = r["email"]
+                d_val = r["att_date"]
+                key = (em, d_val)
+                if key not in att_map:
+                    att_map[key] = {
+                        "check_in": None,
+                        "check_out": None,
+                        "late_flag": False,
+                        "method": r["method"],
+                    }
+                act = (r["action"] or "").lower()
+                t_val = r["time"] or "-"
+                if act in {"in", "check_in", "check-in"}:
+                    att_map[key]["check_in"] = t_val
+                    att_map[key]["late_flag"] = bool(r["late_flag"])
+                    att_map[key]["method"] = r["method"]
+                elif act in {"out", "check_out", "check-out"}:
+                    att_map[key]["check_out"] = t_val
+                elif not att_map[key]["check_in"]:
+                    att_map[key]["check_in"] = t_val
+                    att_map[key]["late_flag"] = bool(r["late_flag"])
+                    att_map[key]["method"] = r["method"]
+
+        leave_map = {}
+        if _table_exists(conn, "leave_requests"):
+            cur_l = conn.execute(
+                """
+                SELECT lower(employee_email) AS email, leave_type, date_from, date_to, reason
+                FROM leave_requests
+                WHERE status = 'approved'
+                  AND date_from <= ?
+                  AND date_to >= ?
+                """,
+                (end_str, start_str),
+            )
+            for lr in cur_l.fetchall():
+                l_em = lr["email"]
+                l_from = max(lr["date_from"], start_str)
+                l_to = min(lr["date_to"], end_str)
+                try:
+                    f_dt = datetime.strptime(l_from, "%Y-%m-%d").date()
+                    t_dt = datetime.strptime(l_to, "%Y-%m-%d").date()
+                    c_dt = f_dt
+                    while c_dt <= t_dt:
+                        leave_map[(l_em, c_dt.strftime("%Y-%m-%d"))] = {
+                            "leave_type": lr["leave_type"],
+                            "reason": lr["reason"],
+                        }
+                        c_dt += timedelta(days=1)
+                except ValueError:
+                    pass
+
+        roster_off_map = set()
+        if _table_exists(conn, "employee_rosters") and _table_exists(conn, "users"):
+            has_shifts = _table_exists(conn, "shifts")
+            shift_join = "LEFT JOIN shifts s ON s.id = r.shift_id" if has_shifts else ""
+            shift_cond = "OR lower(s.name) LIKE '%off%'" if has_shifts else ""
+            cur_ros = conn.execute(
+                f"""
+                SELECT lower(u.email) AS email, r.roster_date, r.status
+                FROM employee_rosters r
+                JOIN users u ON u.id = r.employee_user_id
+                {shift_join}
+                WHERE r.site_id = ?
+                  AND r.roster_date >= ?
+                  AND r.roster_date <= ?
+                  AND (lower(r.status) = 'off' {shift_cond})
+                """,
+                (site_id, start_str, end_str),
+            )
+            for rrow in cur_ros.fetchall():
+                roster_off_map.add((rrow["email"], rrow["roster_date"]))
+    finally:
+        conn.close()
+
+    rows = []
+    kpi_total_present = 0
+    kpi_total_late = 0
+    kpi_total_leave = 0
+    kpi_total_absent = 0
+
+    for idx, emp in enumerate(employees, start=1):
+        em = (emp.get("email") or "").strip().lower()
+        emp_name = emp.get("name") or emp.get("email") or "-"
+        emp_nik = emp.get("nik") or "-"
+        emp_job = emp.get("job_title") or "-"
+        cells = []
+        count_h = 0
+        count_t = 0
+        count_leave = 0
+        count_a = 0
+        count_off = 0
+
+        for d in days:
+            d_str = d["date"]
+            is_wk = d["is_weekend"]
+            is_future = (d_str > today_str)
+            att = att_map.get((em, d_str))
+            l_info = leave_map.get((em, d_str))
+            is_roster_off = (em, d_str) in roster_off_map
+
+            if att and (att["check_in"] or att["check_out"]):
+                if att["late_flag"]:
+                    count_t += 1
+                    code = "T"
+                    cls_badge = "matrix-badge--late"
+                    title = f"Terlambat: In {att['check_in'] or '-'}, Out {att['check_out'] or '-'}"
+                else:
+                    count_h += 1
+                    code = "H"
+                    cls_badge = "matrix-badge--present"
+                    title = f"Hadir Tepat Waktu: In {att['check_in'] or '-'}, Out {att['check_out'] or '-'}"
+            elif l_info:
+                count_leave += 1
+                l_type = (l_info["leave_type"] or "").lower()
+                if "sick" in l_type or "sakit" in l_type:
+                    code = "S"
+                    cls_badge = "matrix-badge--sick"
+                    title = f"Sakit: {l_info.get('reason') or '-'}"
+                elif "permit" in l_type or "izin" in l_type:
+                    code = "I"
+                    cls_badge = "matrix-badge--permit"
+                    title = f"Izin: {l_info.get('reason') or '-'}"
+                else:
+                    code = "C"
+                    cls_badge = "matrix-badge--leave"
+                    title = f"Cuti: {l_info.get('reason') or '-'}"
+            elif is_roster_off or is_wk:
+                count_off += 1
+                code = "OFF"
+                cls_badge = "matrix-badge--off"
+                title = "Libur / Off"
+            elif not is_future:
+                count_a += 1
+                code = "A"
+                cls_badge = "matrix-badge--absent"
+                title = "Alpa / Tanpa Keterangan"
+            else:
+                code = "·"
+                cls_badge = "matrix-badge--future"
+                title = "Belum Berjalan"
+
+            cells.append({
+                "date": d_str,
+                "code": code,
+                "cls": cls_badge,
+                "title": title,
+                "is_weekend": is_wk,
+                "is_today": d["is_today"],
+            })
+
+        kpi_total_present += count_h
+        kpi_total_late += count_t
+        kpi_total_leave += count_leave
+        kpi_total_absent += count_a
+
+        rows.append({
+            "no": idx,
+            "name": emp_name,
+            "nik": emp_nik,
+            "job_title": emp_job,
+            "email": em,
+            "cells": cells,
+            "count_h": count_h,
+            "count_t": count_t,
+            "count_leave": count_leave,
+            "count_a": count_a,
+            "count_off": count_off,
+            "total_hadir": count_h + count_t,
+        })
+
+    daily_totals = {d["date"]: {"hadir": 0, "tepat": 0, "telat": 0, "leave": 0, "absent": 0, "off": 0} for d in days}
+    for r in rows:
+        for c in r["cells"]:
+            d_key = c["date"]
+            if d_key in daily_totals:
+                if c["code"] == "H":
+                    daily_totals[d_key]["hadir"] += 1
+                    daily_totals[d_key]["tepat"] += 1
+                elif c["code"] == "T":
+                    daily_totals[d_key]["hadir"] += 1
+                    daily_totals[d_key]["telat"] += 1
+                elif c["code"] in {"S", "I", "C"}:
+                    daily_totals[d_key]["leave"] += 1
+                elif c["code"] == "A":
+                    daily_totals[d_key]["absent"] += 1
+                elif c["code"] == "OFF":
+                    daily_totals[d_key]["off"] += 1
+
+    try:
+        y_int, m_int = [int(x) for x in period_key.split("-")]
+        month_names_id = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
+        period_month_label = f"{month_names_id[m_int]} {y_int}"
+        cur_p_dt = date(y_int, m_int, 1)
+        prev_p_dt = (cur_p_dt - timedelta(days=1)).replace(day=1)
+        next_p_dt = (cur_p_dt + timedelta(days=32)).replace(day=1)
+        prev_month = f"{prev_p_dt.year:04d}-{prev_p_dt.month:02d}"
+        next_month = f"{next_p_dt.year:04d}-{next_p_dt.month:02d}"
+    except Exception:
+        period_month_label = period_key
+        prev_month = None
+        next_month = None
+
+    return {
+        "period_key": period_key,
+        "period_start": start_str,
+        "period_end": end_str,
+        "period_start_fmt": start_dt.strftime("%d/%m/%Y"),
+        "period_end_fmt": end_dt.strftime("%d/%m/%Y"),
+        "period_month_label": period_month_label,
+        "prev_month": prev_month,
+        "next_month": next_month,
+        "payroll_schedule": schedule,
+        "scheme_label": "1 - Akhir Bulan" if schedule == "MONTH_END" else "16 - 15 Bulan Berikutnya",
+        "days": days,
+        "rows": rows,
+        "daily_totals": daily_totals,
+        "total_employees": len(rows),
+        "total_days": len(days),
+        "kpi_present": kpi_total_present,
+        "kpi_late": kpi_total_late,
+        "kpi_leave": kpi_total_leave,
+        "kpi_absent": kpi_total_absent,
+    }
+
+
 def admin_bp() -> Blueprint:
     bp = Blueprint("admin", __name__, url_prefix="/dashboard/admin")
 
@@ -87460,6 +87781,31 @@ def admin_bp() -> Blueprint:
     @bp.route("/projects/<int:site_id>/setup", methods=["GET"])
     def project_setup(site_id: int):
         return _render_project_workspace(site_id, "setup")
+
+    @bp.route("/projects/<int:site_id>/setup/payroll-scheme", methods=["POST"])
+    def project_payroll_scheme_update(site_id: int):
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        site = _get_site_by_id(site_id)
+        if not site:
+            abort(404)
+        if not _tenant_scope_allows_site(user, site_id):
+            abort(403)
+        new_scheme = (request.form.get("payroll_cutoff_scheme") or "").strip().upper()
+        if new_scheme not in {"MONTH_END", "MID_MONTH"}:
+            new_scheme = "MONTH_END"
+        conn = _db_connect()
+        try:
+            conn.execute(
+                "UPDATE sites SET payroll_cutoff_scheme = ?, updated_at = ? WHERE id = ?",
+                (new_scheme, _now_ts(), site_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        scheme_label = "1 - Akhir Bulan" if new_scheme == "MONTH_END" else "16 - 15 Bulan Berikutnya"
+        flash(f"Skema periode gaji untuk project {site['name']} berhasil diubah ke {scheme_label}.")
+        return redirect(url_for("admin.project_setup", site_id=site_id))
 
     @bp.route("/projects/<int:site_id>/presence", methods=["GET"])
     def project_presence(site_id: int):
@@ -97573,14 +97919,16 @@ def admin_bp() -> Blueprint:
             filter_risk = ""
         filter_range_from = (request.args.get("from") or "").strip()
         filter_range_to = (request.args.get("to") or "").strip()
+        filter_month = (request.args.get("month") or request.args.get("matrix_month") or "").strip()
         report_view = requested_report_view or (
-            "range" if filter_range_from or filter_range_to else "live"
+            "matrix" if filter_month else ("range" if filter_range_from or filter_range_to else "live")
         )
-        if report_view not in {"live", "range"}:
+        if report_view not in {"live", "range", "matrix"}:
             report_view = "live"
         normalized_from = _normalize_date_input(filter_range_from)
         normalized_to = _normalize_date_input(filter_range_to)
         records: list[dict] = []
+        matrix_data: dict | None = None
         attendance_kpis = {
             "total_records": 0,
             "present_today": 0,
@@ -97612,14 +97960,43 @@ def admin_bp() -> Blueprint:
             manual_pending_count = len(
                 _fetch_manual_requests("pending", user, employee_emails=selected_site_emails)
             )
-            if not filter_range_from and not filter_range_to:
+            if report_view != "matrix" and not filter_range_from and not filter_range_to:
                 business_date = _attendance_local_now(
                     selected_site.get("timezone") or "Asia/Jakarta"
                 ).date().isoformat()
                 normalized_from = normalized_to = business_date
                 display_business_date = datetime.strptime(business_date, "%Y-%m-%d").strftime("%d/%m/%Y")
                 filter_range_from = filter_range_to = display_business_date
-        if normalized_from and normalized_to and normalized_from > normalized_to:
+
+        if report_view == "matrix":
+            if selected_site:
+                cutoff_scheme = selected_site.get("payroll_cutoff_scheme") or "MONTH_END"
+                if not filter_month:
+                    today_dt = _attendance_local_now(
+                        selected_site.get("timezone") or "Asia/Jakarta"
+                    ).date()
+                    filter_month = f"{today_dt.year:04d}-{today_dt.month:02d}"
+                matrix_data = _build_attendance_matrix(
+                    site_id=int(selected_site["id"]),
+                    period_key=filter_month,
+                    payroll_schedule=cutoff_scheme,
+                    search_query=filter_search or None,
+                    client_scope_emails=client_scope_emails,
+                )
+                helper_text = (
+                    f"Matriks Kehadiran 1 Periode Gaji ({matrix_data['period_start_fmt']} s/d {matrix_data['period_end_fmt']}) "
+                    f"mengikuti skema project: {matrix_data['scheme_label']}."
+                )
+                attendance_kpis = {
+                    "total_records": matrix_data["total_employees"],
+                    "present_today": matrix_data["kpi_present"],
+                    "late_today": matrix_data["kpi_late"],
+                    "open_checkout_today": matrix_data["kpi_leave"],
+                    "absent_today": matrix_data["kpi_absent"],
+                }
+            else:
+                helper_text = "Pilih salah satu project operasional untuk memuat matriks kehadiran periode gaji."
+        elif normalized_from and normalized_to and normalized_from > normalized_to:
             helper_text = "Rentang tanggal tidak valid. Tanggal awal harus sebelum tanggal akhir."
             selected_site_id = int(selected_site.get("id") or 0) if selected_site else None
             return render_template(
@@ -97635,6 +98012,8 @@ def admin_bp() -> Blueprint:
                 report_view=report_view,
                 filter_range_from=filter_range_from,
                 filter_range_to=filter_range_to,
+                filter_month=filter_month,
+                matrix_data=matrix_data,
                 manual_items=manual_items,
                 manual_status=manual_status,
                 manual_pending_count=manual_pending_count,
@@ -97642,7 +98021,7 @@ def admin_bp() -> Blueprint:
                 can_approve_manual=_can_approve_manual(user),
                 workflow_readiness=_admin_workflow_page_readiness(user, selected_site_id),
             )
-        if selected_site and normalized_from and normalized_to:
+        elif selected_site and normalized_from and normalized_to:
             records = _attendance_live(
                 limit=limit,
                 site_id=int(selected_site.get("id") or 0),
@@ -97716,6 +98095,8 @@ def admin_bp() -> Blueprint:
             report_view=report_view,
             filter_range_from=filter_range_from,
             filter_range_to=filter_range_to,
+            filter_month=filter_month,
+            matrix_data=matrix_data,
             manual_items=manual_items,
             manual_status=manual_status,
             manual_pending_count=manual_pending_count,
@@ -97984,6 +98365,13 @@ def admin_bp() -> Blueprint:
             risk_level = ""
         normalized_from = _normalize_date_input(request.args.get("from"))
         normalized_to = _normalize_date_input(request.args.get("to"))
+        if not (normalized_from and normalized_to):
+            month_param = (request.args.get("month") or request.args.get("matrix_month") or "").strip()
+            if month_param:
+                cutoff_scheme = selected_site.get("payroll_cutoff_scheme") or "MONTH_END"
+                p_info = _payroll_period_info(month_param, cutoff_scheme)
+                normalized_from = p_info["period_start"]
+                normalized_to = p_info["period_end"]
         if not (normalized_from and normalized_to):
             flash("Rentang tanggal wajib diisi untuk tarik CSV.")
             return redirect(
@@ -99552,6 +99940,9 @@ def admin_bp() -> Blueprint:
         if radius_meters <= 0:
             flash("Radius harus lebih besar dari 0.")
             return redirect(url_for("organization.locations", tab="add-site"))
+        payroll_cutoff_scheme = (request.form.get("payroll_cutoff_scheme") or "MONTH_END").strip().upper()
+        if payroll_cutoff_scheme not in {"MONTH_END", "MID_MONTH"}:
+            payroll_cutoff_scheme = "MONTH_END"
         site_id = _create_site(
             client_id=client_id,
             name=name,
@@ -99566,6 +99957,7 @@ def admin_bp() -> Blueprint:
             pic_name=None,
             pic_email=None,
             tenant_id=tenant_id,
+            payroll_cutoff_scheme=payroll_cutoff_scheme,
         )
         if shift_deprecation_warning:
             flash(shift_deprecation_warning)
@@ -99623,6 +100015,9 @@ def admin_bp() -> Blueprint:
         if radius_meters <= 0:
             flash("Radius harus lebih besar dari 0.")
             return redirect(url_for("organization.locations"))
+        payroll_cutoff_scheme = (request.form.get("payroll_cutoff_scheme") or "").strip().upper() or None
+        if payroll_cutoff_scheme and payroll_cutoff_scheme not in {"MONTH_END", "MID_MONTH"}:
+            payroll_cutoff_scheme = "MONTH_END"
         _update_site(
             site_id=site_id,
             client_id=client_id,
@@ -99637,6 +100032,7 @@ def admin_bp() -> Blueprint:
             shift_data=None,
             pic_name=None,
             pic_email=None,
+            payroll_cutoff_scheme=payroll_cutoff_scheme,
         )
         if shift_deprecation_warning:
             flash(shift_deprecation_warning)

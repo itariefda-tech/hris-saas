@@ -85,7 +85,45 @@
   {% else %}
 
   <!-- 4. 6-COLUMN KPI DECK (Canonical 3px Top Accent Strips) -->
+  <!-- 4. 6-COLUMN KPI DECK (Canonical 3px Top Accent Strips) -->
   <section class="attendance-kpi-deck admin-attendance-kpi" aria-label="Ringkasan Metrik Kehadiran">
+    {% if report_view == 'matrix' and matrix_data %}
+    <div class="attendance-kpi-card attendance-kpi-card--blue">
+      <span class="attendance-kpi-card__label">Total Karyawan</span>
+      <strong class="attendance-kpi-card__val value">{{ matrix_data.total_employees }}</strong>
+      <span class="attendance-kpi-card__sub">Personil terdaftar di project</span>
+    </div>
+
+    <div class="attendance-kpi-card attendance-kpi-card--green">
+      <span class="attendance-kpi-card__label">Hadir Tepat Waktu</span>
+      <strong class="attendance-kpi-card__val value">{{ matrix_data.kpi_present }}</strong>
+      <span class="attendance-kpi-card__sub">Total kehadiran tepat (H)</span>
+    </div>
+
+    <div class="attendance-kpi-card attendance-kpi-card--amber">
+      <span class="attendance-kpi-card__label">Terlambat</span>
+      <strong class="attendance-kpi-card__val value">{{ matrix_data.kpi_late }}</strong>
+      <span class="attendance-kpi-card__sub">Total keterlambatan (T)</span>
+    </div>
+
+    <div class="attendance-kpi-card attendance-kpi-card--purple">
+      <span class="attendance-kpi-card__label">Izin / Sakit / Cuti</span>
+      <strong class="attendance-kpi-card__val value">{{ matrix_data.kpi_leave }}</strong>
+      <span class="attendance-kpi-card__sub">Izin/Sakit/Cuti disetujui (ISC)</span>
+    </div>
+
+    <div class="attendance-kpi-card attendance-kpi-card--rose">
+      <span class="attendance-kpi-card__label">Alpa / Tanpa Keterangan</span>
+      <strong class="attendance-kpi-card__val value">{{ matrix_data.kpi_absent }}</strong>
+      <span class="attendance-kpi-card__sub">Alpa tercatat (A)</span>
+    </div>
+
+    <div class="attendance-kpi-card attendance-kpi-card--orange">
+      <span class="attendance-kpi-card__label">Skema Periode Gaji</span>
+      <strong class="attendance-kpi-card__val value" style="font-size:18px;">{{ matrix_data.scheme_label }}</strong>
+      <span class="attendance-kpi-card__sub">{{ matrix_data.period_start_fmt }} s/d {{ matrix_data.period_end_fmt }}</span>
+    </div>
+    {% else %}
     <div class="attendance-kpi-card attendance-kpi-card--blue">
       <span class="attendance-kpi-card__label">Total Record</span>
       <strong class="attendance-kpi-card__val value">{{ attendance_kpis.total_records }}</strong>
@@ -125,6 +163,7 @@
       <strong class="attendance-kpi-card__val value">{{ attendance_kpis.absent_today }}</strong>
       <span class="attendance-kpi-card__sub">Tanpa keterangan / Off</span>
     </div>
+    {% endif %}
   </section>
 
   <!-- 5. ATTENDANCE REPORT & FORENSIC TELEMETRY PANEL -->
@@ -139,26 +178,119 @@
           </svg>
         </div>
         <div>
-          <h3 class="exec-card__title">Attendance Telemetry &amp; Report</h3>
-          <p class="exec-card__subtitle attendance-report-subtitle">Tabel rekaman presensi per rentang tanggal dengan validasi forensik perangkat.</p>
+          <h3 class="exec-card__title">
+            {% if report_view == 'matrix' %}
+            Matriks Presensi 1 Periode Gaji
+            {% else %}
+            Attendance Telemetry &amp; Report
+            {% endif %}
+          </h3>
+          <p class="exec-card__subtitle attendance-report-subtitle">
+            {% if report_view == 'matrix' %}
+            Rekapitulasi visual kehadiran karyawan 1 bulan gaji penuh otomatis mengikuti skema cut-off project.
+            {% else %}
+            Tabel rekaman presensi per rentang tanggal dengan validasi forensik perangkat.
+            {% endif %}
+          </p>
         </div>
       </div>
       <span class="exec-badge-pill exec-badge-pill--blue">Data Persisted</span>
     </header>
 
     <div class="exec-card__body">
+
+      <!-- Executive Mode Switcher Sub-Tabs -->
+      <div class="attendance-view-switcher" role="tablist" aria-label="Mode Tampilan Attendance">
+        <a href="{{ url_for('admin.attendance', site_id=selected_site.id, view='live') }}"
+           class="attendance-view-tab {% if report_view == 'live' %}active{% endif %}" role="tab" aria-selected="{{ (report_view == 'live')|tojson }}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="2"/>
+            <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>
+          </svg>
+          <span>Live Presensi</span>
+        </a>
+        <a href="{{ url_for('admin.attendance', site_id=selected_site.id, view='range', from=filter_range_from, to=filter_range_to) }}"
+           class="attendance-view-tab {% if report_view == 'range' %}active{% endif %}" role="tab" aria-selected="{{ (report_view == 'range')|tojson }}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+            <line x1="16" y1="2" x2="16" y2="6"/>
+            <line x1="8" y1="2" x2="8" y2="6"/>
+            <line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+          <span>Laporan Rentang Tanggal</span>
+        </a>
+        <a href="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix', month=filter_month) }}"
+           class="attendance-view-tab {% if report_view == 'matrix' %}active{% endif %}" role="tab" aria-selected="{{ (report_view == 'matrix')|tojson }}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/>
+          </svg>
+          <span>Matriks Periode Gaji</span>
+        </a>
+      </div>
+
       <!-- 12-Column Structured Filter Console -->
       <form id="attendanceReportFilters" class="attendance-filter-grid attendance-report-filters" method="get" action="{{ url_for('admin.attendance') }}">
         <input type="hidden" name="site_id" value="{{ selected_site.id }}" />
 
         <div class="attendance-filter-item attendance-filter-item--view filter-col filter-view">
           <label for="attendanceReportView">Mode Tampilan</label>
-          <select id="attendanceReportView" name="view" class="input">
-            <option value="live" {% if report_view == 'live' %}selected{% endif %}>Live Presensi (Aktif)</option>
+          <select id="attendanceReportView" name="view" class="input" onchange="this.form.submit()">
+            <option value="live" {% if report_view == 'live' %}selected{% endif %}>Live Presensi (Hari Ini)</option>
             <option value="range" {% if report_view == 'range' %}selected{% endif %}>Laporan Rentang Tanggal</option>
+            <option value="matrix" {% if report_view == 'matrix' %}selected{% endif %}>Matriks Periode Gaji (1 Bulan Penuh)</option>
           </select>
         </div>
 
+        {% if report_view == 'matrix' %}
+        <!-- MATRIX VIEW CONTROLS -->
+        <input type="hidden" name="from" value="{{ matrix_data.period_start_fmt if matrix_data else '' }}" />
+        <input type="hidden" name="to" value="{{ matrix_data.period_end_fmt if matrix_data else '' }}" />
+
+        <div class="attendance-filter-item attendance-filter-item--month filter-col" style="flex: 1 1 180px;">
+          <label for="attendanceMatrixMonth">Bulan Gaji</label>
+          <input id="attendanceMatrixMonth" name="month" type="month" class="input" value="{{ filter_month }}" style="height:40px; font-weight:700;" onchange="this.form.submit()" />
+        </div>
+
+        <div class="attendance-filter-item attendance-filter-item--name filter-col" style="flex: 1 1 200px;">
+          <label for="attendanceReportSearch">Cari Nama / NIK</label>
+          <input id="attendanceReportSearch" name="search" type="text" class="input" placeholder="Ketik nama atau NIK..." value="{{ filter_search }}" autocomplete="off" />
+        </div>
+
+        <div class="attendance-filter-item attendance-filter-item--scheme-callout filter-col" style="flex: 2 1 340px;">
+          <label>Skema Cut-off Project (Otomatis)</label>
+          <div class="attendance-scheme-pill-box">
+            {% if matrix_data %}
+            <span class="attendance-scheme-badge attendance-scheme-badge--{{ matrix_data.payroll_schedule|lower }}">
+              {{ matrix_data.scheme_label }}
+            </span>
+            <span class="attendance-scheme-dates">
+              {{ matrix_data.period_start_fmt }} s/d {{ matrix_data.period_end_fmt }}
+            </span>
+            {% else %}
+            <span class="attendance-scheme-badge">1 - Akhir Bulan</span>
+            {% endif %}
+            <a href="/projects/{{ selected_site.id }}#tab-setup" class="attendance-scheme-link" title="Kelola Skema Periode Gaji di Profil Project">
+              ⚙️ Setup Project
+            </a>
+          </div>
+        </div>
+
+        <div class="attendance-filter-item attendance-filter-item--actions filter-col filter-actions">
+          <div class="attendance-filter-actions filter-actions">
+            <button class="btn primary" type="submit">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right:6px;" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              Terapkan
+            </button>
+            <a class="btn secondary" id="attendanceReportReset" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix') }}" data-reset-url="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix') }}">
+              Reset
+            </a>
+          </div>
+        </div>
+
+        {% else %}
+        <!-- STANDARD TELEMETRY CONTROLS -->
         <div class="attendance-filter-item attendance-filter-item--name filter-col filter-name">
           <label for="attendanceReportSearch">Cari Nama / Email</label>
           <input id="attendanceReportSearch" name="search" type="text" class="input" placeholder="Ketik nama atau email..." value="{{ filter_search }}" autocomplete="off" />
@@ -211,10 +343,192 @@
             </a>
           </div>
         </div>
+        {% endif %}
       </form>
 
       <div class="attendance-filter-helper attendance-report-helper" id="attendanceReportHelper">{{ helper_text }}</div>
       <div class="alert error" id="attendanceReportAlert" style="display:none; margin-bottom:16px;"></div>
+
+      {% if report_view == 'matrix' and matrix_data %}
+      <!-- ========================================================================= -->
+      <!-- MATRIX TOOLBAR & CALENDAR GRID VIEW                                      -->
+      <!-- ========================================================================= -->
+      <div class="attendance-matrix-toolbar">
+        <div class="attendance-matrix-toolbar__left">
+          <span class="matrix-toolbar-title">
+            Periode: <strong>{{ matrix_data.period_month_label }}</strong>
+          </span>
+          <span class="matrix-toolbar-badge">
+            Skema: {{ matrix_data.scheme_label }} ({{ matrix_data.period_start_fmt }} &mdash; {{ matrix_data.period_end_fmt }})
+          </span>
+          <span class="matrix-toolbar-count">
+            Total: <strong>{{ matrix_data.total_employees }} Karyawan</strong>
+          </span>
+        </div>
+        <div class="attendance-matrix-toolbar__right">
+          {% if matrix_data.prev_month %}
+          <a class="btn secondary btn-compact" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix', month=matrix_data.prev_month, search=filter_search) }}" title="Bulan Sebelumnya">
+            &larr; {{ matrix_data.prev_month }}
+          </a>
+          {% endif %}
+          {% if matrix_data.next_month %}
+          <a class="btn secondary btn-compact" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix', month=matrix_data.next_month, search=filter_search) }}" title="Bulan Berikutnya">
+            {{ matrix_data.next_month }} &rarr;
+          </a>
+          {% endif %}
+          <button type="button" class="btn secondary btn-compact" onclick="window.print()" title="Cetak Matriks Presensi">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            Print
+          </button>
+        </div>
+      </div>
+
+      <!-- HORIZONTAL SCROLLING MATRIX TABLE -->
+      <div class="attendance-matrix-container" tabindex="0" role="region" aria-label="Matriks Kehadiran Periode Gaji">
+        <table class="attendance-matrix-table" id="attendanceMatrixTable" aria-label="Matriks Kehadiran">
+          <thead>
+            <tr>
+              <th class="sticky-col col-no" rowspan="2" scope="col">NO</th>
+              <th class="sticky-col col-emp-compact" rowspan="2" scope="col">
+                <div class="matrix-emp-compact">
+                  <span style="font-size:11px; font-weight:800; letter-spacing:0.04em;">KARYAWAN / JABATAN</span>
+                </div>
+              </th>
+              <th class="col-date-heading" colspan="{{ matrix_data.days|length }}" scope="colgroup">
+                <div class="matrix-head-legend-strip">
+                  <span>TANGGAL PERIODE BULAN GAJI ({{ matrix_data.period_start_fmt }} &mdash; {{ matrix_data.period_end_fmt }})</span>
+                </div>
+              </th>
+              <th class="sticky-col-right col-att-hadir" rowspan="2" scope="col" title="Total Hadir (Tepat + Telat)">HADIR</th>
+              <th class="sticky-col-right col-att-telat" rowspan="2" scope="col" title="Terlambat">TELAT</th>
+              <th class="sticky-col-right col-att-leave" rowspan="2" scope="col" title="Izin, Sakit, atau Cuti">ISC</th>
+              <th class="sticky-col-right col-att-alpa" rowspan="2" scope="col" title="Alpa / Tanpa Keterangan">ALPA</th>
+              <th class="sticky-col-right col-att-off" rowspan="2" scope="col" title="Libur / Off Schedule">OFF</th>
+            </tr>
+            <tr class="matrix-date-subhead">
+              {% for d in matrix_data.days %}
+              <th class="col-date-th {% if d.is_weekend %}is-weekend{% endif %} {% if d.is_today %}is-today{% endif %}" scope="col" title="{{ d.date }} ({{ d.day_name }})">
+                <div class="matrix-th-date">
+                  <span class="matrix-th-day">{{ d.day_name }}</span>
+                  <span class="matrix-th-num">{{ d.day }}</span>
+                </div>
+              </th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% if matrix_data.rows %}
+            {% for row in matrix_data.rows %}
+            <tr class="matrix-row">
+              <td class="sticky-col col-no">{{ row.no }}</td>
+              <td class="sticky-col col-emp-compact">
+                <div class="matrix-emp-compact" title="{{ row.name }} · {{ row.nik }} · {{ row.job_title }}">
+                  <strong class="matrix-emp-name">{{ row.name }}</strong>
+                  <span class="matrix-emp-job">
+                    {% if row.nik and row.nik != '-' %}<span class="matrix-emp-nik">{{ row.nik }}</span> &bull; {% endif %}{{ row.job_title }}
+                  </span>
+                </div>
+              </td>
+              {% for cell in row.cells %}
+              <td class="col-matrix-cell {% if cell.is_weekend %}is-weekend-cell{% endif %} {% if cell.is_today %}is-today-cell{% endif %}">
+                <span class="matrix-att-badge {{ cell.cls }}" title="{{ cell.title }}" aria-label="{{ row.name }} {{ cell.date }}: {{ cell.code }}">
+                  {{ cell.code }}
+                </span>
+              </td>
+              {% endfor %}
+              <td class="sticky-col-right col-att-hadir"><strong>{{ row.total_hadir }}</strong></td>
+              <td class="sticky-col-right col-att-telat"><strong>{{ row.count_t }}</strong></td>
+              <td class="sticky-col-right col-att-leave"><strong>{{ row.count_leave }}</strong></td>
+              <td class="sticky-col-right col-att-alpa"><strong>{{ row.count_a }}</strong></td>
+              <td class="sticky-col-right col-att-off"><strong>{{ row.count_off }}</strong></td>
+            </tr>
+            {% endfor %}
+            {% else %}
+            <tr>
+              <td colspan="{{ matrix_data.days|length + 7 }}" style="text-align:center; padding:48px 20px; color:var(--muted);">
+                <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
+                  <strong style="font-size:14px; color:var(--text);">Tidak Ada Data Karyawan</strong>
+                  <span style="font-size:12.5px;">Tidak ditemukan data karyawan atau presensi untuk project ini pada periode yang dipilih.</span>
+                </div>
+              </td>
+            </tr>
+            {% endif %}
+          </tbody>
+          {% if matrix_data.rows %}
+          <tfoot>
+            <tr class="matrix-summary-row">
+              <td class="sticky-col col-no col-summary-label" colspan="2">
+                <span class="matrix-summary-title">TOTAL HADIR PER HARI :</span>
+              </td>
+              {% for d in matrix_data.days %}
+              {% set dt = matrix_data.daily_totals.get(d.date) %}
+              <td class="col-matrix-cell col-total-cell {% if d.is_weekend %}is-weekend-cell{% endif %}">
+                <strong class="matrix-daily-total" title="Hadir: {{ dt.hadir if dt else 0 }} (Tepat: {{ dt.tepat if dt else 0 }}, Telat: {{ dt.telat if dt else 0 }}), Leave: {{ dt.leave if dt else 0 }}, Alpa: {{ dt.absent if dt else 0 }}">
+                  {{ dt.hadir if dt else 0 }}
+                </strong>
+              </td>
+              {% endfor %}
+              <td class="sticky-col-right col-att-hadir">
+                <strong class="matrix-grand-val" title="Total Kehadiran Seluruh Karyawan">{{ matrix_data.kpi_present + matrix_data.kpi_late }}</strong>
+              </td>
+              <td class="sticky-col-right col-att-telat">
+                <strong class="matrix-grand-val" title="Total Keterlambatan">{{ matrix_data.kpi_late }}</strong>
+              </td>
+              <td class="sticky-col-right col-att-leave">
+                <strong class="matrix-grand-val" title="Total Izin / Sakit / Cuti">{{ matrix_data.kpi_leave }}</strong>
+              </td>
+              <td class="sticky-col-right col-att-alpa">
+                <strong class="matrix-grand-val" title="Total Alpa">{{ matrix_data.kpi_absent }}</strong>
+              </td>
+              <td class="sticky-col-right col-att-off">
+                <strong class="matrix-grand-val" title="Total Off">-</strong>
+              </td>
+            </tr>
+          </tfoot>
+          {% endif %}
+        </table>
+      </div>
+
+      <!-- MATRIX LEGEND DECK -->
+      <div class="attendance-matrix-legend">
+        <div class="attendance-matrix-legend__title">Keterangan / Legenda Status:</div>
+        <div class="attendance-matrix-legend__items">
+          <div class="attendance-matrix-legend__item">
+            <span class="matrix-att-badge matrix-badge--present">H</span>
+            <span>Hadir Tepat Waktu</span>
+          </div>
+          <div class="attendance-matrix-legend__item">
+            <span class="matrix-att-badge matrix-badge--late">T</span>
+            <span>Terlambat</span>
+          </div>
+          <div class="attendance-matrix-legend__item">
+            <span class="matrix-att-badge matrix-badge--sick">S</span>
+            <span>Sakit</span>
+          </div>
+          <div class="attendance-matrix-legend__item">
+            <span class="matrix-att-badge matrix-badge--permit">I</span>
+            <span>Izin</span>
+          </div>
+          <div class="attendance-matrix-legend__item">
+            <span class="matrix-att-badge matrix-badge--leave">C</span>
+            <span>Cuti</span>
+          </div>
+          <div class="attendance-matrix-legend__item">
+            <span class="matrix-att-badge matrix-badge--off">OFF</span>
+            <span>Libur / Off</span>
+          </div>
+          <div class="attendance-matrix-legend__item">
+            <span class="matrix-att-badge matrix-badge--absent">A</span>
+            <span>Alpa</span>
+          </div>
+          <div class="attendance-matrix-legend__item">
+            <span class="matrix-att-badge matrix-badge--future">&middot;</span>
+            <span>Belum Berjalan</span>
+          </div>
+        </div>
+      </div>
+
+      {% else %}
 
       <!-- Telemetry Data Table -->
       <div class="attendance-table-wrap table-wrap attendance-report-table-wrap">
@@ -342,6 +656,7 @@
           </tbody>
         </table>
       </div>
+      {% endif %}
 
       <!-- CSV Export Footer Bar -->
       <div class="attendance-export-bar attendance-report-export">
@@ -350,7 +665,11 @@
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
           </svg>
           <span class="attendance-report-csv-note" id="attendanceReportCsvNote">
+            {% if report_view == 'matrix' and matrix_data %}
+            Tarik data log presensi 1 periode penuh ({{ matrix_data.period_start_fmt }} s/d {{ matrix_data.period_end_fmt }}) ke format spreadsheet (.csv).
+            {% else %}
             Tekan tombol CSV untuk menarik data telemetri kehadiran dalam format spreadsheet (.csv).
+            {% endif %}
           </span>
         </div>
         <button class="btn secondary" type="button" id="attendanceReportCsvButton" data-csv-url="{{ url_for('admin.attendance_csv') }}">
