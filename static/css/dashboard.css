@@ -497,6 +497,10 @@ a:hover{ text-decoration:underline; }
 .sidebar .nav .hr-management-children .nav-child-link .nav-child-icon{
   color:#f59e0b;
 }
+.sidebar .nav .nav-child-link.active .nav-child-icon,
+.sidebar .nav .nav-child-link[aria-current="page"] .nav-child-icon{
+  color:#ffffff !important;
+}
 .sidebar .nav .nav-child-label{
   display:inline;
   white-space:nowrap;
@@ -528,9 +532,9 @@ a:hover{ text-decoration:underline; }
   border:1px solid rgba(56,189,248,.24);
   border-left:3px solid var(--accent);
   border-radius:9px;
-  background:linear-gradient(90deg, rgba(56,189,248,.16), rgba(34,197,94,.06));
-  box-shadow:0 5px 14px rgba(0,0,0,.13), inset 0 1px 0 rgba(255,255,255,.04);
-  color:var(--text);
+  background:rgba(56,189,248,.14);
+  box-shadow:none;
+  color:#ffffff;
   transform:none;
 }
 .sidebar .nav .nav-child-link.active::before,
@@ -639,7 +643,7 @@ html[data-theme="light"] .sidebar .nav .nav-child-link[aria-current="page"]::bef
   .shell.sidebar-collapsed .nav a:focus-visible{
     border-color:var(--accent);
     background:color-mix(in srgb, var(--panel) 85%, var(--accent) 15%);
-    box-shadow:0 4px 12px color-mix(in srgb, var(--accent) 18%, transparent);
+    box-shadow:none;
     text-decoration:none;
   }
   .shell.sidebar-collapsed .nav a:focus-visible{
@@ -650,7 +654,7 @@ html[data-theme="light"] .sidebar .nav .nav-child-link[aria-current="page"]::bef
     background:linear-gradient(135deg, #2563eb, #1d4ed8);
     border-color:#2563eb;
     color:#fff;
-    box-shadow:0 4px 12px rgba(37,99,235,.25);
+    box-shadow:none;
   }
   .shell.sidebar-collapsed .nav a::before,
   .shell.sidebar-collapsed .nav a::after{
@@ -709,7 +713,7 @@ html[data-theme="light"] .sidebar .nav .nav-child-link[aria-current="page"]::bef
     justify-content:center !important;
     border-radius:10px !important;
     border:1.5px solid var(--border) !important;
-    box-shadow:0 2px 8px rgba(0,0,0,.08);
+    box-shadow:none !important;
     transform:none;
     transition:none !important;
   }
@@ -723,6 +727,7 @@ html[data-theme="light"] .sidebar .nav .nav-child-link[aria-current="page"]::bef
     height:17px !important;
     flex-shrink:0;
     display:block;
+    color:inherit !important;
   }
   .shell.sidebar-collapsed .nav .nav-child-link .nav-child-label,
   .shell.sidebar-collapsed .nav .nav-child-link .nav-label{
@@ -733,67 +738,70 @@ html[data-theme="light"] .sidebar .nav .nav-child-link[aria-current="page"]::bef
   /* 1. Attendance Submenus (Emerald / Green) */
   .shell.sidebar-collapsed .attendance-children .nav-child-link{
     background:color-mix(in srgb, #10b981 14%, var(--panel)) !important;
-    border-color:rgba(16, 185, 129, 0.35) !important;
+    border-color:rgba(16, 185, 129, 0.4) !important;
     color:#34d399 !important;
+    box-shadow:none !important;
   }
   .shell.sidebar-collapsed .attendance-children .nav-child-link:hover,
   .shell.sidebar-collapsed .attendance-children .nav-child-link:focus-visible{
     background:color-mix(in srgb, #10b981 26%, var(--panel)) !important;
     border-color:#34d399 !important;
     color:#6ee7b7 !important;
-    box-shadow:0 4px 14px rgba(16, 185, 129, 0.32) !important;
-    transform:scale(1.08);
+    box-shadow:none !important;
+    transform:translateY(-1px);
   }
   .shell.sidebar-collapsed .attendance-children .nav-child-link.active,
   .shell.sidebar-collapsed .attendance-children .nav-child-link[aria-current="page"]{
     background:linear-gradient(135deg, #059669, #10b981) !important;
     border-color:#34d399 !important;
     color:#ffffff !important;
-    box-shadow:0 4px 14px rgba(16, 185, 129, 0.45) !important;
+    box-shadow:none !important;
   }
 
   /* 2. Employee Submenus (Purple / Violet) */
   .shell.sidebar-collapsed .employee-children .nav-child-link{
     background:color-mix(in srgb, #8b5cf6 14%, var(--panel)) !important;
-    border-color:rgba(139, 92, 246, 0.35) !important;
+    border-color:rgba(139, 92, 246, 0.4) !important;
     color:#a78bfa !important;
+    box-shadow:none !important;
   }
   .shell.sidebar-collapsed .employee-children .nav-child-link:hover,
   .shell.sidebar-collapsed .employee-children .nav-child-link:focus-visible{
     background:color-mix(in srgb, #8b5cf6 26%, var(--panel)) !important;
     border-color:#a78bfa !important;
     color:#c4b5fd !important;
-    box-shadow:0 4px 14px rgba(139, 92, 246, 0.32) !important;
-    transform:scale(1.08);
+    box-shadow:none !important;
+    transform:translateY(-1px);
   }
   .shell.sidebar-collapsed .employee-children .nav-child-link.active,
   .shell.sidebar-collapsed .employee-children .nav-child-link[aria-current="page"]{
     background:linear-gradient(135deg, #7c3aed, #8b5cf6) !important;
     border-color:#a78bfa !important;
     color:#ffffff !important;
-    box-shadow:0 4px 14px rgba(139, 92, 246, 0.45) !important;
+    box-shadow:none !important;
   }
 
   /* 3. HR Management Submenus (Amber / Golden Orange) */
   .shell.sidebar-collapsed .hr-management-children .nav-child-link{
     background:color-mix(in srgb, #f59e0b 14%, var(--panel)) !important;
-    border-color:rgba(245, 158, 11, 0.35) !important;
+    border-color:rgba(245, 158, 11, 0.4) !important;
     color:#fbbf24 !important;
+    box-shadow:none !important;
   }
   .shell.sidebar-collapsed .hr-management-children .nav-child-link:hover,
   .shell.sidebar-collapsed .hr-management-children .nav-child-link:focus-visible{
     background:color-mix(in srgb, #f59e0b 26%, var(--panel)) !important;
     border-color:#fbbf24 !important;
     color:#fde68a !important;
-    box-shadow:0 4px 14px rgba(245, 158, 11, 0.32) !important;
-    transform:scale(1.08);
+    box-shadow:none !important;
+    transform:translateY(-1px);
   }
   .shell.sidebar-collapsed .hr-management-children .nav-child-link.active,
   .shell.sidebar-collapsed .hr-management-children .nav-child-link[aria-current="page"]{
     background:linear-gradient(135deg, #d97706, #f59e0b) !important;
     border-color:#fbbf24 !important;
     color:#ffffff !important;
-    box-shadow:0 4px 14px rgba(245, 158, 11, 0.45) !important;
+    box-shadow:none !important;
   }
 
   /* Light Theme Palette Overrides */
@@ -801,42 +809,42 @@ html[data-theme="light"] .sidebar .nav .nav-child-link[aria-current="page"]::bef
     background:#ecfdf5 !important;
     border-color:rgba(16, 185, 129, 0.45) !important;
     color:#047857 !important;
-    box-shadow:0 2px 6px rgba(16, 185, 129, 0.12);
+    box-shadow:none !important;
   }
   html[data-theme="light"] .shell.sidebar-collapsed .attendance-children .nav-child-link:hover,
   html[data-theme="light"] .shell.sidebar-collapsed .attendance-children .nav-child-link:focus-visible{
     background:#d1fae5 !important;
     border-color:#059669 !important;
     color:#065f46 !important;
-    box-shadow:0 4px 12px rgba(16, 185, 129, 0.22) !important;
+    box-shadow:none !important;
   }
 
   html[data-theme="light"] .shell.sidebar-collapsed .employee-children .nav-child-link:not(.active):not(:hover):not(:focus-visible){
     background:#f5f3ff !important;
     border-color:rgba(139, 92, 246, 0.45) !important;
     color:#6d28d9 !important;
-    box-shadow:0 2px 6px rgba(139, 92, 246, 0.12);
+    box-shadow:none !important;
   }
   html[data-theme="light"] .shell.sidebar-collapsed .employee-children .nav-child-link:hover,
   html[data-theme="light"] .shell.sidebar-collapsed .employee-children .nav-child-link:focus-visible{
     background:#ede9fe !important;
     border-color:#7c3aed !important;
     color:#5b21b6 !important;
-    box-shadow:0 4px 12px rgba(139, 92, 246, 0.22) !important;
+    box-shadow:none !important;
   }
 
   html[data-theme="light"] .shell.sidebar-collapsed .hr-management-children .nav-child-link:not(.active):not(:hover):not(:focus-visible){
     background:#fffbeb !important;
     border-color:rgba(245, 158, 11, 0.45) !important;
     color:#b45309 !important;
-    box-shadow:0 2px 6px rgba(245, 158, 11, 0.12);
+    box-shadow:none !important;
   }
   html[data-theme="light"] .shell.sidebar-collapsed .hr-management-children .nav-child-link:hover,
   html[data-theme="light"] .shell.sidebar-collapsed .hr-management-children .nav-child-link:focus-visible{
     background:#fef3c7 !important;
     border-color:#d97706 !important;
     color:#92400e !important;
-    box-shadow:0 4px 12px rgba(245, 158, 11, 0.22) !important;
+    box-shadow:none !important;
   }
 }
 
