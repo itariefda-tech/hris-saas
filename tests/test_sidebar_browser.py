@@ -127,7 +127,7 @@ def test_repeated_toggle_has_atomic_geometry_and_no_layout_animation(page, theme
         state = geometry(page)
         assert state["width"] == state["contentLeft"] == (84 if collapsed else 220)
         assert state["expanded"] == str(not collapsed).lower()
-        assert state["submenuVisible"] is not collapsed
+        assert state["submenuVisible"] is True
         assert state["animations"] == 0
         assert state["buttonWidth"] == 41
         assert state["buttonRight"] <= state["width"]
@@ -145,6 +145,46 @@ def test_mobile_geometry_does_not_change_when_preference_toggles(page, width):
         assert after["buttonWidth"] == 41
         assert after["submenuVisible"] is False
         assert after["animations"] == 0
+
+
+@pytest.mark.parametrize("page,module", [
+    (
+        {"active": "employees", "request": SimpleNamespace(endpoint="admin.employees")},
+        "employee",
+    ),
+    (
+        {"active": "attendance", "request": SimpleNamespace(endpoint="admin.attendance")},
+        "attendance",
+    ),
+    (
+        {"active": "assignments", "request": SimpleNamespace(endpoint="admin.assignments")},
+        "hr-management",
+    ),
+], indirect=["page"])
+def test_collapsed_sidebar_renders_submenu_icons_with_differentiated_colors(page, module):
+    page.locator("#btnToggleSidebar").click()
+    assert geometry(page)["width"] == 84
+
+    children = page.locator(f'.{module}-children .nav-child-link')
+    assert children.count() >= 2
+    for i in range(children.count()):
+        item = children.nth(i)
+        assert item.is_visible()
+        assert item.locator('.nav-child-icon svg').count() == 1
+        color = item.evaluate("el => getComputedStyle(el).color")
+        is_active = item.evaluate("el => el.classList.contains('active')")
+        m = re.search(r'rgb\((\d+),\s*(\d+),\s*(\d+)\)', color)
+        assert m, f"Invalid color format: {color}"
+        r, g, b = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if is_active:
+            assert r >= 245 and g >= 245 and b >= 245, f"Active item {i} not white: {color}"
+        else:
+            if module == "employee":
+                assert b > 200 and r > 120 and g < 180, f"Employee item {i} not violet: {color}"
+            elif module == "attendance":
+                assert g > 180 and r < 100, f"Attendance item {i} not emerald: {color}"
+            elif module == "hr-management":
+                assert r > 220 and g > 150 and b < 100, f"HR Management item {i} not amber: {color}"
 
 
 def test_keyboard_reload_and_duplicate_script_keep_one_toggle(page):

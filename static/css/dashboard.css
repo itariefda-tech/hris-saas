@@ -455,7 +455,9 @@ a:hover{ text-decoration:underline; }
 }
 .sidebar .nav .nav-child-link{
   position:relative;
-  display:block;
+  display:flex;
+  align-items:center;
+  gap:8px;
   width:auto;
   min-height:0;
   padding:6px 4px 6px 14px;
@@ -472,6 +474,32 @@ a:hover{ text-decoration:underline; }
   text-align:left;
   transform:none;
   transition:color .2s ease;
+}
+.sidebar .nav .nav-child-icon{
+  width:16px;
+  height:16px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex-shrink:0;
+}
+.sidebar .nav .nav-child-icon svg{
+  width:16px;
+  height:16px;
+  display:block;
+}
+.sidebar .nav .attendance-children .nav-child-link .nav-child-icon{
+  color:#10b981;
+}
+.sidebar .nav .employee-children .nav-child-link .nav-child-icon{
+  color:#8b5cf6;
+}
+.sidebar .nav .hr-management-children .nav-child-link .nav-child-icon{
+  color:#f59e0b;
+}
+.sidebar .nav .nav-child-label{
+  display:inline;
+  white-space:nowrap;
 }
 .sidebar .nav .nav-child-link::before{
   content:"";
@@ -636,9 +664,179 @@ html[data-theme="light"] .sidebar .nav .nav-child-link[aria-current="page"]::bef
   .shell.sidebar-collapsed .brand-mark,
   .shell.sidebar-collapsed .brand-title,
   .shell.sidebar-collapsed .nav-label,
-  .shell.sidebar-collapsed .nav-section-label,
-  .shell.sidebar-collapsed .nav-children{
+  .shell.sidebar-collapsed .nav-section-label{
     display:none;
+  }
+  .shell.sidebar-collapsed .nav-disclosure{
+    width:42px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:0;
+  }
+  .shell.sidebar-collapsed .nav-children{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:5px;
+    margin:6px 0 2px 0;
+    padding:6px 0;
+    border-left:none;
+    width:100%;
+    position:relative;
+  }
+  .shell.sidebar-collapsed .nav-children::before{
+    content:"";
+    position:absolute;
+    left:50%;
+    top:0;
+    bottom:0;
+    width:1px;
+    background:color-mix(in srgb, var(--accent) 15%, var(--border));
+    transform:translateX(-50%);
+    pointer-events:none;
+    z-index:0;
+  }
+  .shell.sidebar-collapsed .nav .nav-child-link{
+    position:relative;
+    z-index:1;
+    width:34px !important;
+    height:34px !important;
+    min-height:34px !important;
+    padding:0 !important;
+    display:inline-flex !important;
+    align-items:center !important;
+    justify-content:center !important;
+    border-radius:10px !important;
+    border:1.5px solid var(--border) !important;
+    box-shadow:0 2px 8px rgba(0,0,0,.08);
+    transform:none;
+    transition:none !important;
+  }
+  .shell.sidebar-collapsed .nav .nav-child-link::before,
+  .shell.sidebar-collapsed .nav .nav-child-link::after{
+    display:none !important;
+  }
+  .shell.sidebar-collapsed .nav .nav-child-link .nav-child-icon,
+  .shell.sidebar-collapsed .nav .nav-child-link .nav-child-icon svg{
+    width:17px !important;
+    height:17px !important;
+    flex-shrink:0;
+    display:block;
+  }
+  .shell.sidebar-collapsed .nav .nav-child-link .nav-child-label,
+  .shell.sidebar-collapsed .nav .nav-child-link .nav-label{
+    display:none !important;
+  }
+
+  /* Distinct Theme Colors for Submenu Icons when Collapsed */
+  /* 1. Attendance Submenus (Emerald / Green) */
+  .shell.sidebar-collapsed .attendance-children .nav-child-link{
+    background:color-mix(in srgb, #10b981 14%, var(--panel)) !important;
+    border-color:rgba(16, 185, 129, 0.35) !important;
+    color:#34d399 !important;
+  }
+  .shell.sidebar-collapsed .attendance-children .nav-child-link:hover,
+  .shell.sidebar-collapsed .attendance-children .nav-child-link:focus-visible{
+    background:color-mix(in srgb, #10b981 26%, var(--panel)) !important;
+    border-color:#34d399 !important;
+    color:#6ee7b7 !important;
+    box-shadow:0 4px 14px rgba(16, 185, 129, 0.32) !important;
+    transform:scale(1.08);
+  }
+  .shell.sidebar-collapsed .attendance-children .nav-child-link.active,
+  .shell.sidebar-collapsed .attendance-children .nav-child-link[aria-current="page"]{
+    background:linear-gradient(135deg, #059669, #10b981) !important;
+    border-color:#34d399 !important;
+    color:#ffffff !important;
+    box-shadow:0 4px 14px rgba(16, 185, 129, 0.45) !important;
+  }
+
+  /* 2. Employee Submenus (Purple / Violet) */
+  .shell.sidebar-collapsed .employee-children .nav-child-link{
+    background:color-mix(in srgb, #8b5cf6 14%, var(--panel)) !important;
+    border-color:rgba(139, 92, 246, 0.35) !important;
+    color:#a78bfa !important;
+  }
+  .shell.sidebar-collapsed .employee-children .nav-child-link:hover,
+  .shell.sidebar-collapsed .employee-children .nav-child-link:focus-visible{
+    background:color-mix(in srgb, #8b5cf6 26%, var(--panel)) !important;
+    border-color:#a78bfa !important;
+    color:#c4b5fd !important;
+    box-shadow:0 4px 14px rgba(139, 92, 246, 0.32) !important;
+    transform:scale(1.08);
+  }
+  .shell.sidebar-collapsed .employee-children .nav-child-link.active,
+  .shell.sidebar-collapsed .employee-children .nav-child-link[aria-current="page"]{
+    background:linear-gradient(135deg, #7c3aed, #8b5cf6) !important;
+    border-color:#a78bfa !important;
+    color:#ffffff !important;
+    box-shadow:0 4px 14px rgba(139, 92, 246, 0.45) !important;
+  }
+
+  /* 3. HR Management Submenus (Amber / Golden Orange) */
+  .shell.sidebar-collapsed .hr-management-children .nav-child-link{
+    background:color-mix(in srgb, #f59e0b 14%, var(--panel)) !important;
+    border-color:rgba(245, 158, 11, 0.35) !important;
+    color:#fbbf24 !important;
+  }
+  .shell.sidebar-collapsed .hr-management-children .nav-child-link:hover,
+  .shell.sidebar-collapsed .hr-management-children .nav-child-link:focus-visible{
+    background:color-mix(in srgb, #f59e0b 26%, var(--panel)) !important;
+    border-color:#fbbf24 !important;
+    color:#fde68a !important;
+    box-shadow:0 4px 14px rgba(245, 158, 11, 0.32) !important;
+    transform:scale(1.08);
+  }
+  .shell.sidebar-collapsed .hr-management-children .nav-child-link.active,
+  .shell.sidebar-collapsed .hr-management-children .nav-child-link[aria-current="page"]{
+    background:linear-gradient(135deg, #d97706, #f59e0b) !important;
+    border-color:#fbbf24 !important;
+    color:#ffffff !important;
+    box-shadow:0 4px 14px rgba(245, 158, 11, 0.45) !important;
+  }
+
+  /* Light Theme Palette Overrides */
+  html[data-theme="light"] .shell.sidebar-collapsed .attendance-children .nav-child-link:not(.active):not(:hover):not(:focus-visible){
+    background:#ecfdf5 !important;
+    border-color:rgba(16, 185, 129, 0.45) !important;
+    color:#047857 !important;
+    box-shadow:0 2px 6px rgba(16, 185, 129, 0.12);
+  }
+  html[data-theme="light"] .shell.sidebar-collapsed .attendance-children .nav-child-link:hover,
+  html[data-theme="light"] .shell.sidebar-collapsed .attendance-children .nav-child-link:focus-visible{
+    background:#d1fae5 !important;
+    border-color:#059669 !important;
+    color:#065f46 !important;
+    box-shadow:0 4px 12px rgba(16, 185, 129, 0.22) !important;
+  }
+
+  html[data-theme="light"] .shell.sidebar-collapsed .employee-children .nav-child-link:not(.active):not(:hover):not(:focus-visible){
+    background:#f5f3ff !important;
+    border-color:rgba(139, 92, 246, 0.45) !important;
+    color:#6d28d9 !important;
+    box-shadow:0 2px 6px rgba(139, 92, 246, 0.12);
+  }
+  html[data-theme="light"] .shell.sidebar-collapsed .employee-children .nav-child-link:hover,
+  html[data-theme="light"] .shell.sidebar-collapsed .employee-children .nav-child-link:focus-visible{
+    background:#ede9fe !important;
+    border-color:#7c3aed !important;
+    color:#5b21b6 !important;
+    box-shadow:0 4px 12px rgba(139, 92, 246, 0.22) !important;
+  }
+
+  html[data-theme="light"] .shell.sidebar-collapsed .hr-management-children .nav-child-link:not(.active):not(:hover):not(:focus-visible){
+    background:#fffbeb !important;
+    border-color:rgba(245, 158, 11, 0.45) !important;
+    color:#b45309 !important;
+    box-shadow:0 2px 6px rgba(245, 158, 11, 0.12);
+  }
+  html[data-theme="light"] .shell.sidebar-collapsed .hr-management-children .nav-child-link:hover,
+  html[data-theme="light"] .shell.sidebar-collapsed .hr-management-children .nav-child-link:focus-visible{
+    background:#fef3c7 !important;
+    border-color:#d97706 !important;
+    color:#92400e !important;
+    box-shadow:0 4px 12px rgba(245, 158, 11, 0.22) !important;
   }
 }
 

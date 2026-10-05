@@ -1,14 +1,34 @@
-<div class="nav-children" aria-label="HR Management submenu">
+<div class="nav-children hr-management-children" aria-label="HR Management submenu">
   {% if (permissions.get("manage_assignments") or permissions.get("pkwt_view")) and menu_visibility.get("assignments", true) %}
-  <a class="nav-child-link{% if hr_management_endpoint in ['admin.assignments', 'admin.pkwt'] %} active{% endif %}" href="{{ url_for('admin.assignments', tab='assignment') }}"{% if hr_management_endpoint in ['admin.assignments', 'admin.pkwt'] %} aria-current="page"{% endif %}>Assignment</a>
+  <a class="nav-child-link{% if hr_management_endpoint in ['admin.assignments', 'admin.pkwt'] %} active{% endif %}" href="{{ url_for('admin.assignments', tab='assignment') }}" title="Assignment"{% if hr_management_endpoint in ['admin.assignments', 'admin.pkwt'] %} aria-current="page"{% endif %}>
+    <span class="nav-child-icon nav-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="8" y="2" width="8" height="4" rx="1" stroke="currentColor" stroke-width="1.8"/><path d="M12 11h.01M9 15h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </span>
+    <span class="nav-child-label nav-label">Assignment</span>
+  </a>
   {% endif %}
   {% if permissions.get("manage_policies") and menu_visibility.get("policies", true) %}
-  <a class="nav-child-link{% if hr_management_endpoint in ['admin.policies', 'admin.employee_capabilities'] %} active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='shift-setup') }}"{% if hr_management_endpoint in ['admin.policies', 'admin.employee_capabilities'] %} aria-current="page"{% endif %}>Work Rules</a>
+  <a class="nav-child-link{% if hr_management_endpoint in ['admin.policies', 'admin.employee_capabilities'] %} active{% endif %}" href="{{ url_for('admin.policies', tab='shift', shift_tab='shift-setup') }}" title="Work Rules"{% if hr_management_endpoint in ['admin.policies', 'admin.employee_capabilities'] %} aria-current="page"{% endif %}>
+    <span class="nav-child-icon nav-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </span>
+    <span class="nav-child-label nav-label">Work Rules</span>
+  </a>
   {% endif %}
   {% if permissions.get("manage_assignments") and menu_visibility.get("assignments", true) %}
-  <a class="nav-child-link{% if hr_management_endpoint == 'admin.rosters' %} active{% endif %}" href="{{ url_for('admin.rosters') }}"{% if hr_management_endpoint == 'admin.rosters' %} aria-current="page"{% endif %}>Work Schedule</a>
+  <a class="nav-child-link{% if hr_management_endpoint == 'admin.rosters' %} active{% endif %}" href="{{ url_for('admin.rosters') }}" title="Work Schedule"{% if hr_management_endpoint == 'admin.rosters' %} aria-current="page"{% endif %}>
+    <span class="nav-child-icon nav-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="18" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </span>
+    <span class="nav-child-label nav-label">Work Schedule</span>
+  </a>
   {% endif %}
   {% if permissions.get("manage_policies") or permissions.get("manage_assignments") %}
-  <a class="nav-child-link{% if hr_management_endpoint in ['admin.timesheets', 'admin.overtime', 'admin.work_time_review', 'admin.work_time_reconciliation'] %} active{% endif %}" href="{{ url_for('admin.timesheets') }}"{% if hr_management_endpoint in ['admin.timesheets', 'admin.overtime', 'admin.work_time_review', 'admin.work_time_reconciliation'] %} aria-current="page"{% endif %}>Work Time</a>
+  <a class="nav-child-link{% if hr_management_endpoint in ['admin.timesheets', 'admin.overtime', 'admin.work_time_review', 'admin.work_time_reconciliation'] %} active{% endif %}" href="{{ url_for('admin.timesheets') }}" title="Work Time"{% if hr_management_endpoint in ['admin.timesheets', 'admin.overtime', 'admin.work_time_review', 'admin.work_time_reconciliation'] %} aria-current="page"{% endif %}>
+    <span class="nav-child-icon nav-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="13" r="8" stroke="currentColor" stroke-width="1.8"/><path d="M12 9v4l2.5 2.5M10 2h4M12 2v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </span>
+    <span class="nav-child-label nav-label">Work Time</span>
+  </a>
   {% endif %}
 </div>

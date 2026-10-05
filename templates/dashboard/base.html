@@ -117,13 +117,33 @@
             <span class="nav-label" data-i18n="nav.employee">Employee</span>
           </a>
           {% if active == 'employees' %}
-          <div class="nav-children" aria-label="Employee submenu">
-            <a class="nav-child-link{% if employee_endpoint == 'admin.employees' %} active{% endif %}" href="{{ url_for('admin.employees') }}"{% if employee_endpoint == 'admin.employees' %} aria-current="page"{% endif %}>List Employee</a>
-            <a class="nav-child-link{% if employee_endpoint in ['admin.recruitment_applications', 'admin.recruitment_application_detail'] %} active{% endif %}" href="{{ url_for('admin.recruitment_applications') }}"{% if employee_endpoint in ['admin.recruitment_applications', 'admin.recruitment_application_detail'] %} aria-current="page"{% endif %}>Daftar Pelamar</a>
+          <div class="nav-children employee-children" aria-label="Employee submenu">
+            <a class="nav-child-link{% if employee_endpoint == 'admin.employees' %} active{% endif %}" href="{{ url_for('admin.employees') }}" title="List Employee"{% if employee_endpoint == 'admin.employees' %} aria-current="page"{% endif %}>
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm10-3h4M19 12h4M19 16h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label">List Employee</span>
+            </a>
+            <a class="nav-child-link{% if employee_endpoint in ['admin.recruitment_applications', 'admin.recruitment_application_detail'] %} active{% endif %}" href="{{ url_for('admin.recruitment_applications') }}" title="Daftar Pelamar"{% if employee_endpoint in ['admin.recruitment_applications', 'admin.recruitment_application_detail'] %} aria-current="page"{% endif %}>
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 2v6h6M12 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label">Daftar Pelamar</span>
+            </a>
             {% if permissions.get("manage_employees_add") %}
-            <a class="nav-child-link{% if employee_endpoint == 'admin.employees_create_form' %} active{% endif %}" href="{{ url_for('admin.employees_create_form') }}"{% if employee_endpoint == 'admin.employees_create_form' %} aria-current="page"{% endif %}>Add Employee</a>
+            <a class="nav-child-link{% if employee_endpoint == 'admin.employees_create_form' %} active{% endif %}" href="{{ url_for('admin.employees_create_form') }}" title="Add Employee"{% if employee_endpoint == 'admin.employees_create_form' %} aria-current="page"{% endif %}>
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M8.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 8v6M23 11h-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label">Add Employee</span>
+            </a>
             {% endif %}
-            <a class="nav-child-link{% if employee_endpoint == 'admin.employees_movement_status_page' %} active{% endif %}" href="{{ url_for('admin.employees_movement_status_page') }}"{% if employee_endpoint == 'admin.employees_movement_status_page' %} aria-current="page"{% endif %}>Movement &amp; Status</a>
+            <a class="nav-child-link{% if employee_endpoint == 'admin.employees_movement_status_page' %} active{% endif %}" href="{{ url_for('admin.employees_movement_status_page') }}" title="Movement &amp; Status"{% if employee_endpoint == 'admin.employees_movement_status_page' %} aria-current="page"{% endif %}>
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="m17 4 4 4-4 4M21 8H9a4 4 0 0 0-4 4M7 20l-4-4 4-4M3 16h12a4 4 0 0 0 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label">Movement &amp; Status</span>
+            </a>
           </div>
           {% endif %}
         </div>
@@ -167,13 +187,30 @@
             <span class="nav-label" data-i18n="nav.attendance">Attendance</span>
           </a>
           {% if attendance_is_active %}
-          <div class="nav-children" aria-label="Attendance submenu">
+          <div class="nav-children attendance-children" aria-label="Attendance submenu">
             {% if live_report_permitted %}
-            <a class="nav-child-link{% if attendance_endpoint == 'admin.attendance' or (active == 'attendance' and attendance_endpoint != 'admin.approvals') %} active{% endif %}" href="{{ url_for('admin.attendance') }}"{% if attendance_endpoint == 'admin.attendance' %} aria-current="page"{% endif %}>Live Report</a>
+            <a class="nav-child-link{% if attendance_endpoint == 'admin.attendance' or (active == 'attendance' and attendance_endpoint != 'admin.approvals') %} active{% endif %}" href="{{ url_for('admin.attendance') }}" title="Live Report"{% if attendance_endpoint == 'admin.attendance' %} aria-current="page"{% endif %}>
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M3 12h4l3-7 4 14 3-7h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label">Live Report</span>
+            </a>
             {% endif %}
             {% if approvals_permitted %}
-            <a class="nav-child-link{% if attendance_endpoint == 'admin.approvals' or active == 'approvals' %} active{% endif %}" href="{{ url_for('admin.approvals') }}"{% if attendance_endpoint == 'admin.approvals' %} aria-current="page"{% endif %}>Manual Approval</a>
-            {% if can_approve_manual|default(false) %}<a class="nav-child-link{% if active == 'approvals_bulk' or attendance_endpoint == 'attendance_bulk.review_page' %} active{% endif %}" href="{{ url_for('attendance_bulk.review_page') }}"{% if active == 'approvals_bulk' or attendance_endpoint == 'attendance_bulk.review_page' %} aria-current="page"{% endif %}>Approval Bulk</a>{% endif %}
+            <a class="nav-child-link{% if attendance_endpoint == 'admin.approvals' or active == 'approvals' %} active{% endif %}" href="{{ url_for('admin.approvals') }}" title="Manual Approval"{% if attendance_endpoint == 'admin.approvals' %} aria-current="page"{% endif %}>
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 5h6m-6 9 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label">Manual Approval</span>
+            </a>
+            {% if can_approve_manual|default(false) %}
+            <a class="nav-child-link{% if active == 'approvals_bulk' or attendance_endpoint == 'attendance_bulk.review_page' %} active{% endif %}" href="{{ url_for('attendance_bulk.review_page') }}" title="Approval Bulk"{% if active == 'approvals_bulk' or attendance_endpoint == 'attendance_bulk.review_page' %} aria-current="page"{% endif %}>
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h7m-7 6h7m-7 6h7M15 7l2 2 4-4m-6 8 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label">Approval Bulk</span>
+            </a>
+            {% endif %}
             {% endif %}
           </div>
           {% endif %}
