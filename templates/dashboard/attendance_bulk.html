@@ -10,6 +10,29 @@
 {% block body %}
 {% if review %}
 <div id="attendanceWorkspace" class="attendance-global-shell attendance-workspace">
+  <!-- 1. OPERATIONAL SCOPE / LOCATION SELECTOR CARD -->
+  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+  {{ project_scope_filter(
+      sites=sites|default([]),
+      selected_site=selected_site,
+      title="Lokasi Operasional / Project Scope",
+      subtitle="Pilih lokasi project untuk memuat antrean persetujuan presensi beberapa hari",
+      card_class="exec-card attendance-scope-card attendance-project-filter-panel",
+      card_aria_label="Filter Approval Bulk Attendance",
+      form_action=url_for('attendance_bulk.review_page'),
+      form_id="bulkApprovalProjectFilterForm",
+      form_class="attendance-scope-form attendance-project-filter-grid",
+      form_attrs='data-bulk-approval-project-filter',
+      select_id="bulk-approval-project-filter",
+      select_name="site_id",
+      select_aria_label="Pilih Project",
+      empty_label="Semua Project",
+      badge_html='<div class="exec-badge-pill exec-badge-pill--green"><span class="attendance-nav-pulse-dot"></span> Live Queue</div>',
+      show_active_badge=(selected_site is not none),
+      preserve_request_args=true,
+      exclude_args=['site_id'],
+      onchange="this.form.submit()"
+  ) }}
   {% set live_report_active = 'bulk_approval' %}
   {% include 'dashboard/_live_report_tabs.html' %}
   <div class="hr-binder-panel" style="padding:0; background:transparent; border:none;">

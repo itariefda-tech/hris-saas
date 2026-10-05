@@ -1,7 +1,6 @@
-<nav id="attendanceTabs" class="gmi-filter attendance-cockpit-nav" role="tablist" aria-label="Global Attendance Workspace">
+<nav id="attendanceTabs" class="gmi-filter attendance-cockpit-nav hr-binder-tabs" aria-label="Global Attendance Workspace">
   {% if permissions.get("view_attendance") and menu_visibility.get("attendance", true) %}
   <a class="btn attendance-nav-btn {% if live_report_active == 'attendance_live' %}primary active{% endif %}" 
-     role="tab" 
      href="{{ url_for('admin.attendance') }}{% if selected_site %}?site_id={{ selected_site.id }}{% endif %}" 
      aria-selected="{{ (live_report_active == 'attendance_live')|tojson }}"
      {% if live_report_active == 'attendance_live' %}aria-current="page"{% endif %}>
@@ -15,7 +14,6 @@
 
   {% if (permissions.get("approve_requests") or permissions.get("manage_attendance")) and menu_visibility.get("approvals", true) %}
   <a class="btn attendance-nav-btn {% if live_report_active == 'manual_approval' %}primary active{% endif %}" 
-     role="tab" 
      href="{{ url_for('admin.approvals') }}{% if selected_site %}?site_id={{ selected_site.id }}{% endif %}" 
      aria-selected="{{ (live_report_active == 'manual_approval')|tojson }}"
      {% if live_report_active == 'manual_approval' %}aria-current="page"{% endif %}>
@@ -32,8 +30,7 @@
 
   {% if can_approve_manual|default(false) %}
   <a class="btn attendance-nav-btn {% if live_report_active == 'bulk_approval' %}primary active{% endif %}" 
-     role="tab" 
-     href="{{ url_for('attendance_bulk.review_page') }}" 
+     href="{{ url_for('attendance_bulk.review_page') }}{% if selected_site %}?site_id={{ selected_site.id }}{% endif %}" 
      aria-selected="{{ (live_report_active == 'bulk_approval')|tojson }}"
      {% if live_report_active == 'bulk_approval' %}aria-current="page"{% endif %}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

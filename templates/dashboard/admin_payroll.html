@@ -10,41 +10,36 @@
 {% block body %}
 <div id="payrollWorkspace" class="payroll-workspace" data-site-id="{{ payroll_selected_project.id if payroll_selected_project else '' }}" data-can-manage="{{ payroll_can_manage|default(false)|tojson }}" data-can-approve="{{ payroll_can_approve|default(false)|tojson }}">
 <div id="payrollAlert" class="alert info" role="status" aria-live="polite" style="display:none;"></div>
-<section class="exec-card payroll-scope-card" aria-label="Filter Project Payroll">
-  <header class="exec-card__header exec-card__header--blue">
-    <div class="exec-card__title-wrap">
-      <div class="exec-card__icon exec-card__icon--blue">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-      </div>
-      <div>
-        <h3 class="exec-card__title">Lokasi Operasional / Project Scope</h3>
-        <p class="exec-card__subtitle">Pilih Project untuk setup, sumber data, records dan profil Payroll.</p>
-      </div>
-    </div>
-  </header>
-  <div class="exec-card__body">
-    {% if payroll_selected_project and not payroll_project_setup_available %}
-    <p class="alert info" id="payrollSetupScopeAlert" role="alert">Project {{ payroll_selected_project.name }} belum siap disetup. Setup Payroll saat ini hanya disiapkan untuk PT. PRIMA MAKMUR BITUNG.</p>
-    {% endif %}
-    <form class="payroll-scope-form" method="get" action="{{ url_for('admin.payroll') }}" id="payrollProjectForm">
-      <input type="hidden" name="payroll_tab" value="{{ payroll_active_tab }}">
-      {% for key, value in request.args.items() if key not in ['site_id', 'payroll_tab', 'gmi_site_id', 'client_id', 'gmi_after'] %}
-      <input type="hidden" name="{{ key }}" value="{{ value }}">
-      {% endfor %}
-      <div class="form-row payroll-scope-select-wrap">
-        <label class="sr-only" for="payrollProjectSelect">Project</label>
-        <select class="input" name="site_id" id="payrollProjectSelect">
-          <option value="">Semua Project</option>
-          {% for site in payroll_matrix_sites %}
-          <option value="{{ site.id }}" {% if payroll_selected_project and payroll_selected_project.id == site.id %}selected{% endif %}>{{ site.name or ('Project #' ~ site.id) }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="payroll-scope-badge"><span>Project Aktif:</span> <strong>{{ payroll_selected_project.name if payroll_selected_project else 'Semua Project' }}</strong></div>
-      <noscript><button class="btn primary" type="submit">Tampilkan</button></noscript>
-    </form>
-  </div>
-</section>
+{% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+
+{% set payroll_alert_html = none %}
+{% if payroll_selected_project and not payroll_project_setup_available %}
+  {% set payroll_alert_html = '<p class="alert info" id="payrollSetupScopeAlert" role="alert">Project ' ~ payroll_selected_project.name ~ ' belum siap disetup. Setup Payroll saat ini hanya disiapkan untuk PT. PRIMA MAKMUR BITUNG.</p>' %}
+{% endif %}
+
+{{ project_scope_filter(
+    sites=payroll_matrix_sites,
+    selected_site=payroll_selected_project,
+    title="Lokasi Operasional / Project Scope",
+    subtitle="Pilih Project untuk setup, sumber data, records dan profil Payroll.",
+    card_class="exec-card payroll-scope-card",
+    card_aria_label="Filter Project Payroll",
+    form_action=url_for('admin.payroll'),
+    form_id="payrollProjectForm",
+    form_class="payroll-scope-form",
+    select_id="payrollProjectSelect",
+    select_name="site_id",
+    select_aria_label="Pilih Project",
+    empty_label="Semua Project",
+    badge_html='<div class="exec-badge-pill exec-badge-pill--purple"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 15h0M2 10h20"/></svg> Payroll Scope</div>',
+    hidden_inputs=[{'name': 'payroll_tab', 'value': payroll_active_tab}],
+    preserve_request_args=true,
+    exclude_args=['site_id', 'payroll_tab', 'gmi_site_id', 'client_id', 'gmi_after'],
+    custom_body_alert=payroll_alert_html,
+    show_active_badge=true,
+    active_badge_default="Semua Project",
+    onchange=none
+) }}
 <nav class="gmi-filter payroll-cockpit-nav" role="tablist" aria-label="Payroll workspace" id="gmiTabs">
   <button class="btn {% if payroll_active_tab == 'gmiStart' %}primary{% endif %}" id="gmiTabStart" role="tab" aria-selected="{{ (payroll_active_tab == 'gmiStart')|tojson }}" aria-controls="gmiStart" data-gmi-tab="gmiStart" type="button">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>

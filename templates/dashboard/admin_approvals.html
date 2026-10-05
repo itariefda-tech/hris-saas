@@ -13,45 +13,29 @@
   <!-- ========================================================================= -->
   <!-- 1. OPERATIONAL SCOPE / LOCATION SELECTOR CARD                             -->
   <!-- ========================================================================= -->
-  <section class="exec-card attendance-scope-card attendance-project-filter-panel" aria-label="Filter Manual Approval">
-    <header class="exec-card__header exec-card__header--blue">
-      <div class="exec-card__title-wrap">
-        <div class="exec-card__icon exec-card__icon--blue">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
-            <circle cx="12" cy="10" r="3"/>
-          </svg>
-        </div>
-        <div>
-          <h3 class="exec-card__title">Project</h3>
-          <p class="exec-card__subtitle">Pilih lokasi project untuk memuat antrean persetujuan presensi &amp; cuti</p>
-        </div>
-      </div>
-      <div class="exec-badge-pill exec-badge-pill--blue">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-        Approval Mode
-      </div>
-    </header>
-    <div class="exec-card__body">
-      <form class="attendance-scope-form attendance-project-filter-grid" method="get" action="{{ url_for('admin.approvals') }}" data-manual-approval-project-filter>
-        <input type="hidden" name="tab" value="{{ request.args.get('tab', 'attendance') }}">
-        <div class="attendance-scope-select-wrap form-row">
-          <select class="input attendance-scope-select" id="manual-approval-project-filter" name="site_id" aria-label="Pilih Project">
-            <option value="">Pilih Project</option>
-            {% for site in sites %}
-            <option value="{{ site.id }}" {% if selected_site and selected_site.id == site.id %}selected{% endif %}>{{ site.name or ("Project #" ~ site.id) }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        {% if selected_site %}
-        <div class="attendance-scope-badge">
-          <span>Project Aktif:</span>
-          <strong>{{ selected_site.name }}</strong>
-        </div>
-        {% endif %}
-      </form>
-    </div>
-  </section>
+  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+  {{ project_scope_filter(
+      sites=sites,
+      selected_site=selected_site,
+      title="Lokasi Operasional / Project Scope",
+      subtitle="Pilih lokasi project untuk memuat antrean persetujuan presensi & cuti",
+      card_class="exec-card attendance-scope-card attendance-project-filter-panel",
+      card_aria_label="Filter Manual Approval",
+      form_action=url_for('admin.approvals'),
+      form_id="manualApprovalProjectFilterForm",
+      form_class="attendance-scope-form attendance-project-filter-grid",
+      form_attrs='data-manual-approval-project-filter',
+      select_id="manual-approval-project-filter",
+      select_name="site_id",
+      select_aria_label="Pilih Project",
+      empty_label="Pilih Project",
+      badge_html='<div class="exec-badge-pill exec-badge-pill--blue"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Approval Mode</div>',
+      hidden_inputs=[{'name': 'tab', 'value': request.args.get('tab', 'attendance')}],
+      show_active_badge=(selected_site is not none),
+      preserve_request_args=true,
+      exclude_args=['site_id', 'tab'],
+      onchange="this.form.submit()"
+  ) }}
 
   <!-- ========================================================================= -->
   <!-- 2. MODERN EXECUTIVE NAVIGATION TABS                                       -->

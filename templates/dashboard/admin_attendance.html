@@ -13,44 +13,29 @@
   <!-- ========================================================================= -->
   <!-- 1. OPERATIONAL SCOPE / LOCATION SELECTOR CARD                             -->
   <!-- ========================================================================= -->
-  <section class="exec-card attendance-scope-card" aria-label="Filter Attendance Live Report">
-    <header class="exec-card__header exec-card__header--blue">
-      <div class="exec-card__title-wrap">
-        <div class="exec-card__icon exec-card__icon--blue">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
-            <circle cx="12" cy="10" r="3"/>
-          </svg>
-        </div>
-        <div>
-          <h3 class="exec-card__title">Project</h3>
-          <p class="exec-card__subtitle">Pilih lokasi project untuk memuat telemetri kehadiran real-time dan log audit forensik</p>
-        </div>
-      </div>
-      <div class="exec-badge-pill exec-badge-pill--green">
-        <span class="attendance-nav-pulse-dot"></span> Live Telemetry Aktif
-      </div>
-    </header>
-    <div class="exec-card__body">
-      <form class="attendance-scope-form attendance-project-filter-grid" method="get" action="{{ url_for('admin.attendance') }}" data-attendance-project-filter>
-        <span class="sr-only">Work Mode mengikuti Roster Employee.</span>
-        <div class="attendance-scope-select-wrap form-row">
-          <select class="input attendance-scope-select" id="attendance-project-filter" name="site_id" aria-label="Pilih Project">
-            <option value="">Pilih Project Operasional</option>
-            {% for site in sites %}
-            <option value="{{ site.id }}" {% if selected_site and selected_site.id == site.id %}selected{% endif %}>{{ site.name or ("Project #" ~ site.id) }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        {% if selected_site %}
-        <div class="attendance-scope-badge">
-          <span>Project Aktif:</span>
-          <strong>{{ selected_site.name }}</strong>
-        </div>
-        {% endif %}
-      </form>
-    </div>
-  </section>
+  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+  {{ project_scope_filter(
+      sites=sites,
+      selected_site=selected_site,
+      title="Lokasi Operasional / Project Scope",
+      subtitle="Pilih lokasi project untuk memuat telemetri kehadiran real-time dan log audit forensik",
+      card_class="exec-card attendance-scope-card",
+      card_aria_label="Filter Attendance Live Report",
+      form_action=url_for('admin.attendance'),
+      form_id="attendanceProjectFilterForm",
+      form_class="attendance-scope-form attendance-project-filter-grid",
+      form_attrs='data-attendance-project-filter',
+      select_id="attendance-project-filter",
+      select_name="site_id",
+      select_aria_label="Pilih Project",
+      empty_label="Pilih Project Operasional",
+      badge_html='<div class="exec-badge-pill exec-badge-pill--green"><span class="attendance-nav-pulse-dot"></span> Live Telemetry Aktif</div>',
+      show_active_badge=(selected_site is not none),
+      work_mode_note=true,
+      preserve_request_args=true,
+      exclude_args=['site_id'],
+      onchange="this.form.submit()"
+  ) }}
 
   <!-- ========================================================================= -->
   <!-- 2. MODERN EXECUTIVE NAVIGATION TABS                                       -->
