@@ -62192,34 +62192,37 @@ def _list_leave_pending(
             params = [*sorted(scope)]
             query = f"""
                 SELECT
-                    id,
-                    employee_id,
-                    employee_user_id,
-                    assignment_id,
-                    employee_email,
-                    client_id,
-                    site_id,
-                    client_id_snapshot,
-                    site_id_snapshot,
-                    branch_id,
-                    leave_type AS type,
-                    date_from,
-                    date_to,
-                    reason,
-                    attachment,
-                    attachment_path,
-                    status,
-                    approver_email AS approver,
-                    approved_by_id,
-                    approved_by_role,
-                    approved_at,
-                    note,
-                    created_at,
-                    updated_at
-                FROM leave_requests
-                WHERE status = 'pending'
-                  AND lower(employee_email) IN ({placeholders})
-                ORDER BY created_at DESC
+                    lr.id,
+                    lr.employee_id,
+                    lr.employee_user_id,
+                    lr.assignment_id,
+                    lr.employee_email,
+                    lr.client_id,
+                    lr.site_id,
+                    lr.client_id_snapshot,
+                    lr.site_id_snapshot,
+                    lr.branch_id,
+                    lr.leave_type AS type,
+                    lr.date_from,
+                    lr.date_to,
+                    lr.reason,
+                    lr.attachment,
+                    lr.attachment_path,
+                    lr.status,
+                    lr.approver_email AS approver,
+                    lr.approved_by_id,
+                    lr.approved_by_role,
+                    lr.approved_at,
+                    lr.note,
+                    lr.created_at,
+                    lr.updated_at,
+                    COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(u.name, ''), lr.employee_email, '-') AS employee_name
+                FROM leave_requests lr
+                LEFT JOIN employees e ON e.id = lr.employee_id
+                LEFT JOIN users u ON (u.id = lr.employee_user_id OR lower(u.email) = lower(lr.employee_email))
+                WHERE lr.status = 'pending'
+                  AND lower(lr.employee_email) IN ({placeholders})
+                ORDER BY lr.created_at DESC
             """
             if limit:
                 query += " LIMIT ?"
@@ -62228,33 +62231,36 @@ def _list_leave_pending(
         else:
             query = """
                 SELECT
-                    id,
-                    employee_id,
-                    employee_user_id,
-                    assignment_id,
-                    employee_email,
-                    client_id,
-                    site_id,
-                    client_id_snapshot,
-                    site_id_snapshot,
-                    branch_id,
-                    leave_type AS type,
-                    date_from,
-                    date_to,
-                    reason,
-                    attachment,
-                    attachment_path,
-                    status,
-                    approver_email AS approver,
-                    approved_by_id,
-                    approved_by_role,
-                    approved_at,
-                    note,
-                    created_at,
-                    updated_at
-                FROM leave_requests
-                WHERE status = 'pending'
-                ORDER BY created_at DESC
+                    lr.id,
+                    lr.employee_id,
+                    lr.employee_user_id,
+                    lr.assignment_id,
+                    lr.employee_email,
+                    lr.client_id,
+                    lr.site_id,
+                    lr.client_id_snapshot,
+                    lr.site_id_snapshot,
+                    lr.branch_id,
+                    lr.leave_type AS type,
+                    lr.date_from,
+                    lr.date_to,
+                    lr.reason,
+                    lr.attachment,
+                    lr.attachment_path,
+                    lr.status,
+                    lr.approver_email AS approver,
+                    lr.approved_by_id,
+                    lr.approved_by_role,
+                    lr.approved_at,
+                    lr.note,
+                    lr.created_at,
+                    lr.updated_at,
+                    COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(u.name, ''), lr.employee_email, '-') AS employee_name
+                FROM leave_requests lr
+                LEFT JOIN employees e ON e.id = lr.employee_id
+                LEFT JOIN users u ON (u.id = lr.employee_user_id OR lower(u.email) = lower(lr.employee_email))
+                WHERE lr.status = 'pending'
+                ORDER BY lr.created_at DESC
             """
             params: tuple = ()
             if limit:
@@ -62262,6 +62268,9 @@ def _list_leave_pending(
                 params = (limit,)
             cur = conn.execute(query, params)
         rows = [dict(row) for row in cur.fetchall()]
+        for r_item in rows:
+            r_item["has_attachment"] = bool(r_item.get("attachment") or r_item.get("attachment_path"))
+            r_item["attachment_url"] = _public_upload_url(r_item.get("attachment_path")) if r_item.get("attachment_path") else (r_item.get("attachment") if str(r_item.get("attachment") or "").startswith(("data:", "/")) else None)
         _perf_log("list_leave_pending", start, f"rows={len(rows)}")
         return rows
     finally:
