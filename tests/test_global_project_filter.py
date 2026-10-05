@@ -1,0 +1,179 @@
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import app as presensi
+from tests.test_leave_policy_toggle import _prepare_leave_db
+
+
+def test_unified_project_filter_macro_renders_on_attendance_and_payroll(tmp_path, monkeypatch):
+    """Verify that the shared project filter component is used across parent attendance and payroll."""
+    actor, _employee = _prepare_leave_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(presensi, "_current_user", lambda: actor)
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(presensi, "_require_subscription_status", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(presensi, "_require_module_access", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(presensi, "_is_pro", lambda *_args: True)
+    monkeypatch.setattr(presensi, "_payroll_enabled", lambda *_args: True)
+
+    conn = presensi._db_connect()
+    try:
+        conn.execute(
+            "INSERT INTO sites (id, tenant_id, client_id, name, timezone, is_active, created_at) "
+            "VALUES (50301, 50100, 50200, 'Project Alpha', 'Asia/Jakarta', 1, CURRENT_TIMESTAMP)"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {"id": actor.id, "email": actor.email, "role": actor.role}
+
+        # 1. Attendance Live Report
+        res_attendance = client.get("/dashboard/admin/attendance?site_id=50300")
+        assert res_attendance.status_code == 200
+        html_att = res_attendance.get_data(as_text=True)
+        assert 'project-scope-card' in html_att
+        assert 'Lokasi Operasional / Project Scope' in html_att
+        assert 'id="attendance-project-filter" name="site_id"' in html_att
+        assert 'data-attendance-project-filter' in html_att
+        assert 'global_project_filter.js' in html_att
+
+        # 2. Manual Approval (Attendance & Leave)
+        res_approvals = client.get("/dashboard/admin/approvals?site_id=50300")
+        assert res_approvals.status_code == 200
+        html_appr = res_approvals.get_data(as_text=True)
+        assert 'project-scope-card' in html_appr
+        assert 'Lokasi Operasional / Project Scope' in html_appr
+        assert 'id="manual-approval-project-filter" name="site_id"' in html_appr
+        assert 'data-manual-approval-project-filter' in html_appr
+
+        # 3. Bulk Approval Review Page
+        res_bulk = client.get("/dashboard/approvals/attendance-bulk?site_id=50300")
+        assert res_bulk.status_code == 200
+        html_bulk = res_bulk.get_data(as_text=True)
+        assert 'project-scope-card' in html_bulk
+        assert 'id="bulk-approval-project-filter" name="site_id"' in html_bulk
+        assert 'data-bulk-approval-project-filter' in html_bulk
+
+        # 4. Payroll Workspace
+        res_payroll = client.get("/dashboard/admin/payroll?site_id=50300")
+        assert res_payroll.status_code == 200
+        html_pay = res_payroll.get_data(as_text=True)
+        assert 'project-scope-card' in html_pay
+        assert 'payroll-scope-card' in html_pay
+        assert 'Lokasi Operasional / Project Scope' in html_pay
+        assert 'id="payrollProjectSelect" name="site_id"' in html_pay
+        assert 'id="payrollProjectForm"' in html_pay
+
+
+def test_tab_links_carry_selected_site_across_attendance_subpages(tmp_path, monkeypatch):
+    """Verify that _live_report_tabs.html propagates site_id across all three subpages."""
+    actor, _employee = _prepare_leave_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(presensi, "_current_user", lambda: actor)
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        with client.session_transaction() as session:
+            session["user"] = {"id": actor.id, "email": actor.email, "role": actor.role}
+
+        res = client.get("/dashboard/admin/attendance?site_id=50300")
+        assert res.status_code == 200
+        html = res.get_data(as_text=True)
+        # Tab links must include site_id=50300
+        assert '/dashboard/admin/attendance?site_id=50300' in html
+        assert '/dashboard/admin/approvals?site_id=50300' in html
+        assert '/dashboard/approvals/attendance-bulk?site_id=50300' in html
+
+
+def test_global_project_filter_browser_cross_navigation_retention(tmp_path, monkeypatch):
+    """Browser verification: selection on Attendance is preserved when switching to Approvals, Bulk, and Payroll."""
+    from threading import Thread
+    from werkzeug.serving import make_server
+
+    actor, _employee = _prepare_leave_db(tmp_path, monkeypatch)
+    monkeypatch.setattr(presensi, "_current_user", lambda: actor)
+    monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(presensi, "_require_subscription_status", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(presensi, "_require_module_access", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(presensi, "_is_pro", lambda *_args: True)
+    monkeypatch.setattr(presensi, "_payroll_enabled", lambda *_args: True)
+
+    conn = presensi._db_connect()
+    try:
+        conn.execute(
+            "INSERT INTO sites (id, tenant_id, client_id, name, timezone, is_active, created_at) "
+            "VALUES (50301, 50100, 50200, 'Project Alpha', 'Asia/Jakarta', 1, CURRENT_TIMESTAMP)"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        pytest.skip("Playwright is unavailable")
+
+    edge = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+    if not edge.exists():
+        pytest.skip("Edge is unavailable")
+
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+    with flask_app.test_client() as test_client:
+        with test_client.session_transaction() as session:
+            session["user"] = {"id": actor.id, "email": actor.email, "role": actor.role}
+        session_cookie = test_client.get_cookie("session")
+
+    server = make_server("127.0.0.1", 0, flask_app)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=str(edge), headless=True)
+            try:
+                context = browser.new_context(viewport={"width": 1440, "height": 900})
+                context.add_cookies([{"name": "session", "value": session_cookie.value, "url": f"http://127.0.0.1:{server.server_port}"}])
+                page = context.new_page()
+
+                # Step 1: Open Attendance Live Report
+                page.goto(f"http://127.0.0.1:{server.server_port}/dashboard/admin/attendance")
+                page.locator("#attendance-project-filter").select_option("50300")
+                page.wait_for_url("**/dashboard/admin/attendance?site_id=50300")
+                assert page.locator("#attendance-project-filter").input_value() == "50300"
+
+                # Step 2: Navigate to Manual Approval via Binder Tab
+                page.locator("#attendanceTabs").get_by_role("link", name="Manual Approval").click()
+                page.wait_for_url("**/dashboard/admin/approvals?site_id=50300")
+                assert page.locator("#manual-approval-project-filter").input_value() == "50300"
+
+                # Step 3: Navigate to Approval Bulk via Binder Tab
+                page.locator("#attendanceTabs").get_by_role("link", name="Approval Bulk").click()
+                page.wait_for_url("**/dashboard/approvals/attendance-bulk?site_id=50300")
+                assert page.locator("#bulk-approval-project-filter").input_value() == "50300"
+
+                # Step 4: Navigate to Payroll via Sidebar Link
+                page.locator(".sidebar").get_by_role("link", name="Payroll").click()
+                page.wait_for_url("**/dashboard/admin/payroll?site_id=50300")
+                assert page.locator("#payrollProjectSelect").input_value() == "50300"
+
+                # Step 5: Visual capture across themes
+                page.screenshot(path=str(tmp_path / "global-filter-payroll-preserved.png"), full_page=True)
+            finally:
+                browser.close()
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+

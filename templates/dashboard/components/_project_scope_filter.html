@@ -1,0 +1,85 @@
+{% macro project_scope_filter(
+    sites,
+    selected_site=none,
+    title="Lokasi Operasional / Project Scope",
+    subtitle=none,
+    card_class="exec-card",
+    card_aria_label="Filter Project",
+    form_action="",
+    form_id="projectScopeFilterForm",
+    form_class="project-scope-form",
+    form_attrs="",
+    select_id="projectScopeSelect",
+    select_name="site_id",
+    select_aria_label="Pilih Project",
+    empty_label="Pilih Project Operasional",
+    empty_value="",
+    badge_html=none,
+    hidden_inputs=none,
+    preserve_request_args=false,
+    exclude_args=none,
+    show_active_badge=true,
+    active_badge_default=none,
+    custom_body_alert=none,
+    onchange="this.form.submit()",
+    work_mode_note=false
+) %}
+<section class="{{ card_class }} project-scope-card" aria-label="{{ card_aria_label }}">
+  <header class="exec-card__header exec-card__header--blue project-scope-header">
+    <div class="exec-card__title-wrap">
+      <div class="exec-card__icon exec-card__icon--blue">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+          <circle cx="12" cy="10" r="3"/>
+        </svg>
+      </div>
+      <div>
+        <h3 class="exec-card__title">{{ title }}</h3>
+        {% if subtitle %}
+        <p class="exec-card__subtitle">{{ subtitle }}</p>
+        {% endif %}
+      </div>
+    </div>
+    {% if badge_html %}
+    {{ badge_html|safe }}
+    {% endif %}
+  </header>
+  <div class="exec-card__body project-scope-body">
+    {% if custom_body_alert %}
+    {{ custom_body_alert|safe }}
+    {% endif %}
+    <form class="{{ form_class }} project-scope-form" method="get" action="{{ form_action }}" id="{{ form_id }}" {{ form_attrs|safe }} data-global-project-filter>
+      {% if work_mode_note %}
+      <span class="sr-only">Work Mode mengikuti Roster Employee.</span>
+      {% endif %}
+      {% if hidden_inputs %}
+        {% for inp in hidden_inputs %}
+        <input type="hidden" name="{{ inp.name }}" value="{{ inp.value }}">
+        {% endfor %}
+      {% endif %}
+      {% if preserve_request_args and request is defined and request.args %}
+        {% set exclude_keys = exclude_args if exclude_args is not none else ['site_id'] %}
+        {% for key, value in request.args.items() if key not in exclude_keys and (not hidden_inputs or key not in (hidden_inputs|map(attribute='name')|list)) %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endfor %}
+      {% endif %}
+      <div class="form-row project-scope-select-wrap">
+        <label class="sr-only" for="{{ select_id }}">Project</label>
+        <select class="input project-scope-select" id="{{ select_id }}" name="{{ select_name }}" aria-label="{{ select_aria_label }}" {% if onchange %}onchange="{{ onchange }}"{% endif %}>
+          <option value="{{ empty_value }}">{{ empty_label }}</option>
+          {% for site in sites %}
+          <option value="{{ site.id }}" {% if selected_site and (selected_site.id == site.id or selected_site.id|string == site.id|string) %}selected{% endif %}>{{ site.name or ("Project #" ~ site.id) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if show_active_badge and (selected_site or active_badge_default) %}
+      <div class="project-scope-badge attendance-scope-badge payroll-scope-badge">
+        <span>Project Aktif:</span>
+        <strong>{{ selected_site.name if selected_site else active_badge_default }}</strong>
+      </div>
+      {% endif %}
+      <noscript><button class="btn primary" type="submit">Tampilkan</button></noscript>
+    </form>
+  </div>
+</section>
+{% endmacro %}
