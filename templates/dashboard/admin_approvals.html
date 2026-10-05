@@ -67,18 +67,33 @@
     cursor: pointer;
     margin: 0;
   }
+  .approval-table th,
+  .approval-table td {
+    vertical-align: middle;
+    padding: 12px 14px;
+  }
+  .approval-table thead th {
+    font-size: 11px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    border-bottom: 1.5px solid var(--border);
+    white-space: nowrap;
+  }
   .approval-th-right {
     text-align: right !important;
   }
   .approval-cell-right {
     text-align: right !important;
     vertical-align: middle;
+    white-space: nowrap;
   }
-  .approval-cell-actions {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
+  .approval-reason-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
   }
 </style>
 {% endblock %}
@@ -179,10 +194,10 @@
             <thead>
               <tr>
                 <th>Request</th>
-                <th>Employee</th>
+                <th>Pegawai</th>
                 <th>Effective</th>
-                <th>SLA</th>
                 <th>Requester</th>
+                <th>Status / SLA</th>
                 <th class="approval-th-right">
                   <span data-movement-head-normal>Aksi</span>
                   <label data-movement-head-bulk hidden class="bulk-select-all-label">
@@ -195,11 +210,11 @@
             <tbody>
               {% for item in movement_approval_items %}
               <tr>
-                <td><strong>{{ item.movement_number }}</strong><div class="muted">{{ "Rehire" if item.movement_type == "REHIRE" else item.movement_type|replace("_", " ")|title }}</div></td>
-                <td><strong>{{ item.employee_name or "-" }}</strong><div class="muted">{{ item.employee_number or "-" }}</div></td>
+                <td><strong>{{ item.movement_number }}</strong><div class="muted small">{{ "Rehire" if item.movement_type == "REHIRE" else item.movement_type|replace("_", " ")|title }}</div></td>
+                <td><strong>{{ item.employee_name or "-" }}</strong><div class="muted small">{{ item.employee_number or "" }}</div></td>
                 <td>{{ item.effective_date or "-" }}</td>
-                <td><span class="badge {{ 'danger' if item.sla_status == 'overdue' else 'pending' if item.sla_status == 'due_soon' else 'success' }}">{{ item.sla_status|replace("_", " ")|title }}</span><div class="muted">{{ item.sla_hours_remaining if item.sla_hours_remaining is not none else "-" }} jam · Eskalasi {{ item.approval_escalation_level or 0 }}</div></td>
-                <td>User #{{ item.requested_by_user_id or "-" }}<div class="muted">{{ item.requested_at or "-" }}</div></td>
+                <td>User #{{ item.requested_by_user_id or "-" }}<div class="muted small">{{ item.requested_at or "-" }}</div></td>
+                <td><span class="badge {{ 'danger' if item.sla_status == 'overdue' else 'pending' if item.sla_status == 'due_soon' else 'success' }}">{{ item.sla_status|replace("_", " ")|title }}</span><div class="muted small" style="margin-top:3px;">{{ item.sla_hours_remaining if item.sla_hours_remaining is not none else "-" }} jam · Eskalasi {{ item.approval_escalation_level or 0 }}</div></td>
                 <td class="approval-cell-right">
                   <div data-movement-row-action-wrap>
                     <a class="btn small primary" href="{{ url_for('admin.employees_movement_status_page', rehire_status='PENDING_APPROVAL' if item.movement_type == 'REHIRE' else none, status='PENDING_APPROVAL' if item.movement_type != 'REHIRE' else none, employee_id=item.employee_id) }}">Review</a>
@@ -285,11 +300,13 @@
           <table class="table approval-table approval-attendance-table" aria-label="Manual attendance">
             <thead>
               <tr>
-                <th>Diajukan<br><span class="attendance-head-sub">Pegawai</span></th>
-                <th>Tanggal<br><span class="attendance-head-sub">Waktu</span></th>
-                <th>Aksi<br><span class="attendance-head-sub">Alasan</span></th>
+                <th>Pegawai</th>
+                <th>Diajukan</th>
+                <th>Presensi</th>
+                <th>Koreksi &amp; Keterangan</th>
+                <th>Status</th>
                 <th class="approval-th-right">
-                  <span data-attendance-head-normal>Status<br><span class="attendance-head-sub">Aksi</span></span>
+                  <span data-attendance-head-normal>Aksi</span>
                   <label data-attendance-head-bulk hidden class="bulk-select-all-label">
                     <span>Semua</span>
                     <input type="checkbox" data-attendance-select-all aria-label="Pilih semua data attendance" />
@@ -299,7 +316,7 @@
             </thead>
             <tbody id="attendanceRows" data-can-approve-manual="{{ '1' if can_approve_manual else '0' }}" data-limit="200">
               <tr>
-                <td colspan="4" class="muted" style="text-align:center; padding:32px;">
+                <td colspan="6" class="muted" style="text-align:center; padding:32px;">
                   <span class="spinner" aria-hidden="true"></span>
                   Memuat data...
                 </td>
@@ -336,11 +353,14 @@
           <table class="table approval-table approval-leave-table" aria-label="Leave pending">
             <thead>
               <tr>
-                <th>Diajukan<br><span class="attendance-head-sub">Pegawai</span></th>
-                <th>Tipe<br><span class="attendance-head-sub">Alasan</span></th>
-                <th>Tanggal<br><span class="attendance-head-sub">Status</span></th>
+                <th>Pegawai</th>
+                <th>Diajukan</th>
+                <th>Tipe</th>
+                <th>Periode</th>
+                <th>Keterangan</th>
+                <th>Status</th>
                 <th class="approval-th-right">
-                  <span data-leave-head-normal>Approve<br><span class="attendance-head-sub">Aksi</span></span>
+                  <span data-leave-head-normal>Aksi</span>
                   <label data-leave-head-bulk hidden class="bulk-select-all-label">
                     <span>Semua</span>
                     <input type="checkbox" data-leave-select-all aria-label="Pilih semua data leave" />
@@ -350,7 +370,7 @@
             </thead>
             <tbody id="leaveRows" data-can-approve-leave="{{ '1' if can_approve_leave else '0' }}" data-limit="200">
               <tr>
-                <td colspan="4" class="muted" style="text-align:center; padding:32px;">
+                <td colspan="7" class="muted" style="text-align:center; padding:32px;">
                   <span class="spinner" aria-hidden="true"></span>
                   Memuat data...
                 </td>
@@ -714,7 +734,7 @@
     const tbody = document.getElementById('attendanceRows');
     if (!tbody) return;
     const canApprove = tbody.dataset.canApproveManual === '1';
-    tbody.innerHTML = '<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;"><span class="spinner" aria-hidden="true"></span> Memuat data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center; padding:24px;"><span class="spinner" aria-hidden="true"></span> Memuat data...</td></tr>';
 
     fetch(`/api/attendance/pending?status=${encodeURIComponent(status)}&site_id=${encodeURIComponent(projectSiteId)}`)
       .then(r => r.json())
@@ -731,7 +751,7 @@
 
   function renderAttendanceTable(data, tbody, canApprove, status = 'pending') {
     if (!data || data.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;">Tidak ada pengajuan attendance dengan status ${escapeHtml(status)}.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center; padding:24px;">Tidak ada pengajuan attendance dengan status ${escapeHtml(status)}.</td></tr>`;
       syncAttendanceBulkUI();
       return;
     }
@@ -742,23 +762,19 @@
       const isPending = (item.status || '').toUpperCase() === 'PENDING';
       const isSelected = st.selected.has(String(item.id));
       const timeDisplay = (item.before_time && item.before_time !== item.time)
-        ? `<div><span class="muted" style="text-decoration:line-through; font-size:12px;">${escapeHtml(item.before_time)}</span> &rarr; <strong style="color:var(--accent); font-size:13.5px;">${escapeHtml(item.time || '-')}</strong></div>`
+        ? `<span class="muted" style="text-decoration:line-through; font-size:12px;">${escapeHtml(item.before_time)}</span> &rarr; <strong style="color:var(--accent); font-size:13px;">${escapeHtml(item.time || '-')}</strong>`
         : `<strong>${escapeHtml(item.time || '-')}</strong>`;
 
       const photoButton = item.has_attachment && item.attachment_url
-        ? `<div style="margin-top:6px;"><button type="button" class="btn xs secondary btn-view-photo" data-photo-url="${escapeHtml(item.attachment_url)}" style="font-size:11px; padding:3px 8px; display:inline-flex; align-items:center; gap:4px;"><span>📷</span> <span>Lihat Bukti Foto</span></button></div>`
+        ? `<button type="button" class="btn xs secondary btn-view-photo" data-photo-url="${escapeHtml(item.attachment_url)}" style="font-size:11px; padding:2px 8px; display:inline-flex; align-items:center; gap:4px; height:24px; border-radius:6px; margin-left:4px;"><span>📷</span> <span>Lihat Bukti Foto</span></button>`
         : '';
 
       const actionsCell = isPending && canApprove
         ? `<button class="btn small primary approval-open" data-approval-type="attendance" data-approval-kind="${escapeHtml(item.request_kind || 'manual')}" data-approval-id="${item.id}" data-item='${htmlAttr(JSON.stringify(item))}'>Review</button>`
-        : (item.status === 'APPROVED'
-            ? `<span class="badge success">APPROVED</span>`
-            : item.status === 'REJECTED'
-              ? `<span class="badge danger">REJECTED</span>`
-              : `<span class="badge pending">${escapeHtml(item.status)}</span>`);
+        : `<span class="muted">-</span>`;
 
       const reviewNoteSub = !isPending && item.review_note
-        ? `<div class="muted small" style="margin-top:4px;">Catatan: ${escapeHtml(item.review_note)}</div>`
+        ? `<div class="muted small" style="margin-top:3px;">Catatan: ${escapeHtml(item.review_note)}</div>`
         : '';
 
       const checkboxHtml = isPending && canApprove
@@ -770,50 +786,31 @@
       return `
         <tr>
           <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>${formatDateTime(item.created_at)}</strong>
-                <span>Diajukan</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>${escapeHtml(item.employee_name || item.employee_email || '-')}</strong>
-                <span>${escapeHtml(item.employee_email || '-')}</span>
-              </div>
-            </div>
+            <strong>${escapeHtml(item.employee_name || item.employee_email || '-')}</strong>
           </td>
           <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>${formatDate(item.date)}</strong>
-                <span>Tanggal</span>
-              </div>
-              <div class="attendance-cell-sub">
-                ${timeDisplay}
-                <span>Waktu</span>
-              </div>
-            </div>
+            <span style="font-size:13px; color:var(--text); font-variant-numeric:tabular-nums;">${formatDateTime(item.created_at)}</span>
+          </td>
+          <td>
+            <div><strong>${formatDate(item.date)}</strong></div>
+            <div class="muted small" style="margin-top:2px;">${timeDisplay}</div>
           </td>
           <td class="approval-reason-cell">
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                ${getTypeBadge(item.action, item.correction_type, item.punch_action)}
-              </div>
-              <div class="attendance-cell-sub">
-                <div class="approval-reason" style="font-size:12.5px;">${formatReasonBadge(item.reason)}</div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              ${getTypeBadge(item.action, item.correction_type, item.punch_action)}
+              <div class="approval-reason-wrap">
+                ${formatReasonBadge(item.reason)}
                 ${photoButton}
               </div>
             </div>
           </td>
+          <td>
+            <span class="badge ${item.status === 'APPROVED' ? 'success' : item.status === 'REJECTED' ? 'danger' : 'pending'}">${escapeHtml(item.status || 'PENDING')}</span>
+            ${reviewNoteSub}
+          </td>
           <td class="approval-cell-right">
             <div data-attendance-row-action-wrap ${st.active ? 'hidden' : ''}>
-              <div class="attendance-cell-pair approval-cell-actions">
-                <div class="attendance-cell-main" style="text-align:right;">
-                  ${actionsCell}
-                </div>
-                <div class="attendance-cell-sub" style="text-align:right;">
-                  ${reviewNoteSub}
-                </div>
-              </div>
+              ${actionsCell}
             </div>
             ${checkboxHtml}
           </td>
@@ -997,7 +994,7 @@
     const tbody = document.getElementById('leaveRows');
     if (!tbody) return;
     const canApprove = tbody.dataset.canApproveLeave === '1';
-    tbody.innerHTML = '<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;"><span class="spinner" aria-hidden="true"></span> Memuat data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center; padding:24px;"><span class="spinner" aria-hidden="true"></span> Memuat data...</td></tr>';
 
     fetch(`/api/leave/pending?site_id=${encodeURIComponent(projectSiteId)}`)
       .then(r => r.json())
@@ -1014,7 +1011,7 @@
 
   function renderLeaveTable(data, tbody, canApprove) {
     if (!data || data.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;">Tidak ada pending leave requests.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center; padding:24px;">Tidak ada pending leave requests.</td></tr>';
       syncLeaveBulkUI();
       return;
     }
@@ -1030,54 +1027,42 @@
            </div>`
         : '';
 
+      const photoButton = item.has_attachment && item.attachment_url
+        ? `<button type="button" class="btn xs secondary btn-view-photo" data-photo-url="${escapeHtml(item.attachment_url)}" style="font-size:11px; padding:2px 8px; display:inline-flex; align-items:center; gap:4px; height:24px; border-radius:6px; margin-left:4px;"><span>📷</span> <span>Lihat Bukti Foto</span></button>`
+        : '';
+
+      const actionsCell = canApprove && isPending
+        ? `<button class="btn small primary approval-open" data-approval-type="leave" data-approval-id="${item.id}" data-approval-name="${htmlAttr(item.employee_name || item.employee_email || '-')}">Review</button>`
+        : `<span class="muted">-</span>`;
+
       return `
         <tr>
           <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>${formatDateTime(item.created_at)}</strong>
-                <span>Diajukan</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>${escapeHtml(item.employee_email || '-')}</strong>
-                <span>Pegawai</span>
-              </div>
-            </div>
+            <strong>${escapeHtml(item.employee_name || item.employee_email || '-')}</strong>
+          </td>
+          <td>
+            <span style="font-size:13px; color:var(--text); font-variant-numeric:tabular-nums;">${formatDateTime(item.created_at)}</span>
+          </td>
+          <td>
+            <span class="badge" style="font-weight:700;">${escapeHtml(item.type || 'Izin/Cuti')}</span>
+          </td>
+          <td>
+            <strong>${formatDateRange(item.date_from, item.date_to)}</strong>
           </td>
           <td class="approval-reason-cell">
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong><span class="badge">${escapeHtml(item.type)}</span></strong>
-                <span>Tipe</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong class="approval-reason">${escapeHtml(item.reason || '-')}</strong>
-                <span>Alasan</span>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <div class="approval-reason-wrap">
+                <span class="approval-reason" style="font-size:12.5px;">${escapeHtml(item.reason || '-')}</span>
+                ${photoButton}
               </div>
             </div>
           </td>
           <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>${formatDateRange(item.date_from, item.date_to)}</strong>
-                <span>Tanggal</span>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong><span class="badge pending">${escapeHtml(item.status)}</span></strong>
-                <span>Status</span>
-              </div>
-            </div>
+            <span class="badge ${item.status === 'approved' ? 'success' : item.status === 'rejected' ? 'danger' : 'pending'}">${escapeHtml((item.status || 'pending').toUpperCase())}</span>
           </td>
           <td class="approval-cell-right">
             <div data-leave-row-action-wrap ${st.active ? 'hidden' : ''}>
-              <div class="attendance-cell-pair approval-cell-actions">
-                <div class="attendance-cell-main" style="text-align:right;">
-                  ${canApprove ? `<button class="btn small primary approval-open" data-approval-type="leave" data-approval-id="${item.id}" data-approval-name="${htmlAttr(item.employee_email || '-')}">Review</button>` : '<strong>-</strong>'}
-                </div>
-                <div class="attendance-cell-sub" style="text-align:right;">
-                  <span>Aksi</span>
-                </div>
-              </div>
+              ${actionsCell}
             </div>
             ${checkboxHtml}
           </td>
@@ -1274,7 +1259,8 @@
   }
 
   function showError(tbody, message) {
-    tbody.innerHTML = `<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;">${escapeHtml(message)}</td></tr>`;
+    const cols = (tbody?.id === 'leaveRows') ? 7 : 6;
+    tbody.innerHTML = `<tr><td colspan="${cols}" class="muted" style="text-align:center; padding:24px;">${escapeHtml(message)}</td></tr>`;
   }
 
   // Modal functions
