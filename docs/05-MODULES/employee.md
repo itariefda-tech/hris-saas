@@ -917,7 +917,7 @@ regulation helpers are not disabled by this HTTP authoring freeze.
 ### Bulk Operations as an independent working method
 
 Bulk Operations is an independent HRIS entry point alongside Global module pages and
-Project Workspace. Its single top-level sidebar entry sits immediately before Calendar,
+Project Workspace. Its sidebar entry is a child of Features alongside Calendar and Reports,
 uses `active=bulk_operations`, and is absent from Employee and HR Management submenus.
 List Employee retains its contextual shortcut with current filters. Project Workspace
 must not embed Bulk or expose a contextual menu/tab/shortcut to it; the common application
@@ -934,7 +934,7 @@ the menu does not make additional profile or transactional fields writable.
 ### Bulk Operations workspace — Employee Batch 1
 
 `/dashboard/admin/bulk-operations` is a permission-aware orchestration workspace opened
-from its top-level menu or the contextual List Employee shortcut. List Employee remains
+from its Features submenu or the contextual List Employee shortcut. List Employee remains
 the canonical directory and retains its existing display modes and actions. The Batch 1 workspace exposes Employee
 only; Assignment, Position, Employment, Roster, Attendance, Timesheet, Overtime, and
 Payroll are not generic editable domains.

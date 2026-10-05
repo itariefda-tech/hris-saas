@@ -51,3 +51,17 @@ Independent metrics remain visible, failed alerts cannot report "all clear",
 and a retry link reloads the read model. Logs contain fixed metric codes and
 exception types only, without SQL, employee details, or raw exception messages.
 
+
+## Shared Features navigation
+
+The application sidebar groups Bulk Operations, Calendar, and Reports under Features,
+in that order. Each child retains its existing role, permission, and menu-visibility
+checks. Features is hidden when no child is accessible. Its default destination is
+Bulk Operations, then Calendar, then Reports according to access.
+
+A first normal click opens the submenu and navigates to the default child. While
+Features is active, clicking its parent closes the submenu without navigation; the
+next click reopens it while keeping the current child page. Collapsed desktop and
+mobile rails expose child icons only while the submenu is open. Direct page loads
+and reloads open the active Features group. Modified clicks retain normal link behavior.
+This is navigation grouping only; it creates no new domain owner or persistence path.

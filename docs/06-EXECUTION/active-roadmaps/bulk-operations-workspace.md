@@ -74,13 +74,13 @@ List Employee
   -> Buka Operasi Massal
   -> Bulk Operations, domain=Employee, current filter/scope preserved
 
-Application sidebar (top level, immediately before Calendar)
+Application sidebar → Features (Bulk Operations, Calendar, Reports)
   -> Bulk Operations
   -> Employee | Assignment | Position | Employment | Roster
 ```
 
-The workspace has its own `bulk_operations` active navigation state and one top-level
-sidebar link. It must not also appear in Employee or HR Management submenus. Calendar
+The workspace has its own `bulk_operations` active navigation state and one Features
+sidebar child link. It must not also appear in Employee or HR Management submenus. Calendar
 visibility must not control Bulk visibility. Existing Employee entitlement, role/view
 guards, and per-command permissions still apply; relocating navigation grants no new
 access. A contextual link from List Employee preserves its filter/scope. The existing
@@ -612,8 +612,8 @@ CSRF on POST, and JSON error responses for APIs:
 | POST `/bulk-operations/employee/apply` | `admin.bulk_operations_employee_apply` | Token + idempotency key; atomic service apply |
 | GET `/bulk-operations/batches/<batch_id>` | `admin.bulk_operations_batch_detail` | Actor/tenant/domain-scoped receipt/history |
 
-Navigation insertion points: `templates/dashboard/base.html` top-level link immediately
-before Calendar, and `templates/dashboard/admin_employees.html` contextual toolbar.
+Navigation insertion points: `templates/dashboard/base.html` Features submenu alongside
+Calendar and Reports, and `templates/dashboard/admin_employees.html` contextual toolbar.
 No Bulk link belongs in Employee/HR Management submenu partials or Project content.
 Preserve existing Employee links in the header/shared create form, pagination/export
 and post-action redirects.

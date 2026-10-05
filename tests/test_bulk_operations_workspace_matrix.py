@@ -42,12 +42,12 @@ def wait_rows(page):
 
 def assert_bulk_navigation(page):
     nav = page.locator('#dashboardNavigation')
-    link = nav.locator('a[href="/dashboard/admin/bulk-operations"]')
+    link = nav.locator('#featuresSubmenu a[href="/dashboard/admin/bulk-operations"]')
     assert link.count() == 1
     assert link.get_attribute('aria-current') == 'page'
-    assert link.evaluate('node => node.parentElement.id') == 'dashboardNavigation'
-    assert nav.locator('a.active').count() == 1
-    assert nav.locator('.nav-disclosure.active').count() == 0
+    assert link.evaluate('node => node.parentElement.id') == 'featuresSubmenu'
+    assert nav.locator('a.active').count() == 2
+    assert nav.locator('.features-disclosure.active').count() == 1
     assert page.locator('.bulk-header__actions').get_by_role('link', name='Buka List Employee', exact=True).is_visible()
 
 

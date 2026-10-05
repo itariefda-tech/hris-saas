@@ -22,6 +22,21 @@
   }
   setCollapsed(collapsed);
 
+  document.querySelectorAll('[data-nav-disclosure]').forEach(parent => {
+    const children = document.getElementById(parent.getAttribute('aria-controls'));
+    if (!children) return;
+    parent.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;
+      const expanded = parent.getAttribute('aria-expanded') === 'true';
+      children.hidden = expanded;
+      parent.setAttribute('aria-expanded', String(!expanded));
+      // Opening navigates to the default page; closing keeps the current page.
+      if (expanded || parent.closest('.nav-disclosure').classList.contains('active')) {
+        event.preventDefault();
+      }
+    });
+  });
+
   toggleBtn.addEventListener("click", () => {
     const next = !shell.classList.contains("sidebar-collapsed");
     setCollapsed(next);

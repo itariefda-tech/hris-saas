@@ -5483,3 +5483,18 @@ html[data-theme="light"] .rotation-setup-shift-kind { background:rgba(226,232,24
     box-sizing: border-box;
   }
 }
+
+/* Features uses the existing submenu geometry in both sidebar modes. */
+.sidebar .nav .features-children[hidden]{ display:none !important; }
+.sidebar .nav .features-children .nav-child-icon{ color:var(--accent); }
+@media (max-width:900px){
+  .sidebar .nav .features-children .nav-child-label{ display:none !important; }
+  .sidebar .nav .features-children:not([hidden]){
+    display:flex; flex-direction:column; align-items:center;
+    margin:6px 0; padding:0; border:0; gap:5px;
+  }
+  .sidebar .nav .features-children .nav-child-link{
+    width:34px; height:34px; padding:0; justify-content:center;
+    border:1px solid var(--border); border-radius:10px;
+  }
+}

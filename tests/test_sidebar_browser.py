@@ -66,26 +66,66 @@ def page(request):
      "request": SimpleNamespace(endpoint="admin.project_workforce")},
     {"active": "bulk_operations", "permissions": {"view_calendar": False}},
 ], indirect=True)
-def test_bulk_is_one_independent_top_level_entry(page):
+def test_bulk_is_one_features_child(page):
     nav = page.locator('#dashboardNavigation')
-    bulk = nav.locator('a[href="/admin.bulk_operations"]')
+    bulk = nav.locator('#featuresSubmenu a[href="/admin.bulk_operations"]')
     assert bulk.count() == 1
-    assert bulk.evaluate('node => node.parentElement.id') == 'dashboardNavigation'
-    assert nav.locator('.nav-children a[href="/admin.bulk_operations"]').count() == 0
-    calendar = nav.locator('a[href="/admin.calendar_page"]')
-    if calendar.count():
-        assert bulk.evaluate('node => node.nextElementSibling.getAttribute("href")') == '/admin.calendar_page'
-    if bulk.get_attribute('aria-current') == 'page':
-        assert nav.locator('a.active').count() == 1
-        assert nav.locator('.nav-disclosure.active').count() == 0
+    parent = nav.locator('[data-nav-disclosure]')
+    assert parent.get_attribute('title') == 'Features'
+    assert parent.get_attribute('href') == '/admin.bulk_operations'
+    assert bulk.evaluate('node => node.parentElement.id') == 'featuresSubmenu'
+    if parent.get_attribute('aria-expanded') == 'false':
+        # Keep this synthetic page in place to inspect the open state.
+        parent.evaluate("el => el.addEventListener('click', e => e.preventDefault())")
+        parent.click()
     for width, collapsed in ((1440, False), (1440, True), (390, True)):
         page.set_viewport_size({'width': width, 'height': 844})
-        page.evaluate('(collapsed) => document.querySelector(".shell").classList.toggle("sidebar-collapsed", collapsed)', collapsed)
+        page.evaluate('(value) => document.querySelector(".shell").classList.toggle("sidebar-collapsed", value)', collapsed)
         bulk.scroll_into_view_if_needed()
         assert bulk.is_visible()
-        assert bulk.get_attribute('title') == 'Bulk Operations'
         assert bulk.locator('svg').is_visible()
+        if collapsed:
+            assert bulk.locator('.nav-child-label').is_hidden()
         assert bulk.bounding_box()['x'] + bulk.bounding_box()['width'] <= page.locator('.sidebar').bounding_box()['width']
+
+
+@pytest.mark.parametrize('page', [{'active': 'bulk_operations'}, {'active': 'calendar'}, {'active': 'reports'}], indirect=True)
+def test_features_parent_closes_and_reopens_without_leaving_current_page(page):
+    parent = page.locator('[data-nav-disclosure]')
+    children = page.locator('#featuresSubmenu')
+    for width in (1440, 390):
+        page.set_viewport_size({'width': width, 'height': 844})
+        assert parent.get_attribute('aria-expanded') == 'true'
+        parent.click()
+        assert children.is_hidden()
+        assert parent.get_attribute('aria-expanded') == 'false'
+        assert page.url == 'http://sidebar.test/'
+        parent.focus()
+        page.keyboard.press('Enter')
+        assert children.is_visible()
+        assert parent.get_attribute('aria-expanded') == 'true'
+    page.add_script_tag(path=str(ROOT / 'static/js/sidebar.js'))
+    parent.click()
+    assert children.is_hidden()
+    page.reload()
+    assert children.is_visible()
+
+
+@pytest.mark.parametrize('page,expected', [
+    ({'permissions': {'manage_employees_view': False}}, '/admin.calendar_page'),
+    ({'permissions': {'manage_employees_view': False, 'view_calendar': False}}, '/admin.reports'),
+    ({'permissions': {'manage_employees_view': False, 'view_calendar': False, 'view_reports': False}}, None),
+], indirect=['page'])
+def test_features_default_respects_child_access(page, expected):
+    parent = page.locator('[data-nav-disclosure]')
+    if expected is None:
+        assert parent.count() == 0
+    else:
+        assert parent.get_attribute('href') == expected
+        assert page.locator('#featuresSubmenu').is_hidden()
+        with page.expect_navigation():
+            parent.click()
+        assert page.url == 'http://sidebar.test' + expected
 
 
 @pytest.mark.parametrize("page", [
@@ -220,3 +260,16 @@ def test_submenu_hover_keeps_text_position_and_active_theme_style(page):
     assert before == after
     active = page.locator('.nav-child-link.active')
     assert active.evaluate("el => getComputedStyle(el).borderLeftColor") == "rgb(183, 121, 31)"
+
+
+@pytest.mark.parametrize('theme', ['dark', 'light', 'silver_line', 'sage_calm', 'noir_warm'])
+@pytest.mark.parametrize('page', [{'active': 'reports'}], indirect=True)
+def test_features_icons_follow_sidebar_theme_and_collapse(page, theme):
+    page.evaluate('theme => document.documentElement.dataset.theme = theme', theme)
+    page.locator('#btnToggleSidebar').click()
+    for child in page.locator('#featuresSubmenu .nav-child-link').all():
+        assert child.is_visible()
+        assert child.locator('svg').is_visible()
+        assert child.bounding_box()['width'] == 34
+    page.locator('[data-nav-disclosure]').click()
+    assert page.locator('#featuresSubmenu').is_hidden()

@@ -148,21 +148,44 @@
           {% endif %}
         </div>
         {% endif %}
-        {% if user.role in ['hr_superadmin', 'manager_operational', 'admin_asistent'] and permissions.get("manage_employees_view") and menu_visibility.get("employees", true) %}
-        <a href="{{ url_for('admin.bulk_operations') }}" class="{% if active == 'bulk_operations' %}active{% endif %}" title="Bulk Operations"{% if active == 'bulk_operations' %} aria-current="page"{% endif %}>
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M3 9h18M3 14h18M9 4v16M15 9v11" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-          </span>
-          <span class="nav-label">Bulk Operations</span>
-        </a>
-        {% endif %}
-        {% if permissions.get("view_calendar") and menu_visibility.get("calendar", true) %}
-        <a href="{{ url_for('admin.calendar_page') }}" class="{% if active == 'calendar' %}active{% endif %}" title="Calendar">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M7 4v3M17 4v3M4 9h16M6 6h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 13h3v3H8v-3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-          </span>
-          <span class="nav-label">Calendar</span>
-        </a>
+        {% set features_bulk_visible = user.role in ['hr_superadmin', 'manager_operational', 'admin_asistent'] and permissions.get("manage_employees_view") and menu_visibility.get("employees", true) %}
+        {% set features_calendar_visible = permissions.get("view_calendar") and menu_visibility.get("calendar", true) %}
+        {% set features_reports_visible = permissions.get("view_reports") and menu_visibility.get("reports", true) %}
+        {% set features_is_active = active in ['bulk_operations', 'calendar', 'reports'] %}
+        {% if features_bulk_visible or features_calendar_visible or features_reports_visible %}
+        {% set features_href = url_for('admin.bulk_operations') if features_bulk_visible else (url_for('admin.calendar_page') if features_calendar_visible else url_for('admin.reports')) %}
+        <div class="nav-disclosure features-disclosure{% if features_is_active %} active{% endif %}">
+          <a href="{{ features_href }}" class="nav-parent-button{% if features_is_active %} active{% endif %}" title="Features" data-nav-disclosure aria-controls="featuresSubmenu" aria-expanded="{{ 'true' if features_is_active else 'false' }}">
+            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 3h7v7H3V3Zm11 0h7v7h-7V3ZM3 14h7v7H3v-7Zm11 0h7v7h-7v-7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+            <span class="nav-label">Features</span>
+          </a>
+          <div id="featuresSubmenu" class="nav-children features-children" aria-label="Features submenu"{% if not features_is_active %} hidden{% endif %}>
+          {% if features_bulk_visible %}
+            <a href="{{ url_for('admin.bulk_operations') }}" class="nav-child-link{% if active == 'bulk_operations' %} active{% endif %}" title="Bulk Operations"{% if active == 'bulk_operations' %} aria-current="page"{% endif %}>
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M3 9h18M3 14h18M9 4v16M15 9v11" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label">Bulk Operations</span>
+            </a>
+          {% endif %}
+          {% if features_calendar_visible %}
+            <a href="{{ url_for('admin.calendar_page') }}" class="nav-child-link{% if active == 'calendar' %} active{% endif %}"{% if active == 'calendar' %} aria-current="page"{% endif %} title="Calendar">
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M7 4v3M17 4v3M4 9h16M6 6h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 13h3v3H8v-3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label">Calendar</span>
+            </a>
+          {% endif %}
+          {% if features_reports_visible %}
+            <a href="{{ url_for('admin.reports') }}" class="nav-child-link{% if active == 'reports' %} active{% endif %}"{% if active == 'reports' %} aria-current="page"{% endif %} title="Reports" data-i18n-title="nav.reports">
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M5 19V5m0 14h15M9 16v-5m4 5V8m4 8v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label" data-i18n="nav.reports">Reports</span>
+            </a>
+          {% endif %}
+          </div>
+        </div>
         {% endif %}
         {% if menu_visibility.get("barcode", true) %}
         <a href="{{ url_for('admin.qr_page') }}" class="{% if active == 'qr' %}active{% endif %}" title="Barcode" data-i18n-title="nav.barcode">
@@ -222,14 +245,6 @@
             <svg viewBox="0 0 24 24" fill="none"><path d="M12 3v3m0 12v3M4.9 4.9 7 7m10 10 2.1 2.1M3 12h3m12 0h3M4.9 19.1 7 17m10-10 2.1-2.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M9 10.5 12 8l3 2.5V15l-3 2-3-2v-4.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
           </span>
           <span class="nav-label">AI Analysis</span>
-        </a>
-        {% endif %}
-        {% if permissions.get("view_reports") and menu_visibility.get("reports", true) %}
-        <a href="{{ url_for('admin.reports') }}" class="{% if active == 'reports' %}active{% endif %}" title="Reports" data-i18n-title="nav.reports">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M5 19V5m0 14h15M9 16v-5m4 5V8m4 8v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </span>
-          <span class="nav-label" data-i18n="nav.reports">Reports</span>
         </a>
         {% endif %}
         {% if permissions.get("view_patrol") and menu_visibility.get("guard_tour", true) %}
