@@ -9103,11 +9103,35 @@ def create_app() -> Flask:
             corr = _attendance_correction_by_id(request_id)
             if not corr:
                 return jsonify(ok=False, message="Data attendance tidak ditemukan."), 404
+            bulk_key = None
+            if str(corr.get("correction_key") or "").startswith("bulk:"):
+                parts = str(corr.get("correction_key")).split(":")
+                if len(parts) >= 2:
+                    bulk_key = parts[1]
             if str(corr.get("status") or "").upper() != "PENDING":
+                if bulk_key and str(corr.get("status") or "").upper() == "APPROVED":
+                    return jsonify(ok=True, message="Pengajuan presensi disetujui."), 200
                 return jsonify(ok=False, message="Attendance sudah diproses."), 400
             if not _approver_can_handle(user, corr.get("employee_email") or "", corr):
                 return _json_forbidden()
-            _transition_attendance_correction_request(request_id, action="APPROVE", actor=user, note=note or None)
+            if bulk_key:
+                conn = _db_connect()
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    bulk_rows = conn.execute(
+                        "SELECT id FROM attendance_correction_requests WHERE correction_key LIKE ? AND status = 'PENDING'",
+                        (f"bulk:{bulk_key}:%",),
+                    ).fetchall()
+                    for brow in bulk_rows:
+                        _transition_attendance_correction_request(brow["id"], action="APPROVE", actor=user, note=note or None, conn=conn, commit=False)
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    raise
+                finally:
+                    conn.close()
+            else:
+                _transition_attendance_correction_request(request_id, action="APPROVE", actor=user, note=note or None)
             _audit_sensitive_route_event(
                 "attendance_approval",
                 user,
@@ -9169,11 +9193,35 @@ def create_app() -> Flask:
             corr = _attendance_correction_by_id(request_id)
             if not corr:
                 return jsonify(ok=False, message="Data attendance tidak ditemukan."), 404
+            bulk_key = None
+            if str(corr.get("correction_key") or "").startswith("bulk:"):
+                parts = str(corr.get("correction_key")).split(":")
+                if len(parts) >= 2:
+                    bulk_key = parts[1]
             if str(corr.get("status") or "").upper() != "PENDING":
+                if bulk_key and str(corr.get("status") or "").upper() == "REJECTED":
+                    return jsonify(ok=True, message="Pengajuan presensi ditolak."), 200
                 return jsonify(ok=False, message="Attendance sudah diproses."), 400
             if not _approver_can_handle(user, corr.get("employee_email") or "", corr):
                 return _json_forbidden()
-            _transition_attendance_correction_request(request_id, action="REJECT", actor=user, note=note)
+            if bulk_key:
+                conn = _db_connect()
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    bulk_rows = conn.execute(
+                        "SELECT id FROM attendance_correction_requests WHERE correction_key LIKE ? AND status = 'PENDING'",
+                        (f"bulk:{bulk_key}:%",),
+                    ).fetchall()
+                    for brow in bulk_rows:
+                        _transition_attendance_correction_request(brow["id"], action="REJECT", actor=user, note=note, conn=conn, commit=False)
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    raise
+                finally:
+                    conn.close()
+            else:
+                _transition_attendance_correction_request(request_id, action="REJECT", actor=user, note=note)
             _audit_sensitive_route_event(
                 "attendance_approval",
                 user,
@@ -78403,22 +78451,28 @@ def _fetch_manual_requests(
             params.extend(sorted(allowed_emails))
         cur = conn.execute(
             f"""
-            SELECT *
-            FROM manual_attendance_requests
-            WHERE status = ?
+            SELECT mar.*,
+                   COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), NULLIF(mar.employee_name, ''), '-') AS resolved_employee_name
+            FROM manual_attendance_requests mar
+            LEFT JOIN employees e ON (e.id = mar.employee_id OR (mar.employee_id IS NULL AND lower(e.email) = lower(mar.employee_email)))
+            WHERE mar.status = ?
               {email_filter}
             ORDER BY
-                CASE created_by_role
+                CASE mar.created_by_role
                     WHEN 'supervisor' THEN 1
                     WHEN 'manager_operational' THEN 2
                     ELSE 3
                 END,
-                created_at DESC
+                mar.created_at DESC
             """,
             tuple(params),
         )
         rows = [dict(row) for row in cur.fetchall()]
         for r in rows:
+            emp_name = str(r.get("resolved_employee_name") or r.get("employee_name") or "").strip()
+            if "@" in emp_name:
+                emp_name = "-"
+            r["employee_name"] = emp_name or "-"
             r["request_kind"] = "manual"
             r["has_attachment"] = bool(r.get("selfie_path"))
             r["attachment_url"] = _public_upload_url(r.get("selfie_path")) if r.get("selfie_path") else None
@@ -78445,11 +78499,10 @@ def _fetch_manual_requests(
                        acr.employee_email, acr.site_id, acr.work_date, acr.correction_type, acr.status,
                        acr.before_json, acr.after_json, acr.reason, acr.requested_at, acr.created_at,
                        acr.reviewed_by_user_id, acr.reviewed_by_email, acr.reviewed_at, acr.review_note,
-                       COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), acr.employee_email, '-') AS employee_name
+                       COALESCE(NULLIF(e.full_name, ''), NULLIF(e.name, ''), '-') AS employee_name
                 FROM attendance_correction_requests acr
-                LEFT JOIN employees e ON e.id = acr.employee_id
+                LEFT JOIN employees e ON (e.id = acr.employee_id OR (acr.employee_id IS NULL AND lower(e.email) = lower(acr.employee_email)))
                 WHERE acr.status = ?
-                  AND acr.correction_key NOT LIKE 'bulk:%'
                   {corr_email_filter}
                   {tenant_clause}
                 ORDER BY acr.created_at DESC, acr.id DESC
@@ -78491,10 +78544,15 @@ def _fetch_manual_requests(
                 elif corr_type == "update_event":
                     label = "Correct-In" if punch_action == ATTENDANCE_ACTION_CHECKIN else "Correct-Out"
 
+                corr_emp_name = str(c_item.get("employee_name") or "").strip()
+                if "@" in corr_emp_name:
+                    corr_emp_name = "-"
+
                 rows.append({
                     "id": c_item["id"],
                     "request_kind": "correction",
-                    "employee_name": c_item["employee_name"],
+                    "correction_key": c_item.get("correction_key"),
+                    "employee_name": corr_emp_name or "-",
                     "employee_email": c_item["employee_email"],
                     "site_id": c_item["site_id"],
                     "date": c_item["work_date"],

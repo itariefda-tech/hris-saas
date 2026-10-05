@@ -378,6 +378,8 @@ def bulk_attendance_bp(r):
             for row in r._fetch_manual_requests("pending", user):
                 if str(row.get("created_at") or "")[:10] < cutoff:
                     continue
+                if str(row.get("correction_key") or "").startswith("bulk:"):
+                    continue
                 site = site_by_id.get(int(row.get("site_id") or 0)) if row.get("site_id") else None
                 if site is None and row.get("request_kind") == "manual":
                     # Manual requests retain a legacy branch_id, which is not a Site ID.

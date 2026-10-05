@@ -67,6 +67,11 @@
     cursor: pointer;
     margin: 0;
   }
+  .approval-table {
+    width: 100%;
+    table-layout: auto;
+    border-collapse: collapse;
+  }
   .approval-table th,
   .approval-table td {
     vertical-align: middle;
@@ -80,6 +85,30 @@
     color: var(--muted);
     border-bottom: 1.5px solid var(--border);
     white-space: nowrap;
+  }
+  .approval-col-submitted {
+    width: 22%;
+    min-width: 165px;
+  }
+  .approval-col-presence {
+    width: 16%;
+    min-width: 135px;
+  }
+  .approval-col-correction {
+    width: auto;
+    min-width: 240px;
+  }
+  .approval-col-review {
+    width: 110px;
+    min-width: 100px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .approval-col-bulk {
+    width: 52px;
+    min-width: 52px;
+    text-align: center;
+    vertical-align: middle;
   }
   .approval-th-right {
     text-align: right !important;
@@ -300,15 +329,12 @@
           <table class="table approval-table approval-attendance-table" aria-label="Manual attendance">
             <thead>
               <tr>
-                <th>Pegawai</th>
-                <th>Diajukan</th>
-                <th>Presensi</th>
-                <th>Koreksi &amp; Keterangan</th>
-                <th>Status</th>
-                <th class="approval-th-right">
-                  <span data-attendance-head-normal>Aksi</span>
-                  <label data-attendance-head-bulk hidden class="bulk-select-all-label">
-                    <span>Semua</span>
+                <th class="approval-col-submitted">Diajukan &amp; Pegawai</th>
+                <th class="approval-col-presence">Presensi</th>
+                <th class="approval-col-correction">Koreksi &amp; Keterangan</th>
+                <th class="approval-col-review" style="text-align:center;">Review</th>
+                <th class="approval-col-bulk" style="text-align:center;">
+                  <label class="bulk-select-all-label" style="justify-content:center; margin:0;" title="Pilih Semua">
                     <input type="checkbox" data-attendance-select-all aria-label="Pilih semua data attendance" />
                   </label>
                 </th>
@@ -316,7 +342,7 @@
             </thead>
             <tbody id="attendanceRows" data-can-approve-manual="{{ '1' if can_approve_manual else '0' }}" data-limit="200">
               <tr>
-                <td colspan="6" class="muted" style="text-align:center; padding:32px;">
+                <td colspan="5" class="muted" style="text-align:center; padding:32px;">
                   <span class="spinner" aria-hidden="true"></span>
                   Memuat data...
                 </td>
@@ -533,6 +559,13 @@
            (detail ? `<span style="font-size:12px; color:var(--text);">${escapeHtml(detail)}</span>` : '');
   }
 
+  function formatEmployeeDisplayName(name) {
+    if (!name) return '-';
+    const trimmed = String(name).trim();
+    if (trimmed.includes('@')) return '-';
+    return trimmed || '-';
+  }
+
   function switchTab(targetTab) {
     const projectTabInput = document.querySelector('[data-manual-approval-project-filter] input[name="tab"]');
     if (projectTabInput) projectTabInput.value = targetTab;
@@ -580,27 +613,19 @@
     const approveBtn = document.querySelector('[data-bulk-approve="attendance"]');
     const rejectBtn = document.querySelector('[data-bulk-reject="attendance"]');
     const selectAllBox = document.querySelector('[data-attendance-select-all]');
-    const normalHead = document.querySelector('[data-attendance-head-normal]');
-    const bulkHead = document.querySelector('[data-attendance-head-bulk]');
 
-    const rowCheckWraps = document.querySelectorAll('[data-attendance-row-check-wrap]');
-    const rowActionWraps = document.querySelectorAll('[data-attendance-row-action-wrap]');
     const rowBoxes = Array.from(document.querySelectorAll('[data-attendance-row-check]'));
-
-    if (toggleBtn) {
-      toggleBtn.setAttribute('aria-pressed', String(st.active));
-      toggleBtn.disabled = st.busy;
-      if (toggleLabel) toggleLabel.textContent = st.active ? 'Bulk Aktif' : 'Bulk';
-    }
-    if (actionsBar) actionsBar.hidden = !st.active;
-    if (normalHead) normalHead.hidden = st.active;
-    if (bulkHead) bulkHead.hidden = !st.active;
-
-    rowCheckWraps.forEach(w => w.hidden = !st.active);
-    rowActionWraps.forEach(w => w.hidden = st.active);
-
     const selectableCount = rowBoxes.length;
     const selectedCount = rowBoxes.filter(b => b.checked).length;
+    const hasSelection = selectedCount > 0;
+    const isBulkMode = Boolean(st.active || hasSelection);
+
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-pressed', String(isBulkMode));
+      toggleBtn.disabled = st.busy;
+      if (toggleLabel) toggleLabel.textContent = isBulkMode ? 'Bulk Aktif' : 'Bulk';
+    }
+    if (actionsBar) actionsBar.hidden = !isBulkMode;
 
     rowBoxes.forEach(b => {
       b.disabled = st.busy;
@@ -624,10 +649,13 @@
     const rejectBtn = document.querySelector('[data-bulk-reject="attendance"]');
 
     toggleBtn?.addEventListener('click', () => {
-      bulkState.attendance.active = !bulkState.attendance.active;
-      if (!bulkState.attendance.active) {
+      const rowBoxes = Array.from(document.querySelectorAll('[data-attendance-row-check]'));
+      if (bulkState.attendance.active || bulkState.attendance.selected.size > 0) {
+        bulkState.attendance.active = false;
         bulkState.attendance.selected.clear();
-        document.querySelectorAll('[data-attendance-row-check]').forEach(b => { b.checked = false; });
+        rowBoxes.forEach(b => { b.checked = false; });
+      } else {
+        bulkState.attendance.active = true;
       }
       syncAttendanceBulkUI();
     });
@@ -639,6 +667,7 @@
         if (isChecked) bulkState.attendance.selected.add(b.value);
         else bulkState.attendance.selected.delete(b.value);
       });
+      bulkState.attendance.active = isChecked;
       syncAttendanceBulkUI();
     });
 
@@ -734,7 +763,7 @@
     const tbody = document.getElementById('attendanceRows');
     if (!tbody) return;
     const canApprove = tbody.dataset.canApproveManual === '1';
-    tbody.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center; padding:24px;"><span class="spinner" aria-hidden="true"></span> Memuat data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="muted" style="text-align:center; padding:24px;"><span class="spinner" aria-hidden="true"></span> Memuat data...</td></tr>';
 
     fetch(`/api/attendance/pending?status=${encodeURIComponent(status)}&site_id=${encodeURIComponent(projectSiteId)}`)
       .then(r => r.json())
@@ -751,7 +780,7 @@
 
   function renderAttendanceTable(data, tbody, canApprove, status = 'pending') {
     if (!data || data.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center; padding:24px;">Tidak ada pengajuan attendance dengan status ${escapeHtml(status)}.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center; padding:24px;">Tidak ada pengajuan attendance dengan status ${escapeHtml(status)}.</td></tr>`;
       syncAttendanceBulkUI();
       return;
     }
@@ -761,41 +790,41 @@
     tbody.innerHTML = data.map(item => {
       const isPending = (item.status || '').toUpperCase() === 'PENDING';
       const isSelected = st.selected.has(String(item.id));
+      const cleanEmployeeName = formatEmployeeDisplayName(item.employee_name);
+
       const timeDisplay = (item.before_time && item.before_time !== item.time)
         ? `<span class="muted" style="text-decoration:line-through; font-size:12px;">${escapeHtml(item.before_time)}</span> &rarr; <strong style="color:var(--accent); font-size:13px;">${escapeHtml(item.time || '-')}</strong>`
-        : `<strong>${escapeHtml(item.time || '-')}</strong>`;
+        : `<strong style="font-size:13px; color:var(--text);">${escapeHtml(item.time || '-')}</strong>`;
 
       const photoButton = item.has_attachment && item.attachment_url
         ? `<button type="button" class="btn xs secondary btn-view-photo" data-photo-url="${escapeHtml(item.attachment_url)}" style="font-size:11px; padding:2px 8px; display:inline-flex; align-items:center; gap:4px; height:24px; border-radius:6px; margin-left:4px;"><span>📷</span> <span>Lihat Bukti Foto</span></button>`
         : '';
 
-      const actionsCell = isPending && canApprove
-        ? `<button class="btn small primary approval-open" data-approval-type="attendance" data-approval-kind="${escapeHtml(item.request_kind || 'manual')}" data-approval-id="${item.id}" data-item='${htmlAttr(JSON.stringify(item))}'>Review</button>`
-        : `<span class="muted">-</span>`;
-
       const reviewNoteSub = !isPending && item.review_note
         ? `<div class="muted small" style="margin-top:3px;">Catatan: ${escapeHtml(item.review_note)}</div>`
         : '';
 
-      const checkboxHtml = isPending && canApprove
-        ? `<div data-attendance-row-check-wrap ${st.active ? '' : 'hidden'} style="display:flex; justify-content:flex-end; align-items:center;">
-             <input type="checkbox" class="approval-bulk-check" data-attendance-row-check value="${item.id}" data-kind="${escapeHtml(item.request_kind || 'manual')}" ${isSelected ? 'checked' : ''} aria-label="Pilih attendance #${item.id}" />
-           </div>`
-        : '';
+      const actionsCell = (isPending && canApprove)
+        ? `<button class="btn small primary approval-open" data-approval-type="attendance" data-approval-kind="${escapeHtml(item.request_kind || 'manual')}" data-approval-id="${item.id}" data-item='${htmlAttr(JSON.stringify(item))}'>Review</button>`
+        : (!isPending)
+          ? `<span class="badge ${item.status === 'APPROVED' ? 'success' : item.status === 'REJECTED' ? 'danger' : 'pending'}">${escapeHtml(item.status || 'PENDING')}</span>`
+          : `<span class="muted">-</span>`;
+
+      const checkboxHtml = (isPending && canApprove)
+        ? `<input type="checkbox" class="approval-bulk-check" data-attendance-row-check value="${item.id}" data-kind="${escapeHtml(item.request_kind || 'manual')}" ${isSelected ? 'checked' : ''} aria-label="Pilih attendance #${item.id}" />`
+        : `<span class="muted" style="opacity:0.35;">-</span>`;
 
       return `
         <tr>
-          <td>
-            <strong>${escapeHtml(item.employee_name || item.employee_email || '-')}</strong>
+          <td class="approval-col-submitted">
+            <div style="font-size:12px; font-weight:600; color:var(--muted); font-variant-numeric:tabular-nums; line-height:1.3;">${formatDateTime(item.created_at)}</div>
+            <div style="font-size:13.5px; font-weight:750; color:var(--text); margin-top:3px; line-height:1.3;">${escapeHtml(cleanEmployeeName)}</div>
           </td>
-          <td>
-            <span style="font-size:13px; color:var(--text); font-variant-numeric:tabular-nums;">${formatDateTime(item.created_at)}</span>
+          <td class="approval-col-presence">
+            <div style="font-size:13px; font-weight:700; color:var(--text); line-height:1.3;">${formatDate(item.date)}</div>
+            <div class="muted small" style="margin-top:3px; line-height:1.3;">${timeDisplay}</div>
           </td>
-          <td>
-            <div><strong>${formatDate(item.date)}</strong></div>
-            <div class="muted small" style="margin-top:2px;">${timeDisplay}</div>
-          </td>
-          <td class="approval-reason-cell">
+          <td class="approval-col-correction approval-reason-cell">
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
               ${getTypeBadge(item.action, item.correction_type, item.punch_action)}
               <div class="approval-reason-wrap">
@@ -803,15 +832,12 @@
                 ${photoButton}
               </div>
             </div>
-          </td>
-          <td>
-            <span class="badge ${item.status === 'APPROVED' ? 'success' : item.status === 'REJECTED' ? 'danger' : 'pending'}">${escapeHtml(item.status || 'PENDING')}</span>
             ${reviewNoteSub}
           </td>
-          <td class="approval-cell-right">
-            <div data-attendance-row-action-wrap ${st.active ? 'hidden' : ''}>
-              ${actionsCell}
-            </div>
+          <td class="approval-col-review">
+            ${actionsCell}
+          </td>
+          <td class="approval-col-bulk">
             ${checkboxHtml}
           </td>
         </tr>
@@ -820,8 +846,12 @@
 
     tbody.querySelectorAll('[data-attendance-row-check]').forEach(box => {
       box.addEventListener('change', () => {
-        if (box.checked) st.selected.add(box.value);
-        else st.selected.delete(box.value);
+        if (box.checked) {
+          st.selected.add(box.value);
+          st.active = true;
+        } else {
+          st.selected.delete(box.value);
+        }
         syncAttendanceBulkUI();
       });
     });
@@ -1259,7 +1289,9 @@
   }
 
   function showError(tbody, message) {
-    const cols = (tbody?.id === 'leaveRows') ? 7 : 6;
+    let cols = 5;
+    if (tbody?.id === 'leaveRows') cols = 7;
+    if (tbody?.id === 'attendanceRows') cols = 5;
     tbody.innerHTML = `<tr><td colspan="${cols}" class="muted" style="text-align:center; padding:24px;">${escapeHtml(message)}</td></tr>`;
   }
 
@@ -1287,7 +1319,7 @@
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
           <div>
             <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--muted);">Pegawai</div>
-            <div style="font-weight:700; font-size:14px; margin-top:2px;">${escapeHtml(item.employee_name || item.employee_email || '-')}</div>
+            <div style="font-weight:700; font-size:14px; margin-top:2px;">${escapeHtml(formatEmployeeDisplayName(item.employee_name))}</div>
             <div class="muted small">${escapeHtml(item.employee_email || '-')}</div>
           </div>
           <div>${typeBadge}</div>
