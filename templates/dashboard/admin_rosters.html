@@ -5,6 +5,7 @@
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/roster_workspace.css') }}?v={{ boot_id|default('') }}" />
 {% endblock %}
 
 {% block body %}
@@ -1435,26 +1436,93 @@
    {% endif %}
    {% if not project_context %}
    <section class="card work-rules-project-filter-panel" aria-label="Filter Project Roster">
-     <form class="work-rules-project-filter-grid" method="get" action="{{ roster_workspace_url() }}" data-roster-workspace-filter>
-       <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
-       {% if show_roster_results %}<input type="hidden" name="period_start" value="{{ period_start }}" />{% endif %}
-       {% if roster_tab == 'daily' and daily_roster_mode == 'bulk' %}<input type="hidden" name="roster_mode" value="bulk" />{% endif %}
-       <div class="form-row">
-         <label class="label" for="roster-daily-project-filter">Project</label>
-         <select class="input" id="roster-daily-project-filter" name="site_id" data-roster-project-filter aria-label="Pilih Project" onchange="this.form.submit()">
-           <option value="">Pilih Project (Semua)</option>
-           {% for site in sites %}<option value="{{ site.id }}"{% if filters.site_id == site.id %} selected{% endif %}>{{ site.name }}</option>{% endfor %}
-         </select>
+     <header class="exec-card__header exec-card__header--blue">
+       <div class="exec-card__title-wrap">
+         <div class="exec-card__icon exec-card__icon--blue">
+           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
+             <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+             <circle cx="12" cy="10" r="3"/>
+           </svg>
+         </div>
+         <div>
+           <h3 class="exec-card__title">Lokasi Operasional / Project Scope</h3>
+           <p class="exec-card__subtitle">Pilih Project untuk memuat jadwal kerja, matriks shift, dan pengaturan roster</p>
+         </div>
        </div>
-     </form>
+       {% if daily_project %}
+       <div class="exec-badge-pill exec-badge-pill--blue">
+         <span>Project Aktif:</span>
+         <strong>{{ daily_project.name }}</strong>
+       </div>
+       {% elif filters.site_id %}
+       <div class="exec-badge-pill exec-badge-pill--blue">
+         <span>Project ID:</span>
+         <strong>#{{ filters.site_id }}</strong>
+       </div>
+       {% endif %}
+     </header>
+     <div class="exec-card__body">
+       <form class="work-rules-project-filter-grid" method="get" action="{{ roster_workspace_url() }}" data-roster-workspace-filter>
+         <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
+         {% if show_roster_results %}<input type="hidden" name="period_start" value="{{ period_start }}" />{% endif %}
+         {% if roster_tab == 'daily' and daily_roster_mode == 'bulk' %}<input type="hidden" name="roster_mode" value="bulk" />{% endif %}
+         <div class="form-row roster-scope-select-wrap">
+           <label class="label" for="roster-daily-project-filter">Project</label>
+           <select class="input" id="roster-daily-project-filter" name="site_id" data-roster-project-filter aria-label="Pilih Project" onchange="this.form.submit()">
+             <option value="">Pilih Project (Semua)</option>
+             {% for site in sites %}<option value="{{ site.id }}"{% if filters.site_id == site.id %} selected{% endif %}>{{ site.name }}</option>{% endfor %}
+           </select>
+         </div>
+       </form>
+     </div>
    </section>
-   <nav class="roster-top-nav" aria-label="Navigasi Roster">
-     <a class="btn secondary" href="{{ url_for('admin.rosters', site_id=filters.site_id or '', **({'roster_tab': 'rotation'} if user.role == 'client_admin' else {})) }}"{% if roster_page == 'matrix' %} aria-current="page"{% endif %}>Matriks Roster</a>
-     <a class="btn secondary" href="{{ url_for('admin.rosters_add', site_id=filters.site_id or '', **({'roster_tab': 'rotation'} if user.role == 'client_admin' else {})) }}"{% if roster_page == 'add' %} aria-current="page"{% endif %}>Add Roster</a>
+   <nav class="roster-top-nav roster-cockpit-nav" aria-label="Navigasi Roster">
+     <a class="btn secondary" href="{{ url_for('admin.rosters', site_id=filters.site_id or '', **({'roster_tab': 'rotation'} if user.role == 'client_admin' else {})) }}"{% if roster_page == 'matrix' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Matriks Roster</a>
+     <a class="btn secondary" href="{{ url_for('admin.rosters_add', site_id=filters.site_id or '', **({'roster_tab': 'rotation'} if user.role == 'client_admin' else {})) }}"{% if roster_page == 'add' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>Add Roster</a>
    </nav>
+   <section class="project-kpis roster-kpis" aria-label="Ringkasan Metrik Work Schedule">
+     <div class="project-kpi roster-kpi roster-kpi-card--blue">
+       <span>{{ 'Employee Terdaftar' if roster_page == 'add' else 'Headcount Terjadwal' }}</span>
+       <strong>{{ daily_assignments|length if roster_page == 'add' else (all_roster_matrix.row_count if all_roster_matrix else 0) }}</strong>
+       <span>{{ 'Personel siap dijadwalkan' if roster_page == 'add' else 'Personel dalam project scope' }}</span>
+     </div>
+     <div class="project-kpi roster-kpi roster-kpi-card--green">
+       <span>{{ 'Shift Tersedia' if roster_page == 'add' else 'Total Hari Kerja (HK)' }}</span>
+       <strong>{{ shift_options|length if roster_page == 'add' else (all_roster_matrix.grand_total_hk if all_roster_matrix else 0) }}</strong>
+       <span>{{ 'Shift kerja terkonfigurasi' if roster_page == 'add' else 'Hari kerja aktif periode ini' }}</span>
+     </div>
+     <div class="project-kpi roster-kpi roster-kpi-card--amber">
+       <span>{{ 'Mode Penjadwalan' if roster_page == 'add' else 'Hari Libur (OFF)' }}</span>
+       <strong>{{ ('Bulk Group' if daily_roster_mode == 'bulk' else 'Per Employee') if roster_page == 'add' else (all_roster_matrix.grand_total_off if all_roster_matrix else 0) }}</strong>
+       <span>{{ 'Metode input roster aktif' if roster_page == 'add' else 'Off day & rotasi libur' }}</span>
+     </div>
+     <div class="project-kpi roster-kpi roster-kpi-card--purple">
+       <span>{{ 'Scope Operasional' if roster_page == 'add' else 'Status Publikasi' }}</span>
+       <strong>{{ (daily_project.name if daily_project else 'Semua') if roster_page == 'add' else ('Published' if (active_roster_publication and active_roster_publication.consistency.ok) else ('Draft' if (list_rosters or (all_roster_matrix and all_roster_matrix.rows)) else 'Belum Roster')) }}</strong>
+       <span>{{ (month_key or 'Periode aktif') if roster_page == 'add' else (all_roster_matrix.period_label if (all_roster_matrix and all_roster_matrix.period_label) else (month_key or 'Periode aktif')) }}</span>
+     </div>
+   </section>
    {% endif %}
    {% if show_roster_results %}
    <section class="card roster-period-matrix-panel" aria-label="Matriks Work Schedule">
+     <header class="exec-card__header exec-card__header--blue" style="border-radius:16px 16px 0 0;">
+       <div class="exec-card__title-wrap">
+         <div class="exec-card__icon exec-card__icon--blue">
+           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
+             <rect x="3" y="3" width="18" height="18" rx="2"/>
+             <path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
+           </svg>
+         </div>
+         <div>
+           <h3 class="exec-card__title">Matriks Work Schedule &amp; Shift</h3>
+           <p class="exec-card__subtitle">Visualisasi matriks horizontal rotasi shift, hari kerja, dan off day personel</p>
+         </div>
+       </div>
+       <div class="exec-badge-pill exec-badge-pill--green">
+         <span>Periode:</span>
+         <strong>{{ all_roster_matrix.period_label if (all_roster_matrix and all_roster_matrix.period_label) else (period_start or 'Aktif') }}</strong>
+       </div>
+     </header>
      <div class="roster-period-filter-bar">
        <form class="roster-period-filter-bar" method="get" action="{{ roster_workspace_url() }}" data-roster-period-filter style="margin:0; padding:0; border:none; background:none;">
          <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
@@ -1471,6 +1539,28 @@
    {% endif %}
    {% if show_roster_authoring %}
    <section class="card roster-method-panel hr-binder" aria-label="Metode Roster">
+     <header class="exec-card__header exec-card__header--blue" style="border-radius:16px 16px 0 0;">
+       <div class="exec-card__title-wrap">
+         <div class="exec-card__icon exec-card__icon--blue">
+           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
+             <rect x="3" y="4" width="18" height="18" rx="2"/>
+             <line x1="16" y1="2" x2="16" y2="6"/>
+             <line x1="8" y1="2" x2="8" y2="6"/>
+             <line x1="3" y1="10" x2="21" y2="10"/>
+             <line x1="12" y1="14" x2="12" y2="18"/>
+             <line x1="10" y1="16" x2="14" y2="16"/>
+           </svg>
+         </div>
+         <div>
+           <h3 class="exec-card__title">Penjadwalan &amp; Pembuatan Roster</h3>
+           <p class="exec-card__subtitle">Pilih metode penyusunan jadwal kerja: Roster Harian individual atau Roster Group beregu</p>
+         </div>
+       </div>
+       <div class="exec-badge-pill exec-badge-pill--blue">
+         <span>Metode:</span>
+         <strong>{{ 'Roster Group' if roster_tab == 'rotation' else 'Roster Harian' }}</strong>
+       </div>
+     </header>
      <nav class="tabs hr-binder-tabs roster-method-toggle" role="tablist" aria-label="Pilih metode roster">
          {% if user.role != 'client_admin' %}<button class="tab-btn hr-binder-tab{% if roster_tab == 'daily' %} active{% endif %}" type="button" role="tab" data-roster-method-switch="daily" aria-selected="{{ 'true' if roster_tab == 'daily' else 'false' }}"><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Roster Harian</span></button>{% endif %}
          <button class="tab-btn hr-binder-tab{% if roster_tab == 'rotation' %} active{% endif %}" type="button" role="tab" data-roster-method-switch="rotation" aria-selected="{{ 'true' if roster_tab == 'rotation' else 'false' }}"><span class="hr-binder-tab__index">{{ '01' if user.role == 'client_admin' else '02' }}</span><span class="hr-binder-tab__label">Roster Group</span></button>

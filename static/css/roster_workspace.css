@@ -1,0 +1,920 @@
+/* ==========================================================================
+   HRIS SAAS — WORK SCHEDULE / ROSTER WORKSPACE EXECUTIVE STYLING
+   Standardized to match Global Payroll, Attendance Live Report & Project Workspace
+   Canonical Reference: AGENTS.md Section 7 & templates/dashboard/projects/_style.html
+   ========================================================================== */
+
+/* Shell Container */
+.roster-workspace,
+.roster-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+/* ==========================================================================
+   1. OPERATIONAL SCOPE / LOCATION CARD (.exec-card / .work-rules-project-filter-panel)
+   ========================================================================== */
+.exec-card.roster-scope-card,
+.card.work-rules-project-filter-panel,
+.work-rules-project-filter-panel {
+  position: relative;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  margin-bottom: 12px;
+  box-sizing: border-box;
+  padding: 12px 20px !important;
+}
+
+html[data-theme="light"] .exec-card.roster-scope-card,
+html[data-theme="light"] .card.work-rules-project-filter-panel,
+html[data-theme="light"] .work-rules-project-filter-panel {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+}
+
+.exec-card__header,
+.exec-card__header--blue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  margin: -12px -20px 12px -20px;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.24) 100%);
+  border-radius: 16px 16px 0 0;
+  box-sizing: border-box;
+}
+
+html[data-theme="light"] .exec-card__header,
+html[data-theme="light"] .exec-card__header--blue {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
+}
+
+.exec-card__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.exec-card__icon,
+.exec-card__icon--blue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(37, 99, 235, 0.2);
+  color: #3b82f6;
+  border: 1px solid rgba(37, 99, 235, 0.35);
+  flex-shrink: 0;
+}
+
+html[data-theme="light"] .exec-card__icon--blue {
+  background: #dbeafe !important;
+  color: #1d4ed8 !important;
+  border-color: #93c5fd !important;
+}
+
+.exec-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.exec-card__subtitle {
+  margin: 2px 0 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.work-rules-project-filter-panel .exec-card__body,
+.roster-scope-card .exec-card__body {
+  padding: 0;
+}
+
+.roster-scope-form,
+.work-rules-project-filter-grid {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.roster-scope-select-wrap,
+.work-rules-project-filter-grid .form-row {
+  min-width: 0;
+  width: min(440px, 100%);
+  flex: 1 1 auto;
+}
+
+.roster-scope-select-wrap select.input,
+.work-rules-project-filter-grid select.input {
+  height: 42px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  background: var(--panel);
+  border: 1.5px solid var(--border);
+  color: var(--text);
+  padding: 0 14px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.roster-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.roster-scope-badge strong {
+  color: var(--text);
+  font-weight: 750;
+}
+
+/* Executive Badge Pills (Standardized to Project & Attendance Workspace) */
+.exec-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.exec-badge-pill--blue {
+  background: rgba(37, 99, 235, 0.15);
+  color: #3b82f6;
+  border: 1px solid rgba(37, 99, 235, 0.35);
+}
+
+html[data-theme="light"] .exec-badge-pill--blue {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.exec-badge-pill--green {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+html[data-theme="light"] .exec-badge-pill--green {
+  background: #ecfdf5;
+  color: #059669;
+  border-color: #a7f3d0;
+}
+
+.exec-badge-pill--amber {
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+html[data-theme="light"] .exec-badge-pill--amber {
+  background: #fffbeb;
+  color: #d97706;
+  border-color: #fde68a;
+}
+
+.exec-badge-pill--purple {
+  background: rgba(139, 92, 246, 0.15);
+  color: #8b5cf6;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+}
+
+html[data-theme="light"] .exec-badge-pill--purple {
+  background: #f5f3ff;
+  color: #6d28d9;
+  border-color: #ddd6fe;
+}
+
+/* ==========================================================================
+   2. FLOATING COCKPIT NAVIGATION (.roster-cockpit-nav)
+   Matches #attendanceTabs & #gmiTabs from Attendance & Payroll
+   ========================================================================== */
+.roster-cockpit-nav,
+nav.roster-top-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
+  margin-bottom: 12px;
+  box-sizing: border-box;
+}
+
+html[data-theme="light"] .roster-cockpit-nav,
+html[data-theme="light"] nav.roster-top-nav {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 4px 16px rgba(148, 163, 184, 0.12) !important;
+}
+
+.roster-cockpit-nav a.btn,
+nav.roster-top-nav a.btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-height: 42px !important;
+  padding: 8px 20px !important;
+  border-radius: 12px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  font-size: 13.5px !important;
+  font-weight: 750 !important;
+  letter-spacing: 0.01em !important;
+  cursor: pointer !important;
+  text-decoration: none !important;
+  transition: all 0.18s ease !important;
+  white-space: nowrap !important;
+  box-shadow: none !important;
+  transform: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+}
+
+.roster-cockpit-nav a.btn svg,
+nav.roster-top-nav a.btn svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  filter: none !important;
+  pointer-events: none !important;
+}
+
+.roster-cockpit-nav a.btn:hover,
+nav.roster-top-nav a.btn:hover {
+  background: color-mix(in srgb, var(--panel) 75%, var(--border)) !important;
+  color: var(--text) !important;
+  text-decoration: none !important;
+}
+
+html[data-theme="light"] .roster-cockpit-nav a.btn:hover,
+html[data-theme="light"] nav.roster-top-nav a.btn:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+/* Active Cockpit Tab (Razor crisp, no blurry text-shadow / glow) */
+.roster-cockpit-nav a.btn.primary,
+.roster-cockpit-nav a.btn.active,
+.roster-cockpit-nav a.btn[aria-current="page"],
+nav.roster-top-nav a.btn[aria-current="page"],
+html[data-theme="light"] .roster-cockpit-nav a.btn.primary,
+html[data-theme="light"] .roster-cockpit-nav a.btn.active,
+html[data-theme="light"] .roster-cockpit-nav a.btn[aria-current="page"],
+html[data-theme="light"] nav.roster-top-nav a.btn[aria-current="page"] {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  border: 1px solid #2563eb !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.25) !important;
+  text-decoration: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+}
+
+.roster-cockpit-nav a.btn[aria-current="page"] svg,
+nav.roster-top-nav a.btn[aria-current="page"] svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+  filter: none !important;
+}
+
+/* ==========================================================================
+   3. 4-COLUMN OPERATIONAL KPI DECK (.project-kpis.roster-kpis)
+   Standardized to AGENTS.md Section 7
+   ========================================================================== */
+.roster-kpi-grid,
+.project-kpis.roster-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.roster-kpi-card,
+.project-kpi.roster-kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 110px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+html[data-theme="light"] .roster-kpi-card,
+html[data-theme="light"] .project-kpi.roster-kpi {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+}
+
+.roster-kpi-card:hover,
+.project-kpi.roster-kpi:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+.roster-kpi-card::before,
+.project-kpi.roster-kpi::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3.5px;
+}
+
+/* 4 Thematic Accent Strips */
+.roster-kpi-card--blue::before,
+.exec-kpi-card--blue::before { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+.roster-kpi-card--green::before,
+.exec-kpi-card--green::before { background: linear-gradient(90deg, #10b981, #34d399); }
+.roster-kpi-card--amber::before,
+.exec-kpi-card--amber::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.roster-kpi-card--purple::before,
+.exec-kpi-card--purple::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+
+/* 3-Tier Typography Hierarchy */
+.roster-kpi-card > span:first-child,
+.project-kpi.roster-kpi > span:first-child {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.roster-kpi-card > strong,
+.project-kpi.roster-kpi > strong {
+  font-size: 26px;
+  font-weight: 850;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  margin: 6px 0;
+}
+
+.roster-kpi-card > span:last-child,
+.project-kpi.roster-kpi > span:last-child {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+@media (max-width: 1080px) {
+  .roster-kpi-grid,
+  .project-kpis.roster-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .roster-kpi-grid,
+  .project-kpis.roster-kpis {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   4. MATRIKS ROSTER SUB-PAGE STYLING
+   ========================================================================== */
+.card.roster-period-matrix-panel,
+.roster-period-matrix-panel {
+  position: relative;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  margin-bottom: 16px;
+  padding: 0 !important;
+}
+
+html[data-theme="light"] .card.roster-period-matrix-panel,
+html[data-theme="light"] .roster-period-matrix-panel {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+}
+
+/* Filter Toolbar matching Section 7 in AGENTS.md */
+.roster-period-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 96%, var(--accent) 2%);
+}
+
+html[data-theme="light"] .roster-period-filter-bar {
+  background: #f8fafc !important;
+  border-bottom-color: rgba(226, 232, 240, 0.95) !important;
+}
+
+.roster-period-filter-bar .form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.roster-period-filter-bar label.label {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin: 0;
+}
+
+.roster-period-filter-bar input.input[type="date"] {
+  height: 40px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 0 12px;
+  background: var(--panel);
+  color: var(--text);
+  box-sizing: border-box;
+}
+
+/* Matrix Table Shell */
+.roster-matrix-shell {
+  padding: 16px 20px;
+  overflow: hidden;
+}
+
+.roster-matrix-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.roster-matrix-bar__info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.matrix-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 75%, var(--border));
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.matrix-pill strong {
+  color: var(--text);
+}
+
+.matrix-hk-stat {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.matrix-hk-stat strong {
+  color: #10b981;
+}
+
+/* Matrix Table Container */
+.roster-matrix-container {
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  background: var(--panel);
+  max-width: 100%;
+}
+
+.roster-matrix-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+}
+
+.roster-matrix-table th {
+  padding: 10px 12px;
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--panel) 90%, var(--border));
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  text-align: center;
+}
+
+.roster-matrix-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  vertical-align: middle;
+  text-align: center;
+}
+
+.roster-matrix-table .matrix-row:hover td {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.matrix-emp-compact strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+/* Crisp Shift Badges (Zero fuzzy glow) */
+.matrix-shift-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+  box-shadow: none !important;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+  filter: none !important;
+  text-shadow: none !important;
+}
+
+.matrix-shift-badge:hover {
+  transform: scale(1.08);
+}
+
+/* Thematic Shift Badges */
+.matrix-shift-badge.is-morning,
+.matrix-shift-badge[data-code="P"],
+.matrix-shift-badge[data-code="S1"] {
+  background: rgba(37, 99, 235, 0.16) !important;
+  border-color: rgba(37, 99, 235, 0.4) !important;
+  color: #3b82f6 !important;
+}
+
+.matrix-shift-badge.is-afternoon,
+.matrix-shift-badge[data-code="S"],
+.matrix-shift-badge[data-code="S2"] {
+  background: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(245, 158, 11, 0.4) !important;
+  color: #fbbf24 !important;
+}
+
+.matrix-shift-badge.is-night,
+.matrix-shift-badge[data-code="M"],
+.matrix-shift-badge[data-code="S3"] {
+  background: rgba(139, 92, 246, 0.16) !important;
+  border-color: rgba(139, 92, 246, 0.4) !important;
+  color: #a78bfa !important;
+}
+
+.matrix-shift-badge.is-off,
+.matrix-shift-badge[data-code="OFF"] {
+  background: rgba(148, 163, 184, 0.14) !important;
+  border-color: rgba(148, 163, 184, 0.3) !important;
+  color: #94a3b8 !important;
+}
+
+html[data-theme="light"] .matrix-shift-badge.is-morning {
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  border-color: #bfdbfe !important;
+}
+
+html[data-theme="light"] .matrix-shift-badge.is-afternoon {
+  background: #fffbeb !important;
+  color: #b45309 !important;
+  border-color: #fde68a !important;
+}
+
+html[data-theme="light"] .matrix-shift-badge.is-night {
+  background: #f5f3ff !important;
+  color: #6d28d9 !important;
+  border-color: #ddd6fe !important;
+}
+
+html[data-theme="light"] .matrix-shift-badge.is-off {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Matrix Footer Cards: Legends & Signatures */
+.roster-matrix-footer {
+  margin-top: 20px;
+}
+
+.matrix-footer-content-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .matrix-footer-content-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.matrix-legend-card,
+.matrix-signatures-card {
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 18px;
+}
+
+html[data-theme="light"] .matrix-legend-card,
+html[data-theme="light"] .matrix-signatures-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+}
+
+.matrix-card-title {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text);
+}
+
+.matrix-sig-block {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 80%, var(--border));
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+html[data-theme="light"] .matrix-sig-block {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+/* ==========================================================================
+   5. RESULTS PANEL (.roster-list-panel)
+   ========================================================================== */
+.card.roster-list-panel {
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  padding: 0 !important;
+  margin-bottom: 16px;
+}
+
+html[data-theme="light"] .card.roster-list-panel {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+}
+
+.roster-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 96%, var(--accent) 2%);
+}
+
+html[data-theme="light"] .roster-list-head {
+  background: #f8fafc !important;
+}
+
+.roster-list-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.roster-daily-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.roster-list-count {
+  font-size: 12px;
+  font-weight: 750;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 70%, var(--border));
+  color: var(--muted);
+}
+
+/* ==========================================================================
+   6. SUB-HALAMAN 2: ADD ROSTER AUTHORING PANEL (.roster-method-panel)
+   ========================================================================== */
+.card.roster-method-panel.hr-binder {
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  padding: 0 !important;
+  margin-bottom: 16px;
+}
+
+html[data-theme="light"] .card.roster-method-panel.hr-binder {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+}
+
+/* Executive Binder Tabs for Method Selection (01 Roster Harian / 02 Roster Group) */
+.tabs.hr-binder-tabs.roster-method-toggle {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  margin: 0;
+  border-bottom: 1.5px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 96%, var(--accent) 2%);
+}
+
+html[data-theme="light"] .tabs.hr-binder-tabs.roster-method-toggle {
+  background: #f8fafc !important;
+}
+
+.tab-btn.hr-binder-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 24px;
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.tab-btn.hr-binder-tab:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--panel) 80%, var(--border));
+}
+
+.tab-btn.hr-binder-tab.active {
+  color: #3b82f6 !important;
+  border-bottom-color: #3b82f6 !important;
+  background: color-mix(in srgb, #3b82f6 8%, var(--panel)) !important;
+}
+
+html[data-theme="light"] .tab-btn.hr-binder-tab.active {
+  color: #1d4ed8 !important;
+  border-bottom-color: #1d4ed8 !important;
+  background: #eff6ff !important;
+}
+
+.hr-binder-tab__index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 850;
+  background: color-mix(in srgb, var(--panel) 70%, var(--border));
+  color: var(--muted);
+}
+
+.tab-btn.hr-binder-tab.active .hr-binder-tab__index {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.hr-binder-panel.roster-method-content {
+  padding: 20px;
+}
+
+/* Daily Authoring Card Inside */
+.roster-daily-editor.card,
+.rotation-setup.card {
+  background: var(--panel) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 14px !important;
+  padding: 20px !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="light"] .roster-daily-editor.card,
+html[data-theme="light"] .rotation-setup.card {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+.daily-shift-setup-head,
+.rotation-setup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.daily-shift-setup-head h3,
+.rotation-setup-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+/* Modern Segmented Mode Toggle */
+.roster-mode-toggle {
+  border-radius: 12px !important;
+  height: 40px !important;
+  border: 1.5px solid var(--border) !important;
+}
+
+/* Form Controls Uniform Height */
+.roster-daily-form-grid input.input,
+.roster-daily-form-grid select.input,
+.rotation-setup-meta-grid input.input,
+.rotation-setup-meta-grid select.input {
+  height: 40px !important;
+  border-radius: 10px !important;
+  border: 1.5px solid var(--border) !important;
+  font-size: 13px !important;
+}
+
+.roster-daily-form-grid label.label,
+.rotation-setup-meta-grid label.label {
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+  color: var(--muted) !important;
+}
