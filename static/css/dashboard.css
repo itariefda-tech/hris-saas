@@ -1005,8 +1005,14 @@ html[data-theme="light"] .topbar .user{
 .attendance-project-filter-panel{
   margin-bottom:16px;
 }
-.attendance-project-filter-panel{
+.attendance-project-filter-panel:not(.exec-card):not(.project-scope-card){
   padding-block:14px;
+}
+.exec-card.attendance-project-filter-panel,
+.project-scope-card.attendance-project-filter-panel,
+.attendance-scope-card.attendance-project-filter-panel{
+  padding:0 !important;
+  padding-block:0 !important;
 }
 .attendance-project-filter-grid{
   display:grid;
@@ -5415,6 +5421,9 @@ html[data-theme="light"] .rotation-setup-shift-kind { background:rgba(226,232,24
 /* ========================================================================= */
 .project-scope-card {
   margin-bottom: 20px;
+  padding: 0 !important;
+  padding-block: 0 !important;
+  box-sizing: border-box;
 }
 .project-scope-form {
   display: flex;
