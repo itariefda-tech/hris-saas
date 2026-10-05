@@ -576,6 +576,9 @@ html[data-theme="light"] .exec-card__body {
    ========================================================================== */
 .attendance-scope-card {
   margin-bottom: 12px;
+  padding: 0 !important;
+  padding-block: 0 !important;
+  box-sizing: border-box;
 }
 
 .attendance-scope-form {
