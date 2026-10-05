@@ -191,7 +191,7 @@ def project_browser(projects, workspace_browser):
     return workspace_browser
 
 
-def test_global_project_browser_all_tabs_draft_isolation_sources_records_and_reload(project_browser, tmp_path):
+def test_global_project_browser_unprepared_setup_sources_records_and_reload(project_browser, tmp_path):
     page, context, _, _ = project_browser
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&period=2026-07', wait_until='networkidle')
     assert page.locator('#pdForm').is_hidden()
@@ -206,18 +206,15 @@ def test_global_project_browser_all_tabs_draft_isolation_sources_records_and_rel
     select_project(50300)
     assert page.locator('#gmiDesign').is_visible()
     assert page.locator('#pdPreset, #siteSelect, #gmiSiteId').count() == 0
-    page.locator('#pdForm').wait_for(state='visible')
-    page.locator('#pdForm [name=loan]').fill('100000')
-    page.locator('#pdSave').click()
+    # These two fixture Projects have no approved PMR source binding. Fail closed
+    # while preserving the shared Project context across other operational tabs.
+    assert page.locator('#pdForm').is_hidden()
+    assert page.locator('#payrollSetupScopeAlert').is_visible()
     select_project(50301)
-    page.locator('#pdForm').wait_for(state='visible')
-    assert 'Head Office' in page.locator('#pdProjectContext').inner_text()
-    assert page.locator('#pdForm [name=loan]').input_value() == '0'
-    assert page.locator('#pdEarningRows tr[data-code=BASE] [data-value]').input_value() == '5000000'
-    page.locator('#pdForm [name=loan]').fill('200000'); page.locator('#pdSave').click()
+    assert page.locator('#pdForm').is_hidden()
+    assert page.locator('#payrollSetupScopeAlert').is_visible()
     select_project(50300)
-    page.locator('#pdForm').wait_for(state='visible')
-    assert page.locator('#pdForm [name=loan]').input_value() == '100000'
+    assert page.locator('#pdForm').is_hidden()
 
     for tab in ('gmiStart', 'gmiDesign', 'gmiReadiness', 'gmiRecords', 'gmiSetup'):
         page.locator(f'[data-gmi-tab={tab}]').click()

@@ -129,6 +129,21 @@ def load_source(directory, *, tenant_id, site_id, project_name=None):
                     setup_decimal(row['value'])
         if not all(isinstance(note, str) for note in source['source_notes']):
             return None
+        defaults = source.get('configuration_defaults')
+        if defaults is not None:
+            required = {'period','inactive_blank_components','reason'}
+            optional = {'tax_method','rounding','tax_rule_reference','recommendation_reference'}
+            if (not isinstance(defaults, dict) or not required <= set(defaults) or set(defaults) - required - optional
+                    or not isinstance(defaults['period'], str) or not re.fullmatch(r'\d{4}-\d{2}', defaults['period'])
+                    or type(defaults['inactive_blank_components']) is not bool or not isinstance(defaults['reason'], str)):
+                return None
+            if defaults.get('tax_method','UNRESOLVED') not in ('UNRESOLVED','GROSS','NET','GROSS_UP') or defaults.get('rounding','UNRESOLVED') not in ('UNRESOLVED','HALF_UP_IDR'):
+                return None
+            if any(not isinstance(defaults.get(key,''),str) or len(defaults.get(key,''))>1000 for key in optional):
+                return None
+            year, month = map(int, defaults['period'].split('-'))
+            if not 1900 <= year <= 9998 or not 1 <= month <= 12:
+                return None
     except (KeyError, TypeError, ValueError):
         return None
     # Preserve existing private extracts while presenting the canonical Site name.
@@ -141,7 +156,8 @@ def setup_contract(source, project):
                 can_calculate_real_gmi=False,
                 project=dict(site_id=project['id'], name=project['name']),
                 source={key: source[key] for key in ('filename', 'fingerprint', 'source_project', 'source_notes')},
-                rates=source['rates'], scheme='CUTOFF_16_15')
+                rates=source['rates'], scheme='CUTOFF_16_15',
+                configuration_defaults=source.get('configuration_defaults'))
 
 
 def validate_setup(payload, source):

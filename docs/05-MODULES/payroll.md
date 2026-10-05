@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-10-04
+last_verified: 2026-10-05
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md
@@ -20,6 +20,10 @@ code_references:
   - static/js/payroll_workspace.js
   - templates/dashboard/_payroll_start.html
   - tests/test_payroll_workspace_browser.py
+  - services/payroll_setup_configuration.py
+  - migrations/20261005_payroll_setup_configuration.sql
+  - static/js/payroll_setup_configuration.js
+  - tests/test_payroll_setup_configuration.py
 ---
 
 # Payroll
@@ -153,10 +157,83 @@ Hasil `PROJECT_SETUP` selalu `production_authorized=false`,
 tanggal berlaku/approved compensation, approved/locked Timesheet/Overtime, statutory
 dan payroll run yang belum tersedia. API tidak menulis payroll atau profile.
 
-Simpan memakai localStorage dengan key baru per akun/tenant/Project, periode/jabatan
-dan fingerprint workbook. Draft UI lama tidak dipakai sebagai setup source. Perubahan periode,
-jabatan atau tarif membatalkan review lama; source baru menginvalidasi draft lama.
-Penyimpanan browser belum menjadi master versioned/approved di server.
+### Konfigurasi Project versioned — 5 Oktober 2026 (lokal)
+
+Setup sekarang mempunyai Pengaturan, Komponen, BPJS/Pajak/Transaksi, dan Review.
+`GET/POST /api/payroll/setup/configuration?site_id=...` membaca/menyimpan draft
+server per tenant + canonical Site + periode. GET memerlukan `view_payroll`, berjalan
+query-only dan tidak memasang schema. POST terbatas Admin dengan `manage_payroll`,
+Compensation enabled, source private yang cocok, serta migration eksplisit.
+Client dapat membaca dalam scope-nya dan tidak dapat menyimpan. Target selain
+PT. PRIMA MAKMUR BITUNG tetap fail closed.
+
+`payroll_setup_configuration_revisions` menyimpan periode, rentang berlaku, tanggal
+bayar terjadwal, masa pajak/bulan iuran, usulan rounding/absence/tax method, parameter
+per-program BPJS dan penggunaan/reference komponen. Tabel link menyimpan mapping
+Lookup → canonical `positions.id` → versi Compensation. **Nominal tarif hanya ada
+di `payroll_compensation_lines`**, tidak disalin menjadi rate owner baru. Metadata
+konfigurasi dan link immutable, bertanggal/beralasan/ber-actor, dan mempunyai previous
+revision, optimistic version serta durable request-key receipt. Source fingerprint
+yang berubah ditampilkan sebagai stale, termasuk pada setiap rate link lama.
+
+Save UI pertama membuat/merevisi draft melalui lifecycle Compensation existing,
+kemudian menyimpan versi konfigurasi; keduanya **dua transaksi**. Bila konfigurasi
+gagal, UI menyebut revision tarif yang sudah tersimpan; retry tanpa mengubah input
+memakai receipt yang sama dan tidak membuat tarif ganda. Approved tarif tidak
+ditimpa melalui Setup. Configuration tetap `DRAFT`; tidak ada submit/approve,
+policy acceptance, final net, Timesheet approval atau Payroll writer dari endpoint
+ini. Catalogue treatment masih PROPOSED; metadata acceptance dan approval routing
+tetap prerequisite lifecycle Compensation.
+
+Tujuh tarif mempunyai pilihan aktif/nonaktif dan unit. BASE/FIX_OT/tunjangan jabatan
+tetap MONTHLY; allowance lain dapat menyatakan unit ketika aktif. Nonaktif tidak
+membuat compensation line, sementara null pada source tetap null. Duplikasi mapping
+Position, link tenant/Site/interval/source salah, nominal negatif, configuration
+stale dan pencabutan sumber mandatory ditolak. Sumber actual Overtime/unpaid
+classification mengikuti owner approved time; total workbook hanya reference.
+Statutory tidak dapat dinonaktifkan secara global sebagai jalan pintas.
+
+BPJS JKK/JKM/JHT/JP/Kesehatan memisahkan share perusahaan/employee, wage basis,
+floor/cap, risk dan source rule. Missing, explicit zero, no-cap dan nominal cap
+berbeda. Parameter ini masih draft, bukan validasi applicability/member program atau
+perhitungan iuran. PPh21 menyimpan metode/ref/masa; Employee Finance/PTKP/YTD dan
+treatment tiap komponen tetap wajib diverifikasi oleh integration berikutnya.
+
+User menetapkan target **2026-09 = 16 Agustus–15 September 2026**, dan pada 5 Oktober
+menetapkan tarif Lookup kosong nonaktif untuk periode itu. Private extractor dapat
+menyimpan keputusan scoped memakai `--setup-period 2026-09 --inactive-blank-components`;
+keputusan tidak digeneralisasi ke periode lain. Lookup!F38:G41/H39/M38:M41 menjadi
+source tarif September dan divisor 21. Tanggal bayar terjadwal 30 September mengikuti
+POL-01; actual settlement dan tax recognition terpisah. Februari tanpa tanggal 30
+tetap unresolved. Register dan roadmap berbeda tentang weekend/holiday adjustment;
+checkpoint ini tidak memutuskan policy itu atau menggeser tanggal otomatis.
+
+Pengguna mendelegasikan pilihan metode pajak dan pembulatan kepada rekomendasi
+berbasis sumber pada 5 Oktober. Untuk draft **2026-09** dipilih `GROSS`: pada
+Masterdata!AU7/AV7/AW7, PPh21 masuk potongan sebelum salary net. Ini inferensi metode
+dari formula, bukan pembuktian kontrak semua employee atau penggunaan nominal pajak
+historis. Pengertian Gross diperiksa pada [panduan resmi Talenta](https://help-center.talenta.co/hc/en-us/articles/11159908928793-How-to-Manage-Employee-Payroll-Information-Employee-Payroll-Info);
+referensi aturan review [PMK 168/2023](https://jdih.kemenkeu.go.id/dok/pmk-168-tahun-2023)
+tetap memerlukan validasi subject/PTKP/TER/YTD dan applicability periode ini.
+
+Untuk hasil akhir setiap earning non-statutory direkomendasikan `HALF_UP_IDR`;
+presisi perhitungan antara dipertahankan, pembulatan statutory terpisah. Lookup,
+Masterdata dan REPORT tidak memakai fungsi ROUND/TRUNC/INT; format finansial
+Masterdata menampilkan nol desimal. Format tampilan bukan bukti kebijakan pembulatan
+perhitungan. Half-up adalah rekomendasi eksplisit, selaras dengan perilaku pembulatan
+nearest integer [Excel ROUND](https://support.microsoft.com/en-us/excel/functions/round-function),
+bukan klaim formula Excel telah membulatkan nilai tersimpan. Ini metadata konfigurasi,
+belum implementasi formula production. Extractor menyimpan pilihan dan jejaknya
+melalui `--tax-method GROSS --rounding HALF_UP_IDR --tax-rule-reference ...
+--recommendation-reference ...`; berlaku hanya pada period yang ditentukan. Saved
+settings selalu mengalahkan rekomendasi default. Other periods tetap unresolved.
+
+Pasang `20260926_payroll_compensation_batch2.sql` dan approval foundation lebih
+dahulu, kemudian jalankan `scripts/payroll/install_setup_configuration.py --database
+<target-yang-diverifikasi>`. Tidak ada migration atau feature activation pada startup/GET.
+Source private, migration, feature flags dan deployment pada VPS belum dilakukan
+oleh checkpoint implementasi lokal ini. Browser draft terdahulu tidak dimigrasikan
+otomatis sebagai master; reload sekarang membaca konfigurasi server.
 Endpoint `/api/payroll/design-preview` dan service draft terdahulu tetap tersedia
 untuk compatibility/tests, tetapi halaman Setup tidak memanggilnya.
 
@@ -193,7 +270,7 @@ With **Semua Project**, diagnostics and existing Records/Profile retain the glob
 entry behavior; Setup Payroll asks the operator to select one Project. Existing calendar
 and cutoff settings remain tenant-wide and are explicitly labelled **Default Tenant**.
 Saving cutoff returns to the same Project and Setup tab. Per-Project GMI server
-configuration remains the next roadmap batch. Project Workspace can later reuse this
+configuration is now an explicitly installed draft above. Project Workspace can later reuse this
 contract through the same `site_id` entry point; it does not own a second location.
 Unscoped browser drafts from the earlier UI remain in their original storage keys;
 they are not automatically assigned to an arbitrary Project.

@@ -9655,6 +9655,67 @@ def create_app() -> Flask:
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    @app.route("/api/payroll/setup/configuration", methods=["GET", "POST"])
+    def payroll_project_configuration():
+        from services.payroll_setup import load_source
+        from services.payroll_setup_configuration import SetupConfigurationService, SetupConfigurationError
+        from services.payroll_compensation import CompensationError
+
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        writing = request.method == "POST"
+        denied = _require_payroll_route_guard(user,
+            allowed_roles=ADMIN_ROLES if writing else ADMIN_ROLES | CLIENT_ROLES,
+            module_key=MODULE_PAYROLL, permission_keys="manage_payroll" if writing else "view_payroll")
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        client_scope = _client_user_client_id(user) if user.role in CLIENT_ROLES else None
+        if not tenant_id or user.role in CLIENT_ROLES and not client_scope or user.role in ADMIN_ROLES and not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope):
+            return _payroll_required_response()
+        project = _payroll_selected_project(user, request.args.get("site_id"))
+        if not project:
+            return jsonify(ok=False, reason="SETUP_PROJECT_REQUIRED"), 422
+        directory = app.config.get("PAYROLL_SETUP_SOURCE_DIR", os.path.join(app.root_path, "instance", "private", "payroll-setup"))
+        source = load_source(directory, tenant_id=tenant_id, site_id=project["id"], project_name=project["name"])
+        if not source:
+            return jsonify(ok=False, reason="PAYROLL_SETUP_NOT_READY"), 409
+        enabled = str(app.config.get("PAYROLL_COMPENSATION_ENABLED", os.getenv("PAYROLL_COMPENSATION_ENABLED", "0"))).lower() in {"1", "true"}
+        if writing and not enabled:
+            return jsonify(ok=False, reason="COMPENSATION_FEATURE_DISABLED"), 409
+        conn = _db_connect()
+        try:
+            service = SetupConfigurationService(conn, tenant_id, project["id"], source)
+            if writing:
+                if not request.is_json:
+                    return jsonify(ok=False, reason="SETUP_JSON_REQUIRED"), 400
+                body = request.get_json(silent=True)
+                saved = service.save(int(user.id), body, request.headers.get("Idempotency-Key", ""))
+                data = service.contract(saved["period"])
+            else:
+                conn.execute("PRAGMA query_only=ON")
+                conn.execute("BEGIN")
+                data = service.contract(request.args.get("period"))
+            data["can_save"] = bool(enabled and service.available() and user.role in ADMIN_ROLES and _tenant_user_has_permission(user, "manage_payroll"))
+            data["project"] = {"site_id": project["id"], "name": project["name"]}
+            response = jsonify(ok=True, data=data)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        except (SetupConfigurationError, CompensationError) as exc:
+            return jsonify(ok=False, reason=exc.code), exc.http_status
+        except (TypeError, KeyError, ValueError):
+            return jsonify(ok=False, reason="SETUP_INVALID_PAYLOAD"), 422
+        except sqlite3.IntegrityError:
+            return jsonify(ok=False, reason="SETUP_INTEGRITY_CONFLICT"), 409
+        except sqlite3.OperationalError:
+            return jsonify(ok=False, reason="SETUP_STORAGE_UNAVAILABLE"), 503
+        finally:
+            conn.rollback()
+            conn.close()
+
     @app.route("/api/payroll/design-preview", methods=["GET", "POST"])
     def payroll_design_preview():
         """Read-only draft simulation; cannot generate an official Payroll record."""

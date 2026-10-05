@@ -1,5 +1,6 @@
 <section id="gmiDesign" class="pd-panel exec-card" {% if payroll_active_tab != 'gmiDesign' %}hidden{% endif %} aria-labelledby="gmiTabDesign"
  data-endpoint="{{ url_for('payroll_project_setup', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
+ data-configuration-endpoint="{{ url_for('payroll_project_configuration', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
  data-storage-key="payroll-setup-v1:{{ user.tenant_id }}:{{ user.id }}:site:{{ payroll_selected_project.id if payroll_selected_project else 'all' }}">
   <header class="pd-header exec-card__header exec-card__header--blue">
     <div><h3 class="exec-card__title">Setup Payroll</h3><p class="exec-card__subtitle">Siapkan periode dan tarif per jabatan PT. PRIMA MAKMUR BITUNG dari PAYROLL 16 - 15.xlsx.</p></div>
@@ -17,6 +18,7 @@
     <nav class="pd-toolbar" role="tablist" aria-label="Setup Payroll" id="pdTabs" hidden>
       <button class="btn primary" type="button" id="pdTabConfig" role="tab" aria-controls="pdConfig" data-pd-tab="pdConfig">Pengaturan</button>
       <button class="btn secondary" type="button" id="pdTabComponents" role="tab" aria-controls="pdComponents" data-pd-tab="pdComponents">Komponen</button>
+      <button class="btn secondary" type="button" id="pdTabSources" role="tab" aria-controls="pdSources" data-pd-tab="pdSources">BPJS, Pajak &amp; Transaksi</button>
       <button class="btn secondary" type="button" id="pdTabResult" role="tab" aria-controls="pdResult" data-pd-tab="pdResult">Review Setup</button>
     </nav>
     <form id="pdForm" hidden>
@@ -31,25 +33,60 @@
               <div class="form-row"><span class="label">Basis Gaji</span><strong>Bulanan</strong><small class="field-hint">Tarif Lookup; tanggal berlaku perlu diverifikasi.</small></div>
               <div class="form-row"><span class="label">Schedule / Divisor Excel</span><strong id="pdScheduledDays">—</strong><small class="field-hint">Pembagi sumber; bukan jumlah hadir employee.</small></div>
               <div class="form-row"><span class="label">Referensi Potongan Absen</span><strong>(Pokok + FIX OT) ÷ Schedule</strong><small class="field-hint">Masterdata!AF/AN; treatment akan divalidasi.</small></div>
+              <div class="form-row"><label class="label" for="pdEffectiveFrom">Berlaku Mulai</label><input class="input" id="pdEffectiveFrom" name="effective_from" type="date" readonly></div>
+              <div class="form-row"><label class="label" for="pdEffectiveTo">Berlaku Sampai</label><input class="input" id="pdEffectiveTo" name="effective_to" type="date" readonly></div>
+              <div class="form-row"><label class="label" for="pdPayDate">Tanggal Bayar Terjadwal</label><input class="input" id="pdPayDate" name="pay_date" type="date"><small class="field-hint">Skema 16–15: tanggal 30; penyelesaian aktual dicatat terpisah.</small></div>
+              <div class="form-row"><label class="label" for="pdRounding">Pembulatan Penghasilan Non-statutory</label><select class="input" id="pdRounding" name="rounding"><option value="UNRESOLVED">Belum ditetapkan</option><option value="HALF_UP_IDR">Hasil akhir: half-up ke rupiah penuh</option></select><small class="field-hint">Presisi perhitungan antara dipertahankan. Pajak dan BPJS mengikuti aturan masing-masing.</small></div>
+              <div class="form-row"><label class="label" for="pdAbsenceMethod">Harga Absen Tidak Berbayar</label><select class="input" id="pdAbsenceMethod" name="absence_method"><option value="UNRESOLVED">Belum ditetapkan</option><option value="BASE_FIX_OT_DIVISOR">Usulan Excel: (Pokok + FIX OT) ÷ Schedule</option></select><small class="field-hint">Klasifikasi dan jumlah berasal dari Timesheet approved.</small></div>
+              <div class="form-row"><span class="label">Versi Server</span><strong id="pdServerVersion">Belum tersimpan</strong><small class="field-hint">Versi konfigurasi immutable per Project dan periode.</small></div>
             </div>
             <div class="exec-callout exec-callout--amber" style="margin-top:16px;"><div class="exec-callout__content"><strong>Periode sumber perlu ditinjau</strong><p id="pdSourceNotes"></p></div></div>
+            <p id="pdRecommendation" class="field-hint" hidden></p>
           </div>
         </div>
       </section>
       <section id="pdComponents" role="tabpanel" aria-labelledby="pdTabComponents" hidden>
         <div class="pd-sub-card">
-          <header class="pd-sub-card__header pd-sub-card__header--green"><div><h4 class="pd-sub-card__title">Tarif Komponen per Jabatan</h4><p class="pd-sub-card__subtitle">Nilai awal berasal dari Lookup PT. PRIMA MAKMUR BITUNG. Nilai kosong perlu dilengkapi secara eksplisit; perubahan belum menjadi tarif approved.</p></div></header>
-          <div class="pd-sub-card__body"><div class="pd-table-wrap" tabindex="0" aria-label="Tarif komponen Payroll"><table><thead><tr><th>Komponen</th><th>Nilai Setup IDR</th><th>Nilai Excel IDR</th><th>Sumber Excel</th></tr></thead><tbody id="pdEarningRows"><tr><td colspan="4">Pilih periode dan jabatan untuk memuat tarif.</td></tr></tbody></table></div></div>
+          <header class="pd-sub-card__header pd-sub-card__header--green"><div><h4 class="pd-sub-card__title">Tarif Komponen per Jabatan</h4><p class="pd-sub-card__subtitle">Pilih komponen aktif dan unitnya. Komponen nonaktif tidak menjadi rate; nilai kosong Excel tetap kosong pada sumber.</p></div></header>
+          <div class="pd-sub-card__body">
+            <div class="pd-form-grid pd-grid-3">
+              <div class="form-row"><label class="label" for="pdCanonicalPosition">Position Resmi <span class="required-mark">*</span></label><select class="input" id="pdCanonicalPosition" name="position_id"><option value="">Pilih Position untuk mapping tarif</option></select><small class="field-hint">SO dipetakan ke Position Security Officer; ID harus dipilih dari tenant ini.</small></div>
+              <div class="form-row"><span class="label">Status Tarif</span><strong id="pdCompensationStatus">Belum tersimpan</strong><small class="field-hint">Tarif memakai versi Compensation dan persetujuannya.</small></div>
+              <div class="form-row"><span class="label">Employee per Position</span><strong id="pdCohort">—</strong><small class="field-hint">Assignment efektif pada periode, termasuk riwayat ENDED.</small></div>
+            </div>
+            <div class="pd-toolbar"><button type="button" class="btn secondary" id="pdInactiveBlanks">Nonaktifkan tarif kosong periode ini</button></div>
+            <div class="pd-table-wrap" tabindex="0" aria-label="Tarif komponen Payroll"><table><thead><tr><th>Komponen</th><th>Penggunaan</th><th>Nilai Setup IDR</th><th>Unit</th><th>Nilai Excel IDR</th><th>Sumber Excel</th></tr></thead><tbody id="pdEarningRows"><tr><td colspan="6">Pilih periode dan jabatan untuk memuat tarif.</td></tr></tbody></table></div>
+          </div>
         </div>
       </section>
+      <section id="pdSources" role="tabpanel" aria-labelledby="pdTabSources" hidden>
+        <div class="pd-sub-card">
+          <header class="pd-sub-card__header pd-sub-card__header--amber"><div><h4 class="pd-sub-card__title">BPJS &amp; PPh21</h4><p class="pd-sub-card__subtitle">Aturan applicable dan profile employee perlu ditinjau. Nominal historis Excel tidak dipakai sebagai iuran atau pajak periode ini.</p></div></header>
+          <div class="pd-sub-card__body"><div class="pd-form-grid pd-grid-3">
+            <div class="form-row"><label class="label" for="pdTaxPeriod">Masa Pajak</label><input class="input" id="pdTaxPeriod" name="tax_period" type="month" min="1900-01" max="9998-12"></div>
+            <div class="form-row"><label class="label" for="pdBpjsPeriod">Bulan Iuran BPJS</label><input class="input" id="pdBpjsPeriod" name="bpjs_period" type="month" min="1900-01" max="9998-12"></div>
+            <div class="form-row"><label class="label" for="pdTaxMethod">Metode PPh21</label><select class="input" id="pdTaxMethod" name="tax_method"><option value="UNRESOLVED">Belum ditetapkan</option><option value="GROSS">Gross — pajak dipotong dari penghasilan employee</option><option value="NET">Net</option><option value="GROSS_UP">Gross-up</option></select></div>
+            <div class="form-row"><label class="label" for="pdTaxRule">Referensi Versi Aturan PPh21</label><input class="input" id="pdTaxRule" name="tax_rule_reference" maxlength="500"><small class="field-hint">Dokumen/versi applicable; PTKP, masa dan YTD per employee tetap diperlukan.</small></div>
+            <div class="form-row"><label class="label" for="pdBpjsRule">Referensi Versi Aturan BPJS</label><input class="input" id="pdBpjsRule" name="bpjs_rule_reference" maxlength="500"><small class="field-hint">Program, risiko, rate, basis dan cap tahun berlaku perlu divalidasi.</small></div>
+          </div>
+          <div class="pd-table-wrap" tabindex="0" aria-label="Parameter program BPJS"><table><thead><tr><th>Program</th><th>Rate Perusahaan %</th><th>Rate Employee %</th><th>Basis Upah</th><th>Batas Bawah IDR</th><th>Batas Atas</th><th>Nominal Batas Atas IDR</th><th>Kelas Risiko</th><th>Referensi Aturan Applicable</th></tr></thead><tbody id="pdBpjsPrograms"></tbody></table></div>
+          <p class="field-hint">Isi angka nol hanya bila ditetapkan aturan applicable. Kosong berarti belum ditetapkan; nominal iuran historis Excel tidak menjadi rate, basis atau cap periode ini.</p>
+          </div>
+        </div>
+        <div class="pd-sub-card">
+          <header class="pd-sub-card__header pd-sub-card__header--purple"><div><h4 class="pd-sub-card__title">Komponen dari Sumber Operasional</h4><p class="pd-sub-card__subtitle">Konfigurasikan penggunaan dan referensinya. Lembur dan absen memakai sumber canonical; transaksi khusus memerlukan bukti periode ini.</p></div></header>
+          <div class="pd-sub-card__body"><div class="pd-table-wrap" tabindex="0" aria-label="Sumber komponen Payroll"><table><thead><tr><th>Komponen</th><th>Kategori / Owner</th><th>Penggunaan</th><th>Referensi Periode Ini</th><th>Acuan Excel</th></tr></thead><tbody id="pdSourceRows"></tbody></table></div></div>
+        </div>
+      </section>
+      <div class="form-row"><label class="label" for="pdReason">Alasan / Referensi Setup <span class="required-mark">*</span></label><input class="input" id="pdReason" name="reason" maxlength="1000" value="Setup payroll Project berdasarkan sumber Excel dan periode yang dipilih."></div>
       <div class="pd-toolbar">
         <button type="submit" class="btn primary" id="pdCalculate" disabled>Periksa Setup</button>
-        <button type="button" class="btn secondary" id="pdSave" disabled>Simpan setup di browser</button>
+        <button type="button" class="btn primary" id="pdSave" disabled>Simpan versi setup ke server</button>
         <button type="button" class="btn secondary" id="pdReset" disabled>Kembali ke tarif Excel</button>
       </div>
     </form>
     <section id="pdResult" role="tabpanel" aria-labelledby="pdTabResult" hidden><div id="pdResults" aria-live="polite"><p>Periksa setup untuk melihat status kelengkapan.</p></div></section>
-    <p class="field-hint">Setup ini menyiapkan konfigurasi. BPJS, PPh21, payroll run dan net final masih perlu dilengkapi. Penyimpanan browser berlaku untuk akun, tenant dan Project ini.</p>
+    <p class="field-hint" id="pdStorageNote">Konfigurasi disimpan per versi di server. Tarif menjadi draft Compensation; persetujuan, validasi statutory dan sumber waktu tetap diperlukan sebelum payroll run.</p>
   </div>
 </section>
-<script src="{{ url_for('static', filename='js/payroll_design.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_setup_configuration.js', v='20261005') }}" defer></script>

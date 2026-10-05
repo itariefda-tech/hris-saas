@@ -4,7 +4,7 @@ document_type: reference
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-10-04
+last_verified: 2026-10-05
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -145,7 +145,7 @@ Penjawab/reviewer detail: Payroll, HR dan owner kompensasi. Akun approver: GOV d
 | P02-Q2 | Apakah denominator seluruh hari kalender earning period? | Contoh sintetis untuk disahkan: Rp3.100.000 × 15/31 = Rp1.500.000. Persetujuan hari eligible belum mengesahkan formula ini. | MENUNGGU OPERATOR |
 | P02-Q3 | Komponen mana diprorata, dibayar penuh, atau berbasis hari/shift; bagaimana mencegah double deduction unpaid? | Perlu aturan per komponen, termasuk batas slice dan pembulatan hasil slice. | MENUNGGU OPERATOR |
 | P02-Q4 | Missing baseline diperbaiki dengan approved baseline baru atau standalone override? Bagaimana konflik diselesaikan, scope dan durasinya? | Runtime masih membutuhkan baseline. Arah override belum mengizinkan bypass guard baseline/conflict/tenant. | MENUNGGU OPERATOR |
-| P02-Q5 | Berapa precision, rounding mode dan tahap pembulatan setiap komponen serta total? | Belum disahkan; jangan memakai rounding contoh sebagai policy production. | MENUNGGU OPERATOR |
+| P02-Q5 | Berapa precision, rounding mode dan tahap pembulatan setiap komponen serta total? | Khusus draft PMR 2026-09: pengguna mengikuti rekomendasi half-up IDR pada hasil akhir earning non-statutory, presisi antara dipertahankan (5 Oktober). Excel menampilkan tanpa desimal tetapi tidak memakai ROUND. Pembulatan statutory, total serta formula production tetap perlu validasi; [evidence](../../07-EVIDENCE/payroll-pmr-configuration-2026-10-05.md). | PILIHAN DRAFT PERIODE; VALIDASI LANJUT |
 | P02-Q6 | Jika sumber Position/Assignment/episode tidak lengkap atau ambigu, siapa memperbaiki dan bukti apa untuk membuka blocker? | Perlu SOP penyelesaian upstream; override rate tidak menggantikan identity/employment authority. | MENUNGGU OPERATOR |
 
 ## GMI-POL-03 — FIX OT dan tunjangan
@@ -239,7 +239,7 @@ Penjawab/reviewer: operator Payroll, Tax dan Finance.
 | P10-A1 | Sumber identity/PTKP dan history apa? | Employee Finance canonical; Payroll immutable version snapshot; konflik tidak dipilih diam-diam. | DISETUJUI |
 | P10-A2 | Bagaimana tax-year/TER/YTD/final dikelola? | Tahun kalender eksplisit, versioned rules, YTD dengan provenance; TER bila applicable pada non-final dan rekonsiliasi masa terakhir Desember/berhenti sesuai fakta dan ketentuan. | DISETUJUI |
 | P10-A3 | Apa arah tax recognition? | Pembayaran/settlement, dengan validasi Tax. Bukan pengesahan bahwa tanggal bank selalu satu-satunya penentu masa pajak. | DISETUJUI |
-| P10-Q1 | Gross, net atau gross-up berlaku bagi kelompok mana dan mulai kapan? | Metode aktual belum disahkan. | MENUNGGU OPERATOR |
+| P10-Q1 | Gross, net atau gross-up berlaku bagi kelompok mana dan mulai kapan? | Khusus draft PT. PRIMA MAKMUR BITUNG 16 Agustus–15 September 2026: pengguna mengikuti rekomendasi Gross (5 Oktober), inferensi PPh21 masuk potongan pada Masterdata!AU7/AV7/AW7. Contract/subject/PTKP/TER/YTD dan statutory per employee tetap perlu validasi; [evidence](../../07-EVIDENCE/payroll-pmr-configuration-2026-10-05.md). | PILIHAN DRAFT PERIODE; VALIDASI LANJUT |
 | P10-Q2 | Apa identity, klasifikasi subjek, PTKP dan tanggal berlaku yang terverifikasi; bagaimana konflik profil diselesaikan? | Perlu source version dan reviewer data. | MENUNGGU OPERATOR |
 | P10-Q3 | Tabel/aturan TER versi mana applicable untuk tahun/subjek target, termasuk kategori dan batasnya? | Perlu sumber resmi dan review Tax; tidak memakai fallback unknown menjadi pajak nol. | MENUNGGU VALIDASI |
 | P10-Q4 | Apa taxable treatment per komponen, kontribusi perusahaan, THR, adjustment dan reimbursement? | Perlu kamus komponen yang divalidasi. | MENUNGGU VALIDASI |

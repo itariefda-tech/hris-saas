@@ -1,0 +1,97 @@
+(() => {
+  'use strict';
+  const root=document.getElementById('gmiDesign'); if(!root || root.dataset.initialized)return; root.dataset.initialized='1';
+  const form=root.querySelector('#pdForm'), message=root.querySelector('#pdMessage'), results=root.querySelector('#pdResults'), rows=root.querySelector('#pdEarningRows');
+  const keys=['effective_from','effective_to','pay_date','tax_period','bpjs_period','rounding','absence_method','tax_method','tax_rule_reference','bpjs_rule_reference'];
+  let source,config,rate,generation=0,controller,saving=false,token,partialRate;
+  const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));return n;};
+  const opt=(value,text)=>el('option',text,{value});
+  const tell=(text,error=false)=>{message.textContent=text;message.setAttribute('role',error?'alert':'status');};
+  const endpoint=(path,period)=>{const u=new URL(path,location.origin);if(period)u.searchParams.set('period',period);return u;};
+  const headers=key=>({'Content-Type':'application/json','X-CSRF-Token':document.querySelector('meta[name="csrf-token"]')?.content || '', 'Idempotency-Key':key});
+  async function request(url,options={}){const r=await fetch(url,{...options,headers:{Accept:'application/json',...options.headers}});const p=await r.json();if(!r.ok||!p.ok)throw new Error(p.reason||p.message||'Permintaan gagal.');return p.data;}
+  function tab(id){root.querySelectorAll('[data-pd-tab]').forEach(b=>{const active=b.dataset.pdTab===id;b.classList.toggle('primary',active);b.classList.toggle('secondary',!active);b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;});['pdConfig','pdComponents','pdSources','pdResult'].forEach(k=>{root.querySelector('#'+k).hidden=k!==id;});}
+  root.querySelectorAll('[data-pd-tab]').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.pdTab)));
+  root.querySelector('#pdTabs').addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;const bs=[...root.querySelectorAll('[data-pd-tab]')],i=bs.indexOf(document.activeElement);if(i<0)return;e.preventDefault();const j=e.key==='Home'?0:e.key==='End'?bs.length-1:(i+(e.key==='ArrowRight'?1:-1)+bs.length)%bs.length;tab(bs[j].dataset.pdTab);bs[j].focus();});
+  const slot=()=>config?.saved?.rate_setups.find(r=>r.rate_key===rate?.key);
+  function buttons(){root.querySelector('#pdCalculate').disabled=!rate||saving;root.querySelector('#pdSave').disabled=!rate||saving||!config?.can_save;['pdReset','pdInactiveBlanks'].forEach(id=>{root.querySelector('#'+id).disabled=!rate||saving;});}
+  function invalidate(){if(!saving){token=undefined;partialRate=undefined;}results.replaceChildren();}
+  function cohort(){const id=Number(form.elements.position_id.value);root.querySelector('#pdCohort').textContent=id?String(config?.cohort.find(r=>r.position_id===id)?.employee_count||0)+' employee':'Pilih Position';}
+  function renderRate(saved=true){
+    rate=source.rates.find(r=>r.key===form.elements.rate_key.value);rows.replaceChildren();buttons();if(!rate)return;
+    const old=saved?slot():undefined,decision=source.configuration_defaults;
+    form.elements.position_id.value=old?.position_id||'';root.querySelector('#pdCompensationStatus').textContent=old?`${old.compensation_status} · revisi ${old.compensation_revision_id}`:'Belum tersimpan';root.querySelector('#pdScheduledDays').textContent=rate.scheduled_days;
+    rate.components.forEach(c=>{
+      const value=old?.values.find(v=>v.code===c.code),mode=old?.participation.find(v=>v.code===c.code)?.mode;
+      const select=el('select',null,{class:'input','data-component-mode':c.code,'aria-label':'Penggunaan '+c.name});select.append(opt('ACTIVE','Aktif'),opt('INACTIVE','Nonaktif'),opt('UNRESOLVED','Belum ditetapkan'));
+      select.value=mode||(c.code==='BASE'||c.value!=null?'ACTIVE':decision?.period===form.elements.period.value&&decision.inactive_blank_components?'INACTIVE':'UNRESOLVED');select.disabled=c.code==='BASE';
+      const input=el('input',null,{class:'input',type:'number',min:'0',max:'1000000000000',step:'0.01','data-component':c.code,'aria-label':'Nilai '+c.name});input.value=value?.value??c.value??'';
+      const unit=el('select',null,{class:'input','data-component-unit':c.code,'aria-label':'Unit '+c.name});unit.append(opt('MONTHLY','Bulanan'));if(!['BASE','FIX_OT','POSITION_ALLOWANCE'].includes(c.code))unit.append(opt('DAY','Per hari'),opt('SHIFT','Per shift'));unit.value=value?.unit||'MONTHLY';
+      const update=()=>{input.disabled=select.value!=='ACTIVE';input.required=!input.disabled;unit.disabled=input.disabled;};select.addEventListener('change',update);update();
+      const tr=el('tr');[el('td',c.name),el('td'),el('td'),el('td'),el('td',c.value==null?'Kosong':new Intl.NumberFormat('id-ID').format(Number(c.value))),el('td',c.locator)].forEach(td=>tr.append(td));tr.children[1].append(select);tr.children[2].append(input);tr.children[3].append(unit);rows.append(tr);
+    });cohort();buttons();
+  }
+  function renderSources(){
+    const body=root.querySelector('#pdSourceRows');body.replaceChildren();config.component_catalogue.forEach(c=>{
+      const saved=config.saved?.components.find(r=>r.code===c.code),fixed=['ACTUAL_OT','UNPAID_ABSENCE','WORKBOOK_TOTALS'].includes(c.code),statutory=['bpjs','tax'].includes(c.source);
+      const select=el('select',null,{class:'input','data-source-mode':c.code,'aria-label':'Penggunaan '+c.name});
+      if(c.code==='WORKBOOK_TOTALS')select.append(opt('REFERENCE','Referensi saja'));else{if(!fixed)select.append(opt('UNRESOLVED','Belum ditetapkan'));select.append(opt('CANONICAL','Sumber resmi / approved'));if(!fixed&&!statutory)select.append(opt('INACTIVE','Tidak dipakai periode ini'));}
+      select.value=saved?.mode||(c.code==='WORKBOOK_TOTALS'?'REFERENCE':fixed?'CANONICAL':'UNRESOLVED');select.disabled=fixed;
+      const input=el('input',null,{class:'input',maxlength:'500','data-source-reference':c.code,'aria-label':'Referensi '+c.name});input.value=saved?.reference||(fixed?c.source:'');
+      const tr=el('tr');[el('td',c.name),el('td',c.category+' / '+c.source),el('td'),el('td'),el('td',c.source_locator)].forEach(td=>tr.append(td));tr.children[2].append(select);tr.children[3].append(input);body.append(tr);
+    });
+  }
+  function renderPrograms(programs){
+    const body=root.querySelector('#pdBpjsPrograms');body.replaceChildren();
+    programs.forEach(p=>{const tr=el('tr');tr.append(el('td',p.program==='HEALTH'?'Kesehatan':p.program));
+      ['employer_rate_percent','employee_rate_percent','wage_basis','minimum_base','cap_mode','maximum_base','risk_class','rule_reference'].forEach(field=>{
+        const select=field==='wage_basis'||field==='cap_mode';const input=el(select?'select':'input',null,{class:'input','data-bpjs-program':p.program,'data-bpjs-field':field,'aria-label':p.program+' '+field});
+        if(field==='wage_basis')input.append(opt('UNRESOLVED','Belum ditetapkan'),opt('EMPLOYEE_MEMBERSHIP_WAGE','Upah kepesertaan employee'),opt('COMPONENT_RULE','Aturan basis komponen'));
+        else if(field==='cap_mode')input.append(opt('UNRESOLVED','Belum ditetapkan'),opt('NONE','Tanpa cap (sesuai aturan)'),opt('AMOUNT','Nominal cap'));
+        else if(['employer_rate_percent','employee_rate_percent','minimum_base','maximum_base'].includes(field)){input.type='number';input.min='0';input.step='any';input.max=field.includes('percent')?'100':'1000000000000';}
+        else {input.type='text';input.maxLength=500;}
+        input.value=p[field];const td=el('td');td.append(input);tr.append(td);
+      });body.append(tr);
+      const cap=tr.querySelector('[data-bpjs-field="cap_mode"]'),amount=tr.querySelector('[data-bpjs-field="maximum_base"]');
+      const update=()=>{amount.disabled=cap.value!=='AMOUNT';amount.required=!amount.disabled;if(amount.disabled)amount.value='';};cap.addEventListener('change',update);update();
+    });
+  }
+  const readPrograms=()=>['JKK','JKM','JHT','JP','HEALTH'].map(program=>({program,...Object.fromEntries([...root.querySelectorAll(`[data-bpjs-program="${program}"]`)].map(input=>[input.dataset.bpjsField,input.value]))}));
+  function applyConfig(data){
+    config=data;const settings=data.saved?.settings||data.defaults;
+    keys.forEach(k=>{form.elements[k].value=settings[k];});renderPrograms(settings.bpjs_programs);
+    const recommendation=root.querySelector('#pdRecommendation');recommendation.textContent=data.recommendation_reference;recommendation.hidden=!data.recommendation_reference;
+    const select=form.elements.position_id;select.replaceChildren(opt('','Pilih Position untuk mapping tarif'));
+    data.positions.forEach(p=>select.append(opt(String(p.id),p.name)));
+    root.querySelector('#pdServerVersion').textContent=data.saved?'Versi '+data.saved.version_no+' · '+data.saved.state:'Belum tersimpan';
+    if(data.saved)form.elements.reason.value=data.saved.reason;renderSources();if(rate)renderRate();buttons();
+    root.querySelector('#pdStorageNote').textContent=!data.storage_available?'Penyimpanan server belum tersedia. Migrasi konfigurasi dan Compensation perlu dipasang secara eksplisit.':!data.can_save?'Setup dapat dibaca. Penyimpanan memerlukan akses manage Payroll dan fitur Compensation aktif.':'Save menyimpan tarif ke Compensation, lalu versi konfigurasi Project. Tarif masih draft; persetujuan memakai lifecycle Compensation.';
+  }
+  function choosePeriod(){rate=undefined;const select=form.elements.rate_key;select.replaceChildren(opt('','Pilih jabatan'));source.rates.filter(r=>r.month===Number(form.elements.period.value.slice(5))).forEach(r=>select.append(opt(r.key,r.position)));select.disabled=select.options.length<2;rows.replaceChildren();root.querySelector('#pdScheduledDays').textContent='—';root.querySelector('#pdCompensationStatus').textContent='Belum tersimpan';form.elements.position_id.value='';buttons();}
+  async function loadConfig(){const id=++generation;controller?.abort();controller=new AbortController();config=undefined;buttons();if(!form.elements.period.value)return;try{const data=await request(endpoint(root.dataset.configurationEndpoint,form.elements.period.value),{signal:controller.signal});if(id!==generation)return;applyConfig(data);tell(data.saved?'Konfigurasi versi '+data.saved.version_no+' dimuat dari server.':'Lengkapi konfigurasi periode dan mapping tarif per jabatan.');}catch(e){if(id===generation&&e.name!=='AbortError')tell('Konfigurasi server tidak dapat dimuat: '+e.message+' Muat ulang setup untuk mencoba lagi.',true);}}
+  async function load(){if(saving)return;const id=++generation;controller?.abort();controller=new AbortController();source=undefined;config=undefined;rate=undefined;form.hidden=true;root.querySelector('#pdTabs').hidden=true;results.replaceChildren();buttons();tell('Memuat Setup Payroll…');if(!document.getElementById('payrollWorkspace').dataset.siteId){tell('Pilih satu Project pada filter di atas untuk membuka Setup Payroll.');return;}try{const data=await request(root.dataset.endpoint,{signal:controller.signal});if(id!==generation)return;source=data;root.querySelector('#pdProjectContext').textContent=data.project.name;root.querySelector('#pdSourceNotes').textContent=data.source.source_notes.join(' ');form.reset();const period=new URL(location.href).searchParams.get('setup_period');if(/^\d{4}-\d{2}$/.test(period||''))form.elements.period.value=period;else if(data.configuration_defaults?.period)form.elements.period.value=data.configuration_defaults.period;choosePeriod();form.hidden=false;root.querySelector('#pdTabs').hidden=false;tab('pdConfig');tell('Tarif Excel tersedia. Pilih periode dan jabatan untuk melengkapi konfigurasi.');await loadConfig();}catch(e){if(e.name!=='AbortError')tell(e.message,true);}}
+  const rateInput=()=>[...rows.querySelectorAll('[data-component]')].map(input=>({code:input.dataset.component,mode:rows.querySelector(`[data-component-mode="${input.dataset.component}"]`).value,value:input.value,unit:rows.querySelector(`[data-component-unit="${input.dataset.component}"]`).value}));
+  function validateRate(){const components=rateInput();if(components.some(c=>c.mode==='UNRESOLVED'))throw new Error('Tentukan aktif/nonaktif untuk semua komponen tarif.');return{period:form.elements.period.value,rate_key:rate.key,source_fingerprint:source.source.fingerprint,components:components.map(c=>({code:c.code,value:c.mode==='INACTIVE'?'0':c.value}))};}
+  function review(title,pending){results.replaceChildren(el('h4',title));const list=el('ul');pending.forEach(text=>list.append(el('li',text)));results.append(list);tab('pdResult');}
+  form.addEventListener('input',invalidate);form.addEventListener('change',invalidate);form.elements.period.addEventListener('change',()=>{choosePeriod();loadConfig();});form.elements.rate_key.addEventListener('change',()=>renderRate());form.elements.position_id.addEventListener('change',cohort);
+  form.addEventListener('invalid',e=>{const panel=e.target.closest('[role="tabpanel"]');if(panel)tab(panel.id);},true);
+  form.addEventListener('submit',async e=>{e.preventDefault();if(!source||!rate||saving)return;const id=++generation;controller?.abort();controller=new AbortController();root.querySelector('#pdCalculate').disabled=true;try{const data=await request(root.dataset.endpoint,{method:'POST',signal:controller.signal,headers:headers(''),body:JSON.stringify(validateRate())});if(id!==generation)return;review('Tarif '+data.position+' diperiksa · '+data.period_start+' → '+data.period_end,config?.pending||data.pending);tell('Kelengkapan tarif diperiksa. Persetujuan dan sumber operasional tetap perlu ditinjau.');}catch(error){if(error.name!=='AbortError'&&id===generation)tell(error.message,true);}finally{if(id===generation)buttons();}});
+  root.querySelector('#pdSave').addEventListener('click',async()=>{
+    if(!rate||!config?.can_save||saving||!form.reportValidity())return;let inputs;try{validateRate();inputs=rateInput();}catch(e){tell(e.message,true);tab('pdComponents');return;}
+    if(!form.elements.position_id.value||!form.elements.reason.value.trim()){tell('Pilih Position resmi dan isi alasan setup.',true);tab('pdComponents');return;}
+    token ||= crypto.randomUUID();saving=true;buttons();tell('Menyimpan draft tarif dan versi konfigurasi…');
+    const controls=[...form.querySelectorAll('input,select,button')],disabled=controls.map(c=>c.disabled);controls.forEach(c=>{c.disabled=true;});
+    try{
+      const old=slot();if(old?.compensation_status==='APPROVED')throw new Error('Tarif approved immutable. Buat revisi melalui lifecycle Compensation sebelum mengganti konfigurasi.');
+      const replacement={record_type:'SITE_POSITION_RATE',site_id:source.project.site_id,position_id:Number(form.elements.position_id.value),employee_id:null,effective_from:form.elements.effective_from.value,effective_to:form.elements.effective_to.value,policy_version:'PROJECT_SETUP_DRAFT_V1',reason:form.elements.reason.value,
+        source_references:[{fingerprint:source.source.fingerprint,rate_key:rate.key,filename:source.source.filename,period:form.elements.period.value,null_source_components:rate.components.filter(c=>c.value==null).map(c=>c.code),inactive_components:inputs.filter(c=>c.mode==='INACTIVE').map(c=>c.code),locators:rate.components.map(c=>c.locator)}],lines:inputs.filter(c=>c.mode==='ACTIVE').map(c=>({component_code:c.code,value_decimal:c.value,currency:'IDR',unit:c.unit}))};
+      if(!partialRate)partialRate=await request(old?`/api/payroll/compensation/${old.compensation_revision_id}/revise`:'/api/payroll/compensation',{method:'POST',headers:headers(token+':rate'),body:JSON.stringify(old?{expected_domain_revision:old.compensation_state_revision,replacement}:replacement)});
+      const components=[...root.querySelectorAll('[data-source-mode]')].map(s=>({code:s.dataset.sourceMode,mode:s.value,reference:root.querySelector(`[data-source-reference="${s.dataset.sourceMode}"]`).value}));
+      const payload={period:form.elements.period.value,expected_version:config.saved?.version_no||0,source_fingerprint:source.source.fingerprint,settings:{...Object.fromEntries(keys.map(k=>[k,form.elements[k].value])),bpjs_programs:readPrograms()},components,rate_setup:{rate_key:rate.key,position_id:Number(form.elements.position_id.value),compensation_revision_id:partialRate.revision_id,participation:inputs.map(c=>({code:c.code,mode:c.mode}))},reason:form.elements.reason.value};
+      const data=await request(root.dataset.configurationEndpoint,{method:'POST',headers:headers(token+':configuration'),body:JSON.stringify(payload)});applyConfig(data);review('Konfigurasi versi '+data.saved.version_no+' tersimpan di server',data.pending);tell('Versi setup tersimpan. Tarif '+rate.position+' masih draft Compensation.');token=undefined;partialRate=undefined;
+    }catch(e){tell((partialRate?'Draft tarif revisi '+partialRate.revision_id+' sudah tersimpan; konfigurasi belum tersimpan. Coba ulang tanpa mengubah input. ':'')+e.message,true);}
+    finally{controls.forEach((c,i)=>{if(c.isConnected)c.disabled=disabled[i];});saving=false;buttons();}
+  });
+  root.querySelector('#pdInactiveBlanks').addEventListener('click',()=>{rate.components.filter(c=>c.value==null&&c.code!=='BASE').forEach(c=>{const s=rows.querySelector(`[data-component-mode="${c.code}"]`);s.value='INACTIVE';s.dispatchEvent(new Event('change',{bubbles:true}));});tell('Tarif sumber kosong dinonaktifkan pada setup ini; nilai Excel tetap kosong.');});
+  root.querySelector('#pdReset').addEventListener('click',()=>{renderRate(false);invalidate();tab('pdComponents');tell('Tarif kembali ke sumber Excel. Simpan untuk membuat versi baru.');});root.querySelector('#pdRetry').addEventListener('click',load);tab('pdConfig');load();
+})();

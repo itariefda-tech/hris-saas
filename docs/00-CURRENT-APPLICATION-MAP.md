@@ -231,7 +231,7 @@ Shift master + Work Mode policy ── authoring input                   │
 | Work Time | Reconciliation | Read-only authority chain/CSV | ACTIVE-PARTIAL | Work Time → Rekonsiliasi | canonical owner projections |
 | Payroll | Payroll lifecycle | Generate/detail/update/approve, CSV and read-only history | ACTIVE-PARTIAL | Payroll → Mulai di sini / Records Existing / Pengaturan Existing | Payroll owner/engine |
 | Payroll | Payroll profile | Employee calculation inputs; Save precedes Generate | ACTIVE | Payroll → Pengaturan Existing / Employee detail | `payroll_employee_profiles` |
-| Payroll | GMI draft | Both calendars, synthetic component trace; owner draft UAT accepted 2026-10-04 | DRAFT_SYNTHETIC | Payroll → Rancangan & Simulasi | `services/payroll_design.py`; browser draft only |
+| Payroll | PMR Setup | Explicit 16–15 period, canonical Position/rate links, 27 source components and statutory parameter drafts | PROJECT_SETUP / DRAFT; server migration and VPS rollout pending | Payroll → Setup Payroll | `services/payroll_setup.py`, `services/payroll_setup_configuration.py`; rates remain Compensation-owned |
 | Payroll | Source diagnostic | Canonical readiness and scoped blocker links; no GMI calculation authorization | DIAGNOSTIC_ONLY | Payroll → Sumber Data | `services/payroll_matrix.py` / `services/payroll_readiness.py` |
 | Reporting | Basic reports | Summary/attendance/late/absent/calendar | ACTIVE-PARTIAL | Reports | read-only source projections |
 | Reporting | Advanced reports | Anomaly, geo, Client, templates, schedules, exports | ACTIVE-PARTIAL/add-on | Reports | reporting helpers/tables |

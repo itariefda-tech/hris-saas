@@ -1279,6 +1279,18 @@ html[data-theme="light"] #payrollDetailModal .modal-footer {
   background: #f8fafc;
 }
 
+/* Project configuration keeps form labels left-aligned and wide tables scrollable. */
+#gmiDesign .pd-form-grid { min-width: 0; }
+#gmiDesign .form-row, #gmiDesign .label, #gmiDesign .field-hint { text-align: left; }
+#gmiDesign .pd-table-wrap { max-width: 100%; overflow-x: auto; }
+#pdEarningRows [data-component] { min-width: 150px; }
+#pdEarningRows select { min-width: 140px; }
+#pdSourceRows select { min-width: 180px; }
+#pdSourceRows input { min-width: 230px; }
+#pdBpjsPrograms .input { min-width: 155px; }
+#pdBpjsPrograms [data-bpjs-field="rule_reference"] { min-width: 240px; }
+#gmiDesign .pd-sub-card + .pd-sub-card { margin-top: 16px; }
+
 /* ── Responsive Breakpoints ── */
 @media (max-width: 1080px) {
   .payroll-workspace .payroll-kpis,

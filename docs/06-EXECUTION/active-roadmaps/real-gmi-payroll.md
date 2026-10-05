@@ -5,7 +5,7 @@ status: ACTIVE
 module: payroll
 concern: real-gmi-payroll
 owner: payroll
-last_verified: 2026-10-04
+last_verified: 2026-10-05
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -44,7 +44,29 @@ perubahan Payroll.
 
 ### Ringkasan posisi sekarang untuk owner
 
-**Arahan terbaru 4 Oktober 2026: mulai Setup Payroll dengan data PT. PRIMA MAKMUR BITUNG pada
+**Arahan terbaru 5 Oktober 2026: lengkapi konfigurasi periode 16 Agustus–15 September 2026 untuk
+PT. PRIMA MAKMUR BITUNG.** Attendance sudah diimpor di VPS pada checkpoint terpisah;
+normal-presence assumption bukan physical proof atau approval payroll.
+Tarif kosong Lookup ditetapkan **nonaktif khusus periode ini**, dan null source
+tetap dipertahankan. Tarif September dibaca dari Lookup!F38:G41/H39 melalui
+extract private; divisor sumber M38:M41 adalah 21, bukan jumlah hadir employee.
+
+**Checkpoint lokal konfigurasi server:** form mencakup rentang berlaku,
+scheduled payday 30 September, mapping canonical Position, active/inactive rate,
+27 komponen, BPJS per-program, PPh21 dan source/reference transaksi. Save memakai
+Compensation draft sebagai owner tarif, lalu konfigurasi immutable versioned
+per Site/periode. Reload server, idempotent retry, stale-version dan scoped guards
+diimplementasikan. Schema dipasang eksplisit; tidak ada auto-migration/activation.
+Konfigurasi masih DRAFT dan belum dipasang di VPS. Actual statutory, catalogue
+treatment acceptance, compensation approval dan approved/locked time tetap gate
+berikutnya. Tanggal pembayaran aktual/tax recognition tidak disamakan dengan
+scheduled payday. Pengguna mengikuti rekomendasi **Gross** berdasarkan jejak potongan
+PPh21 di Masterdata!AU7/AV7/AW7, dan **half-up IDR pada hasil akhir earning non-statutory**.
+Excel hanya menampilkan nol desimal, tidak memakai ROUND; presisi antara dipertahankan.
+Keputusan draft ini khusus 2026-09, tidak mengesahkan perhitungan statutory atau
+formula production. Bukti dan referensi: [konfigurasi periode](../../07-EVIDENCE/payroll-pmr-configuration-2026-10-05.md).
+
+**Arahan 4 Oktober 2026: mulai Setup Payroll dengan data PT. PRIMA MAKMUR BITUNG pada
 `PAYROLL 16 - 15.xlsx`.** Halaman lama menjadi **Setup Payroll**, label field
 rata kiri, dan Project lain mendapat alert **belum siap disetup**. Satu filter
 Project global dan canonical `sites.id` tetap digunakan.
@@ -60,16 +82,17 @@ terdistribusi melalui Git.
   CHIEF/DANRU/SECWAN/SO, 7 komponen tarif dan Schedule. Source private terikat pada
   tenant/Site yang telah diverifikasi, di luar Git. Tidak ada baris personal yang diimpor.
 - **Flow setup:** pilih PT. PRIMA MAKMUR BITUNG → pilih bulan/tahun → pilih jabatan →
-  tinjau tarif Excel → lengkapi nilai kosong → Periksa Setup → simpan di browser.
+  tinjau tarif Excel → aktif/nonaktif eksplisit → pilih Position → Periksa Setup →
+  simpan versi server (setelah migration/feature deployment).
   Periode dan tahun efektif belum dipilih otomatis. REPORT/Timesheet memuat header
   periode berbeda; operator melihat catatan sumber.
 - **Project lain:** form setup disembunyikan; alert muncul sejak HTML awal di seluruh
   parent tab. API menolak Project tanpa source binding. Flow existing tetap mengikuti
   scope Project yang sama.
-- **Batas:** penyimpanan browser belum master server approved. Effective date,
+- **Batas:** konfigurasi server lokal belum approved atau terpasang di VPS. Effective date,
   approved compensation, BPJS/PPh21, payroll run/review dan net final masih terbuka.
   Pemeriksaan setup tidak menghitung gaji atau mengotorisasi pembayaran.
-- **Berikutnya:** konfigurasi versioned server untuk PT. PRIMA MAKMUR BITUNG, tanggal berlaku
+- **Berikutnya:** rollout konfigurasi versioned server untuk PT. PRIMA MAKMUR BITUNG, tanggal berlaku
   dan approval tarif; setelah itu peserta/run/review dari sumber canonical.
   Pengembangan dan semua automated test menggunakan data disposable. Target operasional,
   cutover dan deployment membutuhkan authorization terpisah.
@@ -128,7 +151,9 @@ Buka **Payroll Management → Setup Payroll**. Pada filter Project pilih
 **PT. PRIMA MAKMUR BITUNG**, lalu pilih periode dan jabatan Lookup. Komponen
 diisi dari tarif Excel PMR BITUNG; nilai kosong dilengkapi secara eksplisit.
 **Periksa Setup** memvalidasi configuration dan menampilkan tahap yang masih terbuka.
-**Simpan setup di browser** menyimpan per akun/tenant/Site/periode/jabatan.
+**Simpan versi setup ke server** menyimpan draft tarif melalui Compensation,
+lalu konfigurasi Site/periode dengan mapping dan reference immutable. Kedua
+transaksi dipisahkan; partial failure dan retry tarif ditampilkan eksplisit.
 Project lain mendapat alert **belum siap disetup**.
 
 Untuk memeriksa data HRIS upstream, buka **Sumber Data** pada Project yang sama.
@@ -161,7 +186,7 @@ flowchart LR
 | Tahap | Hasil dan syarat selesai | Posisi sekarang |
 |---|---|---|
 | **1. Source PT. PRIMA MAKMUR BITUNG** | Source workbook dipetakan ke canonical tenant/Site; tidak mengimpor personal records sebagai master baru. | Lookup 48 tarif bulan/jabatan disiapkan private. Header periode berbeda tetap terlihat. |
-| **2. Setup konfigurasi** | Tarif dan periode bisa ditinjau/dilakukan setup; berikutnya tersimpan per versi dengan effective date dan approval. | Setup Payroll, review input dan simpan/reload browser tersedia. Master server belum tersedia. |
+| **2. Setup konfigurasi** | Tarif dan periode versioned/effective-dated dengan canonical mapping; persetujuan tetap melalui Compensation. | Server draft persistence + Save/Reload + parameter lengkap diimplementasikan lokal. VPS migration/activation dan approval belum dilakukan. |
 | **3. Validasi tarif dan formula** | Approved source, tahun berlaku, applicable BPJS/PPh21 dan rekonsiliasi memenuhi Formula Gate. | Source tarif aktual tersedia; tahun/effective date, statutory dan acceptance masih terbuka. Net final belum dihitung. |
 | **4. Run dan review** | Peserta/snapshot/retry/exception/review terhubung ke approved compensation dan authority ADR-005. | Lifecycle run GMI baru belum dibangun; flow existing tetap canonical. |
 | **5. Pembayaran dan laporan** | Bank/cash, register, slip dan settlement merujuk snapshot approved yang sama. | Slip/export existing tersedia; lifecycle GMI penuh belum tersedia. |
@@ -185,7 +210,7 @@ actual source/policy acceptance; fixture PASS tidak menciptakan fakta tersebut.
   source/transaction owner masing-masing; nominal per employee tidak diganti dengan
   angka generic atau diambil otomatis dari workbook sebagai payroll resmi.
 - Master versioned server, approval, run/review, statutory dan payment dikerjakan
-  bertahap. Saat ini simpan browser belum memenuhi server persistence.
+  bertahap. Server draft persistence tersedia lokal; belum memenuhi approved production configuration.
 - Bank integration, GL/Client invoice, analytics, domain lain dan deployment tidak
   ditambahkan ke task setup ini. Approved history dan sumber ADR-005 dipertahankan.
 
@@ -844,23 +869,27 @@ benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpe
 
 ## NEXT EXECUTABLE BATCH
 
-**Current, 4 Oktober 2026: Setup Payroll PT. PRIMA MAKMUR BITUNG dari source Excel.** Lanjutkan
-P0 konfigurasi C/E dan kontrak K dengan satu Project ini. Project lain belum siap
-disetup dan tidak memakai preset buatan. G1 diagnostic Matrix, foundation compensation
-dan reference P0 tetap tersedia sebagai dependency engineering.
+**Current, 5 Oktober 2026: konfigurasi server draft PT. PRIMA MAKMUR BITUNG periode
+16 Agustus–15 September 2026 tersedia lokal.** Tarif September dari Lookup, explicit
+inactive blanks, effective interval, scheduled payday 30 September, canonical Position
+mapping, 27 komponen, BPJS per program dan metode PPh21 tersambung ke versi immutable.
+Tarif tetap milik Compensation. Rekomendasi Gross dan half-up hasil akhir earning
+non-statutory diterima sebagai pilihan draft periode ini, dengan sumber tersimpan.
+Project lain tetap belum siap disetup. G1 diagnostic Matrix dan reference P0 tetap
+dependency engineering; draft tidak mengaktifkan Formula Gate.
 
-Checkpoint sekarang memuat source Lookup private terikat tenant/Site, pemilihan
-periode/jabatan, tarif komponen, validasi input, review kelengkapan dan simpan/reload
-browser. Master server versioned dan approval belum dibangun. Tahap berikutnya
-menambahkan kontrak persistence PT. PRIMA MAKMUR BITUNG, effective date dan approval per revisi;
-sesudah itu peserta, snapshot, exceptions dan review run dari authority ADR-005.
+Prioritas berikutnya: rollout additive terpisah setelah authorization, lalu mapping
+rate untuk seluruh Position yang muncul pada Assignment periode, accepted catalogue
+treatment/routing dan Compensation approval. Lengkapi applicability/profile BPJS,
+PTKP/TER/YTD, formula/unit/absence eligibility, approved/locked time dan snapshot run.
+Jangan menganggap Attendance import normal sebagai Timesheet approval atau gaji final.
 
 Perbedaan tahun/periode workbook tidak diselesaikan dengan dugaan. Actual effective
 date, applicable statutory, source approvals dan rekonsiliasi harus diterima sebelum
 Formula Gate PASS. Fixture lulus tidak mengaktifkan compensation, payroll payment,
 migration atau deployment. Source nyata tetap private; tests memakai fixture disposable.
 
-Verification checkpoint: [Setup PT. PRIMA MAKMUR BITUNG](../../07-EVIDENCE/payroll-pmr-bitung-setup-2026-10-04.md).
+Verification checkpoint lokal: [konfigurasi PT. PRIMA MAKMUR BITUNG](../../07-EVIDENCE/payroll-pmr-configuration-2026-10-05.md).
 
 ## Batch 1 — Source Authority Matrix (checkpoint B)
 
