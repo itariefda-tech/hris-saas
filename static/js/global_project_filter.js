@@ -10,7 +10,9 @@
     '/dashboard/admin/attendance',
     '/dashboard/admin/approvals',
     '/dashboard/approvals/attendance-bulk',
-    '/dashboard/admin/payroll'
+    '/dashboard/admin/payroll',
+    '/dashboard/admin/rosters',
+    '/dashboard/admin/rosters/add'
   ]);
 
   function getStoredSiteId() {

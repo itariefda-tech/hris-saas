@@ -75,6 +75,27 @@ def test_unified_project_filter_macro_renders_on_attendance_and_payroll(tmp_path
         assert 'id="payrollProjectSelect" name="site_id"' in html_pay
         assert 'id="payrollProjectForm"' in html_pay
 
+        # 5. Work Schedule (Matriks Roster)
+        res_rosters = client.get("/dashboard/admin/rosters?site_id=50300")
+        assert res_rosters.status_code == 200
+        html_rosters = res_rosters.get_data(as_text=True)
+        assert 'project-scope-card' in html_rosters
+        assert 'roster-scope-card' in html_rosters
+        assert 'work-rules-project-filter-panel' in html_rosters
+        assert 'Lokasi Operasional / Project Scope' in html_rosters
+        assert 'id="roster-daily-project-filter" name="site_id"' in html_rosters
+        assert 'data-roster-project-filter' in html_rosters
+        assert 'data-roster-workspace-filter' in html_rosters
+
+        # 6. Work Schedule Add Roster
+        res_rosters_add = client.get("/dashboard/admin/rosters/add?site_id=50300")
+        assert res_rosters_add.status_code == 200
+        html_rosters_add = res_rosters_add.get_data(as_text=True)
+        assert 'project-scope-card' in html_rosters_add
+        assert 'roster-scope-card' in html_rosters_add
+        assert 'id="roster-daily-project-filter" name="site_id"' in html_rosters_add
+        assert 'data-roster-project-filter' in html_rosters_add
+
 
 def test_tab_links_carry_selected_site_across_attendance_subpages(tmp_path, monkeypatch):
     """Verify that _live_report_tabs.html propagates site_id across all three subpages."""
@@ -169,8 +190,17 @@ def test_global_project_filter_browser_cross_navigation_retention(tmp_path, monk
                 page.wait_for_url("**/dashboard/admin/payroll?site_id=50300")
                 assert page.locator("#payrollProjectSelect").input_value() == "50300"
 
-                # Step 5: Visual capture across themes
-                page.screenshot(path=str(tmp_path / "global-filter-payroll-preserved.png"), full_page=True)
+                # Step 5: Navigate to Work Schedule (Matriks Roster)
+                page.goto(f"http://127.0.0.1:{server.server_port}/dashboard/admin/rosters?site_id=50300")
+                assert page.locator("#roster-daily-project-filter").input_value() == "50300"
+
+                # Step 6: Navigate to Add Roster via cockpit nav and verify site_id preservation
+                page.locator(".roster-cockpit-nav").get_by_role("link", name="Add Roster").click()
+                page.wait_for_url("**/dashboard/admin/rosters/add?site_id=50300*")
+                assert page.locator("#roster-daily-project-filter").input_value() == "50300"
+
+                # Step 7: Visual capture
+                page.screenshot(path=str(tmp_path / "global-filter-roster-preserved.png"), full_page=True)
             finally:
                 browser.close()
     finally:

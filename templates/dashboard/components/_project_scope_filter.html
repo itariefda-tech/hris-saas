@@ -11,6 +11,7 @@
     form_attrs="",
     select_id="projectScopeSelect",
     select_name="site_id",
+    select_attrs="",
     select_aria_label="Pilih Project",
     empty_label="Pilih Project Operasional",
     empty_value="",
@@ -22,7 +23,9 @@
     active_badge_default=none,
     custom_body_alert=none,
     onchange="this.form.submit()",
-    work_mode_note=false
+    work_mode_note=false,
+    show_label=false,
+    label_text="Project"
 ) %}
 <section class="{{ card_class }} project-scope-card" aria-label="{{ card_aria_label }}">
   <header class="exec-card__header exec-card__header--blue project-scope-header">
@@ -48,7 +51,7 @@
     {% if custom_body_alert %}
     {{ custom_body_alert|safe }}
     {% endif %}
-    <form class="{{ form_class }} project-scope-form" method="get" action="{{ form_action }}" id="{{ form_id }}" {{ form_attrs|safe }} data-global-project-filter>
+    <form class="{{ form_class }} project-scope-form" method="get" action="{{ form_action }}" id="{{ form_id }}" data-global-project-filter{% if form_attrs %} {{ form_attrs|safe }}{% endif %}>
       {% if work_mode_note %}
       <span class="sr-only">Work Mode mengikuti Roster Employee.</span>
       {% endif %}
@@ -63,19 +66,24 @@
         <input type="hidden" name="{{ key }}" value="{{ value }}">
         {% endfor %}
       {% endif %}
-      <div class="form-row project-scope-select-wrap">
-        <label class="sr-only" for="{{ select_id }}">Project</label>
-        <select class="input project-scope-select" id="{{ select_id }}" name="{{ select_name }}" aria-label="{{ select_aria_label }}" {% if onchange %}onchange="{{ onchange }}"{% endif %}>
+      <div class="form-row project-scope-select-wrap roster-scope-select-wrap">
+        {% if show_label %}
+        <label class="label" for="{{ select_id }}">{{ label_text }}</label>
+        {% else %}
+        <label class="sr-only" for="{{ select_id }}">{{ label_text }}</label>
+        {% endif %}
+        <select class="input project-scope-select" id="{{ select_id }}" name="{{ select_name }}"{% if select_attrs %} {{ select_attrs|safe }}{% endif %} aria-label="{{ select_aria_label }}" {% if onchange %}onchange="{{ onchange }}"{% endif %}>
           <option value="{{ empty_value }}">{{ empty_label }}</option>
+          {% set sel_id = (selected_site.id if selected_site.id is defined else selected_site.get('id')) if (selected_site is mapping or selected_site.id is defined) else (selected_site if selected_site is not none else none) %}
           {% for site in sites %}
-          <option value="{{ site.id }}" {% if selected_site and (selected_site.id == site.id or selected_site.id|string == site.id|string) %}selected{% endif %}>{{ site.name or ("Project #" ~ site.id) }}</option>
+          <option value="{{ site.id }}" {% if sel_id and (sel_id == site.id or sel_id|string == site.id|string) %}selected{% endif %}>{{ site.name or ("Project #" ~ site.id) }}</option>
           {% endfor %}
         </select>
       </div>
       {% if show_active_badge and (selected_site or active_badge_default) %}
-      <div class="project-scope-badge attendance-scope-badge payroll-scope-badge">
+      <div class="project-scope-badge attendance-scope-badge payroll-scope-badge roster-scope-badge">
         <span>Project Aktif:</span>
-        <strong>{{ selected_site.name if selected_site else active_badge_default }}</strong>
+        <strong>{{ (selected_site.get('name') if selected_site is mapping else (selected_site.name if selected_site.name is defined else (selected_site if selected_site else active_badge_default))) }}</strong>
       </div>
       {% endif %}
       <noscript><button class="btn primary" type="submit">Tampilkan</button></noscript>

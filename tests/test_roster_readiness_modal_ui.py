@@ -44,16 +44,17 @@ def test_work_schedule_starts_with_project_filter_and_payroll_period_matrix():
     root = Path(presensi.__file__).resolve().parent
     template = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
 
+    assert 'project_scope_filter' in template
     assert 'data-roster-workspace-filter' in template
-    assert 'class="card work-rules-project-filter-panel"' in template
-    assert 'class="work-rules-project-filter-grid"' in template
-    assert 'id="roster-daily-project-filter" name="site_id" data-roster-project-filter aria-label="Pilih Project" onchange="this.form.submit()"' in template
-    assert '<label class="label" for="roster-daily-project-filter">Project</label>' in template
-    daily_filter = template.split('data-roster-workspace-filter', 1)[1].split('</form>', 1)[0]
-    assert '>Reset</a>' not in daily_filter
-    assert 'name="period_start" value="{{ period_start }}"' in daily_filter
-    assert 'type="month"' not in daily_filter
-    assert '>Aplly</button>' not in daily_filter
+    assert 'work-rules-project-filter-panel' in template
+    assert 'work-rules-project-filter-grid' in template
+    assert 'roster-daily-project-filter' in template
+    assert 'data-roster-project-filter' in template
+    assert "'name': 'period_start'" in template
+    filter_block = template.split('project_scope_filter', 1)[1].split('roster-top-nav', 1)[0]
+    assert '>Reset</a>' not in filter_block
+    assert 'type="month"' not in filter_block
+    assert '>Aplly</button>' not in filter_block
     assert 'class="card roster-period-matrix-panel"' in template
     assert '<label class="label" for="roster-period-start">Tanggal Mulai</label>' in template
     assert 'id="roster-period-start" type="date" name="period_start" value="{{ period_start }}" aria-label="Tanggal mulai periode" required' in template

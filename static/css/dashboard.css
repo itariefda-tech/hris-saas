@@ -5419,7 +5419,8 @@ html[data-theme="light"] .rotation-setup-shift-kind { background:rgba(226,232,24
 /* ========================================================================= */
 /* UNIVERSAL EXECUTIVE PROJECT SCOPE FILTER COMPONENT                        */
 /* ========================================================================= */
-.project-scope-card {
+.project-scope-card,
+.roster-scope-card {
   margin-bottom: 20px;
   padding: 0 !important;
   padding-block: 0 !important;

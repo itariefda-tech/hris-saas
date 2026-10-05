@@ -46,8 +46,8 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 filter_panel = panel.locator('.work-rules-project-filter-panel')
                 project_box = filter_panel.locator('#roster-daily-project-filter').bounding_box()
                 assert filter_panel.locator('select, input:not([type="hidden"])').count() == 1
-                assert filter_panel.evaluate("el => getComputedStyle(el).paddingTop") == '12px'
-                assert filter_panel.evaluate("el => getComputedStyle(el).paddingBottom") == '12px'
+                assert filter_panel.evaluate("el => getComputedStyle(el).paddingTop") == '0px'
+                assert filter_panel.evaluate("el => getComputedStyle(el).paddingBottom") == '0px'
                 period_panel = panel.locator('.roster-period-matrix-panel')
                 assert period_panel.count() == 0
                 # 'Tampilkan' button is omitted as date input auto-submits on change
