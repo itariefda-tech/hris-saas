@@ -231,8 +231,11 @@ settings selalu mengalahkan rekomendasi default. Other periods tetap unresolved.
 Pasang `20260926_payroll_compensation_batch2.sql` dan approval foundation lebih
 dahulu, kemudian jalankan `scripts/payroll/install_setup_configuration.py --database
 <target-yang-diverifikasi>`. Tidak ada migration atau feature activation pada startup/GET.
-Source private, migration, feature flags dan deployment pada VPS belum dilakukan
-oleh checkpoint implementasi lokal ini. Browser draft terdahulu tidak dimigrasikan
+Direktori sumber dibaca dari environment `PAYROLL_SETUP_SOURCE_DIR`; default lokal
+adalah `instance/private/payroll-setup`. Pada VPS gunakan direktori privat di volume
+persistent, terpisah dari Git dan image, dengan file terikat tenant/Site. Schema dan
+`PAYROLL_COMPENSATION_ENABLED` dipasang/diaktifkan eksplisit setelah backup dan
+rehearsal; deployment aplikasi sendiri tidak memasang schema. Browser draft terdahulu tidak dimigrasikan
 otomatis sebagai master; reload sekarang membaca konfigurasi server.
 Endpoint `/api/payroll/design-preview` dan service draft terdahulu tetap tersedia
 untuk compatibility/tests, tetapi halaman Setup tidak memanggilnya.

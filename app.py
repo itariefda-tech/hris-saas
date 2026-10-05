@@ -158,6 +158,10 @@ def create_app() -> Flask:
         ),
         EMPLOYEE_IMPORT_STORAGE_ROOT=os.environ.get("EMPLOYEE_IMPORT_STORAGE_ROOT"),
         ATTENDANCE_BULK_EVIDENCE_ROOT=os.environ.get("ATTENDANCE_BULK_EVIDENCE_ROOT"),
+        PAYROLL_SETUP_SOURCE_DIR=(
+            os.environ.get("PAYROLL_SETUP_SOURCE_DIR")
+            or os.path.join(app.root_path, "instance", "private", "payroll-setup")
+        ),
         RECRUITMENT_DOCUMENT_STORAGE_ROOT=os.path.abspath(
             os.environ.get("PRESENSI_RECRUITMENT_DOCUMENT_ROOT")
             or os.path.join(app.instance_path, "recruitment_documents")

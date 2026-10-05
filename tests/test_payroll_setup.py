@@ -43,6 +43,17 @@ def request_setup(fixture, site_id='50300', method='GET', payload=None):
         return application.make_response(application.view_functions['payroll_project_setup']())
 
 
+def test_external_source_directory_from_environment(pmr_setup, monkeypatch):
+    fixture, source, directory, _ = pmr_setup
+    monkeypatch.setenv('PAYROLL_SETUP_SOURCE_DIR', str(directory))
+    application = p.create_app()
+    application.config['TESTING'] = True
+    assert application.config['PAYROLL_SETUP_SOURCE_DIR'] == str(directory)
+    response = request_setup((application, *fixture[1:]))
+    assert response.status_code == 200
+    assert response.get_json()['data']['source']['fingerprint'] == source['fingerprint']
+
+
 def setup_payload(source):
     rate = source['rates'][0]
     return dict(period='2026-07', rate_key=rate['key'], source_fingerprint=source['fingerprint'],
