@@ -71,6 +71,14 @@ ini **tidak** berarti tidak wajib
 ikut program, tarif iuran nol, atau otomatis PTKP `TK/0`. Tidak ditemukan konflik
 PTKP dengan profil Payroll legacy karena sisi Finance sendiri belum berisi PTKP.
 
+Workbook memang mempunyai `Masterdata!G:H` (status historis ke kategori TER),
+`Masterdata!U:X/AP/AR` (lookup iuran) dan sheet `lookup BPJS dan Kasbon`
+berisi nominal per orang. Formula `Masterdata!H7` memetakan kode PTKP ke TER;
+`AT7` mencari tarif TER. Source ini tidak menetapkan tanggal berlaku 2026,
+status kepesertaan sekarang, kelas risiko/program, atau identitas Finance
+kanonikal. Nominal historis dan data personal pada sheet tersebut tidak disalin
+ke VPS atau evidence ini, dan tidak dipakai sebagai default ketika profil kosong.
+
 Perlu validasi identitas pajak/PTKP dari dokumen yang berwenang, status peserta
 dan program BPJS aktual, dasar upah, kelas risiko JKK, cap/floor yang berlaku
 September 2026, dan perlakuan employer/employee tiap komponen. Referensi resmi
