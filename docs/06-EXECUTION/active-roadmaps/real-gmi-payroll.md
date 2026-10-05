@@ -44,6 +44,14 @@ perubahan Payroll.
 
 ### Ringkasan posisi sekarang untuk owner
 
+**Rilis UAT 5 Oktober 2026 telah dipush ke `dev`, dipromosikan ke `main`, dan
+dideploy ke VPS pada image `0010126f1a8d`.** Healthcheck aplikasi dan integritas
+database lulus. Pengguna dapat memeriksa halaman Setup Payroll dan Project filter,
+tetapi form tarif belum terbuka di VPS karena sumber rate privat dan tabel schema
+belum dipasang. UAT simpan/reload konfigurasi belum tersedia; gaji final tetap
+blocked. Rincian release, backup, tes dan cakupan UAT ada di
+[evidence deploy UAT](../../07-EVIDENCE/payroll-pmr-uat-deployment-2026-10-05.md).
+
 **Preflight read-only VPS, 5 Oktober 2026:** Site canonical PT. PRIMA MAKMUR BITUNG
 memiliki 25 Assignment efektif (21 Security Officer, 2 SECWAN, 2 DANRU).
 Seluruh 518 hari kerja di roster memiliki sepasang punch import mentah; 257 hari
@@ -878,6 +886,12 @@ baru dari test report. Update canonical Payroll/ADR hanya sesuai perubahan yang
 benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpenuhi.
 
 ## NEXT EXECUTABLE BATCH
+
+Rilis UAT sudah tersedia di VPS. Untuk membuka UAT form tarif/persistence diperlukan
+langkah terpisah memasang schema additive Compensation/Setup dan menyediakan sumber
+tarif Site-bound pada storage privat. Ini menulis ke sumber daya production dan
+memerlukan otorisasi eksplisit sebelum dijalankan. Sampai itu dilakukan, uji halaman
+filter dan status fail-closed saja; jangan mengklaim konfigurasi sudah tersimpan.
 
 Preflight operasional 5 Oktober menemukan 25 profil PTKP belum terisi,
 20 profil Finance unverified dan 5 profil belum ada. Tidak ada
