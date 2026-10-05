@@ -135,7 +135,7 @@ WHEN NOT EXISTS(SELECT 1 FROM payroll_compensation_lines n JOIN payroll_compensa
  JOIN payroll_compensation_lines o ON o.id=NEW.old_line_id JOIN payroll_compensation_revisions ov ON ov.id=o.revision_id
  JOIN payroll_compensation_records ro ON ro.id=ov.record_id
  WHERE n.id=NEW.new_line_id AND n.tenant_id=NEW.tenant_id AND o.tenant_id=NEW.tenant_id AND ov.status='APPROVED'
- AND nr.record_type=ro.record_type AND nr.site_id=ro.site_id AND nr.position_id=ro.position_id AND nr.employee_id IS ro.employee_id
+ AND nr.record_type=ro.record_type AND nr.site_id=ro.site_id AND (nr.record_type='EMPLOYEE_RATE' OR nr.position_id=ro.position_id) AND nr.employee_id IS ro.employee_id
  AND n.component_code=o.component_code AND n.currency=o.currency AND n.unit=o.unit
  AND nv.effective_from=NEW.cutover_date AND ov.effective_from<=NEW.cutover_date
  AND COALESCE(nv.effective_to,'9999-12-31')>=COALESCE(ov.effective_to,'9999-12-31'))
@@ -146,7 +146,7 @@ WHEN NEW.status='APPROVED' AND EXISTS(
  JOIN payroll_compensation_lines ol ON ol.component_code=nl.component_code AND ol.tenant_id=NEW.tenant_id
  JOIN payroll_compensation_revisions ov ON ov.id=ol.revision_id AND ov.status='APPROVED' AND ov.id!=NEW.id
  JOIN payroll_compensation_records ro ON ro.id=ov.record_id
- WHERE nl.revision_id=NEW.id AND nr.record_type=ro.record_type AND nr.site_id=ro.site_id AND nr.position_id=ro.position_id
+ WHERE nl.revision_id=NEW.id AND nr.record_type=ro.record_type AND nr.site_id=ro.site_id AND (nr.record_type='EMPLOYEE_RATE' OR nr.position_id=ro.position_id)
  AND nr.employee_id IS ro.employee_id AND ov.effective_from<=COALESCE(NEW.effective_to,'9999-12-31')
  AND min(COALESCE(ov.effective_to,'9999-12-31'),COALESCE((SELECT date(min(s.cutover_date),'-1 day')
  FROM payroll_compensation_supersessions s JOIN payroll_compensation_lines sl ON sl.id=s.new_line_id

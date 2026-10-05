@@ -1,5 +1,6 @@
 """Employee earnings are independent of Position defaults; disposable data only."""
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 import sqlite3
 import json
@@ -96,6 +97,31 @@ def test_individual_resolution_does_not_fallback_to_position_salary(compensation
     result=service.resolve(employee_id=1,earning_start='2026-07-01',earning_end='2026-07-03',component_codes=['BASE'],policy_version='synthetic-v1',actor_scope=maker,rate_scope='EMPLOYEE')
     assert result['resolution_status']=='MISSING' and result['slices']==[]
     assert {r['reason_code'] for r in result['issues']}=={'COMPENSATION_EMPLOYEE_RATE_MISSING'}
+
+
+def test_position_allowance_follows_dated_position_while_base_is_individual(compensation):
+    conn,service,maker,approver=compensation
+    service.components['POSITION_ALLOWANCE']=replace(service.components['BASE'],code='POSITION_ALLOWANCE')
+    data=payload();data.update(record_type='EMPLOYEE_RATE',employee_id=1)
+    data['lines'].append(dict(component_code='POSITION_ALLOWANCE',value_decimal='300000',currency='IDR',unit='MONTHLY'))
+    approve(service,maker,approver,data,'employee-position-allowance')
+    conn.execute("INSERT INTO positions VALUES(3,1,'ACTIVE',NULL)")
+    conn.execute('UPDATE assignments SET position_id=3 WHERE employee_id=1');conn.commit()
+    result=service.resolve(employee_id=1,earning_start='2026-07-01',earning_end='2026-07-01',component_codes=['BASE','POSITION_ALLOWANCE'],policy_version='synthetic-v1',actor_scope=maker,rate_scope='EMPLOYEE')
+    assert [r['component_code'] for r in result['slices']]==['BASE']
+    assert {r['component_code'] for r in result['issues']}=={'POSITION_ALLOWANCE'}
+    assert result['slices'][0]['rate_value']=='5000000'
+
+
+def test_employee_rate_overlap_denied_across_position_context(compensation):
+    conn,service,maker,approver=compensation
+    data=payload();data.update(record_type='EMPLOYEE_RATE',employee_id=1,position_id=None)
+    approve(service,maker,approver,data,'employee-no-position-approved')
+    changed=deepcopy(data);changed['position_id']=1
+    draft=service.create(maker,changed,'employee-overlap-draft')
+    with pytest.raises(CompensationError,match='SOURCE_AMBIGUOUS'):
+        service.submit(maker,draft['revision_id'],draft['state_revision'],'employee-overlap-submit')
+    assert conn.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
 
 
 def test_legacy_migration_preserves_sealed_material_ids_and_foreign_keys(compensation):

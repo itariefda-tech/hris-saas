@@ -63,7 +63,7 @@
     keys.forEach(k=>{form.elements[k].value=settings[k];});renderPrograms(settings.bpjs_programs);
     const recommendation=root.querySelector('#pdRecommendation');recommendation.textContent=data.recommendation_reference;recommendation.hidden=!data.recommendation_reference;
     const selectedEmployee=form.elements.employee_id.value;const select=form.elements.employee_id;select.replaceChildren(opt('','Pilih employee periode ini'));
-    data.employees.forEach(e=>{const option=opt(String(e.employee_id),[e.employee_number||'ID '+e.employee_id,e.name,e.position_name||'Assignment perlu ditinjau'].join(' · '));option.disabled=!e.setup_eligible;select.append(option);});select.value=selectedEmployee;cohort();
+    data.employees.forEach(e=>{const option=opt(String(e.employee_id),[e.employee_number||'ID '+e.employee_id,e.name,e.position_name||(e.setup_eligible?'Tanpa jabatan':'Assignment perlu ditinjau')].join(' · '));option.disabled=!e.setup_eligible;select.append(option);});select.value=selectedEmployee;cohort();
     root.querySelector('#pdServerVersion').textContent=data.saved?'Versi '+data.saved.version_no+' · '+data.saved.state:'Belum tersimpan';
     if(data.saved)form.elements.reason.value=data.saved.reason;renderSources();if(rate)renderRate();buttons();
     root.querySelector('#pdStorageNote').textContent=!data.storage_available?'Penyimpanan server belum tersedia. Migrasi konfigurasi dan Compensation perlu dipasang secara eksplisit.':!data.can_save?'Setup dapat dibaca. Penyimpanan memerlukan akses manage Payroll dan fitur Compensation aktif.':'Save menyimpan tarif ke Compensation, lalu versi konfigurasi Project. Tarif masih draft; persetujuan memakai lifecycle Compensation.';

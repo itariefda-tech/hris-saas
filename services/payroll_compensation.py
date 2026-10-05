@@ -96,7 +96,8 @@ def install_schema(conn):
             conn.execute('INSERT INTO payroll_compensation_records_upgrade SELECT * FROM payroll_compensation_records')
             conn.execute('DROP TABLE payroll_compensation_records')
             conn.execute('ALTER TABLE payroll_compensation_records_upgrade RENAME TO payroll_compensation_records')
-            conn.execute('DROP TRIGGER IF EXISTS trg_comp_line_baseline')
+            for trigger in ('trg_comp_line_baseline','trg_comp_edge_valid','trg_comp_approval_overlap'):
+                conn.execute('DROP TRIGGER IF EXISTS '+trigger)
             original_objects=[sql for sql in original_objects if 'trg_comp_record_scope' not in sql]
             if before != [tuple(r) for r in conn.execute('SELECT * FROM payroll_compensation_records ORDER BY id')]:
                 raise CompensationError('COMPENSATION_MIGRATION_DATA_CHANGED')
@@ -445,7 +446,7 @@ class CompensationService:
             for code in sorted(component_codes):
                 if assignment['position_id'] is None and code=='POSITION_ALLOWANCE':
                     issue('COMPENSATION_POSITION_REQUIRED',day,code);continue
-                applicable=[c for c in candidates if c['component_code']==code and c['site_id']==assignment['site_id'] and (c['record_type']=='EMPLOYEE_RATE' or c['position_id']==assignment['position_id']) and c['effective_from']<=day<=ends[c['id']]]
+                applicable=[c for c in candidates if c['component_code']==code and c['site_id']==assignment['site_id'] and (c['record_type']=='EMPLOYEE_RATE' and code!='POSITION_ALLOWANCE' or c['position_id']==assignment['position_id']) and c['effective_from']<=day<=ends[c['id']]]
                 individual=[c for c in applicable if c['record_type']=='EMPLOYEE_RATE']
                 if individual:
                     if len(individual)!=1 or any(c['record_type']=='EMPLOYEE_EXCEPTION' for c in applicable):
