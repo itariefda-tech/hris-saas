@@ -78467,8 +78467,14 @@ def _fetch_manual_requests(
                 except (TypeError, ValueError):
                     before_payload = {}
                 before_time = before_payload.get(punch_action) or before_payload.get("time") or ""
-                has_attachment = bool(after_payload.get("attachment_base64") or after_payload.get("photo_base64"))
-                attachment_url = f"/api/attendance/correction/{c_item['id']}/attachment" if has_attachment else None
+
+                bulk_meta = after_payload.get("bulk") or {}
+                if isinstance(bulk_meta, dict) and bulk_meta.get("key"):
+                    has_attachment = True
+                    attachment_url = f"/api/attendance/bulk/{bulk_meta['key']}/evidence"
+                else:
+                    has_attachment = bool(after_payload.get("attachment_base64") or after_payload.get("photo_base64"))
+                    attachment_url = f"/api/attendance/correction/{c_item['id']}/attachment" if has_attachment else None
 
                 label = "Koreksi"
                 if corr_type == "missing_punch":

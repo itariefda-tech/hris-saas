@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, abort, current_app, jsonify, make_response, render_template, request, send_file, url_for
+from flask import Blueprint, abort, current_app, jsonify, make_response, redirect, render_template, request, send_file, url_for
 from PIL import Image, UnidentifiedImageError
 
 
@@ -244,24 +244,7 @@ def bulk_attendance_bp(r):
     @bp.get("/dashboard/approvals/attendance-bulk")
     def review_page():
         user = user_for(True)
-        tenant_id = r._resolve_tenant_id_for_user(user)
-        sites = [site for site in r._list_sites_for_user_scope(user)
-                 if int(site.get("tenant_id") or 0) == int(tenant_id)] if tenant_id else []
-        site_id_raw = (request.args.get("site_id") or "").strip()
-        selected_site = next(
-            (s for s in sites if site_id_raw.isdigit() and int(s.get("id") or 0) == int(site_id_raw)),
-            None,
-        )
-        if "site_id" not in request.args:
-            selected_site = r._attendance_default_project(sites)
-        return render_template(
-            "dashboard/attendance_bulk.html",
-            user=user,
-            review=True,
-            can_approve_manual=r._can_approve_manual(user),
-            sites=sites,
-            selected_site=selected_site,
-        )
+        return redirect(url_for("admin.approvals", **request.args))
 
     @bp.post("/api/attendance/bulk/preview")
     def preview_api():
