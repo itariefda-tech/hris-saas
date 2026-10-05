@@ -5,6 +5,82 @@
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_global.css') }}?v={{ boot_id|default('') }}" />
+<style>
+  .approval-tab-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .approval-bulk-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+  }
+  .approval-bulk-selection-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: color-mix(in srgb, var(--panel) 80%, var(--border));
+    padding: 3px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+  .approval-bulk-toggle {
+    height: 36px;
+    border-radius: 10px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 14px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .approval-bulk-toggle[aria-pressed="true"] {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+    color: #ffffff !important;
+    border-color: #2563eb !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+  }
+  .bulk-select-all-label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 750;
+    color: var(--text);
+    margin: 0;
+    text-transform: none;
+    user-select: none;
+  }
+  .bulk-select-all-label input[type="checkbox"],
+  .approval-bulk-check {
+    width: 18px;
+    height: 18px;
+    accent-color: #2563eb;
+    cursor: pointer;
+    margin: 0;
+  }
+  .approval-th-right {
+    text-align: right !important;
+  }
+  .approval-cell-right {
+    text-align: right !important;
+    vertical-align: middle;
+  }
+  .approval-cell-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+</style>
 {% endblock %}
 
 {% block body %}
@@ -76,12 +152,46 @@
     <div class="approval-tab-content">
 
       {% if can_approve_movement %}
+      <!-- Movement & Rehire Tab -->
       <div class="tab-panel" id="tab-movement">
-        <div class="muted small" style="margin-bottom:8px;">Movement & Rehire menampilkan inbox lintas Project.</div>
-        <div class="alert info" style="margin-bottom:16px;">Inbox ini hanya menampilkan request menunggu approval. Reminder dan escalation tidak pernah melakukan auto-approve.</div>
+        <div class="alert info" style="margin-bottom:16px;">Inbox ini hanya menampilkan request menunggu approval lintas Project. Reminder dan escalation tidak pernah melakukan auto-approve.</div>
+        
+        <div class="approval-tab-toolbar">
+          <div class="muted small">Daftar request pergerakan status & rehire pegawai.</div>
+          {% if can_approve_movement and movement_approval_items %}
+          <div class="approval-bulk-toolbar" data-bulk-subtab="movement">
+            <div class="approval-bulk-selection-bar" data-bulk-actions="movement" hidden>
+              <span class="muted small font-weight-bold" data-bulk-count="movement" role="status" aria-live="polite">0 dipilih</span>
+              <button class="btn primary small" type="button" data-bulk-approve="movement" disabled style="height:34px; border-radius:8px; font-weight:700;">Setujui terpilih</button>
+              <button class="btn danger small" type="button" data-bulk-reject="movement" disabled style="height:34px; border-radius:8px; font-weight:700;">Tolak terpilih</button>
+            </div>
+            <button class="btn secondary approval-bulk-toggle" type="button" data-bulk-toggle="movement" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="m7 12 3 3 7-7"></path></svg>
+              <span data-bulk-toggle-label="movement">Bulk</span>
+            </button>
+          </div>
+          {% endif %}
+        </div>
+        <div id="movementAlert" class="alert info" style="display:none; margin-bottom:14px;"></div>
+
         <div class="attendance-table-wrap table-wrap">
           <table class="table approval-table" aria-label="Movement and Rehire approval inbox">
-            <thead><tr><th>Request</th><th>Employee</th><th>Effective</th><th>SLA</th><th>Requester</th><th>Aksi</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Request</th>
+                <th>Employee</th>
+                <th>Effective</th>
+                <th>SLA</th>
+                <th>Requester</th>
+                <th class="approval-th-right">
+                  <span data-movement-head-normal>Aksi</span>
+                  <label data-movement-head-bulk hidden class="bulk-select-all-label">
+                    <span>Semua</span>
+                    <input type="checkbox" data-movement-select-all aria-label="Pilih semua movement" />
+                  </label>
+                </th>
+              </tr>
+            </thead>
             <tbody>
               {% for item in movement_approval_items %}
               <tr>
@@ -90,7 +200,14 @@
                 <td>{{ item.effective_date or "-" }}</td>
                 <td><span class="badge {{ 'danger' if item.sla_status == 'overdue' else 'pending' if item.sla_status == 'due_soon' else 'success' }}">{{ item.sla_status|replace("_", " ")|title }}</span><div class="muted">{{ item.sla_hours_remaining if item.sla_hours_remaining is not none else "-" }} jam · Eskalasi {{ item.approval_escalation_level or 0 }}</div></td>
                 <td>User #{{ item.requested_by_user_id or "-" }}<div class="muted">{{ item.requested_at or "-" }}</div></td>
-                <td><a class="btn small primary" href="{{ url_for('admin.employees_movement_status_page', rehire_status='PENDING_APPROVAL' if item.movement_type == 'REHIRE' else none, status='PENDING_APPROVAL' if item.movement_type != 'REHIRE' else none, employee_id=item.employee_id) }}">Review</a></td>
+                <td class="approval-cell-right">
+                  <div data-movement-row-action-wrap>
+                    <a class="btn small primary" href="{{ url_for('admin.employees_movement_status_page', rehire_status='PENDING_APPROVAL' if item.movement_type == 'REHIRE' else none, status='PENDING_APPROVAL' if item.movement_type != 'REHIRE' else none, employee_id=item.employee_id) }}">Review</a>
+                  </div>
+                  <div data-movement-row-check-wrap hidden style="display:flex; justify-content:flex-end; align-items:center;">
+                    <input type="checkbox" class="approval-bulk-check" data-movement-row-check value="{{ item.id or item.movement_id }}" data-type="{{ item.movement_type }}" aria-label="Pilih {{ item.movement_number }}" />
+                  </div>
+                </td>
               </tr>
               {% else %}
               <tr><td colspan="6" class="muted" style="text-align:center; padding:32px;">Tidak ada Movement/Rehire menunggu approval.</td></tr>
@@ -149,6 +266,19 @@
             <button class="tab-btn attendance-status-filter" data-status="approved" type="button">Approved</button>
             <button class="tab-btn attendance-status-filter" data-status="rejected" type="button">Rejected</button>
           </div>
+          {% if can_approve_manual %}
+          <div class="approval-bulk-toolbar" data-bulk-subtab="attendance">
+            <div class="approval-bulk-selection-bar" data-bulk-actions="attendance" hidden>
+              <span class="muted small font-weight-bold" data-bulk-count="attendance" role="status" aria-live="polite">0 dipilih</span>
+              <button class="btn primary small" type="button" data-bulk-approve="attendance" disabled style="height:34px; border-radius:8px; font-weight:700;">Setujui terpilih</button>
+              <button class="btn danger small" type="button" data-bulk-reject="attendance" disabled style="height:34px; border-radius:8px; font-weight:700;">Tolak terpilih</button>
+            </div>
+            <button class="btn secondary approval-bulk-toggle" type="button" data-bulk-toggle="attendance" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="m7 12 3 3 7-7"></path></svg>
+              <span data-bulk-toggle-label="attendance">Bulk</span>
+            </button>
+          </div>
+          {% endif %}
         </div>
         <div id="attendanceAlert" class="alert info" style="display:none; margin-bottom:14px;"></div>
         <div class="attendance-table-wrap table-wrap">
@@ -158,7 +288,13 @@
                 <th>Diajukan<br><span class="attendance-head-sub">Pegawai</span></th>
                 <th>Tanggal<br><span class="attendance-head-sub">Waktu</span></th>
                 <th>Aksi<br><span class="attendance-head-sub">Alasan</span></th>
-                <th>Status<br><span class="attendance-head-sub">Aksi</span></th>
+                <th class="approval-th-right">
+                  <span data-attendance-head-normal>Status<br><span class="attendance-head-sub">Aksi</span></span>
+                  <label data-attendance-head-bulk hidden class="bulk-select-all-label">
+                    <span>Semua</span>
+                    <input type="checkbox" data-attendance-select-all aria-label="Pilih semua data attendance" />
+                  </label>
+                </th>
               </tr>
             </thead>
             <tbody id="attendanceRows" data-can-approve-manual="{{ '1' if can_approve_manual else '0' }}" data-limit="200">
@@ -179,6 +315,22 @@
         {% if not selected_site %}
         <div class="card site-placeholder attendance-hero-empty"><p class="muted" style="margin:0; font-size:14px;">Pilih Project untuk melihat Manual Approval Leave.</p></div>
         {% else %}
+        <div class="approval-tab-toolbar">
+          <div class="muted small">Daftar permohonan cuti / izin yang menunggu persetujuan.</div>
+          {% if can_approve_leave %}
+          <div class="approval-bulk-toolbar" data-bulk-subtab="leave">
+            <div class="approval-bulk-selection-bar" data-bulk-actions="leave" hidden>
+              <span class="muted small font-weight-bold" data-bulk-count="leave" role="status" aria-live="polite">0 dipilih</span>
+              <button class="btn primary small" type="button" data-bulk-approve="leave" disabled style="height:34px; border-radius:8px; font-weight:700;">Setujui terpilih</button>
+              <button class="btn danger small" type="button" data-bulk-reject="leave" disabled style="height:34px; border-radius:8px; font-weight:700;">Tolak terpilih</button>
+            </div>
+            <button class="btn secondary approval-bulk-toggle" type="button" data-bulk-toggle="leave" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="m7 12 3 3 7-7"></path></svg>
+              <span data-bulk-toggle-label="leave">Bulk</span>
+            </button>
+          </div>
+          {% endif %}
+        </div>
         <div id="leaveAlert" class="alert info" style="display:none; margin-bottom:14px;"></div>
         <div class="attendance-table-wrap table-wrap">
           <table class="table approval-table approval-leave-table" aria-label="Leave pending">
@@ -187,7 +339,13 @@
                 <th>Diajukan<br><span class="attendance-head-sub">Pegawai</span></th>
                 <th>Tipe<br><span class="attendance-head-sub">Alasan</span></th>
                 <th>Tanggal<br><span class="attendance-head-sub">Status</span></th>
-                <th>Approve<br><span class="attendance-head-sub">Aksi</span></th>
+                <th class="approval-th-right">
+                  <span data-leave-head-normal>Approve<br><span class="attendance-head-sub">Aksi</span></span>
+                  <label data-leave-head-bulk hidden class="bulk-select-all-label">
+                    <span>Semua</span>
+                    <input type="checkbox" data-leave-select-all aria-label="Pilih semua data leave" />
+                  </label>
+                </th>
               </tr>
             </thead>
             <tbody id="leaveRows" data-can-approve-leave="{{ '1' if can_approve_leave else '0' }}" data-limit="200">
@@ -248,11 +406,21 @@
   const tabPanels = document.querySelectorAll('.tab-panel');
   const projectSiteId = document.getElementById('manual-approval-project-filter')?.value || '';
   const projectFilterForm = document.querySelector('[data-manual-approval-project-filter]');
+  
   projectFilterForm?.querySelector('[name="site_id"]')?.addEventListener('change', () => {
     projectFilterForm.requestSubmit();
   });
+
   let currentAttendanceStatus = 'pending';
-  let currentLeaveStatus = 'pending';
+  let attendanceDataCache = [];
+  let leaveDataCache = [];
+
+  // Bulk mode states for each subtab
+  const bulkState = {
+    attendance: { active: false, selected: new Set(), busy: false },
+    leave: { active: false, selected: new Set(), busy: false },
+    movement: { active: false, selected: new Set(), busy: false }
+  };
 
   function escapeHtml(text) {
     if (text === null || text === undefined) return '';
@@ -268,6 +436,7 @@
     return String(value || '-')
       .replace(/&/g, '&amp;')
       .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
   }
@@ -374,9 +543,172 @@
       document.querySelectorAll('.attendance-status-filter').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       currentAttendanceStatus = btn.dataset.status || 'pending';
+      bulkState.attendance.selected.clear();
       loadAttendanceData(currentAttendanceStatus);
     });
   });
+
+  // =========================================================================
+  // 1. ATTENDANCE BULK HANDLING
+  // =========================================================================
+  function syncAttendanceBulkUI() {
+    const st = bulkState.attendance;
+    const toggleBtn = document.querySelector('[data-bulk-toggle="attendance"]');
+    const toggleLabel = document.querySelector('[data-bulk-toggle-label="attendance"]');
+    const actionsBar = document.querySelector('[data-bulk-actions="attendance"]');
+    const countEl = document.querySelector('[data-bulk-count="attendance"]');
+    const approveBtn = document.querySelector('[data-bulk-approve="attendance"]');
+    const rejectBtn = document.querySelector('[data-bulk-reject="attendance"]');
+    const selectAllBox = document.querySelector('[data-attendance-select-all]');
+    const normalHead = document.querySelector('[data-attendance-head-normal]');
+    const bulkHead = document.querySelector('[data-attendance-head-bulk]');
+
+    const rowCheckWraps = document.querySelectorAll('[data-attendance-row-check-wrap]');
+    const rowActionWraps = document.querySelectorAll('[data-attendance-row-action-wrap]');
+    const rowBoxes = Array.from(document.querySelectorAll('[data-attendance-row-check]'));
+
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-pressed', String(st.active));
+      toggleBtn.disabled = st.busy;
+      if (toggleLabel) toggleLabel.textContent = st.active ? 'Bulk Aktif' : 'Bulk';
+    }
+    if (actionsBar) actionsBar.hidden = !st.active;
+    if (normalHead) normalHead.hidden = st.active;
+    if (bulkHead) bulkHead.hidden = !st.active;
+
+    rowCheckWraps.forEach(w => w.hidden = !st.active);
+    rowActionWraps.forEach(w => w.hidden = st.active);
+
+    const selectableCount = rowBoxes.length;
+    const selectedCount = rowBoxes.filter(b => b.checked).length;
+
+    rowBoxes.forEach(b => {
+      b.disabled = st.busy;
+    });
+
+    if (selectAllBox) {
+      selectAllBox.disabled = st.busy || selectableCount === 0;
+      selectAllBox.checked = Boolean(selectableCount && selectedCount === selectableCount);
+      selectAllBox.indeterminate = selectedCount > 0 && selectedCount < selectableCount;
+    }
+
+    if (countEl) countEl.textContent = `${selectedCount} dipilih`;
+    if (approveBtn) approveBtn.disabled = st.busy || selectedCount === 0;
+    if (rejectBtn) rejectBtn.disabled = st.busy || selectedCount === 0;
+  }
+
+  function setupAttendanceBulkEvents() {
+    const toggleBtn = document.querySelector('[data-bulk-toggle="attendance"]');
+    const selectAllBox = document.querySelector('[data-attendance-select-all]');
+    const approveBtn = document.querySelector('[data-bulk-approve="attendance"]');
+    const rejectBtn = document.querySelector('[data-bulk-reject="attendance"]');
+
+    toggleBtn?.addEventListener('click', () => {
+      bulkState.attendance.active = !bulkState.attendance.active;
+      if (!bulkState.attendance.active) {
+        bulkState.attendance.selected.clear();
+        document.querySelectorAll('[data-attendance-row-check]').forEach(b => { b.checked = false; });
+      }
+      syncAttendanceBulkUI();
+    });
+
+    selectAllBox?.addEventListener('change', () => {
+      const isChecked = selectAllBox.checked;
+      document.querySelectorAll('[data-attendance-row-check]').forEach(b => {
+        b.checked = isChecked;
+        if (isChecked) bulkState.attendance.selected.add(b.value);
+        else bulkState.attendance.selected.delete(b.value);
+      });
+      syncAttendanceBulkUI();
+    });
+
+    approveBtn?.addEventListener('click', () => {
+      executeAttendanceBulkDecision('approve');
+    });
+
+    rejectBtn?.addEventListener('click', () => {
+      executeAttendanceBulkDecision('reject');
+    });
+  }
+
+  async function executeAttendanceBulkDecision(action) {
+    const st = bulkState.attendance;
+    if (st.busy) return;
+    const selectedBoxes = Array.from(document.querySelectorAll('[data-attendance-row-check]:checked'));
+    if (!selectedBoxes.length) return;
+
+    let note = '';
+    if (action === 'reject') {
+      const input = window.prompt(`Masukkan alasan penolakan untuk ${selectedBoxes.length} attendance terpilih (wajib):`, '');
+      if (input === null) return;
+      if (!input.trim()) {
+        alert('Alasan penolakan wajib diisi.');
+        return;
+      }
+      note = input.trim();
+    } else {
+      if (!window.confirm(`Setujui ${selectedBoxes.length} attendance terpilih?`)) return;
+      const input = window.prompt(`Catatan persetujuan (opsional):`, '');
+      if (input !== null) note = input.trim();
+    }
+
+    st.busy = true;
+    syncAttendanceBulkUI();
+
+    const alertEl = document.getElementById('attendanceAlert');
+    if (alertEl) {
+      alertEl.style.display = 'block';
+      alertEl.className = 'alert info';
+      alertEl.textContent = `Memproses 0 dari ${selectedBoxes.length} pengajuan...`;
+    }
+
+    let successCount = 0;
+    let failCount = 0;
+    const failures = [];
+
+    const endpoint = action === 'reject' ? '/api/attendance/reject' : '/api/attendance/approve';
+
+    for (let i = 0; i < selectedBoxes.length; i++) {
+      const box = selectedBoxes[i];
+      const id = parseInt(box.value, 10);
+      const kind = box.dataset.kind || 'manual';
+
+      if (alertEl) alertEl.textContent = `Memproses ${i + 1} dari ${selectedBoxes.length} pengajuan...`;
+
+      try {
+        const payload = { id, request_kind: kind, action, note: note || null };
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+          },
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        if (res.ok && result.ok) {
+          successCount++;
+        } else {
+          failCount++;
+          failures.push(result.message || `Item #${id} gagal diproses`);
+        }
+      } catch (err) {
+        failCount++;
+        failures.push(`Item #${id}: ${err.message || 'Kesalahan jaringan'}`);
+      }
+    }
+
+    st.busy = false;
+    st.selected.clear();
+
+    if (alertEl) {
+      alertEl.style.display = 'block';
+      alertEl.className = failCount === 0 ? 'alert success' : 'alert warning';
+      alertEl.textContent = `${successCount} berhasil, ${failCount} gagal dari ${selectedBoxes.length} pengajuan. ${failures.length ? failures[0] : ''}`;
+    }
+
+    loadAttendanceData(currentAttendanceStatus);
+  }
 
   function loadAttendanceData(status = currentAttendanceStatus) {
     const tbody = document.getElementById('attendanceRows');
@@ -388,6 +720,7 @@
       .then(r => r.json())
       .then(response => {
         if (response.ok && Array.isArray(response.data)) {
+          attendanceDataCache = response.data;
           renderAttendanceTable(response.data, tbody, canApprove, status);
         } else {
           showError(tbody, 'Gagal memuat data');
@@ -399,11 +732,15 @@
   function renderAttendanceTable(data, tbody, canApprove, status = 'pending') {
     if (!data || data.length === 0) {
       tbody.innerHTML = `<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;">Tidak ada pengajuan attendance dengan status ${escapeHtml(status)}.</td></tr>`;
+      syncAttendanceBulkUI();
       return;
     }
 
+    const st = bulkState.attendance;
+
     tbody.innerHTML = data.map(item => {
       const isPending = (item.status || '').toUpperCase() === 'PENDING';
+      const isSelected = st.selected.has(String(item.id));
       const timeDisplay = (item.before_time && item.before_time !== item.time)
         ? `<div><span class="muted" style="text-decoration:line-through; font-size:12px;">${escapeHtml(item.before_time)}</span> &rarr; <strong style="color:var(--accent); font-size:13.5px;">${escapeHtml(item.time || '-')}</strong></div>`
         : `<strong>${escapeHtml(item.time || '-')}</strong>`;
@@ -422,6 +759,12 @@
 
       const reviewNoteSub = !isPending && item.review_note
         ? `<div class="muted small" style="margin-top:4px;">Catatan: ${escapeHtml(item.review_note)}</div>`
+        : '';
+
+      const checkboxHtml = isPending && canApprove
+        ? `<div data-attendance-row-check-wrap ${st.active ? '' : 'hidden'} style="display:flex; justify-content:flex-end; align-items:center;">
+             <input type="checkbox" class="approval-bulk-check" data-attendance-row-check value="${item.id}" data-kind="${escapeHtml(item.request_kind || 'manual')}" ${isSelected ? 'checked' : ''} aria-label="Pilih attendance #${item.id}" />
+           </div>`
         : '';
 
       return `
@@ -461,19 +804,193 @@
               </div>
             </div>
           </td>
-          <td>
-            <div class="attendance-cell-pair approval-cell-actions">
-              <div class="attendance-cell-main">
-                ${actionsCell}
-              </div>
-              <div class="attendance-cell-sub">
-                ${reviewNoteSub}
+          <td class="approval-cell-right">
+            <div data-attendance-row-action-wrap ${st.active ? 'hidden' : ''}>
+              <div class="attendance-cell-pair approval-cell-actions">
+                <div class="attendance-cell-main" style="text-align:right;">
+                  ${actionsCell}
+                </div>
+                <div class="attendance-cell-sub" style="text-align:right;">
+                  ${reviewNoteSub}
+                </div>
               </div>
             </div>
+            ${checkboxHtml}
           </td>
         </tr>
       `;
     }).join('');
+
+    tbody.querySelectorAll('[data-attendance-row-check]').forEach(box => {
+      box.addEventListener('change', () => {
+        if (box.checked) st.selected.add(box.value);
+        else st.selected.delete(box.value);
+        syncAttendanceBulkUI();
+      });
+    });
+
+    syncAttendanceBulkUI();
+  }
+
+  // =========================================================================
+  // 2. LEAVE BULK HANDLING
+  // =========================================================================
+  function syncLeaveBulkUI() {
+    const st = bulkState.leave;
+    const toggleBtn = document.querySelector('[data-bulk-toggle="leave"]');
+    const toggleLabel = document.querySelector('[data-bulk-toggle-label="leave"]');
+    const actionsBar = document.querySelector('[data-bulk-actions="leave"]');
+    const countEl = document.querySelector('[data-bulk-count="leave"]');
+    const approveBtn = document.querySelector('[data-bulk-approve="leave"]');
+    const rejectBtn = document.querySelector('[data-bulk-reject="leave"]');
+    const selectAllBox = document.querySelector('[data-leave-select-all]');
+    const normalHead = document.querySelector('[data-leave-head-normal]');
+    const bulkHead = document.querySelector('[data-leave-head-bulk]');
+
+    const rowCheckWraps = document.querySelectorAll('[data-leave-row-check-wrap]');
+    const rowActionWraps = document.querySelectorAll('[data-leave-row-action-wrap]');
+    const rowBoxes = Array.from(document.querySelectorAll('[data-leave-row-check]'));
+
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-pressed', String(st.active));
+      toggleBtn.disabled = st.busy;
+      if (toggleLabel) toggleLabel.textContent = st.active ? 'Bulk Aktif' : 'Bulk';
+    }
+    if (actionsBar) actionsBar.hidden = !st.active;
+    if (normalHead) normalHead.hidden = st.active;
+    if (bulkHead) bulkHead.hidden = !st.active;
+
+    rowCheckWraps.forEach(w => w.hidden = !st.active);
+    rowActionWraps.forEach(w => w.hidden = st.active);
+
+    const selectableCount = rowBoxes.length;
+    const selectedCount = rowBoxes.filter(b => b.checked).length;
+
+    rowBoxes.forEach(b => {
+      b.disabled = st.busy;
+    });
+
+    if (selectAllBox) {
+      selectAllBox.disabled = st.busy || selectableCount === 0;
+      selectAllBox.checked = Boolean(selectableCount && selectedCount === selectableCount);
+      selectAllBox.indeterminate = selectedCount > 0 && selectedCount < selectableCount;
+    }
+
+    if (countEl) countEl.textContent = `${selectedCount} dipilih`;
+    if (approveBtn) approveBtn.disabled = st.busy || selectedCount === 0;
+    if (rejectBtn) rejectBtn.disabled = st.busy || selectedCount === 0;
+  }
+
+  function setupLeaveBulkEvents() {
+    const toggleBtn = document.querySelector('[data-bulk-toggle="leave"]');
+    const selectAllBox = document.querySelector('[data-leave-select-all]');
+    const approveBtn = document.querySelector('[data-bulk-approve="leave"]');
+    const rejectBtn = document.querySelector('[data-bulk-reject="leave"]');
+
+    toggleBtn?.addEventListener('click', () => {
+      bulkState.leave.active = !bulkState.leave.active;
+      if (!bulkState.leave.active) {
+        bulkState.leave.selected.clear();
+        document.querySelectorAll('[data-leave-row-check]').forEach(b => { b.checked = false; });
+      }
+      syncLeaveBulkUI();
+    });
+
+    selectAllBox?.addEventListener('change', () => {
+      const isChecked = selectAllBox.checked;
+      document.querySelectorAll('[data-leave-row-check]').forEach(b => {
+        b.checked = isChecked;
+        if (isChecked) bulkState.leave.selected.add(b.value);
+        else bulkState.leave.selected.delete(b.value);
+      });
+      syncLeaveBulkUI();
+    });
+
+    approveBtn?.addEventListener('click', () => {
+      executeLeaveBulkDecision('approve');
+    });
+
+    rejectBtn?.addEventListener('click', () => {
+      executeLeaveBulkDecision('reject');
+    });
+  }
+
+  async function executeLeaveBulkDecision(action) {
+    const st = bulkState.leave;
+    if (st.busy) return;
+    const selectedBoxes = Array.from(document.querySelectorAll('[data-leave-row-check]:checked'));
+    if (!selectedBoxes.length) return;
+
+    let note = '';
+    if (action === 'reject') {
+      const input = window.prompt(`Masukkan alasan penolakan untuk ${selectedBoxes.length} cuti/izin terpilih (wajib):`, '');
+      if (input === null) return;
+      if (!input.trim()) {
+        alert('Alasan penolakan wajib diisi.');
+        return;
+      }
+      note = input.trim();
+    } else {
+      if (!window.confirm(`Setujui ${selectedBoxes.length} cuti/izin terpilih?`)) return;
+      const input = window.prompt(`Catatan persetujuan (opsional):`, '');
+      if (input !== null) note = input.trim();
+    }
+
+    st.busy = true;
+    syncLeaveBulkUI();
+
+    const alertEl = document.getElementById('leaveAlert');
+    if (alertEl) {
+      alertEl.style.display = 'block';
+      alertEl.className = 'alert info';
+      alertEl.textContent = `Memproses 0 dari ${selectedBoxes.length} pengajuan cuti...`;
+    }
+
+    let successCount = 0;
+    let failCount = 0;
+    const failures = [];
+
+    const endpoint = action === 'reject' ? '/api/leave/reject' : '/api/leave/approve';
+
+    for (let i = 0; i < selectedBoxes.length; i++) {
+      const box = selectedBoxes[i];
+      const id = parseInt(box.value, 10);
+
+      if (alertEl) alertEl.textContent = `Memproses ${i + 1} dari ${selectedBoxes.length} pengajuan cuti...`;
+
+      try {
+        const payload = { id, action, note: note || null };
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+          },
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        if (res.ok && result.ok) {
+          successCount++;
+        } else {
+          failCount++;
+          failures.push(result.message || `Cuti #${id} gagal diproses`);
+        }
+      } catch (err) {
+        failCount++;
+        failures.push(`Cuti #${id}: ${err.message || 'Kesalahan jaringan'}`);
+      }
+    }
+
+    st.busy = false;
+    st.selected.clear();
+
+    if (alertEl) {
+      alertEl.style.display = 'block';
+      alertEl.className = failCount === 0 ? 'alert success' : 'alert warning';
+      alertEl.textContent = `${successCount} berhasil, ${failCount} gagal dari ${selectedBoxes.length} pengajuan cuti. ${failures.length ? failures[0] : ''}`;
+    }
+
+    loadLeaveData();
   }
 
   function loadLeaveData() {
@@ -486,6 +1003,7 @@
       .then(r => r.json())
       .then(response => {
         if (response.ok && Array.isArray(response.data)) {
+          leaveDataCache = response.data;
           renderLeaveTable(response.data, tbody, canApprove);
         } else {
           showError(tbody, 'Gagal memuat data');
@@ -497,59 +1015,262 @@
   function renderLeaveTable(data, tbody, canApprove) {
     if (!data || data.length === 0) {
       tbody.innerHTML = '<tr><td colspan="4" class="muted" style="text-align:center; padding:24px;">Tidak ada pending leave requests.</td></tr>';
+      syncLeaveBulkUI();
       return;
     }
 
-    tbody.innerHTML = data.map(item => `
-      <tr>
-        <td>
-          <div class="attendance-cell-pair">
-            <div class="attendance-cell-main">
-              <strong>${formatDateTime(item.created_at)}</strong>
-              <span>Diajukan</span>
+    const st = bulkState.leave;
+
+    tbody.innerHTML = data.map(item => {
+      const isPending = (item.status || '').toLowerCase() === 'pending';
+      const isSelected = st.selected.has(String(item.id));
+      const checkboxHtml = isPending && canApprove
+        ? `<div data-leave-row-check-wrap ${st.active ? '' : 'hidden'} style="display:flex; justify-content:flex-end; align-items:center;">
+             <input type="checkbox" class="approval-bulk-check" data-leave-row-check value="${item.id}" ${isSelected ? 'checked' : ''} aria-label="Pilih cuti #${item.id}" />
+           </div>`
+        : '';
+
+      return `
+        <tr>
+          <td>
+            <div class="attendance-cell-pair">
+              <div class="attendance-cell-main">
+                <strong>${formatDateTime(item.created_at)}</strong>
+                <span>Diajukan</span>
+              </div>
+              <div class="attendance-cell-sub">
+                <strong>${escapeHtml(item.employee_email || '-')}</strong>
+                <span>Pegawai</span>
+              </div>
             </div>
-            <div class="attendance-cell-sub">
-              <strong>${escapeHtml(item.employee_email || '-')}</strong>
-              <span>Pegawai</span>
+          </td>
+          <td class="approval-reason-cell">
+            <div class="attendance-cell-pair">
+              <div class="attendance-cell-main">
+                <strong><span class="badge">${escapeHtml(item.type)}</span></strong>
+                <span>Tipe</span>
+              </div>
+              <div class="attendance-cell-sub">
+                <strong class="approval-reason">${escapeHtml(item.reason || '-')}</strong>
+                <span>Alasan</span>
+              </div>
             </div>
-          </div>
-        </td>
-        <td class="approval-reason-cell">
-          <div class="attendance-cell-pair">
-            <div class="attendance-cell-main">
-              <strong><span class="badge">${escapeHtml(item.type)}</span></strong>
-              <span>Tipe</span>
+          </td>
+          <td>
+            <div class="attendance-cell-pair">
+              <div class="attendance-cell-main">
+                <strong>${formatDateRange(item.date_from, item.date_to)}</strong>
+                <span>Tanggal</span>
+              </div>
+              <div class="attendance-cell-sub">
+                <strong><span class="badge pending">${escapeHtml(item.status)}</span></strong>
+                <span>Status</span>
+              </div>
             </div>
-            <div class="attendance-cell-sub">
-              <strong class="approval-reason">${escapeHtml(item.reason || '-')}</strong>
-              <span>Alasan</span>
+          </td>
+          <td class="approval-cell-right">
+            <div data-leave-row-action-wrap ${st.active ? 'hidden' : ''}>
+              <div class="attendance-cell-pair approval-cell-actions">
+                <div class="attendance-cell-main" style="text-align:right;">
+                  ${canApprove ? `<button class="btn small primary approval-open" data-approval-type="leave" data-approval-id="${item.id}" data-approval-name="${htmlAttr(item.employee_email || '-')}">Review</button>` : '<strong>-</strong>'}
+                </div>
+                <div class="attendance-cell-sub" style="text-align:right;">
+                  <span>Aksi</span>
+                </div>
+              </div>
             </div>
-          </div>
-        </td>
-        <td>
-          <div class="attendance-cell-pair">
-            <div class="attendance-cell-main">
-              <strong>${formatDateRange(item.date_from, item.date_to)}</strong>
-              <span>Tanggal</span>
-            </div>
-            <div class="attendance-cell-sub">
-              <strong><span class="badge pending">${escapeHtml(item.status)}</span></strong>
-              <span>Status</span>
-            </div>
-          </div>
-        </td>
-        <td>
-          <div class="attendance-cell-pair approval-cell-actions">
-            <div class="attendance-cell-main">
-              ${canApprove ? `<button class="btn small primary approval-open" data-approval-type="leave" data-approval-id="${item.id}" data-approval-name="${htmlAttr(item.employee_email || '-')}">Review</button>` : '<strong>-</strong>'}
-            </div>
-            <div class="attendance-cell-sub">
-              <span>Aksi</span>
-            </div>
-          </div>
-        </td>
-      </tr>
-    `).join('');
+            ${checkboxHtml}
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    tbody.querySelectorAll('[data-leave-row-check]').forEach(box => {
+      box.addEventListener('change', () => {
+        if (box.checked) st.selected.add(box.value);
+        else st.selected.delete(box.value);
+        syncLeaveBulkUI();
+      });
+    });
+
+    syncLeaveBulkUI();
+  }
+
+  // =========================================================================
+  // 3. MOVEMENT & REHIRE BULK HANDLING
+  // =========================================================================
+  function syncMovementBulkUI() {
+    const st = bulkState.movement;
+    const toggleBtn = document.querySelector('[data-bulk-toggle="movement"]');
+    const toggleLabel = document.querySelector('[data-bulk-toggle-label="movement"]');
+    const actionsBar = document.querySelector('[data-bulk-actions="movement"]');
+    const countEl = document.querySelector('[data-bulk-count="movement"]');
+    const approveBtn = document.querySelector('[data-bulk-approve="movement"]');
+    const rejectBtn = document.querySelector('[data-bulk-reject="movement"]');
+    const selectAllBox = document.querySelector('[data-movement-select-all]');
+    const normalHead = document.querySelector('[data-movement-head-normal]');
+    const bulkHead = document.querySelector('[data-movement-head-bulk]');
+
+    const rowCheckWraps = document.querySelectorAll('[data-movement-row-check-wrap]');
+    const rowActionWraps = document.querySelectorAll('[data-movement-row-action-wrap]');
+    const rowBoxes = Array.from(document.querySelectorAll('[data-movement-row-check]'));
+
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-pressed', String(st.active));
+      toggleBtn.disabled = st.busy;
+      if (toggleLabel) toggleLabel.textContent = st.active ? 'Bulk Aktif' : 'Bulk';
+    }
+    if (actionsBar) actionsBar.hidden = !st.active;
+    if (normalHead) normalHead.hidden = st.active;
+    if (bulkHead) bulkHead.hidden = !st.active;
+
+    rowCheckWraps.forEach(w => w.hidden = !st.active);
+    rowActionWraps.forEach(w => w.hidden = st.active);
+
+    const selectableCount = rowBoxes.length;
+    const selectedCount = rowBoxes.filter(b => b.checked).length;
+
+    rowBoxes.forEach(b => {
+      b.disabled = st.busy;
+    });
+
+    if (selectAllBox) {
+      selectAllBox.disabled = st.busy || selectableCount === 0;
+      selectAllBox.checked = Boolean(selectableCount && selectedCount === selectableCount);
+      selectAllBox.indeterminate = selectedCount > 0 && selectedCount < selectableCount;
+    }
+
+    if (countEl) countEl.textContent = `${selectedCount} dipilih`;
+    if (approveBtn) approveBtn.disabled = st.busy || selectedCount === 0;
+    if (rejectBtn) rejectBtn.disabled = st.busy || selectedCount === 0;
+  }
+
+  function setupMovementBulkEvents() {
+    const toggleBtn = document.querySelector('[data-bulk-toggle="movement"]');
+    const selectAllBox = document.querySelector('[data-movement-select-all]');
+    const approveBtn = document.querySelector('[data-bulk-approve="movement"]');
+    const rejectBtn = document.querySelector('[data-bulk-reject="movement"]');
+
+    toggleBtn?.addEventListener('click', () => {
+      bulkState.movement.active = !bulkState.movement.active;
+      if (!bulkState.movement.active) {
+        bulkState.movement.selected.clear();
+        document.querySelectorAll('[data-movement-row-check]').forEach(b => { b.checked = false; });
+      }
+      syncMovementBulkUI();
+    });
+
+    selectAllBox?.addEventListener('change', () => {
+      const isChecked = selectAllBox.checked;
+      document.querySelectorAll('[data-movement-row-check]').forEach(b => {
+        b.checked = isChecked;
+        if (isChecked) bulkState.movement.selected.add(b.value);
+        else bulkState.movement.selected.delete(b.value);
+      });
+      syncMovementBulkUI();
+    });
+
+    document.querySelectorAll('[data-movement-row-check]').forEach(box => {
+      box.addEventListener('change', () => {
+        if (box.checked) bulkState.movement.selected.add(box.value);
+        else bulkState.movement.selected.delete(box.value);
+        syncMovementBulkUI();
+      });
+    });
+
+    approveBtn?.addEventListener('click', () => {
+      executeMovementBulkDecision('approve');
+    });
+
+    rejectBtn?.addEventListener('click', () => {
+      executeMovementBulkDecision('reject');
+    });
+  }
+
+  async function executeMovementBulkDecision(action) {
+    const st = bulkState.movement;
+    if (st.busy) return;
+    const selectedBoxes = Array.from(document.querySelectorAll('[data-movement-row-check]:checked'));
+    if (!selectedBoxes.length) return;
+
+    let note = '';
+    if (action === 'reject') {
+      const input = window.prompt(`Masukkan alasan penolakan untuk ${selectedBoxes.length} movement/rehire terpilih (wajib):`, '');
+      if (input === null) return;
+      if (!input.trim()) {
+        alert('Alasan penolakan wajib diisi.');
+        return;
+      }
+      note = input.trim();
+    } else {
+      if (!window.confirm(`Setujui ${selectedBoxes.length} movement/rehire terpilih?`)) return;
+      const input = window.prompt(`Catatan keputusan (opsional):`, '');
+      if (input !== null) note = input.trim();
+    }
+
+    st.busy = true;
+    syncMovementBulkUI();
+
+    const alertEl = document.getElementById('movementAlert');
+    if (alertEl) {
+      alertEl.style.display = 'block';
+      alertEl.className = 'alert info';
+      alertEl.textContent = `Memproses 0 dari ${selectedBoxes.length} request movement...`;
+    }
+
+    let successCount = 0;
+    let failCount = 0;
+    const failures = [];
+
+    for (let i = 0; i < selectedBoxes.length; i++) {
+      const box = selectedBoxes[i];
+      const id = parseInt(box.value, 10);
+      const isRehire = (box.dataset.type || '').toUpperCase() === 'REHIRE';
+
+      if (alertEl) alertEl.textContent = `Memproses ${i + 1} dari ${selectedBoxes.length} request movement...`;
+
+      let endpoint = '';
+      if (isRehire) {
+        endpoint = action === 'reject' ? `/employees/rehire-requests/${id}/reject` : `/employees/rehire-requests/${id}/approve`;
+      } else {
+        endpoint = action === 'reject' ? `/employees/movements/${id}/reject` : `/employees/movements/${id}/approve`;
+      }
+
+      try {
+        const payload = action === 'reject' ? { reason: note, rejection_reason: note } : { note: note || null };
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+          },
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        if (res.ok && result.ok) {
+          successCount++;
+        } else {
+          failCount++;
+          failures.push(result.message || `Request #${id} gagal diproses`);
+        }
+      } catch (err) {
+        failCount++;
+        failures.push(`Request #${id}: ${err.message || 'Kesalahan jaringan'}`);
+      }
+    }
+
+    st.busy = false;
+    st.selected.clear();
+
+    if (alertEl) {
+      alertEl.style.display = 'block';
+      alertEl.className = failCount === 0 ? 'alert success' : 'alert warning';
+      alertEl.textContent = `${successCount} berhasil, ${failCount} gagal dari ${selectedBoxes.length} request movement. ${failures.length ? failures[0] : ''}`;
+    }
+
+    setTimeout(() => {
+      window.location.reload();
+    }, 1500);
   }
 
   function showError(tbody, message) {
@@ -663,7 +1384,7 @@
     modal.classList.remove('show');
   });
 
-  // Approval actions
+  // Approval single actions
   document.getElementById('btnApprovalApprove')?.addEventListener('click', () => {
     processApproval('approve');
   });
@@ -686,7 +1407,7 @@
 
     const endpoint = type === 'attendance'
       ? (action === 'reject' ? '/api/attendance/reject' : '/api/attendance/approve')
-      : '/api/leave/approve';
+      : (action === 'reject' ? '/api/leave/reject' : '/api/leave/approve');
     const payload = { id: parseInt(id, 10), request_kind: kind, action, note: note || null };
 
     const btnApprove = document.getElementById('btnApprovalApprove');
@@ -727,6 +1448,11 @@
       alert('Terjadi kesalahan saat memproses approval');
     });
   }
+
+  // Setup event listeners
+  setupAttendanceBulkEvents();
+  setupLeaveBulkEvents();
+  setupMovementBulkEvents();
 
   // Initial load
   const requestedTab = new URLSearchParams(window.location.search).get('tab') || 'attendance';

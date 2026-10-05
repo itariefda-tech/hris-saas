@@ -246,7 +246,10 @@ def test_locked_calculation_after_submission_blocks_approval(bulk_env):
 def test_desktop_mobile_pages_render(bulk_env):
     assert bulk_env["client"].get("/dashboard/employee/attendance-bulk").status_code == 200
     bulk_env["actor"][0] = _stage6_actor()
-    assert bulk_env["client"].get("/dashboard/approvals/attendance-bulk").status_code == 200
+    response = bulk_env["client"].get("/dashboard/approvals/attendance-bulk")
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/dashboard/admin/approvals") or "/dashboard/admin/approvals" in response.headers["Location"]
+    assert bulk_env["client"].get("/dashboard/admin/approvals").status_code == 200
 
 
 def test_bulk_tab_visible_with_manage_attendance_permission(bulk_env, monkeypatch):
@@ -255,11 +258,12 @@ def test_bulk_tab_visible_with_manage_attendance_permission(bulk_env, monkeypatc
     monkeypatch.setattr(r, "_effective_permissions_for", lambda user: {
         **original_permissions(user), "approve_requests": False, "manage_attendance": True,
     })
-    page = bulk_env["client"].get("/dashboard/approvals/attendance-bulk")
+    page = bulk_env["client"].get("/dashboard/admin/approvals")
     assert page.status_code == 200
     html = page.get_data(as_text=True)
-    assert 'href="/dashboard/approvals/attendance-bulk"' in html
-    assert '<span class="hr-binder-tab__label">Approval Bulk</span>' in html
+    assert 'href="/dashboard/admin/approvals' in html or 'href="/dashboard/admin/approvals"' in html
+    assert '<span class="hr-binder-tab__label">Manual Approval</span>' in html
+    assert 'data-bulk-toggle="attendance"' in html
 
 
 def test_bulk_review_lists_all_scoped_projects_from_last_seven_submission_days(bulk_env):
@@ -294,16 +298,13 @@ def test_bulk_review_lists_all_scoped_projects_from_last_seven_submission_days(b
         conn.close()
 
     env["actor"][0] = _stage6_actor()
-    page = env["client"].get("/dashboard/approvals/attendance-bulk")
+    redirect_resp = env["client"].get("/dashboard/approvals/attendance-bulk")
+    assert redirect_resp.status_code == 302
+    page = env["client"].get("/dashboard/admin/approvals")
     assert page.status_code == 200
     html = page.get_data(as_text=True)
-    assert "Approval Bulk" in html and "7 hari kalender terakhir" in html
-    assert "Kembali ke Approval" not in html
-    assert "Muat ulang" not in html
-    assert 'data-recent-approvals' in html
-    assert 'data-bulk-history' not in html
-    assert '/static/js/attendance_bulk.js?v=' in html
-    assert '/static/css/attendance_bulk.css?v=' in html
+    assert "Manual Approval" in html
+    assert 'data-bulk-toggle="attendance"' in html
     listed = env["client"].get("/api/attendance/bulk?review=1")
     assert listed.status_code == 200
     rows = listed.get_json()["data"]
