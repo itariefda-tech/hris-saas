@@ -45,14 +45,15 @@ perubahan Payroll.
 ### Ringkasan posisi sekarang untuk owner
 
 **Koreksi terbaru: penghasilan Payroll dimiliki per employee, bukan per jabatan.**
-Setup individual kini disiapkan lokal dengan peserta dari Assignment efektif,
+Setup individual kini terpasang di VPS dengan peserta dari Assignment efektif,
 Compensation `EMPLOYEE_RATE` dan link employee immutable. Position menjadi konteks
 penempatan/tunjangan bila applicable, bukan sumber otomatis gaji pokok atau FIX OT.
 Acuan Excel dipakai secara eksplisit untuk employee terpilih; dua employee dengan
 jabatan sama dapat mempunyai nominal berbeda. Tarif Position lama tetap riwayat,
 tidak dianggap sebagai konfigurasi individual yang lengkap. Upgrade schema dan
-deployment VPS untuk koreksi ini belum dilakukan; checkpoint VPS sebelumnya di
-bawah masih memakai versi sebelum koreksi.
+deployment VPS selesai pada code `c958aee`: backup/rehearsal menjaga isi 223 tabel
+lama, integrity OK dan foreign key nol. Aplikasi healthy; 25 peserta tersedia.
+Checkpoint VPS sebelumnya di bawah merupakan riwayat sebelum koreksi individual.
 [Bukti koreksi individual](../../07-EVIDENCE/payroll-employee-setup-2026-10-05.md).
 
 **Aktivasi UAT VPS 5 Oktober 2026 telah diizinkan pengguna.** Schema additive
@@ -83,8 +84,8 @@ Tarif kosong Lookup ditetapkan **nonaktif khusus periode ini**, dan null source
 tetap dipertahankan. Tarif September dibaca dari Lookup!F38:G41/H39 melalui
 extract private; divisor sumber M38:M41 adalah 21, bukan jumlah hadir employee.
 
-**Checkpoint lokal konfigurasi server:** form mencakup rentang berlaku,
-scheduled payday 30 September, mapping canonical Position, active/inactive rate,
+**Checkpoint konfigurasi server (tersedia di VPS):** form mencakup rentang berlaku,
+scheduled payday 30 September, employee dari Assignment canonical, active/inactive rate,
 27 komponen, BPJS per-program, PPh21 dan source/reference transaksi. Save memakai
 Compensation draft sebagai owner tarif, lalu konfigurasi immutable versioned
 per Site/periode. Reload server, idempotent retry, stale-version dan scoped guards
@@ -111,11 +112,12 @@ ID worktree lokal tidak diasumsikan sama dengan ID VPS. Nama ganda/tenant salah
 ditolak. File tarif private tetap perlu diprovision pada runtime tujuan dan tidak
 terdistribusi melalui Git.
 
-- **Tersedia lokal:** sheet Lookup PMR BITUNG, 48 tarif bulan/jabatan
+- **Tersedia di runtime VPS:** sheet Lookup PMR BITUNG, 48 tarif bulan/jabatan
   CHIEF/DANRU/SECWAN/SO, 7 komponen tarif dan Schedule. Source private terikat pada
   tenant/Site yang telah diverifikasi, di luar Git. Tidak ada baris personal yang diimpor.
-- **Flow setup:** pilih PT. PRIMA MAKMUR BITUNG → pilih bulan/tahun → pilih jabatan →
-  tinjau tarif Excel → aktif/nonaktif eksplisit → pilih Position → Periksa Setup →
+- **Flow setup:** pilih PT. PRIMA MAKMUR BITUNG → pilih bulan/tahun → pilih employee →
+  isi penghasilan individual atau gunakan acuan Excel secara eksplisit →
+  aktif/nonaktif komponen → Periksa Setup →
   simpan versi server dengan status DRAFT.
   Default khusus periode 2026-09 berasal dari keputusan pengguna; periode lain
   tetap memerlukan pilihan eksplisit. REPORT/Timesheet memuat header
@@ -123,11 +125,11 @@ terdistribusi melalui Git.
 - **Project lain:** form setup disembunyikan; alert muncul sejak HTML awal di seluruh
   parent tab. API menolak Project tanpa source binding. Flow existing tetap mengikuti
   scope Project yang sama.
-- **Batas:** konfigurasi server lokal belum approved atau terpasang di VPS. Effective date,
+- **Batas:** storage individual sudah terpasang di VPS; konfigurasi belum approved. Effective date,
   approved compensation, BPJS/PPh21, payroll run/review dan net final masih terbuka.
   Pemeriksaan setup tidak menghitung gaji atau mengotorisasi pembayaran.
-- **Berikutnya:** rollout konfigurasi versioned server untuk PT. PRIMA MAKMUR BITUNG, tanggal berlaku
-  dan approval tarif; setelah itu peserta/run/review dari sumber canonical.
+- **Berikutnya:** UAT save/reload per employee untuk PT. PRIMA MAKMUR BITUNG,
+  lalu validasi tanggal berlaku dan approval tarif; setelah itu peserta/run/review dari sumber canonical.
   Pengembangan dan semua automated test menggunakan data disposable. Target operasional,
   cutover dan deployment membutuhkan authorization terpisah.
 - **UAT terdahulu:** owner menerima bentuk/alur draft sebelum arahan PT. PRIMA MAKMUR BITUNG.
@@ -182,8 +184,10 @@ hasil UAT bukan alasan meminta attendance atau keputusan operator untuk developm
 ### Dari halaman mana mulai, dan lanjut batch mana?
 
 Buka **Payroll Management → Setup Payroll**. Pada filter Project pilih
-**PT. PRIMA MAKMUR BITUNG**, lalu pilih periode dan jabatan Lookup. Komponen
-diisi dari tarif Excel PMR BITUNG; nilai kosong dilengkapi secara eksplisit.
+**PT. PRIMA MAKMUR BITUNG**, lalu pilih periode dan employee. Isi penghasilan
+individual; acuan Lookup Excel hanya diterapkan bila operator memilihnya secara
+eksplisit untuk employee tersebut. Jabatan mengikuti Assignment sebagai konteks
+tunjangan, bukan pemilik gaji. Tarif sumber kosong tetap null dan nonaktif untuk periode ini.
 **Periksa Setup** memvalidasi configuration dan menampilkan tahap yang masih terbuka.
 **Simpan versi setup ke server** menyimpan draft tarif melalui Compensation,
 lalu konfigurasi Site/periode dengan mapping dan reference immutable. Kedua
@@ -220,11 +224,11 @@ flowchart LR
 | Tahap | Hasil dan syarat selesai | Posisi sekarang |
 |---|---|---|
 | **1. Source PT. PRIMA MAKMUR BITUNG** | Source workbook dipetakan ke canonical tenant/Site; tidak mengimpor personal records sebagai master baru. | Lookup 48 tarif bulan/jabatan disiapkan private. Header periode berbeda tetap terlihat. |
-| **2. Setup konfigurasi** | Tarif dan periode versioned/effective-dated dengan canonical mapping; persetujuan tetap melalui Compensation. | Server draft persistence + Save/Reload + parameter lengkap diimplementasikan lokal. VPS migration/activation dan approval belum dilakukan. |
+| **2. Setup konfigurasi** | Tarif dan periode versioned/effective-dated dengan canonical mapping; persetujuan tetap melalui Compensation. | Draft individual + Save/Reload + parameter lengkap dan schema terpasang di VPS. UAT operator dan approval tarif belum dilakukan. |
 | **3. Validasi tarif dan formula** | Approved source, tahun berlaku, applicable BPJS/PPh21 dan rekonsiliasi memenuhi Formula Gate. | Source tarif aktual tersedia; tahun/effective date, statutory dan acceptance masih terbuka. Net final belum dihitung. |
 | **4. Run dan review** | Peserta/snapshot/retry/exception/review terhubung ke approved compensation dan authority ADR-005. | Lifecycle run GMI baru belum dibangun; flow existing tetap canonical. |
 | **5. Pembayaran dan laporan** | Bank/cash, register, slip dan settlement merujuk snapshot approved yang sama. | Slip/export existing tersedia; lifecycle GMI penuh belum tersedia. |
-| **6. UAT aktual dan aktivasi** | Rehearsal, reconciliation, recovery, acceptance dan authorization target terpenuhi. | Belum diotorisasi untuk migration, deployment atau payment aktual. |
+| **6. UAT aktual dan aktivasi** | Rehearsal, reconciliation, recovery, acceptance dan authorization target terpenuhi. | Migration/deployment Setup telah diotorisasi dan selesai; UAT operator serta payment aktual belum selesai/diotorisasi. |
 
 Pemetaan ke fase existing: **1 = B/D + grain K**, **2 = A/B/C/D/E/F + G1**,
 **3 = H/I + Formula Gate**, **4 = J/K/L + G2**, **5 = M/N**, **6 = O**.
@@ -244,7 +248,7 @@ actual source/policy acceptance; fixture PASS tidak menciptakan fakta tersebut.
   source/transaction owner masing-masing; nominal per employee tidak diganti dengan
   angka generic atau diambil otomatis dari workbook sebagai payroll resmi.
 - Master versioned server, approval, run/review, statutory dan payment dikerjakan
-  bertahap. Server draft persistence tersedia lokal; belum memenuhi approved production configuration.
+  bertahap. Server draft individual tersedia di VPS; belum memenuhi approved production configuration.
 - Bank integration, GL/Client invoice, analytics, domain lain dan deployment tidak
   ditambahkan ke task setup ini. Approved history dan sumber ADR-005 dipertahankan.
 

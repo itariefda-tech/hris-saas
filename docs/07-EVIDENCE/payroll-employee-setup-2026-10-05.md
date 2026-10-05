@@ -5,7 +5,7 @@ status: ACTIVE
 module: payroll
 owner: payroll
 last_verified: 2026-10-05
-verified_against_commit: worktree
+verified_against_commit: c958aee21388925b6318d499f2d4e9d5f719f64e
 code_references:
   - services/payroll_compensation.py
   - services/payroll_setup_configuration.py
@@ -22,7 +22,7 @@ The owner corrected the model: Payroll earnings belong to each employee; Positio
 is an optional variable for position allowance. This supersedes the earlier Setup
 UI that mapped a workbook role to one rate for every employee in that Position.
 
-## Implemented locally
+## Implemented and deployed
 
 - Setup chooses an exact employee from effective dated Assignment on the selected
   canonical Site and period, including ended historical assignments. Employees with
@@ -64,15 +64,30 @@ runs the same installers, and compares all original table row digests. No source
 employees, rates, approvals, Attendance or payroll results are seeded. Backups
 remain available; no automatic destructive restore is performed.
 
-This correction has not been promoted to main, deployed, or migrated on the VPS.
-The previous [VPS checkpoint](payroll-pmr-uat-storage-2026-10-05.md) remains the live
-Position-based version until controlled release and upgrade. A live upgrade must
-be done with current target checks, verified private backup/rehearsal and operator
-authorization; do not deploy a new UI and claim employee persistence without schema.
+Code commit `c958aee` was atomically published to dev/main and deployed as
+`hris-saas-app:c958aee21388`. The deploy gates and consistent database backup passed.
+The explicit VPS rehearsal and live upgrade each preserved all **223 original
+tables**, with integrity `ok` and zero foreign-key violations. The application was
+stopped briefly for the live row-preservation comparison and restarted successfully.
+Recovery files are retained privately under `/opt/hris-saas-data/backups/`:
+`presensi-before-employee-c958aee-20261005.db` and its `.rehearsal` copy, plus the
+separate rehearsal and deploy backups. No employee data, tariff approvals, time
+approvals or payroll results were created. Runtime is healthy and public health
+reports ready. Read-only postflight confirms employee storage available, 25 dated
+participants, zero Compensation/Setup records and unchanged private source SHA.
+Authenticated operator save/reload on real data remains manual UAT; local browser
+verification uses disposable fixtures.
 
 ## Verification
 
-The final combined regression result is recorded after completion. Earlier browser
+Source/configuration/identity: 43 cases passed in the combined run before a later
+migration mismatch stopped that run (60 passed, 1 failed). That mismatch came from
+changing trigger definitions while the test process still held the prior installer
+in memory. The stable Compensation/employee/browser package then passed **23 tests,
+0 failed, 0 skipped**. The standalone final migration check passed, and post-merge
+Payroll browser/readiness smoke passed **8 tests, 0 failed, 0 skipped**.
+Project scope regression passed **33 tests, 0 failed, 0 skipped**. The three
+main groups cover 99 passing cases; the extra eight smoke cases overlap. Earlier browser
 verification passed both cases (save/reload, two employees, retry, desktop/mobile,
 dark/light, failed storage and other-Project scope). A template encoding defect
 introduced during editing was found by browser testing and fixed; test fixtures
