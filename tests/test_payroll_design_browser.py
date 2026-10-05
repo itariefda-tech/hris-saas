@@ -18,12 +18,14 @@ def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configur
     page.locator('#pdTabConfig').click()
     assert 'Gross follows' in page.locator('#pdRecommendation').inner_text()
     assert page.locator('#gmiTabDesign').inner_text()=='Setup Payroll'
-    page.locator('#pdPosition').select_option('07:SO');page.locator('#pdTabComponents').click()
+    page.locator('#pdEmployee').select_option('50500');page.locator('#pdPosition').select_option('07:SO');page.locator('#pdTabComponents').click()
+    assert page.locator('[data-component="BASE"]').input_value()==''
+    page.locator('#pdUseReference').click()
     assert page.locator('[data-component="BASE"]').input_value()=='3500000'
     assert page.locator('[data-component-mode="OTHER"]').input_value()=='INACTIVE'
     assert page.locator('[data-component="OTHER"]').is_disabled()
     assert source['rates'][0]['components'][-1]['value'] is None
-    page.locator('#pdCanonicalPosition').select_option(str(pid))
+    assert page.locator('#pdCanonicalPosition').input_value()==str(pid)
     page.locator('[data-component="BASE"]').fill('3600000')
     posted=[]
     page.on('request',lambda request:posted.append(request.url) if request.method=='POST' and '/api/payroll/' in request.url else None)
@@ -34,18 +36,18 @@ def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configur
     assert saved.value.json()['data']['saved']['state']=='DRAFT'
     assert '/api/payroll/compensation' in posted[0] and '/api/payroll/setup/configuration?' in posted[1]
     assert 'versi 1' in page.locator('#pdResults').inner_text().lower()
-    page.reload(wait_until='networkidle');page.locator('#pdPosition').select_option('07:SO');page.locator('#pdTabComponents').click()
+    page.reload(wait_until='networkidle');page.locator('#pdEmployee').select_option('50500');page.locator('#pdTabComponents').click()
     assert page.locator('[data-component="BASE"]').input_value()=='3600000'
     assert page.locator('#pdCanonicalPosition').input_value()==str(pid)
     assert 'DRAFT' in page.locator('#pdCompensationStatus').inner_text()
-    assert '1 employee' in page.locator('#pdCohort').inner_text()
-    page.locator('#pdTabConfig').click();page.locator('#pdPosition').select_option('07:DANRU');page.locator('#pdTabComponents').click()
-    page.locator('#pdCanonicalPosition').select_option(str(pid2))
+    assert '50500' in page.locator('#pdCohort').inner_text()
+    page.locator('#pdTabConfig').click();page.locator('#pdEmployee').select_option('50501');page.locator('#pdPosition').select_option('07:DANRU');page.locator('#pdTabComponents').click();page.locator('#pdUseReference').click()
+    assert page.locator('#pdCanonicalPosition').input_value()==str(pid2)
     page.locator('[data-component="BASE"]').fill('4100000')
     with page.expect_response(lambda r:'/api/payroll/setup/configuration?' in r.url and r.request.method=='POST') as second:
         page.locator('#pdSave').click()
     assert second.value.status==200 and second.value.json()['data']['saved']['version_no']==2
-    page.locator('#pdTabConfig').click();page.locator('#pdPosition').select_option('07:SO');page.locator('#pdTabComponents').click()
+    page.locator('#pdTabConfig').click();page.locator('#pdEmployee').select_option('50500');page.locator('#pdTabComponents').click()
     assert page.locator('[data-component="BASE"]').input_value()=='3600000'
     page.locator('[data-component="BASE"]').fill('3700000')
     def reject_configuration(route):
@@ -61,7 +63,7 @@ def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configur
         page.locator('#pdSave').click()
     assert retried.value.status==200,retried.value.text()
     assert conn.execute('SELECT COUNT(*) FROM payroll_compensation_revisions').fetchone()[0]==drafts
-    page.reload(wait_until='networkidle');page.locator('#pdPosition').select_option('07:SO');page.locator('#pdTabComponents').click()
+    page.reload(wait_until='networkidle');page.locator('#pdEmployee').select_option('50500');page.locator('#pdTabComponents').click()
     assert page.locator('[data-component="BASE"]').input_value()=='3700000'
     with page.expect_response(lambda r:'/api/payroll/setup?' in r.url and r.request.method=='POST') as checked:
         page.locator('#pdCalculate').click()

@@ -157,7 +157,7 @@ Hasil `PROJECT_SETUP` selalu `production_authorized=false`,
 tanggal berlaku/approved compensation, approved/locked Timesheet/Overtime, statutory
 dan payroll run yang belum tersedia. API tidak menulis payroll atau profile.
 
-### Konfigurasi Project versioned — 5 Oktober 2026 (lokal)
+### Konfigurasi periode dan penghasilan per Employee — 5 Oktober 2026 (lokal)
 
 Setup sekarang mempunyai Pengaturan, Komponen, BPJS/Pajak/Transaksi, dan Review.
 `GET/POST /api/payroll/setup/configuration?site_id=...` membaca/menyimpan draft
@@ -170,13 +170,21 @@ PT. PRIMA MAKMUR BITUNG tetap fail closed.
 `payroll_setup_configuration_revisions` menyimpan periode, rentang berlaku, tanggal
 bayar terjadwal, masa pajak/bulan iuran, usulan rounding/absence/tax method, parameter
 per-program BPJS dan penggunaan/reference komponen. Tabel link menyimpan mapping
-Lookup → canonical `positions.id` → versi Compensation. **Nominal tarif hanya ada
+Employee (`employees.id`) → versi Compensation `EMPLOYEE_RATE`. Position adalah
+konteks Assignment dan tunjangan bila applicable, bukan pemilik gaji pokok.
+Link Position lama tetap immutable sebagai riwayat; tidak diubah otomatis menjadi
+penghasilan individual. **Nominal tarif hanya ada
 di `payroll_compensation_lines`**, tidak disalin menjadi rate owner baru. Metadata
 konfigurasi dan link immutable, bertanggal/beralasan/ber-actor, dan mempunyai previous
 revision, optimistic version serta durable request-key receipt. Source fingerprint
 yang berubah ditampilkan sebagai stale, termasuk pada setiap rate link lama.
 
-Save UI pertama membuat/merevisi draft melalui lifecycle Compensation existing,
+Employee dipilih dari Assignment efektif (termasuk riwayat ENDED) pada Site/periode.
+Assignment yang ambigu atau merujuk Position invalid ditandai belum eligible; tidak
+ditebak. Employee tanpa Position tetap dapat menyimpan penghasilan individual;
+tunjangan jabatan aktif memerlukan Position valid. Nominal baru kosong sampai diisi individual atau operator secara eksplisit
+menggunakan acuan Excel untuk employee terpilih. Dua employee dengan jabatan sama
+dapat mempunyai gaji berbeda. Save UI pertama membuat/merevisi draft `EMPLOYEE_RATE` melalui lifecycle Compensation existing,
 kemudian menyimpan versi konfigurasi; keduanya **dua transaksi**. Bila konfigurasi
 gagal, UI menyebut revision tarif yang sudah tersimpan; retry tanpa mengubah input
 memakai receipt yang sama dan tidak membuat tarif ganda. Approved tarif tidak
@@ -187,8 +195,7 @@ tetap prerequisite lifecycle Compensation.
 
 Tujuh tarif mempunyai pilihan aktif/nonaktif dan unit. BASE/FIX_OT/tunjangan jabatan
 tetap MONTHLY; allowance lain dapat menyatakan unit ketika aktif. Nonaktif tidak
-membuat compensation line, sementara null pada source tetap null. Duplikasi mapping
-Position, link tenant/Site/interval/source salah, nominal negatif, configuration
+membuat compensation line, sementara null pada source tetap null. Duplikasi employee dalam satu versi, link employee/tenant/Site/interval/source salah, nominal negatif, configuration
 stale dan pencabutan sumber mandatory ditolak. Sumber actual Overtime/unpaid
 classification mengikuti owner approved time; total workbook hanya reference.
 Statutory tidak dapat dinonaktifkan secara global sebagai jalan pintas.
@@ -228,14 +235,20 @@ melalui `--tax-method GROSS --rounding HALF_UP_IDR --tax-rule-reference ...
 --recommendation-reference ...`; berlaku hanya pada period yang ditentukan. Saved
 settings selalu mengalahkan rekomendasi default. Other periods tetap unresolved.
 
-Pasang `20260926_payroll_compensation_batch2.sql` dan approval foundation lebih
-dahulu, kemudian jalankan `scripts/payroll/install_setup_configuration.py --database
-<target-yang-diverifikasi>`. Tidak ada migration atau feature activation pada startup/GET.
+Approval foundation tetap prerequisite. Installer explicit
+`scripts/payroll/install_employee_setup.py --database <target> --backup <path-baru>`
+melakukan backup/rehearsal tanpa mutation target secara default; `--apply` hanya
+untuk target yang telah diotorisasi. Upgrade Compensation memperluas CHECK record
+type melalui rebuild transactional yang mempertahankan seluruh ID/data/material
+approved; trigger dan FK diverifikasi. Setup menambah tabel link employee, tanpa
+backfill atau penghapusan link Position lama. SQL versi lama tetap disimpan.
+`resolve(..., rate_scope="EMPLOYEE")` menolak fallback gaji pokok ke tarif Position;
+mode legacy tetap tersedia bagi consumer terdahulu, bukan dipakai Setup individual. Tidak ada migration atau feature activation pada startup/GET.
 Direktori sumber dibaca dari environment `PAYROLL_SETUP_SOURCE_DIR`; default lokal
 adalah `instance/private/payroll-setup`. Pada VPS gunakan direktori privat di volume
 persistent, terpisah dari Git dan image, dengan file terikat tenant/Site. Schema dan
 `PAYROLL_COMPENSATION_ENABLED` dipasang/diaktifkan eksplisit setelah backup dan
-rehearsal; deployment aplikasi sendiri tidak memasang schema. Browser draft terdahulu tidak dimigrasikan
+rehearsal; upgrade employee baru ini belum diterapkan ke VPS; deployment aplikasi sendiri tidak memasang schema. Browser draft terdahulu tidak dimigrasikan
 otomatis sebagai master; reload sekarang membaca konfigurasi server.
 Endpoint `/api/payroll/design-preview` dan service draft terdahulu tetap tersedia
 untuk compatibility/tests, tetapi halaman Setup tidak memanggilnya.
@@ -417,6 +430,11 @@ Decision packets, unresolved owner decisions dan final exit criteria ada pada
 Owner telah menerima skema cutoff 16–15 (contoh September dibayar 30 September),
 skema kalender (September dibayar 10 Oktober), pemisahan earning/payment/tax period,
 serta arah rate effective-dated Site + Position dengan approved Employee exception.
+**Koreksi owner 5 Oktober 2026:** arah Position baseline tersebut dipertahankan sebagai
+kontrak compatibility lama; Setup baru memakai penghasilan per employee. Individual
+rate tidak memerlukan baseline gaji jabatan. Position hanya konteks penempatan dan
+tunjangan bila applicable; resolver scope `EMPLOYEE` menolak fallback ke baseline
+Position untuk gaji pokok. Riwayat approved lama tidak diubah.
 Detail yang masih memerlukan pengesahan berada pada
 [operator answer sheet](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#batch-3--operator-answer-sheet-and-implementation-boundary).
 Arah policy telah diterima; ini belum formula freeze atau aktivasi production.

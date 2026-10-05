@@ -16,7 +16,7 @@ import uuid
 from services.payroll_components import proposed_gmi_components
 from services.approval_routing.foundation import ApprovalRoutingService, ApprovalRoutingError, material_checksum
 
-MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20260926_payroll_compensation_batch2.sql'
+MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261005_payroll_compensation_employee_rates.sql'
 PREFIX = 'payroll_compensation_'
 VERSION = 'compensation.resolution.v1'
 
@@ -54,10 +54,24 @@ def decimal_value(value):
 
 
 def install_schema(conn):
-    """Explicit additive migration, caller must select a safe target. No auto-seed."""
+    """Explicit schema installation/upgrade. Existing record IDs and sealed material are preserved."""
     if conn.in_transaction:
         raise CompensationError('COMPENSATION_MIGRATION_TRANSACTION_OPEN')
-    conn.execute('PRAGMA foreign_keys=ON')
+    existing = conn.execute("SELECT sql FROM sqlite_master WHERE name='payroll_compensation_records'").fetchone()
+    upgrading = bool(existing and 'EMPLOYEE_RATE' not in existing[0])
+    previous_fk = conn.execute('PRAGMA foreign_keys').fetchone()[0]
+    previous_alter = conn.execute('PRAGMA legacy_alter_table').fetchone()[0]
+    if upgrading:
+        legacy=sqlite3.connect(':memory:')
+        try:
+            legacy.executescript((MIGRATION.parent/'20260926_payroll_compensation_batch2.sql').read_text(encoding='utf-8'))
+            original=legacy.execute("SELECT sql FROM sqlite_master WHERE name='payroll_compensation_records'").fetchone()[0]
+            if re.sub(r'\s+','',existing[0])!=re.sub(r'\s+','',original):
+                raise CompensationError('COMPENSATION_SCHEMA_DRIFT')
+        finally:
+            legacy.close()
+        if conn.execute('PRAGMA foreign_key_check').fetchall():
+            raise CompensationError('COMPENSATION_MIGRATION_FOREIGN_KEYS')
     statements, buffer = [], ''
     for line in MIGRATION.read_text(encoding='utf-8').splitlines(True):
         buffer += line
@@ -66,8 +80,27 @@ def install_schema(conn):
             buffer = ''
     if buffer.strip():
         raise CompensationError('COMPENSATION_MIGRATION_INCOMPLETE')
-    conn.execute('BEGIN IMMEDIATE')
     try:
+        if upgrading:
+            conn.execute('PRAGMA foreign_keys=OFF')
+            conn.execute('PRAGMA legacy_alter_table=ON')
+        else:
+            conn.execute('PRAGMA foreign_keys=ON')
+        conn.execute('BEGIN IMMEDIATE')
+        if upgrading:
+            original_objects=[r[0] for r in conn.execute("SELECT sql FROM sqlite_master WHERE tbl_name='payroll_compensation_records' AND type IN ('index','trigger') AND sql IS NOT NULL")]
+            before = [tuple(r) for r in conn.execute('SELECT * FROM payroll_compensation_records ORDER BY id')]
+            # Preserve IDs, sealed revisions and all referring tables. Only widen record type.
+            definition = statements[0].replace('payroll_compensation_records', 'payroll_compensation_records_upgrade', 1)
+            conn.execute(definition)
+            conn.execute('INSERT INTO payroll_compensation_records_upgrade SELECT * FROM payroll_compensation_records')
+            conn.execute('DROP TABLE payroll_compensation_records')
+            conn.execute('ALTER TABLE payroll_compensation_records_upgrade RENAME TO payroll_compensation_records')
+            conn.execute('DROP TRIGGER IF EXISTS trg_comp_line_baseline')
+            original_objects=[sql for sql in original_objects if 'trg_comp_record_scope' not in sql]
+            if before != [tuple(r) for r in conn.execute('SELECT * FROM payroll_compensation_records ORDER BY id')]:
+                raise CompensationError('COMPENSATION_MIGRATION_DATA_CHANGED')
+            for sql in original_objects: conn.execute(sql)
         for statement in statements:
             conn.execute(statement)
         # Verify actual table shape against the same SQL in a disposable schema.
@@ -86,10 +119,16 @@ def install_schema(conn):
                     raise CompensationError('COMPENSATION_SCHEMA_DRIFT')
         finally:
             expected.close()
+        if conn.execute('PRAGMA foreign_key_check').fetchall():
+            raise CompensationError('COMPENSATION_MIGRATION_FOREIGN_KEYS')
         conn.commit()
     except Exception:
         conn.rollback()
         raise
+    finally:
+        if upgrading:
+            conn.execute('PRAGMA legacy_alter_table=' + str(previous_alter))
+            conn.execute('PRAGMA foreign_keys=' + str(previous_fk))
 
 
 class CompensationService:
@@ -106,6 +145,7 @@ class CompensationService:
         return user
 
     def _scope(self, actor, row, *, allow_missing_position=False):
+        allow_missing_position = allow_missing_position or row.get('record_type')=='EMPLOYEE_RATE' and row['position_id'] is None
         site = self.conn.execute('SELECT * FROM sites WHERE id=? AND tenant_id=?', (row['site_id'], self.tenant_id)).fetchone()
         position = self.conn.execute('SELECT id FROM positions WHERE id=? AND tenant_id=? AND deleted_at IS NULL', (row['position_id'], self.tenant_id)).fetchone()
         if not site or (not position and not (allow_missing_position and row['position_id'] is None)):
@@ -195,9 +235,13 @@ class CompensationService:
                 if old['status'] in ('DRAFT','PENDING_APPROVAL'):
                     self._cancel(old, actor, user.user_id, 'REVISION_REPLACED')
             self._scope(actor, clean)
-            if clean['record_type'] not in ('SITE_POSITION_RATE','EMPLOYEE_EXCEPTION') or (clean.get('employee_id') is None) != (clean['record_type']=='SITE_POSITION_RATE'):
+            if clean['record_type'] not in ('SITE_POSITION_RATE','EMPLOYEE_EXCEPTION','EMPLOYEE_RATE') or (clean.get('employee_id') is None) != (clean['record_type']=='SITE_POSITION_RATE'):
                 raise CompensationError('COMPENSATION_INVALID_TYPE',422)
             start = iso(clean['effective_from']); end = iso(clean['effective_to']) if clean.get('effective_to') else None
+            if clean['record_type']=='EMPLOYEE_RATE' and clean['position_id'] is None and any(l['component_code']=='POSITION_ALLOWANCE' for l in clean['lines']):
+                raise CompensationError('COMPENSATION_POSITION_ALLOWANCE_REQUIRES_POSITION',422)
+            if clean['record_type']=='EMPLOYEE_RATE' and not self.conn.execute("SELECT 1 FROM assignments WHERE tenant_id=? AND employee_id=? AND site_id=? AND status IN ('ACTIVE','ENDED') AND start_date<=? AND (end_date IS NULL OR end_date>=?)",(self.tenant_id,clean['employee_id'],clean['site_id'],end or start,start)).fetchone():
+                raise CompensationError('COMPENSATION_EMPLOYEE_ASSIGNMENT_REQUIRED',422)
             if end and end < start or not clean.get('reason') or not clean.get('policy_version') or not clean['lines']:
                 raise CompensationError('COMPENSATION_INVALID_PAYLOAD',422)
             if old:
@@ -248,8 +292,11 @@ class CompensationService:
         clause=''; params=[self.tenant_id]
         for column,values in (('site_id',site_ids),('position_id',position_ids)):
             if values is not None:
-                if not values: return []
-                clause+=' AND r.'+column+' IN ('+','.join('?' for _ in values)+')'
+                if not values:
+                    if column=='position_id':
+                        clause+=" AND r.record_type='EMPLOYEE_RATE'";continue
+                    return []
+                clause+=' AND (' + ("r.record_type='EMPLOYEE_RATE' OR " if column=='position_id' else '') + 'r.'+column+' IN ('+','.join('?' for _ in values)+'))'
                 params.extend(sorted(values))
         if employee_id is not None:
             clause+=' AND (r.employee_id IS NULL OR r.employee_id=?)';params.append(employee_id)
@@ -285,10 +332,10 @@ class CompensationService:
             edges=[dict(r) for r in self.conn.execute('SELECT * FROM payroll_compensation_supersessions WHERE new_line_id=?',(line['id'],))]
             for edge in edges:
                 old=next((x for x in candidates if x['id']==edge['old_line_id']),None)
-                if not old or any(old[k]!=row[k] for k in ('record_type','site_id','position_id','employee_id')) or old['component_code']!=line['component_code'] or old['effective_from']>row['effective_from'] or (old['effective_to'] or '9999-12-31')>(row['effective_to'] or '9999-12-31') or edge['cutover_date']!=row['effective_from']:
+                if not old or any(old[k]!=row[k] for k in (('record_type','site_id','employee_id') if row['record_type']=='EMPLOYEE_RATE' else ('record_type','site_id','position_id','employee_id'))) or old['component_code']!=line['component_code'] or old['effective_from']>row['effective_from'] or (old['effective_to'] or '9999-12-31')>(row['effective_to'] or '9999-12-31') or edge['cutover_date']!=row['effective_from']:
                     raise CompensationError('COMPENSATION_SUPERSESSION_INVALID')
             for old in candidates:
-                if old['revision_id']==row['id'] or any(old[k]!=row[k] for k in ('record_type','site_id','position_id','employee_id')) or old['component_code']!=line['component_code']: continue
+                if old['revision_id']==row['id'] or any(old[k]!=row[k] for k in (('record_type','site_id','employee_id') if row['record_type']=='EMPLOYEE_RATE' else ('record_type','site_id','position_id','employee_id'))) or old['component_code']!=line['component_code']: continue
                 old_end=self.effective_end(old)
                 if any(e['old_line_id']==old['id'] for e in edges):
                     old_end=min(old_end,(date.fromisoformat(row['effective_from'])-timedelta(days=1)).isoformat())
@@ -302,7 +349,7 @@ class CompensationService:
             self._validate(row)
             site=self._scope(actor,row)
             row=dict(row,status='PENDING_APPROVAL',state_revision=row['state_revision']+1)
-            routed=self.routing.create_instance(approval_type='payroll_compensation_rate' if row['record_type']=='SITE_POSITION_RATE' else 'payroll_compensation_exception',domain_reference=row['revision_key'],domain_status=row['status'],domain_revision=row['state_revision'],material_payload=self.material(row),on_date=row['effective_from'],actor=actor,requester_user_id=user.user_id,client_id=site['client_id'],site_id=row['site_id'])
+            routed=self.routing.create_instance(approval_type='payroll_compensation_rate' if row['record_type'] in ('SITE_POSITION_RATE','EMPLOYEE_RATE') else 'payroll_compensation_exception',domain_reference=row['revision_key'],domain_status=row['status'],domain_revision=row['state_revision'],material_payload=self.material(row),on_date=row['effective_from'],actor=actor,requester_user_id=user.user_id,client_id=site['client_id'],site_id=row['site_id'])
             if not routed.get('routed') or routed.get('route_key')=='legacy_current': raise CompensationError('COMPENSATION_ROUTING_REQUIRED')
             task=routed['task']
             # Bind within submit transition, not a second revision transition.
@@ -349,8 +396,10 @@ class CompensationService:
         return self._command(actor,'approve_requests',request_key,decision,str(rid),{'expected_revision':expected_revision,'expected_routing_revision':expected_routing_revision,'reason_code':reason_code},action)
 
     def resolve(self, *, employee_id, earning_start, earning_end, component_codes, policy_version,
-                actor_scope, expected_source_revision=None):
+                actor_scope, expected_source_revision=None, rate_scope='LEGACY_POSITION'):
         """Read-only dated rate resolution, never authorizes money calculation."""
+        if rate_scope not in ('LEGACY_POSITION','EMPLOYEE'):
+            raise CompensationError('COMPENSATION_INVALID_RATE_SCOPE',422)
         start,end=date.fromisoformat(iso(earning_start)),date.fromisoformat(iso(earning_end))
         if end<start or (end-start).days>365 or not component_codes or len(set(component_codes))!=len(component_codes):
             raise CompensationError('COMPENSATION_INVALID_PERIOD_OR_COMPONENTS',422)
@@ -391,10 +440,27 @@ class CompensationService:
             if len(episodes)!=1 or len(dated)!=1:
                 issue('COMPENSATION_ELIGIBILITY_POLICY_REQUIRED',day);continue
             assignment=dated[0]
-            if assignment['position_id'] is None:
+            if assignment['position_id'] is None and rate_scope!='EMPLOYEE':
                 issue('COMPENSATION_POSITION_REQUIRED',day);continue
             for code in sorted(component_codes):
-                applicable=[c for c in candidates if c['component_code']==code and c['site_id']==assignment['site_id'] and c['position_id']==assignment['position_id'] and c['effective_from']<=day<=ends[c['id']]]
+                if assignment['position_id'] is None and code=='POSITION_ALLOWANCE':
+                    issue('COMPENSATION_POSITION_REQUIRED',day,code);continue
+                applicable=[c for c in candidates if c['component_code']==code and c['site_id']==assignment['site_id'] and (c['record_type']=='EMPLOYEE_RATE' or c['position_id']==assignment['position_id']) and c['effective_from']<=day<=ends[c['id']]]
+                individual=[c for c in applicable if c['record_type']=='EMPLOYEE_RATE']
+                if individual:
+                    if len(individual)!=1 or any(c['record_type']=='EMPLOYEE_EXCEPTION' for c in applicable):
+                        issue('COMPENSATION_SOURCE_AMBIGUOUS',day,code);continue
+                    selected=individual[0]
+                    if not valid[selected['id']] or selected['policy_version']!=policy_version:
+                        issue('COMPENSATION_METADATA_REQUIRED',day,code);continue
+                    slices.append({'date_from':day,'date_to':day,'assignment_id':assignment['id'],'employment_period_id':episodes[0]['id'],
+                      'site_id':assignment['site_id'],'position_id':assignment['position_id'],'component_code':code,'source_kind':'EMPLOYEE_RATE',
+                      'baseline_line_id':None,'exception_line_id':None,'source_revision_id':selected['revision_id'],
+                      'rate_value':selected['value_decimal'],'currency':selected['currency'],'unit':selected['unit'],'approval_instance_id':selected['approval_instance_id'],
+                      'selection_reason':'APPROVED_EMPLOYEE_RATE'})
+                    continue
+                if rate_scope=='EMPLOYEE':
+                    issue('COMPENSATION_EMPLOYEE_RATE_MISSING',day,code);continue
                 bases=[c for c in applicable if c['record_type']=='SITE_POSITION_RATE']
                 exceptions=[c for c in applicable if c['record_type']=='EMPLOYEE_EXCEPTION']
                 if len(bases)!=1 or len(exceptions)>1:
@@ -410,11 +476,11 @@ class CompensationService:
                   'rate_value':selected['value_decimal'],'currency':selected['currency'],'unit':selected['unit'],'approval_instance_id':selected['approval_instance_id'],
                   'selection_reason':'APPROVED_EMPLOYEE_EXCEPTION' if exceptions else 'APPROVED_SITE_POSITION_RATE'})
         fingerprint=material_checksum({'version':VERSION,'employee_id':employee_id,'tenant_id':self.tenant_id,'period':[earning_start,earning_end],
-          'policy_version':policy_version,'components':sorted(component_codes),'assignments':assignments,'episodes':periods,'sources':manifest,'issues':issues,'slices':slices})
+          'policy_version':policy_version,'rate_scope':rate_scope,'components':sorted(component_codes),'assignments':assignments,'episodes':periods,'sources':manifest,'issues':issues,'slices':slices})
         status='RESOLVED'
         if issues:
             status='AMBIGUOUS' if any('AMBIGUOUS' in i['reason_code'] for i in issues) else 'MISSING' if any('MISSING' in i['reason_code'] for i in issues) else 'POLICY_REQUIRED'
         if expected_source_revision is not None and fingerprint!=expected_source_revision: status='STALE'
         return {'contract_version':VERSION,'employee_id':employee_id,'tenant_id':self.tenant_id,'earning_start':earning_start,'earning_end':earning_end,
-                'policy_version':policy_version,'resolution_status':status,'issues':issues,'slices':slices,'source_revision':fingerprint,
+                'policy_version':policy_version,'rate_scope':rate_scope,'resolution_status':status,'issues':issues,'slices':slices,'source_revision':fingerprint,
                 'evaluated_at':now(),'calculation_authorized':False}

@@ -24,12 +24,13 @@
     <form id="pdForm" hidden>
       <section id="pdConfig" role="tabpanel" aria-labelledby="pdTabConfig">
         <div class="pd-sub-card">
-          <header class="pd-sub-card__header pd-sub-card__header--blue"><div><h4 class="pd-sub-card__title">Periode &amp; Jabatan</h4><p class="pd-sub-card__subtitle">Pilih periode setup, lalu tarif jabatan pada bulan yang sama.</p></div></header>
+          <header class="pd-sub-card__header pd-sub-card__header--blue"><div><h4 class="pd-sub-card__title">Periode &amp; Employee</h4><p class="pd-sub-card__subtitle">Pilih periode dan employee, kemudian tinjau penghasilan individual. Acuan Excel tersedia sebagai referensi.</p></div></header>
           <div class="pd-sub-card__body">
             <div class="pd-form-grid pd-grid-3">
               <div class="form-row"><span class="label">Project</span><strong id="pdProjectContext">{{ payroll_selected_project.name if payroll_selected_project else 'Pilih Project' }}</strong><small class="field-hint">Lokasi dari filter Project.</small></div>
               <div class="form-row"><label class="label" for="pdSetupPeriod">Bulan Periode Payroll <span class="required-mark">*</span></label><input class="input" id="pdSetupPeriod" name="period" type="month" min="1900-01" max="9998-12" required><small class="field-hint">Tanggal 16 bulan sebelumnya–15 bulan terpilih.</small></div>
-              <div class="form-row"><label class="label" for="pdPosition">Jabatan <span class="required-mark">*</span></label><select class="input" id="pdPosition" name="rate_key" required disabled><option value="">Pilih periode terlebih dahulu</option></select><small class="field-hint">Jabatan sesuai Lookup PT. PRIMA MAKMUR BITUNG.</small></div>
+              <div class="form-row"><label class="label" for="pdEmployee">Employee <span class="required-mark">*</span></label><select class="input" id="pdEmployee" name="employee_id" required><option value="">Pilih employee periode ini</option></select><small class="field-hint">Peserta berasal dari Assignment efektif pada Project dan periode ini.</small></div>
+              <div class="form-row"><label class="label" for="pdPosition">Acuan Excel <span class="required-mark">*</span></label><select class="input" id="pdPosition" name="rate_key" required disabled><option value="">Pilih periode terlebih dahulu</option></select><small class="field-hint">Acuan Lookup untuk ditinjau per employee; bukan master gaji pokok jabatan.</small></div>
               <div class="form-row"><span class="label">Basis Gaji</span><strong>Bulanan</strong><small class="field-hint">Tarif Lookup; tanggal berlaku perlu diverifikasi.</small></div>
               <div class="form-row"><span class="label">Schedule / Divisor Excel</span><strong id="pdScheduledDays">—</strong><small class="field-hint">Pembagi sumber; bukan jumlah hadir employee.</small></div>
               <div class="form-row"><span class="label">Referensi Potongan Absen</span><strong>(Pokok + FIX OT) ÷ Schedule</strong><small class="field-hint">Masterdata!AF/AN; treatment akan divalidasi.</small></div>
@@ -47,15 +48,15 @@
       </section>
       <section id="pdComponents" role="tabpanel" aria-labelledby="pdTabComponents" hidden>
         <div class="pd-sub-card">
-          <header class="pd-sub-card__header pd-sub-card__header--green"><div><h4 class="pd-sub-card__title">Tarif Komponen per Jabatan</h4><p class="pd-sub-card__subtitle">Pilih komponen aktif dan unitnya. Komponen nonaktif tidak menjadi rate; nilai kosong Excel tetap kosong pada sumber.</p></div></header>
+          <header class="pd-sub-card__header pd-sub-card__header--green"><div><h4 class="pd-sub-card__title">Penghasilan per Employee</h4><p class="pd-sub-card__subtitle">Gaji pokok dan komponen individual dimiliki employee. Jabatan menjadi acuan tunjangan bila berlaku. Pilih komponen aktif dan unitnya. Komponen nonaktif tidak menjadi rate; nilai kosong Excel tetap kosong pada sumber.</p></div></header>
           <div class="pd-sub-card__body">
             <div class="pd-form-grid pd-grid-3">
-              <div class="form-row"><label class="label" for="pdCanonicalPosition">Position Resmi <span class="required-mark">*</span></label><select class="input" id="pdCanonicalPosition" name="position_id"><option value="">Pilih Position untuk mapping tarif</option></select><small class="field-hint">SO dipetakan ke Position Security Officer; ID harus dipilih dari tenant ini.</small></div>
+              <div class="form-row"><span class="label">Jabatan pada Assignment</span><strong id="pdEmployeePosition">—</strong><input id="pdCanonicalPosition" name="position_id" type="hidden"><small class="field-hint">Konteks penempatan dan acuan tunjangan jabatan; tidak menentukan gaji pokok.</small></div>
               <div class="form-row"><span class="label">Status Tarif</span><strong id="pdCompensationStatus">Belum tersimpan</strong><small class="field-hint">Tarif memakai versi Compensation dan persetujuannya.</small></div>
-              <div class="form-row"><span class="label">Employee per Position</span><strong id="pdCohort">—</strong><small class="field-hint">Assignment efektif pada periode, termasuk riwayat ENDED.</small></div>
+              <div class="form-row"><span class="label">Penghasilan Individual</span><strong id="pdCohort">—</strong><small class="field-hint">Employee dengan jabatan sama dapat mempunyai nilai penghasilan berbeda.</small></div>
             </div>
-            <div class="pd-toolbar"><button type="button" class="btn secondary" id="pdInactiveBlanks">Nonaktifkan tarif kosong periode ini</button></div>
-            <div class="pd-table-wrap" tabindex="0" aria-label="Tarif komponen Payroll"><table><thead><tr><th>Komponen</th><th>Penggunaan</th><th>Nilai Setup IDR</th><th>Unit</th><th>Nilai Excel IDR</th><th>Sumber Excel</th></tr></thead><tbody id="pdEarningRows"><tr><td colspan="6">Pilih periode dan jabatan untuk memuat tarif.</td></tr></tbody></table></div>
+            <div class="pd-toolbar"><button type="button" class="btn secondary" id="pdUseReference">Gunakan acuan Excel untuk employee ini</button><button type="button" class="btn secondary" id="pdInactiveBlanks">Nonaktifkan tarif kosong periode ini</button></div>
+            <div class="pd-table-wrap" tabindex="0" aria-label="Tarif komponen Payroll"><table><thead><tr><th>Komponen</th><th>Penggunaan</th><th>Nilai Setup IDR</th><th>Unit</th><th>Nilai Excel IDR</th><th>Sumber Excel</th></tr></thead><tbody id="pdEarningRows"><tr><td colspan="6">Pilih periode dan employee untuk memuat tarif.</td></tr></tbody></table></div>
           </div>
         </div>
       </section>
@@ -82,11 +83,11 @@
       <div class="pd-toolbar">
         <button type="submit" class="btn primary" id="pdCalculate" disabled>Periksa Setup</button>
         <button type="button" class="btn primary" id="pdSave" disabled>Simpan versi setup ke server</button>
-        <button type="button" class="btn secondary" id="pdReset" disabled>Kembali ke tarif Excel</button>
+        <button type="button" class="btn secondary" id="pdReset" disabled>Kosongkan perubahan employee</button>
       </div>
     </form>
     <section id="pdResult" role="tabpanel" aria-labelledby="pdTabResult" hidden><div id="pdResults" aria-live="polite"><p>Periksa setup untuk melihat status kelengkapan.</p></div></section>
-    <p class="field-hint" id="pdStorageNote">Konfigurasi disimpan per versi di server. Tarif menjadi draft Compensation; persetujuan, validasi statutory dan sumber waktu tetap diperlukan sebelum payroll run.</p>
+    <p class="field-hint" id="pdStorageNote">Konfigurasi disimpan per versi di server. Penghasilan individual menjadi draft Compensation; persetujuan, validasi statutory dan sumber waktu tetap diperlukan sebelum payroll run.</p>
   </div>
 </section>
-<script src="{{ url_for('static', filename='js/payroll_setup_configuration.js', v='20261005') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_setup_configuration.js', v='20261005-employee') }}" defer></script>

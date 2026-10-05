@@ -44,6 +44,17 @@ perubahan Payroll.
 
 ### Ringkasan posisi sekarang untuk owner
 
+**Koreksi terbaru: penghasilan Payroll dimiliki per employee, bukan per jabatan.**
+Setup individual kini disiapkan lokal dengan peserta dari Assignment efektif,
+Compensation `EMPLOYEE_RATE` dan link employee immutable. Position menjadi konteks
+penempatan/tunjangan bila applicable, bukan sumber otomatis gaji pokok atau FIX OT.
+Acuan Excel dipakai secara eksplisit untuk employee terpilih; dua employee dengan
+jabatan sama dapat mempunyai nominal berbeda. Tarif Position lama tetap riwayat,
+tidak dianggap sebagai konfigurasi individual yang lengkap. Upgrade schema dan
+deployment VPS untuk koreksi ini belum dilakukan; checkpoint VPS sebelumnya di
+bawah masih memakai versi sebelum koreksi.
+[Bukti koreksi individual](../../07-EVIDENCE/payroll-employee-setup-2026-10-05.md).
+
 **Aktivasi UAT VPS 5 Oktober 2026 telah diizinkan pengguna.** Schema additive
 Compensation/Setup sudah dipasang setelah backup dan rehearsal, tanpa perubahan
 baris bisnis; sumber privat dan pilihan khusus periode 2026-09 sudah tersedia di
@@ -893,10 +904,12 @@ benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpe
 ## NEXT EXECUTABLE BATCH
 
 Aktivasi schema dan sumber privat sudah diizinkan dan diterapkan pada VPS.
-Checkpoint berikutnya adalah **manual UAT operator**: buka Setup Payroll untuk
-Site 7/periode 2026-09, periksa tarif dan mapping SO/SECWAN/DANRU, simpan DRAFT lalu
-reload untuk memeriksa persistence dan versi. Sumber Excel tersedia; konfigurasi
-periode belum tersimpan sampai operator menjalankan Save melalui session mereka.
+Checkpoint berikutnya setelah koreksi employee diuji dan dirilis adalah **manual UAT operator**:
+buka Setup Payroll untuk Site 7/periode 2026-09, pilih masing-masing employee,
+periksa penghasilan dan tunjangan jabatan yang berlaku, simpan DRAFT lalu
+reload untuk memeriksa persistence dan versi. Konfigurasi individual belum lengkap
+sampai seluruh peserta ditinjau dan disimpan melalui session operator; tarif Position
+lama tidak menjadi nominal otomatis seluruh employee.
 Periksa juga alert belum siap pada Project lain. UAT ini tidak memberi approval tarif
 atau mengaktifkan kalkulasi final. [Bukti aktivasi](../../07-EVIDENCE/payroll-pmr-uat-storage-2026-10-05.md).
 
@@ -919,7 +932,7 @@ non-statutory diterima sebagai pilihan draft periode ini, dengan sumber tersimpa
 Project lain tetap belum siap disetup. G1 diagnostic Matrix dan reference P0 tetap
 dependency engineering; draft tidak mengaktifkan Formula Gate.
 
-Setelah UAT: validasi mapping rate untuk seluruh Position yang muncul pada Assignment periode, accepted catalogue
+Setelah UAT: validasi penghasilan individual seluruh peserta periode, accepted catalogue
 treatment/routing dan Compensation approval. Lengkapi applicability/profile BPJS,
 PTKP/TER/YTD, formula/unit/absence eligibility, approved/locked time dan snapshot run.
 Jangan menganggap Attendance import normal sebagai Timesheet approval atau gaji final.

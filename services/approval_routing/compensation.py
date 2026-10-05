@@ -10,7 +10,7 @@ class CompensationApprovalAdapter:
 
     def load(self, revision_id):
         row=self.service.load(revision_id)
-        if self.record_type and row['record_type']!=self.record_type:
+        if self.record_type and row['record_type'] not in ((self.record_type,'EMPLOYEE_RATE') if self.record_type=='SITE_POSITION_RATE' else (self.record_type,)):
             raise CompensationError('COMPENSATION_NOT_FOUND',404)
         return row
 

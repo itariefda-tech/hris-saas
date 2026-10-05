@@ -22,16 +22,25 @@ def configured_setup(pmr_setup):
     conn=p._db_connect();ensure_schema(conn);conn.commit();install_compensation(conn);install_schema(conn);install_schema(conn)
     pid=conn.execute("INSERT INTO positions(tenant_id,name,status,created_at) VALUES (50100,'Security Officer','ACTIVE',?)",(p._now_ts(),)).lastrowid
     pid2=conn.execute("INSERT INTO positions(tenant_id,name,status,created_at) VALUES (50100,'DANRU','ACTIVE',?)",(p._now_ts(),)).lastrowid
-    conn.execute('UPDATE assignments SET position_id=? WHERE employee_id=50500 AND tenant_id=50100',(pid,));conn.commit()
+    conn.execute('UPDATE assignments SET position_id=? WHERE employee_id=50500 AND tenant_id=50100',(pid,))
+    original=dict(conn.execute('SELECT * FROM employees WHERE id=50500').fetchone())
+    original.update(id=50501,nik='employee-fixture-50501',email='employee50501@test.local',employee_number='FIX-50501',name='Second fixture employee',no_hp='085050100001')
+    conn.execute('INSERT INTO employees ('+','.join(original)+') VALUES ('+','.join('?' for _ in original)+')',list(original.values()))
+    assignment=dict(conn.execute('SELECT * FROM assignments WHERE employee_id=50500').fetchone())
+    account=dict(conn.execute('SELECT * FROM users WHERE id=?',(assignment['employee_user_id'],)).fetchone())
+    account.update(id=59901,email='employee50501@test.local',name='Second fixture employee')
+    conn.execute('INSERT INTO users ('+','.join(account)+') VALUES ('+','.join('?' for _ in account)+')',list(account.values()))
+    assignment.update(id=conn.execute('SELECT MAX(id)+1 FROM assignments').fetchone()[0],employee_id=50501,employee_user_id=59901,position_id=pid2)
+    conn.execute('INSERT INTO assignments ('+','.join(assignment)+') VALUES ('+','.join('?' for _ in assignment)+')',list(assignment.values()));conn.commit()
     yield fixture,source,conn,int(pid),int(pid2),other_site
     conn.close()
 
 
-def rate_draft(fixture,source,conn,pid,key='configuration-rate-001',rate_key='07:SO',value='3500000'):
+def rate_draft(fixture,source,conn,pid,key='configuration-rate-001',rate_key='07:SO',value='3500000',employee_id=None):
     actor=fixture[1]
     scope={'user_id':actor.id,'tenant_id':actor.tenant_id,'role':actor.role,'permissions':{'view_payroll','manage_payroll'},'client_id':None,'site_id':None}
     service=CompensationService(conn,actor.tenant_id,enabled=True)
-    return service.create(scope,dict(record_type='SITE_POSITION_RATE',site_id=50300,position_id=pid,employee_id=None,
+    return service.create(scope,dict(record_type='EMPLOYEE_RATE' if employee_id else 'SITE_POSITION_RATE',site_id=50300,position_id=pid,employee_id=employee_id,
         effective_from='2026-06-16',effective_to='2026-07-15',policy_version='PROJECT_SETUP_DRAFT_V1',reason='Workbook setup draft',
         source_references=[{'fingerprint':source['fingerprint'],'rate_key':rate_key}],
         lines=[{'component_code':'BASE','value_decimal':value,'currency':'IDR','unit':'MONTHLY'},
@@ -72,7 +81,7 @@ def test_period_recommendations_are_scoped_and_saved_settings_take_precedence(co
 
 
 def test_versioned_server_persistence_read_only_reload_and_no_operational_mutation(configured_setup):
-    fixture,source,conn,pid,_,_=configured_setup
+    fixture,source,conn,pid,pid2,_=configured_setup
     before={t:list(conn.execute(f'SELECT * FROM {t}')) for t in ('payroll','payroll_employee_profiles','attendance_events','attendance_calculations','timesheets','overtime_period_locks')}
     draft=rate_draft(fixture,source,conn,pid)
     payload=config_payload(source,pid,draft['revision_id'])
@@ -85,7 +94,7 @@ def test_versioned_server_persistence_read_only_reload_and_no_operational_mutati
     changes=conn.total_changes
     loaded=api(fixture).get_json()['data']
     assert loaded['saved']==saved and loaded['production_authorized'] is False and loaded['can_calculate_real_gmi'] is False
-    assert loaded['cohort']==[{'position_id':pid,'employee_count':1}]
+    assert loaded['cohort']==[{'position_id':pid,'employee_count':1},{'position_id':pid2,'employee_count':1}]
     assert conn.total_changes==changes
     assert source['rates'][0]['components'][-1]['value'] is None
     assert 'value' not in json.loads(conn.execute('SELECT rate_setups_json FROM payroll_setup_configuration_revisions').fetchone()[0])[0]

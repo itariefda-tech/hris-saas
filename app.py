@@ -9583,7 +9583,7 @@ def create_app() -> Flask:
                 else:
                     expected = int(body["expected_domain_revision"])
                     row = service.load(revision_id)
-                    adapter_type = CompensationRateApprovalAdapter if row["record_type"] == "SITE_POSITION_RATE" else CompensationExceptionApprovalAdapter
+                    adapter_type = CompensationRateApprovalAdapter if row["record_type"] in ("SITE_POSITION_RATE", "EMPLOYEE_RATE") else CompensationExceptionApprovalAdapter
                     adapter = adapter_type(conn, tenant_id, feature_enabled=True, routing_enabled=routing_enabled)
                     if action == "revise":
                         data = service.create(actor, body["replacement"], key, previous_id=revision_id, expected_revision=expected)
