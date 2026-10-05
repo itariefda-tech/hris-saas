@@ -28,7 +28,7 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
             page.on("pageerror", lambda error: errors.append(str(error)))
             for width in (1440, 390):
                 page.set_viewport_size({'width': width, 'height': 900})
-                page.goto(base + '/dashboard/admin/rosters?roster_tab=rotation', wait_until='networkidle')
+                page.goto(base + '/dashboard/admin/rosters/add?roster_tab=rotation', wait_until='networkidle')
                 page.reload(wait_until='networkidle')
                 panel = page.locator('[data-roster-ui]')
                 method_panel = panel.locator('.roster-method-panel')
@@ -49,7 +49,7 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 assert filter_panel.evaluate("el => getComputedStyle(el).paddingTop") == '12px'
                 assert filter_panel.evaluate("el => getComputedStyle(el).paddingBottom") == '12px'
                 period_panel = panel.locator('.roster-period-matrix-panel')
-                expect(period_panel.get_by_label('Tanggal mulai periode')).to_be_visible()
+                assert period_panel.count() == 0
                 # 'Tampilkan' button is omitted as date input auto-submits on change
                 # expect(period_panel.get_by_role('button', name='Tampilkan', exact=True)).to_be_visible()
                 assert method_panel.locator('[data-modal-open="rosterSignaturesModal"]').count() == 0
@@ -71,6 +71,9 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 assert sb['x'] + sb['width'] <= pb['x'] + pb['width'] - 10
                 assert page.get_by_text('Susun pola berulang, anggota regu efektif', exact=False).count() == 0
                 assert page.get_by_text('Anggota mengikuti Assignment pada Site dan periode terpilih.', exact=False).count() == 0
+                assert panel.locator('.roster-list-head').count() == 0
+                page.get_by_role('link', name='Matriks Roster', exact=True).click()
+                page.wait_for_load_state('networkidle')
                 list_header = panel.locator('.roster-list-head').last
                 for label in ('Perubahan Terjadwal', 'Log History'):
                     assert setup.get_by_role('button', name=label, exact=True).count() == 0

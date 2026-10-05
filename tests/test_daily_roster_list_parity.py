@@ -30,8 +30,9 @@ def test_roster_workspace_employee_filter_and_legacy_list_url(r1b_db):
         global_html = client.get(url.replace('roster_tab=daily', 'roster_tab=list')).get_data(as_text=True)
         assert f'data-roster-select-row value="{bob}"' not in global_html
 
-        assert 'data-roster-method-switch="daily"' in global_html
-        assert 'data-roster-method-switch="rotation"' in global_html
+        assert 'data-roster-method-switch="daily"' not in global_html
+        assert '>Add Roster</a>' in global_html
+        assert 'aria-label="Navigasi Roster"' in global_html
         assert 'data-roster-matrix-reorderable' in global_html
         reloaded = client.get(
             '/dashboard/admin/rosters?roster_tab=daily&period_start=2026-09-01&site_id=91200'
@@ -148,7 +149,12 @@ def test_daily_global_table_parity_and_bulk_actions(r1b_db):
             page.locator('[data-roster-copy-selected]').click()
             page.locator('#copy-target-from').fill('2026-10-10')
             page.locator('#rosterCopyTargetModal button[type=submit]').click()
-            page.wait_for_url('**roster_tab=daily&month=2026-10&site_id=91200', timeout=60000)
+            progress = page.locator('#rosterCopyProgressModal')
+            progress.locator('[data-roster-copy-progress-actions]').wait_for(state='visible')
+            from playwright.sync_api import expect
+            expect(progress.locator('[data-roster-copy-progress-status]')).to_contain_text('berhasil', timeout=60000)
+            with page.expect_navigation():
+                progress.locator('[data-roster-copy-progress-dismiss]').click()
             conn = presensi._db_connect()
             assert conn.execute("SELECT COUNT(*) FROM employee_rosters WHERE roster_date='2026-10-10' AND source='copy'").fetchone()[0] == 1
             conn.close()

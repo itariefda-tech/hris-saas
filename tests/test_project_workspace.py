@@ -595,6 +595,9 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
         global_response = client.get(
             "/dashboard/admin/rosters?month=2026-09&roster_tab=daily&site_id=901"
         )
+        add_response = client.get(
+            "/dashboard/admin/rosters/add?roster_tab=daily&site_id=901"
+        )
         policy = client.get(
             "/dashboard/admin/policies?tab=shift&shift_tab=shift-setup&client_id=901&site_id=901"
         )
@@ -627,7 +630,9 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
     assert b'Pilih Site terlebih dahulu' not in daily_response.data
     assert b'id="roster-daily-project-filter"' in global_response.data
     assert b'work-rules-project-filter-panel' in global_response.data
-    assert b'data-daily-roster-authoring' in global_response.data
+    assert b'data-daily-roster-authoring data-preview-url=' not in global_response.data
+    assert add_response.status_code == 200
+    assert b'data-daily-roster-authoring' in add_response.data
     assert b'action="/dashboard/admin/projects/901/scheduling"' in response.data
     assert b"roster_tab=list" not in response.data
     assert b"crew_site_id=" not in response.data

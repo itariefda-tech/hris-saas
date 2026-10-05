@@ -94,7 +94,7 @@ def test_selected_copy_browser_scope_actions_modal_and_reload(r1b_db):
             page.locator('[data-roster-selection-menu-toggle]').click();page.locator('[data-roster-copy-selected]').click()
             modal=page.locator('#rosterCopyTargetModal');modal.wait_for(state='visible')
             assert modal.evaluate("""(dialog) => {
-              const panel = document.querySelector('.roster-method-content');
+              const panel = document.querySelector('.roster-period-matrix-panel');
               panel.scrollIntoView({block: 'center'});
               const rect = panel.getBoundingClientRect();
               const topElement = document.elementFromPoint(rect.left + 30, rect.top + 30);
@@ -105,22 +105,29 @@ def test_selected_copy_browser_scope_actions_modal_and_reload(r1b_db):
             progress.locator('[data-roster-copy-progress-actions]').wait_for(state='visible', timeout=60000)
             assert progress.is_visible()
             assert 'berhasil' in progress.locator('[data-roster-copy-progress-status]').inner_text()
-            assert 'month=2026-09' in page.url
+            assert 'period_start=2026-09-01' in page.url
+            assert page.locator('#roster-period-start').input_value() == '2026-09-01'
             progress.locator('[data-roster-copy-progress-close]').click()
+            modal.wait_for(state='visible')
             assert modal.is_visible()
             assert modal.locator('[data-copy-selected-inputs] input[name="roster_ids"]').count() == 2
-            modal.locator('[data-modal-close]').first.click()
+            with page.expect_navigation():
+                modal.locator('[data-modal-close]').first.click()
             assert toggle.is_enabled()
             page.goto('/dashboard/admin/rosters?month=2026-09&site_id=91200')
             page.set_viewport_size({'width':390,'height':844});toggle.click()
             page.locator('[data-roster-select-row]').first.check();page.locator('[data-roster-selection-menu-toggle]').click()
             assert page.locator('#rosterSelectionMenu').is_visible()
             page.keyboard.press('Escape');assert page.locator('#rosterSelectionMenu').is_hidden()
-            page.locator('#roster-period-start').fill('2026-08-01');assert toggle.is_disabled()
+            page.locator('#roster-period-start').evaluate("el => { el.value = '2026-08-01'; el.dispatchEvent(new Event('input', {bubbles:true})); }")
+            assert toggle.is_disabled()
             assert page.locator('[data-roster-selection-menu-toggle]').is_hidden()
             assert page.locator('[data-roster-action-heading]').is_visible()
             assert page.locator('[data-roster-select-all-label]').is_hidden()
             assert page.locator('[data-roster-select-row]:checked').count()==0
             assert page.locator('[data-roster-normal-actions]').first.is_visible()
+            page.locator('#roster-period-start').dispatch_event('change')
+            page.wait_for_url('**period_start=2026-08-01*')
+            assert page.locator('[data-roster-select-row]:checked').count() == 0
             assert not errors;browser.close()
     finally:server.stop()

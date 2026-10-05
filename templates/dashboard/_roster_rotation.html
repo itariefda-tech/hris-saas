@@ -3,7 +3,7 @@
 {% set history_modal_open = rotation_view == 'history' %}
 {% set rotation_view = 'crews' %}
 <section class="rotation-shell" data-rotation-ui>
-  {% if roster_tab == "rotation" %}
+  {% if roster_tab == "rotation" and show_roster_authoring %}
   {% if not rotation or not rotation.schema_ready %}
   <div class="alert error" role="alert">
     Schema Rotation &amp; Crew belum siap. Jalankan migration ledger RCR-1 sebelum memakai UI ini.
@@ -66,13 +66,7 @@
     </div>
   </div>
   </section>
-  {% if user.role == 'client_admin' %}
-  {% set roster_scoped_list_id = 'groupRosterListTitle' %}
-  {% set roster_scoped_list_title = 'Daftar Roster Group' %}
-  {% set roster_scoped_rows = rotation_rosters %}
-  {% set roster_scoped_project = rotation_project %}
-  {% include 'dashboard/_roster_scoped_list.html' %}
-  {% endif %}
+
 
   {% for crew in rotation.existing_crews %}
   <div class="modal" id="rotation-crew-edit-{{ crew.id }}" aria-hidden="true">
@@ -151,8 +145,8 @@
         <input type="hidden" name="site_id" value="{{ rotation.existing_site_id or '' }}" />
         <input type="hidden" name="month" value="{{ month_key }}" />
         <span data-rotation-crew-bulk-generate-ids></span>
-        <div class="form-row"><label class="label" for="rotation-crew-bulk-from">Tanggal Mulai</label><input class="input" id="rotation-crew-bulk-from" type="date" name="date_from" value="{{ date_from }}" min="{{ date_from }}" max="{{ date_to }}" required /></div>
-        <div class="form-row"><label class="label" for="rotation-crew-bulk-to">Tanggal Selesai</label><input class="input" id="rotation-crew-bulk-to" type="date" name="date_to" value="{{ date_to }}" min="{{ date_from }}" max="{{ date_to }}" required /><small class="muted">Maks. 31 hari per batch.</small></div>
+        <div class="form-row"><label class="label" for="rotation-crew-bulk-from">Tanggal Mulai</label><input class="input" id="rotation-crew-bulk-from" type="date" name="date_from" value="{{ date_from }}" {% if roster_page != "add" %}min="{{ date_from }}" max="{{ date_to }}"{% endif %} required /></div>
+        <div class="form-row"><label class="label" for="rotation-crew-bulk-to">Tanggal Selesai</label><input class="input" id="rotation-crew-bulk-to" type="date" name="date_to" value="{{ date_to }}" {% if roster_page != "add" %}min="{{ date_from }}" max="{{ date_to }}"{% endif %} required /><small class="muted">Maks. 31 hari per batch.</small></div>
         <div class="form-row rotation-form-full"><label class="label" for="rotation-crew-bulk-notes">Catatan Batch</label><input class="input" id="rotation-crew-bulk-notes" name="notes" placeholder="Opsional" /></div>
         <div class="btn-row rotation-form-actions"><button class="btn primary" type="submit">Preview Dry-run</button></div>
       </form>
@@ -178,6 +172,14 @@
   {% endif %}
 
   {% endif %}
+  {% endif %}
+
+  {% if user.role == 'client_admin' and show_roster_results %}
+  {% set roster_scoped_list_id = 'groupRosterListTitle' %}
+  {% set roster_scoped_list_title = 'Daftar Roster Group' %}
+  {% set roster_scoped_rows = rotation_rosters %}
+  {% set roster_scoped_project = rotation_project %}
+  {% include 'dashboard/_roster_scoped_list.html' %}
   {% endif %}
 
   <div class="modal scheduled-change-modal{% if scheduled_change_modal_open %} show{% endif %}" id="scheduledChangeModal" aria-hidden="{{ 'false' if scheduled_change_modal_open else 'true' }}" data-open-on-load="{{ 'true' if scheduled_change_modal_open else 'false' }}">
@@ -250,6 +252,6 @@
 </section>
 <script src="{{ url_for('static', filename='js/roster_rotation.js') }}?v={{ boot_id|default('') }}" defer></script>
 
-{% if roster_tab == "rotation" %}
+{% if roster_tab == "rotation" and show_roster_authoring %}
 <script src="{{ url_for('static', filename='js/roster_group_setup.js') }}?v={{ boot_id|default('') }}" defer></script>
 {% endif %}

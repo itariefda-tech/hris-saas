@@ -12891,6 +12891,7 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.project_setup",
     "admin.project_presence",
     "admin.rosters",
+    "admin.rosters_add",
     "admin.daily_roster_preview",
     "admin.daily_roster_apply",
     "admin.daily_roster_shift_setup_preview",
@@ -14873,6 +14874,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.assignments_end": "manage_project",
         "admin.assignments_delete": "manage_project",
         "admin.rosters": "manage_schedule",
+        "admin.rosters_add": "manage_schedule",
         "admin.rosters_matrix_export": "manage_schedule",
         "admin.roster_publication_detail": "manage_schedule",
         "admin.roster_publication_export": "manage_schedule",
@@ -17763,6 +17765,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.assignments_end": "assignments",
         "admin.assignments_delete": "assignments",
         "admin.rosters": "rosters",
+        "admin.rosters_add": "rosters",
         "admin.rosters_matrix_export": "rosters",
         "admin.roster_publication_detail": "rosters",
         "admin.roster_publication_export": "rosters",
@@ -85763,7 +85766,7 @@ def admin_bp() -> Blueprint:
                 return abort(403)
             if endpoint not in CLIENT_ADMIN_ROTATION_ENDPOINTS:
                 return redirect(url_for("dashboard_employee"))
-            if endpoint == "admin.rosters" and (
+            if endpoint in {"admin.rosters", "admin.rosters_add"} and (
                 request.args.get("roster_tab") or ""
             ).strip().lower() != "rotation":
                 return redirect(url_for("dashboard_employee"))
@@ -88609,6 +88612,9 @@ def admin_bp() -> Blueprint:
             conn.close()
 
     def _roster_workspace_return_url(user, *, project_site_id=None, project_context=None, **values):
+        target_page = values.pop("roster_page", None)
+        if target_page is None:
+            target_page = "add" if values.get("rotation_view") in {"templates", "crews", "generate"} else "matrix"
         if "period_start" not in values:
             preserved_period_start = _normalize_date_input(request.values.get("period_start"))
             if preserved_period_start:
@@ -88620,6 +88626,9 @@ def admin_bp() -> Blueprint:
         )
         raw_project_site_id = str(raw_project_site_id or "").strip()
         if not raw_project_site_id.isdigit():
+            if target_page == "add":
+                values.pop("period_start", None)
+                return url_for("admin.rosters_add", **values)
             return url_for("admin.rosters", **values)
         # The Project Workspace renderer already resolved and authorized this
         # context. Reusing it avoids repeating the full permission/addon
@@ -88672,7 +88681,7 @@ def admin_bp() -> Blueprint:
                 abort(404)
         return None
 
-    def _render_rosters_workspace(*, project_context=None):
+    def _render_rosters_workspace(*, project_context=None, roster_page="matrix"):
         user = _current_user()
         _require_hr_or_client_admin(user)
 
@@ -88680,12 +88689,22 @@ def admin_bp() -> Blueprint:
         # entry points before any workspace context or future render branch is
         # assembled.
         def roster_workspace_url(**values):
+            if not project_context and roster_page == "add":
+                values.pop("period_start", None)
+                values.pop("roster_page", None)
+                return url_for("admin.rosters_add", **values)
             return _roster_workspace_return_url(
                 user,
                 project_site_id=project_context.site_id if project_context else None,
                 project_context=project_context,
                 **values,
             )
+
+        if (not project_context and roster_page == "matrix"
+                and request.args.get("rotation_view") in {"templates", "crews", "generate"}):
+            legacy_args = request.args.to_dict(flat=True)
+            legacy_args.pop("period_start", None)
+            return redirect(url_for("admin.rosters_add", **legacy_args))
 
         roster_tab = (request.args.get("roster_tab") or "daily").strip().lower()
         duty_coverage_modal_open = roster_tab == "duty-coverage" or (request.args.get("open_coverage") or "") == "1"
@@ -88708,6 +88727,7 @@ def admin_bp() -> Blueprint:
                 canonical_args.pop("daily_view", None)
             if roster_tab == "bulk":
                 canonical_args["roster_mode"] = "bulk"
+                canonical_args["roster_page"] = "add"
             if legacy_target[1]:
                 canonical_args["open_lock"] = "1"
             return redirect(
@@ -88742,7 +88762,10 @@ def admin_bp() -> Blueprint:
             daily_view = "list"
         client_scope = _client_admin_client_id(user)
         tenant_id = _resolve_tenant_id_for_user(user)
-        requested_period_start = _normalize_date_input(request.args.get("period_start"))
+        requested_period_start = (
+            _normalize_date_input(request.args.get("period_start"))
+            if roster_page != "add" else None
+        )
         fallback_month = (
             requested_period_start[:7]
             if requested_period_start
@@ -89138,6 +89161,10 @@ def admin_bp() -> Blueprint:
                 and _payroll_enabled(user)
             ),
             roster_workspace_url=roster_workspace_url,
+            roster_page=roster_page,
+            show_roster_authoring=bool(project_context or roster_page == "add"),
+            show_roster_results=bool(project_context or roster_page != "add"),
+            matrix_order_storage_key=f"roster-matrix-order:v1:{tenant_id}:{user.id}:{site_id}",
             roster_tab=roster_tab,
             duty_coverage_modal_open=duty_coverage_modal_open,
             month_key=month_key,
@@ -89201,6 +89228,10 @@ def admin_bp() -> Blueprint:
     @bp.route("/rosters", methods=["GET"])
     def rosters():
         return _render_rosters_workspace()
+
+    @bp.route("/rosters/add", methods=["GET"])
+    def rosters_add():
+        return _render_rosters_workspace(roster_page="add")
 
     @bp.route("/rosters/matrix/export.pdf", methods=["GET"])
     def rosters_matrix_export():
@@ -89485,11 +89516,12 @@ def admin_bp() -> Blueprint:
             try:
                 result = _roster_bulk_generate_from_form(request.form, user)
                 return redirect(_roster_workspace_return_url(user, roster_tab="daily",
+                    roster_page="add",
                     month=month_key, site_id=site_id, roster_mode="bulk", batch_key=result["batch_key"],
                 ))
             except ValueError as err:
                 flash(str(err))
-                return redirect(_roster_workspace_return_url(user, roster_tab="daily", month=month_key, site_id=site_id))
+                return redirect(_roster_workspace_return_url(user, roster_page="add", roster_tab="daily", month=month_key, site_id=site_id, roster_mode="bulk"))
         create_form = request.form.copy()
         create_form["status"] = "scheduled"
         payload, error = _roster_payload_from_form(create_form, user)
@@ -89498,7 +89530,7 @@ def admin_bp() -> Blueprint:
             error = "Tanggal roster harus sesuai bulan yang dipilih."
         if error:
             flash(error)
-            return redirect(_roster_workspace_return_url(user, roster_tab="daily", month=month_key,
+            return redirect(_roster_workspace_return_url(user, roster_page="add", roster_tab="daily", month=month_key,
                 site_id=(request.form.get("site_filter_id") or "").strip(),
             ))
         payload = payload or {}
@@ -89510,7 +89542,7 @@ def admin_bp() -> Blueprint:
             flash("Roster harian berhasil disimpan.")
         except ValueError as err:
             flash(str(err))
-            return redirect(_roster_workspace_return_url(user, roster_tab="daily", month=month_key,
+            return redirect(_roster_workspace_return_url(user, roster_page="add", roster_tab="daily", month=month_key,
                 site_id=(request.form.get("site_filter_id") or "").strip(),
             ))
         return redirect(
@@ -89697,6 +89729,7 @@ def admin_bp() -> Blueprint:
                              secret=current_app.secret_key, save=save, token=body.get("preview_token"))
             if save:
                 result["redirect_url"] = _roster_workspace_return_url(user, roster_tab="daily",
+                    roster_page="add" if body.get("roster_page") == "add" else "matrix",
                     project_site_id=body.get("project_site_id"),
                     month=(setup or {}).get("month") or _today_key()[:7],
                     site_id=(setup or {}).get("site_id") or "",
@@ -90167,7 +90200,7 @@ def admin_bp() -> Blueprint:
                     rotation_view="generate",
                     batch_key=result["batch_key"],
                     site_id=(request.form.get("site_id") or "").strip(),
-                    month=(request.form.get("month") or "").strip(),
+                    month=(_normalize_date_input(request.form.get("date_from")) or request.form.get("month") or "")[:7],
                 )
             )
         except ValueError as err:
@@ -90177,7 +90210,7 @@ def admin_bp() -> Blueprint:
                 roster_tab="rotation",
                 rotation_view="generate",
                 site_id=(request.form.get("site_id") or "").strip(),
-                month=(request.form.get("month") or "").strip(),
+                month=(_normalize_date_input(request.form.get("date_from")) or request.form.get("month") or "")[:7],
             )
         )
 

@@ -75,5 +75,7 @@ def test_work_schedule_starts_with_project_filter_and_payroll_period_matrix():
     assert '<label class="label" for="roster-assignment">Employee</label>' in template
     assert 'data-site-id="{{ item.site_id or \'\' }}"' in template
     assert 'const projectSelect = document.querySelector("[data-roster-project-filter]");' in template
-    assert 'const monthValue = () => periodStart?.value?.slice(0, 7)' in template
+    assert 'const monthValue = () => independentAuthoring' in template
+    assert "document.getElementById('roster-date')?.value?.slice(0, 7)" in template
+    assert ': periodStart?.value?.slice(0, 7)' in template
     assert 'employeeSelect.disabled = bulk || !projectSelected() || !selectedMonth;' in template

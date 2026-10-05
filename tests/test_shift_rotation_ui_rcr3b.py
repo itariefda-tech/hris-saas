@@ -24,7 +24,7 @@ def _flask_app():
 def test_roster_group_missing_schema_recovers_after_explicit_migrations(r1b_db):
     _enable_http_actor()
     flask_app = _flask_app()
-    url = "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=templates"
+    url = "/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=templates"
     with flask_app.test_client() as client:
         _login(client)
         response = client.get(url)
@@ -75,10 +75,10 @@ def test_rcr3b_read_model_and_page_are_tenant_scoped_and_server_rendered(r1b_db)
     with flask_app.test_client() as client:
         _login(client)
         response = client.get(
-            "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=templates&site_id=91200&month=2026-09"
+            "/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=templates&site_id=91200&month=2026-09"
         )
         crews_response = client.get(
-            "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=crews&site_id=91200&month=2026-09"
+            "/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=crews&site_id=91200&month=2026-09"
         )
 
     assert response.status_code == 200
@@ -160,10 +160,10 @@ def test_rcr3b_persisted_preview_is_required_before_apply_control_is_rendered(r1
     with flask_app.test_client() as client:
         _login(client)
         empty_page = client.get(
-            "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=generate"
+            "/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=generate"
         ).get_data(as_text=True)
         preview_page = client.get(
-            "/dashboard/admin/rosters?roster_tab=rotation&rotation_view=generate"
+            "/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=generate"
             f"&batch_key={preview['batch_key']}"
         ).get_data(as_text=True)
 
@@ -216,7 +216,7 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             )
 
             page.goto(
-                f"{base_url}/dashboard/admin/rosters?roster_tab=rotation&rotation_view=templates",
+                f"{base_url}/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=templates",
                 wait_until="networkidle",
             )
             assert page.locator("[data-rotation-ui]").is_visible()
@@ -248,18 +248,22 @@ def test_rcr3b_browser_wizard_previews_applies_reloads_and_stays_responsive(r1b_
             setup_form.get_by_role('button', name='Preview', exact=True).click()
             setup_form.locator('[data-setup-result]').wait_for(state='visible')
             setup_form.get_by_role('button', name='Konfirmasi & Terapkan Roster', exact=True).click()
-            page.wait_for_url('**list_month=2026-10**', wait_until='networkidle')
+            page.wait_for_url('**/rosters?**month=2026-10*', wait_until='networkidle')
             page.reload(wait_until='networkidle')
+            assert page.locator('.roster-period-matrix-panel').is_visible()
+            page.get_by_role('link', name='Add Roster', exact=True).click()
+            page.get_by_role('tab', name='Roster Group').click()
             regu_browser = page.get_by_text('Regu Browser', exact=True).first
             regu_browser.wait_for(state='visible')
             assert regu_browser.is_visible()
             conn = presensi._db_connect()
             try:
-                assert conn.execute(
-                    "SELECT COUNT(*) FROM employee_rosters WHERE source = 'rotation_template'"
-                ).fetchone()[0] == 16
+                assert tuple(conn.execute(
+                    "SELECT MIN(roster_date), MAX(roster_date), COUNT(*) FROM employee_rosters WHERE source = 'rotation_template'"
+                ).fetchone()) == ('2026-10-16', '2026-11-15', 31)
             finally:
                 conn.close()
+            page.get_by_role('link', name='Matriks Roster', exact=True).click()
             page.set_viewport_size({"width": 390, "height": 844})
             assert not page.get_by_role("heading", name="Log History").is_visible()
             page.get_by_role("button", name="Log History", exact=True).click()

@@ -437,7 +437,8 @@ def test_rcr4b_client_admin_http_transfer_browser_preview_apply_reload_persists(
                 wait_until="networkidle",
             )
             assert page.locator("[data-rotation-ui]").is_visible()
-            assert page.get_by_role("link", name="Roster Group").is_visible()
+            assert page.get_by_role("tab", name="Roster Group").is_visible()
+            assert page.get_by_role("link", name="Add Roster", exact=True).get_attribute("aria-current") == "page"
             assert page.get_by_role("link", name="Daftar Roster").count() == 0
             assert page.locator("#rotationTemplateModal").count() == 0
             assert page.locator("[data-rotation-template-create]").count() == 0

@@ -76,7 +76,7 @@
     busy = true; save.disabled = true; save.classList.add('is-saving'); form.setAttribute('aria-busy', 'true'); notify('Menyimpan Setup Shift…');
     try {
       const projectSiteId = document.querySelector('[data-roster-ui]')?.dataset.projectSiteId || '';
-      const response = await fetch(form.dataset.saveUrl, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': q('[name="csrf_token"]').value }, body: JSON.stringify({ setup: payload(), roster_mode: document.getElementById('roster-mode')?.value || 'per_employee', project_site_id: projectSiteId }) });
+      const response = await fetch(form.dataset.saveUrl, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': q('[name="csrf_token"]').value }, body: JSON.stringify({ setup: payload(), roster_page: form.dataset.rosterPage, roster_mode: document.getElementById('roster-mode')?.value || 'per_employee', project_site_id: projectSiteId }) });
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.message || 'Setup Shift gagal.');
       window.location.assign(result.redirect_url); return;

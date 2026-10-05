@@ -203,6 +203,10 @@ def test_roster_pagination_browser_interaction(r1b_db):
             # Click Prev to return to Page 1
             page.locator('[data-roster-page="prev"]').click()
             assert page_box.is_checked()
+            # A partial selection is indeterminate with checked=False. Select
+            # all first, then clear it; uncheck alone is a browser no-op here.
+            all_box.check()
+            assert page.locator('[data-roster-select-row]:checked').count() == 20
             all_box.uncheck()
             assert page.locator('[data-roster-select-row]:checked').count() == 0
             assert not page_box.is_checked()

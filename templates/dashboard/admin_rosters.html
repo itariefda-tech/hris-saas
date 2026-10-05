@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "projects" if project_context else "rosters" %}
-{% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else "HR Management" %}
-{% set subtitle = "" if project_context else "Attendance policies, assignment, shift, dan work schedule" %}
+{% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else ("Add Roster" if roster_page == 'add' else "Matriks Roster") %}
+{% set subtitle = "" %}
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
@@ -1210,6 +1210,23 @@
   .matrix-order-button:hover:not([disabled]) { color:var(--accent); border-color:var(--accent); }
   .matrix-order-button[disabled] { opacity:0.3; cursor:not-allowed; }
   .matrix-order-button svg { width:12px; height:12px; stroke:currentColor; stroke-width:2; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+  .roster-top-nav { display:flex; flex-wrap:wrap; gap:10px; margin:16px 0; }
+  .roster-shell .roster-top-nav .btn { display:inline-flex; align-items:center; justify-content:center; height:40px; padding:0 20px; border-radius:10px; font-weight:750; background:color-mix(in srgb,var(--panel) 80%,var(--border)); }
+  html[data-theme="light"] .roster-shell .roster-top-nav .btn { background:#f1f5f9; border-color:#cbd5e1; color:#1e293b; }
+  .roster-shell .roster-top-nav .btn[aria-current="page"], html[data-theme="light"] .roster-shell .roster-top-nav .btn[aria-current="page"] { background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#fff; border-color:#2563eb; }
+  .roster-shell .roster-top-nav .btn[aria-current="page"]:hover { box-shadow:0 4px 14px rgba(37,99,235,.35); }
+  .roster-shell .rotation-existing-setup[hidden] { display:none; }
+  .roster-shell [data-roster-copy-progress-actions][hidden],
+  .roster-shell [data-roster-copy-progress-dismiss][hidden] { display:none; }
+  .matrix-employee-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .matrix-sort-button { flex-shrink:0; border:1px solid var(--border); border-radius:6px; padding:4px 7px; color:var(--text); background:var(--panel); cursor:pointer; font-size:11px; }
+  .matrix-sort-button:hover { border-color:var(--accent); color:var(--accent); }
+  .matrix-sort-button:focus-visible, .matrix-order-button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  @media (max-width:600px) {
+    /* Frozen left/right columns overlap on phones; let the full-width cells scroll. */
+    .roster-shell .roster-matrix-table .sticky-col,
+    .roster-shell .roster-matrix-table .sticky-col-right { left:auto; right:auto; }
+  }
 
 
   .matrix-sig-edit-btn.btn {
@@ -1420,7 +1437,7 @@
    <section class="card work-rules-project-filter-panel" aria-label="Filter Project Roster">
      <form class="work-rules-project-filter-grid" method="get" action="{{ roster_workspace_url() }}" data-roster-workspace-filter>
        <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
-       <input type="hidden" name="period_start" value="{{ period_start }}" />
+       {% if show_roster_results %}<input type="hidden" name="period_start" value="{{ period_start }}" />{% endif %}
        {% if roster_tab == 'daily' and daily_roster_mode == 'bulk' %}<input type="hidden" name="roster_mode" value="bulk" />{% endif %}
        <div class="form-row">
          <label class="label" for="roster-daily-project-filter">Project</label>
@@ -1431,7 +1448,12 @@
        </div>
      </form>
    </section>
+   <nav class="roster-top-nav" aria-label="Navigasi Roster">
+     <a class="btn secondary" href="{{ url_for('admin.rosters', site_id=filters.site_id or '', **({'roster_tab': 'rotation'} if user.role == 'client_admin' else {})) }}"{% if roster_page == 'matrix' %} aria-current="page"{% endif %}>Matriks Roster</a>
+     <a class="btn secondary" href="{{ url_for('admin.rosters_add', site_id=filters.site_id or '', **({'roster_tab': 'rotation'} if user.role == 'client_admin' else {})) }}"{% if roster_page == 'add' %} aria-current="page"{% endif %}>Add Roster</a>
+   </nav>
    {% endif %}
+   {% if show_roster_results %}
    <section class="card roster-period-matrix-panel" aria-label="Matriks Work Schedule">
      <div class="roster-period-filter-bar">
        <form class="roster-period-filter-bar" method="get" action="{{ roster_workspace_url() }}" data-roster-period-filter style="margin:0; padding:0; border:none; background:none;">
@@ -1443,8 +1465,11 @@
          </div>
        </form>
      </div>
-     {{ roster_matrix_table(all_roster_matrix, "Matriks Work Schedule", "Belum ada data roster pada project dan periode yang dipilih.", reorderable=filters.site_id, export_url=(url_for('admin.rosters_matrix_export', site_id=filters.site_id, period_start=period_start) if filters.site_id else none)) }}
+     {{ roster_matrix_table(all_roster_matrix, "Matriks Work Schedule", "Belum ada data roster pada project dan periode yang dipilih.", reorderable=filters.site_id, order_storage_key=matrix_order_storage_key, export_url=(url_for('admin.rosters_matrix_export', site_id=filters.site_id, period_start=period_start) if filters.site_id else none)) }}
    </section>
+   <script src="{{ url_for('static', filename='js/roster_matrix_order.js') }}?v={{ boot_id|default('') }}"></script>
+   {% endif %}
+   {% if show_roster_authoring %}
    <section class="card roster-method-panel hr-binder" aria-label="Metode Roster">
      <nav class="tabs hr-binder-tabs roster-method-toggle" role="tablist" aria-label="Pilih metode roster">
          {% if user.role != 'client_admin' %}<button class="tab-btn hr-binder-tab{% if roster_tab == 'daily' %} active{% endif %}" type="button" role="tab" data-roster-method-switch="daily" aria-selected="{{ 'true' if roster_tab == 'daily' else 'false' }}"><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Roster Harian</span></button>{% endif %}
@@ -1453,7 +1478,7 @@
      <div class="hr-binder-panel roster-method-content">
    {% if roster_tab == "daily" %}
      <section class="roster-daily-editor card" data-roster-form>
-      <form class="daily-shift-setup" data-daily-roster-shift-setup data-preview-url="{{ url_for('admin.daily_roster_shift_setup_preview') }}" data-save-url="{{ url_for('admin.daily_roster_shift_setup_save') }}">
+      <form class="daily-shift-setup" data-daily-roster-shift-setup data-roster-page="{{ roster_page }}" data-preview-url="{{ url_for('admin.daily_roster_shift_setup_preview') }}" data-save-url="{{ url_for('admin.daily_roster_shift_setup_save') }}">
         <div class="daily-shift-setup-head">
           <div><h3>Buat Roster Harian</h3></div>
           <button class="daily-shift-setup-toggle" type="button" data-daily-shift-setup-toggle data-tooltip="Create Shift" aria-label="Create Shift" aria-controls="dailyShiftSetupContent" aria-expanded="{{ 'false' if shift_options else 'true' }}">
@@ -1493,8 +1518,8 @@
           </button>
         </div>
         <div class="form-row roster-create-date-row">
-          <label class="label" for="roster-date">Tanggal</label>
-          <input class="input" id="roster-date" type="date" name="roster_date" min="{{ date_from }}" max="{{ date_to }}" required />
+          <label class="label" for="roster-date">Tanggal Mulai</label>
+          <input class="input" id="roster-date" type="date" name="roster_date"{% if roster_page != 'add' %} min="{{ date_from }}" max="{{ date_to }}"{% endif %} required />
         </div>
         <div class="form-row">
           <label class="label" for="roster-assignment">Employee</label>
@@ -1614,7 +1639,10 @@
    {% endif %}
      </div>
    </section>
-   {% if user.role != 'client_admin' %}
+   {% else %}
+     {% include "dashboard/_roster_rotation.html" %}
+   {% endif %}
+   {% if show_roster_results and user.role != 'client_admin' %}
      <section class="card roster-list-panel">
     <header class="roster-list-head">
       <div>
@@ -1871,7 +1899,7 @@
             <span class="roster-readiness-kicker">Agar status menjadi siap</span>
             {% if blocker.code == "roster_publish_target_empty" %}
             <p>Buat minimal satu roster Scheduled untuk periode yang sama, lalu kembali ke Daftar Hasil Roster dan gunakan Project serta Employee yang sesuai.</p>
-            <a class="btn primary" href="{{ roster_workspace_url(roster_tab='daily', daily_view='list', month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Buka Roster Harian</a>
+            <a class="btn primary" href="{{ roster_workspace_url(roster_page='add', roster_tab='daily', site_id=filters.site_id or '') }}">Buka Roster Harian</a>
             {% else %}
             <p>{{ blocker.action }}</p>
             <a class="btn secondary" href="{{ roster_workspace_url(roster_tab=roster_tab, month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Periksa Daftar Hasil Roster</a>
@@ -2125,7 +2153,7 @@
     {{ (all_roster_matrix.legend if all_roster_matrix and all_roster_matrix.legend else [])|tojson }}
   </script>
 
-    {% if roster_operational_diagnostics_visible and (project_context or roster_tab != 'daily') %}
+    {% if show_roster_results and roster_operational_diagnostics_visible and (project_context or roster_tab != 'daily') %}
     {% if attendance_coverage %}
     <section class="card roster-tool-card" data-roster-attendance-coverage>
       <button class="card-header-actions roster-panel-header roster-table-collapse-toggle" type="button" data-roster-collapse-toggle aria-expanded="false" aria-controls="rosterAttendanceCoverageTable">
@@ -2242,6 +2270,15 @@
         content.hidden = !willOpen;
         toggle.setAttribute('aria-expanded', String(willOpen));
       });
+    });
+  })();
+  (function initRosterPeriodFilter() {
+    const form = document.querySelector('[data-roster-period-filter]');
+    if (!form) return;
+    let pending;
+    form.addEventListener('change', () => {
+      window.clearTimeout(pending);
+      pending = window.setTimeout(() => { if (form.reportValidity()) form.requestSubmit(); }, 150);
     });
   })();
   (function initRosterColumnManager() {
@@ -2521,10 +2558,7 @@
     const periodFilterForm = document.querySelector('[data-roster-period-filter]');
     if (periodFilterForm) {
       periodFilterForm.addEventListener('input', invalidateSelection);
-      periodFilterForm.addEventListener('change', () => {
-        invalidateSelection();
-        window.setTimeout(() => { if (periodFilterForm.reportValidity()) periodFilterForm.submit(); }, 150);
-      });
+      periodFilterForm.addEventListener('change', invalidateSelection);
     }
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape') {
@@ -2602,8 +2636,11 @@
   (function () {
     const projectSelect = document.querySelector("[data-roster-project-filter]");
     const periodStart = document.getElementById("roster-period-start");
+    const independentAuthoring = {{ (roster_page == 'add')|tojson }};
     const legacyMonth = document.querySelector('input[name="month"]');
-    const monthValue = () => periodStart?.value?.slice(0, 7) || legacyMonth?.value || "";
+    const monthValue = () => independentAuthoring
+      ? document.getElementById('roster-date')?.value?.slice(0, 7) || ''
+      : periodStart?.value?.slice(0, 7) || legacyMonth?.value || "";
     const projectSiteId = document.querySelector('[data-roster-ui]')?.dataset.projectSiteId || '';
     const projectSelected = () => Boolean(projectSiteId || projectSelect?.value);
     document.querySelectorAll('[data-roster-method-switch]').forEach(button => button.addEventListener('click', () => {
@@ -2661,9 +2698,16 @@
     const sync = () => {
       const selectedMonth = monthValue();
       const [year, monthNumber] = selectedMonth.split("-").map(Number);
-      date.min = selectedMonth ? `${selectedMonth}-01` : "";
-      date.max = selectedMonth ? `${selectedMonth}-${String(new Date(year, monthNumber, 0).getDate()).padStart(2, '0')}` : "";
-      if (date.value && (date.value < date.min || date.value > date.max)) date.value = "";
+      if (independentAuthoring) {
+        date.removeAttribute('min'); date.removeAttribute('max');
+        date.form.querySelector('[name="month"]').value = selectedMonth;
+        const setupMonth = document.querySelector('[data-daily-shift-setup-month]');
+        if (setupMonth && selectedMonth) setupMonth.value = selectedMonth;
+      } else {
+        date.min = selectedMonth ? `${selectedMonth}-01` : "";
+        date.max = selectedMonth ? `${selectedMonth}-${String(new Date(year, monthNumber, 0).getDate()).padStart(2, '0')}` : "";
+        if (date.value && (date.value < date.min || date.value > date.max)) date.value = "";
+      }
       Array.from(employeeSelect.options).slice(1).forEach((option) => {
         const outside = Boolean(date.value) && (option.dataset.startDate > date.value ||
           (option.dataset.endDate && option.dataset.endDate < date.value));
@@ -3246,44 +3290,7 @@
       }
     });
   })();
-  (function initRosterMatrixOrdering() {
-    document.querySelectorAll("[data-roster-matrix-reorderable]").forEach((shell) => {
-      const body = shell.querySelector(".roster-matrix-table tbody");
-      const status = shell.querySelector("[data-matrix-order-status]");
-      if (!body) return;
 
-      const sync = () => {
-        const rows = Array.from(body.querySelectorAll("[data-matrix-row]"));
-        rows.forEach((row, index) => {
-          const number = row.querySelector("[data-matrix-row-number]");
-          if (number) number.textContent = String(index + 1);
-          const up = row.querySelector('[data-matrix-row-move="up"]');
-          const down = row.querySelector('[data-matrix-row-move="down"]');
-          if (up) up.disabled = index === 0;
-          if (down) down.disabled = index === rows.length - 1;
-        });
-      };
-
-      shell.addEventListener("click", (event) => {
-        const button = event.target.closest("[data-matrix-row-move]");
-        if (!button || button.disabled) return;
-        const row = button.closest("[data-matrix-row]");
-        if (!row) return;
-        const direction = button.dataset.matrixRowMove;
-        const sibling = direction === "up" ? row.previousElementSibling : row.nextElementSibling;
-        if (!sibling) return;
-        if (direction === "up") body.insertBefore(row, sibling);
-        else body.insertBefore(sibling, row);
-        sync();
-        const name = row.querySelector(".matrix-emp-name")?.textContent?.trim() || "Employee";
-        const number = row.querySelector("[data-matrix-row-number]")?.textContent || "";
-        if (status) status.textContent = `${name} dipindahkan ke urutan ${number}.`;
-        button.focus();
-      });
-
-      sync();
-    });
-  })();
 </script>
 {% if roster_tab == "daily" %}
 <script src="{{ url_for('static', filename='js/daily_roster_shift_setup.js') }}?v={{ boot_id|default('') }}" defer></script>

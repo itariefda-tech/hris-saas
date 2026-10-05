@@ -75,9 +75,11 @@ def test_daily_shift_setup_http_and_daily_form_contract(r1b_db):
         assert client.post('/dashboard/admin/rosters/daily/shift-setup/preview', json={'setup': _daily_shift_setup_payload()}).status_code == 403
         preview = client.post('/dashboard/admin/rosters/daily/shift-setup/preview', json={'setup': _daily_shift_setup_payload()}, headers=headers)
         assert preview.status_code == 200, preview.get_data(as_text=True)
-        saved = client.post('/dashboard/admin/rosters/daily/shift-setup/save', json={'setup': _daily_shift_setup_payload(), 'preview_token': preview.json['preview_token']}, headers=headers)
+        saved = client.post('/dashboard/admin/rosters/daily/shift-setup/save', json={'setup': _daily_shift_setup_payload(), 'preview_token': preview.json['preview_token'], 'roster_page': 'add'}, headers=headers)
         assert saved.status_code == 200, saved.get_data(as_text=True)
+        assert '/rosters/add?' in saved.json['redirect_url']
         page = client.get(saved.json['redirect_url'])
+        matrix_html = client.get('/dashboard/admin/rosters?site_id=91200&month=2026-09').get_data(as_text=True)
     html = page.get_data(as_text=True)
     assert 'data-daily-roster-shift-setup' in html
     assert 'data-tooltip="Create Shift"' in html
@@ -104,10 +106,10 @@ def test_daily_shift_setup_http_and_daily_form_contract(r1b_db):
     assert 'data-daily-roster-preview-modal' in html
     assert '>Preview</button>' in html
     assert 'data-daily-preview-apply disabled>Apply</button>' in html
-    assert 'data-daily-roster-selection' in html
-    assert 'Aksi roster terpilih' in html
-    assert 'data-roster-copy-selected' in html
-    assert 'data-roster-lock-selected' in html
+    assert 'data-daily-roster-selection' in matrix_html
+    assert 'Aksi roster terpilih' in matrix_html
+    assert 'data-roster-copy-selected' in matrix_html
+    assert 'data-roster-lock-selected' in matrix_html
 
 
 def test_daily_precedence_and_empty_scope_block_atomic_write(r1b_db):
@@ -184,9 +186,9 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
             page = context.new_page()
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
-            page.goto('/dashboard/admin/rosters?month=2026-09&site_id=91200')
+            page.goto('/dashboard/admin/rosters/add?month=2026-09&site_id=91200')
             assert page.locator('#roster-daily-project-filter').input_value() == '91200'
-            assert page.locator('#roster-period-start').input_value() == '2026-09-01'
+            assert page.locator('#roster-period-start').count() == 0
             page.locator('#roster-date').fill('2026-09-10')
             page.locator('#roster-assignment').select_option('91600')
             assert page.locator('#roster-shift option:not([disabled])').evaluate_all('(options) => options.map(o => o.value)') == ['', str(employee_shift)]
@@ -197,7 +199,7 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
             preview_modal = page.locator('[data-daily-roster-preview-modal]')
             preview_modal.wait_for(state='visible')
             preview_modal.locator('[data-daily-preview-apply]').click()
-            page.wait_for_url('**month=2026-09*', wait_until='networkidle')
+            page.wait_for_url('**/rosters?**month=2026-09*', wait_until='networkidle')
             page.reload()
             assert 'employee_user_id=91400' not in page.url
             if page.locator('a.hr-binder-tab').filter(has_text='Daftar Roster').count() > 0:
@@ -219,7 +221,7 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
                 conn = presensi._db_connect()
                 conn.execute('UPDATE shifts SET is_active=0 WHERE tenant_id=91000 AND scope_type=?', (scope,))
                 conn.commit(); conn.close()
-                page.reload()
+                page.goto('/dashboard/admin/rosters/add?site_id=91200')
                 page.locator('#roster-date').fill('2026-09-10')
                 page.locator('#roster-assignment').select_option('91600')
                 actual = page.locator('#roster-shift option:not([disabled])').evaluate_all('(options) => options.map(o => o.value).filter(Boolean)')

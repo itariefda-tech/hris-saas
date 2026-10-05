@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: shift-work-mode
 owner: scheduling
-last_verified: 2026-10-02
+last_verified: 2026-10-05
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
@@ -150,19 +150,31 @@ dipilih "Semua" (`TENANT`), filter project utama di atas secara otomatis direset
 "Pilih Project (Semua)" dan daftar memuat seluruh holiday tanpa batasan site_id.
 Work Schedule langsung membuka workspace Roster tanpa tab parent tambahan. Penggantian
 tetap dibuka sebagai aksi operasional dari Daftar Hasil Roster ketika feature aktif.
-Tab Roster memiliki satu panel filter Project (`sites.id`) mandiri yang memakai
+Workspace global memiliki satu panel filter Project (`sites.id`) mandiri yang memakai
 ukuran dan padding panel Project Filter Work Rules. Tepat di bawah filter tersebut,
-Matriks Work Schedule menjadi tampilan awal dan memuat seluruh Employee dengan
+dua tombol top nav **Matriks Roster** (`/dashboard/admin/rosters`) dan **Add Roster**
+(`/dashboard/admin/rosters/add`) membuka halaman masing-masing, bukan parent binder.
+Filter Project berada di atas navigasi pada kedua halaman. Matriks Roster menjadi
+tampilan awal bersama Daftar Hasil Roster dan memuat seluruh Employee dengan
 Assignment aktif pada Project terpilih, termasuk Employee yang belum memiliki roster.
 Card legenda `KODE & JAM SHIFT` pada matriks bersifat read-only dan tidak menampilkan
 ikon edit; Setup Shift tetap dimiliki flow authoring Roster.
 Field Tanggal Mulai memilih periode kalender matriks; periode memakai tanggal mulai
 sampai satu hari sebelum tanggal yang sama pada bulan berikutnya (contoh 16 Oktober–15 November).
-Tombol panah atas/bawah di samping nama dan jabatan
-mengubah serta menomori ulang urutan tampilan di browser tanpa menulis urutan domain
-baru. Pilihan metode Harian atau Group berada setelah matriks dan hanya memilih area
-authoring; Daftar Hasil Roster tetap menggabungkan semua sumber untuk Project/bulan
-tersebut dalam bentuk daftar operasional.
+Tombol panah atas/bawah di samping nama dan jabatan memindahkan satu baris;
+Shift + klik panah memindahkan lima baris, dibatasi ujung tabel. Tombol **A–Z** pada
+header Employee/Jabatan mengurutkan nama sesuai abjad. Urutan terakhir dan penomoran
+disimpan sebagai preferensi localStorage per tenant, akun, dan Site tanpa kunci
+periode; reload, perpindahan halaman, perubahan periode, dan kembali ke Project
+mempertahankannya. Employee baru ditambahkan setelah urutan tersimpan; Employee
+yang sementara tidak ada pada periode tetap memiliki posisi dalam preferensi.
+Preferensi hanya berlaku pada browser tersebut dan tidak mengubah domain roster
+atau urutan export PDF server. Kegagalan penyimpanan browser ditampilkan ke pengguna.
+Halaman Add Roster memuat pilihan metode Harian dan Group beserta formnya, tanpa
+matriks atau daftar hasil. Tanggal Mulai pada form menjadi input authoring mandiri;
+`period_start` matriks tidak membatasi tanggal tersebut. Preview/Apply tetap memakai
+validasi dan writer canonical. Hasil Apply membuka halaman Matriks Roster pada
+Project/periode hasil.
 Pada entrypoint Project Workspace, Project sudah dikunci oleh context URL canonical
 `sites.id`; form Roster Harian tidak meminta pemilihan Site/Project kedua dan langsung
 memuat Employee Assignment serta Shift yang berada dalam Project tersebut.
@@ -172,7 +184,8 @@ menampilkan filter Project kedua, dan tetap mendelegasikan read/write ke API cap
 canonical. Employee dibatasi ke Project terpilih; Jabatan tetap tenant-wide sesuai
 kontrak `POSITION` yang sudah ada.
 Salin adalah aksi metode Harian yang membutuhkan roster Harian sumber. Group memakai
-Project/bulan dari filter yang sama, tanpa selector Client. Form **Buat Roster Group** memakai
+Project dari filter Add Roster dan tanggal mulai form sendiri, tanpa selector Client.
+Form **Buat Roster Group** memakai
 satu panel tanpa tiga wrapper/judul langkah; susunan field memakai style Roster Harian
 (lima kolom desktop, label di atas input tanpa inset tambahan), mengikuti grid responsif
 Roster Harian pada layar kecil.
@@ -180,8 +193,8 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
 
 
 - Project dipilih sekali pada card filter; Client diturunkan dari `sites.client_id`.
-  Seluruh form setup terkunci sampai Project dipilih. Pilih Bulan membatasi tanggal
-  efektif, sedangkan Work Mode menjadi default bersama, terpisah dari periode Generate Roster.
+  Seluruh form setup terkunci sampai Project dipilih. Tanggal Mulai menentukan tanggal
+  efektif dan periode hasil; Work Mode menjadi default bersama.
   Form tidak menampilkan Nama Pola atau Tanggal Selesai: nama dibuat server dari
   nama Site (`<Site> — Rotasi`) dan setup berlaku tanpa tanggal akhir. Periode anggota
   tetap dapat disesuaikan agar berada dalam Assignment; kontrak API optional existing
@@ -242,10 +255,10 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   Tidak ada perubahan otomatis pada roster existing, publication, atau Assignment.
 
 Pengelolaan regu/keanggotaan existing berada dalam panel terpisah.
-Panel ini berada tepat setelah form setup dan sebelum Daftar Hasil Roster. Panel
+Panel ini berada tepat setelah form setup di Add Roster. Panel
 memakai Project dari filter utama Roster Group, tanpa tombol atau state collapsed.
-Setelah Setup disimpan, pengguna kembali ke panel tersebut dalam keadaan terbuka;
-Project yang sudah memiliki Group juga langsung menampilkannya, sedangkan Project
+Sesudah Apply, hasil dibuka di Matriks Roster. Saat kembali ke Add Roster Group,
+Project yang sudah memiliki Group langsung menampilkan panel pengelolaannya, sedangkan Project
 tanpa Group belum menampilkan panel tersebut. Daftar Crew,
 Membership, serta modal Edit/Generate/Akhiri hanya dirender untuk `site_id` tersebut.
 Project tetap merupakan label UI untuk Site operational. Endpoint Template lama tetap
@@ -285,12 +298,12 @@ runtime Attendance atau perubahan aturan generator Rotation maupun request Bulk 
 Authoring Roster Harian per-Employee maupun bulk hanya memiliki aksi `Preview`.
 Preview ditampilkan dalam modal dan belum menulis `employee_rosters`; `Kembali Edit`
 mempertahankan input, sedangkan `Konfirmasi & Terapkan Roster` merevalidasi preview dan
-baru menulis hasil. Daftar Hasil Roster mempertahankan filter bulannya selama edit/preview
-dan memakai bulan parent yang sama setelah apply berhasil. Tanggal authoring Harian wajib
-berada di dalam bulan parent; daftar tidak memiliki selector bulan kedua pada metode Harian.
+baru menulis hasil. Di Add Roster global, bulan payload Harian diturunkan dari tanggal
+form dan validasi Assignment tetap mengikuti tanggal tersebut. Daftar Hasil Roster
+mempertahankan filter selama edit dan membuka bulan hasil setelah Apply berhasil.
 Filter Project Roster berdiri sendiri; Tanggal Mulai berada pada kartu Matriks Work
 Schedule dan menjadi bagian URL melalui `period_start`. Bulan `YYYY-MM` dari tanggal
-ini menjadi bulan jangkar authoring dan hasil roster, sedangkan matriks memakai periode
+ini menjadi bulan jangkar daftar hasil, sedangkan matriks memakai periode
 satu bulan dari tanggal mulai sampai satu hari sebelum tanggal yang sama pada bulan
 berikutnya.
 Form Harian
@@ -310,7 +323,7 @@ dibatasi ke Project aktif. Halaman Project tidak lagi memakai Roster Projection 
 Panel Attendance Coverage yang membaca rantai Attendance harian tetap menjadi fasilitas
 entry point global dan tidak dihitung saat render awal Project Workspace, sehingga authoring
 Roster Project tidak tertahan oleh perhitungan lintas hari.
-Daftar Hasil Roster berada di bawah area metode, memakai Project/bulan yang sama dan
+Di halaman global Matriks Roster, Daftar Hasil Roster berada di bawah matriks, memakai Project/bulan yang sama dan
 memuat semua sumber, termasuk `rotation_template`, `copy`, dan import. Filter Employee
 dan Tanggal opsional mempersempit daftar hasil saja; Tanggal dibatasi ke bulan daftar.
 Matriks tetap menampilkan seluruh Employee Project pada periode yang dipilih;
@@ -342,7 +355,7 @@ Site terpilih (atau Client bila Site belum memiliki Shift), sehingga master Shif
 baru tetap dapat ditemukan tanpa ikatan Employee. Preview tetap disabled sampai
 Employee dipilih; setelah pemilihan, opsi kembali memakai irisan tier canonical
 setiap Employee. Simpan Setup Shift mempertahankan mode Bulk, Project, dan bulan
-pada redirect; reload memuat master Shift terbaru.
+pada redirect ke Add Roster untuk entrypoint global; reload memuat master Shift terbaru.
 
 Bulk terintegrasi memakai tanggal, Shift, Work Mode, dan Notes form harian yang sama,
 selalu `scheduled`, serta mempertahankan owner batch R1G Preview → Apply. Preview

@@ -178,7 +178,7 @@ def test_setup_browser_selects_saved_site_shifts_for_pattern(r1b_db):
             context = browser.new_context(base_url=base)
             _login_browser_context(context, base, "saved.shift@test.local")
             page = context.new_page()
-            page.goto(base + "/dashboard/admin/rosters?roster_tab=rotation&site_id=91200&period_start=2026-10-01",
+            page.goto(base + "/dashboard/admin/rosters/add?roster_tab=rotation&site_id=91200&period_start=2026-10-01",
                       wait_until="networkidle")
             form = page.locator('[data-roster-group-setup]')
             assert page.get_by_role('button', name='Susun Pola Shift', exact=True).get_attribute('aria-expanded') == 'true'
@@ -252,7 +252,10 @@ def test_setup_http_permission_csrf_and_reload(r1b_db):
         assert "period_start=2026-09-01" in saved.json["redirect_url"]
         page=client.get(saved.json["redirect_url"])
         assert page.status_code == 200
-        html = page.get_data(as_text=True)
+        matrix_html = page.get_data(as_text=True)
+        assert 'class="roster-matrix-table"' in matrix_html
+        assert 'data-roster-group-setup' not in matrix_html
+        html = client.get('/dashboard/admin/rosters/add?roster_tab=rotation&site_id=91200').get_data(as_text=True)
         assert 'data-roster-group-setup' in html
         assert 'data-group-shift-setup-toggle' in html
         assert 'data-tooltip="Susun Pola Shift"' in html
@@ -266,7 +269,7 @@ def test_setup_http_permission_csrf_and_reload(r1b_db):
         assert 'Anggota mengikuti Assignment pada Site dan periode terpilih.' not in html
         setup_header = html.split('id="rotationSetupTitle"', 1)[1].split("</div>", 2)[0]
         assert 'data-modal-open="scheduledChangeModal"' not in setup_header
-        list_header = html.split('class="roster-list-head"', 1)[1].split("</header>", 1)[0]
+        list_header = matrix_html.split('class="roster-list-head"', 1)[1].split("</header>", 1)[0]
         assert 'data-modal-open="scheduledChangeModal"' in list_header
         assert 'data-modal-open="rotationHistoryModal"' in list_header
         assert 'data-setup-preview-modal' in html
@@ -309,9 +312,11 @@ def test_roster_methods_share_one_result_list(r1b_db):
         assert "05-09-2026" in html and "06-09-2026" in html
         assert html.count('class="roster-matrix-table"') == 1
         assert html.count('data-roster-workspace-filter>') == 1
-        assert 'hr-binder-tab__label">Roster Harian</span>' in html
-        assert 'hr-binder-tab__label">Roster Group</span>' in html
-    assert 'data-roster-method-switch="daily"' in daily and 'data-roster-method-switch="rotation"' in group
+        assert '>Add Roster</a>' in html
+        assert '>Matriks Roster</a>' in html
+        assert 'data-roster-method-switch="rotation"' not in html
+    assert 'data-roster-method-switch="daily"' not in daily
+    assert 'data-roster-method-switch="rotation"' not in group
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright is not installed")
@@ -331,7 +336,7 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             context=browser.new_context(base_url=base,viewport={"width":1440,"height":1000})
             _login_browser_context(context,base,"setup.browser@test.local")
             page=context.new_page(); page.on("pageerror", lambda error: errors.append(str(error)))
-            page.goto(base+"/dashboard/admin/rosters?roster_tab=rotation",wait_until="networkidle")
+            page.goto(base+"/dashboard/admin/rosters/add?roster_tab=rotation",wait_until="networkidle")
             form=page.locator('[data-roster-group-setup]')
             assert form.locator('.rotation-setup-fields').get_attribute('disabled') is not None
             page.locator('#roster-daily-project-filter').select_option('91200')
@@ -382,6 +387,10 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             page.wait_for_url('**list_month=2026-10**',wait_until='networkidle')
             assert 'period_start=2026-10-16' in page.url
             page.reload(wait_until='networkidle')
+            assert page.locator('.roster-list-panel').is_visible()
+            page.get_by_role('link', name='Add Roster', exact=True).click()
+            page.locator('[data-roster-method-switch="rotation"]').click()
+            page.wait_for_load_state('networkidle')
             generated = page.locator('[data-rotation-preview-form]').first
             selected_template = generated.locator('[name="template_id"]').input_value()
             assert selected_template

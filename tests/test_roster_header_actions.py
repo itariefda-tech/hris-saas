@@ -72,8 +72,9 @@ def test_roster_header_actions_on_direct_entry(r1b_db, schema_ready, query):
             assert html.count(f'id="{modal}"') == 1
         if 'rotation' not in query:
             assert 'data-roster-group-setup' not in html
-        if not schema_ready:
-            assert 'Schema Rotation &amp; Crew belum siap' in html
+        if not schema_ready and 'rotation' in query:
+            add_html = client.get('/dashboard/admin/rosters/add' + query).get_data(as_text=True)
+            assert 'Schema Rotation &amp; Crew belum siap' in add_html
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright unavailable")
@@ -104,10 +105,10 @@ def test_import_and_publication_modals_cover_daily_panel(r1b_db):
                         page.locator(f'[data-modal-open="{modal_id}"]').click()
                         modal = page.locator("#" + modal_id)
                         expect(modal.get_by_role("dialog")).to_be_visible()
-                        # Put the daily editor underneath the overlay to expose stacking leaks.
-                        page.locator(".roster-method-panel").evaluate("el => el.scrollIntoView({block: 'center'})")
+                        # Put the matrix underneath the overlay to expose stacking leaks.
+                        page.locator(".roster-period-matrix-panel").evaluate("el => el.scrollIntoView({block: 'center'})")
                         leaks = modal.evaluate("""modal => {
-                            const panel = document.querySelector('.roster-method-panel').getBoundingClientRect();
+                            const panel = document.querySelector('.roster-period-matrix-panel').getBoundingClientRect();
                             const left = Math.max(0, panel.left), right = Math.min(innerWidth, panel.right);
                             const top = Math.max(0, panel.top), bottom = Math.min(innerHeight, panel.bottom);
                             const leaks = [];

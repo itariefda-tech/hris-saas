@@ -173,7 +173,7 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             _login_browser_context(context, base_url, 'daily.bulk@test.local')
             page = context.new_page(); errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
-            page.goto('/dashboard/admin/rosters?month=2026-09&site_id=91200')
+            page.goto('/dashboard/admin/rosters/add?month=2026-09&site_id=91200')
             assert page.locator('#roster-mode').input_value() == 'per_employee'
             assert page.locator('#roster-bulk-field').is_hidden()
             assert page.locator('.hr-binder-tab').filter(has_text='Bulk Shift').count() == 0
@@ -221,13 +221,15 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             preview_modal.wait_for(state='visible')
             assert preview_modal.get_by_role('table', name='Preview Roster Harian').locator('tbody tr').count() == 2
             preview_modal.get_by_role('button', name='Apply').click()
-            page.wait_for_url('**month=2026-09*')
+            page.wait_for_url('**/rosters?**month=2026-09*')
             page.reload()
             assert page.locator('.roster-list-table tbody tr').count() == 2
             page.set_viewport_size({'width': 390, 'height': 844})
+            page.goto('/dashboard/admin/rosters/add?site_id=91200&roster_mode=bulk')
             assert page.locator('#roster-bulk-field').is_visible()
             _shift('EMPLOYEE', 91301, 'BULK-BROWSER-SPECIAL')
             page.reload()
+            page.locator('#roster-date').fill('2026-09-10')
             page.locator('#roster-bulk-all').check()
             assert page.locator('[data-roster-form] form.roster-form-grid button[type=submit]').is_disabled()
             assert 'Tidak ada Shift yang berlaku' in page.locator('#roster-shift-help').inner_text()

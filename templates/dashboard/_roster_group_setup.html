@@ -18,7 +18,7 @@
         <output class="rotation-setup-cycle" data-setup-cycle aria-live="polite">Total siklus: 0 hari</output>
       </div>
       <div class="rotation-setup-meta-grid">
-        <div class="form-row roster-create-date-row"><label class="label" for="setup-start">Tanggal Mulai</label><input class="input" type="date" id="setup-start" min="{{ date_from }}" required /></div>
+        <div class="form-row roster-create-date-row"><label class="label" for="setup-start">Tanggal Mulai</label><input class="input" type="date" id="setup-start"{% if roster_page != 'add' %} min="{{ date_from }}"{% endif %} required /></div>
         <div class="form-row"><label class="label" for="setup-mode">Work Mode</label><select class="input" id="setup-mode" required><option value="">Pilih Work Mode</option>{% for wm in work_mode_options %}<option value="{{ wm.id }}"{% if wm.key == "ONSITE" %} selected{% endif %}>{{ wm.name }}</option>{% endfor %}</select></div>
         <div class="form-row"><label class="label" for="setup-count">Jumlah regu</label><input class="input" id="setup-count" type="number" min="1" max="100" value="1" required /></div>
       </div>
