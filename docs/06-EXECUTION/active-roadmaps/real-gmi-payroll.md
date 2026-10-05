@@ -44,6 +44,16 @@ perubahan Payroll.
 
 ### Ringkasan posisi sekarang untuk owner
 
+**Preflight read-only VPS, 5 Oktober 2026:** Site canonical PT. PRIMA MAKMUR BITUNG
+memiliki 25 Assignment efektif (21 Security Officer, 2 SECWAN, 2 DANRU).
+Seluruh 518 hari kerja di roster memiliki sepasang punch import mentah; 257 hari
+Libur Kerja tanpa punch. Namun tidak ada hasil Attendance final, Timesheet, atau
+Overtime period lock. PTKP kosong pada seluruh cohort, profil Finance belum
+verified, dan nomor/status BPJS belum lengkap. Tabel Compensation/Setup versi baru
+belum terpasang di VPS, routing approval tarif belum ada, serta katalog komponen
+masih PROPOSED. **Gaji final dan approval tarif tetap BLOCKED.** Source angka,
+jumlah dan urutan tindakan ada di [preflight periode](../../07-EVIDENCE/payroll-pmr-preflight-2026-10-05.md).
+
 **Arahan terbaru 5 Oktober 2026: lengkapi konfigurasi periode 16 Agustus–15 September 2026 untuk
 PT. PRIMA MAKMUR BITUNG.** Attendance sudah diimpor di VPS pada checkpoint terpisah;
 normal-presence assumption bukan physical proof atau approval payroll.
@@ -868,6 +878,16 @@ baru dari test report. Update canonical Payroll/ADR hanya sesuai perubahan yang
 benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpenuhi.
 
 ## NEXT EXECUTABLE BATCH
+
+Preflight operasional 5 Oktober menemukan 25 profil PTKP belum terisi,
+20 profil Finance unverified dan 5 profil belum ada. Tidak ada
+`attendance_calculations`, Timesheet maupun Overtime lock untuk periode ini.
+Review tarif September hanya mencakup tiga Position yang mempunyai Assignment
+efektif; CHIEF ada di Excel tanpa Assignment pada Site/periode. Bukti lengkap:
+[preflight PT. PRIMA MAKMUR BITUNG](../../07-EVIDENCE/payroll-pmr-preflight-2026-10-05.md).
+Prioritas operasional adalah validasi Finance dan penerbitan approved/locked time,
+serta penerimaan treatment komponen/routing sebelum tarif dapat diajukan ke
+Compensation. Jangan menjalankan kalkulasi gaji final dari import event mentah.
 
 **Current, 5 Oktober 2026: konfigurasi server draft PT. PRIMA MAKMUR BITUNG periode
 16 Agustus–15 September 2026 tersedia lokal.** Tarif September dari Lookup, explicit
