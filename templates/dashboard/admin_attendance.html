@@ -219,31 +219,31 @@
 
       {% if report_view == 'matrix' %}
       <!-- Matrix View: single-row filter console (Periode, Search, Apply, Reset) -->
-      <form id="attendanceReportFilters" class="attendance-filter-grid attendance-report-filters attendance-matrix-filters" method="get" action="{{ url_for('admin.attendance') }}">
+      <form id="attendanceReportFilters" class="attendance-report-filters attendance-matrix-filters" method="get" action="{{ url_for('admin.attendance') }}">
         <input type="hidden" name="site_id" value="{{ selected_site.id }}" />
         <input type="hidden" name="view" value="matrix" />
         <input type="hidden" name="from" value="{{ matrix_data.period_start_fmt if matrix_data else '' }}" />
         <input type="hidden" name="to" value="{{ matrix_data.period_end_fmt if matrix_data else '' }}" />
 
-        <div class="attendance-filter-item attendance-filter-item--month filter-col">
+        <div class="attendance-filter-item attendance-filter-item--month">
           <label for="attendanceMatrixMonth">Bulan Gaji</label>
           <input id="attendanceMatrixMonth" name="month" type="month" class="input" value="{{ filter_month }}" onchange="this.form.submit()" />
         </div>
 
-        <div class="attendance-filter-item attendance-filter-item--name filter-col">
+        <div class="attendance-filter-item attendance-filter-item--name">
           <label for="attendanceReportSearch">Cari Nama / NIK</label>
           <input id="attendanceReportSearch" name="search" type="text" class="input" placeholder="Nama atau NIK..." value="{{ filter_search }}" autocomplete="off" />
         </div>
 
-        <div class="attendance-filter-item attendance-filter-item--actions filter-col filter-actions">
-          <div class="attendance-filter-actions filter-actions">
-            <button class="btn primary" type="submit">
+        <div class="attendance-filter-item attendance-filter-item--actions">
+          <div class="attendance-matrix-action-group">
+            <button class="btn primary attendance-matrix-btn" type="submit">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right:6px;" aria-hidden="true">
                 <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
               </svg>
               Apply
             </button>
-            <a class="btn secondary" id="attendanceReportReset" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix') }}" data-reset-url="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix') }}">
+            <a class="btn secondary attendance-matrix-btn" id="attendanceReportReset" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix') }}" data-reset-url="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix') }}">
               Reset
             </a>
           </div>
@@ -412,6 +412,15 @@
           </span>
           <span class="matrix-toolbar-count">
             Total: <strong>{{ matrix_data.total_employees }} Karyawan</strong>
+          </span>
+          <span class="matrix-toolbar-hint" title="Tahan tombol Shift lalu klik &amp; geser mouse untuk scroll horizontal" style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:650; color:var(--muted); margin-left:6px; padding:3px 9px; border-radius:6px; background:color-mix(in srgb, var(--panel) 75%, var(--border));">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/>
+              <path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/>
+              <path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/>
+              <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.83L7 13"/>
+            </svg>
+            Shift + Drag untuk geser
           </span>
         </div>
         <div class="attendance-matrix-toolbar__right">
@@ -846,6 +855,88 @@
 
       syncFilterIndicators();
     }
+  })();
+
+  // Matrix Hand-Pan Plugin (Shift + Mouse Drag horizontal scroll)
+  (() => {
+    const container = document.querySelector('.attendance-matrix-container');
+    if (!container) return;
+
+    let isShiftPressed = false;
+    let isDown = false;
+    let startX = 0;
+    let scrollLeft = 0;
+
+    const setShiftState = (pressed) => {
+      isShiftPressed = pressed;
+      if (pressed) {
+        container.classList.add('is-shift-down');
+      } else {
+        container.classList.remove('is-shift-down');
+        if (isDown) stopPan();
+      }
+    };
+
+    const stopPan = () => {
+      isDown = false;
+      container.classList.remove('is-panning');
+      document.body.classList.remove('matrix-panning-active');
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Shift') setShiftState(true);
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Shift') setShiftState(false);
+    });
+
+    window.addEventListener('blur', () => {
+      setShiftState(false);
+      stopPan();
+    });
+
+    container.addEventListener('mouseenter', (e) => {
+      if (e.shiftKey) setShiftState(true);
+    });
+
+    container.addEventListener('mousemove', (e) => {
+      if (e.shiftKey !== isShiftPressed) {
+        setShiftState(e.shiftKey);
+      }
+    });
+
+    container.addEventListener('mouseleave', () => {
+      if (!isDown) {
+        container.classList.remove('is-shift-down');
+      }
+    });
+
+    container.addEventListener('mousedown', (e) => {
+      if (!e.shiftKey || e.button !== 0) return;
+      isDown = true;
+      startX = e.pageX - container.offsetLeft;
+      scrollLeft = container.scrollLeft;
+      container.classList.add('is-panning');
+      document.body.classList.add('matrix-panning-active');
+      e.preventDefault();
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDown) return;
+      if (!e.shiftKey) {
+        stopPan();
+        return;
+      }
+      e.preventDefault();
+      const x = e.pageX - container.offsetLeft;
+      const walk = (x - startX);
+      container.scrollLeft = scrollLeft - walk;
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (isDown) stopPan();
+    });
   })();
 </script>
 {% endblock %}

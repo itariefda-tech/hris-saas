@@ -909,11 +909,29 @@ html[data-theme="light"] .attendance-global-shell form#attendanceReportFilters.a
   display: flex !important;
   flex-direction: row !important;
   align-items: flex-end !important;
-  flex-wrap: wrap !important;
+  flex-wrap: nowrap !important;
   gap: 12px !important;
   padding: 12px 18px !important;
   width: 100% !important;
   box-sizing: border-box !important;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 16px !important;
+  margin-bottom: 12px !important;
+}
+
+html[data-theme="light"] .attendance-global-shell form#attendanceReportFilters.attendance-matrix-filters {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08) !important;
+}
+
+.attendance-matrix-filters .attendance-filter-item {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  margin: 0 !important;
+  flex: 0 0 auto !important;
 }
 
 .attendance-matrix-filters .attendance-filter-item--month {
@@ -923,9 +941,10 @@ html[data-theme="light"] .attendance-global-shell form#attendanceReportFilters.a
 }
 
 .attendance-matrix-filters .attendance-filter-item--name {
-  flex: 0 1 210px !important;
-  width: 210px !important;
-  max-width: 220px !important;
+  flex: 0 0 275px !important;
+  width: 275px !important;
+  min-width: 275px !important;
+  max-width: 280px !important;
 }
 
 .attendance-matrix-filters .attendance-filter-item--actions {
@@ -934,18 +953,31 @@ html[data-theme="light"] .attendance-global-shell form#attendanceReportFilters.a
   margin-left: 0 !important;
 }
 
-.attendance-matrix-filters .attendance-filter-actions {
+.attendance-matrix-filters .attendance-matrix-action-group {
   display: flex !important;
+  flex-direction: row !important;
   align-items: center !important;
   gap: 8px !important;
   width: auto !important;
+  flex: 0 0 auto !important;
 }
 
-.attendance-matrix-filters .attendance-filter-actions .btn {
+.attendance-matrix-filters .attendance-matrix-btn {
   height: 40px !important;
-  padding: 0 18px !important;
+  min-height: 40px !important;
+  max-height: 40px !important;
+  padding: 0 16px !important;
   flex: 0 0 auto !important;
   width: auto !important;
+  min-width: unset !important;
+  max-width: unset !important;
+  white-space: nowrap !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-weight: 700 !important;
+  font-size: 13px !important;
+  border-radius: 10px !important;
 }
 
 /* ==========================================================================
@@ -1308,6 +1340,14 @@ html[data-theme="light"] .attendance-global-shell form#attendanceReportFilters.a
     right: 0 !important;
     left: auto !important;
     width: calc(100vw - 32px) !important;
+  }
+  .attendance-global-shell form#attendanceReportFilters.attendance-matrix-filters {
+    flex-wrap: wrap !important;
+  }
+  .attendance-matrix-filters .attendance-filter-item--name {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    max-width: 100% !important;
   }
 }
 
@@ -2593,6 +2633,29 @@ html[data-theme="light"] .attendance-matrix-toolbar {
 
 .attendance-matrix-container::-webkit-scrollbar-thumb:hover {
   background: var(--accent);
+}
+
+/* Shift + Drag Hand Pan for Matrix Container */
+.attendance-matrix-container.is-shift-down {
+  cursor: grab !important;
+}
+
+.attendance-matrix-container.is-shift-down * {
+  cursor: grab !important;
+}
+
+.attendance-matrix-container.is-panning,
+.attendance-matrix-container.is-panning * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+body.matrix-panning-active,
+body.matrix-panning-active * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
 }
 
 /* Matrix Table Structure */
