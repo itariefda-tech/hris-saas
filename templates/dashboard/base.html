@@ -190,11 +190,11 @@
               </span>
               <span class="nav-child-label nav-label">Tabel Report</span>
             </a>
-            <a class="nav-child-link{% if is_att and att_view == 'matrix' %} active{% endif %}" href="{{ url_for('admin.attendance', view='matrix', site_id=current_site_id) }}" title="Matriks Periode Gaji"{% if is_att and att_view == 'matrix' %} aria-current="page"{% endif %}>
+            <a class="nav-child-link{% if is_att and att_view == 'matrix' %} active{% endif %}" href="{{ url_for('admin.attendance', view='matrix', site_id=current_site_id) }}" title="Matriks Presensi"{% if is_att and att_view == 'matrix' %} aria-current="page"{% endif %}>
               <span class="nav-child-icon nav-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M3 9h18" stroke="currentColor" stroke-width="1.8"/><path d="M3 15h18" stroke="currentColor" stroke-width="1.8"/><path d="M9 3v18" stroke="currentColor" stroke-width="1.8"/><path d="M15 3v18" stroke="currentColor" stroke-width="1.8"/></svg>
               </span>
-              <span class="nav-child-label nav-label">Matriks Periode Gaji</span>
+              <span class="nav-child-label nav-label">Matriks Presensi</span>
             </a>
             {% endif %}
             {% if approvals_permitted %}

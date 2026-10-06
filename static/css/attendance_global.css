@@ -904,6 +904,50 @@ html[data-theme="light"] .attendance-global-shell form#attendanceReportFilters.a
   box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08) !important;
 }
 
+/* Single-row Compact Filter Console: Matrix View */
+.attendance-global-shell form#attendanceReportFilters.attendance-matrix-filters {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-end !important;
+  flex-wrap: wrap !important;
+  gap: 12px !important;
+  padding: 12px 18px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.attendance-matrix-filters .attendance-filter-item--month {
+  flex: 0 0 170px !important;
+  width: 170px !important;
+  max-width: 170px !important;
+}
+
+.attendance-matrix-filters .attendance-filter-item--name {
+  flex: 0 1 210px !important;
+  width: 210px !important;
+  max-width: 220px !important;
+}
+
+.attendance-matrix-filters .attendance-filter-item--actions {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  margin-left: 0 !important;
+}
+
+.attendance-matrix-filters .attendance-filter-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: auto !important;
+}
+
+.attendance-matrix-filters .attendance-filter-actions .btn {
+  height: 40px !important;
+  padding: 0 18px !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+}
+
 /* ==========================================================================
    6b. RANGE REPORT COMPACT TOOLBAR & FILTER DROPDOWN PANEL
    ========================================================================== */
@@ -1012,12 +1056,13 @@ html[data-theme="light"] .attendance-global-shell form#attendanceReportFilters.a
 
 .attendance-filter-panel {
   position: absolute !important;
-  top: calc(100% + 8px) !important;
-  right: 0 !important;
+  top: 0 !important;
+  right: calc(100% + 8px) !important;
+  left: auto !important;
   z-index: 50 !important;
   display: flex !important;
   flex-direction: column !important;
-  width: min(300px, calc(100vw - 32px)) !important;
+  width: min(320px, calc(100vw - 32px)) !important;
   overflow: hidden !important;
   border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border)) !important;
   border-radius: 16px !important;
@@ -1227,6 +1272,24 @@ html[data-theme="light"] .attendance-global-shell form#attendanceReportFilters.a
   outline: none !important;
 }
 
+.attendance-filter-row--dates {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+
+.attendance-filter-row--dates .attendance-filter-field {
+  min-width: 0 !important;
+}
+
+.attendance-filter-row--dates .input {
+  width: 100% !important;
+  min-width: 0 !important;
+  padding: 0 8px !important;
+  font-size: 12px !important;
+}
+
 @media (max-width: 640px) {
   .attendance-range-toolbar,
   .attendance-range-toolbar-controls {
@@ -1241,7 +1304,9 @@ html[data-theme="light"] .attendance-global-shell form#attendanceReportFilters.a
     min-width: 0 !important;
   }
   .attendance-filter-panel {
+    top: calc(100% + 8px) !important;
     right: 0 !important;
+    left: auto !important;
     width: calc(100vw - 32px) !important;
   }
 }

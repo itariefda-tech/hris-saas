@@ -214,7 +214,7 @@ def test_attendance_matrix_web_route(attendance_matrix_db, monkeypatch):
     html = resp.get_data(as_text=True)
 
     # Verify presence of Matrix elements
-    assert "Matriks Presensi 1 Periode Gaji" in html
+    assert "Matriks Presensi" in html
     assert "attendance-matrix-table" in html
     assert "Dewi Lestari" in html
     assert "NIK-888" in html

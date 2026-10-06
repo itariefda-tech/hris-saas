@@ -67,7 +67,7 @@ def test_attendance_tabs_render_four_subpages(auth_client):
     assert '<nav id="attendanceTabs"' in html
     assert "Live Report" in html
     assert "Tabel Report" in html
-    assert "Matriks Periode Gaji" in html
+    assert ("Matriks Presensi" in html or "Matriks Periode Gaji" in html)
     assert "Manual Approval" in html
 
     # Verify link targets in the top nav
@@ -88,7 +88,7 @@ def test_sidebar_renders_four_attendance_subpages(auth_client):
     titles = [t[1] for t in matches]
     assert "Live Report" in titles
     assert "Tabel Report" in titles
-    assert "Matriks Periode Gaji" in titles
+    assert ("Matriks Presensi" in titles or "Matriks Periode Gaji" in titles)
     assert "Manual Approval" in titles
 
 

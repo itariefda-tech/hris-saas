@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% set active = "attendance" %}
 {% if report_view == 'matrix' %}
-  {% set heading = "Matriks Periode Gaji" %}
+  {% set heading = "Matriks Presensi" %}
   {% set subtitle = "Attendance live report dan manual approval" %}
 {% elif report_view == 'range' %}
   {% set heading = "Tabel Report" %}
@@ -194,7 +194,7 @@
         <div>
           <h3 class="exec-card__title">
             {% if report_view == 'matrix' %}
-            Matriks Presensi 1 Periode Gaji
+            Matriks Presensi
             {% elif report_view == 'range' %}
             Tabel Report
             {% else %}
@@ -218,40 +218,21 @@
     <div class="exec-card__body">
 
       {% if report_view == 'matrix' %}
-      <!-- 12-Column Structured Filter Console: Matrix View -->
-      <form id="attendanceReportFilters" class="attendance-filter-grid attendance-report-filters" method="get" action="{{ url_for('admin.attendance') }}">
+      <!-- Matrix View: single-row filter console (Periode, Search, Apply, Reset) -->
+      <form id="attendanceReportFilters" class="attendance-filter-grid attendance-report-filters attendance-matrix-filters" method="get" action="{{ url_for('admin.attendance') }}">
         <input type="hidden" name="site_id" value="{{ selected_site.id }}" />
         <input type="hidden" name="view" value="matrix" />
         <input type="hidden" name="from" value="{{ matrix_data.period_start_fmt if matrix_data else '' }}" />
         <input type="hidden" name="to" value="{{ matrix_data.period_end_fmt if matrix_data else '' }}" />
 
-        <div class="attendance-filter-item attendance-filter-item--month filter-col" style="flex: 1 1 180px;">
+        <div class="attendance-filter-item attendance-filter-item--month filter-col">
           <label for="attendanceMatrixMonth">Bulan Gaji</label>
-          <input id="attendanceMatrixMonth" name="month" type="month" class="input" value="{{ filter_month }}" style="height:40px; font-weight:700;" onchange="this.form.submit()" />
+          <input id="attendanceMatrixMonth" name="month" type="month" class="input" value="{{ filter_month }}" onchange="this.form.submit()" />
         </div>
 
-        <div class="attendance-filter-item attendance-filter-item--name filter-col" style="flex: 1 1 200px;">
+        <div class="attendance-filter-item attendance-filter-item--name filter-col">
           <label for="attendanceReportSearch">Cari Nama / NIK</label>
-          <input id="attendanceReportSearch" name="search" type="text" class="input" placeholder="Ketik nama atau NIK..." value="{{ filter_search }}" autocomplete="off" />
-        </div>
-
-        <div class="attendance-filter-item attendance-filter-item--scheme-callout filter-col" style="flex: 2 1 340px;">
-          <label>Skema Cut-off Project (Otomatis)</label>
-          <div class="attendance-scheme-pill-box">
-            {% if matrix_data %}
-            <span class="attendance-scheme-badge attendance-scheme-badge--{{ matrix_data.payroll_schedule|lower }}">
-              {{ matrix_data.scheme_label }}
-            </span>
-            <span class="attendance-scheme-dates">
-              {{ matrix_data.period_start_fmt }} s/d {{ matrix_data.period_end_fmt }}
-            </span>
-            {% else %}
-            <span class="attendance-scheme-badge">1 - Akhir Bulan</span>
-            {% endif %}
-            <a href="/projects/{{ selected_site.id }}#tab-setup" class="attendance-scheme-link" title="Kelola Skema Periode Gaji di Profil Project">
-              ⚙️ Setup Project
-            </a>
-          </div>
+          <input id="attendanceReportSearch" name="search" type="text" class="input" placeholder="Nama atau NIK..." value="{{ filter_search }}" autocomplete="off" />
         </div>
 
         <div class="attendance-filter-item attendance-filter-item--actions filter-col filter-actions">
@@ -260,7 +241,7 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right:6px;" aria-hidden="true">
                 <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
               </svg>
-              Terapkan
+              Apply
             </button>
             <a class="btn secondary" id="attendanceReportReset" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix') }}" data-reset-url="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix') }}">
               Reset
@@ -298,14 +279,9 @@
               <input type="hidden" name="view" value="range" />
               <input type="hidden" name="search" value="{{ filter_search }}" />
 
-              <!-- Header with Title, Reset Button, Apply Button, Close Button -->
+              <!-- Header: Reset, Apply, Close -->
               <div class="attendance-filter-panel-header">
                 <div class="attendance-filter-panel-header-main">
-                  <span class="attendance-filter-panel-title">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
-                    Filter Presensi
-                    <span class="attendance-filter-panel-badge" data-afp-badge{% if not active_range_filter_count %} hidden{% endif %}>{{ active_range_filter_count }}</span>
-                  </span>
                   <div class="attendance-filter-panel-header-actions">
                     <a class="attendance-filter-panel-reset" id="attendanceReportReset" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='range') }}" data-reset-url="{{ url_for('admin.attendance', site_id=selected_site.id, view='range') }}" aria-label="Reset filter" title="Reset filter">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><polyline points="3 3 3 9 9 9"></polyline></svg>
@@ -320,24 +296,23 @@
 
               <!-- Body with Filter Fields -->
               <div class="attendance-filter-panel-body">
-                <!-- Tanggal Dari -->
-                <div class="attendance-filter-field attendance-filter-field--date{% if filter_range_from %} has-value{% endif %}">
-                  <span class="attendance-filter-field__label">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                    Tanggal Dari
-                    <span class="afp-active-dot" aria-hidden="true"></span>
-                  </span>
-                  <input id="attendanceReportRangeFrom" name="from" value="{{ filter_range_from }}" type="text" class="input" placeholder="DD/MM/YYYY" data-date-mode="date" autocomplete="off" data-afp-control />
-                </div>
+                <!-- Tgl dari / Tgl sampai (forced 1 row) -->
+                <div class="attendance-filter-row attendance-filter-row--dates">
+                  <div class="attendance-filter-field attendance-filter-field--date{% if filter_range_from %} has-value{% endif %}">
+                    <label class="attendance-filter-field__label" for="attendanceReportRangeFrom">
+                      Tgl dari
+                      <span class="afp-active-dot" aria-hidden="true"></span>
+                    </label>
+                    <input id="attendanceReportRangeFrom" name="from" value="{{ filter_range_from }}" type="text" class="input" placeholder="DD/MM/YYYY" data-date-mode="date" autocomplete="off" data-afp-control />
+                  </div>
 
-                <!-- Tanggal Sampai -->
-                <div class="attendance-filter-field attendance-filter-field--date{% if filter_range_to %} has-value{% endif %}">
-                  <span class="attendance-filter-field__label">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                    Tanggal Sampai
-                    <span class="afp-active-dot" aria-hidden="true"></span>
-                  </span>
-                  <input id="attendanceReportRangeTo" name="to" value="{{ filter_range_to }}" type="text" class="input" placeholder="DD/MM/YYYY" data-date-mode="date" autocomplete="off" data-afp-control />
+                  <div class="attendance-filter-field attendance-filter-field--date{% if filter_range_to %} has-value{% endif %}">
+                    <label class="attendance-filter-field__label" for="attendanceReportRangeTo">
+                      Tgl sampai
+                      <span class="afp-active-dot" aria-hidden="true"></span>
+                    </label>
+                    <input id="attendanceReportRangeTo" name="to" value="{{ filter_range_to }}" type="text" class="input" placeholder="DD/MM/YYYY" data-date-mode="date" autocomplete="off" data-afp-control />
+                  </div>
                 </div>
 
                 <!-- Metode Presensi -->
@@ -611,6 +586,7 @@
             <tr>
               <th>Pegawai &amp; Akun</th>
               <th>Tanggal &amp; Metode</th>
+              <th>Mode Kerja</th>
               <th>Check-in / Check-out</th>
               <th>Skor Risiko &amp; Flags</th>
               <th>Forensik GPS &amp; Perangkat</th>
@@ -635,7 +611,7 @@
               <td>
                 <div style="display:flex; flex-direction:column; gap:4px;">
                   <strong style="font-size:13px; font-variant-numeric:tabular-nums;">{{ r.date|ddmmyyyy }}</strong>
-                  <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                  <div>
                     {% if r.method == 'gps' %}
                     <span class="attendance-method-badge attendance-method-badge--gps">GPS</span>
                     {% elif r.method == 'gps_selfie' %}
@@ -647,22 +623,26 @@
                     {% else %}
                     <span class="attendance-method-badge">{{ r.method|upper }}</span>
                     {% endif %}
-                    {% if r.work_mode and r.work_mode != '-' %}
-                    {% set wm = r.work_mode|upper %}
-                    {% if wm in ['ONSITE', 'WFO'] %}
-                    <span class="attendance-workmode-badge attendance-workmode-badge--onsite">Onsite</span>
-                    {% elif wm in ['REMOTE', 'WFH'] %}
-                    <span class="attendance-workmode-badge attendance-workmode-badge--remote">Remote</span>
-                    {% elif wm in ['CLIENT_VISIT', 'VISIT'] %}
-                    <span class="attendance-workmode-badge attendance-workmode-badge--visit">Visit</span>
-                    {% elif wm == 'HYBRID' %}
-                    <span class="attendance-workmode-badge attendance-workmode-badge--hybrid">Hybrid</span>
-                    {% else %}
-                    <span class="attendance-workmode-badge">{{ r.work_mode }}</span>
-                    {% endif %}
-                    {% endif %}
                   </div>
                 </div>
+              </td>
+              <td>
+                {% if r.work_mode and r.work_mode != '-' %}
+                  {% set wm = r.work_mode|upper %}
+                  {% if wm in ['ONSITE', 'WFO'] %}
+                  <span class="attendance-workmode-badge attendance-workmode-badge--onsite">Onsite</span>
+                  {% elif wm in ['REMOTE', 'WFH'] %}
+                  <span class="attendance-workmode-badge attendance-workmode-badge--remote">Remote</span>
+                  {% elif wm in ['CLIENT_VISIT', 'VISIT'] %}
+                  <span class="attendance-workmode-badge attendance-workmode-badge--visit">Visit</span>
+                  {% elif wm == 'HYBRID' %}
+                  <span class="attendance-workmode-badge attendance-workmode-badge--hybrid">Hybrid</span>
+                  {% else %}
+                  <span class="attendance-workmode-badge">{{ r.work_mode }}</span>
+                  {% endif %}
+                {% else %}
+                  <span style="color:var(--muted); font-size:12px;">-</span>
+                {% endif %}
               </td>
               <td>
                 <div style="display:flex; flex-direction:column; gap:4px;">
@@ -730,7 +710,7 @@
             {% endfor %}
             {% else %}
             <tr>
-              <td colspan="6" style="text-align:center; padding:48px 20px; color:var(--muted);">
+              <td colspan="7" style="text-align:center; padding:48px 20px; color:var(--muted);">
                 <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
                   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                     <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
