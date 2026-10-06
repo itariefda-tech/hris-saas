@@ -368,7 +368,7 @@ Admin sidebar [permission/module/add-on conditional]
 ├── Bulk Operations: Employee | Assignment | Position | Employment/Status | Roster
 ├── Calendar*
 ├── Barcode / QR
-├── Attendance: Live Report | Approval
+├── Attendance: Live Report | Laporan Rentang Tanggal | Matriks Periode Gaji | Manual Approval
 ├── Communication*
 ├── AI Analysis*
 ├── Reports*

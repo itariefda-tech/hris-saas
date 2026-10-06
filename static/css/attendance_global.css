@@ -919,9 +919,9 @@ html[data-theme="light"] .attendance-global-shell form#attendanceReportFilters {
 
 /* Precise column allocations */
 .attendance-filter-item--view    { grid-column: span 3 !important; }
-.attendance-filter-item--name    { grid-column: span 4 !important; }
+.attendance-filter-item--name    { grid-column: span 6 !important; }
 .attendance-filter-item--method  { grid-column: span 3 !important; }
-.attendance-filter-item--risk    { grid-column: span 2 !important; }
+.attendance-filter-item--risk    { grid-column: span 3 !important; }
 .attendance-filter-item--range   { grid-column: span 7 !important; }
 .attendance-filter-item--actions { grid-column: span 5 !important; }
 

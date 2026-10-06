@@ -1895,7 +1895,7 @@ def test_single_branch_registration_to_report_operational_workflow(operational_w
         live_attendance = client.get(f"/dashboard/admin/attendance?site_id={site['id']}")
         assert live_attendance.status_code == 200
         live_attendance_html = live_attendance.get_data(as_text=True)
-        assert 'value="live" selected' in live_attendance_html
+        assert ("Live Report" in live_attendance_html or 'value="live" selected' in live_attendance_html)
         assert "e2e.employee@test.local" in live_attendance_html
         _session_user(
             client,

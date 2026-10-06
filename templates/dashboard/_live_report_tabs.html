@@ -1,20 +1,43 @@
 <nav id="attendanceTabs" class="gmi-filter attendance-cockpit-nav hr-binder-tabs" aria-label="Global Attendance Workspace">
   {% if permissions.get("view_attendance") and menu_visibility.get("attendance", true) %}
-  <a class="btn attendance-nav-btn {% if live_report_active == 'attendance_live' %}primary active{% endif %}" 
-     href="{{ url_for('admin.attendance') }}{% if selected_site %}?site_id={{ selected_site.id }}{% endif %}" 
+  <a class="btn attendance-nav-btn attendance-view-tab {% if live_report_active == 'attendance_live' %}primary active{% endif %}" 
+     href="{{ url_for('admin.attendance', site_id=selected_site.id if selected_site else None) }}" 
      aria-selected="{{ (live_report_active == 'attendance_live')|tojson }}"
      {% if live_report_active == 'attendance_live' %}aria-current="page"{% endif %}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
       <circle cx="12" cy="12" r="2"/>
       <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>
     </svg>
-    <span class="hr-binder-tab__label">Attendance Live Report</span>
+    <span class="hr-binder-tab__label">Live Report</span>
+  </a>
+
+  <a class="btn attendance-nav-btn attendance-view-tab {% if live_report_active == 'attendance_range' %}primary active{% endif %}" 
+     href="{{ url_for('admin.attendance', view='range', site_id=selected_site.id if selected_site else None) }}" 
+     aria-selected="{{ (live_report_active == 'attendance_range')|tojson }}"
+     {% if live_report_active == 'attendance_range' %}aria-current="page"{% endif %}>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+      <line x1="16" y1="2" x2="16" y2="6"/>
+      <line x1="8" y1="2" x2="8" y2="6"/>
+      <line x1="3" y1="10" x2="21" y2="10"/>
+    </svg>
+    <span class="hr-binder-tab__label">Laporan Rentang Tanggal</span>
+  </a>
+
+  <a class="btn attendance-nav-btn attendance-view-tab {% if live_report_active == 'attendance_matrix' %}primary active{% endif %}" 
+     href="{{ url_for('admin.attendance', view='matrix', site_id=selected_site.id if selected_site else None) }}" 
+     aria-selected="{{ (live_report_active == 'attendance_matrix')|tojson }}"
+     {% if live_report_active == 'attendance_matrix' %}aria-current="page"{% endif %}>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/>
+    </svg>
+    <span class="hr-binder-tab__label">Matriks Periode Gaji</span>
   </a>
   {% endif %}
 
   {% if (permissions.get("approve_requests") or permissions.get("manage_attendance")) and menu_visibility.get("approvals", true) %}
   <a class="btn attendance-nav-btn {% if live_report_active == 'manual_approval' %}primary active{% endif %}" 
-     href="{{ url_for('admin.approvals') }}{% if selected_site %}?site_id={{ selected_site.id }}{% endif %}" 
+     href="{{ url_for('admin.approvals', site_id=selected_site.id if selected_site else None) }}" 
      aria-selected="{{ (live_report_active == 'manual_approval')|tojson }}"
      {% if live_report_active == 'manual_approval' %}aria-current="page"{% endif %}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

@@ -98033,7 +98033,17 @@ def admin_bp() -> Blueprint:
             manual_pending_count = len(
                 _fetch_manual_requests("pending", user, employee_emails=selected_site_emails)
             )
-            if report_view != "matrix" and not filter_range_from and not filter_range_to:
+            if report_view == "live":
+                filter_search = ""
+                filter_method = ""
+                filter_risk = ""
+                business_date = _attendance_local_now(
+                    selected_site.get("timezone") or "Asia/Jakarta"
+                ).date().isoformat()
+                normalized_from = normalized_to = business_date
+                display_business_date = datetime.strptime(business_date, "%Y-%m-%d").strftime("%d/%m/%Y")
+                filter_range_from = filter_range_to = display_business_date
+            elif report_view != "matrix" and not filter_range_from and not filter_range_to:
                 business_date = _attendance_local_now(
                     selected_site.get("timezone") or "Asia/Jakarta"
                 ).date().isoformat()
@@ -98115,11 +98125,16 @@ def admin_bp() -> Blueprint:
                     r
                     for r in records
                     if r.get("check_in") not in {None, "", "-"}
-                    and r.get("check_out") in {None, "", "-"}
                 ]
-                helper_text = (
-                    f"{len(records)} Employee sedang bekerja: sudah check-in dan belum check-out."
-                )
+                open_count = sum(1 for r in records if r.get("check_out") in {None, "", "-"})
+                if records:
+                    helper_text = (
+                        f"Live Presensi Hari Ini ({display_business_date}): {len(records)} Karyawan hadir · {open_count} Sesi aktif (belum checkout)."
+                    )
+                else:
+                    helper_text = (
+                        f"Belum ada catatan presensi hari ini ({display_business_date}) pada project ini."
+                    )
             elif normalized_from and normalized_to:
                 if records:
                     helper_text = (
