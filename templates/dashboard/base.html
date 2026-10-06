@@ -95,8 +95,8 @@
         {% else %}
           {% set hr_management_href = url_for('admin.timesheets') %}
         {% endif %}
-        <div class="nav-disclosure{% if hr_management_is_active %} active{% endif %}">
-          <a href="{{ hr_management_href }}" class="nav-parent-button{% if hr_management_is_active %} active{% endif %}" title="HR Management">
+        <div class="nav-disclosure hr-management-disclosure{% if hr_management_is_active %} active{% endif %}">
+          <a href="{{ hr_management_href }}" class="nav-parent-button{% if hr_management_is_active %} active{% endif %}" title="HR Management"{% if hr_management_is_active %} data-nav-disclosure aria-controls="hrManagementSubmenu" aria-expanded="true"{% endif %}>
             <span class="nav-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16v4H4V6Zm0 6h10v6H4v-6Zm12 0h4v6h-4v-6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
             </span>
@@ -109,15 +109,16 @@
         {% endif %}
         {% if permissions.get("manage_employees_view") and menu_visibility.get("employees", true) %}
         {% set employee_endpoint = request.endpoint if request is defined else "" %}
-        <div class="nav-disclosure{% if active == 'employees' %} active{% endif %}">
-          <a href="{{ url_for('admin.employees') }}" class="nav-parent-button{% if active == 'employees' %} active{% endif %}" title="Employee" data-i18n-title="nav.employee">
+        {% set employee_is_active = active == 'employees' %}
+        <div class="nav-disclosure employee-disclosure{% if employee_is_active %} active{% endif %}">
+          <a href="{{ url_for('admin.employees') }}" class="nav-parent-button{% if employee_is_active %} active{% endif %}" title="Employee" data-i18n-title="nav.employee"{% if employee_is_active %} data-nav-disclosure aria-controls="employeeSubmenu" aria-expanded="true"{% endif %}>
             <span class="nav-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none"><path d="M16 19c0-2.2-2.7-4-4-4s-4 1.8-4 4m8-10a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             </span>
             <span class="nav-label" data-i18n="nav.employee">Employee</span>
           </a>
-          {% if active == 'employees' %}
-          <div class="nav-children employee-children" aria-label="Employee submenu">
+          {% if employee_is_active %}
+          <div id="employeeSubmenu" class="nav-children employee-children" aria-label="Employee submenu">
             <a class="nav-child-link{% if employee_endpoint == 'admin.employees' %} active{% endif %}" href="{{ url_for('admin.employees') }}" title="List Employee"{% if employee_endpoint == 'admin.employees' %} aria-current="page"{% endif %}>
               <span class="nav-child-icon nav-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm10-3h4M19 12h4M19 16h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -148,45 +149,6 @@
           {% endif %}
         </div>
         {% endif %}
-        {% set features_bulk_visible = user.role in ['hr_superadmin', 'manager_operational', 'admin_asistent'] and permissions.get("manage_employees_view") and menu_visibility.get("employees", true) %}
-        {% set features_calendar_visible = permissions.get("view_calendar") and menu_visibility.get("calendar", true) %}
-        {% set features_reports_visible = permissions.get("view_reports") and menu_visibility.get("reports", true) %}
-        {% set features_is_active = active in ['bulk_operations', 'calendar', 'reports'] %}
-        {% if features_bulk_visible or features_calendar_visible or features_reports_visible %}
-        {% set features_href = url_for('admin.bulk_operations') if features_bulk_visible else (url_for('admin.calendar_page') if features_calendar_visible else url_for('admin.reports')) %}
-        <div class="nav-disclosure features-disclosure{% if features_is_active %} active{% endif %}">
-          <a href="{{ features_href }}" class="nav-parent-button{% if features_is_active %} active{% endif %}" title="Features" data-nav-disclosure aria-controls="featuresSubmenu" aria-expanded="{{ 'true' if features_is_active else 'false' }}">
-            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 3h7v7H3V3Zm11 0h7v7h-7V3ZM3 14h7v7H3v-7Zm11 0h7v7h-7v-7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
-            <span class="nav-label">Features</span>
-          </a>
-          <div id="featuresSubmenu" class="nav-children features-children" aria-label="Features submenu"{% if not features_is_active %} hidden{% endif %}>
-          {% if features_bulk_visible %}
-            <a href="{{ url_for('admin.bulk_operations') }}" class="nav-child-link{% if active == 'bulk_operations' %} active{% endif %}" title="Bulk Operations"{% if active == 'bulk_operations' %} aria-current="page"{% endif %}>
-              <span class="nav-child-icon nav-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M3 9h18M3 14h18M9 4v16M15 9v11" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-              </span>
-              <span class="nav-child-label nav-label">Bulk Operations</span>
-            </a>
-          {% endif %}
-          {% if features_calendar_visible %}
-            <a href="{{ url_for('admin.calendar_page') }}" class="nav-child-link{% if active == 'calendar' %} active{% endif %}"{% if active == 'calendar' %} aria-current="page"{% endif %} title="Calendar">
-              <span class="nav-child-icon nav-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none"><path d="M7 4v3M17 4v3M4 9h16M6 6h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 13h3v3H8v-3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-              </span>
-              <span class="nav-child-label nav-label">Calendar</span>
-            </a>
-          {% endif %}
-          {% if features_reports_visible %}
-            <a href="{{ url_for('admin.reports') }}" class="nav-child-link{% if active == 'reports' %} active{% endif %}"{% if active == 'reports' %} aria-current="page"{% endif %} title="Reports" data-i18n-title="nav.reports">
-              <span class="nav-child-icon nav-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none"><path d="M5 19V5m0 14h15M9 16v-5m4 5V8m4 8v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </span>
-              <span class="nav-child-label nav-label" data-i18n="nav.reports">Reports</span>
-            </a>
-          {% endif %}
-          </div>
-        </div>
-        {% endif %}
         {% if menu_visibility.get("barcode", true) %}
         <a href="{{ url_for('admin.qr_page') }}" class="{% if active == 'qr' %}active{% endif %}" title="Barcode" data-i18n-title="nav.barcode">
           <span class="nav-icon" aria-hidden="true">
@@ -202,8 +164,8 @@
         {% if attendance_visible %}
         {% set attendance_is_active = active in ['attendance', 'approvals'] or attendance_endpoint in ['admin.attendance', 'admin.approvals'] %}
         {% set attendance_parent_href = url_for('admin.attendance') if live_report_permitted else url_for('admin.approvals') %}
-        <div class="nav-disclosure{% if attendance_is_active %} active{% endif %}">
-          <a href="{{ attendance_parent_href }}" class="nav-parent-button{% if attendance_is_active %} active{% endif %}" title="Attendance" data-i18n-title="nav.attendance">
+        <div class="nav-disclosure attendance-disclosure{% if attendance_is_active %} active{% endif %}">
+          <a href="{{ attendance_parent_href }}" class="nav-parent-button{% if attendance_is_active %} active{% endif %}" title="Attendance" data-i18n-title="nav.attendance"{% if attendance_is_active %} data-nav-disclosure aria-controls="attendanceSubmenu" aria-expanded="true"{% endif %}>
             <span class="nav-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none"><path d="M7 4v3M17 4v3M4 9h16M6 6h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             </span>
@@ -214,7 +176,7 @@
           {% set att_view = report_view if report_view is defined else ((request.args.get('view') if (request is defined and request.args is defined and request.args) else 'live')) %}
           {% if not att_view %}{% set att_view = 'live' %}{% endif %}
           {% set is_att = attendance_endpoint == 'admin.attendance' or (active == 'attendance' and attendance_endpoint != 'admin.approvals') %}
-          <div class="nav-children attendance-children" aria-label="Attendance submenu">
+          <div id="attendanceSubmenu" class="nav-children attendance-children" aria-label="Attendance submenu">
             {% if live_report_permitted %}
             <a class="nav-child-link{% if is_att and att_view == 'live' %} active{% endif %}" href="{{ url_for('admin.attendance', site_id=current_site_id) }}" title="Live Report"{% if is_att and att_view == 'live' %} aria-current="page"{% endif %}>
               <span class="nav-child-icon nav-icon" aria-hidden="true">
@@ -302,6 +264,45 @@
           </span>
           <span class="nav-label" data-i18n="nav.payroll">Payroll</span>
         </a>
+        {% endif %}
+        {% set features_bulk_visible = user.role in ['hr_superadmin', 'manager_operational', 'admin_asistent'] and permissions.get("manage_employees_view") and menu_visibility.get("employees", true) %}
+        {% set features_calendar_visible = permissions.get("view_calendar") and menu_visibility.get("calendar", true) %}
+        {% set features_reports_visible = permissions.get("view_reports") and menu_visibility.get("reports", true) %}
+        {% set features_is_active = active in ['bulk_operations', 'calendar', 'reports'] %}
+        {% if features_bulk_visible or features_calendar_visible or features_reports_visible %}
+        {% set features_href = url_for('admin.bulk_operations') if features_bulk_visible else (url_for('admin.calendar_page') if features_calendar_visible else url_for('admin.reports')) %}
+        <div class="nav-disclosure features-disclosure{% if features_is_active %} active{% endif %}">
+          <a href="{{ features_href }}" class="nav-parent-button{% if features_is_active %} active{% endif %}" title="Features" data-nav-disclosure aria-controls="featuresSubmenu" aria-expanded="{{ 'true' if features_is_active else 'false' }}">
+            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 3h7v7H3V3Zm11 0h7v7h-7V3ZM3 14h7v7H3v-7Zm11 0h7v7h-7v-7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+            <span class="nav-label">Features</span>
+          </a>
+          <div id="featuresSubmenu" class="nav-children features-children" aria-label="Features submenu"{% if not features_is_active %} hidden{% endif %}>
+          {% if features_bulk_visible %}
+            <a href="{{ url_for('admin.bulk_operations') }}" class="nav-child-link{% if active == 'bulk_operations' %} active{% endif %}" title="Bulk Operations"{% if active == 'bulk_operations' %} aria-current="page"{% endif %}>
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M3 9h18M3 14h18M9 4v16M15 9v11" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label">Bulk Operations</span>
+            </a>
+          {% endif %}
+          {% if features_calendar_visible %}
+            <a href="{{ url_for('admin.calendar_page') }}" class="nav-child-link{% if active == 'calendar' %} active{% endif %}"{% if active == 'calendar' %} aria-current="page"{% endif %} title="Calendar">
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M7 4v3M17 4v3M4 9h16M6 6h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 13h3v3H8v-3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label">Calendar</span>
+            </a>
+          {% endif %}
+          {% if features_reports_visible %}
+            <a href="{{ url_for('admin.reports') }}" class="nav-child-link{% if active == 'reports' %} active{% endif %}"{% if active == 'reports' %} aria-current="page"{% endif %} title="Reports" data-i18n-title="nav.reports">
+              <span class="nav-child-icon nav-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M5 19V5m0 14h15M9 16v-5m4 5V8m4 8v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="nav-child-label nav-label" data-i18n="nav.reports">Reports</span>
+            </a>
+          {% endif %}
+          </div>
+        </div>
         {% endif %}
         {% if user.role in ["hr_superadmin", "manager_operational", "supervisor", "admin_asistent"] and menu_visibility.get("settings", true) %}
         <a href="{{ url_for('admin.settings') }}" class="{% if active == 'settings' %}active{% endif %}" title="Settings" data-i18n-title="nav.settings">

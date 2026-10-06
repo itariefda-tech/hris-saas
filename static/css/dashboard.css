@@ -5484,8 +5484,12 @@ html[data-theme="light"] .rotation-setup-shift-kind { background:rgba(226,232,24
   }
 }
 
-/* Features uses the existing submenu geometry in both sidebar modes. */
-.sidebar .nav .features-children[hidden]{ display:none !important; }
+/* Features and disclosure submenus use the existing geometry in both sidebar modes. */
+.sidebar .nav .nav-children[hidden],
+.sidebar .nav .features-children[hidden],
+.sidebar .nav .employee-children[hidden],
+.sidebar .nav .attendance-children[hidden],
+.sidebar .nav .hr-management-children[hidden]{ display:none !important; }
 .sidebar .nav .features-children .nav-child-icon{ color:var(--accent); }
 @media (max-width:900px){
   .sidebar .nav .features-children .nav-child-label{ display:none !important; }

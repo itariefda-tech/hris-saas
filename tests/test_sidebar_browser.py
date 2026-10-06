@@ -70,7 +70,7 @@ def test_bulk_is_one_features_child(page):
     nav = page.locator('#dashboardNavigation')
     bulk = nav.locator('#featuresSubmenu a[href="/admin.bulk_operations"]')
     assert bulk.count() == 1
-    parent = nav.locator('[data-nav-disclosure]')
+    parent = nav.locator('.features-disclosure [data-nav-disclosure]')
     assert parent.get_attribute('title') == 'Features'
     assert parent.get_attribute('href') == '/admin.bulk_operations'
     assert bulk.evaluate('node => node.parentElement.id') == 'featuresSubmenu'
@@ -91,7 +91,7 @@ def test_bulk_is_one_features_child(page):
 
 @pytest.mark.parametrize('page', [{'active': 'bulk_operations'}, {'active': 'calendar'}, {'active': 'reports'}], indirect=True)
 def test_features_parent_closes_and_reopens_without_leaving_current_page(page):
-    parent = page.locator('[data-nav-disclosure]')
+    parent = page.locator('.features-disclosure [data-nav-disclosure]')
     children = page.locator('#featuresSubmenu')
     for width in (1440, 390):
         page.set_viewport_size({'width': width, 'height': 844})
@@ -117,7 +117,7 @@ def test_features_parent_closes_and_reopens_without_leaving_current_page(page):
     ({'permissions': {'manage_employees_view': False, 'view_calendar': False, 'view_reports': False}}, None),
 ], indirect=['page'])
 def test_features_default_respects_child_access(page, expected):
-    parent = page.locator('[data-nav-disclosure]')
+    parent = page.locator('.features-disclosure [data-nav-disclosure]')
     if expected is None:
         assert parent.count() == 0
     else:
@@ -271,5 +271,70 @@ def test_features_icons_follow_sidebar_theme_and_collapse(page, theme):
         assert child.is_visible()
         assert child.locator('svg').is_visible()
         assert child.bounding_box()['width'] == 34
-    page.locator('[data-nav-disclosure]').click()
+    page.locator('.features-disclosure [data-nav-disclosure]').click()
     assert page.locator('#featuresSubmenu').is_hidden()
+
+
+def test_features_is_positioned_below_payroll(page):
+    nav = page.locator('#dashboardNavigation')
+    payroll = nav.locator('a[href="/admin.payroll"]')
+    features = nav.locator('.features-disclosure')
+    assert payroll.count() == 1
+    assert features.count() == 1
+    is_after = page.evaluate("""() => {
+        const payroll = document.querySelector('#dashboardNavigation a[href="/admin.payroll"]');
+        const features = document.querySelector('#dashboardNavigation .features-disclosure');
+        return Boolean(payroll.compareDocumentPosition(features) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }""")
+    assert is_after is True
+
+
+@pytest.mark.parametrize('page,disclosure_class,submenu_id', [
+    ({'active': 'employees', 'request': SimpleNamespace(endpoint='admin.employees')}, '.employee-disclosure', '#employeeSubmenu'),
+    ({'active': 'attendance', 'request': SimpleNamespace(endpoint='admin.attendance')}, '.attendance-disclosure', '#attendanceSubmenu'),
+    ({'active': 'assignments', 'request': SimpleNamespace(endpoint='admin.assignments')}, '.hr-management-disclosure', '#hrManagementSubmenu'),
+    ({'active': 'reports', 'request': SimpleNamespace(endpoint='admin.reports')}, '.features-disclosure', '#featuresSubmenu'),
+], indirect=['page'])
+def test_collapsed_sidebar_submenus_close_and_reopen_on_repeated_click(page, disclosure_class, submenu_id):
+    page.locator('#btnToggleSidebar').click()
+    parent = page.locator(f'{disclosure_class} [data-nav-disclosure]')
+    children = page.locator(submenu_id)
+    assert children.is_visible()
+    assert parent.get_attribute('aria-expanded') == 'true'
+
+    # Click once -> closes / collapses
+    parent.click()
+    assert children.is_hidden()
+    assert parent.get_attribute('aria-expanded') == 'false'
+    assert page.url == 'http://sidebar.test/'
+
+    # Click again -> reopens
+    parent.click()
+    assert children.is_visible()
+    assert parent.get_attribute('aria-expanded') == 'true'
+    assert page.url == 'http://sidebar.test/'
+
+
+@pytest.mark.parametrize('page,disclosure_class,submenu_id', [
+    ({'active': 'employees', 'request': SimpleNamespace(endpoint='admin.employees')}, '.employee-disclosure', '#employeeSubmenu'),
+    ({'active': 'attendance', 'request': SimpleNamespace(endpoint='admin.attendance')}, '.attendance-disclosure', '#attendanceSubmenu'),
+    ({'active': 'assignments', 'request': SimpleNamespace(endpoint='admin.assignments')}, '.hr-management-disclosure', '#hrManagementSubmenu'),
+    ({'active': 'reports', 'request': SimpleNamespace(endpoint='admin.reports')}, '.features-disclosure', '#featuresSubmenu'),
+], indirect=['page'])
+def test_expanded_sidebar_submenus_close_and_reopen_on_repeated_click(page, disclosure_class, submenu_id):
+    parent = page.locator(f'{disclosure_class} [data-nav-disclosure]')
+    children = page.locator(submenu_id)
+    assert children.is_visible()
+    assert parent.get_attribute('aria-expanded') == 'true'
+
+    # Click once -> closes
+    parent.click()
+    assert children.is_hidden()
+    assert parent.get_attribute('aria-expanded') == 'false'
+    assert page.url == 'http://sidebar.test/'
+
+    # Click again -> reopens
+    parent.click()
+    assert children.is_visible()
+    assert parent.get_attribute('aria-expanded') == 'true'
+    assert page.url == 'http://sidebar.test/'
