@@ -1,10 +1,43 @@
 /* ==========================================================================
    HRIS SAAS — WORK TIME WORKSPACE EXECUTIVE STYLING
    Standardized to match Work Rules, Work Schedule & Project Workspace
+   Tokens: Dark & Light Mode, Executive Header Ribbons, 4-Grid KPIs, Cockpit Tabs
    Canonical Reference: AGENTS.md Section 7 & templates/dashboard/projects/_style.html
    ========================================================================== */
 
-/* Shell Container & Consistent Spacing */
+/* ── Base Shell Container & Uniform Panel Spacing ── */
+.hr-settings-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.hr-binder {
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+html[data-theme="light"] .hr-binder {
+  background: #ffffff !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 4px 20px rgba(148, 163, 184, 0.12), 0 1px 3px rgba(148, 163, 184, 0.05) !important;
+}
+
+.hr-binder-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  margin-top: 14px;
+}
+
 .tso-shell,
 .work-time-shell {
   --tso-panel-gap: 16px;
@@ -19,17 +52,163 @@
 
 /* Enforce uniform zero margins on all direct children for consistent panel gap */
 .tso-shell > *,
-.work-time-shell > * {
+.work-time-shell > *,
+.hr-binder-panel.tso-shell > * {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
 }
 
+/* ── Floating Cockpit Tabs Header & Navigation (Matches Work Rules & Work Schedule) ── */
+.work-time-tabs-header,
+.work-rules-tabs-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+
+.work-time-parent-tabs.hr-binder-tabs,
+.work-rules-parent-tabs.hr-binder-tabs,
+.tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+  padding: 8px 12px !important;
+  border-radius: 16px !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%) !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05) !important;
+  overflow-x: auto !important;
+  box-sizing: border-box !important;
+  border-bottom: none !important;
+}
+
+/* Eliminate legacy dashboard.css border and pseudo-element underline */
+.work-time-parent-tabs.hr-binder-tabs::after,
+.work-rules-parent-tabs.hr-binder-tabs::after,
+.tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"]::after {
+  display: none !important;
+}
+
+html[data-theme="light"] .work-time-parent-tabs.hr-binder-tabs,
+html[data-theme="light"] .work-rules-parent-tabs.hr-binder-tabs,
+html[data-theme="light"] .tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 4px 16px rgba(148, 163, 184, 0.12) !important;
+}
+
+/* Executive Cockpit Tab Buttons */
+.work-time-parent-tabs .tab-btn.hr-binder-tab,
+.work-rules-parent-tabs .tab-btn.hr-binder-tab,
+.tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] .tab-btn.hr-binder-tab {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 9px !important;
+  min-height: 42px !important;
+  padding: 8px 18px !important;
+  border-radius: 12px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  font-size: 13.5px !important;
+  font-weight: 750 !important;
+  letter-spacing: 0.01em !important;
+  cursor: pointer !important;
+  text-decoration: none !important;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  white-space: nowrap !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.work-time-parent-tabs .tab-btn.hr-binder-tab svg,
+.work-rules-parent-tabs .tab-btn.hr-binder-tab svg,
+.tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] .tab-btn.hr-binder-tab svg {
+  flex-shrink: 0 !important;
+  stroke: currentColor !important;
+  transition: transform 0.18s ease !important;
+}
+
+.work-time-parent-tabs .tab-btn.hr-binder-tab:hover,
+.work-rules-parent-tabs .tab-btn.hr-binder-tab:hover,
+.tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] .tab-btn.hr-binder-tab:hover {
+  background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+  color: var(--text) !important;
+  transform: translateY(-1px) !important;
+}
+
+html[data-theme="light"] .work-time-parent-tabs .tab-btn.hr-binder-tab:hover,
+html[data-theme="light"] .work-rules-parent-tabs .tab-btn.hr-binder-tab:hover,
+html[data-theme="light"] .tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] .tab-btn.hr-binder-tab:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+.work-time-parent-tabs .tab-btn.hr-binder-tab.active,
+.work-rules-parent-tabs .tab-btn.hr-binder-tab.active,
+.tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] .tab-btn.hr-binder-tab.active,
+.tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] .tab-btn.hr-binder-tab[aria-current="page"] {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3) !important;
+  border-color: transparent !important;
+  transform: none !important;
+}
+
+.work-time-parent-tabs .tab-btn.hr-binder-tab.active svg,
+.work-rules-parent-tabs .tab-btn.hr-binder-tab.active svg,
+.tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] .tab-btn.hr-binder-tab.active svg {
+  stroke: #ffffff !important;
+}
+
+/* Numbered Index Pill inside Tabs */
+.work-time-parent-tabs .hr-binder-tab__index,
+.work-rules-parent-tabs .hr-binder-tab__index,
+.tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] .hr-binder-tab__index {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 22px !important;
+  height: 22px !important;
+  padding: 0 5px !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+}
+
+.work-time-parent-tabs .tab-btn.hr-binder-tab.active .hr-binder-tab__index,
+.work-rules-parent-tabs .tab-btn.hr-binder-tab.active .hr-binder-tab__index,
+.tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] .tab-btn.hr-binder-tab.active .hr-binder-tab__index {
+  background: rgba(255, 255, 255, 0.25) !important;
+  color: #ffffff !important;
+}
+
+.work-time-parent-tabs .tab-btn.hr-binder-tab:not(.active) .hr-binder-tab__index,
+.work-rules-parent-tabs .tab-btn.hr-binder-tab:not(.active) .hr-binder-tab__index,
+.tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] .tab-btn.hr-binder-tab:not(.active) .hr-binder-tab__index {
+  background: color-mix(in srgb, var(--panel) 70%, var(--border)) !important;
+  color: var(--muted) !important;
+}
+
+html[data-theme="light"] .work-time-parent-tabs .tab-btn.hr-binder-tab:not(.active) .hr-binder-tab__index,
+html[data-theme="light"] .work-rules-parent-tabs .tab-btn.hr-binder-tab:not(.active) .hr-binder-tab__index,
+html[data-theme="light"] .tabs.hr-binder-tabs[aria-label="Work Time Workspace Tabs"] .tab-btn.hr-binder-tab:not(.active) .hr-binder-tab__index {
+  background: #e2e8f0 !important;
+  color: #475569 !important;
+}
+
 /* ==========================================================================
-   1. OPERATIONAL SCOPE / LOCATION CARD (.work-time-scope-card)
+   1. SHARED OPERATIONAL SCOPE / LOCATION CARD (.work-time-scope-card)
    Shared UI with Work Rules & Work Schedule (.work-rules-project-filter-panel)
    ========================================================================== */
+.exec-card,
 .exec-card.work-time-scope-card,
-.card.work-time-scope-card {
+.card.work-time-scope-card,
+.work-rules-project-filter-panel {
   position: relative;
   background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
@@ -39,28 +218,279 @@
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
   margin: 0 !important;
   box-sizing: border-box;
-  padding: 0 !important;
 }
 
+html[data-theme="light"] .exec-card,
 html[data-theme="light"] .exec-card.work-time-scope-card,
-html[data-theme="light"] .card.work-time-scope-card {
+html[data-theme="light"] .card.work-time-scope-card,
+html[data-theme="light"] .work-rules-project-filter-panel {
   background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
   border-color: rgba(226, 232, 240, 0.95) !important;
   box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
 }
 
+/* Executive Card Headers & Ribbons */
+.exec-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 22px;
+  margin: 0;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%);
+  border-radius: 16px 16px 0 0;
+  box-sizing: border-box;
+}
+
+.exec-card__header--blue {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%);
+  border-bottom-color: rgba(37, 99, 235, 0.28);
+}
+
+html[data-theme="light"] .exec-card__header,
+html[data-theme="light"] .exec-card__header--blue {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
+}
+
+.exec-card__header--green {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(5, 150, 105, 0.25) 100%);
+  border-bottom-color: rgba(16, 185, 129, 0.28);
+}
+
+html[data-theme="light"] .exec-card__header--green {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%) !important;
+  border-bottom: 1.5px solid #a7f3d0 !important;
+}
+
+.exec-card__header--amber {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(217, 119, 6, 0.25) 100%);
+  border-bottom-color: rgba(245, 158, 11, 0.28);
+}
+
+html[data-theme="light"] .exec-card__header--amber {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+  border-bottom: 1.5px solid #fde68a !important;
+}
+
+.exec-card__header--purple {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.18) 0%, rgba(109, 40, 217, 0.25) 100%);
+  border-bottom-color: rgba(139, 92, 246, 0.28);
+}
+
+html[data-theme="light"] .exec-card__header--purple {
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%) !important;
+  border-bottom: 1.5px solid #ddd6fe !important;
+}
+
+.exec-card__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.exec-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+html[data-theme="light"] .exec-card__title {
+  color: #0f172a !important;
+}
+
+.exec-card__subtitle {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+html[data-theme="light"] .exec-card__subtitle {
+  color: #64748b !important;
+}
+
+/* Executive Icon Badges */
+.exec-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+
+.exec-card__icon--blue {
+  background: rgba(37, 99, 235, 0.2);
+  color: #3b82f6;
+  border: 1px solid rgba(37, 99, 235, 0.35);
+}
+
+html[data-theme="light"] .exec-card__icon--blue {
+  background: #dbeafe !important;
+  color: #1d4ed8 !important;
+  border-color: #93c5fd !important;
+}
+
+.exec-card__icon--green {
+  background: rgba(16, 185, 129, 0.2);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+html[data-theme="light"] .exec-card__icon--green {
+  background: #d1fae5 !important;
+  color: #059669 !important;
+  border-color: #6ee7b7 !important;
+}
+
+.exec-card__icon--amber {
+  background: rgba(245, 158, 11, 0.2);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+html[data-theme="light"] .exec-card__icon--amber {
+  background: #fef3c7 !important;
+  color: #d97706 !important;
+  border-color: #fde68a !important;
+}
+
+.exec-card__icon--purple {
+  background: rgba(139, 92, 246, 0.2);
+  color: #8b5cf6;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+}
+
+html[data-theme="light"] .exec-card__icon--purple {
+  background: #ede9fe !important;
+  color: #6d28d9 !important;
+  border-color: #c4b5fd !important;
+}
+
+/* Executive Pill Badges */
+.exec-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.exec-badge-pill--blue {
+  background: rgba(37, 99, 235, 0.15);
+  color: #3b82f6;
+  border: 1px solid rgba(37, 99, 235, 0.3);
+}
+
+html[data-theme="light"] .exec-badge-pill--blue {
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  border-color: #bfdbfe !important;
+}
+
+.exec-badge-pill--green {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+html[data-theme="light"] .exec-badge-pill--green {
+  background: #ecfdf5 !important;
+  color: #059669 !important;
+  border-color: #a7f3d0 !important;
+}
+
+.exec-badge-pill--amber {
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+html[data-theme="light"] .exec-badge-pill--amber {
+  background: #fffbeb !important;
+  color: #d97706 !important;
+  border-color: #fde68a !important;
+}
+
+.exec-badge-pill--purple {
+  background: rgba(139, 92, 246, 0.15);
+  color: #a78bfa;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+}
+
+html[data-theme="light"] .exec-badge-pill--purple {
+  background: #f5f3ff !important;
+  color: #6d28d9 !important;
+  border-color: #ddd6fe !important;
+}
+
+.exec-card__body,
+.project-scope-body {
+  padding: 18px 22px;
+  box-sizing: border-box;
+}
+
+/* Shared Filter Grid in Project Scope */
+.work-rules-project-filter-grid,
+.project-scope-form {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.work-rules-project-filter-grid .form-row,
+.project-scope-select-wrap {
+  min-width: 0;
+  width: min(440px, 100%);
+  flex: 1 1 auto;
+}
+
+.project-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 650;
+  background: color-mix(in srgb, var(--panel) 75%, var(--border));
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+html[data-theme="light"] .project-scope-badge {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
 /* ==========================================================================
-   2. EXECUTIVE PANELS & SURFACES (.tso-card)
+   2. EXECUTIVE OPERATIONAL PANELS & HEADERS (.tso-card & .tso-card-head)
+   Elevated to Executive Grade Across Timesheet, Overtime, Exceptions & Reconciliation
    ========================================================================== */
 .tso-card {
   position: relative;
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   border-radius: 16px;
-  padding: 18px 20px;
+  padding: 20px 22px;
   background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   min-width: 0;
   box-sizing: border-box;
+  overflow: hidden;
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
@@ -70,13 +500,24 @@ html[data-theme="light"] .tso-card {
   box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.04) !important;
 }
 
+/* Themed Executive Card Header Bar */
 .tso-card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
+  display: flex !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  margin: -20px -22px 18px -22px !important;
+  padding: 14px 22px !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  border-radius: 15px 15px 0 0 !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] .tso-card-head {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
 }
 
 .tso-card-head > :first-child {
@@ -84,28 +525,29 @@ html[data-theme="light"] .tso-card {
 }
 
 .tso-card-head h3 {
-  margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  color: var(--text);
+  margin: 0 !important;
+  font-size: 15.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.01em !important;
+  color: var(--text) !important;
 }
 
 html[data-theme="light"] .tso-card-head h3 {
-  color: #0f172a;
+  color: #0f172a !important;
 }
 
 .tso-card-head .muted,
 .tso-card .muted {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-  line-height: 1.45;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--muted) !important;
+  line-height: 1.45 !important;
+  margin-top: 2px !important;
 }
 
 html[data-theme="light"] .tso-card-head .muted,
 html[data-theme="light"] .tso-card .muted {
-  color: #64748b;
+  color: #64748b !important;
 }
 
 .tso-card-head .tso-actions {
@@ -113,33 +555,64 @@ html[data-theme="light"] .tso-card .muted {
   flex-wrap: nowrap;
 }
 
+/* Thematic Header Accents Across Workspace Modes */
+[data-workspace-mode="exceptions"] .tso-card-head {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(217, 119, 6, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(245, 158, 11, 0.28) !important;
+}
+
+html[data-theme="light"] [data-workspace-mode="exceptions"] .tso-card-head {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+  border-bottom: 1.5px solid #fde68a !important;
+}
+
+[data-workspace-mode="reconciliation"] .tso-card-head {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.18) 0%, rgba(109, 40, 217, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(139, 92, 246, 0.28) !important;
+}
+
+html[data-theme="light"] [data-workspace-mode="reconciliation"] .tso-card-head {
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%) !important;
+  border-bottom: 1.5px solid #ddd6fe !important;
+}
+
+[data-tso-coverage-policy] .tso-card-head {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(5, 150, 105, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(16, 185, 129, 0.28) !important;
+}
+
+html[data-theme="light"] [data-tso-coverage-policy] .tso-card-head {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%) !important;
+  border-bottom: 1.5px solid #a7f3d0 !important;
+}
+
 /* ==========================================================================
-   3. 4-COLUMN OPERATIONAL KPI DECK (.tso-summary & .tso-kpi)
-   Standardized to AGENTS.md Section 7
+   3. 4-COLUMN CANONICAL OPERATIONAL KPI DECK (.tso-summary & .tso-kpi)
+   Standardized to AGENTS.md Section 7 & Work Rules Standard
    ========================================================================== */
 .tso-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px !important;
   margin: 0 !important;
-  width: 100%;
-  box-sizing: border-box;
+  width: 100% !important;
+  box-sizing: border-box !important;
 }
 
 .tso-kpi {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 110px;
-  padding: 18px 20px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
-  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
-  overflow: hidden;
-  box-sizing: border-box;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  min-height: 110px !important;
+  padding: 18px 20px !important;
+  border-radius: 16px !important;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease !important;
 }
 
 html[data-theme="light"] .tso-kpi {
@@ -149,14 +622,15 @@ html[data-theme="light"] .tso-kpi {
 }
 
 .tso-kpi:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08) !important;
 }
 
 html[data-theme="light"] .tso-kpi:hover {
   box-shadow: 0 8px 24px rgba(148, 163, 184, 0.18) !important;
 }
 
+/* 3.5px Top Accent Strips */
 .tso-kpi::before {
   content: "";
   position: absolute;
@@ -167,67 +641,67 @@ html[data-theme="light"] .tso-kpi:hover {
   background: linear-gradient(90deg, #3b82f6, #60a5fa);
 }
 
-/* 4 Thematic Accent Strips */
 .tso-kpi:nth-child(1)::before { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
 .tso-kpi:nth-child(2)::before { background: linear-gradient(90deg, #10b981, #34d399); }
 .tso-kpi:nth-child(3)::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
 .tso-kpi:nth-child(4)::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
 
-/* In Exceptions inbox: Card 2 is Blocker (Red), Card 3 is Action (Amber), Card 4 is Overdue (Purple) */
+/* In Exceptions inbox: Blocker (Red), Action (Amber), Overdue (Purple) */
 [data-workspace-mode="exceptions"] .tso-kpi:nth-child(2)::before { background: linear-gradient(90deg, #ef4444, #f87171); }
 [data-workspace-mode="exceptions"] .tso-kpi:nth-child(3)::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
 [data-workspace-mode="exceptions"] .tso-kpi:nth-child(4)::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
 
-/* In Reconciliation: Card 2 is Ready (Green), Card 3 is Approved (Purple), Card 4 is Blocked/Stale (Red) */
+/* In Reconciliation: Ready (Green), Approved (Purple), Blocked/Stale (Red) */
 [data-workspace-mode="reconciliation"] .tso-kpi:nth-child(2)::before { background: linear-gradient(90deg, #10b981, #34d399); }
 [data-workspace-mode="reconciliation"] .tso-kpi:nth-child(3)::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
 [data-workspace-mode="reconciliation"] .tso-kpi:nth-child(4)::before { background: linear-gradient(90deg, #ef4444, #f87171); }
 
-/* In Timesheet: Card 2 is Draft (Amber), Card 3 is Submitted (Blue), Card 4 is Approved (Green) */
+/* In Timesheet: Draft (Amber), Submitted (Blue), Approved (Green) */
 [data-workspace-mode="timesheet"] .tso-kpi:nth-child(2)::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
 [data-workspace-mode="timesheet"] .tso-kpi:nth-child(3)::before { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
 [data-workspace-mode="timesheet"] .tso-kpi:nth-child(4)::before { background: linear-gradient(90deg, #10b981, #34d399); }
 
 /* 3-Tier Typography Hierarchy */
 .tso-kpi > span:first-child {
-  font-size: 11px;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  line-height: 1.3;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: var(--muted) !important;
+  line-height: 1.3 !important;
 }
 
 html[data-theme="light"] .tso-kpi > span:first-child {
-  color: #64748b;
+  color: #64748b !important;
 }
 
 .tso-kpi > strong {
-  font-size: 26px;
-  font-weight: 850;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-  margin: 6px 0;
+  font-size: 26px !important;
+  font-weight: 850 !important;
+  line-height: 1.15 !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--text) !important;
+  margin: 6px 0 !important;
 }
 
 html[data-theme="light"] .tso-kpi > strong {
-  color: #0f172a;
+  color: #0f172a !important;
 }
 
 .tso-kpi > span:last-child {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  line-height: 1.3;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--muted) !important;
+  line-height: 1.3 !important;
 }
 
 html[data-theme="light"] .tso-kpi > span:last-child {
-  color: #64748b;
+  color: #64748b !important;
 }
 
 /* ==========================================================================
    4. TOOLBARS, FILTERS, & INPUT CONTROLS
+   Uniform 40px Height, 10px Radius, 1.5px Border, Focus Ring
    ========================================================================== */
 .tso-toolbar,
 .wtex-toolbar {
@@ -244,69 +718,78 @@ html[data-theme="light"] .tso-kpi > span:last-child {
 
 html[data-theme="light"] .tso-toolbar,
 html[data-theme="light"] .wtex-toolbar {
-  background: #f8fafc;
-  border-color: rgba(226, 232, 240, 0.95);
+  background: #f8fafc !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
 }
 
 .tso-field,
 .project-filter .form-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  min-width: 0 !important;
 }
 
 .tso-field label,
-.project-filter .form-row label {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  line-height: 1.2;
+.project-filter .form-row label,
+.work-rules-project-filter-grid .label {
+  color: var(--muted) !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  line-height: 1.2 !important;
+  margin: 0 !important;
 }
 
 html[data-theme="light"] .tso-field label,
-html[data-theme="light"] .project-filter .form-row label {
-  color: #64748b;
+html[data-theme="light"] .project-filter .form-row label,
+html[data-theme="light"] .work-rules-project-filter-grid .label {
+  color: #64748b !important;
 }
 
 .tso-field .input,
 .project-filter .form-row .input,
 .tso-toolbar .input,
 .wtex-toolbar .input,
+.work-rules-project-filter-grid .input,
+.project-scope-form .input,
 select[data-tso-status-filter] {
-  height: 40px;
-  min-height: 40px;
-  border-radius: 10px;
-  border: 1.5px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  font-size: 13.5px;
-  font-weight: 600;
-  padding: 0 12px;
-  box-sizing: border-box;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  height: 40px !important;
+  min-height: 40px !important;
+  border-radius: 10px !important;
+  border: 1.5px solid var(--border) !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  padding: 0 12px !important;
+  box-sizing: border-box !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
 }
 
 html[data-theme="light"] .tso-field .input,
 html[data-theme="light"] .project-filter .form-row .input,
 html[data-theme="light"] .tso-toolbar .input,
 html[data-theme="light"] .wtex-toolbar .input,
+html[data-theme="light"] .work-rules-project-filter-grid .input,
+html[data-theme="light"] .project-scope-form .input,
 html[data-theme="light"] select[data-tso-status-filter] {
-  background: #ffffff;
-  border-color: #cbd5e1;
-  color: #0f172a;
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
 .tso-field .input:focus,
 .project-filter .form-row .input:focus,
 .tso-toolbar .input:focus,
 .wtex-toolbar .input:focus,
+.work-rules-project-filter-grid .input:focus,
+.project-scope-form .input:focus,
 select[data-tso-status-filter]:focus {
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
-  outline: none;
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
+  outline: none !important;
 }
 
 .tso-actions {
@@ -316,7 +799,7 @@ select[data-tso-status-filter]:focus {
   align-items: center;
 }
 
-/* Form grids in Policy panels */
+/* Form Grids in Overtime & Policies */
 .tso-form {
   display: grid;
   gap: 12px;
@@ -326,7 +809,7 @@ select[data-tso-status-filter]:focus {
 }
 
 html[data-theme="light"] .tso-form {
-  border-top-color: rgba(226, 232, 240, 0.95);
+  border-top-color: rgba(226, 232, 240, 0.95) !important;
 }
 
 .tso-form-grid {
@@ -355,55 +838,57 @@ html[data-theme="light"] .tso-form {
 }
 
 html[data-theme="light"] .tso-table-wrap {
-  border-color: rgba(226, 232, 240, 0.95);
-  background: #ffffff;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  background: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(148, 163, 184, 0.05) !important;
 }
 
 .tso-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
   min-width: 760px;
 }
 
 .tso-table th {
-  padding: 12px 14px;
-  border-bottom: 1.5px solid var(--border);
+  padding: 13px 16px !important;
+  border-bottom: 1.5px solid var(--border) !important;
   text-align: left;
   vertical-align: middle;
-  font-size: 11px;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-  background: color-mix(in srgb, var(--panel) 85%, var(--border));
+  font-size: 11.5px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: var(--muted) !important;
+  background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
 }
 
 html[data-theme="light"] .tso-table th {
-  background: #f8fafc;
-  border-bottom-color: #e2e8f0;
-  color: #475569;
+  background: #f8fafc !important;
+  border-bottom-color: #e2e8f0 !important;
+  color: #64748b !important;
 }
 
 .tso-table td {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border);
+  padding: 13px 16px !important;
+  border-bottom: 1px solid var(--border) !important;
   text-align: left;
   vertical-align: middle;
-  font-size: 13px;
-  color: var(--text);
+  font-size: 13px !important;
+  color: var(--text) !important;
 }
 
 html[data-theme="light"] .tso-table td {
-  border-bottom-color: #f1f5f9;
-  color: #1e293b;
+  border-bottom-color: #f1f5f9 !important;
+  color: #1e293b !important;
 }
 
 .tso-table tbody tr:hover td {
-  background: color-mix(in srgb, var(--panel) 75%, var(--border));
+  background: color-mix(in srgb, var(--panel) 75%, var(--border)) !important;
 }
 
 html[data-theme="light"] .tso-table tbody tr:hover td {
-  background: #f8fafc;
+  background: #f8fafc !important;
 }
 
 /* Status Badges */
@@ -422,42 +907,42 @@ html[data-theme="light"] .tso-table tbody tr:hover td {
 
 .tso-status.is-approved,
 .tso-status.is-locked {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10b981;
-  border-color: rgba(16, 185, 129, 0.3);
+  background: rgba(16, 185, 129, 0.15) !important;
+  color: #10b981 !important;
+  border-color: rgba(16, 185, 129, 0.3) !important;
 }
 
 html[data-theme="light"] .tso-status.is-approved,
 html[data-theme="light"] .tso-status.is-locked {
-  background: rgba(16, 185, 129, 0.15);
-  color: #059669;
-  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.15) !important;
+  color: #059669 !important;
+  border-color: rgba(16, 185, 129, 0.35) !important;
 }
 
 .tso-status.is-submitted {
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
-  border-color: rgba(59, 130, 246, 0.3);
+  background: rgba(59, 130, 246, 0.15) !important;
+  color: #60a5fa !important;
+  border-color: rgba(59, 130, 246, 0.3) !important;
 }
 
 html[data-theme="light"] .tso-status.is-submitted {
-  background: rgba(37, 99, 235, 0.12);
-  color: #1d4ed8;
-  border-color: rgba(37, 99, 235, 0.3);
+  background: rgba(37, 99, 235, 0.12) !important;
+  color: #1d4ed8 !important;
+  border-color: rgba(37, 99, 235, 0.3) !important;
 }
 
 .tso-status.is-rejected,
 .tso-status.is-blocked {
-  background: rgba(239, 68, 68, 0.15);
-  color: #f87171;
-  border-color: rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.15) !important;
+  color: #f87171 !important;
+  border-color: rgba(239, 68, 68, 0.3) !important;
 }
 
 html[data-theme="light"] .tso-status.is-rejected,
 html[data-theme="light"] .tso-status.is-blocked {
-  background: rgba(239, 68, 68, 0.15);
-  color: #dc2626;
-  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.15) !important;
+  color: #dc2626 !important;
+  border-color: rgba(239, 68, 68, 0.35) !important;
 }
 
 /* ==========================================================================
@@ -509,24 +994,24 @@ html[data-theme="light"] .tso-status.is-blocked {
 
 html[data-theme="light"] .wtex-item,
 html[data-theme="light"] .tso-coverage-item {
-  background: #ffffff;
-  border-color: rgba(226, 232, 240, 0.95);
-  box-shadow: 0 1px 3px rgba(148, 163, 184, 0.06);
+  background: #ffffff !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 1px 3px rgba(148, 163, 184, 0.06) !important;
 }
 
 .wtex-item:hover,
 .wtex-item:focus-visible,
 .wtex-item.is-selected,
 .tso-coverage-item.is-selected {
-  border-color: #2563eb;
+  border-color: #2563eb !important;
   outline: 0;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2) !important;
 }
 
 html[data-theme="light"] .wtex-item.is-selected,
 html[data-theme="light"] .tso-coverage-item.is-selected {
-  background: linear-gradient(145deg, #ffffff, #eff6ff);
-  border-color: #2563eb;
+  background: linear-gradient(145deg, #ffffff, #eff6ff) !important;
+  border-color: #2563eb !important;
 }
 
 .wtex-item-head,
@@ -569,12 +1054,12 @@ html[data-theme="light"] .tso-coverage-item.is-selected {
 
 html[data-theme="light"] .wtex-item-meta,
 html[data-theme="light"] .tso-coverage-meta {
-  color: #64748b;
+  color: #64748b !important;
 }
 
-.wtex-severity-BLOCKER { border-left: 4px solid #ef4444; }
-.wtex-severity-ACTION_REQUIRED { border-left: 4px solid #f59e0b; }
-.wtex-severity-WARNING { border-left: 4px solid #3b82f6; }
+.wtex-severity-BLOCKER { border-left: 4px solid #ef4444 !important; }
+.wtex-severity-ACTION_REQUIRED { border-left: 4px solid #f59e0b !important; }
+.wtex-severity-WARNING { border-left: 4px solid #3b82f6 !important; }
 
 .wtex-detail,
 aside[data-tso-detail] {
@@ -584,6 +1069,7 @@ aside[data-tso-detail] {
   border-radius: 16px;
   padding: 20px;
   background: var(--panel);
+  box-sizing: border-box;
 }
 
 html[data-theme="light"] .wtex-detail,
@@ -610,7 +1096,7 @@ aside[data-tso-detail] h3 {
 
 html[data-theme="light"] .tso-detail-empty,
 html[data-theme="light"] .wtex-state {
-  color: #64748b;
+  color: #64748b !important;
 }
 
 .tso-detail-grid,
@@ -634,9 +1120,9 @@ html[data-theme="light"] .wtex-state {
 
 html[data-theme="light"] .tso-detail-grid div,
 html[data-theme="light"] .wtex-detail-grid div {
-  background: #ffffff;
-  border-color: #e2e8f0;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02) !important;
 }
 
 .tso-detail-grid span,
@@ -650,7 +1136,7 @@ html[data-theme="light"] .wtex-detail-grid div {
 
 html[data-theme="light"] .tso-detail-grid span,
 html[data-theme="light"] .wtex-detail-grid span {
-  color: #64748b;
+  color: #64748b !important;
 }
 
 .tso-detail-grid strong,
@@ -662,7 +1148,7 @@ html[data-theme="light"] .wtex-detail-grid span {
 
 html[data-theme="light"] .tso-detail-grid strong,
 html[data-theme="light"] .wtex-detail-grid strong {
-  color: #0f172a;
+  color: #0f172a !important;
 }
 
 .tso-entry-list {
@@ -685,8 +1171,8 @@ html[data-theme="light"] .wtex-detail-grid strong {
 }
 
 html[data-theme="light"] .tso-entry {
-  background: #ffffff;
-  border-color: #e2e8f0;
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
 }
 
 .tso-entry small {
@@ -694,7 +1180,7 @@ html[data-theme="light"] .tso-entry {
 }
 
 html[data-theme="light"] .tso-entry small {
-  color: #64748b;
+  color: #64748b !important;
 }
 
 .tso-source-card {
@@ -708,9 +1194,9 @@ html[data-theme="light"] .tso-entry small {
 }
 
 html[data-theme="light"] .tso-source-card {
-  background: #eff6ff;
-  border-left-color: #2563eb;
-  color: #1e293b;
+  background: #eff6ff !important;
+  border-left-color: #2563eb !important;
+  color: #1e293b !important;
 }
 
 .tso-note {
@@ -728,71 +1214,76 @@ html[data-theme="light"] .tso-source-card {
 }
 
 html[data-theme="light"] .tso-note.is-error {
-  color: #dc2626;
+  color: #dc2626 !important;
 }
 
 html[data-theme="light"] .tso-note.is-ok {
-  color: #059669;
+  color: #059669 !important;
 }
 
 /* ==========================================================================
-   7. BUTTONS & ACTIONS
+   7. BUTTONS & ACTIONS (Defeats legacy gradient clashing)
    ========================================================================== */
-.tso-shell .btn.primary {
-  height: 40px;
-  border-radius: 10px;
-  padding: 0 20px;
-  font-weight: 750;
-  font-size: 13.5px;
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
-  color: #ffffff;
-  border: 1px solid #2563eb;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition: all 0.15s ease;
-  cursor: pointer;
-  text-decoration: none;
+.tso-shell .btn.primary,
+.wtex-toolbar .btn.primary {
+  height: 40px !important;
+  border-radius: 10px !important;
+  padding: 0 20px !important;
+  font-weight: 750 !important;
+  font-size: 13.5px !important;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  border: 1px solid #2563eb !important;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  transition: all 0.15s ease !important;
+  cursor: pointer !important;
+  text-decoration: none !important;
 }
 
-.tso-shell .btn.primary:hover {
-  background: #1d4ed8;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
-  color: #ffffff;
-  text-decoration: none;
+.tso-shell .btn.primary:hover,
+.wtex-toolbar .btn.primary:hover {
+  background: #1d4ed8 !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35) !important;
+  color: #ffffff !important;
+  text-decoration: none !important;
 }
 
-.tso-shell .btn.secondary {
-  height: 40px;
-  border-radius: 10px;
-  padding: 0 16px;
-  font-weight: 650;
-  font-size: 13.5px;
-  background: color-mix(in srgb, var(--panel) 80%, var(--border));
-  color: var(--text);
-  border: 1px solid var(--border);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition: all 0.15s ease;
-  cursor: pointer;
-  text-decoration: none;
+.tso-shell .btn.secondary,
+.wtex-toolbar .btn.secondary {
+  height: 40px !important;
+  border-radius: 10px !important;
+  padding: 0 16px !important;
+  font-weight: 750 !important;
+  font-size: 13.5px !important;
+  background: color-mix(in srgb, var(--panel) 80%, var(--border)) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--border) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  transition: all 0.15s ease !important;
+  cursor: pointer !important;
+  text-decoration: none !important;
 }
 
-html[data-theme="light"] .tso-shell .btn.secondary {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
-  color: #1e293b;
+html[data-theme="light"] .tso-shell .btn.secondary,
+html[data-theme="light"] .wtex-toolbar .btn.secondary {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
 }
 
-html[data-theme="light"] .tso-shell .btn.secondary:hover {
-  background: #e2e8f0;
-  border-color: #94a3b8;
-  color: #0f172a;
+html[data-theme="light"] .tso-shell .btn.secondary:hover,
+html[data-theme="light"] .wtex-toolbar .btn.secondary:hover {
+  background: #e2e8f0 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
 }
 
 /* ==========================================================================
@@ -801,7 +1292,7 @@ html[data-theme="light"] .tso-shell .btn.secondary:hover {
 .tso-dialog {
   width: min(520px, calc(100vw - 24px));
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 18px;
   padding: 0;
   background: var(--card);
   color: var(--text);
@@ -809,10 +1300,10 @@ html[data-theme="light"] .tso-shell .btn.secondary:hover {
 }
 
 html[data-theme="light"] .tso-dialog {
-  background: #ffffff;
-  color: #0f172a;
-  border-color: #cbd5e1;
-  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.16);
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.16) !important;
 }
 
 .tso-dialog::backdrop {
@@ -826,12 +1317,30 @@ html[data-theme="light"] .tso-dialog {
   gap: 16px;
 }
 
-.tso-dialog-card header,
-.tso-dialog-card footer {
+.tso-dialog-card header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+}
+
+html[data-theme="light"] .tso-dialog-card header {
+  border-bottom-color: #e2e8f0 !important;
+}
+
+.tso-dialog-card footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+html[data-theme="light"] .tso-dialog-card footer {
+  border-top-color: #e2e8f0 !important;
 }
 
 .tso-dialog-card h3 {
@@ -840,16 +1349,20 @@ html[data-theme="light"] .tso-dialog {
   font-weight: 800;
 }
 
+html[data-theme="light"] .tso-dialog-card h3 {
+  color: #0f172a !important;
+}
+
 .tso-hidden {
   display: none !important;
 }
 
 /* ==========================================================================
-   9. RESPONSIVE BREAKPOINTS
+   9. RESPONSIVE BREAKPOINTS & 390px MOBILE SAFEGUARD
    ========================================================================== */
 @media (max-width: 1080px) {
   .tso-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
   .tso-toolbar,
   .tso-layout,
@@ -871,13 +1384,15 @@ html[data-theme="light"] .tso-dialog {
   .tso-card {
     padding: 14px 14px !important;
   }
-  .tso-summary {
-    grid-template-columns: 1fr;
-  }
   .tso-card-head {
+    margin: -14px -14px 14px -14px !important;
+    padding: 12px 14px !important;
     flex-direction: column !important;
     align-items: stretch !important;
     gap: 10px !important;
+  }
+  .tso-summary {
+    grid-template-columns: 1fr !important;
   }
   .tso-card-head,
   .tso-card-head .tso-actions {

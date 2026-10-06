@@ -164,3 +164,25 @@ its existing limit and in addition to actor/tenant/Client/Site restrictions. Inv
 Employee identifiers return 400; an out-of-scope Employee never broadens the list.
 Timesheet/Overtime binder links retain this context. The parameter only filters the
 list, never authorizes generate or source mutation.
+
+## Executive UI & Light Theme Harmonization
+
+Work Time workspace (`templates/dashboard/admin_timesheet_overtime.html`) telah
+diseragamkan dengan standar eksekutif modern Work Rules (`admin_policies.html`) dan
+Work Schedule (`admin_rosters.html`):
+- **Floating Cockpit Tabs**: Menggunakan `.work-time-parent-tabs.hr-binder-tabs` dengan
+  pill rounded 16px, background gradien halus, nomor urut (`01`-`04`), icon SVG tematik,
+  dan active state gradien biru (`#2563eb` s.d. `#1d4ed8`) dengan box-shadow elegan,
+  menghilangkan styling legacy tab folder dari `dashboard.css`.
+- **Shared Operational Scope Filter**: Menggunakan macro canonical
+  `_project_scope_filter.html` dengan header kartu eksekutif bertema biru dan sinkronisasi
+  global project selection via `global_project_filter.js`.
+- **Executive Card Ribbons**: Seluruh kartu operasional (`.tso-card`, `.project-table-card`,
+  `.project-form-card`) menggunakan header ribbon `.tso-card-head` dengan varian tematik
+  (biru untuk Timesheet, hijau/biru untuk Overtime policies, amber untuk Exceptions,
+  dan ungu untuk Rekonsiliasi).
+- **Canonical 4-Column KPI Deck**: Container `.tso-summary` dan `.tso-kpi` mengikuti
+  AGENTS.md Bagian 7 dengan strip aksen warna 3.5px, tipografi 3 tingkat, dan grid responsif.
+- **Form Controls & Tables**: Seluruh input mengadopsi tinggi seragam 40px, border-radius
+  10px, border 1.5px, glow focus 3px, dan tabel dengan wrap berkartu putih elegan.
+
