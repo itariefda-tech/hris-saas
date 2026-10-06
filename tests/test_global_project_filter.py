@@ -58,12 +58,11 @@ def test_unified_project_filter_macro_renders_on_attendance_and_payroll(tmp_path
         assert 'data-manual-approval-project-filter' in html_appr
 
         # 3. Bulk Approval Review Page
-        res_bulk = client.get("/dashboard/approvals/attendance-bulk?site_id=50300")
+        res_bulk = client.get("/dashboard/approvals/attendance-bulk?site_id=50300", follow_redirects=True)
         assert res_bulk.status_code == 200
         html_bulk = res_bulk.get_data(as_text=True)
         assert 'project-scope-card' in html_bulk
-        assert 'id="bulk-approval-project-filter" name="site_id"' in html_bulk
-        assert 'data-bulk-approval-project-filter' in html_bulk
+        assert 'name="site_id"' in html_bulk
 
         # 4. Payroll Workspace
         res_payroll = client.get("/dashboard/admin/payroll?site_id=50300")
@@ -98,7 +97,7 @@ def test_unified_project_filter_macro_renders_on_attendance_and_payroll(tmp_path
 
 
 def test_tab_links_carry_selected_site_across_attendance_subpages(tmp_path, monkeypatch):
-    """Verify that _live_report_tabs.html propagates site_id across all three subpages."""
+    """Verify that _live_report_tabs.html propagates site_id across attendance subpages."""
     actor, _employee = _prepare_leave_db(tmp_path, monkeypatch)
     monkeypatch.setattr(presensi, "_current_user", lambda: actor)
     monkeypatch.setattr(presensi, "_company_profile_onboarding_gate_denial", lambda *_args, **_kwargs: None)
@@ -116,7 +115,6 @@ def test_tab_links_carry_selected_site_across_attendance_subpages(tmp_path, monk
         # Tab links must include site_id=50300
         assert '/dashboard/admin/attendance?site_id=50300' in html
         assert '/dashboard/admin/approvals?site_id=50300' in html
-        assert '/dashboard/approvals/attendance-bulk?site_id=50300' in html
 
 
 def test_global_project_filter_browser_cross_navigation_retention(tmp_path, monkeypatch):
@@ -180,10 +178,10 @@ def test_global_project_filter_browser_cross_navigation_retention(tmp_path, monk
                 page.wait_for_url("**/dashboard/admin/approvals?site_id=50300")
                 assert page.locator("#manual-approval-project-filter").input_value() == "50300"
 
-                # Step 3: Navigate to Approval Bulk via Binder Tab
-                page.locator("#attendanceTabs").get_by_role("link", name="Approval Bulk").click()
-                page.wait_for_url("**/dashboard/approvals/attendance-bulk?site_id=50300")
-                assert page.locator("#bulk-approval-project-filter").input_value() == "50300"
+                # Step 3: Navigate to Bulk Approval route directly (redirects to Manual Approval with site_id retained)
+                page.goto(f"http://127.0.0.1:{server.server_port}/dashboard/approvals/attendance-bulk?site_id=50300")
+                page.wait_for_url("**/dashboard/admin/approvals?site_id=50300")
+                assert page.locator("#manual-approval-project-filter").input_value() == "50300"
 
                 # Step 4: Navigate to Payroll via Sidebar Link
                 page.locator(".sidebar").get_by_role("link", name="Payroll").click()

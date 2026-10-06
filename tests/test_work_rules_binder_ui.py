@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_work_rules_is_an_hr_management_sidebar_child():
     sidebar = (ROOT / "templates/dashboard/_hr_management_sidebar_children.html").read_text(encoding="utf-8")
 
+    assert 'title="Work Rules"' in sidebar
     assert '>Work Rules</span>' in sidebar
     assert sidebar.count('href="{{ url_for(\'admin.policies\'') == 1
     assert "tab='shift', shift_tab='shift-setup'" in sidebar

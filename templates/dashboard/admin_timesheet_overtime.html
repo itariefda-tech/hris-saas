@@ -4,102 +4,19 @@
 {% set subtitle = ("" if project_context else "Canonical Timesheet lifecycle") if workspace_mode == "timesheet" else ("Overtime approval dan period lock untuk Payroll" if workspace_mode == "overtime" else ("Authority chain dan rekonsiliasi menuju Payroll" if workspace_mode == "reconciliation" else "Exception inbox dan readiness menuju Payroll")) %}
 
 {% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/work_time_workspace.css') }}?v={{ boot_id|default('') }}" />
+<script src="{{ url_for('static', filename='js/global_project_filter.js') }}?v={{ boot_id|default('') }}" defer></script>
 <style>
-  .tso-shell { display:grid; gap:16px; }
-  .tso-toolbar { display:grid; grid-template-columns:minmax(220px,1.4fr) repeat(2,minmax(150px,.7fr)) repeat(2,max-content); gap:10px; align-items:end; }
-  .tso-field { display:grid; gap:6px; min-width:0; }
-  .tso-field label { color:var(--muted); font-size:12px; font-weight:700; }
-  .tso-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  .tso-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-  .tso-kpi { padding:12px; border:1px solid var(--border); border-radius:12px; background:rgba(148,163,184,.06); display:grid; gap:4px; }
-  .tso-kpi span { color:var(--muted); font-size:11px; }
-  .tso-kpi strong { font-size:20px; }
-  .tso-layout { display:grid; grid-template-columns:1fr; gap:14px; align-items:start; }
-  .tso-layout.has-detail { grid-template-columns:minmax(0,1.25fr) minmax(330px,.75fr); }
-  .tso-card { border:1px solid var(--border); border-radius:12px; padding:14px; background:rgba(148,163,184,.04); min-width:0; }
-  .tso-card h3 { margin:0 0 4px; font-size:16px; }
-  .tso-card-head { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; flex-wrap:nowrap; margin-bottom:12px; }
-  .tso-card-head > :first-child { min-width:0; }
-  .tso-card-head .tso-actions { flex:0 0 auto; flex-wrap:nowrap; }
-  .tso-table-wrap { overflow:auto; }
-  .tso-table { width:100%; border-collapse:collapse; min-width:760px; }
-  .tso-table th,.tso-table td { padding:10px 8px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; font-size:12px; }
-  .tso-table th { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
-  .tso-status { display:inline-flex; align-items:center; min-height:24px; padding:0 8px; border-radius:999px; font-size:11px; font-weight:800; background:rgba(148,163,184,.16); }
-  .tso-status.is-approved,.tso-status.is-locked { background:rgba(34,197,94,.15); color:#4ade80; }
-  .tso-status.is-submitted { background:rgba(59,130,246,.15); color:#60a5fa; }
-  .tso-status.is-rejected,.tso-status.is-blocked { background:rgba(239,68,68,.15); color:#f87171; }
-  .tso-detail-empty { color:var(--muted); padding:28px 12px; text-align:center; }
-  .tso-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:10px 0; }
-  .tso-detail-grid div { border:1px solid var(--border); border-radius:10px; padding:9px; display:grid; gap:3px; }
-  .tso-detail-grid span { color:var(--muted); font-size:10px; text-transform:uppercase; }
-  .tso-entry-list { display:grid; gap:7px; max-height:280px; overflow:auto; }
-  .tso-entry { border:1px solid var(--border); border-radius:9px; padding:9px; display:grid; grid-template-columns:1fr auto; gap:5px 10px; font-size:11px; }
-  .tso-entry small { color:var(--muted); }
-  .tso-form { display:grid; gap:9px; margin-top:12px; padding-top:12px; border-top:1px solid var(--border); }
-  .tso-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .tso-toolbar { grid-template-columns:minmax(220px,1.4fr) repeat(2,minmax(150px,.7fr)) repeat(2,max-content); }
   .tso-overtime-policy-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .tso-overtime-policy-grid .tso-actions { grid-column:1 / -1; justify-content:flex-end; }
-  .tso-note { min-height:22px; color:var(--muted); font-size:12px; }
-  .tso-note.is-error { color:#f87171; }
-  .tso-note.is-ok { color:#4ade80; }
-  .tso-coverage-list { display:grid; gap:9px; }
-  .tso-coverage-item { border:1px solid var(--border); border-radius:11px; padding:11px; display:grid; gap:8px; min-width:0; overflow:hidden; overflow-wrap:anywhere; }
-  .tso-coverage-item.is-selected { border-color:#38bdf8; box-shadow:0 0 0 2px rgba(56,189,248,.18); }
-  .tso-coverage-head { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
-  .tso-coverage-head > :first-child { min-width:0; }
-  .tso-coverage-meta { display:flex; gap:6px 12px; flex-wrap:wrap; color:var(--muted); font-size:11px; }
-  .tso-source-card { border-left:3px solid #38bdf8; padding:10px 11px; border-radius:8px; background:rgba(56,189,248,.08); display:grid; gap:6px; }
-  .wtex-toolbar { display:grid; grid-template-columns:repeat(2,minmax(140px,.8fr)) repeat(3,minmax(150px,1fr)) auto; gap:10px; align-items:end; }
-  .wtex-layout { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(330px,.75fr); gap:14px; align-items:start; }
-  .wtex-list { display:grid; gap:9px; }
-  .wtex-item { width:100%; color:inherit; font:inherit; text-align:left; border:1px solid var(--border); border-radius:11px; padding:12px; background:rgba(148,163,184,.04); display:grid; gap:8px; cursor:pointer; }
-  .wtex-item:hover,.wtex-item:focus-visible,.wtex-item.is-selected { border-color:#38bdf8; outline:0; box-shadow:0 0 0 2px rgba(56,189,248,.16); }
-  .wtex-item-head { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
-  .wtex-item-meta { display:flex; flex-wrap:wrap; gap:5px 12px; color:var(--muted); font-size:11px; }
-  .wtex-state { padding:28px 12px; text-align:center; color:var(--muted); display:grid; gap:10px; justify-items:center; }
-  .wtex-detail { position:sticky; top:16px; }
-  .wtex-detail h3 { overflow-wrap:anywhere; }
-  .wtex-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0; }
-  .wtex-detail-grid div { border:1px solid var(--border); border-radius:9px; padding:9px; display:grid; gap:3px; overflow-wrap:anywhere; }
-  .wtex-detail-grid span { color:var(--muted); font-size:10px; text-transform:uppercase; }
-  .wtex-severity-BLOCKER { border-left:4px solid #ef4444; }
-  .wtex-severity-ACTION_REQUIRED { border-left:4px solid #f59e0b; }
-  .wtex-severity-WARNING { border-left:4px solid #3b82f6; }
-  .tso-dialog { width:min(520px,calc(100vw - 24px)); border:1px solid var(--border); border-radius:14px; padding:0; background:var(--card); color:var(--text); }
-  .tso-dialog::backdrop { background:rgba(15,23,42,.7); }
-  .tso-dialog-card { padding:18px; display:grid; gap:14px; }
-  .tso-dialog-card header,.tso-dialog-card footer { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-  .tso-dialog-card h3 { margin:0; }
-  .tso-hidden { display:none !important; }
-  html[data-theme="light"] .tso-status.is-approved,html[data-theme="light"] .tso-status.is-locked { color:#166534; }
-  html[data-theme="light"] .tso-status.is-submitted { color:#1d4ed8; }
-  html[data-theme="light"] .tso-status.is-rejected,html[data-theme="light"] .tso-status.is-blocked { color:#b91c1c; }
-  @media (max-width:1050px) { .tso-toolbar,.tso-layout,.wtex-layout { grid-template-columns:1fr; } .wtex-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); } .wtex-detail { position:static; } .tso-overtime-policy-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .tso-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-  @media (max-width:600px) { .tso-card-head,.tso-card-head .tso-actions { flex-wrap:wrap; } .tso-card-head .tso-actions { flex:1 1 100%; min-width:0; } .tso-card-head .tso-actions > * { max-width:100%; } .tso-form-grid,.wtex-toolbar,.wtex-detail-grid { grid-template-columns:1fr; } .tso-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-</style>
-{% if project_context %}
-<style>
+  .tso-card-head .tso-actions { flex:0 0 auto; flex-wrap:nowrap; }
+  .tso-layout.has-detail { grid-template-columns:minmax(0,1.25fr) minmax(330px,.75fr); }
   .project-work-time .hr-binder-panel,
   html[data-theme="light"] .project-work-time .hr-binder-panel { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
-  .project-work-time .tso-card, .project-work-time .tso-kpi { background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%); border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border)); border-radius:16px; padding:18px 20px; box-shadow:0 4px 16px rgba(0,0,0,.04); }
-  html[data-theme="light"] .project-work-time .tso-card, html[data-theme="light"] .project-work-time .tso-kpi { background:linear-gradient(145deg,#fff,#f8fafc); border-color:rgba(226,232,240,.95); }
-  .project-work-time .tso-summary { grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin-bottom:20px; }
-  .project-work-time .tso-kpi { display:flex; flex-direction:column; justify-content:space-between; min-height:110px; position:relative; overflow:hidden; }
-  .project-work-time .tso-kpi::before { content:""; position:absolute; top:0; left:0; right:0; height:3px; background:linear-gradient(90deg,#3b82f6,#60a5fa); }
-  .project-work-time .tso-kpi:nth-child(2)::before { background:linear-gradient(90deg,#10b981,#34d399); }
-  .project-work-time .tso-kpi:nth-child(3)::before { background:linear-gradient(90deg,#f59e0b,#fbbf24); }
-  .project-work-time .tso-kpi:nth-child(4)::before { background:linear-gradient(90deg,#8b5cf6,#a78bfa); }
-  .project-work-time .tso-kpi strong { font-size:26px; font-weight:850; font-variant-numeric:tabular-nums; }
-  .project-work-time .tso-kpi > span:last-child { font-size:12px; font-weight:600; text-transform:none; letter-spacing:normal; color:var(--muted); }
-  .project-work-time .tso-kpi:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(0,0,0,.08); }
-  .project-work-time .tso-field label, .project-work-time .tso-kpi span { text-transform:uppercase; font-size:11px; font-weight:750; letter-spacing:.05em; }
-  .project-work-time .tso-field .input { min-height:40px; border-radius:10px; }
-  .project-work-time .tso-table-wrap { border:1px solid var(--border); border-radius:14px; }
-  @media(max-width:1080px) { .project-work-time .tso-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-  @media(max-width:600px) { .project-work-time .tso-summary { grid-template-columns:1fr; } }
+  @media (max-width:600px) { .tso-card-head .tso-actions { flex-wrap:wrap; } .tso-toolbar { grid-template-columns:1fr; } }
 </style>
-{% endif %}
 {% endblock %}
 
 {% block body %}
@@ -108,15 +25,44 @@
   <div class="{% if project_context %}project-binder-frame{% else %}card hr-binder{% endif %}">
     {% if not project_context %}
     <nav class="tabs hr-binder-tabs" aria-label="Work Time Workspace Tabs">
-      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'timesheet' %}active{% endif %}" href="{{ url_for('admin.timesheets', employee_id=request.args.get('employee_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'timesheet' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Timesheet</span></a>
-      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'overtime' %}active{% endif %}" href="{{ url_for('admin.overtime', employee_id=request.args.get('employee_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'overtime' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">Overtime</span></a>
-      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'exceptions' %}active{% endif %}" href="{{ url_for('admin.work_time_review') }}" {% if workspace_mode == 'exceptions' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">03</span><span class="hr-binder-tab__label">Perlu Ditangani</span></a>
+      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'timesheet' %}active{% endif %}" href="{{ url_for('admin.timesheets', site_id=request.args.get('site_id'), employee_id=request.args.get('employee_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'timesheet' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Timesheet</span></a>
+      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'overtime' %}active{% endif %}" href="{{ url_for('admin.overtime', site_id=request.args.get('site_id'), employee_id=request.args.get('employee_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'overtime' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">02</span><span class="hr-binder-tab__label">Overtime</span></a>
+      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'exceptions' %}active{% endif %}" href="{{ url_for('admin.work_time_review', site_id=request.args.get('site_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'exceptions' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">03</span><span class="hr-binder-tab__label">Perlu Ditangani</span></a>
       {% if not project_context or project_context.permissions.get('view_payroll') %}
-      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'reconciliation' %}active{% endif %}" href="{{ url_for('admin.work_time_reconciliation') }}" {% if workspace_mode == 'reconciliation' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">04</span><span class="hr-binder-tab__label">Rekonsiliasi</span></a>
+      <a class="tab-btn hr-binder-tab {% if workspace_mode == 'reconciliation' %}active{% endif %}" href="{{ url_for('admin.work_time_reconciliation', site_id=request.args.get('site_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'reconciliation' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">04</span><span class="hr-binder-tab__label">Rekonsiliasi</span></a>
       {% endif %}
     </nav>
     {% endif %}
     <div class="hr-binder-panel tso-shell" data-tso-root data-workspace-mode="{{ workspace_mode }}"{% if project_context %} data-project-api-prefix="/api/projects/{{ project_context.site_id }}" data-project-period='{{ work_time_period|tojson }}'{% endif %}>
+      {% if not project_context %}
+      {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+      {% set selected_site_id = request.args.get('site_id') %}
+      {{ project_scope_filter(
+          sites=work_time_sites or [],
+          selected_site=selected_site_id,
+          title="Lokasi Operasional / Project Scope",
+          subtitle="Pilih Project untuk memuat Timesheet, Overtime, review Exception, dan Rekonsiliasi Payroll",
+          card_class="card exec-card work-time-scope-card work-rules-project-filter-panel",
+          card_aria_label="Filter Project Work Time",
+          form_action=request.path,
+          form_id="workTimeProjectFilterForm",
+          form_class="work-rules-project-filter-grid",
+          form_attrs='data-work-time-project-filter-form',
+          select_id="work-time-project-filter",
+          select_name="site_id",
+          select_attrs='data-work-time-project-filter',
+          select_aria_label="Pilih Project",
+          empty_label="Pilih Project (Semua)",
+          show_label=true,
+          label_text="Project",
+          badge_html='<div class="exec-badge-pill exec-badge-pill--blue"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Work Time Scope</div>',
+          preserve_request_args=true,
+          exclude_args=['site_id'],
+          show_active_badge=(selected_site_id is not none and selected_site_id != ''),
+          active_badge_default="Semua Project",
+          onchange="this.form.submit()"
+      ) }}
+      {% endif %}
       {% if workspace_mode == "reconciliation" %}
       <section class="tso-card project-table-card" data-wtrc-root{% if project_context %} data-project-site-id="{{ project_context.site_id }}" data-api-url="/api/projects/{{ project_context.site_id }}/work-time/reconciliation" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-clients='{{ work_time_clients|tojson }}' data-sites='{{ work_time_sites|tojson }}'>
         <div class="tso-card-head">
@@ -135,10 +81,10 @@
         </form>
       </section>
       <section class="tso-summary" aria-label="Ringkasan authority chain">
-        <article class="tso-kpi project-kpi-summary-card"><span>Ditampilkan</span><strong data-wtrc-kpi="total">0</strong></article>
-        <article class="tso-kpi project-kpi-summary-card"><span>Siap Payroll</span><strong data-wtrc-kpi="ready">0</strong></article>
-        <article class="tso-kpi project-kpi-summary-card"><span>Approved immutable</span><strong data-wtrc-kpi="approved">0</strong></article>
-        <article class="tso-kpi project-kpi-summary-card"><span>Blocked/stale</span><strong data-wtrc-kpi="blocked">0</strong></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Ditampilkan</span><strong data-wtrc-kpi="total">0</strong><span>Chain pada filter</span></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Siap Payroll</span><strong data-wtrc-kpi="ready">0</strong><span>Status terverifikasi</span></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Approved immutable</span><strong data-wtrc-kpi="approved">0</strong><span>Terkunci permanen</span></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Blocked/stale</span><strong data-wtrc-kpi="blocked">0</strong><span>Memerlukan review</span></article>
       </section>
       <div class="tso-note" data-wtrc-status role="status" aria-live="polite"></div>
       <section class="wtex-layout">
@@ -153,7 +99,7 @@
       <section class="tso-card project-table-card" data-wtex-root{% if project_context %} data-project-site-id="{{ project_context.site_id }}" data-api-url="/api/projects/{{ project_context.site_id }}/work-time/exceptions" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-clients='{{ work_time_clients|tojson }}' data-sites='{{ work_time_sites|tojson }}'>
         <div class="tso-card-head">
           <div><h3>Work Time Exception Inbox</h3><div class="muted">Current-state projection. Perbaikan tetap dilakukan pada owner canonical melalui tautan detail.</div></div>
-          <button class="btn secondary" type="button" data-wtex-refresh>Refresh</button>
+          <div class="tso-actions"><button class="btn secondary" type="button" data-wtex-refresh>Refresh</button></div>
         </div>
         <form class="wtex-toolbar project-filter-card" data-wtex-filter-form>
           <div class="tso-field"><label for="wtexStart">Mulai</label><input class="input" id="wtexStart" name="period_start" type="date" required /></div>
@@ -168,10 +114,10 @@
         </form>
       </section>
       <section class="tso-summary" aria-label="Ringkasan exception">
-        <article class="tso-kpi project-kpi-summary-card"><span>Ditampilkan</span><strong data-wtex-kpi="total">0</strong></article>
-        <article class="tso-kpi project-kpi-summary-card"><span>Blocker</span><strong data-wtex-kpi="blocker">0</strong></article>
-        <article class="tso-kpi project-kpi-summary-card"><span>Perlu tindakan</span><strong data-wtex-kpi="action">0</strong></article>
-        <article class="tso-kpi project-kpi-summary-card"><span>Overdue</span><strong data-wtex-kpi="overdue">0</strong></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Ditampilkan</span><strong data-wtex-kpi="total">0</strong><span>Exception pada periode</span></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Blocker</span><strong data-wtex-kpi="blocker">0</strong><span>Perlu tindakan segera</span></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Perlu tindakan</span><strong data-wtex-kpi="action">0</strong><span>Menunggu aksi operator</span></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Overdue</span><strong data-wtex-kpi="overdue">0</strong><span>Melebihi target SLA</span></article>
       </section>
       <div class="tso-note" data-wtex-status role="status" aria-live="polite"></div>
       <section class="wtex-layout">
@@ -198,16 +144,18 @@
           </div>
           <div class="tso-field"><label for="tsoStart">Periode mulai</label><input class="input" id="tsoStart" name="period_start" type="date" required /></div>
           <div class="tso-field"><label for="tsoEnd">Periode selesai</label><input class="input" id="tsoEnd" name="period_end" type="date" required /></div>
-          <button class="btn primary" type="submit">Generate</button>
-          <button class="btn secondary" type="button" data-tso-refresh>Refresh</button>
+          <div class="tso-actions">
+            <button class="btn primary" type="submit">Generate</button>
+            <button class="btn secondary" type="button" data-tso-refresh>Refresh</button>
+          </div>
         </form>
       </section>
 
       <section class="tso-summary" aria-label="Ringkasan Timesheet">
-        <article class="tso-kpi project-kpi-summary-card"><span>Total</span><strong data-tso-kpi="total">0</strong>{% if project_context %}<span>Timesheet pada periode dipilih</span>{% endif %}</article>
-        <article class="tso-kpi project-kpi-summary-card"><span>Draft</span><strong data-tso-kpi="draft">0</strong>{% if project_context %}<span>Belum disubmit</span>{% endif %}</article>
-        <article class="tso-kpi project-kpi-summary-card"><span>Submitted</span><strong data-tso-kpi="submitted">0</strong>{% if project_context %}<span>Menunggu keputusan approval</span>{% endif %}</article>
-        <article class="tso-kpi project-kpi-summary-card"><span>Approved</span><strong data-tso-kpi="approved">0</strong>{% if project_context %}<span>Timesheet disetujui</span>{% endif %}</article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Total</span><strong data-tso-kpi="total">0</strong><span>Timesheet pada periode dipilih</span></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Draft</span><strong data-tso-kpi="draft">0</strong><span>Belum disubmit</span></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Submitted</span><strong data-tso-kpi="submitted">0</strong><span>Menunggu keputusan approval</span></article>
+        <article class="tso-kpi project-kpi-summary-card"><span>Approved</span><strong data-tso-kpi="approved">0</strong><span>Timesheet disetujui</span></article>
       </section>
       {% endif %}
       <div class="tso-note" data-tso-page-status role="status" aria-live="polite"></div>

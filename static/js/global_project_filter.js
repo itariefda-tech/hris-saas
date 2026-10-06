@@ -12,7 +12,12 @@
     '/dashboard/approvals/attendance-bulk',
     '/dashboard/admin/payroll',
     '/dashboard/admin/rosters',
-    '/dashboard/admin/rosters/add'
+    '/dashboard/admin/rosters/add',
+    '/dashboard/admin/policies',
+    '/dashboard/admin/timesheets',
+    '/dashboard/admin/overtime',
+    '/dashboard/admin/work-time/review',
+    '/dashboard/admin/work-time/reconciliation'
   ]);
 
   function getStoredSiteId() {

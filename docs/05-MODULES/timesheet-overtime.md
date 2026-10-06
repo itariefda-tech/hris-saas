@@ -24,6 +24,20 @@ HR Management exposes `Work Time` as a permission-aware sidebar child. Within th
 workspace, Timesheet, Overtime, Perlu Ditangani, and Rekonsiliasi are parent binder tabs. Each retains its existing
 route, authorization, lifecycle, and domain ownership.
 
+Seluruh sub-halaman Work Time menggunakan standar desain eksekutif modern terpadu (`work_time_workspace.css`)
+yang selaras dengan Work Rules (`admin_policies.html`) dan Work Schedule (`admin_rosters.html`), sesuai AGENTS.md Section 7:
+- **Shared Project Scope Filter**: Menggunakan komponen kanonikal `_project_scope_filter.html` di header binder Work Time
+  dengan retensi state otomatis lintas navigasi modul via `global_project_filter.js`.
+- **Konsistensi Spacing & Padding**: Token gap panel seragam `--tso-panel-gap: 16px` dengan reset margin anak langsung,
+  serta padding kartu terpadu `18px 20px` (`14px` pada mobile).
+- **Executive Light Theme**: Surface kartu dengan gradien halus modern `linear-gradient(145deg, #ffffff 0%, #f8fafc 100%)`,
+  border halus `rgba(226, 232, 240, 0.95)`, dan shadow elevasi modern `0 3px 12px rgba(148, 163, 184, 0.08)`.
+- **4-Column KPI Decks**: Grid responsif 4-kolom dengan aksen pita atas 3.5px tematik (Biru, Hijau, Amber, Ungu, Merah)
+  dan hirarki tipografi 3 tingkat (label 11px uppercase bold, metrik 26px tabular bold, dan keterangan 12px).
+- **Controls & Tables**: Form control presisi tinggi 40px, tombol aksi utama bergradien `#2563eb` s.d. `#1d4ed8`, tabel
+  operasional dengan radius 14px, header `#f8fafc` tebal, dan hover baris interaktif.
+- **Split Layouts**: Layout master-detail interaktif pada Perlu Ditangani dan Rekonsiliasi dengan aside detail sticky.
+
 ## Project Work Time entrypoint
 
 `/dashboard/admin/projects/<site_id>/work-time[/<workspace_mode>]` renders the same
