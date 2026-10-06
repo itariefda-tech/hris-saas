@@ -882,8 +882,8 @@ html[data-theme="light"] .attendance-kpi-card__link {
 /* ==========================================================================
    6. 12-COLUMN STRUCTURED FILTER CONSOLE
    ========================================================================== */
-.attendance-global-shell .attendance-report-filters,
-.attendance-global-shell form#attendanceReportFilters {
+.attendance-global-shell .attendance-report-filters.attendance-filter-grid,
+.attendance-global-shell form#attendanceReportFilters.attendance-filter-grid {
   display: grid !important;
   grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
   gap: 12px !important;
@@ -897,11 +897,353 @@ html[data-theme="light"] .attendance-kpi-card__link {
   box-sizing: border-box !important;
 }
 
-html[data-theme="light"] .attendance-global-shell .attendance-report-filters,
-html[data-theme="light"] .attendance-global-shell form#attendanceReportFilters {
+html[data-theme="light"] .attendance-global-shell .attendance-report-filters.attendance-filter-grid,
+html[data-theme="light"] .attendance-global-shell form#attendanceReportFilters.attendance-filter-grid {
   background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
   border-color: rgba(226, 232, 240, 0.95) !important;
   box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08) !important;
+}
+
+/* ==========================================================================
+   6b. RANGE REPORT COMPACT TOOLBAR & FILTER DROPDOWN PANEL
+   ========================================================================== */
+.attendance-range-toolbar {
+  display: flex !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+  gap: 10px !important;
+  margin-bottom: 16px !important;
+  width: 100% !important;
+}
+
+.attendance-range-toolbar-controls {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  flex-wrap: nowrap !important;
+  margin-left: auto !important;
+}
+
+.attendance-icon-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  min-height: 36px !important;
+  padding: 0 !important;
+  border-radius: 9px !important;
+  border: 1.5px solid var(--border) !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  text-decoration: none !important;
+}
+
+.attendance-icon-btn:hover {
+  border-color: var(--accent) !important;
+  color: var(--accent) !important;
+}
+
+.attendance-filter-shell {
+  position: relative !important;
+}
+
+.attendance-filter-trigger {
+  position: relative !important;
+}
+
+.attendance-filter-trigger.has-active-filters {
+  border-color: rgba(56, 189, 248, 0.58) !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+  color: var(--accent) !important;
+}
+
+.attendance-filter-count {
+  position: absolute !important;
+  top: -6px !important;
+  right: -6px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 18px !important;
+  height: 18px !important;
+  padding: 0 4px !important;
+  border-radius: 999px !important;
+  background: var(--accent) !important;
+  color: #fff !important;
+  font-size: 10.5px !important;
+  font-weight: 900 !important;
+  line-height: 1 !important;
+}
+
+.attendance-filter-count[hidden] {
+  display: none !important;
+}
+
+.attendance-search-form {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin: 0 !important;
+}
+
+.attendance-search-input {
+  width: 240px !important;
+  min-width: 180px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+  padding: 0 12px !important;
+  font-size: 13px !important;
+  border-radius: 9px !important;
+  border: 1.5px solid var(--border) !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+}
+
+.attendance-search-input:focus {
+  border-color: var(--accent) !important;
+  outline: none !important;
+}
+
+.attendance-filter-panel {
+  position: absolute !important;
+  top: calc(100% + 8px) !important;
+  right: 0 !important;
+  z-index: 50 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  width: min(300px, calc(100vw - 32px)) !important;
+  overflow: hidden !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border)) !important;
+  border-radius: 16px !important;
+  background: var(--panel) !important;
+  box-shadow: 0 4px 6px rgba(0,0,0,0.04), 0 10px 30px rgba(0,0,0,0.14), 0 24px 56px rgba(0,0,0,0.12) !important;
+  transform-origin: top right !important;
+  animation: afp-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+@keyframes afp-in {
+  from { opacity: 0; transform: scale(0.94) translateY(-4px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.attendance-filter-panel[hidden] {
+  display: none !important;
+}
+
+.attendance-filter-panel-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 13px 16px 11px !important;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--panel) 92%, var(--accent) 8%) 0%, color-mix(in srgb, var(--panel) 98%, var(--accent) 2%) 100%) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, var(--accent) 12%) !important;
+}
+
+.attendance-filter-panel-header-main {
+  display: flex !important;
+  align-items: center !important;
+  min-width: 0 !important;
+  gap: 10px !important;
+}
+
+.attendance-filter-panel-title {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  color: var(--text) !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+}
+
+.attendance-filter-panel-title svg {
+  width: 15px !important;
+  height: 15px !important;
+  color: var(--accent) !important;
+  flex-shrink: 0 !important;
+}
+
+.attendance-filter-panel-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 18px !important;
+  height: 18px !important;
+  padding: 0 5px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #fff !important;
+  font-size: 10px !important;
+  font-weight: 900 !important;
+  line-height: 1 !important;
+}
+
+.attendance-filter-panel-badge[hidden] {
+  display: none !important;
+}
+
+.attendance-filter-panel-header-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.attendance-filter-panel-reset {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  cursor: pointer !important;
+  text-decoration: none !important;
+}
+
+.attendance-filter-panel-reset:hover {
+  color: var(--accent) !important;
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border)) !important;
+}
+
+.attendance-filter-panel-reset svg {
+  width: 14px !important;
+  height: 14px !important;
+  stroke: currentColor !important;
+}
+
+.attendance-filter-panel-apply {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 10px !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #fff !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  cursor: pointer !important;
+}
+
+.attendance-filter-panel-apply:hover {
+  box-shadow: 0 3px 10px rgba(37,99,235,.35) !important;
+}
+
+.attendance-filter-panel-close {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 26px !important;
+  height: 26px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  cursor: pointer !important;
+}
+
+.attendance-filter-panel-close:hover {
+  background: color-mix(in srgb, var(--border) 60%, transparent) !important;
+  color: var(--text) !important;
+}
+
+.attendance-filter-panel-close svg {
+  width: 14px !important;
+  height: 14px !important;
+  stroke: currentColor !important;
+}
+
+.attendance-filter-panel-body {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  padding: 14px 16px !important;
+  gap: 12px !important;
+  overflow-y: auto !important;
+  max-height: min(440px, 58vh) !important;
+}
+
+.attendance-filter-field {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  position: relative !important;
+}
+
+.attendance-filter-field__label {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  color: var(--muted) !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+}
+
+.attendance-filter-field__label svg {
+  width: 12px !important;
+  height: 12px !important;
+  stroke: currentColor !important;
+  opacity: 0.75 !important;
+}
+
+.attendance-filter-field__label .afp-active-dot {
+  display: inline-block !important;
+  width: 6px !important;
+  height: 6px !important;
+  border-radius: 50% !important;
+  background: #10b981 !important;
+  margin-left: auto !important;
+  opacity: 0 !important;
+  transition: opacity 0.15s !important;
+}
+
+.attendance-filter-field.has-value .afp-active-dot {
+  opacity: 1 !important;
+}
+
+.attendance-filter-field .input {
+  height: 36px !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+  padding: 0 10px !important;
+  font-size: 13px !important;
+  border-radius: 8px !important;
+  border: 1.5px solid var(--border) !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+}
+
+.attendance-filter-field .input:focus {
+  border-color: var(--accent) !important;
+  outline: none !important;
+}
+
+@media (max-width: 640px) {
+  .attendance-range-toolbar,
+  .attendance-range-toolbar-controls {
+    width: 100% !important;
+  }
+  .attendance-search-form {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+  }
+  .attendance-search-input {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .attendance-filter-panel {
+    right: 0 !important;
+    width: calc(100vw - 32px) !important;
+  }
 }
 
 .attendance-global-shell .filter-col,
@@ -1412,8 +1754,8 @@ html[data-theme="light"] #attendanceReportCsvButton:hover {
 }
 
 @media (max-width: 900px) {
-  .attendance-global-shell .attendance-report-filters,
-  .attendance-global-shell form#attendanceReportFilters {
+  .attendance-global-shell .attendance-report-filters.attendance-filter-grid,
+  .attendance-global-shell form#attendanceReportFilters.attendance-filter-grid {
     grid-template-columns: 1fr !important;
     display: flex !important;
     flex-direction: column !important;

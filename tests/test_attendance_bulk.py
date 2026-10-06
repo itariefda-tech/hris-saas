@@ -263,7 +263,7 @@ def test_bulk_tab_visible_with_manage_attendance_permission(bulk_env, monkeypatc
     html = page.get_data(as_text=True)
     assert 'href="/dashboard/admin/approvals' in html or 'href="/dashboard/admin/approvals"' in html
     assert '<span class="hr-binder-tab__label">Manual Approval</span>' in html
-    assert 'data-bulk-toggle="attendance"' in html
+    assert 'data-bulk-actions="attendance"' in html
 
 
 def test_bulk_review_lists_all_scoped_projects_from_last_seven_submission_days(bulk_env):
@@ -304,7 +304,7 @@ def test_bulk_review_lists_all_scoped_projects_from_last_seven_submission_days(b
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert "Manual Approval" in html
-    assert 'data-bulk-toggle="attendance"' in html
+    assert 'data-bulk-actions="attendance"' in html
     listed = env["client"].get("/api/attendance/bulk?review=1")
     assert listed.status_code == 200
     rows = listed.get_json()["data"]

@@ -4,7 +4,7 @@
   {% set heading = "Matriks Periode Gaji" %}
   {% set subtitle = "Attendance live report dan manual approval" %}
 {% elif report_view == 'range' %}
-  {% set heading = "Laporan Rentang Tanggal" %}
+  {% set heading = "Tabel Report" %}
   {% set subtitle = "Attendance live report dan manual approval" %}
 {% else %}
   {% set heading = "Live Report" %}
@@ -196,7 +196,7 @@
             {% if report_view == 'matrix' %}
             Matriks Presensi 1 Periode Gaji
             {% elif report_view == 'range' %}
-            Laporan Presensi Rentang Tanggal
+            Tabel Report
             {% else %}
             Live Telemetry Kehadiran Hari Ini
             {% endif %}
@@ -272,64 +272,125 @@
       <div class="alert error" id="attendanceReportAlert" style="display:none; margin-bottom:16px;"></div>
 
       {% elif report_view == 'range' %}
-      <!-- 12-Column Structured Filter Console: Range View -->
-      <form id="attendanceReportFilters" class="attendance-filter-grid attendance-report-filters" method="get" action="{{ url_for('admin.attendance') }}">
-        <input type="hidden" name="site_id" value="{{ selected_site.id }}" />
-        <input type="hidden" name="view" value="range" />
+      <!-- Range View: Modern 1-Row Toolbar (Refresh, Filter Dropdown, and Search aligned right) -->
+      {% set active_range_filter_count = (1 if filter_method else 0) + (1 if filter_risk else 0) + (1 if (request.args.get('from') or request.args.get('to')) else 0) %}
+      <div class="attendance-range-toolbar">
+        <div class="attendance-range-toolbar-controls">
+          <!-- Refresh Button -->
+          <a class="btn secondary attendance-icon-btn attendance-range-refresh-btn" href="{{ request.full_path.rstrip('?') }}" aria-label="Refresh tabel report" title="Refresh">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.19"/>
+            </svg>
+          </a>
 
-        <div class="attendance-filter-item attendance-filter-item--name filter-col filter-name">
-          <label for="attendanceReportSearch">Cari Nama / Email</label>
-          <input id="attendanceReportSearch" name="search" type="text" class="input" placeholder="Ketik nama atau email..." value="{{ filter_search }}" autocomplete="off" />
-        </div>
+          <!-- Filter Shell: Icon-Only Trigger Button & Dropdown Panel -->
+          <div class="attendance-filter-shell" data-attendance-range-filter>
+            <button class="btn secondary attendance-filter-trigger attendance-icon-btn{% if active_range_filter_count %} has-active-filters{% endif %}" type="button" data-attendance-filter-toggle data-applied-filter-count="{{ active_range_filter_count }}" aria-expanded="false" aria-controls="attendanceReportFilters" aria-label="Filter presensi{% if active_range_filter_count %}, {{ active_range_filter_count }} filter aktif{% endif %}" title="Filter">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+              </svg>
+              <span class="attendance-filter-count" data-attendance-filter-count aria-label="{{ active_range_filter_count }} filter dipilih"{% if not active_range_filter_count %} hidden{% endif %}>{{ active_range_filter_count }}</span>
+            </button>
 
-        <div class="attendance-filter-item attendance-filter-item--method filter-col filter-method">
-          <label for="attendanceReportMethod">Metode Presensi</label>
-          <select id="attendanceReportMethod" name="method" class="input">
-            <option value="" {% if not filter_method %}selected{% endif %}>Semua Metode</option>
-            <option value="gps" {% if filter_method == 'gps' %}selected{% endif %}>GPS (Lokasi)</option>
-            <option value="gps_selfie" {% if filter_method == 'gps_selfie' %}selected{% endif %}>GPSelfie (Biometrik)</option>
-            <option value="qr" {% if filter_method == 'qr' %}selected{% endif %}>QR Code</option>
-            <option value="manual" {% if filter_method == 'manual' %}selected{% endif %}>Manual Approval</option>
-          </select>
-        </div>
+            <!-- Filter Panel Dropdown Form -->
+            <form id="attendanceReportFilters" class="attendance-filter-panel" method="get" action="{{ url_for('admin.attendance') }}" aria-label="Filter Tabel Report" hidden data-attendance-filter-panel>
+              <input type="hidden" name="site_id" value="{{ selected_site.id }}" />
+              <input type="hidden" name="view" value="range" />
+              <input type="hidden" name="search" value="{{ filter_search }}" />
 
-        <div class="attendance-filter-item attendance-filter-item--risk filter-col filter-risk">
-          <label for="attendanceReportRisk">Tingkat Risiko</label>
-          <select id="attendanceReportRisk" name="risk_level" class="input">
-            <option value="" {% if not filter_risk %}selected{% endif %}>Semua Risk</option>
-            <option value="low" {% if filter_risk == 'low' %}selected{% endif %}>Low (Normal)</option>
-            <option value="medium" {% if filter_risk == 'medium' %}selected{% endif %}>Medium</option>
-            <option value="high" {% if filter_risk == 'high' %}selected{% endif %}>High (Anomali)</option>
-          </select>
-        </div>
+              <!-- Header with Title, Reset Button, Apply Button, Close Button -->
+              <div class="attendance-filter-panel-header">
+                <div class="attendance-filter-panel-header-main">
+                  <span class="attendance-filter-panel-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                    Filter Presensi
+                    <span class="attendance-filter-panel-badge" data-afp-badge{% if not active_range_filter_count %} hidden{% endif %}>{{ active_range_filter_count }}</span>
+                  </span>
+                  <div class="attendance-filter-panel-header-actions">
+                    <a class="attendance-filter-panel-reset" id="attendanceReportReset" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='range') }}" data-reset-url="{{ url_for('admin.attendance', site_id=selected_site.id, view='range') }}" aria-label="Reset filter" title="Reset filter">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><polyline points="3 3 3 9 9 9"></polyline></svg>
+                    </a>
+                    <button class="attendance-filter-panel-apply" type="submit">Apply</button>
+                  </div>
+                </div>
+                <button type="button" class="attendance-filter-panel-close" data-attendance-filter-close aria-label="Tutup filter panel">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+              </div>
 
-        <!-- Baris 2: Tanggal & Aksi -->
-        <div class="attendance-filter-item attendance-filter-item--range filter-col filter-range">
-          <label for="attendanceReportRangeFrom">Rentang Tanggal (Dari - Sampai)</label>
-          <div class="attendance-range-pair attendance-range-inputs">
-            <div class="range-input date-input">
-              <input id="attendanceReportRangeFrom" name="from" value="{{ filter_range_from }}" type="text" class="input" placeholder="DD/MM/YYYY" data-date-mode="date" autocomplete="off" />
-            </div>
-            <div class="range-input date-input">
-              <input id="attendanceReportRangeTo" name="to" value="{{ filter_range_to }}" type="text" class="input" placeholder="DD/MM/YYYY" data-date-mode="date" autocomplete="off" />
-            </div>
+              <!-- Body with Filter Fields -->
+              <div class="attendance-filter-panel-body">
+                <!-- Tanggal Dari -->
+                <div class="attendance-filter-field attendance-filter-field--date{% if filter_range_from %} has-value{% endif %}">
+                  <span class="attendance-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    Tanggal Dari
+                    <span class="afp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <input id="attendanceReportRangeFrom" name="from" value="{{ filter_range_from }}" type="text" class="input" placeholder="DD/MM/YYYY" data-date-mode="date" autocomplete="off" data-afp-control />
+                </div>
+
+                <!-- Tanggal Sampai -->
+                <div class="attendance-filter-field attendance-filter-field--date{% if filter_range_to %} has-value{% endif %}">
+                  <span class="attendance-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    Tanggal Sampai
+                    <span class="afp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <input id="attendanceReportRangeTo" name="to" value="{{ filter_range_to }}" type="text" class="input" placeholder="DD/MM/YYYY" data-date-mode="date" autocomplete="off" data-afp-control />
+                </div>
+
+                <!-- Metode Presensi -->
+                <div class="attendance-filter-field attendance-filter-field--method{% if filter_method %} has-value{% endif %}">
+                  <span class="attendance-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    Metode Presensi
+                    <span class="afp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select id="attendanceReportMethod" name="method" class="input" data-afp-control>
+                    <option value="">Semua Metode</option>
+                    <option value="gps" {% if filter_method == 'gps' %}selected{% endif %}>GPS (Lokasi)</option>
+                    <option value="gps_selfie" {% if filter_method == 'gps_selfie' %}selected{% endif %}>GPSelfie (Biometrik)</option>
+                    <option value="qr" {% if filter_method == 'qr' %}selected{% endif %}>QR Code</option>
+                    <option value="manual" {% if filter_method == 'manual' %}selected{% endif %}>Manual Approval</option>
+                  </select>
+                </div>
+
+                <!-- Tingkat Risiko -->
+                <div class="attendance-filter-field attendance-filter-field--risk{% if filter_risk %} has-value{% endif %}">
+                  <span class="attendance-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    Tingkat Risiko
+                    <span class="afp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select id="attendanceReportRisk" name="risk_level" class="input" data-afp-control>
+                    <option value="">Semua Risk</option>
+                    <option value="low" {% if filter_risk == 'low' %}selected{% endif %}>Low (Normal)</option>
+                    <option value="medium" {% if filter_risk == 'medium' %}selected{% endif %}>Medium</option>
+                    <option value="high" {% if filter_risk == 'high' %}selected{% endif %}>High (Anomali)</option>
+                  </select>
+                </div>
+              </div>
+            </form>
           </div>
-        </div>
 
-        <div class="attendance-filter-item attendance-filter-item--actions filter-col filter-actions">
-          <div class="attendance-filter-actions filter-actions">
-            <button class="btn primary" type="submit">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right:6px;" aria-hidden="true">
+          <!-- Separate Search Form (Berdampingan, 1 row) -->
+          <form class="attendance-search-form" method="get" action="{{ url_for('admin.attendance') }}" role="search" aria-label="Cari presensi">
+            <input type="hidden" name="site_id" value="{{ selected_site.id }}" />
+            <input type="hidden" name="view" value="range" />
+            {% if filter_method %}<input type="hidden" name="method" value="{{ filter_method }}" />{% endif %}
+            {% if filter_risk %}<input type="hidden" name="risk_level" value="{{ filter_risk }}" />{% endif %}
+            {% if filter_range_from %}<input type="hidden" name="from" value="{{ filter_range_from }}" />{% endif %}
+            {% if filter_range_to %}<input type="hidden" name="to" value="{{ filter_range_to }}" />{% endif %}
+            <input class="input attendance-search-input" id="attendanceReportSearch" type="search" name="search" value="{{ filter_search }}" placeholder="Cari Nama / Email..." autocomplete="off" />
+            <button class="btn secondary attendance-search-trigger attendance-icon-btn" type="submit" aria-label="Cari" title="Cari">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
                 <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
               </svg>
-              Terapkan Filter
             </button>
-            <a class="btn secondary" id="attendanceReportReset" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='range') }}" data-reset-url="{{ url_for('admin.attendance', site_id=selected_site.id, view='range') }}">
-              Reset
-            </a>
-          </div>
+          </form>
         </div>
-      </form>
+      </div>
       <div class="attendance-filter-helper attendance-report-helper" id="attendanceReportHelper">{{ helper_text }}</div>
       <div class="alert error" id="attendanceReportAlert" style="display:none; margin-bottom:16px;"></div>
 
@@ -698,4 +759,82 @@
 </div>
 
 <script src="{{ url_for('static', filename='js/dashboard_admin.js') }}"></script>
+<script>
+  (() => {
+    const filterRoot = document.querySelector('[data-attendance-range-filter]');
+    const panel = filterRoot?.querySelector('[data-attendance-filter-panel]');
+    const toggle = filterRoot?.querySelector('[data-attendance-filter-toggle]');
+    if (filterRoot && panel && toggle) {
+      const countBadge = toggle.querySelector('[data-attendance-filter-count]');
+      const afpBadge = panel.querySelector('[data-afp-badge]');
+      const afpControls = Array.from(panel.querySelectorAll('[data-afp-control]'));
+
+      const syncFilterIndicators = () => {
+        let activeCount = 0;
+        afpControls.forEach((control) => {
+          const hasVal = Boolean(String(control.value || '').trim());
+          if (hasVal) activeCount++;
+          const field = control.closest('.attendance-filter-field');
+          if (field) field.classList.toggle('has-value', hasVal);
+        });
+        toggle.classList.toggle('has-active-filters', activeCount > 0);
+        toggle.setAttribute('aria-label', activeCount ? `Filter presensi, ${activeCount} filter aktif` : 'Filter presensi');
+        if (countBadge) {
+          countBadge.hidden = activeCount === 0;
+          countBadge.textContent = String(activeCount);
+        }
+        if (afpBadge) {
+          afpBadge.hidden = activeCount === 0;
+          afpBadge.textContent = String(activeCount);
+        }
+      };
+
+      const openFilter = () => {
+        panel.hidden = false;
+        toggle.setAttribute('aria-expanded', 'true');
+      };
+
+      const closeFilter = () => {
+        panel.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+      };
+
+      toggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (panel.hidden) openFilter();
+        else closeFilter();
+      });
+
+      panel.querySelector('[data-attendance-filter-close]')?.addEventListener('click', () => {
+        closeFilter();
+        toggle.focus();
+      });
+
+      panel.querySelector('[data-attendance-filter-reset]')?.addEventListener('click', (e) => {
+        afpControls.forEach((c) => { c.value = ''; });
+        syncFilterIndicators();
+      });
+
+      afpControls.forEach((control) => {
+        control.addEventListener('change', syncFilterIndicators);
+        control.addEventListener('input', syncFilterIndicators);
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!panel.hidden && !filterRoot.contains(e.target)) {
+          closeFilter();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !panel.hidden) {
+          closeFilter();
+          toggle.focus();
+        }
+      });
+
+      syncFilterIndicators();
+    }
+  })();
+</script>
 {% endblock %}

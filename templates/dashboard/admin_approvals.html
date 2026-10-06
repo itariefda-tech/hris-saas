@@ -317,10 +317,6 @@
               <button class="btn primary small" type="button" data-bulk-approve="attendance" disabled style="height:34px; border-radius:8px; font-weight:700;">Setujui terpilih</button>
               <button class="btn danger small" type="button" data-bulk-reject="attendance" disabled style="height:34px; border-radius:8px; font-weight:700;">Tolak terpilih</button>
             </div>
-            <button class="btn secondary approval-bulk-toggle" type="button" data-bulk-toggle="attendance" aria-pressed="false">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="m7 12 3 3 7-7"></path></svg>
-              <span data-bulk-toggle-label="attendance">Bulk</span>
-            </button>
           </div>
           {% endif %}
         </div>
@@ -606,26 +602,30 @@
   // =========================================================================
   function syncAttendanceBulkUI() {
     const st = bulkState.attendance;
-    const toggleBtn = document.querySelector('[data-bulk-toggle="attendance"]');
-    const toggleLabel = document.querySelector('[data-bulk-toggle-label="attendance"]');
     const actionsBar = document.querySelector('[data-bulk-actions="attendance"]');
     const countEl = document.querySelector('[data-bulk-count="attendance"]');
     const approveBtn = document.querySelector('[data-bulk-approve="attendance"]');
     const rejectBtn = document.querySelector('[data-bulk-reject="attendance"]');
     const selectAllBox = document.querySelector('[data-attendance-select-all]');
+    const bulkTh = document.querySelector('th.approval-col-bulk');
+
+    const isPending = (currentAttendanceStatus || '').toLowerCase() === 'pending';
+    if (bulkTh) {
+      bulkTh.style.display = isPending ? '' : 'none';
+    }
+
+    if (!isPending) {
+      if (actionsBar) actionsBar.hidden = true;
+      st.selected.clear();
+      return;
+    }
 
     const rowBoxes = Array.from(document.querySelectorAll('[data-attendance-row-check]'));
     const selectableCount = rowBoxes.length;
     const selectedCount = rowBoxes.filter(b => b.checked).length;
     const hasSelection = selectedCount > 0;
-    const isBulkMode = Boolean(st.active || hasSelection);
 
-    if (toggleBtn) {
-      toggleBtn.setAttribute('aria-pressed', String(isBulkMode));
-      toggleBtn.disabled = st.busy;
-      if (toggleLabel) toggleLabel.textContent = isBulkMode ? 'Bulk Aktif' : 'Bulk';
-    }
-    if (actionsBar) actionsBar.hidden = !isBulkMode;
+    if (actionsBar) actionsBar.hidden = !hasSelection;
 
     rowBoxes.forEach(b => {
       b.disabled = st.busy;
@@ -643,22 +643,9 @@
   }
 
   function setupAttendanceBulkEvents() {
-    const toggleBtn = document.querySelector('[data-bulk-toggle="attendance"]');
     const selectAllBox = document.querySelector('[data-attendance-select-all]');
     const approveBtn = document.querySelector('[data-bulk-approve="attendance"]');
     const rejectBtn = document.querySelector('[data-bulk-reject="attendance"]');
-
-    toggleBtn?.addEventListener('click', () => {
-      const rowBoxes = Array.from(document.querySelectorAll('[data-attendance-row-check]'));
-      if (bulkState.attendance.active || bulkState.attendance.selected.size > 0) {
-        bulkState.attendance.active = false;
-        bulkState.attendance.selected.clear();
-        rowBoxes.forEach(b => { b.checked = false; });
-      } else {
-        bulkState.attendance.active = true;
-      }
-      syncAttendanceBulkUI();
-    });
 
     selectAllBox?.addEventListener('change', () => {
       const isChecked = selectAllBox.checked;
@@ -667,7 +654,6 @@
         if (isChecked) bulkState.attendance.selected.add(b.value);
         else bulkState.attendance.selected.delete(b.value);
       });
-      bulkState.attendance.active = isChecked;
       syncAttendanceBulkUI();
     });
 
@@ -779,8 +765,15 @@
   }
 
   function renderAttendanceTable(data, tbody, canApprove, status = 'pending') {
+    const isPending = (status || '').toLowerCase() === 'pending';
+    const bulkTh = document.querySelector('th.approval-col-bulk');
+    if (bulkTh) {
+      bulkTh.style.display = (isPending && canApprove) ? '' : 'none';
+    }
+
     if (!data || data.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center; padding:24px;">Tidak ada pengajuan attendance dengan status ${escapeHtml(status)}.</td></tr>`;
+      const colSpan = (isPending && canApprove) ? 5 : 4;
+      tbody.innerHTML = `<tr><td colspan="${colSpan}" class="muted" style="text-align:center; padding:24px;">Tidak ada pengajuan attendance dengan status ${escapeHtml(status)}.</td></tr>`;
       syncAttendanceBulkUI();
       return;
     }
@@ -788,7 +781,7 @@
     const st = bulkState.attendance;
 
     tbody.innerHTML = data.map(item => {
-      const isPending = (item.status || '').toUpperCase() === 'PENDING';
+      const isItemPending = (item.status || '').toUpperCase() === 'PENDING';
       const isSelected = st.selected.has(String(item.id));
       const cleanEmployeeName = formatEmployeeDisplayName(item.employee_name);
 
@@ -800,19 +793,21 @@
         ? `<button type="button" class="btn xs secondary btn-view-photo" data-photo-url="${escapeHtml(item.attachment_url)}" style="font-size:11px; padding:2px 8px; display:inline-flex; align-items:center; gap:4px; height:24px; border-radius:6px; margin-left:4px;"><span>📷</span> <span>Lihat Bukti Foto</span></button>`
         : '';
 
-      const reviewNoteSub = !isPending && item.review_note
+      const reviewNoteSub = !isItemPending && item.review_note
         ? `<div class="muted small" style="margin-top:3px;">Catatan: ${escapeHtml(item.review_note)}</div>`
         : '';
 
-      const actionsCell = (isPending && canApprove)
+      const actionsCell = (isItemPending && canApprove)
         ? `<button class="btn small primary approval-open" data-approval-type="attendance" data-approval-kind="${escapeHtml(item.request_kind || 'manual')}" data-approval-id="${item.id}" data-item='${htmlAttr(JSON.stringify(item))}'>Review</button>`
-        : (!isPending)
+        : (!isItemPending)
           ? `<span class="badge ${item.status === 'APPROVED' ? 'success' : item.status === 'REJECTED' ? 'danger' : 'pending'}">${escapeHtml(item.status || 'PENDING')}</span>`
           : `<span class="muted">-</span>`;
 
-      const checkboxHtml = (isPending && canApprove)
-        ? `<input type="checkbox" class="approval-bulk-check" data-attendance-row-check value="${item.id}" data-kind="${escapeHtml(item.request_kind || 'manual')}" ${isSelected ? 'checked' : ''} aria-label="Pilih attendance #${item.id}" />`
-        : `<span class="muted" style="opacity:0.35;">-</span>`;
+      const bulkCell = (isPending && canApprove)
+        ? `<td class="approval-col-bulk">
+             <input type="checkbox" class="approval-bulk-check" data-attendance-row-check value="${item.id}" data-kind="${escapeHtml(item.request_kind || 'manual')}" ${isSelected ? 'checked' : ''} aria-label="Pilih attendance #${item.id}" />
+           </td>`
+        : '';
 
       return `
         <tr>
@@ -837,9 +832,7 @@
           <td class="approval-col-review">
             ${actionsCell}
           </td>
-          <td class="approval-col-bulk">
-            ${checkboxHtml}
-          </td>
+          ${bulkCell}
         </tr>
       `;
     }).join('');
