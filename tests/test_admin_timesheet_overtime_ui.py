@@ -30,15 +30,11 @@ def test_admin_timesheet_overtime_ui_is_available_in_hr_management(tmp_path, mon
     assert 'data-workspace-mode="overtime"' in overtime_html
     assert 'aria-label="Work Time Workspace Tabs"' in timesheet_html
     assert 'aria-label="Work Time Workspace Tabs"' in overtime_html
-<<<<<<< HEAD
-    assert 'class="nav-child-link active" href="/dashboard/admin/timesheets" title="Work Time" aria-current="page">' in timesheet_html
-    assert '<span class="nav-child-label nav-label">Work Time</span>' in timesheet_html
-=======
     assert 'aria-label="HR Management submenu"' in timesheet_html
     assert 'href="/dashboard/admin/timesheets"' in timesheet_html
     assert 'title="Work Time"' in timesheet_html
     assert 'aria-current="page"' in timesheet_html
->>>>>>> 66113bd (feat(work-time): harmonize light theme, shared scope filter, and panel spacing with work rules and work schedule)
+    assert '<span class="nav-child-label nav-label">Work Time</span>' in timesheet_html
     assert "Work Time" in timesheet_html
     assert "Work Time" in overtime_html
     assert "data-tso-generate-form" in timesheet_html
