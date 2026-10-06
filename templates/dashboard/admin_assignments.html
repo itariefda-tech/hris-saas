@@ -4,6 +4,7 @@
 {% set subtitle = "" if project_context else ("PKWT untuk Assignment pada Project terpilih" if assignment_tab_override == "pkwt" else "Employee deployment ke client/site dengan readiness yang terukur") %}
 
 {% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assignment_workspace.css') }}?v={{ boot_id|default('') }}" />
 <style>
   .assignment-list-filter { display:grid; gap:14px; margin-bottom:16px; }
   .assignment-filter-row { display:grid; grid-template-columns:minmax(250px, .75fr) minmax(220px, 1fr) minmax(220px, 1fr); gap:12px; align-items:end; }
@@ -78,13 +79,15 @@
 <div class="{% if project_context %}project-binder-frame{% else %}card hr-binder{% endif %}">
 {% if not project_context %}
   {% set assignment_parent_index = namespace(value=1) %}
-  <nav class="tabs hr-binder-tabs" aria-label="Assignment Workspace Tabs">
+  <nav class="tabs hr-binder-tabs assignment-cockpit-nav" aria-label="Assignment Workspace Tabs">
     <a class="tab-btn hr-binder-tab {% if assignment_tab == 'assignment' %}active{% endif %}" href="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments', tab='assignment') }}" {% if assignment_tab == 'assignment' %}aria-current="page"{% endif %}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M12 11h.01M9 15h6"/></svg>
       <span class="hr-binder-tab__index">{{ "%02d"|format(assignment_parent_index.value) }}</span><span class="hr-binder-tab__label">Assignment</span>
     </a>
     {% set assignment_parent_index.value = assignment_parent_index.value + 1 %}
     {% if permissions.get('pkwt_view', false) %}
     <a class="tab-btn hr-binder-tab {% if assignment_tab == 'pkwt' %}active{% endif %}" href="{{ url_for('admin.project_pkwt', site_id=project_context.site_id) if project_context else url_for('admin.assignments', tab='pkwt') }}" {% if assignment_tab == 'pkwt' %}aria-current="page"{% endif %}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
       <span class="hr-binder-tab__index">{{ "%02d"|format(assignment_parent_index.value) }}</span><span class="hr-binder-tab__label">PKWT</span>
     </a>
     {% endif %}
@@ -93,13 +96,27 @@
   <div class="hr-binder-panel">
 {% if assignment_tab == "assignment" %}
 <div class="assignment-workspace">
-<div class="card" id="add-assignment">
+<div class="card exec-card assignment-card" id="add-assignment">
     {% if project_context %}
     <header class="project-panel-heading">
       <div><span class="project-panel-eyebrow">Workforce Assignment</span><h3>Buat Assignment</h3><p>Tempatkan Employee aktif ke Project ini dengan periode dan Jabatan yang sesuai.</p></div>
       <span class="project-scope-chip">{{ project_context.site_name }}</span>
     </header>
+    {% else %}
+    <header class="exec-card__header exec-card__header--blue">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--blue" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>
+        </div>
+        <div>
+          <h3 class="exec-card__title">Buat Assignment</h3>
+          <p class="exec-card__subtitle">Tempatkan Employee ke Site/Project dengan masa penugasan dan Jabatan terukur.</p>
+        </div>
+      </div>
+      <span class="exec-badge-pill exec-badge-pill--blue">Penempatan Baru</span>
+    </header>
     {% endif %}
+    <div class="exec-card__body">
     <form class="form-grid assignment-form-grid" id="assignment-create-form" method="post" action="{{ url_for('admin.assignments_create', project_site_id=project_context.site_id if project_context else none) }}" data-structure-position-endpoint="{{ url_for('admin.organization_structure_positions') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <fieldset class="form-row assignment-employee-bulk" data-assignment-employee-bulk tabindex="-1">
@@ -186,11 +203,11 @@
     {% endfor %}
     <section aria-labelledby="assignment-readiness-heading" style="margin-top:16px;">
       <h3 id="assignment-readiness-heading">Employee belum bisa diassignment</h3>
-      <dl class="assignment-readiness-kpis">
-        <div><dt>Total Employee</dt><dd data-assignment-kpi="total">{{ excluded_employees|length }}</dd></div>
-        <div><dt>Status Employee belum memenuhi syarat</dt><dd data-assignment-kpi="status">{{ kpi.status }}</dd></div>
-        <div><dt>Field utama belum lengkap / valid</dt><dd data-assignment-kpi="fields">{{ kpi.fields }}</dd></div>
-        <div><dt>Sudah memiliki Assignment aktif / terjadwal</dt><dd data-assignment-kpi="assigned">{{ kpi.assigned }}</dd></div>
+      <dl class="assignment-readiness-kpis project-kpis">
+        <div class="project-kpi"><dt><span>Total Employee</span></dt><dd data-assignment-kpi="total">{{ excluded_employees|length }}</dd><span>Total dalam scope</span></div>
+        <div class="project-kpi"><dt><span>Status Belum Memenuhi</span></dt><dd data-assignment-kpi="status">{{ kpi.status }}</dd><span>Perlu tindakan status</span></div>
+        <div class="project-kpi"><dt><span>Field Utama Belum Lengkap</span></dt><dd data-assignment-kpi="fields">{{ kpi.fields }}</dd><span>Profil kritis belum valid</span></div>
+        <div class="project-kpi"><dt><span>Sudah Ada Assignment</span></dt><dd data-assignment-kpi="assigned">{{ kpi.assigned }}</dd><span>Penempatan aktif/terjadwal</span></div>
       </dl>
       <p class="muted small">Satu Employee dapat memiliki beberapa alasan. Total menghitung Employee unik dalam scope akses Anda. Akun login belum terdaftar atau nonaktif bukan penghalang Assignment.</p>
     {% set ineligible_employees = excluded_employees|rejectattr('assignment_eligible')|list %}
@@ -218,14 +235,29 @@
       <p class="muted">Tidak ada Employee yang belum memenuhi syarat Assignment dalam scope akses Anda.</p>
     {% endif %}
     </section>
+    </div>
 </div>
-<div class="card{% if project_context %} project-table-card{% endif %}" id="assignment-list">
+<div class="card exec-card assignment-card{% if project_context %} project-table-card{% endif %}" id="assignment-list">
   {% if project_context %}
   <header class="project-panel-heading project-panel-heading--list">
     <div><span class="project-panel-eyebrow">Assignment Register</span><h3>Daftar Assignment</h3><p>Riwayat penempatan Employee yang berada dalam scope Project ini.</p></div>
     <span class="project-list-count">{{ assignments|length }} data</span>
   </header>
+  {% else %}
+  <header class="exec-card__header exec-card__header--green">
+    <div class="exec-card__title-wrap">
+      <div class="exec-card__icon exec-card__icon--green" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      </div>
+      <div>
+        <h3 class="exec-card__title">Daftar Assignment</h3>
+        <p class="exec-card__subtitle">Riwayat dan register penempatan Employee aktif maupun terjadwal.</p>
+      </div>
+    </div>
+    <span class="exec-badge-pill exec-badge-pill--green">{{ assignments|length }} Penempatan</span>
+  </header>
   {% endif %}
+  <div class="exec-card__body">
   <form class="assignment-list-filter{% if project_context %} project-workforce-filter{% endif %}" method="get" action="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments') }}" data-assignment-list-filter>
     <input type="hidden" name="tab" value="list" />
     {% if assignment_filters.employee_id %}
@@ -286,7 +318,10 @@
         <label>Akhir<input class="input" type="date" name="period_end" value="{{ assignment_filters.period_end or '' }}" /></label>
       </div>
       <div class="btn-row assignment-filter-actions">
-        <button class="btn primary" type="submit">Apply</button>
+        <button class="btn primary" type="submit">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>Apply</span>
+        </button>
         <a class="btn secondary" href="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments', tab='list') }}">Reset</a>
       </div>
     </div>
@@ -294,7 +329,7 @@
   {% if assignment_filters.scope == 'site' and not assignment_filters.site_id %}
   <div class="muted assignment-filter-empty">Pilih site setelah client untuk menampilkan assignment pada scope site.</div>
   {% endif %}
-  {% if project_context %}<div class="project-table-wrap project-assignment-table-wrap project-table-card">{% endif %}
+  <div class="assignment-table-wrap project-table-wrap{% if project_context %} project-assignment-table-wrap project-table-card{% endif %}">
   <table class="table table-wide assignment-table{% if project_context %} project-table{% endif %}" aria-label="Daftar assignment">
     <thead>
       <tr>
@@ -334,7 +369,7 @@
         <td>
           <div class="attendance-cell-pair">
             <div class="attendance-cell-main">
-              <strong>{{ a.status }}</strong>
+              <span class="assignment-status-badge {{ a.status }}">{{ a.status }}</span>
             </div>
             <div class="attendance-cell-sub">
               <strong>{{ a.job_title or '-' }}</strong>
@@ -365,12 +400,13 @@
       {% endfor %}
     </tbody>
   </table>
-  {% if project_context %}</div>{% endif %}
+  </div>
   <nav class="assignment-pagination" aria-label="Paginasi Assignment">
     {% if assignment_previous_url %}<a class="btn secondary" href="{{ assignment_previous_url }}">before</a>{% endif %}
     <span>Halaman {{ assignment_page }}</span>
     {% if assignment_next_url %}<a class="btn secondary" href="{{ assignment_next_url }}">next</a>{% endif %}
   </nav>
+  </div>
 </div>
 </div>
 {% else %}

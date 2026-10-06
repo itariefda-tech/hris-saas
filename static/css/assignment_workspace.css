@@ -1,0 +1,924 @@
+/* ==========================================================================
+   HRIS SAAS — GLOBAL ASSIGNMENT & PKWT EXECUTIVE STYLING
+   Standardized to match Global Payroll, Attendance Live Report & Work Schedule
+   Canonical Reference: AGENTS.md Section 7 & templates/dashboard/projects/_style.html
+   ========================================================================== */
+
+/* ── Shell & Base Layout ── */
+.assignment-workspace-shell,
+.pkwt-workspace-shell,
+.assignment-workspace,
+.pkwt-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* ── 1. Floating Cockpit Navigation ── */
+.assignment-cockpit-nav,
+.pkwt-cockpit-nav,
+.hr-settings-shell .hr-binder-tabs,
+.assignment-workspace-shell .hr-binder-tabs,
+.pkwt-workspace-shell .hr-binder-tabs {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+  padding: 8px 12px !important;
+  border-radius: 16px !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+  background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%) !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05) !important;
+  margin-bottom: 16px !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] .assignment-cockpit-nav,
+html[data-theme="light"] .pkwt-cockpit-nav,
+html[data-theme="light"] .hr-settings-shell .hr-binder-tabs,
+html[data-theme="light"] .assignment-workspace-shell .hr-binder-tabs,
+html[data-theme="light"] .pkwt-workspace-shell .hr-binder-tabs {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 4px 16px rgba(148, 163, 184, 0.12) !important;
+}
+
+/* Cockpit Nav Tab Buttons */
+.hr-binder-tabs a.tab-btn.hr-binder-tab,
+.hr-binder-tabs .tab-btn.hr-binder-tab {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 9px !important;
+  min-height: 42px !important;
+  padding: 8px 18px !important;
+  border-radius: 12px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  font-size: 13.5px !important;
+  font-weight: 750 !important;
+  letter-spacing: 0.01em !important;
+  cursor: pointer !important;
+  text-decoration: none !important;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  white-space: nowrap !important;
+}
+
+.hr-binder-tabs a.tab-btn.hr-binder-tab svg,
+.hr-binder-tabs .tab-btn.hr-binder-tab svg {
+  flex-shrink: 0 !important;
+  stroke: currentColor !important;
+  transition: transform 0.18s ease !important;
+}
+
+.hr-binder-tabs a.tab-btn.hr-binder-tab:hover,
+.hr-binder-tabs .tab-btn.hr-binder-tab:hover {
+  background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+  color: var(--text) !important;
+  transform: translateY(-1px) !important;
+}
+
+html[data-theme="light"] .hr-binder-tabs a.tab-btn.hr-binder-tab:hover,
+html[data-theme="light"] .hr-binder-tabs .tab-btn.hr-binder-tab:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+.hr-binder-tabs a.tab-btn.hr-binder-tab.active,
+.hr-binder-tabs .tab-btn.hr-binder-tab.active {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3) !important;
+  border-color: transparent !important;
+}
+
+.hr-binder-tabs a.tab-btn.hr-binder-tab.active svg,
+.hr-binder-tabs .tab-btn.hr-binder-tab.active svg {
+  stroke: #ffffff !important;
+}
+
+.hr-binder-tab__index {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 22px !important;
+  height: 22px !important;
+  padding: 0 5px !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+}
+
+.hr-binder-tabs a.tab-btn.hr-binder-tab.active .hr-binder-tab__index,
+.hr-binder-tabs .tab-btn.hr-binder-tab.active .hr-binder-tab__index {
+  background: rgba(255, 255, 255, 0.25) !important;
+  color: #ffffff !important;
+}
+
+.hr-binder-tabs a.tab-btn.hr-binder-tab:not(.active) .hr-binder-tab__index,
+.hr-binder-tabs .tab-btn.hr-binder-tab:not(.active) .hr-binder-tab__index {
+  background: color-mix(in srgb, var(--panel) 70%, var(--border)) !important;
+  color: var(--muted) !important;
+}
+
+html[data-theme="light"] .hr-binder-tabs a.tab-btn.hr-binder-tab:not(.active) .hr-binder-tab__index,
+html[data-theme="light"] .hr-binder-tabs .tab-btn.hr-binder-tab:not(.active) .hr-binder-tab__index {
+  background: #e2e8f0 !important;
+  color: #475569 !important;
+}
+
+/* ── 2. Executive Card Surfaces & Headers (.exec-card) ── */
+.assignment-card.exec-card,
+.pkwt-card.exec-card,
+.card.exec-card,
+.assignment-workspace > .card,
+.pkwt-panel > .pkwt-card {
+  position: relative;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  margin: 0 0 16px 0;
+  box-sizing: border-box;
+}
+
+html[data-theme="light"] .assignment-card.exec-card,
+html[data-theme="light"] .pkwt-card.exec-card,
+html[data-theme="light"] .card.exec-card,
+html[data-theme="light"] .assignment-workspace > .card,
+html[data-theme="light"] .pkwt-panel > .pkwt-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+}
+
+/* Executive Card Headers */
+.exec-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  margin: 0;
+  border-bottom: 1.5px solid var(--border);
+  box-sizing: border-box;
+}
+
+.exec-card__header--blue {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.16) 0%, rgba(99, 102, 241, 0.2) 100%);
+  border-bottom-color: rgba(37, 99, 235, 0.25);
+}
+
+html[data-theme="light"] .exec-card__header--blue {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom-color: #bfdbfe !important;
+}
+
+.exec-card__header--green {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(5, 150, 105, 0.2) 100%);
+  border-bottom-color: rgba(16, 185, 129, 0.25);
+}
+
+html[data-theme="light"] .exec-card__header--green {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%) !important;
+  border-bottom-color: #a7f3d0 !important;
+}
+
+.exec-card__header--amber {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, rgba(217, 119, 6, 0.2) 100%);
+  border-bottom-color: rgba(245, 158, 11, 0.25);
+}
+
+html[data-theme="light"] .exec-card__header--amber {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+  border-bottom-color: #fde68a !important;
+}
+
+.exec-card__header--purple {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.16) 0%, rgba(109, 40, 217, 0.2) 100%);
+  border-bottom-color: rgba(139, 92, 246, 0.25);
+}
+
+html[data-theme="light"] .exec-card__header--purple {
+  background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%) !important;
+  border-bottom-color: #ddd6fe !important;
+}
+
+.exec-card__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.exec-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.exec-card__icon--blue {
+  background: rgba(37, 99, 235, 0.2);
+  color: #3b82f6;
+  border: 1px solid rgba(37, 99, 235, 0.35);
+}
+
+html[data-theme="light"] .exec-card__icon--blue {
+  background: #dbeafe !important;
+  color: #1d4ed8 !important;
+  border-color: #93c5fd !important;
+}
+
+.exec-card__icon--green {
+  background: rgba(16, 185, 129, 0.2);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+html[data-theme="light"] .exec-card__icon--green {
+  background: #d1fae5 !important;
+  color: #059669 !important;
+  border-color: #6ee7b7 !important;
+}
+
+.exec-card__icon--amber {
+  background: rgba(245, 158, 11, 0.2);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+html[data-theme="light"] .exec-card__icon--amber {
+  background: #fef3c7 !important;
+  color: #d97706 !important;
+  border-color: #fcd34d !important;
+}
+
+.exec-card__icon--purple {
+  background: rgba(139, 92, 246, 0.2);
+  color: #8b5cf6;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+}
+
+html[data-theme="light"] .exec-card__icon--purple {
+  background: #ede9fe !important;
+  color: #6d28d9 !important;
+  border-color: #c4b5fd !important;
+}
+
+.exec-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.exec-card__subtitle {
+  margin: 2px 0 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.exec-card__body {
+  padding: 20px;
+}
+
+/* ── 3. Executive Badge Pills ── */
+.exec-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 750;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.exec-badge-pill--blue {
+  background: rgba(37, 99, 235, 0.15);
+  color: #3b82f6;
+  border: 1px solid rgba(37, 99, 235, 0.35);
+}
+
+html[data-theme="light"] .exec-badge-pill--blue {
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  border-color: #bfdbfe !important;
+}
+
+.exec-badge-pill--green {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+html[data-theme="light"] .exec-badge-pill--green {
+  background: #ecfdf5 !important;
+  color: #059669 !important;
+  border-color: #a7f3d0 !important;
+}
+
+.exec-badge-pill--amber {
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+html[data-theme="light"] .exec-badge-pill--amber {
+  background: #fffbeb !important;
+  color: #d97706 !important;
+  border-color: #fde68a !important;
+}
+
+.exec-badge-pill--purple {
+  background: rgba(139, 92, 246, 0.15);
+  color: #8b5cf6;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+}
+
+html[data-theme="light"] .exec-badge-pill--purple {
+  background: #f5f3ff !important;
+  color: #6d28d9 !important;
+  border-color: #ddd6fe !important;
+}
+
+/* ── 4. Canonical 4-Column KPI Decks ── */
+.assignment-readiness-kpis,
+.project-kpis.assignment-kpis,
+.project-kpis.project-pkwt-kpis {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  margin: 16px 0 20px 0 !important;
+  padding: 0 !important;
+}
+
+.assignment-readiness-kpis > div,
+.project-kpis > .project-kpi,
+.assignment-kpi-item {
+  position: relative !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  min-height: 110px !important;
+  padding: 18px 20px !important;
+  border-radius: 16px !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border)) !important;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04) !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+}
+
+html[data-theme="light"] .assignment-readiness-kpis > div,
+html[data-theme="light"] .project-kpis > .project-kpi,
+html[data-theme="light"] .assignment-kpi-item {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border: 1px solid rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+}
+
+.assignment-readiness-kpis > div:hover,
+.project-kpis > .project-kpi:hover,
+.assignment-kpi-item:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* 3px Accent Strips */
+.assignment-readiness-kpis > div::before,
+.project-kpis > .project-kpi::before,
+.assignment-kpi-item::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 0 auto 0 !important;
+  height: 3.5px !important;
+  background: linear-gradient(90deg, #3b82f6, #60a5fa) !important;
+}
+
+.assignment-readiness-kpis > div:nth-child(2)::before,
+.project-kpis > .project-kpi:nth-child(2)::before {
+  background: linear-gradient(90deg, #10b981, #34d399) !important;
+}
+
+.assignment-readiness-kpis > div:nth-child(3)::before,
+.project-kpis > .project-kpi:nth-child(3)::before {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24) !important;
+}
+
+.assignment-readiness-kpis > div:nth-child(4)::before,
+.project-kpis > .project-kpi:nth-child(4)::before {
+  background: linear-gradient(90deg, #8b5cf6, #a78bfa) !important;
+}
+
+/* KPI 3-Tier Typography */
+.assignment-readiness-kpis dt,
+.assignment-readiness-kpis dt span,
+.project-kpis > .project-kpi > span:first-child,
+.assignment-kpi-item dt span {
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: var(--muted) !important;
+  margin: 0 !important;
+}
+
+.assignment-readiness-kpis dd,
+.project-kpis > .project-kpi > strong,
+.assignment-kpi-item dd {
+  font-size: 26px !important;
+  font-weight: 850 !important;
+  line-height: 1.15 !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--text) !important;
+  margin: 4px 0 0 0 !important;
+}
+
+.assignment-readiness-kpis > div > span:last-child,
+.project-kpis > .project-kpi > span:last-child,
+.assignment-kpi-item > span:last-child {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--muted) !important;
+  margin: 0 !important;
+}
+
+@media (max-width: 1080px) {
+  .assignment-readiness-kpis,
+  .project-kpis.assignment-kpis,
+  .project-kpis.project-pkwt-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .assignment-readiness-kpis,
+  .project-kpis.assignment-kpis,
+  .project-kpis.project-pkwt-kpis {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* ── 5. Executive Filter Toolbar & Controls ── */
+.assignment-list-filter,
+.pkwt-filter-row {
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 16px !important;
+  flex-wrap: wrap !important;
+  padding: 16px 20px !important;
+  border-radius: 16px !important;
+  border: 1px solid var(--border) !important;
+  background: var(--panel) !important;
+  margin-bottom: 20px !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] .assignment-list-filter,
+html[data-theme="light"] .pkwt-filter-row {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 2px 10px rgba(148, 163, 184, 0.08) !important;
+}
+
+.assignment-filter-row {
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 14px !important;
+  flex-wrap: wrap !important;
+  width: 100% !important;
+}
+
+/* Segmented Pill Toggles */
+.assignment-filter-toggle {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  min-height: 40px !important;
+  padding: 3px 6px !important;
+  border-radius: 10px !important;
+  border: 1.5px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 75%, var(--border)) !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+}
+
+html[data-theme="light"] .assignment-filter-toggle {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+}
+
+.assignment-filter-toggle legend {
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: var(--muted) !important;
+  padding: 0 4px !important;
+  margin-bottom: 2px !important;
+}
+
+.assignment-filter-toggle label {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 4px 10px !important;
+  border-radius: 7px !important;
+  font-size: 12.5px !important;
+  font-weight: 650 !important;
+  color: var(--muted) !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  margin: 0 !important;
+}
+
+.assignment-filter-toggle label:hover {
+  color: var(--text) !important;
+}
+
+.assignment-filter-toggle label:has(input:checked) {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3) !important;
+}
+
+.assignment-filter-toggle input[type="radio"] {
+  display: none !important;
+}
+
+/* Form Inputs & Selects */
+.assignment-list-filter .input,
+.assignment-form-grid .input,
+.pkwt-create-form .input,
+.pkwt-filter-row .input {
+  height: 40px !important;
+  border-radius: 10px !important;
+  border: 1.5px solid var(--border) !important;
+  font-size: 13.5px !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+  padding: 0 12px !important;
+  box-sizing: border-box !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+html[data-theme="light"] .assignment-list-filter .input,
+html[data-theme="light"] .assignment-form-grid .input,
+html[data-theme="light"] .pkwt-create-form .input,
+html[data-theme="light"] .pkwt-filter-row .input {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+.assignment-list-filter .input:focus,
+.assignment-form-grid .input:focus,
+.pkwt-create-form .input:focus,
+.pkwt-filter-row .input:focus {
+  outline: none !important;
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #2563eb 20%, transparent) !important;
+}
+
+/* Buttons */
+.assignment-workspace .btn.primary,
+.pkwt-shell .btn.primary,
+.assignment-filter-actions .btn.primary {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  height: 40px !important;
+  padding: 0 20px !important;
+  border-radius: 10px !important;
+  border: none !important;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  font-size: 13.5px !important;
+  font-weight: 750 !important;
+  cursor: pointer !important;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25) !important;
+  transition: all 0.15s ease !important;
+}
+
+.assignment-workspace .btn.primary:hover,
+.pkwt-shell .btn.primary:hover,
+.assignment-filter-actions .btn.primary:hover {
+  background: #1d4ed8 !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35) !important;
+  transform: translateY(-0.5px) !important;
+}
+
+.assignment-workspace .btn.secondary,
+.pkwt-shell .btn.secondary,
+.assignment-filter-actions .btn.secondary {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  height: 40px !important;
+  padding: 0 16px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 80%, var(--border)) !important;
+  color: var(--text) !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  text-decoration: none !important;
+  transition: all 0.15s ease !important;
+}
+
+html[data-theme="light"] .assignment-workspace .btn.secondary,
+html[data-theme="light"] .pkwt-shell .btn.secondary,
+html[data-theme="light"] .assignment-filter-actions .btn.secondary {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] .assignment-workspace .btn.secondary:hover,
+html[data-theme="light"] .pkwt-shell .btn.secondary:hover,
+html[data-theme="light"] .assignment-filter-actions .btn.secondary:hover {
+  background: #e2e8f0 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+
+/* ── 6. Bulk Employee Picker Box ── */
+.assignment-employee-bulk-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 12px 16px !important;
+  border: 1.5px solid var(--border) !important;
+  border-bottom: 0 !important;
+  border-radius: 14px 14px 0 0 !important;
+  background: color-mix(in srgb, var(--panel) 90%, var(--border)) !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] .assignment-employee-bulk-head {
+  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+}
+
+.assignment-employee-bulk-head label {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  font-size: 13px !important;
+  font-weight: 750 !important;
+}
+
+.assignment-employee-bulk-count {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 3px 10px !important;
+  border-radius: 999px !important;
+  background: rgba(37, 99, 235, 0.12) !important;
+  color: #2563eb !important;
+  font-size: 12px !important;
+  font-weight: 750 !important;
+}
+
+html[data-theme="light"] .assignment-employee-bulk-count {
+  background: #dbeafe !important;
+  color: #1d4ed8 !important;
+}
+
+.assignment-employee-bulk-list {
+  max-height: 280px !important;
+  overflow: auto !important;
+  border: 1.5px solid var(--border) !important;
+  border-radius: 0 0 14px 14px !important;
+  background: var(--panel) !important;
+  box-sizing: border-box !important;
+}
+
+html[data-theme="light"] .assignment-employee-bulk-list {
+  background: #ffffff !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+}
+
+.assignment-employee-bulk-option {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto !important;
+  gap: 12px !important;
+  align-items: center !important;
+  padding: 11px 16px !important;
+  border-bottom: 1px solid var(--border) !important;
+  cursor: pointer !important;
+  transition: background 0.12s ease !important;
+}
+
+html[data-theme="light"] .assignment-employee-bulk-option {
+  border-color: #f1f5f9 !important;
+}
+
+html[data-theme="light"] .assignment-employee-bulk-option:hover {
+  background: rgba(241, 245, 249, 0.75) !important;
+}
+
+/* ── 7. Data Tables & Status Badges ── */
+.project-table-wrap,
+.assignment-table-wrap,
+.pkwt-table-wrap {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--border) !important;
+  box-sizing: border-box !important;
+  background: var(--panel) !important;
+  margin-bottom: 16px !important;
+}
+
+html[data-theme="light"] .project-table-wrap,
+html[data-theme="light"] .assignment-table-wrap,
+html[data-theme="light"] .pkwt-table-wrap {
+  background: #ffffff !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 2px 8px rgba(148, 163, 184, 0.06) !important;
+}
+
+.assignment-table th,
+.pkwt-table th {
+  padding: 13px 16px !important;
+  border-bottom: 1.5px solid var(--border) !important;
+  text-align: left !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: var(--muted) !important;
+  background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+}
+
+html[data-theme="light"] .assignment-table th,
+html[data-theme="light"] .pkwt-table th {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #475569 !important;
+}
+
+.assignment-table td,
+.pkwt-table td {
+  padding: 13px 16px !important;
+  border-bottom: 1px solid var(--border) !important;
+  font-size: 13.5px !important;
+  line-height: 1.45 !important;
+  vertical-align: middle !important;
+}
+
+html[data-theme="light"] .assignment-table td,
+html[data-theme="light"] .pkwt-table td {
+  border-color: #f1f5f9 !important;
+  color: #1e293b !important;
+}
+
+html[data-theme="light"] .assignment-table tbody tr:hover,
+html[data-theme="light"] .pkwt-table tbody tr:hover {
+  background: rgba(248, 250, 252, 0.8) !important;
+}
+
+/* Status Badges */
+.pkwt-badge,
+.assignment-status-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  letter-spacing: 0.02em !important;
+  line-height: 1 !important;
+}
+
+.pkwt-badge.ACTIVE,
+.assignment-status-badge.ACTIVE {
+  background: rgba(16, 185, 129, 0.15) !important;
+  color: #10b981 !important;
+  border: 1px solid rgba(16, 185, 129, 0.3) !important;
+}
+
+html[data-theme="light"] .pkwt-badge.ACTIVE,
+html[data-theme="light"] .assignment-status-badge.ACTIVE {
+  background: #ecfdf5 !important;
+  color: #059669 !important;
+  border-color: #a7f3d0 !important;
+}
+
+.pkwt-badge.EXPIRING {
+  background: rgba(245, 158, 11, 0.15) !important;
+  color: #f59e0b !important;
+  border: 1px solid rgba(245, 158, 11, 0.3) !important;
+}
+
+html[data-theme="light"] .pkwt-badge.EXPIRING {
+  background: #fffbeb !important;
+  color: #d97706 !important;
+  border-color: #fde68a !important;
+}
+
+.pkwt-badge.EXPIRED,
+.pkwt-badge.STOPPED,
+.assignment-status-badge.ENDED {
+  background: rgba(239, 68, 68, 0.15) !important;
+  color: #ef4444 !important;
+  border: 1px solid rgba(239, 68, 68, 0.3) !important;
+}
+
+html[data-theme="light"] .pkwt-badge.EXPIRED,
+html[data-theme="light"] .pkwt-badge.STOPPED,
+html[data-theme="light"] .assignment-status-badge.ENDED {
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+  border-color: #fecaca !important;
+}
+
+.pkwt-badge.DRAFT {
+  background: rgba(148, 163, 184, 0.18) !important;
+  color: var(--muted) !important;
+  border: 1px solid rgba(148, 163, 184, 0.3) !important;
+}
+
+html[data-theme="light"] .pkwt-badge.DRAFT {
+  background: #f1f5f9 !important;
+  color: #475569 !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* ── 8. PKWT Detail Drawer / Card ── */
+.pkwt-detail {
+  padding: 20px !important;
+  border-radius: 16px !important;
+  border: 1px solid var(--border) !important;
+  background: var(--panel) !important;
+  margin-top: 16px !important;
+}
+
+html[data-theme="light"] .pkwt-detail {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 4px 16px rgba(148, 163, 184, 0.08) !important;
+}
+
+.pkwt-detail-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  margin: 16px 0 !important;
+}
+
+.pkwt-detail-grid > div {
+  padding: 12px 14px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  background: color-mix(in srgb, var(--panel) 70%, var(--border)) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+}
+
+html[data-theme="light"] .pkwt-detail-grid > div {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #1e293b !important;
+}
+
+.pkwt-detail-grid > div small {
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+  color: var(--muted) !important;
+}
+
+@media (max-width: 900px) {
+  .pkwt-detail-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+

@@ -19,19 +19,107 @@
   {% endif %}
   <div class="pkwt-note" data-pkwt-note aria-live="polite"></div>
   <section class="pkwt-panel" data-pkwt-panel="workspace">
-    <article class="pkwt-card{% if project_context %} card{% endif %}">
-      {% if project_context %}<header class="project-panel-heading"><div><span class="project-panel-eyebrow">Contract Authoring</span><h3>Buat Draft PKWT</h3><p>Siapkan kontrak untuk Employee dengan Assignment aktif pada Project ini.</p></div><span class="project-scope-chip">{{ project_context.site_name }}</span></header>{% else %}<h3>Buat draft PKWT</h3>{% endif %}
-      <form class="pkwt-form pkwt-create-form" data-pkwt-form>
-        <div class="pkwt-field"><label>Employee</label><select class="input" name="employee_id" required><option value="">Pilih employee</option>{% for employee in pkwt_employees|default([]) %}<option value="{{ employee.id }}" data-email="{{ employee.email|lower }}">{{ employee.nik or employee.employee_number or '-' }} · {{ employee.name or employee.full_name }}</option>{% endfor %}</select></div>
-        <div class="pkwt-field"><label>Assignment aktif</label><select class="input" name="assignment_id" required><option value="">Pilih employee terlebih dahulu</option>{% for assignment in pkwt_assignments|default([]) if assignment.status == 'ACTIVE' %}<option value="{{ assignment.id }}" data-email="{{ assignment.employee_email|lower }}" hidden>{{ assignment.client_name or '-' }} · {{ assignment.job_title or '-' }} · {{ assignment.site_name or '-' }}</option>{% endfor %}</select></div>
-        <div class="pkwt-fields"><div class="pkwt-field"><label>Tanggal perjanjian</label><input class="input" type="date" name="agreement_date"></div><div class="pkwt-field"><label>Nomor surat</label><input class="input" name="contract_number"></div><div class="pkwt-field"><label>Awal PKWT</label><input class="input" type="date" name="start_date"></div><div class="pkwt-field"><label>Akhir PKWT</label><input class="input" type="date" name="end_date"></div></div>
-        <div class="pkwt-actions"><button class="btn primary" type="submit">Simpan Draft</button></div>
-      </form>
+    <article class="card exec-card pkwt-card{% if project_context %} card{% endif %}">
+      {% if project_context %}
+      <header class="project-panel-heading">
+        <div><span class="project-panel-eyebrow">Contract Authoring</span><h3>Buat Draft PKWT</h3><p>Siapkan kontrak untuk Employee dengan Assignment aktif pada Project ini.</p></div>
+        <span class="project-scope-chip">{{ project_context.site_name }}</span>
+      </header>
+      {% else %}
+      <header class="exec-card__header exec-card__header--amber">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--amber" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Buat draft PKWT</h3>
+            <p class="exec-card__subtitle">Siapkan kontrak kerja waktu tertentu untuk Employee dengan Assignment aktif.</p>
+          </div>
+        </div>
+        <span class="exec-badge-pill exec-badge-pill--amber">Contract Authoring</span>
+      </header>
+      {% endif %}
+      <div class="exec-card__body">
+        <form class="pkwt-form pkwt-create-form" data-pkwt-form>
+          <div class="pkwt-field"><label>Employee</label><select class="input" name="employee_id" required><option value="">Pilih employee</option>{% for employee in pkwt_employees|default([]) %}<option value="{{ employee.id }}" data-email="{{ employee.email|lower }}">{{ employee.nik or employee.employee_number or '-' }} · {{ employee.name or employee.full_name }}</option>{% endfor %}</select></div>
+          <div class="pkwt-field"><label>Assignment aktif</label><select class="input" name="assignment_id" required><option value="">Pilih employee terlebih dahulu</option>{% for assignment in pkwt_assignments|default([]) if assignment.status == 'ACTIVE' %}<option value="{{ assignment.id }}" data-email="{{ assignment.employee_email|lower }}" hidden>{{ assignment.client_name or '-' }} · {{ assignment.job_title or '-' }} · {{ assignment.site_name or '-' }}</option>{% endfor %}</select></div>
+          <div class="pkwt-fields"><div class="pkwt-field"><label>Tanggal perjanjian</label><input class="input" type="date" name="agreement_date"></div><div class="pkwt-field"><label>Nomor surat</label><input class="input" name="contract_number"></div><div class="pkwt-field"><label>Awal PKWT</label><input class="input" type="date" name="start_date"></div><div class="pkwt-field"><label>Akhir PKWT</label><input class="input" type="date" name="end_date"></div></div>
+          <div class="pkwt-actions"><button class="btn primary" type="submit">Simpan Draft</button></div>
+        </form>
+      </div>
     </article>
   </section>
   <section class="pkwt-panel" data-pkwt-panel="list">
-    <article class="pkwt-card{% if project_context %} card project-table-card{% endif %}">{% if project_context %}<header class="project-panel-heading project-panel-heading--list"><div><span class="project-panel-eyebrow">Contract Register</span><h3>Daftar PKWT</h3><p>Kontrak Employee yang terikat pada Assignment Project ini.</p></div></header>{% else %}<h3>Daftar PKWT</h3>{% endif %}<div class="pkwt-filter-row{% if project_context %} project-filter project-pkwt-filter project-filter-card{% endif %}"><input class="input" data-pkwt-search placeholder="Cari NIK, nama, nomor surat, client, site, branch, atau project"><select class="input" data-pkwt-filter><option value="">Semua status</option><option>DRAFT</option><option>ACTIVE</option><option>EXPIRING</option><option>EXPIRED</option><option>RENEWED</option><option>STOPPED</option></select><button class="btn secondary" data-pkwt-refresh>Refresh</button><details class="pkwt-column-manager"><summary class="btn secondary">Manage Column</summary><div class="pkwt-column-menu" data-pkwt-column-menu><label><input type="checkbox" value="employee" checked disabled> NIK / Nama</label><label><input type="checkbox" value="project" checked> {{ 'Project' if project_context else 'Site' }} / Jabatan</label><label><input type="checkbox" value="period" checked> Awal / Akhir</label><label><input type="checkbox" value="contract"> PKWT Ke- / Nomor</label><label><input type="checkbox" value="status" checked> Status / Sisa</label><label><input type="checkbox" value="decision"> Keputusan / Client</label><label><input type="checkbox" value="document" checked disabled> Dokumen / Aksi</label></div></details></div><div class="pkwt-table-wrap{% if project_context %} project-table-wrap project-table-card{% endif %}"><table class="table pkwt-table{% if project_context %} project-table{% endif %}"><thead><tr><th data-pkwt-col="employee">NIK<span class="pkwt-head-sub">Nama</span></th><th data-pkwt-col="project">{{ 'Project' if project_context else 'Site / Branch / Project' }}<span class="pkwt-head-sub">Jabatan</span></th><th data-pkwt-col="period">Awal<span class="pkwt-head-sub">Akhir</span></th><th data-pkwt-col="contract" hidden>PKWT Ke-<span class="pkwt-head-sub">Nomor</span></th><th data-pkwt-col="status">Status<span class="pkwt-head-sub">Sisa</span></th><th data-pkwt-col="decision" hidden>Keputusan<span class="pkwt-head-sub">Client</span></th><th data-pkwt-col="document">Dokumen<span class="pkwt-head-sub">Aksi</span></th></tr></thead><tbody data-pkwt-rows></tbody></table></div></article>
-    <section class="pkwt-card pkwt-detail{% if project_context %} card{% endif %}" data-pkwt-detail hidden></section>
+    <article class="card exec-card pkwt-card{% if project_context %} card project-table-card{% endif %}">
+      {% if project_context %}
+      <header class="project-panel-heading project-panel-heading--list">
+        <div><span class="project-panel-eyebrow">Contract Register</span><h3>Daftar PKWT</h3><p>Kontrak Employee yang terikat pada Assignment Project ini.</p></div>
+      </header>
+      {% else %}
+      <header class="exec-card__header exec-card__header--blue">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--blue" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Daftar PKWT</h3>
+            <p class="exec-card__subtitle">Register kontrak kerja, masa berlaku, sisa hari, dan status keputusan.</p>
+          </div>
+        </div>
+        <span class="exec-badge-pill exec-badge-pill--blue">Contract Register</span>
+      </header>
+      {% endif %}
+      <div class="exec-card__body">
+        <div class="pkwt-filter-row{% if project_context %} project-filter project-pkwt-filter project-filter-card{% endif %}">
+          <input class="input" data-pkwt-search placeholder="Cari NIK, nama, nomor surat, client, site, branch, atau project">
+          <select class="input" data-pkwt-filter>
+            <option value="">Semua status</option>
+            <option>DRAFT</option>
+            <option>ACTIVE</option>
+            <option>EXPIRING</option>
+            <option>EXPIRED</option>
+            <option>RENEWED</option>
+            <option>STOPPED</option>
+          </select>
+          <button class="btn secondary" data-pkwt-refresh type="button">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
+            <span>Refresh</span>
+          </button>
+          <details class="pkwt-column-manager">
+            <summary class="btn secondary">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+              <span>Manage Column</span>
+            </summary>
+            <div class="pkwt-column-menu" data-pkwt-column-menu>
+              <label><input type="checkbox" value="employee" checked disabled> NIK / Nama</label>
+              <label><input type="checkbox" value="project" checked> {{ 'Project' if project_context else 'Site' }} / Jabatan</label>
+              <label><input type="checkbox" value="period" checked> Awal / Akhir</label>
+              <label><input type="checkbox" value="contract"> PKWT Ke- / Nomor</label>
+              <label><input type="checkbox" value="status" checked> Status / Sisa</label>
+              <label><input type="checkbox" value="decision"> Keputusan / Client</label>
+              <label><input type="checkbox" value="document" checked disabled> Dokumen / Aksi</label>
+            </div>
+          </details>
+        </div>
+        <div class="pkwt-table-wrap project-table-wrap{% if project_context %} project-table-card{% endif %}">
+          <table class="table pkwt-table{% if project_context %} project-table{% endif %}">
+            <thead>
+              <tr>
+                <th data-pkwt-col="employee">NIK<span class="pkwt-head-sub">Nama</span></th>
+                <th data-pkwt-col="project">{{ 'Project' if project_context else 'Site / Branch / Project' }}<span class="pkwt-head-sub">Jabatan</span></th>
+                <th data-pkwt-col="period">Awal<span class="pkwt-head-sub">Akhir</span></th>
+                <th data-pkwt-col="contract" hidden>PKWT Ke-<span class="pkwt-head-sub">Nomor</span></th>
+                <th data-pkwt-col="status">Status<span class="pkwt-head-sub">Sisa</span></th>
+                <th data-pkwt-col="decision" hidden>Keputusan<span class="pkwt-head-sub">Client</span></th>
+                <th data-pkwt-col="document">Dokumen<span class="pkwt-head-sub">Aksi</span></th>
+              </tr>
+            </thead>
+            <tbody data-pkwt-rows></tbody>
+          </table>
+        </div>
+      </div>
+    </article>
+    <section class="card exec-card pkwt-card pkwt-detail{% if project_context %} card{% endif %}" data-pkwt-detail hidden></section>
   </section>
 </div>
 <script>
@@ -47,7 +135,7 @@
   function applyColumns(){root.querySelectorAll('[data-pkwt-col]').forEach(cell=>{cell.hidden=!activeColumns.has(cell.dataset.pkwtCol)});root.querySelectorAll('[data-pkwt-column-menu] input').forEach(input=>{input.checked=activeColumns.has(input.value)});try{localStorage.setItem(columnStorageKey,JSON.stringify([...activeColumns]))}catch{}}
   function render(){rows.innerHTML=items.map(i=>`<tr><td data-pkwt-col="employee"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.employee.nik)}</span><span class="pkwt-cell-sub">${esc(i.employee.name)}</span></div></td><td data-pkwt-col="project"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.assignment.site)}</span><span class="pkwt-cell-sub">${esc(i.assignment.position)}</span></div></td><td data-pkwt-col="period"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.start_date)}</span><span class="pkwt-cell-sub">${esc(i.end_date)}</span></div></td><td data-pkwt-col="contract"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.contract_sequence)}</span><span class="pkwt-cell-sub">${esc(i.contract_number)}</span></div></td><td data-pkwt-col="status"><div class="pkwt-cell-pair"><span class="pkwt-cell-main"><span class="pkwt-badge ${esc(i.contract_status)}">${esc(i.contract_status)}</span></span><span class="pkwt-cell-sub">${i.days_remaining??'-'} hari</span></div></td><td data-pkwt-col="decision"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.decision_status)}</span><span class="pkwt-cell-sub">${esc(i.assignment.client)}</span></div></td><td data-pkwt-col="document"><div class="pkwt-cell-pair"><span class="pkwt-cell-main">${esc(i.document_status)}</span><span class="pkwt-cell-sub"><button class="btn secondary" data-detail="${i.id}">Detail</button></span></div></td></tr>`).join('')||'<tr><td colspan="7">Belum ada PKWT.</td></tr>';applyColumns()}
   async function load(){const query=new URLSearchParams(),search=root.querySelector('[data-pkwt-search]').value.trim(),filter=root.querySelector('[data-pkwt-filter]').value;if(search)query.set('search',search);if(filter)query.set('status',filter);try{items=await api('/api/employment-contracts?'+query);render()}catch(error){note.textContent=error.message}}
-  function show(item){if(!item)return;const documentUrl=scopedUrl(`/api/employment-contracts/${item.id}/document`);detail.hidden=false;detail.innerHTML=`<h3>${esc(item.contract_number||'Draft PKWT')} · PKWT ke-${esc(item.contract_sequence)}</h3><div class="pkwt-detail-grid"><div><small>NIK / Nama</small>${esc(item.employee.nik)} · ${esc(item.employee.name)}</div><div><small>KTP</small>${esc(item.employee.id_card_number)}</div><div><small>Alamat</small>${esc(item.employee.address)}</div><div><small>Client</small>${esc(item.assignment.client)}</div><div><small>Site / Branch / Project</small>${esc(item.assignment.site)}</div><div><small>Jabatan</small>${esc(item.assignment.position)}</div><div><small>Periode</small>${esc(item.start_date)} — ${esc(item.end_date)}</div></div><div class="pkwt-actions">${item.contract_status==='DRAFT'?`<button class="btn primary" data-action="activate" data-id="${item.id}">Activate</button>`:''}${['ACTIVE','EXPIRING'].includes(item.contract_status)&&item.decision_status==='PENDING'?`<button class="btn secondary" data-action="renew" data-id="${item.id}">Perpanjang</button><button class="btn secondary" data-action="stop" data-id="${item.id}">Stop</button>`:''}<button class="btn secondary" data-action="document" data-id="${item.id}">Generate Surat</button>${item.document_status==='GENERATED'?`<a class="btn secondary" target="_blank" href="${documentUrl}">Buka Surat</a>`:''}</div>`}
+  function show(item){if(!item)return;const documentUrl=scopedUrl(`/api/employment-contracts/${item.id}/document`);detail.hidden=false;detail.innerHTML=`<header class="exec-card__header exec-card__header--blue" style="border-radius:14px 14px 0 0;margin:-20px -20px 16px -20px;"><div class="exec-card__title-wrap"><div class="exec-card__icon exec-card__icon--blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div><div><h3 class="exec-card__title">${esc(item.contract_number||'Draft PKWT')} · PKWT ke-${esc(item.contract_sequence)}</h3><p class="exec-card__subtitle">Status Kontrak: <span class="pkwt-badge ${esc(item.contract_status)}">${esc(item.contract_status)}</span> · Sisa ${item.days_remaining??'-'} hari</p></div></div><span class="exec-badge-pill exec-badge-pill--blue">${esc(item.decision_status||'Draft')}</span></header><div class="pkwt-detail-grid"><div><small>NIK / Nama</small>${esc(item.employee.nik)} · ${esc(item.employee.name)}</div><div><small>KTP</small>${esc(item.employee.id_card_number)}</div><div><small>Alamat</small>${esc(item.employee.address)}</div><div><small>Client</small>${esc(item.assignment.client)}</div><div><small>Site / Branch / Project</small>${esc(item.assignment.site)}</div><div><small>Jabatan</small>${esc(item.assignment.position)}</div><div><small>Periode</small>${esc(item.start_date)} — ${esc(item.end_date)}</div></div><div class="pkwt-actions">${item.contract_status==='DRAFT'?`<button class="btn primary" data-action="activate" data-id="${item.id}">Activate</button>`:''}${['ACTIVE','EXPIRING'].includes(item.contract_status)&&item.decision_status==='PENDING'?`<button class="btn secondary" data-action="renew" data-id="${item.id}">Perpanjang</button><button class="btn secondary" data-action="stop" data-id="${item.id}">Stop</button>`:''}<button class="btn secondary" data-action="document" data-id="${item.id}">Generate Surat</button>${item.document_status==='GENERATED'?`<a class="btn secondary" target="_blank" href="${documentUrl}">Buka Surat</a>`:''}</div>`}
   root.querySelector('[data-pkwt-column-menu]').addEventListener('change',event=>{const input=event.target.closest('input[type="checkbox"]');if(!input||input.disabled)return;if(input.checked)activeColumns.add(input.value);else activeColumns.delete(input.value);applyColumns()});
   root.querySelector('[name=employee_id]').addEventListener('change',event=>{const email=event.target.selectedOptions[0]?.dataset.email||'',select=root.querySelector('[name=assignment_id]');select.value='';[...select.options].forEach((option,index)=>{if(index)option.hidden=option.dataset.email!==email})});
   root.querySelector('[data-pkwt-form]').addEventListener('submit',async event=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget));data.employee_id=Number(data.employee_id);data.assignment_id=Number(data.assignment_id);try{await api('/api/employment-contracts',{method:'POST',body:JSON.stringify(data)});note.textContent='Draft PKWT tersimpan.';event.currentTarget.reset();await load()}catch(error){note.textContent=error.message}});
