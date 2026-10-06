@@ -64133,6 +64133,8 @@ def _normalize_work_mode_key(value: object, default: str = "ONSITE") -> str:
         "VISIT": "CLIENT_VISIT",
         "OFFICE": "ONSITE",
         "KANTOR": "ONSITE",
+        "WFO": "ONSITE",
+        "WFH": "REMOTE",
     }
     key = aliases.get(key, key)
     allowed = {"ONSITE", "MOBILE", "HYBRID", "REMOTE", "CLIENT_VISIT"}
@@ -97987,6 +97989,7 @@ def admin_bp() -> Blueprint:
         filter_search = (request.args.get("search") or "").strip()
         filter_method = (request.args.get("method") or "").strip().lower()
         filter_risk = (request.args.get("risk_level") or "").strip().lower()
+        filter_work_mode = (request.args.get("work_mode") or "").strip().upper()
         requested_report_view = (request.args.get("view") or "").strip().lower()
         if filter_risk not in {"", "low", "medium", "high"}:
             filter_risk = ""
@@ -98120,6 +98123,17 @@ def admin_bp() -> Blueprint:
                 records = [
                     r for r in records if (r.get("risk_level") or "low").lower() == filter_risk
                 ]
+            if filter_work_mode:
+                target_mode = _normalize_work_mode_key(filter_work_mode, default="")
+                records = [
+                    r
+                    for r in records
+                    if (
+                        r.get("work_mode")
+                        and _normalize_work_mode_key(r.get("work_mode"), default="") == target_mode
+                    )
+                    or (r.get("work_mode") or "").upper() == filter_work_mode
+                ]
             if report_view == "live":
                 records = [
                     r
@@ -98180,6 +98194,7 @@ def admin_bp() -> Blueprint:
             filter_search=filter_search,
             filter_method=filter_method,
             filter_risk=filter_risk,
+            filter_work_mode=filter_work_mode,
             report_view=report_view,
             filter_range_from=filter_range_from,
             filter_range_to=filter_range_to,
@@ -98449,6 +98464,7 @@ def admin_bp() -> Blueprint:
         search = (request.args.get("search") or "").strip().lower()
         method = (request.args.get("method") or "").strip().lower()
         risk_level = (request.args.get("risk_level") or "").strip().lower()
+        work_mode = (request.args.get("work_mode") or "").strip().upper()
         if risk_level not in {"", "low", "medium", "high"}:
             risk_level = ""
         normalized_from = _normalize_date_input(request.args.get("from"))
@@ -98494,12 +98510,23 @@ def admin_bp() -> Blueprint:
                 for row in rows
                 if (row.get("risk_level") or "low").lower() == risk_level
             ]
+        if work_mode:
+            target_mode = _normalize_work_mode_key(work_mode, default="")
+            rows = [
+                row
+                for row in rows
+                if (
+                    row.get("work_mode")
+                    and _normalize_work_mode_key(row.get("work_mode"), default="") == target_mode
+                )
+                or (row.get("work_mode") or "").upper() == work_mode
+            ]
         buffer = io.StringIO()
         writer = csv.writer(buffer)
         writer.writerow(
             [
                 "Report Contract Version", "Official Payroll Source", "Raw Attendance Is Payroll Authority",
-                "Pegawai", "Email", "Tanggal", "Waktu", "Aksi", "Metode", "Sumber", "Dicatat",
+                "Pegawai", "Email", "Tanggal", "Waktu", "Aksi", "Metode", "Work Mode", "Sumber", "Dicatat",
                 "Risk Score", "Risk Level", "Risk Flags", "GPS Accuracy", "GPS Distance",
                 "Device Time", "Device Time Delta", "Selfie SHA256", "Selfie Duplicate",
                 "Device Flag", "Selfie Capture Mode", "Face Match Status", "Face Match Score",
@@ -98518,6 +98545,7 @@ def admin_bp() -> Blueprint:
                     row["time"],
                     row["action"],
                     row["method"],
+                    row.get("work_mode") or "-",
                     row["source"],
                     row["created_at"],
                     row.get("risk_score") or 0,
@@ -101221,7 +101249,8 @@ def _attendance_live(
                     device_shared_flag, selfie_capture_mode, gallery_selfie_fallback_flag,
                     face_match_score, face_match_status, face_match_reason,
                     risk_score, risk_level, risk_flags_json,
-                    review_status, high_risk_action, review_note, reviewed_at
+                    review_status, high_risk_action, review_note, reviewed_at,
+                    work_mode
                 FROM attendance
             """
             clauses = []
@@ -101305,6 +101334,7 @@ def _attendance_live(
                         "high_risk_action": row["high_risk_action"] if "high_risk_action" in row.keys() else "allow_with_flag",
                         "review_note": row["review_note"] if "review_note" in row.keys() else "",
                         "reviewed_at": row["reviewed_at"] if "reviewed_at" in row.keys() else "",
+                        "work_mode": (row["work_mode"] or "-") if "work_mode" in row.keys() and row["work_mode"] else "-",
                     }
                 )
     finally:
@@ -101415,6 +101445,7 @@ def _aggregate_attendance_records(rows: list[dict]) -> list[dict]:
                 "face_match_score": None,
                 "face_match_status": "not_checked",
                 "face_match_reason": "",
+                "work_mode": row.get("work_mode") or "-",
             }
             aggregated.append(entry)
             seen[key] = entry
@@ -101431,6 +101462,8 @@ def _aggregate_attendance_records(rows: list[dict]) -> list[dict]:
                 entry["checkin_id"] = row.get("attendance_id")
         if row.get("method"):
             entry["method"] = row["method"]
+        if row.get("work_mode") and row.get("work_mode") != "-":
+            entry["work_mode"] = row["work_mode"]
         created_at = row.get("created_at")
         if created_at:
             if not entry.get("created_at"):
@@ -101469,7 +101502,8 @@ def _attendance_rows_for_emails(
                 device_shared_flag, selfie_capture_mode, gallery_selfie_fallback_flag,
                 face_match_score, face_match_status, face_match_reason,
                 risk_score, risk_level, risk_flags_json,
-                review_status, high_risk_action, review_note, reviewed_at
+                review_status, high_risk_action, review_note, reviewed_at,
+                work_mode
             FROM attendance
         """
         date_clauses: list[str] = []
@@ -101534,6 +101568,7 @@ def _attendance_rows_for_emails(
                         "high_risk_action": row["high_risk_action"] if "high_risk_action" in row.keys() else "allow_with_flag",
                         "review_note": row["review_note"] if "review_note" in row.keys() else "",
                         "reviewed_at": row["reviewed_at"] if "reviewed_at" in row.keys() else "",
+                        "work_mode": (row["work_mode"] or "-") if "work_mode" in row.keys() and row["work_mode"] else "-",
                     }
                 )
         records = sorted(records, key=lambda row: row.get("created_at", ""), reverse=True)

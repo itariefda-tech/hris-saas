@@ -273,7 +273,7 @@
 
       {% elif report_view == 'range' %}
       <!-- Range View: Modern 1-Row Toolbar (Refresh, Filter Dropdown, and Search aligned right) -->
-      {% set active_range_filter_count = (1 if filter_method else 0) + (1 if filter_risk else 0) + (1 if (request.args.get('from') or request.args.get('to')) else 0) %}
+      {% set active_range_filter_count = (1 if filter_method else 0) + (1 if filter_risk else 0) + (1 if filter_work_mode else 0) + (1 if (request.args.get('from') or request.args.get('to')) else 0) %}
       <div class="attendance-range-toolbar">
         <div class="attendance-range-toolbar-controls">
           <!-- Refresh Button -->
@@ -370,6 +370,22 @@
                     <option value="high" {% if filter_risk == 'high' %}selected{% endif %}>High (Anomali)</option>
                   </select>
                 </div>
+
+                <!-- Mode Kerja -->
+                <div class="attendance-filter-field attendance-filter-field--workmode{% if filter_work_mode %} has-value{% endif %}">
+                  <span class="attendance-filter-field__label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                    Mode Kerja
+                    <span class="afp-active-dot" aria-hidden="true"></span>
+                  </span>
+                  <select id="attendanceReportWorkMode" name="work_mode" class="input" data-afp-control>
+                    <option value="">Semua Mode</option>
+                    <option value="ONSITE" {% if filter_work_mode in ['ONSITE', 'WFO'] %}selected{% endif %}>Onsite / WFO</option>
+                    <option value="REMOTE" {% if filter_work_mode in ['REMOTE', 'WFH'] %}selected{% endif %}>Remote / WFH</option>
+                    <option value="CLIENT_VISIT" {% if filter_work_mode in ['CLIENT_VISIT', 'VISIT'] %}selected{% endif %}>Client Visit</option>
+                    <option value="HYBRID" {% if filter_work_mode == 'HYBRID' %}selected{% endif %}>Hybrid</option>
+                  </select>
+                </div>
               </div>
             </form>
           </div>
@@ -380,6 +396,7 @@
             <input type="hidden" name="view" value="range" />
             {% if filter_method %}<input type="hidden" name="method" value="{{ filter_method }}" />{% endif %}
             {% if filter_risk %}<input type="hidden" name="risk_level" value="{{ filter_risk }}" />{% endif %}
+            {% if filter_work_mode %}<input type="hidden" name="work_mode" value="{{ filter_work_mode }}" />{% endif %}
             {% if filter_range_from %}<input type="hidden" name="from" value="{{ filter_range_from }}" />{% endif %}
             {% if filter_range_to %}<input type="hidden" name="to" value="{{ filter_range_to }}" />{% endif %}
             <input class="input attendance-search-input" id="attendanceReportSearch" type="search" name="search" value="{{ filter_search }}" placeholder="Cari Nama / Email..." autocomplete="off" />
@@ -618,7 +635,7 @@
               <td>
                 <div style="display:flex; flex-direction:column; gap:4px;">
                   <strong style="font-size:13px; font-variant-numeric:tabular-nums;">{{ r.date|ddmmyyyy }}</strong>
-                  <div>
+                  <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
                     {% if r.method == 'gps' %}
                     <span class="attendance-method-badge attendance-method-badge--gps">GPS</span>
                     {% elif r.method == 'gps_selfie' %}
@@ -629,6 +646,20 @@
                     <span class="attendance-method-badge attendance-method-badge--manual">Manual</span>
                     {% else %}
                     <span class="attendance-method-badge">{{ r.method|upper }}</span>
+                    {% endif %}
+                    {% if r.work_mode and r.work_mode != '-' %}
+                    {% set wm = r.work_mode|upper %}
+                    {% if wm in ['ONSITE', 'WFO'] %}
+                    <span class="attendance-workmode-badge attendance-workmode-badge--onsite">Onsite</span>
+                    {% elif wm in ['REMOTE', 'WFH'] %}
+                    <span class="attendance-workmode-badge attendance-workmode-badge--remote">Remote</span>
+                    {% elif wm in ['CLIENT_VISIT', 'VISIT'] %}
+                    <span class="attendance-workmode-badge attendance-workmode-badge--visit">Visit</span>
+                    {% elif wm == 'HYBRID' %}
+                    <span class="attendance-workmode-badge attendance-workmode-badge--hybrid">Hybrid</span>
+                    {% else %}
+                    <span class="attendance-workmode-badge">{{ r.work_mode }}</span>
+                    {% endif %}
                     {% endif %}
                   </div>
                 </div>
@@ -732,7 +763,7 @@
           </span>
         </div>
         {% if report_view == 'live' %}
-        <a class="btn secondary" id="attendanceReportCsvButton" href="{{ url_for('admin.attendance_csv', site_id=selected_site.id, from=filter_range_from, to=filter_range_to) }}" target="_blank" rel="noopener">
+        <a class="btn secondary" id="attendanceReportCsvButton" href="{{ url_for('admin.attendance_csv', site_id=selected_site.id, from=filter_range_from, to=filter_range_to, work_mode=filter_work_mode if filter_work_mode else None) }}" target="_blank" rel="noopener">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
           </svg>

@@ -280,3 +280,83 @@ def test_update_project_payroll_scheme_route(attendance_matrix_db, monkeypatch):
 
     site_after = presensi._get_site_by_id(802)
     assert site_after["payroll_cutoff_scheme"] == "MID_MONTH"
+
+
+def test_attendance_work_mode_normalization_and_records(attendance_matrix_db):
+    assert presensi._normalize_work_mode_key("WFO") == "ONSITE"
+    assert presensi._normalize_work_mode_key("WFH") == "REMOTE"
+    assert presensi._normalize_work_mode_key("onsite") == "ONSITE"
+    assert presensi._normalize_work_mode_key("remote") == "REMOTE"
+    assert presensi._normalize_work_mode_key("client_visit") == "CLIENT_VISIT"
+
+    conn = presensi._db_connect()
+    now = presensi._now_ts()
+    try:
+        conn.execute(
+            """
+            INSERT INTO tenants (id, name, slug, organization_type, status, created_at)
+            VALUES (501, 'WorkMode Tenant', 'workmode-tenant', 'outsourcing_workforce', 'active', ?)
+            """,
+            (now,),
+        )
+        conn.execute(
+            """
+            INSERT INTO sites (id, tenant_id, name, timezone, is_active, created_at)
+            VALUES (901, 501, 'Site Jakarta', 'Asia/Jakarta', 1, ?)
+            """,
+            (now,),
+        )
+        conn.execute(
+            """
+            INSERT INTO attendance (
+                tenant_id, employee_name, employee_email, date, time, action, method,
+                source, site_id, work_mode, created_at
+            ) VALUES (
+                501, 'Alice Worker', 'alice@test.local', '2026-10-06', '08:00', 'in', 'gps',
+                'mobile', 901, 'ONSITE', ?
+            )
+            """,
+            (now,),
+        )
+        conn.execute(
+            """
+            INSERT INTO attendance (
+                tenant_id, employee_name, employee_email, date, time, action, method,
+                source, site_id, work_mode, created_at
+            ) VALUES (
+                501, 'Bob Remote', 'bob@test.local', '2026-10-06', '08:05', 'in', 'gps_selfie',
+                'mobile', 901, 'REMOTE', ?
+            )
+            """,
+            (now,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    live_records = presensi._attendance_live(site_id=901)
+    assert len(live_records) == 2
+    alice = next(r for r in live_records if r["email"] == "alice@test.local")
+    bob = next(r for r in live_records if r["email"] == "bob@test.local")
+    assert alice["work_mode"] == "ONSITE"
+    assert bob["work_mode"] == "REMOTE"
+
+    email_rows = presensi._attendance_rows_for_emails({"alice@test.local", "bob@test.local"})
+    assert len(email_rows) == 2
+    assert any(r["work_mode"] == "ONSITE" for r in email_rows)
+    assert any(r["work_mode"] == "REMOTE" for r in email_rows)
+
+
+def test_attendance_work_mode_template_and_css():
+    root = Path(__file__).resolve().parents[1]
+    template = (root / "templates/dashboard/admin_attendance.html").read_text(encoding="utf-8")
+    assert 'name="work_mode"' in template
+    assert 'attendance-workmode-badge' in template
+    assert 'attendance-filter-field--workmode' in template
+
+    css = (root / "static/css/attendance_global.css").read_text(encoding="utf-8")
+    assert '.attendance-workmode-badge' in css
+    assert '.attendance-workmode-badge--onsite' in css
+    assert '.attendance-workmode-badge--remote' in css
+    assert '.attendance-workmode-badge--visit' in css
+    assert '.attendance-workmode-badge--hybrid' in css

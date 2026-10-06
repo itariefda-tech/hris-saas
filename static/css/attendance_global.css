@@ -1567,6 +1567,65 @@ html[data-theme="light"] .attendance-method-badge--manual {
   border-color: #ffedd5;
 }
 
+/* Work Mode Badges */
+.attendance-workmode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 7.5px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  background: color-mix(in srgb, var(--panel) 80%, var(--border));
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.attendance-workmode-badge--onsite {
+  background: rgba(59, 130, 246, 0.12);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.25);
+}
+html[data-theme="light"] .attendance-workmode-badge--onsite {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.attendance-workmode-badge--remote {
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+html[data-theme="light"] .attendance-workmode-badge--remote {
+  background: #ecfdf5;
+  color: #059669;
+  border-color: #a7f3d0;
+}
+
+.attendance-workmode-badge--visit {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.25);
+}
+html[data-theme="light"] .attendance-workmode-badge--visit {
+  background: #fffbeb;
+  color: #d97706;
+  border-color: #fde68a;
+}
+
+.attendance-workmode-badge--hybrid {
+  background: rgba(139, 92, 246, 0.12);
+  color: #a78bfa;
+  border: 1px solid rgba(139, 92, 246, 0.25);
+}
+html[data-theme="light"] .attendance-workmode-badge--hybrid {
+  background: #faf5ff;
+  color: #7c3aed;
+  border-color: #e9d5ff;
+}
+
 /* Timeline Pill */
 .attendance-time-pill {
   display: inline-flex;
