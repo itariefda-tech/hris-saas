@@ -122,7 +122,7 @@
 <style>
   .roster-selection-toolbar {
     display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
-    padding:6px 12px; margin:2px 0 10px 0; border-radius:9px;
+    padding:6px 12px; margin:0; border-radius:9px;
     background:color-mix(in srgb, var(--accent) 5%, transparent);
     border:1px dashed color-mix(in srgb, var(--accent) 22%, transparent);
     min-height:38px; box-sizing:border-box;
@@ -148,7 +148,7 @@
   }
   .roster-selection-menu .btn { width:100%; text-align:left; }
   .roster-list-panel [hidden] { display:none !important; }
-  .roster-shell { display:grid; grid-template-columns:minmax(0, 1fr); min-width:0; gap:12px; }
+  .roster-shell { display:flex; flex-direction:column; min-width:0; width:100%; gap:var(--roster-panel-gap, 14px); margin:0; }
   .roster-filter-grid,
   .roster-form-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; align-items:end; }
   .roster-form-grid .full { grid-column:1 / -1; }
@@ -176,8 +176,8 @@
   .roster-daily-editor #roster-bulk-field > .roster-bulk-option { padding:8px 0 10px; border-bottom:1px solid var(--border); }
   .roster-daily-editor .roster-bulk-selection { max-height:180px; border-color:var(--border); }
   .roster-daily-editor .roster-bulk-selection .roster-bulk-option { border-bottom-color:var(--border); }
-  .roster-daily-editor { display:grid; gap:12px; }
-  .daily-shift-setup { display:grid; gap:12px; padding-bottom:14px; border-bottom:1px solid var(--border); }
+  .roster-daily-editor { display:flex; flex-direction:column; gap:var(--roster-panel-gap, 14px); margin:0; }
+  .daily-shift-setup { display:flex; flex-direction:column; gap:12px; padding-bottom:14px; border-bottom:1px solid var(--border); margin:0; }
   .daily-shift-setup-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .daily-shift-setup-head h3, .daily-shift-setup-head p { margin:0; }
   .daily-shift-setup-toggle { position:relative; display:grid; place-items:center; flex:0 0 40px; width:40px; height:40px; padding:0; border:1px solid color-mix(in srgb, var(--accent) 28%, var(--border)); border-radius:12px; background:color-mix(in srgb, var(--panel) 88%, var(--accent) 12%); color:var(--accent); box-shadow:0 3px 12px rgba(15,23,42,.08); cursor:pointer; transition:transform .18s ease, border-color .18s ease, background .18s ease, color .18s ease, box-shadow .18s ease; }
@@ -211,12 +211,12 @@
   
   .work-rules-project-filter-grid { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; }
   .work-rules-project-filter-grid .form-row { width:min(430px,100%); min-width:0; }
-  .roster-method-panel { margin-top:12px; padding:0; border-radius:16px; border:1px solid var(--border); background:var(--panel); overflow:hidden; }
-  .roster-method-panel .hr-binder-tabs { padding:12px 16px 0; }
+  .roster-method-panel { margin:0; padding:0; border-radius:16px; border:1px solid var(--border); background:var(--panel); overflow:hidden; }
+  .roster-method-panel .hr-binder-tabs { padding:0; margin:0; }
   .roster-method-panel .hr-binder-tab { cursor:pointer; }
-  .roster-method-content { padding:0; border-top:1px solid var(--border); }
+  .roster-method-content { padding:20px; border-top:1px solid var(--border); margin:0; }
   .roster-method-content > .roster-daily-editor,
-  .roster-method-content .rotation-setup { width:calc(100% - 24px); margin:12px; border-radius:14px; box-shadow:none; }
+  .roster-method-content .rotation-setup { width:100%; margin:0; border-radius:14px; box-shadow:none; }
   .roster-method-content > .rotation-shell { margin:0; }
   .roster-duty-coverage-modal { width:min(1180px,calc(100vw - 32px)); max-height:calc(100vh - 32px); overflow:auto; }
   .roster-duty-coverage-modal .dc-header { padding-top:0; }
@@ -303,9 +303,9 @@
   .roster-edit-col-third { grid-column:span 2; }
   .roster-edit-col-full { grid-column:span 6; }
   .roster-edit-form-grid .btn-row { grid-column:span 6; display:flex; justify-content:flex-end; gap:10px; margin-top:6px; }
-  .roster-edit-form-grid .btn-row > .btn { flex:0 0 auto; width:auto; min-width:130px; height:40px; border-radius:10px; }
-  .roster-list-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:12px; border-bottom:1px solid rgba(148,163,184,.18); margin-bottom:14px; }
-  .roster-list-head h3 { margin:0; font-size:1.15rem; font-weight:700; letter-spacing:-0.01em; }
+  .roster-list-head { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 20px; border-bottom:1px solid var(--border); margin:0; background:color-mix(in srgb, var(--panel) 96%, var(--accent) 2%); }
+  html[data-theme="light"] .roster-list-head { background:#f8fafc !important; }
+  .roster-list-head h3 { margin:0; font-size:15px; font-weight:800; color:var(--text); letter-spacing:-0.01em; }
   .roster-list-head p { margin:0; }
   .roster-list-count { display:inline-flex; align-items:center; height:30px; padding:0 11px; border-radius:999px; background:color-mix(in srgb, var(--accent) 10%, transparent); border:1px solid color-mix(in srgb, var(--accent) 22%, transparent); color:var(--accent); font-size:12px; font-weight:750; white-space:nowrap; }
   .roster-column-manager { position:relative; }
@@ -363,8 +363,8 @@
   .roster-lock-modal-card { width:min(760px, calc(100vw - 32px)); }
   .roster-holiday-form-grid .btn-row > .btn,
   .roster-tool-card > .btn-row > .btn { flex:0 0 auto; width:auto; min-width:140px; }
-  .roster-tools-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
-  .roster-tool-card { display:grid; gap:10px; }
+  .roster-tools-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin:0; }
+  .roster-tool-card { display:flex; flex-direction:column; gap:var(--roster-panel-gap, 14px); margin:0; }
   .roster-tool-card select[multiple] { min-height:112px; }
   .roster-copy-progress-card { width:min(420px, calc(100vw - 32px)); display:grid; gap:16px; text-align:center; }
   .roster-copy-progress-icon { width:54px; height:54px; margin:0 auto; border-radius:50%; display:grid; place-items:center; background:rgba(59,130,246,.16); color:#93c5fd; font-size:18px; font-weight:800; box-shadow:0 0 0 8px rgba(59,130,246,.07); }
@@ -558,11 +558,12 @@
   .roster-matrix-shell {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--roster-panel-gap, 14px);
     min-width: 0;
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
+    margin: 0;
   }
   .roster-matrix-bar {
     display: flex;
@@ -577,6 +578,7 @@
     min-width: 0;
     max-width: 100%;
     box-sizing: border-box;
+    margin: 0;
   }
   .roster-matrix-bar__info {
     display: flex;
@@ -1202,7 +1204,7 @@
     padding: 0 10px;
   }
 
-  .roster-period-matrix-panel { display:grid; gap:16px; margin-top:16px; }
+  .roster-period-matrix-panel { display:grid; gap:var(--roster-panel-gap, 14px); margin:0; }
   .roster-period-filter-bar { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; justify-content:space-between; }
   .roster-period-filter-bar .input { width:100%; min-width:0; height:40px; border-radius:10px; border:1.5px solid var(--border); font-size:13.5px; }
   .matrix-emp-cell { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; }
@@ -1211,7 +1213,7 @@
   .matrix-order-button:hover:not([disabled]) { color:var(--accent); border-color:var(--accent); }
   .matrix-order-button[disabled] { opacity:0.3; cursor:not-allowed; }
   .matrix-order-button svg { width:12px; height:12px; stroke:currentColor; stroke-width:2; fill:none; stroke-linecap:round; stroke-linejoin:round; }
-  .roster-top-nav { display:flex; flex-wrap:wrap; gap:10px; margin:16px 0; }
+  .roster-top-nav { display:flex; flex-wrap:wrap; gap:8px; margin:0; }
   .roster-shell .roster-top-nav .btn { display:inline-flex; align-items:center; justify-content:center; height:40px; padding:0 20px; border-radius:10px; font-weight:750; background:color-mix(in srgb,var(--panel) 80%,var(--border)); }
   html[data-theme="light"] .roster-shell .roster-top-nav .btn { background:#f1f5f9; border-color:#cbd5e1; color:#1e293b; }
   .roster-shell .roster-top-nav .btn[aria-current="page"], html[data-theme="light"] .roster-shell .roster-top-nav .btn[aria-current="page"] { background:linear-gradient(135deg,#2563eb,#1d4ed8); color:#fff; border-color:#2563eb; }
@@ -1383,7 +1385,7 @@
 </style>
 
 {% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
-<div class="hr-settings-shell{% if roster_tab == 'rotation' %} roster-group-workspace{% endif %}{% if project_context %} project-workspace project-roster-workspace{% endif %}">
+<div id="rosterWorkspace" class="hr-settings-shell roster-workspace{% if roster_tab == 'rotation' %} roster-group-workspace{% endif %}{% if project_context %} project-workspace project-roster-workspace{% endif %}">
 <div class="roster-shell{% if project_context %} project-binder-frame{% endif %}" data-roster-ui data-project-site-id="{{ project_context.site_id if project_context else '' }}">
   {% for msg in get_flashed_messages() %}
   <div class="alert info" role="status" aria-live="polite">{{ msg }}</div>

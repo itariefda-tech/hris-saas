@@ -4,16 +4,59 @@
    Canonical Reference: AGENTS.md Section 7 & templates/dashboard/projects/_style.html
    ========================================================================== */
 
-/* Shell Container */
+/* Shell Container & Unified Layout (Standardized to Parent Payroll Pattern) */
+#rosterWorkspace.roster-workspace,
 .roster-workspace,
 .roster-shell {
+  --roster-panel-gap: 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--roster-panel-gap, 14px);
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
   min-width: 0;
+}
+
+#rosterWorkspace .card,
+#rosterWorkspace .table-wrap,
+.roster-workspace .card,
+.roster-workspace .table-wrap,
+.roster-shell .card,
+.roster-shell .table-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Unified panel spacing across direct children and section children */
+#rosterWorkspace > *,
+.roster-workspace > *,
+.roster-shell > *,
+#rosterWorkspace > section > *,
+.roster-workspace > section > *,
+.roster-shell > section > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+#rosterWorkspace > section,
+.roster-workspace > section,
+.roster-shell > section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--roster-panel-gap, 14px);
+  margin: 0;
+  padding: 0;
+  width: 100%;
+}
+
+#rosterWorkspace > section[hidden],
+.roster-workspace > section[hidden],
+.roster-shell > section[hidden],
+#rosterWorkspace > [hidden],
+.roster-workspace > [hidden],
+.roster-shell > [hidden] {
+  display: none !important;
 }
 
 /* ==========================================================================
@@ -29,7 +72,7 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   overflow: hidden;
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
-  margin-bottom: 16px;
+  margin: 0;
   box-sizing: border-box;
   padding: 0 !important;
   padding-block: 0 !important;
@@ -233,7 +276,7 @@ nav.roster-top-nav {
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
-  margin-bottom: 12px;
+  margin: 0;
   box-sizing: border-box;
 }
 
@@ -325,7 +368,7 @@ nav.roster-top-nav a.btn[aria-current="page"] svg {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
-  margin-bottom: 16px;
+  margin: 0;
   width: 100%;
   box-sizing: border-box;
 }
@@ -344,6 +387,7 @@ nav.roster-top-nav a.btn[aria-current="page"] svg {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   overflow: hidden;
   box-sizing: border-box;
+  margin: 0;
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
@@ -434,7 +478,7 @@ html[data-theme="light"] .project-kpi.roster-kpi {
   border-radius: 16px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   overflow: hidden;
-  margin-bottom: 16px;
+  margin: 0;
   padding: 0 !important;
 }
 
@@ -454,6 +498,7 @@ html[data-theme="light"] .roster-period-matrix-panel {
   padding: 14px 20px;
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--panel) 96%, var(--accent) 2%);
+  margin: 0;
 }
 
 html[data-theme="light"] .roster-period-filter-bar {
@@ -492,6 +537,10 @@ html[data-theme="light"] .roster-period-filter-bar {
 .roster-matrix-shell {
   padding: 16px 20px;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--roster-panel-gap, 14px);
+  margin: 0;
 }
 
 .roster-matrix-bar {
@@ -500,7 +549,7 @@ html[data-theme="light"] .roster-period-filter-bar {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
+  margin: 0;
 }
 
 .roster-matrix-bar__info {
@@ -666,13 +715,14 @@ html[data-theme="light"] .matrix-shift-badge.is-off {
 
 /* Matrix Footer Cards: Legends & Signatures */
 .roster-matrix-footer {
-  margin-top: 20px;
+  margin: 0;
 }
 
 .matrix-footer-content-grid {
   display: grid;
   grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
   gap: 16px;
+  margin: 0;
 }
 
 @media (max-width: 900px) {
@@ -687,6 +737,7 @@ html[data-theme="light"] .matrix-shift-badge.is-off {
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 16px 18px;
+  margin: 0;
 }
 
 html[data-theme="light"] .matrix-legend-card,
@@ -725,8 +776,8 @@ html[data-theme="light"] .matrix-sig-block {
   border-radius: 16px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   overflow: hidden;
-  padding: 0 !important;
-  margin-bottom: 16px;
+  padding: 0 0 16px 0 !important;
+  margin: 0;
 }
 
 html[data-theme="light"] .card.roster-list-panel {
@@ -743,33 +794,30 @@ html[data-theme="light"] .card.roster-list-panel {
   padding: 14px 20px;
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--panel) 96%, var(--accent) 2%);
-}
-
-html[data-theme="light"] .roster-list-head {
-  background: #f8fafc !important;
-}
-
-.roster-list-head h3 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 800;
-  color: var(--text);
 }
 
-.roster-daily-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+.card.roster-list-panel > .roster-selection-toolbar,
+.card.roster-list-panel > .roster-list-filter-grid,
+.card.roster-list-panel > div {
+  margin-left: 20px;
+  margin-right: 20px;
 }
 
-.roster-list-count {
-  font-size: 12px;
-  font-weight: 750;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--panel) 70%, var(--border));
-  color: var(--muted);
+.roster-selection-toolbar {
+  margin: 0;
+}
+
+.roster-list-filter-grid {
+  margin: 0;
+}
+
+.roster-list-table {
+  margin: 0;
+}
+
+.roster-pagination {
+  margin: 0;
 }
 
 /* ==========================================================================
@@ -782,7 +830,7 @@ html[data-theme="light"] .roster-list-head {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   overflow: hidden;
   padding: 0 !important;
-  margin-bottom: 16px;
+  margin: 0;
 }
 
 html[data-theme="light"] .card.roster-method-panel.hr-binder {
@@ -857,6 +905,10 @@ html[data-theme="light"] .tab-btn.hr-binder-tab.active {
 
 .hr-binder-panel.roster-method-content {
   padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--roster-panel-gap, 14px);
+  margin: 0;
 }
 
 /* Daily Authoring Card Inside */
@@ -867,6 +919,12 @@ html[data-theme="light"] .tab-btn.hr-binder-tab.active {
   border-radius: 14px !important;
   padding: 20px !important;
   box-shadow: none !important;
+  margin: 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: var(--roster-panel-gap, 14px) !important;
 }
 
 html[data-theme="light"] .roster-daily-editor.card,
@@ -880,7 +938,7 @@ html[data-theme="light"] .rotation-setup.card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin: 0;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
@@ -918,4 +976,74 @@ html[data-theme="light"] .rotation-setup.card {
   text-transform: uppercase !important;
   letter-spacing: 0.04em !important;
   color: var(--muted) !important;
+}
+
+/* ==========================================================================
+   7. OPERATIONAL TOOL & PUBLICATION CARDS (.roster-tool-card)
+   Standardized to parent payroll panel architecture
+   ========================================================================== */
+.card.roster-tool-card,
+.roster-tool-card {
+  position: relative;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  padding: 18px 20px !important;
+  margin: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--roster-panel-gap, 14px);
+}
+
+html[data-theme="light"] .card.roster-tool-card,
+html[data-theme="light"] .roster-tool-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+}
+
+.roster-tool-card .table-wrap {
+  margin: 0;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+/* ==========================================================================
+   8. ROTATION CARDS & SURFACES (.card.rotation-card)
+   ========================================================================== */
+.card.rotation-card {
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  border-radius: 14px;
+  padding: 18px 20px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: none;
+}
+
+html[data-theme="light"] .card.rotation-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+}
+
+.rotation-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--roster-panel-gap, 14px);
+  margin: 0;
+  width: 100%;
+}
+
+.rotation-existing-setup,
+.rotation-layout.rotation-crews-layout,
+.rotation-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--roster-panel-gap, 14px);
+  margin: 0;
 }
