@@ -92,9 +92,9 @@ def test_employee_capability_is_reached_from_work_rules_not_a_duplicate_sidebar_
     root = Path(__file__).resolve().parents[1]
     sidebar = (root / "templates/dashboard/_hr_management_sidebar_children.html").read_text(encoding="utf-8")
 
-    assert ">Work Rules</a>" in sidebar
+    assert '>Work Rules</span>' in sidebar
     assert "['admin.policies', 'admin.employee_capabilities']" in sidebar
-    assert ">Employee Capability</a>" not in sidebar
+    assert ">Employee Capability</span>" not in sidebar
 
 
 def test_tier_gated_ui_contract_keeps_requested_state_separate_from_effective(tmp_path, monkeypatch):

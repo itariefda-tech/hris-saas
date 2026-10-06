@@ -5,6 +5,7 @@
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_capabilities.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/work_rules_workspace.css') }}?v={{ boot_id|default('') }}" />
 <script src="{{ url_for('static', filename='js/employee_capabilities.js') }}?v={{ boot_id|default('') }}" defer></script>
 {% endblock %}
 
@@ -27,20 +28,68 @@
      data-tenant-id="{{ capability_tenant_id or '' }}"
      data-project-site-id="{{ capability_project_site_id|default('', true) }}">
   {% if not project_context %}
-  <section class="card employee-capability-project-panel" aria-label="Filter Project" data-capability-project-panel>
-    <div class="employee-capability-project-filter">
-      <label for="capability-site-id">Project</label>
-      <select class="input" id="capability-site-id" data-capability-site>
-        <option value="">Pilih Project (Semua)</option>
-        {% for site in capability_sites %}<option value="{{ site.id }}">{{ site.name }}</option>{% endfor %}
-      </select>
-    </div>
-  </section>
+  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+  {{ project_scope_filter(
+      sites=capability_sites,
+      selected_site=capability_project_site_id|default('', true),
+      title="Lokasi Operasional / Project Scope",
+      subtitle="Pilih Project untuk membatasi ruang lingkup pengaturan Employee Capability",
+      card_class="card employee-capability-project-panel exec-card",
+      card_attrs='data-capability-project-panel',
+      card_aria_label="Filter Project",
+      form_id="capabilityProjectFilterForm",
+      form_class="employee-capability-project-filter",
+      select_id="capability-site-id",
+      select_attrs='data-capability-site',
+      select_aria_label="Pilih Project",
+      empty_label="Pilih Project (Semua)",
+      empty_value="",
+      show_label=true,
+      label_text="Project",
+      badge_html='<div class="exec-badge-pill exec-badge-pill--purple"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Capability Scope</div>',
+      show_active_badge=true,
+      active_badge_default="Semua Project"
+  ) }}
   {% endif %}
 
-  <section class="card employee-capability-panel employee-capability-scope-panel" aria-label="Pengaturan scope capability" tabindex="0">
-    <div class="capability-form-grid capability-scope-grid">
+  <div class="work-rules-kpis" role="region" aria-label="Ringkasan Employee Capability">
+    <div class="work-rules-kpi work-rules-kpi-card--purple">
+      <span>TOTAL FASILITAS</span>
+      <strong>{{ capability_catalog|length }}</strong>
+      <span>Katalog Fitur</span>
+    </div>
+    <div class="work-rules-kpi work-rules-kpi-card--blue">
+      <span>ATTENDANCE</span>
+      <strong>{{ capability_catalog|selectattr('domain', 'equalto', 'attendance')|list|length }}</strong>
+      <span>Presensi &amp; Jam</span>
+    </div>
+    <div class="work-rules-kpi work-rules-kpi-card--amber">
+      <span>LEAVE &amp; CUTI</span>
+      <strong>{{ capability_catalog|selectattr('domain', 'equalto', 'leave')|list|length }}</strong>
+      <span>Pengajuan Izin</span>
+    </div>
+    <div class="work-rules-kpi work-rules-kpi-card--green">
+      <span>PATROLI OPS</span>
+      <strong>{{ capability_catalog|selectattr('domain', 'equalto', 'patrol')|list|length }}</strong>
+      <span>Guard Tour &amp; Patrol</span>
+    </div>
+  </div>
+
+  <section class="card employee-capability-panel employee-capability-scope-panel exec-card" aria-label="Pengaturan scope capability" tabindex="0">
+    <header class="exec-card__header exec-card__header--purple">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--purple">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0 2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </div>
+        <div>
+          <h3 class="exec-card__title">Scope &amp; Masa Berlaku</h3>
+          <p class="exec-card__subtitle">Pilih tingkat penerapan pengaturan fasilitas: Tenant, Jabatan, atau Employee.</p>
+        </div>
+      </div>
       <span class="capability-revision" data-capability-revision>Belum dimuat</span>
+    </header>
+    <div class="exec-card__body">
+    <div class="capability-form-grid capability-scope-grid">
       <div class="form-row capability-scope-type">
         <label class="field-label" for="capability-target-type">Scope</label>
         <select class="input" id="capability-target-type" data-capability-target>
@@ -81,15 +130,23 @@
         <span class="capability-load-state muted" data-capability-load-state role="status" aria-live="polite"></span>
       </div>
     </div>
+    </div>
   </section>
 
-  <section class="card employee-capability-panel" aria-labelledby="capability-list-heading">
-    <div class="section-heading">
-      <div>
-        <h3 id="capability-list-heading">Fasilitas yang dapat diatur</h3>
+  <section class="card employee-capability-panel exec-card" aria-labelledby="capability-list-heading">
+    <header class="exec-card__header exec-card__header--purple">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--purple">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        </div>
+        <div>
+          <h3 class="exec-card__title" id="capability-list-heading">Fasilitas yang dapat diatur</h3>
+          <p class="exec-card__subtitle">Aktifkan atau nonaktifkan fitur untuk scope yang dipilih.</p>
+        </div>
       </div>
       <span class="capability-count" data-capability-count>{{ capability_catalog|length }} fasilitas</span>
-    </div>
+    </header>
+    <div class="exec-card__body">
 
     <div class="capability-groups" data-capability-groups>
       {% for domain, domain_label in [('attendance', 'Attendance'), ('leave', 'Leave'), ('patrol', 'Patrol')] %}
@@ -122,15 +179,22 @@
       </div>
       <button class="btn primary" type="button" data-capability-save disabled>Simpan</button>
     </div>
+    </div>
   </section>
-  <section class="card employee-capability-panel employee-capability-history-panel" aria-labelledby="capability-history-heading">
-    <div class="section-heading">
-      <div>
-        <h3 id="capability-history-heading">Log simpan perubahan</h3>
-        <p>Set baru menggantikan set sebelumnya pada scope yang sama; gunakan daftar ini untuk melihat set yang masih berlaku.</p>
+  <section class="card employee-capability-panel employee-capability-history-panel exec-card" aria-labelledby="capability-history-heading">
+    <header class="exec-card__header exec-card__header--purple">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--purple">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
+        <div>
+          <h3 class="exec-card__title" id="capability-history-heading">Log simpan perubahan</h3>
+          <p class="exec-card__subtitle">Set baru menggantikan set sebelumnya pada scope yang sama; gunakan daftar ini untuk melihat set yang masih berlaku.</p>
+        </div>
       </div>
       <span class="capability-count" data-capability-history-count>Belum dimuat</span>
-    </div>
+    </header>
+    <div class="exec-card__body">
     <div class="capability-history-wrap">
       <table class="capability-history-table" aria-label="Riwayat perubahan Employee Capability">
         <thead><tr><th>Disimpan</th><th>Berlaku</th><th>Status</th><th>Ringkasan</th></tr></thead>
@@ -138,6 +202,7 @@
           <tr><td colspan="4" class="muted">Klik Apply untuk memuat log perubahan pada scope ini.</td></tr>
         </tbody>
       </table>
+    </div>
     </div>
   </section>
 </div>

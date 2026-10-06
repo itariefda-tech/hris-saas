@@ -21,6 +21,7 @@
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/work_rules_workspace.css') }}?v={{ boot_id|default('') }}" />
 <script src="{{ url_for('static', filename='js/policy_scope.js') }}?v={{ boot_id|default('') }}" defer></script>
 
 {% endblock %}
@@ -295,32 +296,49 @@
   {% endif %}
   <div class="hr-binder-panel">
   {% if not project_context %}
-  <section class="card work-rules-project-filter-panel" aria-label="Filter Project Work Rules">
-    <form class="work-rules-project-filter-grid" method="get" action="{{ url_for('admin.policies') }}" data-work-rules-project-filter-form>
-      <input type="hidden" name="tab" value="{{ policy_tab }}" />
-      {% if policy_tab == 'shift' %}
-      <input type="hidden" name="shift_tab" value="{{ shift_child_tab }}" />
-      {% else %}
-      <input type="hidden" name="policy_child_tab" value="{{ 'list' if policy_child_tab == 'leave-policy' else policy_child_tab }}" />
-      {% endif %}
-      <div class="form-row">
-        <label class="label" for="work-rules-project-filter">Project</label>
-        <select class="input" id="work-rules-project-filter" name="site_id" data-project-filter aria-label="Pilih Project" onchange="this.form.submit()">
-          <option value="">Pilih Project (Semua)</option>
-          {% for site in sites %}
-          <option value="{{ site.id }}" {% if project_prefill_site_id == site.id %}selected{% endif %}>{{ site.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-    </form>
-  </section>
+  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+  {{ project_scope_filter(
+      sites=sites,
+      selected_site=project_prefill_site_id,
+      title="Lokasi Operasional / Project Scope",
+      subtitle="Pilih Project untuk memuat aturan kerja, shift, break time, dan holiday calendar",
+      card_class="card work-rules-project-filter-panel exec-card",
+      card_aria_label="Filter Project Work Rules",
+      form_action=url_for('admin.policies'),
+      form_id="workRulesProjectFilterForm",
+      form_class="work-rules-project-filter-grid",
+      form_attrs='data-work-rules-project-filter-form',
+      select_id="work-rules-project-filter",
+      select_name="site_id",
+      select_attrs='data-project-filter',
+      select_aria_label="Pilih Project",
+      empty_label="Pilih Project (Semua)",
+      empty_value="",
+      show_label=true,
+      label_text="Project",
+      badge_html='<div class="exec-badge-pill exec-badge-pill--blue"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Work Rules Scope</div>',
+      hidden_inputs=[{'name': 'tab', 'value': policy_tab}] + ([{'name': 'shift_tab', 'value': shift_child_tab}] if policy_tab == 'shift' else [{'name': 'policy_child_tab', 'value': 'list' if policy_child_tab == 'leave-policy' else policy_child_tab}]),
+      show_active_badge=(project_prefill_site_id is not none),
+      active_badge_default="Semua Project",
+      onchange="this.form.submit()"
+  ) }}
   {% endif %}
 
   {% if not project_context and policy_tab != 'shift' and policy_child_tab in ['create', 'list', 'leave-policy'] %}
-  <section class="policy-preview" id="policy-effective-preview" aria-labelledby="policy-preview-title">
-    <div class="policy-workspace-heading">
-      <div><h3 id="policy-preview-title">Fasilitas efektif</h3><p>Pratinjau aturan yang berlaku untuk Project, Employee, dan tanggal yang dipilih.</p></div>
-    </div>
+  <section class="card policy-preview exec-card" id="policy-effective-preview" aria-labelledby="policy-preview-title">
+    <header class="exec-card__header exec-card__header--blue">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--blue">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </div>
+        <div>
+          <h3 class="exec-card__title" id="policy-preview-title">Fasilitas Efektif</h3>
+          <p class="exec-card__subtitle">Pratinjau aturan yang berlaku untuk Project, Employee, dan tanggal yang dipilih.</p>
+        </div>
+      </div>
+      <span class="exec-badge-pill exec-badge-pill--blue">Preview</span>
+    </header>
+    <div class="exec-card__body">
     {% if project_prefill_site_id %}
     <form class="policy-preview-form" method="get" action="{{ url_for('admin.policies', _anchor='policy-effective-preview') }}">
       <input type="hidden" name="tab" value="policies" />
@@ -368,13 +386,49 @@
     <p class="policy-preview-note">Pilih Project pada filter di atas untuk melihat fasilitas efektif.</p>
     {% endif %}
     <nav class="policy-section-jump" aria-label="Bagian Policies"><a href="#attendance-policy">Presensi &amp; operasional</a><a href="#leave-policy-section">Izin &amp; cuti</a></nav>
+    </div>
   </section>
   {% endif %}
 
 {% if user.role == "hr_superadmin" and policy_tab == "shift" %}
 <div class="work-rules-shell">
   {% if shift_child_tab == "shift-setup" %}
-    <section class="card work-rules-section" id="shift-setup" data-shift-master-ui>
+    <div class="work-rules-kpis" role="region" aria-label="Ringkasan Master Shift">
+      <div class="work-rules-kpi work-rules-kpi-card--blue">
+        <span>TOTAL SHIFT</span>
+        <strong>{{ shift_master|length }}</strong>
+        <span>Shift Terdaftar</span>
+      </div>
+      <div class="work-rules-kpi work-rules-kpi-card--green">
+        <span>SHIFT AKTIF</span>
+        <strong>{{ (shift_master|selectattr('is_active')|list)|length }}</strong>
+        <span>Siap Dijadwalkan</span>
+      </div>
+      <div class="work-rules-kpi work-rules-kpi-card--amber">
+        <span>JAM KERJA</span>
+        <strong>{{ (shift_master|rejectattr('is_off_day')|list)|length }}</strong>
+        <span>Shift Operasional</span>
+      </div>
+      <div class="work-rules-kpi work-rules-kpi-card--purple">
+        <span>OFF / LIBUR</span>
+        <strong>{{ (shift_master|selectattr('is_off_day')|list)|length }}</strong>
+        <span>Hari Istirahat</span>
+      </div>
+    </div>
+    <section class="card work-rules-section exec-card" id="shift-setup" data-shift-master-ui>
+      <header class="exec-card__header exec-card__header--blue">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--blue">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Master Shift &amp; Jam Kerja</h3>
+            <p class="exec-card__subtitle">Konfigurasi jadwal kerja, toleransi keterlambatan, dan minimum durasi kerja per scope.</p>
+          </div>
+        </div>
+        <span class="exec-badge-pill exec-badge-pill--blue">{{ shift_master|length }} Shift</span>
+      </header>
+      <div class="exec-card__body">
       <form class="work-rules-form shift-master-form" method="post" action="{{ url_for('admin.settings_shift_master_create', project_site_id=project_context.site_id if project_context else none) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="shift-scope-layout">
@@ -565,6 +619,7 @@
       </div>
       {% endif %}
       {% endfor %}
+      </div>
     </section>
 
   {% else %}
@@ -576,7 +631,19 @@
 {# {% if policy_tab != "shift" and policy_child_tab == "create" %} #}
 {% if policy_tab != "shift" and policy_child_tab in ["create", "list", "leave-policy"] %}
 <div class="card" id="attendance-policy" style="margin-top:16px;">
-  <div class="policy-workspace-heading"><div><h3>Presensi &amp; operasional</h3><p>Atur metode presensi dan fasilitas operasional untuk scope yang dipilih.</p></div></div>
+  <header class="exec-card__header exec-card__header--blue">
+    <div class="exec-card__title-wrap">
+      <div class="exec-card__icon exec-card__icon--blue">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <div>
+        <h3 class="exec-card__title">Presensi &amp; Operasional</h3>
+        <p class="exec-card__subtitle">Atur metode presensi dan fasilitas operasional untuk scope yang dipilih.</p>
+      </div>
+    </div>
+    <span class="exec-badge-pill exec-badge-pill--blue">Attendance Policy</span>
+  </header>
+  <div class="exec-card__body">
   <form class="form-grid policy-form-grid" method="post" action="{{ url_for('admin.policies_create') }}" data-policy-form>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-row policy-scope-field">
@@ -663,6 +730,7 @@
       </div>
     </div>
   </form>
+  </div>
 </div>
 <div class="modal" id="policyInfoModal" aria-hidden="true">
   <div class="modal-card policy-info-modal-card" role="dialog" aria-modal="true" aria-labelledby="policyInfoModalTitle" aria-describedby="policyInfoModalDescription">
@@ -677,9 +745,22 @@
 
 {# {% if policy_tab != "shift" and policy_child_tab == "list" %} #}
 {% if policy_tab != "shift" and policy_child_tab in ["create", "list", "leave-policy"] %}
-<div class="card" style="margin-top:12px;">
-  <div class="policy-workspace-heading"><div><h3>Daftar Policy Presensi</h3><p>Riwayat aturan presensi sesuai scope dan periode berlakunya.</p></div></div>
-  <table class="table table-wide policy-list-table" aria-label="Daftar policy">
+<div class="card exec-card" style="margin-top:16px;">
+  <header class="exec-card__header exec-card__header--blue">
+    <div class="exec-card__title-wrap">
+      <div class="exec-card__icon exec-card__icon--blue">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+      </div>
+      <div>
+        <h3 class="exec-card__title">Daftar Policy Presensi</h3>
+        <p class="exec-card__subtitle">Riwayat aturan presensi sesuai scope dan periode berlakunya.</p>
+      </div>
+    </div>
+    <span class="exec-badge-pill exec-badge-pill--blue">{{ policies|length }} Policy</span>
+  </header>
+  <div class="exec-card__body">
+    <div class="table-wrap exec-table-wrap">
+      <table class="table table-wide policy-list-table" aria-label="Daftar policy">
     <thead>
       <tr>
         <th>Scope{% if show_policy_client_column %}<br><span class="attendance-head-sub">{{ policy_client_label }}</span>{% endif %}</th>
@@ -774,6 +855,8 @@
       {% endfor %}
     </tbody>
   </table>
+    </div>
+  </div>
 </div>
 
 {% for p in policies %}
@@ -878,8 +961,20 @@
 {% endif %}
 
 {% if policy_tab != "shift" and policy_child_tab in ["create", "list", "leave-policy"] %}
-<div class="card" id="leave-policy-section" data-leave-policy-panel>
-  <div class="policy-workspace-heading"><div><h3>Izin &amp; cuti</h3><p>Atur jenis pengajuan Leave yang tersedia untuk scope yang dipilih.</p></div></div>
+<div class="card exec-card" id="leave-policy-section" data-leave-policy-panel style="margin-top:16px;">
+  <header class="exec-card__header exec-card__header--amber">
+    <div class="exec-card__title-wrap">
+      <div class="exec-card__icon exec-card__icon--amber">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      </div>
+      <div>
+        <h3 class="exec-card__title">Izin &amp; Cuti</h3>
+        <p class="exec-card__subtitle">Atur jenis pengajuan Leave yang tersedia untuk scope yang dipilih.</p>
+      </div>
+    </div>
+    <span class="exec-badge-pill exec-badge-pill--amber">Izin &amp; Cuti</span>
+  </header>
+  <div class="exec-card__body">
   <form class="form-grid leave-policy-form-grid" id="leave-policy-create" method="post" action="{{ url_for('admin.leave_policy_save') }}" data-leave-policy-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="policy-scope-header">
@@ -960,11 +1055,25 @@
       <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
     </div>
   </form>
+  </div>
 </div>
 
-<div class="card">
-  <div class="policy-workspace-heading"><div><h3>Daftar Leave Policy</h3><p>Riwayat jenis pengajuan izin dan cuti sesuai scope dan periode berlakunya.</p></div></div>
-  <table class="table table-wide" aria-label="Daftar leave policy">
+<div class="card exec-card" style="margin-top:16px;">
+  <header class="exec-card__header exec-card__header--amber">
+    <div class="exec-card__title-wrap">
+      <div class="exec-card__icon exec-card__icon--amber">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      </div>
+      <div>
+        <h3 class="exec-card__title">Daftar Leave Policy</h3>
+        <p class="exec-card__subtitle">Riwayat jenis pengajuan izin dan cuti sesuai scope dan periode berlakunya.</p>
+      </div>
+    </div>
+    <span class="exec-badge-pill exec-badge-pill--amber">{{ leave_policies|length }} Policy</span>
+  </header>
+  <div class="exec-card__body">
+    <div class="table-wrap exec-table-wrap">
+      <table class="table table-wide" aria-label="Daftar leave policy">
     <thead>
       <tr>
         <th>Scope</th>
@@ -1000,6 +1109,8 @@
       {% endfor %}
     </tbody>
   </table>
+    </div>
+  </div>
 </div>
 
 {% for policy in leave_policies %}

@@ -1,6 +1,43 @@
 <div data-break-root class="break-management-workspace" data-project-site-id="{{ project_context.site_id if project_context else '' }}">
 {% if project_context %}<p class="muted">Scope terkunci: {{ project_context.site_name }}. Daftar hanya memuat konfigurasi milik Project ini; aturan Client/Tenant dikelola di workspace global.</p>{% endif %}
-<section class="card">
+
+<div class="work-rules-kpis" role="region" aria-label="Ringkasan Break Schedule">
+  <div class="work-rules-kpi work-rules-kpi-card--amber">
+    <span>TOTAL BREAK</span>
+    <strong data-break-kpi-total>0</strong>
+    <span>Jadwal Terdaftar</span>
+  </div>
+  <div class="work-rules-kpi work-rules-kpi-card--green">
+    <span>BREAK AKTIF</span>
+    <strong data-break-kpi-active>0</strong>
+    <span>Jadwal Operasional</span>
+  </div>
+  <div class="work-rules-kpi work-rules-kpi-card--blue">
+    <span>PAID BREAK</span>
+    <strong data-break-kpi-paid>0</strong>
+    <span>Istirahat Berbayar</span>
+  </div>
+  <div class="work-rules-kpi work-rules-kpi-card--purple">
+    <span>UNPAID BREAK</span>
+    <strong data-break-kpi-unpaid>0</strong>
+    <span>Istirahat Non-Berbayar</span>
+  </div>
+</div>
+
+<section class="card exec-card">
+  <header class="exec-card__header exec-card__header--amber">
+    <div class="exec-card__title-wrap">
+      <div class="exec-card__icon exec-card__icon--amber">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      </div>
+      <div>
+        <h3 class="exec-card__title">Konfigurasi Break Schedule</h3>
+        <p class="exec-card__subtitle">Atur durasi istirahat, toleransi min/max, dan kompensasi upah (paid/unpaid) per scope.</p>
+      </div>
+    </div>
+    <span class="exec-badge-pill exec-badge-pill--amber">Break Policy</span>
+  </header>
+  <div class="exec-card__body">
   <form class="form-grid" data-break-form>
     <input type="hidden" name="id" />
     <input type="hidden" name="client_id" id="breakClient" value="{{ project_prefill_client_id or '' }}" />
@@ -102,37 +139,47 @@
       <div class="muted small break-form-status" data-break-status role="status" aria-live="polite"></div>
     </div>
   </form>
+  </div>
 </section>
 
-<section class="card">
-  <div class="card-header-actions break-list-header">
-    <div>
-      <h4>Daftar Break Schedule</h4>
-      <div class="muted small">Archive menonaktifkan schedule tanpa menghapus riwayat konfigurasi.</div>
+<section class="card exec-card" style="margin-top:16px;">
+  <header class="card-header-actions break-list-header">
+    <div class="exec-card__title-wrap">
+      <div class="exec-card__icon exec-card__icon--amber">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      </div>
+      <div>
+        <h3 class="exec-card__title">Daftar Break Schedule</h3>
+        <p class="exec-card__subtitle">Archive menonaktifkan schedule tanpa menghapus riwayat konfigurasi.</p>
+      </div>
     </div>
-    <select class="input break-status-filter" data-break-status-filter aria-label="Filter break schedule status">
-      <option value="">Aktif dan inactive</option>
-      <option value="active">Active</option>
-      <option value="inactive">Inactive</option>
-      <option value="archived">Archived</option>
-    </select>
-  </div>
-  <div class="table-wrap">
-    <table class="table" aria-label="Break Management table">
-      <thead>
-        <tr>
-          <th>Break</th>
-          <th>Scope</th>
-          <th>Rule</th>
-          <th>Periode</th>
-          <th>Status</th>
-          <th>Aksi</th>
-        </tr>
-      </thead>
-      <tbody data-break-body>
-        <tr><td colspan="6" class="muted">Memuat break schedule...</td></tr>
-      </tbody>
-    </table>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <select class="input break-status-filter" data-break-status-filter aria-label="Filter break schedule status" style="height:36px !important; min-width:160px;">
+        <option value="">Aktif dan inactive</option>
+        <option value="active">Active</option>
+        <option value="inactive">Inactive</option>
+        <option value="archived">Archived</option>
+      </select>
+    </div>
+  </header>
+  <div class="exec-card__body">
+    <div class="table-wrap exec-table-wrap">
+      <table class="table" aria-label="Break Management table">
+        <thead>
+          <tr>
+            <th>Break</th>
+            <th>Scope</th>
+            <th>Rule</th>
+            <th>Periode</th>
+            <th>Status</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody data-break-body>
+          <tr><td colspan="6" class="muted">Memuat break schedule...</td></tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </section>
 </div>
@@ -181,7 +228,22 @@
     if (item.scope_type === 'CLIENT') return `Client: ${item.client_name || item.client_id}`;
     return 'Scope tidak dikenal';
   }
+  function updateKpis() {
+    const total = schedules.length;
+    const active = schedules.filter((s) => s.status === 'active').length;
+    const paid = schedules.filter((s) => Boolean(s.break_paid)).length;
+    const unpaid = schedules.filter((s) => !s.break_paid).length;
+    const totalNode = root.querySelector('[data-break-kpi-total]');
+    const activeNode = root.querySelector('[data-break-kpi-active]');
+    const paidNode = root.querySelector('[data-break-kpi-paid]');
+    const unpaidNode = root.querySelector('[data-break-kpi-unpaid]');
+    if (totalNode) totalNode.textContent = total;
+    if (activeNode) activeNode.textContent = active;
+    if (paidNode) paidNode.textContent = paid;
+    if (unpaidNode) unpaidNode.textContent = unpaid;
+  }
   function render() {
+    updateKpis();
     body.innerHTML = schedules.length ? schedules.map((item) => `
       <tr>
         <td><strong>${esc(item.name)}</strong><br><span class="muted">${esc(item.shift_name || 'Semua shift')}</span></td>

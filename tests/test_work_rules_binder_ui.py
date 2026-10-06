@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_work_rules_is_an_hr_management_sidebar_child():
     sidebar = (ROOT / "templates/dashboard/_hr_management_sidebar_children.html").read_text(encoding="utf-8")
 
-    assert '>Work Rules</a>' in sidebar
+    assert '>Work Rules</span>' in sidebar
     assert sidebar.count('href="{{ url_for(\'admin.policies\'') == 1
     assert "tab='shift', shift_tab='shift-setup'" in sidebar
     assert "['admin.policies', 'admin.employee_capabilities']" in sidebar
@@ -28,7 +28,7 @@ def test_work_rules_parent_tabs_keep_combined_policies_and_schedule_setup_togeth
     assert ">Shift Setup</span>" not in template
     assert ">Work Mode Setup</span>" not in template
     assert ">Holiday Calendar</span>" not in template
-    assert 'class="card work-rules-project-filter-panel"' in template
+    assert 'work-rules-project-filter-panel' in template
     assert 'data-project-filter' in template
 
 

@@ -30,8 +30,8 @@ def test_admin_timesheet_overtime_ui_is_available_in_hr_management(tmp_path, mon
     assert 'data-workspace-mode="overtime"' in overtime_html
     assert 'aria-label="Work Time Workspace Tabs"' in timesheet_html
     assert 'aria-label="Work Time Workspace Tabs"' in overtime_html
-    assert 'aria-label="HR Management submenu"' in timesheet_html
-    assert 'class="nav-child-link active" href="/dashboard/admin/timesheets" aria-current="page">Work Time</a>' in timesheet_html
+    assert 'class="nav-child-link active" href="/dashboard/admin/timesheets" title="Work Time" aria-current="page">' in timesheet_html
+    assert '<span class="nav-child-label nav-label">Work Time</span>' in timesheet_html
     assert "Work Time" in timesheet_html
     assert "Work Time" in overtime_html
     assert "data-tso-generate-form" in timesheet_html
@@ -59,7 +59,7 @@ def test_admin_timesheet_overtime_tab_and_contract_markers_exist():
 
     assert "admin.timesheets" in tabs
     assert "admin.overtime" in tabs
-    assert ">Work Time</a>" in tabs
+    assert ">Work Time</span>" in tabs
     assert "admin.work_time_reconciliation" in tabs
     assert 'aria-label="Work Time Workspace Tabs"' in page
     assert page.count('class="tab-btn hr-binder-tab') == 4
@@ -81,10 +81,10 @@ def test_hr_management_sidebar_children_follow_operational_lifecycle_order():
     )
 
     labels = [
-        ">Assignment</a>",
-        ">Work Rules</a>",
-        ">Work Schedule</a>",
-        ">Work Time</a>",
+        ">Assignment</span>",
+        ">Work Rules</span>",
+        ">Work Schedule</span>",
+        ">Work Time</span>",
     ]
     assert [tabs.index(label) for label in labels] == sorted(
         tabs.index(label) for label in labels
