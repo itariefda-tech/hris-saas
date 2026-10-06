@@ -44,6 +44,47 @@ perubahan Payroll.
 
 ### Ringkasan posisi sekarang untuk owner
 
+**Checkpoint UAT dan pemeriksaan VPS, 7 Oktober 2026:** owner melaporkan satu
+employee telah disimpan. Pembacaan read-only kontrak Setup dari database VPS
+mengonfirmasi versi 2, satu link individual valid ke Compensation `EMPLOYEE_RATE`,
+status DRAFT dan source fingerprint current untuk periode 16 Agustus–15 September.
+Ini membuktikan persistensi/read model server, bukan authenticated browser reload,
+approval tarif atau kalkulasi. Cohort berisi 25 employee; 24 belum disetup.
+
+Employee UAT belum memiliki Employment period efektif; Assignment periode valid.
+Profil Finance aktif tunggal masih unverified, PTKP kosong, nomor/status BPJS kedua
+program serta tanggal efektif Finance kosong. Identitas pajak sudah terisi namun
+belum divalidasi. Tersedia 31 roster dan 21 pasang punch raw; tidak ada Attendance
+Calculation final, Timesheet periode atau Overtime period lock. Tidak ada policy
+routing maupun approver Compensation pada tenant. Integritas database OK, foreign
+key nol. Tidak ada write, approval, migration atau calculation dalam pemeriksaan.
+
+**Klarifikasi sumber owner / pemeriksaan lanjutan:** kalender gaji dimiliki
+endpoint Project/Site. Nilai live Site masih `MONTH_END`, berbeda dari setup 16–15;
+konfirmasi scope perubahan sebelum mengubahnya. HR Payroll adalah sumber PTKP/BPJS,
+namun data employee terpilih kosong dan profil Payroll lama belum ada. Employment
+summary memiliki join_date tetapi periode efektif belum terbentuk. Approver diminta
+Superadmin; satu Superadmin aktif ternyata pembuat setup, sehingga tidak boleh
+self-approve. Memerlukan approver berwenang yang berbeda, bukan bypass guard.
+
+**Perubahan UAT di VPS diotorisasi owner dan diterapkan 7 Oktober:** Site kini
+`MID_MONTH` (16–15 seterusnya). Satu employee yang sudah disimpan mendapat PTKP
+`TK/0`, status BPJS Kesehatan dan Ketenagakerjaan `ACTIVE` sebagai nilai UAT;
+Finance tetap unverified dengan marker UAT dan nomor peserta tidak dibuat.
+Backup/rehearsal serta postflight lulus, integrity OK dan foreign key nol.
+Setup tetap versi 2/DRAFT. Self-approval Superadmin tidak diaktifkan; pemeriksaan
+non-approving dapat lanjut tanpa menunggu gaji final atau perubahan permission.
+Temuan MONTH_END/kosong di atas merupakan kondisi sebelum injeksi ini.
+
+**NEXT / P0:** lengkapi fakta Employment dan Finance berdasarkan sumber resmi,
+tetapkan approver berwenang serta accepted component treatment, kemudian lakukan
+Attendance final → Timesheet approved/locked → Overtime approved/period locked.
+Pembangunan lifecycle run GMI dan rekonsiliasi satu employee mengikuti gate tersebut.
+Tidak menyalin tarif individual ke profil legacy atau mengambil baseline Position
+untuk menghilangkan warning diagnostik. Detail dan batas checkpoint di
+[bukti pemeriksaan pasca-UAT](../../07-EVIDENCE/payroll-pmr-post-uat-2026-10-07.md).
+
+
 **Koreksi terbaru: penghasilan Payroll dimiliki per employee, bukan per jabatan.**
 Setup individual kini terpasang di VPS dengan peserta dari Assignment efektif,
 Compensation `EMPLOYEE_RATE` dan link employee immutable. Position menjadi konteks
@@ -90,8 +131,8 @@ scheduled payday 30 September, employee dari Assignment canonical, active/inacti
 Compensation draft sebagai owner tarif, lalu konfigurasi immutable versioned
 per Site/periode. Reload server, idempotent retry, stale-version dan scoped guards
 diimplementasikan. Schema dipasang eksplisit; tidak ada auto-migration/activation.
-Penyimpanan versi DRAFT sudah dipasang di VPS; operator belum menyimpan konfigurasi
-periode melalui session mereka. Actual statutory, catalogue
+Penyimpanan versi DRAFT sudah dipasang di VPS; owner melaporkan save satu employee
+dan pemeriksaan read-only 7 Oktober mengonfirmasi versi 2. Actual statutory, catalogue
 treatment acceptance, compensation approval dan approved/locked time tetap gate
 berikutnya. Tanggal pembayaran aktual/tax recognition tidak disamakan dengan
 scheduled payday. Pengguna mengikuti rekomendasi **Gross** berdasarkan jejak potongan
@@ -224,7 +265,7 @@ flowchart LR
 | Tahap | Hasil dan syarat selesai | Posisi sekarang |
 |---|---|---|
 | **1. Source PT. PRIMA MAKMUR BITUNG** | Source workbook dipetakan ke canonical tenant/Site; tidak mengimpor personal records sebagai master baru. | Lookup 48 tarif bulan/jabatan disiapkan private. Header periode berbeda tetap terlihat. |
-| **2. Setup konfigurasi** | Tarif dan periode versioned/effective-dated dengan canonical mapping; persetujuan tetap melalui Compensation. | Draft individual + Save/Reload + parameter lengkap dan schema terpasang di VPS. UAT operator dan approval tarif belum dilakukan. |
+| **2. Setup konfigurasi** | Tarif dan periode versioned/effective-dated dengan canonical mapping; persetujuan tetap melalui Compensation. | Draft individual + Save/Reload + parameter lengkap dan schema terpasang di VPS. Save satu employee dilaporkan owner dan persistensi versi 2 terverifikasi read-only; browser reload serta approval tarif belum diverifikasi. |
 | **3. Validasi tarif dan formula** | Approved source, tahun berlaku, applicable BPJS/PPh21 dan rekonsiliasi memenuhi Formula Gate. | Source tarif aktual tersedia; tahun/effective date, statutory dan acceptance masih terbuka. Net final belum dihitung. |
 | **4. Run dan review** | Peserta/snapshot/retry/exception/review terhubung ke approved compensation dan authority ADR-005. | Lifecycle run GMI baru belum dibangun; flow existing tetap canonical. |
 | **5. Pembayaran dan laporan** | Bank/cash, register, slip dan settlement merujuk snapshot approved yang sama. | Slip/export existing tersedia; lifecycle GMI penuh belum tersedia. |
