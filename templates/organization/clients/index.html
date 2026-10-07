@@ -62,9 +62,9 @@
         <span id="toggleAddClientIcon">{% if is_add_open %}&minus;{% else %}&#43;{% endif %}</span> <span id="toggleAddClientText">{% if is_add_open %}Ciutkan Form{% else %}Buka Form{% endif %}</span>
       </button>
     </header>
-    <div class="org-card__body{% if not is_add_open %} is-collapsed{% endif %}" id="addClientBody"{% if not is_add_open %} hidden{% endif %}>
+    <div class="org-card__body{% if not is_add_open %} is-collapsed{% endif %}" id="addClientBody"{% if not is_add_open %} hidden style="display: none !important;"{% else %} style="display: flex !important;"{% endif %}>
       <div id="add-client">
-        <form class="org-form-grid org-form-grid--4col" method="post" action="{{ url_for('organization.clients_create') }}">
+        <form class="org-form-grid org-form-grid--4col" style="display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 14px 16px !important;" method="post" action="{{ url_for('organization.clients_create') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <div class="org-form-row">
             <label class="label" for="client-name">Nama Client <span style="color:#ef4444;">*</span> :</label>
@@ -400,13 +400,18 @@
 
     if (toggleBtn && formBody) {
       toggleBtn.addEventListener("click", () => {
-        const isCollapsed = formBody.classList.contains("is-collapsed") || formBody.hasAttribute("hidden");
+        const isCollapsed = formBody.style.display === "none" ||
+                            formBody.classList.contains("is-collapsed") ||
+                            formBody.hasAttribute("hidden") ||
+                            window.getComputedStyle(formBody).display === "none";
         if (isCollapsed) {
+          formBody.style.setProperty("display", "flex", "important");
           formBody.classList.remove("is-collapsed");
           formBody.removeAttribute("hidden");
           if (toggleText) toggleText.textContent = "Ciutkan Form";
           if (toggleIcon) toggleIcon.innerHTML = "&minus;";
         } else {
+          formBody.style.setProperty("display", "none", "important");
           formBody.classList.add("is-collapsed");
           formBody.setAttribute("hidden", "hidden");
           if (toggleText) toggleText.textContent = "Buka Form";

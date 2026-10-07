@@ -10,7 +10,7 @@
 {% set completed_count = required_count - missing_count %}
 {% set completion_pct = ((completed_count * 100 / required_count)|round(0, 'floor'))|int if required_count else 0 %}
 
-<link rel="stylesheet" href="{{ url_for('static', filename='css/organization_workspace.css') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/organization_workspace.css') }}?v={{ boot_id|default('20261007_v4') }}" />
 
 <style>
   .company-profile-form .form-grid {

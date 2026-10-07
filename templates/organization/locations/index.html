@@ -107,7 +107,7 @@
       </button>
     </header>
 
-    <div class="org-card__body{% if not is_add_site_open %} is-collapsed{% endif %}" id="addSiteBody"{% if not is_add_site_open %} hidden{% endif %}>
+    <div class="org-card__body{% if not is_add_site_open %} is-collapsed{% endif %}" id="addSiteBody"{% if not is_add_site_open %} hidden style="display: none !important;"{% else %} style="display: flex !important;"{% endif %}>
       <div id="add-site">
         {% if create_form_disabled %}
         <div class="alert info" style="margin-bottom:14px;">
@@ -492,13 +492,18 @@
 
     if (toggleBtn && formBody) {
       toggleBtn.addEventListener("click", () => {
-        const isCollapsed = formBody.classList.contains("is-collapsed") || formBody.hasAttribute("hidden");
+        const isCollapsed = formBody.style.display === "none" ||
+                            formBody.classList.contains("is-collapsed") ||
+                            formBody.hasAttribute("hidden") ||
+                            window.getComputedStyle(formBody).display === "none";
         if (isCollapsed) {
+          formBody.style.setProperty("display", "flex", "important");
           formBody.classList.remove("is-collapsed");
           formBody.removeAttribute("hidden");
           if (toggleText) toggleText.textContent = "Ciutkan Form";
           if (toggleIcon) toggleIcon.innerHTML = "&minus;";
         } else {
+          formBody.style.setProperty("display", "none", "important");
           formBody.classList.add("is-collapsed");
           formBody.setAttribute("hidden", "hidden");
           if (toggleText) toggleText.textContent = "Buka Form";

@@ -250,6 +250,10 @@ def test_organization_browser_visual_capture(org_ui_db, tmp_path):
                 assert page.locator("#client-name").is_visible()
                 assert "Ciutkan Form" in page.locator("#toggleAddClientBtn").inner_text()
 
+                # Verify 4 columns computed on form
+                col_count = page.evaluate("() => window.getComputedStyle(document.querySelector('#add-client form')).gridTemplateColumns.split(' ').length")
+                assert col_count == 4
+
                 # Click to collapse again
                 page.locator("#toggleAddClientBtn").click()
                 assert not page.locator("#client-name").is_visible()

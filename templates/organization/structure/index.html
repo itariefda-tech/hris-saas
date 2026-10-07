@@ -4,7 +4,7 @@
 {% set subtitle = "Struktur organisasi akun bisnis" %}
 
 {% block body %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/organization_workspace.css') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/organization_workspace.css') }}?v={{ boot_id|default('20261007_v4') }}" />
 
 <div class="org-shell organization-structure-page">
   {% set organization_active = "structure" %}

@@ -1,4 +1,20 @@
-<link rel="stylesheet" href="{{ url_for('static', filename='css/organization_workspace.css') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/organization_workspace.css') }}?v={{ boot_id|default('20261007_v4') }}" />
+<style>
+  .org-card__body.is-collapsed,
+  .org-card__body[hidden] {
+    display: none !important;
+  }
+  .org-form-grid--4col {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 14px 16px !important;
+  }
+  @media (max-width: 768px) {
+    .org-form-grid--4col {
+      grid-template-columns: 1fr !important;
+    }
+  }
+</style>
 <div class="org-top-nav-wrap">
   <nav class="org-top-nav" aria-label="Organization Top Navigation">
     {% set org_tab = namespace(index=1) %}

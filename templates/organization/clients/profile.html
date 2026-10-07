@@ -4,7 +4,7 @@
 {% set subtitle = client.name %}
 
 {% block body %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/organization_workspace.css') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/organization_workspace.css') }}?v={{ boot_id|default('20261007_v4') }}" />
 
 <div class="org-shell">
   {# 1. Top Header Card: Ringkasan Entitas Client #}
@@ -116,7 +116,7 @@
           </div>
         </header>
         <div class="org-card__body">
-          <div class="org-form-grid" style="grid-template-columns: repeat(2, minmax(260px, 1fr));">
+          <div class="org-form-grid org-form-grid--4col" style="display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 14px 16px !important;">
             <div class="org-form-row">
               <span class="label">Nama Perusahaan</span>
               <div style="font-weight:700; font-size:14.5px;">{{ client.name }}</div>

@@ -450,9 +450,9 @@ html[data-theme="dark"] .org-card__icon--rose { background: rgba(239, 68, 68, 0.
 
 .org-card__body {
   padding: 20px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 16px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .org-card__body.is-collapsed,
@@ -660,13 +660,7 @@ html[data-theme="dark"] .org-sub-nav-btn.active {
   gap: 14px 16px !important;
 }
 
-@media (max-width: 1200px) {
-  .org-form-grid--4col {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  }
-}
-
-@media (max-width: 680px) {
+@media (max-width: 768px) {
   .org-form-grid,
   .org-form-grid--4col {
     grid-template-columns: 1fr !important;
