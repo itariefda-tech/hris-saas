@@ -6,6 +6,7 @@
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/roster_workspace.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/project_matrix.css') }}?v={{ boot_id|default('') }}" />
 {% endblock %}
 
 {% block body %}
@@ -631,34 +632,6 @@
     scrollbar-width: auto;
     scrollbar-color: color-mix(in srgb, var(--accent) 80%, var(--border)) color-mix(in srgb, var(--panel) 80%, var(--border));
   }
-  .roster-matrix-container.is-dragging {
-    cursor: grabbing !important;
-    user-select: none !important;
-    -webkit-user-select: none !important;
-  }
-  body.is-table-dragging,
-  body.is-table-dragging * {
-    cursor: grabbing !important;
-    user-select: none !important;
-    -webkit-user-select: none !important;
-  }
-  .roster-matrix-container.is-text-selection,
-  .roster-matrix-container.is-text-selection td,
-  .roster-matrix-container.is-text-selection th,
-  .roster-matrix-container.is-text-selection span,
-  .roster-matrix-container.is-text-selection strong {
-    cursor: text !important;
-    user-select: text !important;
-    -webkit-user-select: text !important;
-  }
-  .roster-matrix-container.is-text-selection button,
-  .roster-matrix-container.is-text-selection a,
-  .roster-matrix-container.is-text-selection select,
-  .roster-matrix-container.is-text-selection input,
-  .roster-matrix-container.is-text-selection label,
-  .roster-matrix-container.is-text-selection .btn {
-    cursor: pointer !important;
-  }
   .roster-matrix-container::-webkit-scrollbar {
     height: 30px;
   }
@@ -1211,12 +1184,6 @@
   .roster-period-filter-bar label.label { white-space:nowrap; }
   .roster-period-filter-bar .form-row .input { width:180px; min-width:180px; flex:0 0 180px; box-sizing:border-box; }
   .roster-period-scheme { font-size:12px; color:var(--muted); }
-  .matrix-emp-cell { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; }
-  .matrix-order-controls { display:flex; flex-direction:column; gap:2px; }
-  .matrix-order-button { display:inline-flex; align-items:center; justify-content:center; width:22px; height:16px; padding:0; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--muted); cursor:pointer; }
-  .matrix-order-button:hover:not([disabled]) { color:var(--accent); border-color:var(--accent); }
-  .matrix-order-button[disabled] { opacity:0.3; cursor:not-allowed; }
-  .matrix-order-button svg { width:12px; height:12px; stroke:currentColor; stroke-width:2; fill:none; stroke-linecap:round; stroke-linejoin:round; }
   .roster-top-nav { display:flex; flex-wrap:wrap; gap:8px; margin:0; }
   .roster-shell .roster-top-nav .btn { display:inline-flex; align-items:center; justify-content:center; height:40px; padding:0 20px; border-radius:10px; font-weight:750; background:color-mix(in srgb,var(--panel) 80%,var(--border)); }
   html[data-theme="light"] .roster-shell .roster-top-nav .btn { background:#f1f5f9; border-color:#cbd5e1; color:#1e293b; }
@@ -1225,10 +1192,6 @@
   .roster-shell .rotation-existing-setup[hidden] { display:none; }
   .roster-shell [data-roster-copy-progress-actions][hidden],
   .roster-shell [data-roster-copy-progress-dismiss][hidden] { display:none; }
-  .matrix-employee-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-  .matrix-sort-button { flex-shrink:0; border:1px solid var(--border); border-radius:6px; padding:4px 7px; color:var(--text); background:var(--panel); cursor:pointer; font-size:11px; }
-  .matrix-sort-button:hover { border-color:var(--accent); color:var(--accent); }
-  .matrix-sort-button:focus-visible, .matrix-order-button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   @media (max-width:600px) {
     /* Frozen left/right columns overlap on phones; let the full-width cells scroll. */
     .roster-shell .roster-matrix-table .sticky-col,
@@ -1527,9 +1490,11 @@
            <input class="input" id="roster-period-month" type="month" name="month" value="{{ matrix_month_key }}" aria-label="Bulan periode gaji roster" required />
          </div>
        </form>
+       {% if filters.site_id and matrix_peer_available %}<a class="btn secondary" data-matrix-peer href="{{ url_for('admin.attendance', site_id=filters.site_id, view='matrix', month=matrix_month_key) }}">Matriks Presensi &rarr;</a>{% endif %}
        <span class="roster-period-scheme">{% if filters.site_id %}Skema: {{ matrix_scheme_label }}{% else %}Pilih Project untuk menentukan skema periode gaji.{% endif %}</span>
      </div>
      {{ roster_matrix_table(all_roster_matrix, "Matriks Work Schedule", "Belum ada data roster pada project dan periode yang dipilih.", reorderable=filters.site_id, order_storage_key=matrix_order_storage_key, export_url=(url_for('admin.rosters_matrix_export', site_id=filters.site_id, month=matrix_month_key) if filters.site_id else none)) }}
+     <script src="{{ url_for('static', filename='js/project_matrix_pan.js') }}?v={{ boot_id|default('') }}"></script>
      <script src="{{ url_for('static', filename='js/roster_matrix_order.js') }}?v={{ boot_id|default('') }}"></script>
    </section>
    {% endif %}
@@ -3146,95 +3111,7 @@
       }
     });
   })();
-  (function initRosterMatrixScroll() {
-    function setupContainer(container) {
-      if (container.dataset.scrollInitialized) return;
-      container.dataset.scrollInitialized = "true";
 
-      let isDown = false;
-      let startX = 0;
-      let scrollLeft = 0;
-      let hasDragged = false;
-      let lastX = 0;
-
-      const isModifierActive = (e) => Boolean(e.shiftKey || e.ctrlKey || e.altKey);
-
-      const updateSelectionMode = (active) => {
-        container.classList.toggle('is-text-selection', active);
-      };
-
-      window.addEventListener('keydown', (e) => {
-        if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt') {
-          updateSelectionMode(true);
-        }
-      });
-
-      window.addEventListener('keyup', (e) => {
-        if (!isModifierActive(e)) {
-          updateSelectionMode(false);
-        }
-      });
-
-      container.addEventListener('mouseenter', (e) => {
-        updateSelectionMode(isModifierActive(e));
-      });
-
-      container.addEventListener('mousemove', (e) => {
-        if (!isDown) {
-          updateSelectionMode(isModifierActive(e));
-        }
-      });
-
-      container.addEventListener('mouseleave', () => {
-        updateSelectionMode(false);
-      });
-
-      container.addEventListener("mousedown", (e) => {
-        if (e.button !== 0) return;
-        if (isModifierActive(e)) return;
-        if (e.target.closest("button, a, input, select, textarea, label")) return;
-        if (container.scrollWidth <= container.clientWidth) return;
-        isDown = true;
-        hasDragged = false;
-        container.classList.add("is-dragging");
-        document.body.classList.add("is-table-dragging");
-        startX = e.pageX;
-        scrollLeft = container.scrollLeft;
-        lastX = e.pageX;
-      });
-
-      const endDrag = () => {
-        if (!isDown) return;
-        isDown = false;
-        container.classList.remove("is-dragging");
-        document.body.classList.remove("is-table-dragging");
-      };
-
-      window.addEventListener("mouseup", endDrag);
-      window.addEventListener("mouseleave", endDrag);
-      window.addEventListener("blur", endDrag);
-
-      window.addEventListener("mousemove", (e) => {
-        if (!isDown) return;
-        const walk = (e.pageX - startX) * 1.35;
-        if (Math.abs(e.pageX - lastX) > 2 || Math.abs(e.pageX - startX) > 4) {
-          hasDragged = true;
-          e.preventDefault();
-          container.scrollLeft = scrollLeft - walk;
-        }
-      }, { passive: false });
-
-      container.addEventListener("click", (e) => {
-        if (hasDragged) {
-          e.preventDefault();
-          e.stopPropagation();
-          hasDragged = false;
-        }
-      }, true);
-    }
-
-    document.querySelectorAll(".roster-matrix-container").forEach(setupContainer);
-  })();
   (function initRosterSignatures() {
     const form = document.getElementById("rosterSignaturesForm");
     if (!form) return;

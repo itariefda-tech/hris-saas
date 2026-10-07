@@ -1,10 +1,11 @@
+{% from 'dashboard/_project_matrix_controls.html' import pan_hint, employee_heading, employee_moves %}
 {% macro roster_matrix_table(matrix, table_label, empty_message=none, reorderable=false, signatures_editable=true, export_url=none, order_storage_key=none) %}
   {% if not matrix or not matrix.rows %}
     <div class="card roster-matrix-empty" style="padding: 32px 24px; text-align: center;">
       <p class="muted" style="margin: 0;">{{ empty_message or "Belum ada data roster untuk ditampilkan dalam format matriks." }}</p>
     </div>
   {% else %}
-    <div class="roster-matrix-shell" data-roster-matrix-shell{% if reorderable %} data-roster-matrix-reorderable data-order-storage-key="{{ order_storage_key or '' }}"{% endif %}>
+    <div class="roster-matrix-shell" data-roster-matrix-shell{% if reorderable %} data-roster-matrix-reorderable data-matrix-reorderable data-order-storage-key="{{ order_storage_key or '' }}"{% endif %}>
       <!-- Matrix Header Info Bar -->
       <div class="roster-matrix-bar">
         <div class="roster-matrix-bar__info">
@@ -15,6 +16,7 @@
           <span class="matrix-pill"><strong>Total Personil:</strong> {{ matrix.row_count }} orang</span>
         </div>
         <div class="roster-matrix-bar__stats">
+          {{ pan_hint() }}
           <span class="matrix-hk-stat">Total Hari Kerja: <strong>{{ matrix.grand_total_hk }} HK</strong></span>
           {% if export_url %}
             <a class="btn secondary matrix-pdf-export" href="{{ export_url }}" aria-label="Export Matriks Work Schedule ke PDF" title="Export PDF">
@@ -33,12 +35,12 @@
       </div>
 
       <!-- Horizontal Scrolling Table Container -->
-      <div class="roster-matrix-container" tabindex="0" role="region" aria-label="{{ table_label }}">
+      <div class="roster-matrix-container" data-matrix-pan tabindex="0" role="region" aria-label="{{ table_label }}">
         <table class="roster-matrix-table" aria-label="{{ table_label }}">
           <thead>
             <tr>
               <th class="sticky-col col-no" rowspan="2" scope="col">NO</th>
-              <th class="sticky-col col-emp-compact" rowspan="2" scope="col"><div class="matrix-employee-heading"><span>EMPLOYEE / JABATAN</span>{% if reorderable %}<button type="button" class="matrix-sort-button" data-matrix-sort-name aria-label="Urutkan employee sesuai abjad A–Z" title="Urutkan nama Employee A–Z">A–Z</button>{% endif %}</div></th>
+              <th class="sticky-col col-emp-compact" rowspan="2" scope="col">{{ employee_heading(reorderable=reorderable) }}</th>
               <th class="col-date-heading" colspan="{{ matrix.days|length }}" scope="colgroup">
                 <div class="matrix-head-legend-strip">
                   <span>{{ matrix.header_shift_strip or 'P | S | M | OFF' }}</span>
@@ -60,7 +62,7 @@
           </thead>
           <tbody>
             {% for row in matrix.rows %}
-              <tr class="matrix-row"{% if reorderable %} data-matrix-row data-employee-key="{{ row.key }}"{% endif %}>
+              <tr class="matrix-row"{% if reorderable %} data-matrix-row data-employee-key="{{ row.key }}"{% if row.employee_id and row.employee_user_id %} data-order-legacy-key="user_{{ row.employee_user_id }}"{% endif %}{% endif %}>
                 <td class="sticky-col col-no"{% if reorderable %} data-matrix-row-number{% endif %}>{{ row.no }}</td>
                 <td class="sticky-col col-emp-compact">
                   <div class="matrix-emp-cell">
@@ -69,14 +71,7 @@
                       <span class="matrix-emp-job">{{ row.job_title }}</span>
                     </div>
                     {% if reorderable %}
-                    <div class="matrix-order-controls" aria-label="Ubah urutan {{ row.employee_name }}">
-                      <button class="matrix-order-button" type="button" data-matrix-row-move="up" title="Naik 1 baris · Shift + klik: naik 5 baris" aria-label="Naikkan urutan {{ row.employee_name }}"{% if loop.first %} disabled{% endif %}>
-                        <svg aria-hidden="true" viewBox="0 0 20 20" focusable="false"><path d="M5 12.5 10 7l5 5.5" /></svg>
-                      </button>
-                      <button class="matrix-order-button" type="button" data-matrix-row-move="down" title="Turun 1 baris · Shift + klik: turun 5 baris" aria-label="Turunkan urutan {{ row.employee_name }}"{% if loop.last %} disabled{% endif %}>
-                        <svg aria-hidden="true" viewBox="0 0 20 20" focusable="false"><path d="m5 7.5 5 5.5 5-5.5" /></svg>
-                      </button>
-                    </div>
+                    {{ employee_moves(row.employee_name, loop.first, loop.last) }}
                     {% endif %}
                   </div>
                 </td>

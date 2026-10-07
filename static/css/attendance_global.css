@@ -2546,6 +2546,8 @@ html[data-theme="light"] .attendance-matrix-toolbar {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .matrix-toolbar-title {
@@ -2585,6 +2587,14 @@ html[data-theme="light"] .attendance-matrix-toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.attendance-matrix-toolbar__right .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .btn-compact {
@@ -2633,29 +2643,6 @@ html[data-theme="light"] .attendance-matrix-toolbar {
 
 .attendance-matrix-container::-webkit-scrollbar-thumb:hover {
   background: var(--accent);
-}
-
-/* Shift + Drag Hand Pan for Matrix Container */
-.attendance-matrix-container.is-shift-down {
-  cursor: grab !important;
-}
-
-.attendance-matrix-container.is-shift-down * {
-  cursor: grab !important;
-}
-
-.attendance-matrix-container.is-panning,
-.attendance-matrix-container.is-panning * {
-  cursor: grabbing !important;
-  user-select: none !important;
-  -webkit-user-select: none !important;
-}
-
-body.matrix-panning-active,
-body.matrix-panning-active * {
-  cursor: grabbing !important;
-  user-select: none !important;
-  -webkit-user-select: none !important;
 }
 
 /* Matrix Table Structure */

@@ -1,0 +1,15 @@
+{% macro pan_hint() %}
+<span class="matrix-pan-hint" title="Klik dan geser untuk scroll horizontal. Shift/Ctrl/Alt untuk seleksi teks; layar sentuh geser seperti biasa.">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6a2 2 0 0 1 4 0v5-7a2 2 0 0 1 4 0v7-5a2 2 0 0 1 4 0v8a8 8 0 0 1-8 8h-1c-2 0-3-1-5-3l-3-3a2 2 0 0 1 3-3l2 2Z"/></svg>
+  Klik + geser · Shift untuk seleksi teks
+</span>
+{% endmacro %}
+{% macro employee_heading(label='EMPLOYEE / JABATAN', reorderable=true) %}
+<div class="matrix-employee-heading"><span>{{ label }}</span>{% if reorderable %}<button type="button" class="matrix-sort-button" data-matrix-sort-name aria-label="Urutkan employee sesuai abjad A–Z" title="Urutkan nama Employee A–Z">A–Z</button>{% endif %}</div>
+{% endmacro %}
+{% macro employee_moves(name, first=false, last=false) %}
+<div class="matrix-order-controls" aria-label="Ubah urutan {{ name }}">
+  <button class="matrix-order-button" type="button" data-matrix-row-move="up" title="Naik 1 baris · Shift + klik: naik 5 baris" aria-label="Naikkan urutan {{ name }}"{% if first %} disabled{% endif %}><svg aria-hidden="true" viewBox="0 0 20 20" focusable="false"><path d="M5 12.5 10 7l5 5.5" /></svg></button>
+  <button class="matrix-order-button" type="button" data-matrix-row-move="down" title="Turun 1 baris · Shift + klik: turun 5 baris" aria-label="Turunkan urutan {{ name }}"{% if last %} disabled{% endif %}><svg aria-hidden="true" viewBox="0 0 20 20" focusable="false"><path d="m5 7.5 5 5.5 5-5.5" /></svg></button>
+</div>
+{% endmacro %}

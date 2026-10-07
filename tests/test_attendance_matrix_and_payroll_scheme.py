@@ -128,7 +128,7 @@ def test_build_attendance_matrix_schemes(attendance_matrix_db):
     )
     assert matrix_month_end["period_start"] == "2026-10-01"
     assert matrix_month_end["period_end"] == "2026-10-31"
-    assert matrix_month_end["scheme_label"] == "1 - Akhir Bulan"
+    assert matrix_month_end["scheme_label"] == "1 – akhir bulan"
     assert matrix_month_end["total_days"] == 31
     assert len(matrix_month_end["rows"]) == 1
     row_budi = matrix_month_end["rows"][0]
@@ -152,7 +152,7 @@ def test_build_attendance_matrix_schemes(attendance_matrix_db):
     )
     assert matrix_mid_month["period_start"] == "2026-09-16"
     assert matrix_mid_month["period_end"] == "2026-10-15"
-    assert matrix_mid_month["scheme_label"] == "16 - 15 Bulan Berikutnya"
+    assert matrix_mid_month["scheme_label"] == "16 bulan sebelumnya – 15 bulan terpilih"
     assert matrix_mid_month["total_days"] == 30
     assert len(matrix_mid_month["rows"]) == 1
     assert matrix_mid_month["rows"][0]["name"] == "Siti Rahma"
@@ -218,7 +218,7 @@ def _render_matrix_web_route(attendance_matrix_db, monkeypatch):
     assert "attendance-matrix-table" in html
     assert "Dewi Lestari" in html
     assert "NIK-888" in html
-    assert "16 - 15 Bulan Berikutnya" in html
+    assert "16 bulan sebelumnya – 15 bulan terpilih" in html
     assert "16/09/2026" in html
     assert "15/10/2026" in html
     assert "Keterangan / Legenda Status" in html
@@ -366,7 +366,8 @@ def test_attendance_work_mode_template_and_css():
 
 def test_matrix_uses_roster_off_flag_and_not_weekends(attendance_matrix_db, monkeypatch):
     test_build_attendance_matrix_schemes(attendance_matrix_db)
-    monkeypatch.setattr(presensi, "_today_key", lambda: "2026-10-31")
+    from datetime import datetime
+    monkeypatch.setattr(presensi, "_attendance_local_now", lambda tz: datetime(2026, 10, 31, 12))
     conn = presensi._db_connect()
     try:
         conn.execute("INSERT INTO users (id, tenant_id, email, password_hash, role, created_at) VALUES (1601,201,'changed@test.local','fake','employee',?)", (presensi._now_ts(),))

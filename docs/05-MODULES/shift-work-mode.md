@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: shift-work-mode
 owner: scheduling
-last_verified: 2026-10-05
+last_verified: 2026-10-07
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
@@ -20,6 +20,9 @@ code_references:
   - tests/test_bulk_operations_workspace_batch3.py
   - static/js/bulk_operations_workspace_batch3.js
   - tests/test_roster_matrix_view.py
+  - tests/test_project_matrix_contract.py
+  - static/js/project_matrix_pan.js
+  - static/js/roster_matrix_order.js
   - tests/test_roster_selected_copy.py
   - docs/07-EVIDENCE/regression-reports/20260829-shift-scheduled-change-local-uat.md
   - docs/07-EVIDENCE/migration-verification/20260829-shift-scheduled-change-production-activation.md
@@ -178,8 +181,16 @@ disimpan sebagai preferensi localStorage per tenant, akun, dan Site tanpa kunci
 periode; reload, perpindahan halaman, perubahan periode, dan kembali ke Project
 mempertahankannya. Employee baru ditambahkan setelah urutan tersimpan; Employee
 yang sementara tidak ada pada periode tetap memiliki posisi dalam preferensi.
-Preferensi hanya berlaku pada browser tersebut dan tidak mengubah domain roster
-atau urutan export PDF server. Kegagalan penyimpanan browser ditampilkan ke pengguna.
+Preferensi dipakai bersama Matriks Presensi pada browser/origin yang sama dan tidak
+mengubah domain roster atau urutan export PDF server. Key Employee canonical dan
+migrasi alias akun menjaga urutan lama. Kegagalan penyimpanan browser ditampilkan
+ke pengguna. Klik + geser, seleksi teks dengan modifier, panah, Shift + klik lima
+baris, serta A–Z memakai plugin/macro yang sama pada kedua matriks. Tautan antar
+matriks mempertahankan Project dan bulan serta mengikuti permission tujuan.
+Lihat [kontrak keterikatan matriks](attendance.md#keterikatan-matriks-roster-dan-matriks-presensi)
+untuk endpoint, cohort Assignment periode, realisasi versus rencana, dan batas
+compatibility Attendance. Status roster `off` juga dihitung sebagai OFF di matriks
+meskipun flag master Shift belum menyatakan off-day; cancelled tidak masuk total.
 Halaman Add Roster memuat pilihan metode Harian dan Group beserta formnya, tanpa
 matriks atau daftar hasil. Tanggal Mulai pada form menjadi input authoring mandiri;
 Bulan matriks tidak membatasi tanggal tersebut. Preview/Apply tetap memakai

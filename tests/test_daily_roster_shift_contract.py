@@ -216,7 +216,8 @@ def test_daily_browser_month_shift_save_reload_edit(r1b_db):
             page.reload()
             assert page.locator('.roster-list-date.is-cancelled').count() == 1
             page.set_viewport_size({'width': 390, 'height': 844})
-            assert page.locator('#roster-period-start').is_visible()
+            assert page.locator('#roster-period-month').is_visible()
+            assert page.locator('#roster-period-month').input_value() == '2026-09'
             for scope, expected in [('EMPLOYEE', ['91500', '91501']), ('SITE', [str(client_shift)]), ('CLIENT', [])]:
                 conn = presensi._db_connect()
                 conn.execute('UPDATE shifts SET is_active=0 WHERE tenant_id=91000 AND scope_type=?', (scope,))

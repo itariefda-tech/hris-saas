@@ -45,7 +45,7 @@ def _render_template_references() -> set[str]:
 
 def _jinja_template_references() -> set[str]:
     refs: set[str] = set()
-    pattern = re.compile(r"{%\s*(?:extends|include)\s+['\"]([^'\"]+)['\"]")
+    pattern = re.compile(r"{%\s*(?:extends|include|import|from)\s+['\"]([^'\"]+)['\"]")
     for path in TEMPLATES_ROOT.rglob("*.html"):
         refs.update(pattern.findall(path.read_text(encoding="utf-8")))
     return refs

@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: attendance
 owner: attendance
-last_verified: 2026-09-28
+last_verified: 2026-10-07
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/ATTENDANCE_ARCHITECTURE.md
@@ -16,6 +16,9 @@ code_references:
   - services/attendance_bulk.py
   - tests/test_attendance_bulk.py
   - tests/test_attendance_bulk_browser.py
+  - tests/test_project_matrix_contract.py
+  - static/js/project_matrix_pan.js
+  - static/js/roster_matrix_order.js
 ---
 
 # Attendance
@@ -291,3 +294,77 @@ Baris Employee bergantian memakai tint accent 4% yang mengikuti tema, termasuk
 kolom sticky; Sabtu/Minggu tidak diberi dekor yang menyiratkan libur. Badge OFF
 memakai merah maroon, sedangkan Alpa memakai merah blood yang lebih terang;
 keduanya tetap dapat dibedakan melalui inisial status.
+
+### Keterikatan Matriks Roster dan Matriks Presensi
+
+Kontrak read bersama memakai `tenant_id + sites.id + month=YYYY-MM`. Resolver
+`_roster_matrix_period` membaca kalender Site melalui `_payroll_period_info`:
+`MONTH_END` adalah 1–akhir bulan, `MID_MONTH` adalah 16 bulan sebelumnya–15 bulan
+terpilih. Bulan default, penanda hari ini, dan pembeda tanggal mendatang memakai
+timezone Site. Bulan invalid pada kedua entrypoint menghasilkan HTTP 400.
+
+- `GET /dashboard/admin/rosters` (`admin.rosters`) merupakan matriks rencana,
+  memakai permission `manage_schedule` dan guard menu/package existing.
+- `GET /dashboard/admin/attendance?view=matrix` (`admin.attendance`) merupakan
+  matriks realisasi, memakai permission `view_attendance` dan guard existing.
+- Keduanya memakai `_project_matrix_inputs`: Assignment `ACTIVE` yang overlap
+  periode terpilih dan roster Site pada rentang yang sama. Default urutan
+  role/nama berasal dari `build_roster_matrix`. Employee tanpa akun yang memiliki
+  Assignment canonical tetap dapat ditampilkan. Client admin tetap mengikuti
+  batas Roster Group existing; tautan peer tidak membuka akses tambahan.
+  Employee tanpa akun tetap mengikuti guard authoring/readiness yang membutuhkan
+  mapping akun deterministik; keberadaan baris matriks bukan izin membuat/finalisasi roster.
+- Tombol antar matriks mempertahankan Site dan bulan; filter daftar Roster dan
+  form Add Roster tetap memiliki responsibility sendiri. Tidak ada endpoint
+  tulis atau permission baru untuk keterikatan matriks.
+
+Roster menjadi acuan **jadwal**, bukan bukti hadir. Sel presensi menampilkan kode
+hasil dan kode shift rencana di bawahnya; tooltip membawa jam rencana dan status
+Final/Belum Final. OFF tidak boleh diubah menjadi H otomatis. Punch/cuti approved
+tetap memiliki prioritas tampilan; hadir saat roster OFF masih terlihat sebagai
+H/T dengan rencana OFF. Cancelled tidak menjadi jadwal aktif. Ringkasan rencana
+HK/OFF dan realisasi Hadir/Telat/ISC/Alpa/OFF memiliki arti berbeda.
+
+Komponen bersama adalah `project_matrix_pan.js`, `roster_matrix_order.js`,
+`project_matrix.css`, dan macro `_project_matrix_controls.html`. Keduanya memakai
+klik + geser tanpa modifier; Shift/Ctrl/Alt/Meta mempertahankan seleksi teks,
+touch tetap native, dan tombol/link tidak memulai drag. Panah memindahkan satu
+baris; Shift + klik memindahkan lima baris; A–Z mengurutkan nama. Kolom sticky
+tidak menghalangi kontrol pada viewport mobile.
+
+Preferensi urutan memakai storage key existing
+`roster-matrix-order:v1:<tenant>:<account>:<site>` pada kedua matriks, tanpa bulan.
+Key baris mengutamakan `emp_<employee_id>`; `user_<user_id>` hanya compatibility
+bila Employee belum terpetakan. Preferensi v1 lama dipetakan melalui alias akun
+yang terbukti pada baris yang tampil. Employee yang sementara tidak tampil
+dipertahankan pada slot tersimpan. Reload, navigasi, dan tab browser lain dalam
+origin yang sama membaca urutan bersama. Storage denied menampilkan kegagalan
+penyimpanan; preferensi tidak menulis roster/Attendance dan tidak menyinkronkan
+device atau urutan export PDF server.
+
+**Batas kompatibilitas yang masih aktif:** Employee legacy yang belum memiliki
+Assignment mana pun masih tampil di presensi melalui `employees.site_id`; jumlahnya
+ditandai sebagai belum memiliki Assignment. Mereka tidak ditambahkan sebagai
+eligibility Roster. Assignment canonical yang berbeda Site/periode mengalahkan
+lokasi master Employee.
+Presensi historis pada Site canonical tetap ditampilkan setelah employee pindah
+atau Assignment berakhir, termasuk saat Employee tidak ada pada daftar Roster
+periode. Baris tersebut diberi penanda dan tidak menjadi eligibility authoring
+Roster baru. Tenant-null punch legacy hanya diterima bila memiliki `site_id`
+canonical yang eksplisit pada Site terpilih.
+
+Punch matriks masih membaca proyeksi compatibility
+`attendance`, bukan langsung hasil final `attendance_calculations`. Filter tenant
+punch dan identitas/tenant Leave dibatasi pada scope Site; Leave canonical memakai
+Employee, sedangkan email-only hanya dipakai bila tenant dapat ditentukan tanpa
+ambiguity. Keterikatan ini tidak mengubah writer, correction, approval, publication,
+Timesheet, Overtime, atau authority Payroll pada ADR-005.
+
+Rekomendasi berikutnya adalah adapter read untuk events/calculations final dan
+indikator selisih rencana–realisasi (misalnya hadir saat OFF, shift berubah setelah
+capture, atau roster belum Final). Perubahan sumber hasil perlu regresi correction,
+overnight `work_date`, Leave, dan version lineage; bukan auto-recalculation atau
+auto-approval dari aksi tampilan matriks.
+
+Hasil verification lokal dan batas gate global tercatat pada
+[evidence keterikatan matriks](../07-EVIDENCE/regression-reports/roster-attendance-matrix-contract-2026-10-07.md).

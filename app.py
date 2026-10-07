@@ -65251,6 +65251,34 @@ def _list_roster_assignment_options(
         conn.close()
 
 
+def _matrix_peer_available(user: User, endpoint: str) -> bool:
+    """Expose a navigation link only when the existing destination guard allows it."""
+    if user.role not in ADMIN_ROLES:
+        return False
+    permission = _permission_for_admin_endpoint(endpoint)
+    if user.role != "hr_superadmin" and permission and not _has_role_permission(user.role, permission):
+        return False
+    menu = _admin_endpoint_menu_key(endpoint)
+    return _dashboard_menu_visibility_for_user(user).get(menu, True)
+
+
+def _project_matrix_inputs(site: dict, date_from: str, date_to: str) -> tuple[list[dict], list[dict]]:
+    """Shared read projection for both matrices; no new schedule/placement owner."""
+    site_id = int(site["id"])
+    tenant_id = site.get("tenant_id")
+    assignments = _list_roster_assignment_options(
+        tenant_id=tenant_id, site_id=site_id, date_from=date_from, date_to=date_to,
+        include_without_account=True,
+    )
+    rosters = _list_employee_rosters(
+        tenant_id=tenant_id, site_id=site_id, date_from=date_from, date_to=date_to,
+    )
+    # Malformed legacy rows must not borrow another tenant's Site scope.
+    assignments = [row for row in assignments if row.get("tenant_id") == tenant_id]
+    rosters = [row for row in rosters if row.get("tenant_id") == tenant_id]
+    return assignments, rosters
+
+
 def _list_employee_rosters(
     *,
     tenant_id: int | None = None,
@@ -85955,16 +85983,26 @@ def _build_attendance_matrix(
     search_query: str | None = None,
     client_scope_emails: set[str] | None = None,
 ) -> dict:
-    if not period_key:
-        now = datetime.now()
-        period_key = f"{now.year:04d}-{now.month:02d}"
-    schedule = payroll_schedule if payroll_schedule in {"MONTH_END", "MID_MONTH"} else "MONTH_END"
-    period_info = _payroll_period_info(period_key, schedule)
-    start_str = period_info["period_start"]
-    end_str = period_info["period_end"]
+    site = dict(_get_site_by_id(site_id) or {})
+    if not site:
+        raise ValueError("Project matriks presensi tidak ditemukan.")
+    tenant_id = site.get("tenant_id")
+    calendar_site = dict(site)
+    if payroll_schedule in {"MONTH_END", "MID_MONTH"}:
+        calendar_site["payroll_cutoff_scheme"] = payroll_schedule
+    period_info = _roster_matrix_period(calendar_site, period_key)
+    period_key = period_info["month_key"]
+    schedule = period_info["payroll_schedule"]
+    start_str = period_info["date_from"]
+    end_str = period_info["date_to"]
     start_dt = datetime.strptime(start_str, "%Y-%m-%d").date()
     end_dt = datetime.strptime(end_str, "%Y-%m-%d").date()
-    today_str = _today_key()
+    today_str = _attendance_local_now(site.get("timezone") or "Asia/Jakarta").date().isoformat()
+    attendance_scope = """COALESCE(site_id, branch_id) = ?
+        AND (tenant_id IS ? OR (tenant_id IS NULL AND site_id = ?))
+        AND COALESCE(date, substr(created_at, 1, 10)) >= ?
+        AND COALESCE(date, substr(created_at, 1, 10)) <= ?"""
+    attendance_params = (site_id, tenant_id, site_id, start_str, end_str)
 
     days = []
     cur_dt = start_dt
@@ -85982,13 +86020,65 @@ def _build_attendance_matrix(
         })
         cur_dt += timedelta(days=1)
 
-    employees_raw = _list_employees_by_site(site_id)
+    assignments, rosters = _project_matrix_inputs(site, start_str, end_str)
+    plan = build_roster_matrix(rosters, assignments, month_key=period_key,
+                              date_from=start_str, date_to=end_str)
+    plan_cells = {cell["roster_id"]: cell for row in plan["rows"] for cell in row["cells"].values()}
+    conn = _db_connect()
+    try:
+        people = {row["id"]: dict(row) for row in conn.execute(
+            "SELECT id, name, email, nik, site_id FROM employees WHERE tenant_id IS ?",
+            (tenant_id,),
+        )}
+        assigned_ids = {row[0] for row in conn.execute(
+            "SELECT DISTINCT employee_id FROM assignments WHERE tenant_id IS ?",
+            (tenant_id,),
+        )}
+        evidence_emails = {row[0] for row in conn.execute(
+            f"SELECT DISTINCT lower(employee_email) FROM attendance WHERE {attendance_scope} AND site_id = ?",
+            (*attendance_params, site_id),
+        )} if _table_exists(conn, "attendance") else set()
+    finally:
+        conn.close()
+    employees_raw = []
+    canonical_ids = {row.get("employee_id") for row in plan["rows"] if row.get("employee_id")}
+    by_email = {}
+    for person in people.values():
+        by_email.setdefault((person.get("email") or "").strip().lower(), []).append(person)
+    for row in plan["rows"]:
+        person = people.get(row.get("employee_id"), {})
+        if not row.get("employee_id"):
+            candidates = by_email.get((row.get("employee_email") or "").strip().lower(), [])
+            if len(candidates) == 1:
+                person = candidates[0]
+                if person["id"] in canonical_ids:
+                    continue
+        employees_raw.append({
+            "id": person.get("id") or row.get("employee_id"), "key": row["key"],
+            "employee_user_id": row.get("employee_user_id"),
+            "name": person.get("name") or row["employee_name"],
+            "email": person.get("email") or row["employee_email"],
+            "nik": person.get("nik") or "-", "job_title": row["job_title"],
+            "cohort_source": "assignment_roster",
+        })
+    # Preserve the existing Attendance-only display for unmigrated employees.
+    # A canonical Assignment elsewhere/another period always wins over e.site_id.
+    known_ids = {row["id"] for row in employees_raw}
+    # Facts at this canonical Site must remain visible after transfer/Assignment
+    # end, even when the selected period has no schedule for that Employee.
+    employees_raw.extend(dict(person, key=f"emp_{person['id']}", cohort_source="attendance_evidence")
+                         for person in people.values() if person["id"] not in known_ids
+                         and (person.get("email") or "").strip().lower() in evidence_emails)
+    known_ids = {row["id"] for row in employees_raw}
+    employees_raw.extend(dict(person, key=f"emp_{person['id']}", cohort_source="legacy_site")
+                         for person in people.values()
+                         if person["site_id"] == site_id and person["id"] not in known_ids
+                         and person["id"] not in assigned_ids)
     employees = []
-    seen_emp_ids = set()
+    seen_emp_keys = set()
     for emp in employees_raw:
-        emp_id = emp.get("id")
         email = (emp.get("email") or "").strip().lower()
-        if not email or emp_id in seen_emp_ids:
+        if emp["key"] in seen_emp_keys:
             continue
         if client_scope_emails is not None and email not in client_scope_emails:
             continue
@@ -85998,27 +86088,24 @@ def _build_attendance_matrix(
             nik = str(emp.get("nik") or "").lower()
             if sq not in name and sq not in nik and sq not in email:
                 continue
-        seen_emp_ids.add(emp_id)
+        seen_emp_keys.add(emp["key"])
         employees.append(emp)
-    employees.sort(key=lambda x: str(x.get("name") or "").lower())
 
     conn = _db_connect()
     try:
         att_map = {}
         if _table_exists(conn, "attendance"):
             cur = conn.execute(
-                """
+                f"""
                 SELECT
                     COALESCE(date, substr(created_at, 1, 10)) AS att_date,
                     lower(employee_email) AS email,
                     action, time, late_flag, method, risk_level
                 FROM attendance
-                WHERE COALESCE(site_id, branch_id) = ?
-                  AND COALESCE(date, substr(created_at, 1, 10)) >= ?
-                  AND COALESCE(date, substr(created_at, 1, 10)) <= ?
+                WHERE {attendance_scope}
                 ORDER BY created_at ASC
                 """,
-                (site_id, start_str, end_str),
+                attendance_params,
             )
             for r in cur.fetchall():
                 em = r["email"]
@@ -86048,13 +86135,22 @@ def _build_attendance_matrix(
         if _table_exists(conn, "leave_requests"):
             cur_l = conn.execute(
                 """
-                SELECT lower(employee_email) AS email, leave_type, date_from, date_to, reason
-                FROM leave_requests
-                WHERE status = 'approved'
-                  AND date_from <= ?
-                  AND date_to >= ?
+                SELECT lr.employee_id, lower(lr.employee_email) AS email,
+                       lr.leave_type, lr.date_from, lr.date_to, lr.reason
+                FROM leave_requests lr
+                LEFT JOIN employees e ON e.id = lr.employee_id
+                LEFT JOIN users u ON u.id = lr.employee_user_id
+                WHERE lr.status = 'approved'
+                  AND COALESCE(e.tenant_id, u.tenant_id, (
+                    SELECT CASE WHEN COUNT(DISTINCT legacy.tenant_id) = 1 THEN MIN(legacy.tenant_id) END
+                    FROM employees legacy
+                    WHERE lr.employee_id IS NULL AND lr.employee_user_id IS NULL
+                      AND lower(legacy.email) = lower(lr.employee_email)
+                  )) IS ?
+                  AND lr.date_from <= ?
+                  AND lr.date_to >= ?
                 """,
-                (end_str, start_str),
+                (tenant_id, end_str, start_str),
             )
             for lr in cur_l.fetchall():
                 l_em = lr["email"]
@@ -86065,7 +86161,8 @@ def _build_attendance_matrix(
                     t_dt = datetime.strptime(l_to, "%Y-%m-%d").date()
                     c_dt = f_dt
                     while c_dt <= t_dt:
-                        leave_map[(l_em, c_dt.strftime("%Y-%m-%d"))] = {
+                        identity = lr["employee_id"] if lr["employee_id"] is not None else l_em
+                        leave_map[(identity, c_dt.strftime("%Y-%m-%d"))] = {
                             "leave_type": lr["leave_type"],
                             "reason": lr["reason"],
                         }
@@ -86077,23 +86174,25 @@ def _build_attendance_matrix(
         if _table_exists(conn, "employee_rosters"):
             roster_rows = conn.execute(
                 """
-                SELECT r.employee_id, lower(u.email) AS email, r.roster_date,
-                       r.status, sh.is_off_day
+                SELECT r.id, r.employee_id, lower(u.email) AS email, r.roster_date,
+                       r.status, r.locked_at, sh.is_off_day, sh.name AS shift_name,
+                       sh.code AS shift_code, sh.start_time, sh.end_time
                 FROM employee_rosters r
                 JOIN sites site ON site.id = r.site_id AND site.tenant_id = r.tenant_id
                 LEFT JOIN users u ON u.id = r.employee_user_id AND u.tenant_id = r.tenant_id
                 LEFT JOIN shifts sh ON sh.id = r.shift_id AND sh.tenant_id = r.tenant_id
                 WHERE r.site_id = ? AND r.roster_date BETWEEN ? AND ?
+                  AND r.tenant_id IS ?
                   AND lower(r.status) != 'cancelled'
                 """,
-                (site_id, start_str, end_str),
+                (site_id, start_str, end_str, tenant_id),
             ).fetchall()
             for roster in roster_rows:
                 # Employee identity wins; User email is compatibility for unmigrated rows.
-                identity = roster["employee_id"] if roster["employee_id"] is not None else roster["email"]
-                roster_map[(identity, roster["roster_date"])] = (
-                    bool(roster["is_off_day"]) or str(roster["status"]).lower() == "off"
-                )
+                identity = (roster["employee_id"] or plan_cells.get(roster["id"], {}).get("employee_id")
+                            or roster["email"])
+                roster_map[(identity, roster["roster_date"])] = dict(roster,
+                    is_off=bool(roster["is_off_day"]) or str(roster["status"]).lower() == "off")
     finally:
         conn.close()
 
@@ -86120,10 +86219,9 @@ def _build_attendance_matrix(
             is_wk = d["is_weekend"]
             is_future = (d_str > today_str)
             att = att_map.get((em, d_str))
-            l_info = leave_map.get((em, d_str))
-            roster_off = roster_map.get((emp.get("id"), d_str))
-            if roster_off is None:
-                roster_off = roster_map.get((em, d_str))
+            l_info = leave_map.get((emp.get("id"), d_str)) or leave_map.get((em, d_str))
+            roster = roster_map.get((emp.get("id"), d_str)) or roster_map.get((em, d_str))
+            roster_off = roster["is_off"] if roster else None
 
             if att and (att["check_in"] or att["check_out"]):
                 if att["late_flag"]:
@@ -86170,6 +86268,14 @@ def _build_attendance_matrix(
                 cls_badge = "matrix-badge--future"
                 title = "Belum Berjalan"
 
+            planned_code = ""
+            if roster:
+                planned_code = "OFF" if roster_off else (
+                    plan_cells.get(roster["id"], {}).get("shift_code") or roster["shift_code"] or "?"
+                )
+                planned_time = "OFF" if roster_off else f"{roster['start_time'] or '-'} – {roster['end_time'] or '-'}"
+                title += f" · Roster: {roster['shift_name'] or planned_code} ({planned_time})"
+                title += " · Final" if roster["locked_at"] else " · Belum Final"
             cells.append({
                 "date": d_str,
                 "code": code,
@@ -86177,6 +86283,8 @@ def _build_attendance_matrix(
                 "title": title,
                 "is_weekend": is_wk,
                 "is_today": d["is_today"],
+                "roster_id": roster["id"] if roster else None,
+                "planned_code": planned_code,
             })
 
         kpi_total_present += count_h
@@ -86185,6 +86293,10 @@ def _build_attendance_matrix(
         kpi_total_absent += count_a
 
         rows.append({
+            "key": emp["key"],
+            "employee_id": emp.get("id"),
+            "employee_user_id": emp.get("employee_user_id"),
+            "cohort_source": emp["cohort_source"],
             "no": idx,
             "name": emp_name,
             "nik": emp_nik,
@@ -86241,7 +86353,12 @@ def _build_attendance_matrix(
         "prev_month": prev_month,
         "next_month": next_month,
         "payroll_schedule": schedule,
-        "scheme_label": "1 - Akhir Bulan" if schedule == "MONTH_END" else "16 - 15 Bulan Berikutnya",
+        "scheme_label": period_info["scheme_label"],
+        "planned_hk": plan["grand_total_hk"],
+        "planned_off": plan["grand_total_off"],
+        "fact_source": "attendance_compatibility_projection",
+        "legacy_employee_count": sum(emp["cohort_source"] == "legacy_site" for emp in employees),
+        "evidence_employee_count": sum(emp["cohort_source"] == "attendance_evidence" for emp in employees),
         "days": days,
         "rows": rows,
         "daily_totals": daily_totals,
@@ -86251,6 +86368,7 @@ def _build_attendance_matrix(
         "kpi_late": kpi_total_late,
         "kpi_leave": kpi_total_leave,
         "kpi_absent": kpi_total_absent,
+        "kpi_off": sum(row["count_off"] for row in rows),
     }
 
 
@@ -89647,22 +89765,10 @@ def admin_bp() -> Blueprint:
         # The primary period matrix is a Project workforce view.  The Employee
         # filter below belongs only to the operational result list and must not
         # hide other active Project employees from this matrix.
-        matrix_assignments = (
-            _list_roster_assignment_options(
-                tenant_id=tenant_id,
-                client_id=client_scope,
-                site_id=site_id,
-                date_from=matrix_date_from,
-                date_to=matrix_date_to,
-                include_without_account=True,
-            )
-            if site_id
-            else []
+        matrix_assignments, matrix_rosters = (
+            _project_matrix_inputs(matrix_site, matrix_date_from, matrix_date_to)
+            if matrix_site else ([], [])
         )
-        matrix_rosters = _list_employee_rosters(
-            tenant_id=tenant_id, site_id=site_id,
-            date_from=matrix_date_from, date_to=matrix_date_to,
-        ) if site_id else []
         if client_scope and roster_tab == "rotation":
             matrix_rosters = [row for row in matrix_rosters if str(row.get("source") or "").lower() == "rotation_template"]
         all_roster_matrix = build_roster_matrix(
@@ -89701,6 +89807,7 @@ def admin_bp() -> Blueprint:
             show_roster_authoring=bool(project_context or roster_page == "add"),
             show_roster_results=bool(project_context or roster_page != "add"),
             matrix_order_storage_key=f"roster-matrix-order:v1:{tenant_id}:{user.id}:{site_id}",
+            matrix_peer_available=_matrix_peer_available(user, "admin.attendance"),
             roster_tab=roster_tab,
             duty_coverage_modal_open=duty_coverage_modal_open,
             month_key=month_key,
@@ -98110,13 +98217,17 @@ def admin_bp() -> Blueprint:
                         selected_site.get("timezone") or "Asia/Jakarta"
                     ).date()
                     filter_month = f"{today_dt.year:04d}-{today_dt.month:02d}"
-                matrix_data = _build_attendance_matrix(
-                    site_id=int(selected_site["id"]),
-                    period_key=filter_month,
-                    payroll_schedule=cutoff_scheme,
-                    search_query=filter_search or None,
-                    client_scope_emails=client_scope_emails,
-                )
+                try:
+                    matrix_data = _build_attendance_matrix(
+                        site_id=int(selected_site["id"]),
+                        period_key=filter_month,
+                        payroll_schedule=cutoff_scheme,
+                        search_query=filter_search or None,
+                        client_scope_emails=client_scope_emails,
+                    )
+                except ValueError as exc:
+                    return str(exc), 400
+                filter_month = matrix_data["period_key"]
                 helper_text = (
                     f"Matriks Kehadiran 1 Periode Gaji ({matrix_data['period_start_fmt']} s/d {matrix_data['period_end_fmt']}) "
                     f"mengikuti skema project: {matrix_data['scheme_label']}."
@@ -98248,6 +98359,7 @@ def admin_bp() -> Blueprint:
             filter_range_to=filter_range_to,
             filter_month=filter_month,
             matrix_data=matrix_data,
+            matrix_peer_available=_matrix_peer_available(user, "admin.rosters"),
             manual_items=manual_items,
             manual_status=manual_status,
             manual_pending_count=manual_pending_count,

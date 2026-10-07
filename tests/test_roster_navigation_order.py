@@ -199,10 +199,10 @@ def test_browser_navigation_dates_order_reload_scope_and_five_steps(r1b_db):
             conn.execute("UPDATE assignments SET end_date='2026-09-30' WHERE employee_user_id=94000")
             conn.commit(); conn.close()
             page.reload(wait_until='networkidle')
-            assert 'user_94000' not in keys()
+            assert 'emp_93000' not in keys()
             page.locator('[data-matrix-row-move="down"]').first.click()
             saved = page.locator('[data-roster-matrix-reorderable]').evaluate("el => JSON.parse(localStorage.getItem(el.dataset.orderStorageKey))")
-            assert 'user_94000' in saved
+            assert 'emp_93000' in saved
             page.goto('/dashboard/admin/rosters?site_id=91200&period_start=2026-09-01', wait_until='networkidle')
             assert_order(saved)
             assert page.locator('[data-matrix-row-number]').all_text_contents() == list(map(str, range(1, 9)))

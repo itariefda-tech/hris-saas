@@ -237,12 +237,19 @@ def build_roster_matrix(
 
     # 3. Index assignments by employee_user_id and employee_id
     employee_dict: dict[str, dict[str, Any]] = {}
+    # Legacy dated rows without employee_id reuse a proven account-to-Employee
+    # link from this exact projection. Ambiguous account links stay separate.
+    candidates_by_user: dict[Any, set] = {}
+    for item in list(assignments or []) + rosters:
+        if item.get("employee_user_id") and item.get("employee_id"):
+            candidates_by_user.setdefault(item["employee_user_id"], set()).add(item["employee_id"])
+    employee_by_user = {user: next(iter(ids)) for user, ids in candidates_by_user.items() if len(ids) == 1}
 
     if assignments:
         for a in assignments:
             user_id = a.get("employee_user_id")
-            emp_id = a.get("employee_id")
-            key = f"user_{user_id}" if user_id else f"emp_{emp_id}"
+            emp_id = a.get("employee_id") or employee_by_user.get(user_id)
+            key = f"emp_{emp_id}" if emp_id else f"user_{user_id}"
             if key not in employee_dict:
                 name = a.get("employee_name") or a.get("employee_email") or "Employee"
                 job_title = a.get("job_title") or "-"
@@ -265,8 +272,8 @@ def build_roster_matrix(
     # 4. Process roster records
     for r in rosters:
         user_id = r.get("employee_user_id")
-        emp_id = r.get("employee_id")
-        key = f"user_{user_id}" if user_id else f"emp_{emp_id}"
+        emp_id = r.get("employee_id") or employee_by_user.get(user_id)
+        key = f"emp_{emp_id}" if emp_id else f"user_{user_id}"
 
         if key not in employee_dict:
             name = r.get("employee_name") or r.get("employee_email") or "Employee"
@@ -288,6 +295,8 @@ def build_roster_matrix(
             }
 
         # If job_title wasn't known from assignment, update it from roster
+        if not employee_dict[key]["employee_user_id"] and user_id:
+            employee_dict[key]["employee_user_id"] = user_id
         if employee_dict[key]["job_title"] in ("-", "", None) and r.get("job_title"):
             employee_dict[key]["job_title"] = r["job_title"]
 
@@ -295,7 +304,7 @@ def build_roster_matrix(
         if not r_date:
             continue
 
-        is_off = bool(r.get("is_off_day"))
+        is_off = bool(r.get("is_off_day")) or str(r.get("status") or "").lower() == "off"
         shift_name = r.get("shift_name") or ("Off Day" if is_off else "Shift")
         shift_code = _normalize_shift_code(r.get("shift_code"), shift_name, is_off)
         if shift_code == "O":

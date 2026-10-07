@@ -425,6 +425,11 @@ Roster tetap mengikuti [ADR-004](../../04-DECISIONS/ADR-004-roster-daily-schedul
 Client tetap owner komersial. Tidak boleh ada selector lokasi atau writer kedua.
 Employment, Position, Assignment, schedule, dan Compensation tetap punya batas jelas.
 
+Matriks Roster dan Matriks Presensi berbagi Project, periode, cohort Assignment,
+serta interaksi/urutan browser sesuai [kontrak matriks](../../05-MODULES/attendance.md#keterikatan-matriks-roster-dan-matriks-presensi).
+Keterikatan tampilan ini bukan gate finalisasi Attendance atau persetujuan Payroll;
+sumber punch matriks masih compatibility projection dan ADR-005 tetap berlaku.
+
 Existing software certification hanya membuktikan flow representatif. Audit terbaru
 menemukan F01–F15 dan gap workbook; F01/F02/F03/F06 ditutup lokal pada Batch 1,
 sedangkan temuan lain tetap terbuka; status functional lama tidak

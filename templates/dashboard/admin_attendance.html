@@ -1,4 +1,5 @@
 {% extends "dashboard/base.html" %}
+{% from 'dashboard/_project_matrix_controls.html' import pan_hint, employee_heading, employee_moves %}
 {% set active = "attendance" %}
 {% if report_view == 'matrix' %}
   {% set heading = "Matriks Presensi" %}
@@ -13,6 +14,7 @@
 
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_global.css') }}?v={{ boot_id|default('') }}" />
+{% if report_view == 'matrix' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/project_matrix.css') }}?v={{ boot_id|default('') }}" />{% endif %}
 {% endblock %}
 
 {% block body %}
@@ -402,6 +404,8 @@
       <!-- ========================================================================= -->
       <!-- MATRIX TOOLBAR & CALENDAR GRID VIEW                                      -->
       <!-- ========================================================================= -->
+      <div data-matrix-reorderable data-order-storage-key="roster-matrix-order:v1:{{ selected_site.tenant_id }}:{{ user.id }}:{{ selected_site.id }}">
+      <span class="sr-only" data-matrix-order-status role="status" aria-live="polite"></span>
       <div class="attendance-matrix-toolbar">
         <div class="attendance-matrix-toolbar__left">
           <span class="matrix-toolbar-title">
@@ -413,17 +417,13 @@
           <span class="matrix-toolbar-count">
             Total: <strong>{{ matrix_data.total_employees }} Karyawan</strong>
           </span>
-          <span class="matrix-toolbar-hint" title="Tahan tombol Shift lalu klik &amp; geser mouse untuk scroll horizontal" style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:650; color:var(--muted); margin-left:6px; padding:3px 9px; border-radius:6px; background:color-mix(in srgb, var(--panel) 75%, var(--border));">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/>
-              <path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/>
-              <path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/>
-              <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.83L7 13"/>
-            </svg>
-            Shift + Drag untuk geser
-          </span>
+          {{ pan_hint() }}
+          <span class="matrix-toolbar-count">Rencana Project: {{ matrix_data.planned_hk }} HK · {{ matrix_data.planned_off }} OFF</span>
+          {% if matrix_data.legacy_employee_count %}<span class="matrix-toolbar-count">{{ matrix_data.legacy_employee_count }} karyawan belum memiliki Assignment</span>{% endif %}
+          {% if matrix_data.evidence_employee_count %}<span class="matrix-toolbar-count">{{ matrix_data.evidence_employee_count }} karyawan dengan presensi di luar daftar Roster periode ini</span>{% endif %}
         </div>
         <div class="attendance-matrix-toolbar__right">
+          {% if matrix_peer_available %}<a class="btn secondary btn-compact" data-matrix-peer href="{{ url_for('admin.rosters', site_id=selected_site.id, month=matrix_data.period_key) }}">Matriks Roster &rarr;</a>{% endif %}
           {% if matrix_data.prev_month %}
           <a class="btn secondary btn-compact" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix', month=matrix_data.prev_month, search=filter_search) }}" title="Bulan Sebelumnya">
             &larr; {{ matrix_data.prev_month }}
@@ -442,15 +442,13 @@
       </div>
 
       <!-- HORIZONTAL SCROLLING MATRIX TABLE -->
-      <div class="attendance-matrix-container" tabindex="0" role="region" aria-label="Matriks Kehadiran Periode Gaji">
+      <div class="attendance-matrix-container" data-matrix-pan tabindex="0" role="region" aria-label="Matriks Kehadiran Periode Gaji">
         <table class="attendance-matrix-table" id="attendanceMatrixTable" aria-label="Matriks Kehadiran">
           <thead>
             <tr>
               <th class="sticky-col col-no" rowspan="2" scope="col">NO</th>
               <th class="sticky-col col-emp-compact" rowspan="2" scope="col">
-                <div class="matrix-emp-compact">
-                  <span style="font-size:11px; font-weight:800; letter-spacing:0.04em;">KARYAWAN / JABATAN</span>
-                </div>
+                {{ employee_heading('KARYAWAN / JABATAN') }}
               </th>
               <th class="col-date-heading" colspan="{{ matrix_data.days|length }}" scope="colgroup">
                 <div class="matrix-head-legend-strip">
@@ -477,14 +475,18 @@
           <tbody>
             {% if matrix_data.rows %}
             {% for row in matrix_data.rows %}
-            <tr class="matrix-row">
-              <td class="sticky-col col-no">{{ row.no }}</td>
+            <tr class="matrix-row" data-matrix-row data-employee-key="{{ row.key }}" data-cohort-source="{{ row.cohort_source }}"{% if row.employee_id and row.employee_user_id %} data-order-legacy-key="user_{{ row.employee_user_id }}"{% endif %}>
+              <td class="sticky-col col-no" data-matrix-row-number>{{ row.no }}</td>
               <td class="sticky-col col-emp-compact">
+                <div class="matrix-emp-cell">
                 <div class="matrix-emp-compact" title="{{ row.name }} · {{ row.nik }} · {{ row.job_title }}">
                   <strong class="matrix-emp-name">{{ row.name }}</strong>
                   <span class="matrix-emp-job">
                     {% if row.nik and row.nik != '-' %}<span class="matrix-emp-nik">{{ row.nik }}</span> &bull; {% endif %}{{ row.job_title }}
                   </span>
+                  {% if row.cohort_source == 'attendance_evidence' %}<span class="matrix-plan-code">Di luar daftar Roster periode ini</span>{% endif %}
+                </div>
+                {{ employee_moves(row.name, loop.first, loop.last) }}
                 </div>
               </td>
               {% for cell in row.cells %}
@@ -492,6 +494,7 @@
                 <span class="matrix-att-badge {{ cell.cls }}" title="{{ cell.title }}" aria-label="{{ row.name }} {{ cell.date }}: {{ cell.code }}">
                   {{ cell.code }}
                 </span>
+                {% if cell.planned_code %}<span class="matrix-plan-code" title="{{ cell.title }}" data-roster-id="{{ cell.roster_id }}">{{ cell.planned_code }}</span>{% endif %}
               </td>
               {% endfor %}
               <td class="sticky-col-right col-att-hadir"><strong>{{ row.total_hadir }}</strong></td>
@@ -539,7 +542,7 @@
                 <strong class="matrix-grand-val" title="Total Alpa">{{ matrix_data.kpi_absent }}</strong>
               </td>
               <td class="sticky-col-right col-att-off">
-                <strong class="matrix-grand-val" title="Total Off">-</strong>
+                <strong class="matrix-grand-val" title="Total Off">{{ matrix_data.kpi_off }}</strong>
               </td>
             </tr>
           </tfoot>
@@ -547,9 +550,12 @@
         </table>
       </div>
 
+      </div>
+      <script src="{{ url_for('static', filename='js/roster_matrix_order.js') }}?v={{ boot_id|default('') }}"></script>
+      <script src="{{ url_for('static', filename='js/project_matrix_pan.js') }}?v={{ boot_id|default('') }}"></script>
       <!-- MATRIX LEGEND DECK -->
       <div class="attendance-matrix-legend">
-        <div class="attendance-matrix-legend__title">Keterangan / Legenda Status:</div>
+        <div class="attendance-matrix-legend__title">Keterangan / Legenda Status:<span class="matrix-plan-code">Kode di bawah status menunjukkan shift rencana pada Roster.</span></div>
         <div class="attendance-matrix-legend__items">
           <div class="attendance-matrix-legend__item">
             <span class="matrix-att-badge matrix-badge--present">H</span>
@@ -857,86 +863,6 @@
     }
   })();
 
-  // Matrix Hand-Pan Plugin (Shift + Mouse Drag horizontal scroll)
-  (() => {
-    const container = document.querySelector('.attendance-matrix-container');
-    if (!container) return;
 
-    let isShiftPressed = false;
-    let isDown = false;
-    let startX = 0;
-    let scrollLeft = 0;
-
-    const setShiftState = (pressed) => {
-      isShiftPressed = pressed;
-      if (pressed) {
-        container.classList.add('is-shift-down');
-      } else {
-        container.classList.remove('is-shift-down');
-        if (isDown) stopPan();
-      }
-    };
-
-    const stopPan = () => {
-      isDown = false;
-      container.classList.remove('is-panning');
-      document.body.classList.remove('matrix-panning-active');
-    };
-
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Shift') setShiftState(true);
-    });
-
-    window.addEventListener('keyup', (e) => {
-      if (e.key === 'Shift') setShiftState(false);
-    });
-
-    window.addEventListener('blur', () => {
-      setShiftState(false);
-      stopPan();
-    });
-
-    container.addEventListener('mouseenter', (e) => {
-      if (e.shiftKey) setShiftState(true);
-    });
-
-    container.addEventListener('mousemove', (e) => {
-      if (e.shiftKey !== isShiftPressed) {
-        setShiftState(e.shiftKey);
-      }
-    });
-
-    container.addEventListener('mouseleave', () => {
-      if (!isDown) {
-        container.classList.remove('is-shift-down');
-      }
-    });
-
-    container.addEventListener('mousedown', (e) => {
-      if (!e.shiftKey || e.button !== 0) return;
-      isDown = true;
-      startX = e.pageX - container.offsetLeft;
-      scrollLeft = container.scrollLeft;
-      container.classList.add('is-panning');
-      document.body.classList.add('matrix-panning-active');
-      e.preventDefault();
-    });
-
-    window.addEventListener('mousemove', (e) => {
-      if (!isDown) return;
-      if (!e.shiftKey) {
-        stopPan();
-        return;
-      }
-      e.preventDefault();
-      const x = e.pageX - container.offsetLeft;
-      const walk = (x - startX);
-      container.scrollLeft = scrollLeft - walk;
-    });
-
-    window.addEventListener('mouseup', () => {
-      if (isDown) stopPan();
-    });
-  })();
 </script>
 {% endblock %}
