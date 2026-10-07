@@ -108,6 +108,9 @@ def test_organization_clients_page_combined_and_filtered(org_ui_db):
         # 4. Form Tambah Client & Daftar Client digabung pada satu halaman
         assert "panel-add-client" in html
         assert 'id="add-client"' in html
+        assert 'org-form-grid--4col' in html
+        assert 'id="toggleAddClientBtn"' in html
+        assert 'Buka Form' in html
         assert 'name="client_name" placeholder="Contoh: PT Sinar Berkah" required' in html
         assert "panel-client-list" in html
         assert 'id="clientTableBody"' in html
@@ -140,6 +143,8 @@ def test_organization_locations_page_combined_and_filtered(org_ui_db):
         # 3. Form Tambah Site & Daftar Site digabung pada satu halaman
         assert "panel-add-site" in html
         assert 'id="add-site"' in html
+        assert 'id="toggleAddSiteBtn"' in html
+        assert 'Buka Form' in html
         assert 'name="name" placeholder="Nama site" required' in html
         assert "Akses PIC Dashboard Client dikelola dari profil Client" in html
         assert "panel-site-list" in html
@@ -235,6 +240,21 @@ def test_organization_browser_visual_capture(org_ui_db, tmp_path):
                 assert page.locator(".org-top-nav").is_visible()
                 assert page.locator("#panel-add-client").is_visible()
                 assert page.locator("#panel-client-list").is_visible()
+
+                # Verify default collapsed state
+                assert not page.locator("#client-name").is_visible()
+                assert "Buka Form" in page.locator("#toggleAddClientBtn").inner_text()
+
+                # Click to expand
+                page.locator("#toggleAddClientBtn").click()
+                assert page.locator("#client-name").is_visible()
+                assert "Ciutkan Form" in page.locator("#toggleAddClientBtn").inner_text()
+
+                # Click to collapse again
+                page.locator("#toggleAddClientBtn").click()
+                assert not page.locator("#client-name").is_visible()
+                assert "Buka Form" in page.locator("#toggleAddClientBtn").inner_text()
+
                 screenshot_clients = tmp_path / "organization-light-clients.png"
                 page.screenshot(path=str(screenshot_clients), full_page=True)
                 assert screenshot_clients.exists()
@@ -245,6 +265,21 @@ def test_organization_browser_visual_capture(org_ui_db, tmp_path):
                 assert page.locator(".org-top-nav").is_visible()
                 assert page.locator("#panel-add-site").is_visible()
                 assert page.locator("#panel-site-list").is_visible()
+
+                # Verify default collapsed state
+                assert not page.locator("#site-name").is_visible()
+                assert "Buka Form" in page.locator("#toggleAddSiteBtn").inner_text()
+
+                # Click to expand
+                page.locator("#toggleAddSiteBtn").click()
+                assert page.locator("#site-name").is_visible()
+                assert "Ciutkan Form" in page.locator("#toggleAddSiteBtn").inner_text()
+
+                # Click to collapse again
+                page.locator("#toggleAddSiteBtn").click()
+                assert not page.locator("#site-name").is_visible()
+                assert "Buka Form" in page.locator("#toggleAddSiteBtn").inner_text()
+
                 screenshot_locations = tmp_path / "organization-light-locations.png"
                 page.screenshot(path=str(screenshot_locations), full_page=True)
                 assert screenshot_locations.exists()

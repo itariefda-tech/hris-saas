@@ -455,6 +455,11 @@ html[data-theme="dark"] .org-card__icon--rose { background: rgba(239, 68, 68, 0.
   gap: 16px !important;
 }
 
+.org-card__body.is-collapsed,
+.org-card__body[hidden] {
+  display: none !important;
+}
+
 /* ── Filter & Search Toolbar (AGENTS.md) ── */
 .org-filter-bar {
   display: flex !important;
@@ -649,8 +654,21 @@ html[data-theme="dark"] .org-sub-nav-btn.active {
   gap: 14px 18px !important;
 }
 
+.org-form-grid--4col {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 14px 16px !important;
+}
+
+@media (max-width: 1200px) {
+  .org-form-grid--4col {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
 @media (max-width: 680px) {
-  .org-form-grid {
+  .org-form-grid,
+  .org-form-grid--4col {
     grid-template-columns: 1fr !important;
   }
 }
