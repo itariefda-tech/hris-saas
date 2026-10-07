@@ -260,12 +260,18 @@
   ["period_start", "period_end", "owner", "severity"].forEach((key) => {
     if (initial.get(key)) form.elements[key].value = initial.get(key);
   });
-  if (clientSelect && initial.get("client_id") && [...clientSelect.options].some((option) => option.value === initial.get("client_id"))) {
+  if (clientSelect && initial.get("client_id") && clientSelect.options && [...clientSelect.options].some((option) => option.value === initial.get("client_id"))) {
     clientSelect.value = initial.get("client_id");
     renderSites();
   }
-  if (siteSelect && initial.get("site_id") && [...siteSelect.options].some((option) => option.value === initial.get("site_id"))) {
-    siteSelect.value = initial.get("site_id");
+  if (siteSelect && initial.get("site_id")) {
+    if (siteSelect.options) {
+      if ([...siteSelect.options].some((option) => option.value === initial.get("site_id"))) {
+        siteSelect.value = initial.get("site_id");
+      }
+    } else {
+      siteSelect.value = initial.get("site_id");
+    }
   }
   load();
 })();

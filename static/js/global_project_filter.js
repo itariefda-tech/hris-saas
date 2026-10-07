@@ -17,7 +17,9 @@
     '/dashboard/admin/timesheets',
     '/dashboard/admin/overtime',
     '/dashboard/admin/work-time/review',
+    '/dashboard/admin/work-time-review',
     '/dashboard/admin/work-time/reconciliation',
+    '/dashboard/admin/work-time-reconciliation',
     '/dashboard/admin/employees/movement-status'
   ]);
 
