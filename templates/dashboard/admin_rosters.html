@@ -148,7 +148,7 @@
   }
   .roster-selection-menu .btn { width:100%; text-align:left; }
   .roster-list-panel [hidden] { display:none !important; }
-  .roster-shell { display:flex; flex-direction:column; min-width:0; width:100%; gap:var(--roster-panel-gap, 14px); margin:0; }
+  .roster-shell { display:flex; flex-direction:column; min-width:0; width:100%; gap:var(--roster-panel-gap, 16px); margin:0; }
   .roster-filter-grid,
   .roster-form-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; align-items:end; }
   .roster-form-grid .full { grid-column:1 / -1; }
@@ -169,14 +169,14 @@
   .roster-daily-form-grid .btn-row > .btn { flex:0 0 auto; width:auto; min-width:140px; }
   .roster-holiday-form-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; align-items:start; }
   .roster-holiday-form-grid .form-row { grid-template-columns:1fr; gap:6px; align-content:start; }
-  .roster-list-panel { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; min-width:0; width:100%; }
+  .roster-list-panel { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; min-width:0; width:100%; }
   .roster-daily-editor [hidden] { display:none !important; }
   .roster-daily-editor #roster-bulk-field { min-width:0; padding:14px 16px; border:1px solid var(--border); border-radius:12px; gap:10px; }
   .roster-daily-editor #roster-bulk-field > .label { margin:0; font-weight:700; }
   .roster-daily-editor #roster-bulk-field > .roster-bulk-option { padding:8px 0 10px; border-bottom:1px solid var(--border); }
   .roster-daily-editor .roster-bulk-selection { max-height:180px; border-color:var(--border); }
   .roster-daily-editor .roster-bulk-selection .roster-bulk-option { border-bottom-color:var(--border); }
-  .roster-daily-editor { display:flex; flex-direction:column; gap:var(--roster-panel-gap, 14px); margin:0; }
+  .roster-daily-editor { display:flex; flex-direction:column; gap:var(--roster-panel-gap, 16px); margin:0; }
   .daily-shift-setup { display:flex; flex-direction:column; gap:12px; padding-bottom:14px; border-bottom:1px solid var(--border); margin:0; }
   .daily-shift-setup-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
   .daily-shift-setup-head h3, .daily-shift-setup-head p { margin:0; }
@@ -364,7 +364,7 @@
   .roster-holiday-form-grid .btn-row > .btn,
   .roster-tool-card > .btn-row > .btn { flex:0 0 auto; width:auto; min-width:140px; }
   .roster-tools-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin:0; }
-  .roster-tool-card { display:flex; flex-direction:column; gap:var(--roster-panel-gap, 14px); margin:0; }
+  .roster-tool-card { display:flex; flex-direction:column; gap:var(--roster-panel-gap, 16px); margin:0; }
   .roster-tool-card select[multiple] { min-height:112px; }
   .roster-copy-progress-card { width:min(420px, calc(100vw - 32px)); display:grid; gap:16px; text-align:center; }
   .roster-copy-progress-icon { width:54px; height:54px; margin:0 auto; border-radius:50%; display:grid; place-items:center; background:rgba(59,130,246,.16); color:#93c5fd; font-size:18px; font-weight:800; box-shadow:0 0 0 8px rgba(59,130,246,.07); }
@@ -558,7 +558,7 @@
   .roster-matrix-shell {
     display: flex;
     flex-direction: column;
-    gap: var(--roster-panel-gap, 14px);
+    gap: var(--roster-panel-gap, 16px);
     min-width: 0;
     width: 100%;
     max-width: 100%;
@@ -1204,7 +1204,7 @@
     padding: 0 10px;
   }
 
-  .roster-period-matrix-panel { display:grid; gap:var(--roster-panel-gap, 14px); margin:0; }
+  .roster-period-matrix-panel { display:flex; flex-direction:column; gap:0; margin:0; }
   .roster-period-filter-bar { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; justify-content:space-between; }
   .roster-period-filter-bar .input { width:100%; min-width:0; height:40px; border-radius:10px; border:1.5px solid var(--border); font-size:13.5px; }
   .matrix-emp-cell { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; }
@@ -1525,8 +1525,8 @@
        </form>
      </div>
      {{ roster_matrix_table(all_roster_matrix, "Matriks Work Schedule", "Belum ada data roster pada project dan periode yang dipilih.", reorderable=filters.site_id, order_storage_key=matrix_order_storage_key, export_url=(url_for('admin.rosters_matrix_export', site_id=filters.site_id, period_start=period_start) if filters.site_id else none)) }}
+     <script src="{{ url_for('static', filename='js/roster_matrix_order.js') }}?v={{ boot_id|default('') }}"></script>
    </section>
-   <script src="{{ url_for('static', filename='js/roster_matrix_order.js') }}?v={{ boot_id|default('') }}"></script>
    {% endif %}
    {% if show_roster_authoring %}
    <section class="card roster-method-panel hr-binder" aria-label="Metode Roster">

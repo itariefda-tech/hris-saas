@@ -2,7 +2,7 @@
 {% set scheduled_change_modal_open = rotation_view == 'scheduled_changes' %}
 {% set history_modal_open = rotation_view == 'history' %}
 {% set rotation_view = 'crews' %}
-<section class="rotation-shell" data-rotation-ui>
+<section class="rotation-shell" data-rotation-ui{% if not show_roster_authoring and not (user.role == 'client_admin' and show_roster_results) %} style="display:contents;"{% endif %}>
   {% if roster_tab == "rotation" and show_roster_authoring %}
   {% if not rotation or not rotation.schema_ready %}
   <div class="alert error" role="alert">

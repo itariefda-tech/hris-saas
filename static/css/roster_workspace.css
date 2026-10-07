@@ -8,10 +8,10 @@
 #rosterWorkspace.roster-workspace,
 .roster-workspace,
 .roster-shell {
-  --roster-panel-gap: 14px;
+  --roster-panel-gap: 16px;
   display: flex;
   flex-direction: column;
-  gap: var(--roster-panel-gap, 14px);
+  gap: var(--roster-panel-gap, 16px);
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
@@ -32,6 +32,10 @@
 #rosterWorkspace > *,
 .roster-workspace > *,
 .roster-shell > *,
+.roster-shell > section,
+.roster-shell > nav,
+.roster-shell > div,
+.roster-shell > form,
 #rosterWorkspace > section > *,
 .roster-workspace > section > *,
 .roster-shell > section > * {
@@ -44,10 +48,15 @@
 .roster-shell > section {
   display: flex;
   flex-direction: column;
-  gap: var(--roster-panel-gap, 14px);
+  gap: var(--roster-panel-gap, 16px);
   margin: 0;
   padding: 0;
   width: 100%;
+}
+
+/* Ghost / empty rotation shells with only modals should not generate flex gap */
+.rotation-shell:not(:has(.card)):not(:has([data-roster-group-setup])):not(:has(.alert)):not(:has([data-roster-scoped-list])) {
+  display: contents !important;
 }
 
 #rosterWorkspace > section[hidden],
@@ -93,7 +102,7 @@ html[data-theme="light"] .work-rules-project-filter-panel {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 11px 18px;
+  padding: 14px 22px;
   margin: 0;
   border-bottom: 1.5px solid rgba(37, 99, 235, 0.28);
   background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.24) 100%);
@@ -150,7 +159,7 @@ html[data-theme="light"] .exec-card__icon--blue {
 
 .work-rules-project-filter-panel .exec-card__body,
 .roster-scope-card .exec-card__body {
-  padding: 13px 18px;
+  padding: 16px 22px;
 }
 
 .roster-scope-form,
@@ -473,6 +482,9 @@ html[data-theme="light"] .project-kpi.roster-kpi {
 .card.roster-period-matrix-panel,
 .roster-period-matrix-panel {
   position: relative;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
   background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   border-radius: 16px;
@@ -495,7 +507,7 @@ html[data-theme="light"] .roster-period-matrix-panel {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 14px 20px;
+  padding: 14px 22px;
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--panel) 96%, var(--accent) 2%);
   margin: 0;
@@ -535,11 +547,11 @@ html[data-theme="light"] .roster-period-filter-bar {
 
 /* Matrix Table Shell */
 .roster-matrix-shell {
-  padding: 16px 20px;
+  padding: 18px 22px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: var(--roster-panel-gap, 14px);
+  gap: var(--roster-panel-gap, 16px);
   margin: 0;
 }
 
@@ -791,7 +803,7 @@ html[data-theme="light"] .card.roster-list-panel {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 14px 20px;
+  padding: 14px 22px;
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--panel) 96%, var(--accent) 2%);
   margin: 0;
@@ -800,8 +812,8 @@ html[data-theme="light"] .card.roster-list-panel {
 .card.roster-list-panel > .roster-selection-toolbar,
 .card.roster-list-panel > .roster-list-filter-grid,
 .card.roster-list-panel > div {
-  margin-left: 20px;
-  margin-right: 20px;
+  margin-left: 22px;
+  margin-right: 22px;
 }
 
 .roster-selection-toolbar {
@@ -824,6 +836,10 @@ html[data-theme="light"] .card.roster-list-panel {
    6. SUB-HALAMAN 2: ADD ROSTER AUTHORING PANEL (.roster-method-panel)
    ========================================================================== */
 .card.roster-method-panel.hr-binder {
+  position: relative;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
   background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   border-radius: 16px;
@@ -857,7 +873,7 @@ html[data-theme="light"] .tabs.hr-binder-tabs.roster-method-toggle {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 14px 24px;
+  padding: 12px 22px;
   font-size: 13.5px;
   font-weight: 750;
   color: var(--muted);
@@ -904,10 +920,10 @@ html[data-theme="light"] .tab-btn.hr-binder-tab.active {
 }
 
 .hr-binder-panel.roster-method-content {
-  padding: 20px;
+  padding: 20px 22px;
   display: flex;
   flex-direction: column;
-  gap: var(--roster-panel-gap, 14px);
+  gap: var(--roster-panel-gap, 16px);
   margin: 0;
 }
 
@@ -917,14 +933,14 @@ html[data-theme="light"] .tab-btn.hr-binder-tab.active {
   background: var(--panel) !important;
   border: 1px solid var(--border) !important;
   border-radius: 14px !important;
-  padding: 20px !important;
+  padding: 20px 22px !important;
   box-shadow: none !important;
   margin: 0 !important;
   width: 100% !important;
   box-sizing: border-box !important;
   display: flex !important;
   flex-direction: column !important;
-  gap: var(--roster-panel-gap, 14px) !important;
+  gap: var(--roster-panel-gap, 16px) !important;
 }
 
 html[data-theme="light"] .roster-daily-editor.card,
@@ -994,7 +1010,7 @@ html[data-theme="light"] .rotation-setup.card {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--roster-panel-gap, 14px);
+  gap: var(--roster-panel-gap, 16px);
 }
 
 html[data-theme="light"] .card.roster-tool-card,
@@ -1034,7 +1050,7 @@ html[data-theme="light"] .card.rotation-card {
 .rotation-shell {
   display: flex;
   flex-direction: column;
-  gap: var(--roster-panel-gap, 14px);
+  gap: var(--roster-panel-gap, 16px);
   margin: 0;
   width: 100%;
 }
@@ -1044,6 +1060,6 @@ html[data-theme="light"] .card.rotation-card {
 .rotation-stack {
   display: flex;
   flex-direction: column;
-  gap: var(--roster-panel-gap, 14px);
+  gap: var(--roster-panel-gap, 16px);
   margin: 0;
 }
