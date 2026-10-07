@@ -2528,7 +2528,9 @@ html[data-theme="light"] .attendance-scheme-badge--mid_month {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
   padding: 12px 18px;
   margin-bottom: 14px;
   border-radius: 12px;
@@ -2545,15 +2547,21 @@ html[data-theme="light"] .attendance-matrix-toolbar {
   display: flex;
   align-items: center;
   gap: 12px;
-  flex-wrap: wrap;
-  min-width: 0;
-  max-width: 100%;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: max-content;
+  max-width: none;
+  white-space: nowrap;
 }
 
 .matrix-toolbar-title {
   font-size: 14px;
   font-weight: 600;
   color: var(--text);
+}
+
+.attendance-matrix-toolbar .matrix-toolbar-title {
+  white-space: nowrap;
 }
 
 .matrix-toolbar-title strong {
@@ -2573,6 +2581,11 @@ html[data-theme="light"] .attendance-matrix-toolbar {
   color: var(--muted);
 }
 
+.attendance-matrix-toolbar .matrix-toolbar-badge {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .matrix-toolbar-count {
   font-size: 12.5px;
   color: var(--muted);
@@ -2583,18 +2596,39 @@ html[data-theme="light"] .attendance-matrix-toolbar {
   font-weight: 750;
 }
 
+.attendance-matrix-warning-short {
+  display: none;
+}
+
 .attendance-matrix-toolbar__right {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
-  min-width: 0;
-  max-width: 100%;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  min-width: max-content;
+  max-width: none;
+  white-space: nowrap;
 }
 
 .attendance-matrix-toolbar__right .btn {
   flex: 0 0 auto;
   white-space: nowrap;
+}
+
+.attendance-matrix-toolbar__right .attendance-matrix-month-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  min-width: 34px;
+  padding: 4px 0 !important;
+  font-size: 17px !important;
+  line-height: 1;
+}
+
+.attendance-matrix-month-nav span {
+  display: block;
 }
 
 .btn-compact {
@@ -2603,6 +2637,77 @@ html[data-theme="light"] .attendance-matrix-toolbar {
   padding: 4px 12px !important;
   font-size: 12px !important;
   border-radius: 8px !important;
+}
+
+@media (max-width: 640px) {
+  .attendance-matrix-toolbar {
+    gap: 5px;
+    padding: 6px 8px;
+    scrollbar-width: thin;
+  }
+
+  .attendance-matrix-toolbar__left {
+    gap: 4px;
+  }
+
+  .attendance-matrix-toolbar .matrix-toolbar-title {
+    display: none;
+  }
+
+  .attendance-matrix-toolbar .matrix-toolbar-badge {
+    gap: 0;
+    padding: 2px 5px;
+    font-size: 9.5px;
+  }
+
+  .attendance-matrix-toolbar__right {
+    gap: 2px;
+  }
+
+  .attendance-matrix-toolbar__right .attendance-matrix-month-nav {
+    width: 24px;
+    min-width: 24px;
+  }
+
+  .attendance-matrix-period-prefix,
+  .attendance-matrix-scheme-prefix,
+  .attendance-matrix-scheme-range {
+    display: none;
+  }
+
+  .attendance-matrix-peer-label,
+  .attendance-matrix-print-label {
+    display: none;
+  }
+
+  .attendance-matrix-toolbar__right .attendance-matrix-peer-link,
+  .attendance-matrix-toolbar__right .attendance-matrix-print {
+    min-width: 24px;
+    padding-right: 4px !important;
+    padding-left: 4px !important;
+  }
+
+  .attendance-matrix-print svg {
+    margin-right: 0 !important;
+  }
+
+  .attendance-matrix-warning-full {
+    display: none;
+  }
+
+  .attendance-matrix-warning-short {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    padding: 1px 4px;
+    border: 1px solid color-mix(in srgb, #f59e0b 35%, var(--border));
+    border-radius: 5px;
+    background: color-mix(in srgb, #f59e0b 14%, var(--panel));
+    color: var(--text);
+    font-size: 10px;
+    font-weight: 750;
+  }
 }
 
 /* Matrix Scrolling Container */

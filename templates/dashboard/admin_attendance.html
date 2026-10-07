@@ -408,35 +408,30 @@
       <span class="sr-only" data-matrix-order-status role="status" aria-live="polite"></span>
       <div class="attendance-matrix-toolbar">
         <div class="attendance-matrix-toolbar__left">
-          <span class="matrix-toolbar-title">
-            Periode: <strong>{{ matrix_data.period_month_label }}</strong>
+          <span class="matrix-toolbar-title" title="Periode gaji {{ matrix_data.period_start_fmt }} sampai {{ matrix_data.period_end_fmt }}">
+            <span class="attendance-matrix-period-prefix">Periode: </span><strong>{{ matrix_data.period_month_label }}</strong>
           </span>
-          <span class="matrix-toolbar-badge">
-            Skema: {{ matrix_data.scheme_label }} ({{ matrix_data.period_start_fmt }} &mdash; {{ matrix_data.period_end_fmt }})
+          <span class="matrix-toolbar-badge" title="Skema: {{ matrix_data.scheme_label }} ({{ matrix_data.period_start_fmt }} — {{ matrix_data.period_end_fmt }})" aria-label="Skema: {{ matrix_data.scheme_label }}, {{ matrix_data.period_start_fmt }} sampai {{ matrix_data.period_end_fmt }}">
+            <span class="attendance-matrix-scheme-prefix">Skema: </span>{{ matrix_data.scheme_label }} <span class="attendance-matrix-scheme-range">({{ matrix_data.period_start_fmt }} &mdash; {{ matrix_data.period_end_fmt }})</span>
           </span>
-          <span class="matrix-toolbar-count">
-            Total: <strong>{{ matrix_data.total_employees }} Karyawan</strong>
-          </span>
-          {{ pan_hint() }}
-          <span class="matrix-toolbar-count">Rencana Project: {{ matrix_data.planned_hk }} HK · {{ matrix_data.planned_off }} OFF</span>
-          {% if matrix_data.legacy_employee_count %}<span class="matrix-toolbar-count">{{ matrix_data.legacy_employee_count }} karyawan belum memiliki Assignment</span>{% endif %}
-          {% if matrix_data.evidence_employee_count %}<span class="matrix-toolbar-count">{{ matrix_data.evidence_employee_count }} karyawan dengan presensi di luar daftar Roster periode ini</span>{% endif %}
+          {% if matrix_data.legacy_employee_count %}<span class="matrix-toolbar-count attendance-matrix-compact-warning" role="note" aria-label="{{ matrix_data.legacy_employee_count }} karyawan belum memiliki Assignment" title="{{ matrix_data.legacy_employee_count }} karyawan belum memiliki Assignment"><span class="attendance-matrix-warning-full">{{ matrix_data.legacy_employee_count }} karyawan belum memiliki Assignment</span><span class="attendance-matrix-warning-short" aria-hidden="true">{{ matrix_data.legacy_employee_count }}</span></span>{% endif %}
+          {% if matrix_data.evidence_employee_count %}<span class="matrix-toolbar-count attendance-matrix-compact-warning" role="note" aria-label="{{ matrix_data.evidence_employee_count }} karyawan dengan presensi di luar daftar Roster periode ini" title="{{ matrix_data.evidence_employee_count }} karyawan dengan presensi di luar daftar Roster periode ini"><span class="attendance-matrix-warning-full">{{ matrix_data.evidence_employee_count }} karyawan dengan presensi di luar daftar Roster periode ini</span><span class="attendance-matrix-warning-short" aria-hidden="true">{{ matrix_data.evidence_employee_count }}</span></span>{% endif %}
         </div>
         <div class="attendance-matrix-toolbar__right">
-          {% if matrix_peer_available %}<a class="btn secondary btn-compact" data-matrix-peer href="{{ url_for('admin.rosters', site_id=selected_site.id, month=matrix_data.period_key) }}">Matriks Roster &rarr;</a>{% endif %}
+          {% if matrix_peer_available %}<a class="btn secondary btn-compact attendance-matrix-peer-link" data-matrix-peer href="{{ url_for('admin.rosters', site_id=selected_site.id, month=matrix_data.period_key) }}" aria-label="Buka Matriks Roster" title="Matriks Roster"> <span class="attendance-matrix-peer-label">Matriks Roster</span><span aria-hidden="true">&rarr;</span></a>{% endif %}
           {% if matrix_data.prev_month %}
-          <a class="btn secondary btn-compact" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix', month=matrix_data.prev_month, search=filter_search) }}" title="Bulan Sebelumnya">
-            &larr; {{ matrix_data.prev_month }}
+          <a class="btn secondary btn-compact attendance-matrix-month-nav" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix', month=matrix_data.prev_month, search=filter_search) }}" title="Bulan Sebelumnya: {{ matrix_data.prev_month }}" aria-label="Bulan sebelumnya, {{ matrix_data.prev_month }}">
+            <span aria-hidden="true">&larr;</span>
           </a>
           {% endif %}
           {% if matrix_data.next_month %}
-          <a class="btn secondary btn-compact" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix', month=matrix_data.next_month, search=filter_search) }}" title="Bulan Berikutnya">
-            {{ matrix_data.next_month }} &rarr;
+          <a class="btn secondary btn-compact attendance-matrix-month-nav" href="{{ url_for('admin.attendance', site_id=selected_site.id, view='matrix', month=matrix_data.next_month, search=filter_search) }}" title="Bulan Berikutnya: {{ matrix_data.next_month }}" aria-label="Bulan berikutnya, {{ matrix_data.next_month }}">
+            <span aria-hidden="true">&rarr;</span>
           </a>
           {% endif %}
-          <button type="button" class="btn secondary btn-compact" onclick="window.print()" title="Cetak Matriks Presensi">
+          <button type="button" class="btn secondary btn-compact attendance-matrix-print" onclick="window.print()" title="Cetak Matriks Presensi">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-            Print
+            <span class="attendance-matrix-print-label">Print</span>
           </button>
         </div>
       </div>
