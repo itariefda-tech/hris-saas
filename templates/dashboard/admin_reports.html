@@ -34,6 +34,9 @@
 {% endif %}
 #}
 
+<link rel="stylesheet" href="{{ url_for('static', filename='css/reports_workspace.css') }}">
+
+<div class="reports-shell">
 {% set requested_reports_parent_tab = request.args.get('report_section') %}
 {% set reports_parent_tab = 'dashboard' %}
 {% if requested_reports_parent_tab == 'calendar' and calendar_reports_enabled %}
@@ -41,40 +44,57 @@
 {% elif requested_reports_parent_tab in ['advanced', 'custom'] and show_reports_plus_sections %}
   {% set reports_parent_tab = requested_reports_parent_tab %}
 {% endif %}
-<div class="card hr-binder reports-parent-binder" data-reports-parent-binder data-active-tab="{{ reports_parent_tab }}">
-  <nav class="tabs hr-binder-tabs" role="tablist" aria-label="Reports Sections">
-    {% set report_tab_index = namespace(value=1) %}
-    {% if calendar_reports_enabled %}
-    <button class="tab-btn hr-binder-tab{% if reports_parent_tab == 'calendar' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if reports_parent_tab == 'calendar' else 'false' }}" aria-controls="reports-parent-panel-calendar" data-reports-parent-tab="calendar">
-      <span class="hr-binder-tab__index">{{ "%02d"|format(report_tab_index.value) }}</span>
-      <span class="hr-binder-tab__label">Calendar Reports</span>
-    </button>
-    {% set report_tab_index.value = report_tab_index.value + 1 %}
-    {% endif %}
-    <button class="tab-btn hr-binder-tab{% if reports_parent_tab == 'dashboard' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if reports_parent_tab == 'dashboard' else 'false' }}" aria-controls="reports-parent-panel-dashboard" data-reports-parent-tab="dashboard">
-      <span class="hr-binder-tab__index">{{ "%02d"|format(report_tab_index.value) }}</span>
-      <span class="hr-binder-tab__label">Reports Dashboard</span>
-    </button>
-    {% set report_tab_index.value = report_tab_index.value + 1 %}
-    {% if show_reports_plus_sections %}
-    <button class="tab-btn hr-binder-tab{% if reports_parent_tab == 'advanced' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if reports_parent_tab == 'advanced' else 'false' }}" aria-controls="reports-parent-panel-advanced" data-reports-parent-tab="advanced">
-      <span class="hr-binder-tab__index">{{ "%02d"|format(report_tab_index.value) }}</span>
-      <span class="hr-binder-tab__label">Advanced Reporting</span>
-    </button>
-    {% set report_tab_index.value = report_tab_index.value + 1 %}
-    <button class="tab-btn hr-binder-tab{% if reports_parent_tab == 'custom' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if reports_parent_tab == 'custom' else 'false' }}" aria-controls="reports-parent-panel-custom" data-reports-parent-tab="custom">
-      <span class="hr-binder-tab__index">{{ "%02d"|format(report_tab_index.value) }}</span>
-      <span class="hr-binder-tab__label">Custom Report Builder</span>
-    </button>
-    {% endif %}
-  </nav>
+<div class="reports-parent-binder" data-reports-parent-binder data-active-tab="{{ reports_parent_tab }}">
+  <div class="reports-top-nav-wrap">
+    <nav class="tabs hr-binder-tabs reports-top-nav" role="tablist" aria-label="Reports Sections">
+      {% set report_tab_index = namespace(value=1) %}
+      {% if calendar_reports_enabled %}
+      <button class="tab-btn hr-binder-tab reports-nav-btn reports-nav-btn--calendar{% if reports_parent_tab == 'calendar' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if reports_parent_tab == 'calendar' else 'false' }}" aria-controls="reports-parent-panel-calendar" data-reports-parent-tab="calendar">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+        <span class="hr-binder-tab__index">{{ "%02d"|format(report_tab_index.value) }}</span>
+        <span class="hr-binder-tab__label">Calendar Reports</span>
+      </button>
+      {% set report_tab_index.value = report_tab_index.value + 1 %}
+      {% endif %}
+      <button class="tab-btn hr-binder-tab reports-nav-btn reports-nav-btn--dashboard{% if reports_parent_tab == 'dashboard' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if reports_parent_tab == 'dashboard' else 'false' }}" aria-controls="reports-parent-panel-dashboard" data-reports-parent-tab="dashboard">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+        <span class="hr-binder-tab__index">{{ "%02d"|format(report_tab_index.value) }}</span>
+        <span class="hr-binder-tab__label">Reports Dashboard</span>
+      </button>
+      {% set report_tab_index.value = report_tab_index.value + 1 %}
+      {% if show_reports_plus_sections %}
+      <button class="tab-btn hr-binder-tab reports-nav-btn reports-nav-btn--advanced{% if reports_parent_tab == 'advanced' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if reports_parent_tab == 'advanced' else 'false' }}" aria-controls="reports-parent-panel-advanced" data-reports-parent-tab="advanced">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
+        <span class="hr-binder-tab__index">{{ "%02d"|format(report_tab_index.value) }}</span>
+        <span class="hr-binder-tab__label">Advanced Reporting</span>
+      </button>
+      {% set report_tab_index.value = report_tab_index.value + 1 %}
+      <button class="tab-btn hr-binder-tab reports-nav-btn reports-nav-btn--custom{% if reports_parent_tab == 'custom' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if reports_parent_tab == 'custom' else 'false' }}" aria-controls="reports-parent-panel-custom" data-reports-parent-tab="custom">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+        <span class="hr-binder-tab__index">{{ "%02d"|format(report_tab_index.value) }}</span>
+        <span class="hr-binder-tab__label">Custom Report Builder</span>
+      </button>
+      {% endif %}
+    </nav>
+  </div>
   <div class="hr-binder-panel reports-parent-binder__panel">
 {% if calendar_reports_enabled %}
 <section class="reports-parent-panel calendar-report-card" id="reports-parent-panel-calendar" role="tabpanel" data-reports-parent-panel="calendar"{% if reports_parent_tab != 'calendar' %} hidden{% endif %}>
-  <div class="card-header-actions">
-    <button class="btn secondary" id="btnCalendarReportExport" type="button">Export Excel CSV</button>
+  <div class="reports-panel-head reports-panel-head--indigo">
+    <div class="reports-panel-head__info">
+      <div class="reports-panel-head__icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+      </div>
+      <div class="reports-panel-head__text">
+        <h3>Calendar & Schedule Reports</h3>
+        <p>Analisis jadwal kerja vs absensi aktual, task completion, dan coverage penempatan site</p>
+      </div>
+    </div>
+    <div class="reports-panel-head__actions">
+      <button class="btn secondary" id="btnCalendarReportExport" type="button">Export Excel CSV</button>
+    </div>
   </div>
-  <div class="calendar-report-filters" style="margin-top:12px;">
+  <div class="calendar-report-filters" style="margin-top:0;">
     <div class="calendar-report-field"><label class="label" for="calendarReportType">Report</label><select class="input" id="calendarReportType">
       <option value="schedule_attendance">Schedule vs Attendance</option>
       <option value="task_completion">Task Completion</option>
@@ -88,7 +108,7 @@
     <div class="calendar-report-field"><label class="label" for="calendarReportEmployee">Employee</label><select class="input" id="calendarReportEmployee"><option value="">Semua employee</option>{% for employee in employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }}</option>{% endfor %}</select></div>
     <div class="calendar-report-field calendar-report-actions"><button class="btn primary" id="btnCalendarReportGenerate" type="button">Generate Calendar Report</button></div>
   </div>
-  <div class="table-wrap" style="margin-top:12px;">
+  <div class="reports-table-wrap table-wrap" style="margin-top:0;">
     <table class="table calendar-report-table" aria-label="Calendar HRIS report">
       <thead id="calendarReportHead"><tr><th>Report</th></tr></thead>
       <tbody id="calendarReportRows"><tr><td class="muted">Generate report untuk melihat data.</td></tr></tbody>
@@ -98,101 +118,91 @@
 {% endif %}
 
 <section class="reports-parent-panel reports-dashboard-card" id="reports-parent-panel-dashboard" role="tabpanel" data-reports-parent-panel="dashboard"{% if reports_parent_tab != 'dashboard' %} hidden{% endif %}>
-  <div class="card-header">
-    <div class="card-header-actions">
-      <div class="reports-dashboard-filter-grid">
-        <label class="reports-dashboard-filter-field" for="clientSelect">
-          <span class="label">Client</span>
-          <select id="clientSelect" class="input">
-            <option value="">All Clients</option>
-          </select>
-        </label>
-        <label class="reports-dashboard-filter-field" for="siteSelect">
-          <span class="label">Site</span>
-          <select id="siteSelect" class="input">
-            <option value="">All Sites</option>
-            {% for site in sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id }}">{{ site.client_name or '-' }} - {{ site.name }}</option>{% endfor %}
-          </select>
-        </label>
-        <label class="reports-dashboard-filter-field" for="employeeSelect">
-          <span class="label">Employee</span>
-          <select id="employeeSelect" class="input">
-            <option value="">All Employees</option>
-            {% for employee in employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }}</option>{% endfor %}
-          </select>
-        </label>
-        <label class="reports-dashboard-filter-field" for="workforceScopeSelect">
-          <span class="label">Workforce Scope</span>
-          <select id="workforceScopeSelect" class="input">
-            <option value="all">Semua Pegawai</option>
-            <option value="customer">Penempatan Client</option>
-            <option value="internal_ho">Internal Head Office</option>
-          </select>
-        </label>
-        <label class="reports-dashboard-filter-field" for="startDate">
-          <span class="label">Start Date</span>
-          <input type="date" id="startDate" class="input">
-        </label>
-        <label class="reports-dashboard-filter-field" for="endDate">
-          <span class="label">End Date</span>
-          <input type="date" id="endDate" class="input">
-        </label>
+  <div class="reports-panel-head reports-panel-head--blue">
+    <div class="reports-panel-head__info">
+      <div class="reports-panel-head__icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
       </div>
-      <div class="reports-dashboard-filter-actions">
-        <button class="btn primary" id="btnGenerateReports">Generate</button>
+      <div class="reports-panel-head__text">
+        <h3>Reports Dashboard & Analytics</h3>
+        <p>Ringkasan analitik kehadiran, rasio absensi, keterlambatan, dan pelaporan operasional</p>
       </div>
+    </div>
+  </div>
+
+  <div class="reports-filter-toolbar">
+    <div class="reports-dashboard-filter-grid">
+      <label class="reports-dashboard-filter-field" for="clientSelect">
+        <span class="label">Client</span>
+        <select id="clientSelect" class="input">
+          <option value="">All Clients</option>
+        </select>
+      </label>
+      <label class="reports-dashboard-filter-field" for="siteSelect">
+        <span class="label">Site</span>
+        <select id="siteSelect" class="input">
+          <option value="">All Sites</option>
+          {% for site in sites %}<option value="{{ site.id }}" data-client-id="{{ site.client_id }}">{{ site.client_name or '-' }} - {{ site.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="reports-dashboard-filter-field" for="employeeSelect">
+        <span class="label">Employee</span>
+        <select id="employeeSelect" class="input">
+          <option value="">All Employees</option>
+          {% for employee in employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="reports-dashboard-filter-field" for="workforceScopeSelect">
+        <span class="label">Workforce Scope</span>
+        <select id="workforceScopeSelect" class="input">
+          <option value="all">Semua Pegawai</option>
+          <option value="customer">Penempatan Client</option>
+          <option value="internal_ho">Internal Head Office</option>
+        </select>
+      </label>
+      <label class="reports-dashboard-filter-field" for="startDate">
+        <span class="label">Start Date</span>
+        <input type="date" id="startDate" class="input">
+      </label>
+      <label class="reports-dashboard-filter-field" for="endDate">
+        <span class="label">End Date</span>
+        <input type="date" id="endDate" class="input">
+      </label>
+    </div>
+    <div class="reports-dashboard-filter-actions">
+      <button class="btn primary" id="btnGenerateReports">Generate</button>
     </div>
   </div>
   
   <div class="card-body">
-    <!-- Summary Cards -->
-    <div class="summary-cards" id="summaryCards">
-      <div class="summary-card">
-        <div class="summary-icon">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" fill="#28a745"/>
-          </svg>
-        </div>
-        <div class="summary-content">
-          <div class="summary-value" id="totalEmployees">0</div>
-          <div class="summary-label">Total Employees</div>
-        </div>
+    <!-- Summary Cards (Canonical 4-Column KPIs) -->
+    <div class="reports-kpis summary-cards" id="summaryCards">
+      <div class="reports-kpi reports-kpi--blue summary-card">
+        <span class="reports-kpi__label summary-label">Total Employees</span>
+        <strong class="reports-kpi__value summary-value" id="totalEmployees">0</strong>
+        <span class="reports-kpi__sub summary-sub">Karyawan Terdaftar</span>
+        <div class="summary-content" style="display:none;"><div class="summary-icon"></div></div>
       </div>
       
-      <div class="summary-card">
-        <div class="summary-icon">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z" fill="#007bff"/>
-          </svg>
-        </div>
-        <div class="summary-content">
-          <div class="summary-value" id="totalDays">0</div>
-          <div class="summary-label">Working Days</div>
-        </div>
+      <div class="reports-kpi reports-kpi--purple summary-card">
+        <span class="reports-kpi__label summary-label">Working Days</span>
+        <strong class="reports-kpi__value summary-value" id="totalDays">0</strong>
+        <span class="reports-kpi__sub summary-sub">Hari Kerja Terjadwal</span>
+        <div class="summary-content" style="display:none;"><div class="summary-icon"></div></div>
       </div>
       
-      <div class="summary-card">
-        <div class="summary-icon">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm.31-8.86c-1.77-.45-2.34-.94-2.34-1.67 0-.84.79-1.43 2.1-1.43 1.38 0 1.9.66 1.94 1.64h1.71c-.05-1.34-.87-2.57-2.49-2.97V5H10.9v1.69c-1.52.32-2.72 1.3-2.72 2.81 0 2.03 1.53 2.54 3.09 2.97 1.61.43 2.33.99 2.33 1.79 0 .8-.62 1.48-2.1 1.48-1.62 0-2.35-.73-2.45-1.85h-1.74c.1 1.7 1.36 2.66 2.79 3.02V19h2.34v-1.73c1.52-.29 2.72-1.16 2.73-2.77-.01-2.2-1.9-2.96-3.35-3.36z" fill="#ffc107"/>
-          </svg>
-        </div>
-        <div class="summary-content">
-          <div class="summary-value" id="attendanceRate">0%</div>
-          <div class="summary-label">Attendance Rate</div>
-        </div>
+      <div class="reports-kpi reports-kpi--green summary-card">
+        <span class="reports-kpi__label summary-label">Attendance Rate</span>
+        <strong class="reports-kpi__value summary-value" id="attendanceRate">0%</strong>
+        <span class="reports-kpi__sub summary-sub">Tingkat Kehadiran</span>
+        <div class="summary-content" style="display:none;"><div class="summary-icon"></div></div>
       </div>
       
-      <div class="summary-card">
-        <div class="summary-icon">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" fill="#dc3545"/>
-          </svg>
-        </div>
-        <div class="summary-content">
-          <div class="summary-value" id="lateRate">0%</div>
-          <div class="summary-label">Late Rate</div>
-        </div>
+      <div class="reports-kpi reports-kpi--amber summary-card">
+        <span class="reports-kpi__label summary-label">Late Rate</span>
+        <strong class="reports-kpi__value summary-value" id="lateRate">0%</strong>
+        <span class="reports-kpi__sub summary-sub">Tingkat Keterlambatan</span>
+        <div class="summary-content" style="display:none;"><div class="summary-icon"></div></div>
       </div>
     </div>
     
@@ -211,7 +221,7 @@
           <button class="btn small secondary" id="btnExportAttendance">Export CSV</button>
         </div>
       </div>
-      <div class="table-wrap">
+      <div class="reports-table-wrap table-wrap">
         <table class="table" aria-label="Attendance report">
           <thead>
             <tr>
@@ -243,7 +253,7 @@
           <button class="btn small secondary" id="btnExportLate">Export CSV</button>
         </div>
       </div>
-      <div class="table-wrap">
+      <div class="reports-table-wrap table-wrap">
         <table class="table" aria-label="Late report">
           <thead>
             <tr>
@@ -276,7 +286,7 @@
           <button class="btn small secondary" id="btnExportAbsent">Export CSV</button>
         </div>
       </div>
-      <div class="table-wrap">
+      <div class="reports-table-wrap table-wrap">
         <table class="table" aria-label="Absent report">
           <thead>
             <tr>
@@ -303,13 +313,22 @@
 
 {% if show_reports_plus_sections %}
 <section class="reports-parent-panel advanced-report-card" id="reports-parent-panel-advanced" role="tabpanel" data-reports-parent-panel="advanced"{% if reports_parent_tab != 'advanced' %} hidden{% endif %}>
-  <div class="card-header-actions">
-    <div class="header-actions">
+  <div class="reports-panel-head reports-panel-head--purple">
+    <div class="reports-panel-head__info">
+      <div class="reports-panel-head__icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
+      </div>
+      <div class="reports-panel-head__text">
+        <h3>Advanced Intelligence & Anomaly Detection</h3>
+        <p>Analisis anomali geofence, deteksi kecurangan absensi, dan scorecard kinerja client</p>
+      </div>
+    </div>
+    <div class="reports-panel-head__actions">
       <a class="btn secondary" href="{{ url_for('admin.client_performance_report') }}">Client Performance</a>
       <span class="status-badge {{ 'status-on-time' if advanced_reporting_enabled else 'status-absent' }}">{{ 'Active' if advanced_reporting_enabled else 'Add-on required' }}</span>
     </div>
   </div>
-  <div class="advanced-grid" style="margin-top:12px;">
+  <div class="advanced-grid" style="margin-top:0;">
     <section class="advanced-panel advanced-widget" data-widget-id="insight" draggable="true">
       <h4>Insight</h4>
       <div class="insight-list" id="advancedInsightCards">
@@ -325,13 +344,13 @@
       <canvas id="advancedClientChart" height="160" aria-label="Attendance by client chart"></canvas>
     </section>
   </div>
-  <div class="client-performance-scorecards" id="clientPerformanceCards" style="margin-top:12px;">
+  <div class="client-performance-scorecards" id="clientPerformanceCards" style="margin-top:0;">
     <div class="muted">Generate report untuk melihat scorecard client.</div>
   </div>
-  <div class="advanced-grid advanced-grid--tables" style="margin-top:12px;">
+  <div class="advanced-grid advanced-grid--tables" style="margin-top:0;">
     <section class="advanced-panel advanced-widget" data-widget-id="leave-pattern" draggable="true">
       <div class="table-header"><h4>Leave Pattern</h4></div>
-      <div class="table-wrap">
+      <div class="reports-table-wrap table-wrap">
         <table class="table" aria-label="Leave pattern">
           <thead><tr><th>Type</th><th>Total</th></tr></thead>
           <tbody id="advancedLeaveRows"><tr><td colspan="2" class="muted">Belum ada data.</td></tr></tbody>
@@ -340,7 +359,7 @@
     </section>
     <section class="advanced-panel advanced-widget" data-widget-id="geo-anomaly" draggable="true">
       <div class="table-header"><h4>Geo Anomaly</h4></div>
-      <div class="table-wrap">
+      <div class="reports-table-wrap table-wrap">
         <table class="table" aria-label="Geo anomaly">
           <thead><tr><th>Date</th><th>Employee</th><th>Site</th><th>Reason</th><th>Distance</th></tr></thead>
           <tbody id="advancedGeoRows"><tr><td colspan="5" class="muted">Belum ada data.</td></tr></tbody>
@@ -349,7 +368,7 @@
     </section>
     <section class="advanced-panel advanced-widget" data-widget-id="fraud-detection" draggable="true">
       <div class="table-header"><h4>Fraud Detection</h4></div>
-      <div class="table-wrap">
+      <div class="reports-table-wrap table-wrap">
         <table class="table" aria-label="Fraud detection">
           <thead><tr><th>Date</th><th>Employee</th><th>Rule</th><th>Severity</th><th>Risk</th></tr></thead>
           <tbody id="advancedFraudRows"><tr><td colspan="5" class="muted">Belum ada data.</td></tr></tbody>
@@ -358,7 +377,7 @@
     </section>
     <section class="advanced-panel advanced-widget" data-widget-id="client-performance" draggable="true">
       <div class="table-header"><h4>Client Performance</h4></div>
-      <div class="table-wrap">
+      <div class="reports-table-wrap table-wrap">
         <table class="table" aria-label="Client performance">
           <thead><tr><th>Client</th><th>Attendance</th><th>Leave</th><th>Manual</th><th>Compliance</th></tr></thead>
           <tbody id="advancedPerformanceRows"><tr><td colspan="5" class="muted">Belum ada data.</td></tr></tbody>
@@ -369,10 +388,21 @@
 </section>
 
 <section class="reports-parent-panel custom-report-card" id="reports-parent-panel-custom" role="tabpanel" data-reports-parent-panel="custom"{% if reports_parent_tab != 'custom' %} hidden{% endif %}>
-  <div class="card-header-actions">
-    <button class="btn secondary" id="btnLoadReportTemplates" type="button">Load Templates</button>
+  <div class="reports-panel-head reports-panel-head--amber">
+    <div class="reports-panel-head__info">
+      <div class="reports-panel-head__icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+      </div>
+      <div class="reports-panel-head__text">
+        <h3>Custom Modular Report Builder</h3>
+        <p>Bangun laporan dinamis dengan memilih dimensi agregasi dan metrik sesuai kebutuhan</p>
+      </div>
+    </div>
+    <div class="reports-panel-head__actions">
+      <button class="btn secondary" id="btnLoadReportTemplates" type="button">Load Templates</button>
+    </div>
   </div>
-  <div class="custom-builder-grid" style="margin-top:12px;">
+  <div class="custom-builder-grid" style="margin-top:0;">
     <div>
       <label class="label" for="customTemplateName">Template</label>
       <input class="input" id="customTemplateName" placeholder="Nama template">
@@ -405,7 +435,7 @@
       <button class="btn secondary" id="btnSaveCustomReport" type="button">Save Template</button>
     </div>
   </div>
-  <div class="table-wrap" style="margin-top:12px;">
+  <div class="reports-table-wrap table-wrap" style="margin-top:0;">
     <table class="table" aria-label="Custom report builder result">
       <thead id="customReportHead"><tr><th>Custom Report</th></tr></thead>
       <tbody id="customReportRows"><tr><td class="muted">Run custom report untuk melihat data.</td></tr></tbody>
@@ -415,517 +445,9 @@
 {% endif %}
   </div>
 </div>
+</div>
 
-<style>
-.reports-parent-binder.card {
-  padding: 0;
-  overflow: hidden;
-}
 
-.reports-parent-binder__panel,
-.reports-parent-panel {
-  min-width: 0;
-}
-
-.reports-parent-panel[hidden] {
-  display: none;
-}
-
-.card-header-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.header-actions {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.reports-dashboard-card .card-header {
-  padding-bottom: 18px;
-}
-
-.reports-dashboard-card .card-header-actions {
-  display: grid;
-  grid-template-columns: 1fr;
-  align-items: start;
-  gap: 12px;
-}
-
-.reports-dashboard-filter-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.reports-dashboard-filter-field {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-
-.reports-dashboard-filter-field .input {
-  width: 100%;
-  min-width: 0;
-}
-
-.reports-dashboard-filter-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.reports-dashboard-filter-actions .btn {
-  min-width: 140px;
-}
-
-.reports-dashboard-card .card-body {
-  padding-top: 18px;
-}
-
-.reports-dashboard-card .summary-cards {
-  margin-top: 4px;
-}
-
-.calendar-report-card .card-header-actions {
-  align-items: flex-start;
-}
-
-.calendar-report-card > .card-header-actions,
-.advanced-report-card > .card-header-actions,
-.custom-report-card > .card-header-actions {
-  justify-content: flex-end;
-}
-
-.calendar-report-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
-  align-items: end;
-}
-
-.calendar-report-field {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-
-.calendar-report-field .input {
-  width: 100%;
-  min-width: 0;
-}
-
-.calendar-date-range {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.calendar-report-actions {
-  align-self: end;
-}
-
-.calendar-report-actions .btn {
-  width: 100%;
-  min-height: 42px;
-  justify-content: center;
-}
-
-.calendar-report-table {
-  min-width: 960px;
-  table-layout: fixed;
-}
-
-.calendar-report-table td {
-  vertical-align: top;
-}
-
-.calendar-report-head-sub {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.calendar-report-cell-pair {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-
-.calendar-report-cell-main,
-.calendar-report-cell-sub {
-  min-width: 0;
-}
-
-.calendar-report-cell-main strong,
-.calendar-report-cell-sub strong {
-  display: block;
-  font-size: 13px;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-.calendar-report-cell-main span,
-.calendar-report-cell-sub span {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.custom-builder-grid {
-  display: grid;
-  grid-template-columns: minmax(220px, 1.15fr) minmax(180px, .75fr) minmax(360px, 2fr) minmax(190px, .95fr);
-  gap: 12px;
-  align-items: start;
-}
-
-.custom-builder-actions {
-  display: grid;
-  gap: 8px;
-}
-
-.custom-check-grid {
-  display: grid;
-  gap: 8px;
-  min-height: 132px;
-  padding: 10px;
-  border: 1px solid var(--border, rgba(148,163,184,.24));
-  border-radius: 8px;
-}
-
-.custom-check-grid--dimensions {
-  grid-template-columns: 1fr;
-  align-content: start;
-}
-
-.custom-check-grid--metrics {
-  grid-template-columns: repeat(2, minmax(160px, 1fr));
-}
-
-.custom-check-grid label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  white-space: nowrap;
-  font-size: .92rem;
-}
-
-.custom-check-grid input {
-  flex: 0 0 auto;
-}
-
-.advanced-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.advanced-grid--tables {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.advanced-panel {
-  min-width: 0;
-}
-
-.advanced-widget {
-  cursor: grab;
-}
-
-.advanced-widget.is-dragging {
-  opacity: .55;
-}
-
-.advanced-panel h4 {
-  margin: 0 0 10px;
-}
-
-.insight-list {
-  display: grid;
-  gap: 8px;
-}
-
-.insight-item {
-  display: grid;
-  gap: 2px;
-  padding: 10px;
-  border: 1px solid var(--border, rgba(148,163,184,.24));
-  border-radius: 8px;
-}
-
-.insight-value {
-  font-weight: 700;
-  font-size: 1.1rem;
-}
-
-.client-performance-scorecards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px;
-}
-
-.client-scorecard {
-  border: 1px solid var(--border, rgba(148,163,184,.24));
-  border-radius: 8px;
-  padding: 12px;
-  cursor: pointer;
-}
-
-.client-scorecard strong,
-.client-scorecard span {
-  display: block;
-}
-
-.client-scorecard .score {
-  font-size: 1.35rem;
-  font-weight: 800;
-}
-
-.summary-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1rem;
-  margin-bottom: 2rem;
-}
-
-.summary-card {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  padding: 1.5rem;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-  transition: transform 0.2s;
-}
-
-.summary-card:hover {
-  transform: translateY(-2px);
-}
-
-.summary-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 50px;
-  height: 50px;
-  background: rgba(255,255,255,0.2);
-  border-radius: 50%;
-}
-
-.summary-icon svg {
-  width: 24px;
-  height: 24px;
-  fill: white;
-}
-
-.summary-content {
-  flex: 1;
-}
-
-.summary-value {
-  font-size: 2rem;
-  font-weight: bold;
-  line-height: 1;
-  margin-bottom: 0.25rem;
-}
-
-.summary-label {
-  font-size: 0.9rem;
-  opacity: 0.9;
-}
-
-.report-tabs {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 2rem;
-  border-bottom: 2px solid #e9ecef;
-}
-
-.tab-btn {
-  background: none;
-  border: none;
-  padding: 1rem 1.5rem;
-  cursor: pointer;
-  border-bottom: 3px solid transparent;
-  transition: all 0.2s;
-  font-weight: 500;
-  color: #666;
-}
-
-.tab-btn:hover {
-  color: #333;
-  background: rgba(102, 126, 234, 0.1);
-}
-
-.tab-btn.active {
-  color: #667eea;
-  border-bottom-color: #667eea;
-  background: rgba(102, 126, 234, 0.05);
-}
-
-.reports-dashboard-card.is-generated .tab-btn.active {
-  color: #fff;
-  border-bottom-color: transparent;
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
-}
-
-.reports-dashboard-card.is-generated .tab-btn[data-tab="attendance"].active {
-  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
-}
-
-.reports-dashboard-card.is-generated .tab-btn[data-tab="late"].active {
-  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-}
-
-.reports-dashboard-card.is-generated .tab-btn[data-tab="absent"].active {
-  background: linear-gradient(135deg, #ef4444 0%, #be123c 100%);
-}
-
-.tab-panel {
-  display: none;
-}
-
-.tab-panel.active {
-  display: block;
-}
-
-.table-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 1rem;
-}
-
-.table-actions {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.status-badge {
-  padding: 0.25rem 0.75rem;
-  border-radius: 12px;
-  font-size: 0.8rem;
-  font-weight: 500;
-}
-
-.status-on-time {
-  background: #d4edda;
-  color: #155724;
-}
-
-.status-late {
-  background: #fff3cd;
-  color: #856404;
-}
-
-.status-absent {
-  background: #f8d7da;
-  color: #721c24;
-}
-
-.status-on-leave {
-  background: #d1ecf1;
-  color: #0c5460;
-}
-
-.late-category {
-  padding: 0.25rem 0.5rem;
-  border-radius: 4px;
-  font-size: 0.8rem;
-  font-weight: 500;
-}
-
-.late-15 {
-  background: #fff3cd;
-  color: #856404;
-}
-
-.late-30 {
-  background: #ffeaa7;
-  color: #856404;
-}
-
-.late-60 {
-  background: #f8d7da;
-  color: #721c24;
-}
-
-@media (max-width: 768px) {
-  .card-header-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .calendar-report-filters {
-    grid-template-columns: 1fr;
-  }
-
-  .calendar-date-range {
-    grid-template-columns: 1fr;
-  }
-
-  .reports-dashboard-filter-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .reports-dashboard-filter-actions {
-    justify-content: stretch;
-  }
-
-  .reports-dashboard-filter-actions .btn {
-    width: 100%;
-  }
-
-  .custom-builder-grid {
-    grid-template-columns: 1fr;
-  }
-  
-  .header-actions {
-    justify-content: stretch;
-  }
-  
-  .header-actions input,
-  .header-actions button,
-  .header-actions select {
-    flex: 1;
-  }
-  
-  .summary-cards {
-    grid-template-columns: 1fr;
-  }
-
-  .advanced-grid,
-  .advanced-grid--tables {
-    grid-template-columns: 1fr;
-  }
-  
-  .report-tabs {
-    flex-wrap: wrap;
-  }
-  
-  .tab-btn {
-    flex: 1;
-    min-width: 120px;
-  }
-  
-  .table-header {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 1rem;
-  }
-}
-</style>
 
 <script src="{{ url_for('static', filename='js/dashboard_admin.js') }}"></script>
 <script>
