@@ -8,28 +8,88 @@
 {% endblock %}
 
 {% block body %}
-<section class="recruitment-admin" data-recruitment-admin>
+<section class="recruitment-admin recruitment-workspace-shell" data-recruitment-admin>
+  <!-- 4-Column Modern Executive KPI Overview -->
   <div class="recruitment-kpis" aria-label="Ringkasan pelamar">
-    <article><span>Total</span><strong>{{ recruitment_summary.values()|sum }}</strong></article>
-    <article><span>Baru</span><strong>{{ recruitment_summary.get('SUBMITTED', 0) }}</strong></article>
-    <article><span>Dalam review</span><strong>{{ recruitment_summary.get('IN_REVIEW', 0) + recruitment_summary.get('SHORTLISTED', 0) }}</strong></article>
-    <article class="is-success"><span>Diterima</span><strong>{{ recruitment_summary.get('HIRED', 0) }}</strong></article>
+    <article class="recruitment-kpi recruitment-kpi--blue">
+      <span>Total Pelamar</span>
+      <strong>{{ recruitment_summary.values()|sum }}</strong>
+      <span>Kandidat terdaftar</span>
+    </article>
+    <article class="recruitment-kpi recruitment-kpi--amber">
+      <span>Lamaran Baru</span>
+      <strong>{{ recruitment_summary.get('SUBMITTED', 0) }}</strong>
+      <span>Menunggu review</span>
+    </article>
+    <article class="recruitment-kpi recruitment-kpi--purple">
+      <span>Dalam Proses</span>
+      <strong>{{ recruitment_summary.get('IN_REVIEW', 0) + recruitment_summary.get('SHORTLISTED', 0) }}</strong>
+      <span>Review &amp; shortlisted</span>
+    </article>
+    <article class="recruitment-kpi recruitment-kpi--green is-success">
+      <span>Diterima Draft</span>
+      <strong>{{ recruitment_summary.get('HIRED', 0) }}</strong>
+      <span>Employee draft dibuat</span>
+    </article>
   </div>
 
-  <div class="card recruitment-list-card">
+  <!-- Executive List Card -->
+  <div class="card recruitment-list-card exec-card">
     <header class="recruitment-list-header">
-      <div><h2>Kandidat Security Officer</h2><p>Penerimaan membuat satu Employee Draft; tidak membuat akun, Assignment, atau Employee aktif.</p></div>
-      <a class="btn secondary" href="{{ url_for('recruitment_apply') }}" target="_blank" rel="noopener">Buka Form Publik</a>
+      <div class="header-title-wrap">
+        <div class="header-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </div>
+        <div>
+          <h2>Kandidat Security Officer</h2>
+          <p>Penerimaan membuat satu Employee Draft; tidak membuat akun, Assignment, atau Employee aktif.</p>
+        </div>
+      </div>
+      <a class="btn secondary" href="{{ url_for('recruitment_apply') }}" target="_blank" rel="noopener">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+          <polyline points="15 3 21 3 21 9"/>
+          <line x1="10" y1="14" x2="21" y2="3"/>
+        </svg>
+        Buka Form Publik
+      </a>
     </header>
+
     <form class="recruitment-filters" method="get" action="{{ url_for('admin.recruitment_applications') }}">
-      <label><span>Cari kandidat</span><input class="input" type="search" name="q" value="{{ recruitment_filters.q }}" placeholder="Nama, nomor lamaran, email, telepon" /></label>
-      <label><span>Status</span><select class="input" name="status"><option value="">Semua status</option>{% for value,label in [('SUBMITTED','Baru'),('IN_REVIEW','Dalam review'),('SHORTLISTED','Shortlisted'),('HIRED','Diterima'),('REJECTED','Ditolak'),('WITHDRAWN','Mengundurkan diri')] %}<option value="{{ value }}"{% if recruitment_filters.status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-      <button class="btn" type="submit">Terapkan</button>
-      {% if recruitment_filters.q or recruitment_filters.status %}<a class="btn secondary" href="{{ url_for('admin.recruitment_applications') }}">Reset</a>{% endif %}
+      <div class="form-row filter-search">
+        <label for="recruitmentSearch"><span>Cari kandidat</span></label>
+        <input class="input" id="recruitmentSearch" type="search" name="q" value="{{ recruitment_filters.q }}" placeholder="Nama, nomor lamaran, email, telepon" />
+      </div>
+      <div class="form-row filter-status">
+        <label for="recruitmentStatus"><span>Status</span></label>
+        <select class="input" id="recruitmentStatus" name="status">
+          <option value="">Semua status</option>
+          {% for value,label in [('SUBMITTED','Baru'),('IN_REVIEW','Dalam review'),('SHORTLISTED','Shortlisted'),('HIRED','Diterima'),('REJECTED','Ditolak'),('WITHDRAWN','Mengundurkan diri')] %}
+          <option value="{{ value }}"{% if recruitment_filters.status == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="filter-actions">
+        <button class="btn primary" type="submit">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          Terapkan
+        </button>
+        {% if recruitment_filters.q or recruitment_filters.status %}
+        <a class="btn secondary" href="{{ url_for('admin.recruitment_applications') }}">Reset</a>
+        {% endif %}
+      </div>
     </form>
 
     <div class="recruitment-feedback" data-recruitment-feedback role="status" aria-live="polite" hidden></div>
-    <div class="table-wrap">
+    <div class="table-wrap recruitment-table-wrap">
       <table class="table recruitment-table">
         <thead><tr><th>Pelamar</th><th>Lokasi</th><th>Pendidikan</th><th>Kompetensi</th><th>Dikirim</th><th>Status</th><th>Diterima</th><th></th></tr></thead>
         <tbody>

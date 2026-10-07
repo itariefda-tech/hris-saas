@@ -9,6 +9,7 @@
       tab.setAttribute('aria-selected', String(selected));
       tab.tabIndex = selected ? 0 : -1;
       tab.classList.toggle('primary',selected);
+      tab.classList.toggle('active',selected);
       const panel = document.getElementById(tab.dataset.gmiTab);
       panel.setAttribute('role','tabpanel');
       panel.setAttribute('aria-labelledby',tab.id);

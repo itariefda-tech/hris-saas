@@ -1,0 +1,503 @@
+/* ==========================================================================
+   HRIS SAAS — BARCODE & QR WORKSPACE EXECUTIVE STYLING
+   Standardized to match Executive Workspace Standard (Light & Dark Mode)
+   Tokens: Primary Blue, Purple Ribbon, 4-Grid KPIs, 16px Panel Gap
+   Reference: AGENTS.md Section 7 & templates/dashboard/projects/_style.html
+   ========================================================================== */
+
+:root {
+  --qr-gap: 16px;
+  --qr-radius: 16px;
+}
+
+/* ── Base Shell Container & Uniform 16px Panel Spacing ── */
+.qr-workspace-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qr-gap, 16px);
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.qr-workspace-shell > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+/* ── Executive Cards & Surfaces ── */
+.qr-workspace-shell .exec-card {
+  position: relative;
+  border-radius: var(--qr-radius, 16px);
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  box-sizing: border-box;
+  margin: 0;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+html[data-theme="light"] .qr-workspace-shell .exec-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  border-color: rgba(226, 232, 240, 0.95);
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05);
+}
+
+/* ── Distinct Panel Headers ── */
+.qr-workspace-shell .exec-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.qr-workspace-shell .exec-card__header--purple {
+  background: linear-gradient(180deg, rgba(139, 92, 246, 0.1) 0%, rgba(139, 92, 246, 0.02) 100%);
+  border-bottom-color: rgba(139, 92, 246, 0.2);
+}
+
+html[data-theme="light"] .qr-workspace-shell .exec-card__header--purple {
+  background: linear-gradient(180deg, #faf5ff 0%, #f8fafc 100%);
+  border-bottom-color: #e9d5ff;
+}
+
+.qr-workspace-shell .exec-card__header--blue {
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.1) 0%, rgba(37, 99, 235, 0.02) 100%);
+  border-bottom-color: rgba(37, 99, 235, 0.2);
+}
+
+html[data-theme="light"] .qr-workspace-shell .exec-card__header--blue {
+  background: linear-gradient(180deg, #eff6ff 0%, #f8fafc 100%);
+  border-bottom-color: #dbeafe;
+}
+
+.qr-workspace-shell .exec-card__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.qr-workspace-shell .exec-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+}
+
+.qr-workspace-shell .exec-card__icon--purple {
+  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+  color: #ffffff;
+}
+
+.qr-workspace-shell .exec-card__icon--blue {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+}
+
+.qr-workspace-shell .exec-card__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 850;
+  line-height: 1.25;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.qr-workspace-shell .exec-card__subtitle {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* Badge Pills */
+.qr-workspace-shell .exec-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.qr-workspace-shell .exec-badge-pill--purple {
+  background: rgba(139, 92, 246, 0.15);
+  color: #8b5cf6;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+}
+
+html[data-theme="light"] .qr-workspace-shell .exec-badge-pill--purple {
+  background: #faf5ff;
+  color: #7c3aed;
+  border-color: #e9d5ff;
+}
+
+/* ── Panel 1 Toolbar Body ── */
+.qr-workspace-shell .exec-card__body {
+  padding: 22px;
+  box-sizing: border-box;
+}
+
+.qr-scope-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.qr-scope-toolbar .form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.qr-scope-toolbar .form-row label,
+.qr-scope-toolbar .label {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.qr-scope-toolbar .input {
+  height: 40px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  font-size: 13.5px;
+  padding: 0 12px;
+  background: var(--panel);
+  color: var(--text);
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+html[data-theme="light"] .qr-scope-toolbar .input {
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+
+.qr-scope-toolbar .input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+}
+
+.qr-meta-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 85%, var(--border));
+  border: 1px solid var(--border);
+  min-width: 220px;
+}
+
+html[data-theme="light"] .qr-meta-card {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+}
+
+.qr-meta-card .qr-meta-title {
+  font-size: 10.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.qr-expiry {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.qr-remaining {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2563eb;
+}
+
+html[data-theme="light"] .qr-remaining {
+  color: #1d4ed8;
+}
+
+/* ── 4-Grid KPI Cards (.qr-kpis) ── */
+.qr-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  width: 100%;
+}
+
+.qr-kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 110px;
+  padding: 18px 20px;
+  border-radius: var(--qr-radius, 16px);
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  box-sizing: border-box;
+}
+
+html[data-theme="light"] .qr-kpi {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.1), 0 1px 2px rgba(148, 163, 184, 0.05);
+}
+
+.qr-kpi:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+.qr-kpi::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+}
+
+.qr-kpi--blue::before { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+.qr-kpi--green::before { background: linear-gradient(90deg, #10b981, #34d399); }
+.qr-kpi--amber::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.qr-kpi--purple::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+
+.qr-kpi span:first-child {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.qr-kpi strong {
+  font-size: 20px;
+  font-weight: 850;
+  line-height: 1.15;
+  color: var(--text);
+  margin: 6px 0;
+}
+
+.qr-kpi span:last-child {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* ── Panel 3: QR Station Card ── */
+.qr-station-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 32px 22px;
+  box-sizing: border-box;
+}
+
+/* Segmented Action Switcher (.qr-toggle) */
+.qr-toggle {
+  display: inline-flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 85%, var(--border));
+  border: 1px solid var(--border);
+  box-sizing: border-box;
+}
+
+html[data-theme="light"] .qr-toggle {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+}
+
+.qr-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 140px;
+  padding: 10px 22px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.qr-toggle-btn:hover {
+  color: var(--text);
+}
+
+.qr-toggle-btn.active,
+.qr-toggle-btn[aria-pressed="true"] {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35) !important;
+}
+
+/* Canvas Stage */
+.qr-canvas-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 2px dashed #cbd5e1;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+  transition: all 0.2s ease;
+}
+
+.qr-canvas-wrap:hover {
+  border-color: #2563eb;
+  box-shadow: 0 12px 36px rgba(37, 99, 235, 0.12);
+}
+
+#qrCanvas {
+  display: block;
+  width: 260px;
+  height: 260px;
+  background: #ffffff;
+  border-radius: 10px;
+}
+
+/* Status Line */
+#qrStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+html[data-theme="dark"] #qrStatus {
+  background: rgba(37, 99, 235, 0.15);
+  border-color: rgba(37, 99, 235, 0.35);
+  color: #3b82f6;
+}
+
+/* Actions in Header */
+.qr-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qr-actions .btn {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 750;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.qr-actions .btn.primary {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+}
+
+.qr-actions .btn.primary:hover {
+  background: linear-gradient(135deg, #1d4ed8, #1e40af);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+}
+
+.qr-actions .btn.secondary {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+}
+
+html[data-theme="light"] .qr-actions .btn.secondary:hover {
+  background: #e2e8f0;
+}
+
+html[data-theme="dark"] .qr-actions .btn.secondary {
+  background: color-mix(in srgb, var(--panel) 80%, var(--border));
+  border-color: var(--border);
+  color: var(--text);
+}
+
+/* Responsive */
+@media (max-width: 1080px) {
+  .qr-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .qr-scope-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .qr-meta-card {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .qr-toggle {
+    width: 100%;
+  }
+  .qr-toggle-btn {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+  #qrCanvas {
+    width: 220px;
+    height: 220px;
+  }
+}
+
+@media (max-width: 580px) {
+  .qr-kpis {
+    grid-template-columns: 1fr;
+  }
+}

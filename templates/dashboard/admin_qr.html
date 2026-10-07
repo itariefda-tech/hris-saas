@@ -1,67 +1,167 @@
 {% extends "dashboard/base.html" %}
 {% set active = "qr" %}
-{% set heading = "QR Absensi" %}
-{% set subtitle = "QR berganti otomatis setiap 12 jam untuk check-in dan check-out" %}
+{% set heading = "Barcode & QR Absensi" %}
+{% set subtitle = "QR berganti otomatis setiap 12 jam untuk validasi presensi check-in dan check-out" %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/barcode_workspace.css') }}?v={{ boot_id|default('') }}" />
+{% endblock %}
 
 {% block body %}
-<div class="card qr-card">
-  <div class="qr-header">
-    <div class="qr-field">
-      <div class="label">Pilih Client</div>
-      <select id="qrClientSelect" class="input" {% if not clients %}disabled{% endif %}>
-        {% if not clients %}
-        <option value="">Belum ada client</option>
-        {% endif %}
-        {% for client in clients %}
-        <option value="{{ client.id }}" {% if selected_client_id and selected_client_id|string == client.id|string %}selected{% endif %}>
-          {{ client.name }}
-        </option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="qr-field">
-      <div class="label">Pilih Site</div>
-      <select id="qrSiteSelect" class="input" {% if not sites %}disabled{% endif %}>
-        {% if not sites %}
-        <option value="">Belum ada site</option>
-        {% else %}
-        <option value="">Pilih site</option>
-        {% endif %}
-        {% for site in sites %}
-        <option
-          value="{{ site.id }}"
-          data-client-id="{{ site.client_id or '' }}"
-          {% if selected_site_id and selected_site_id|string == site.id|string %}selected{% endif %}
-        >
-          {{ site.client_name or '-' }} - {{ site.name }}
-        </option>
-        {% endfor %}
-      </select>
-    </div>
-    <div class="qr-meta">
-      <div class="muted">Berlaku sampai</div>
-      <div class="qr-expiry" id="qrExpiry">-</div>
-      <div class="qr-remaining muted" id="qrRemaining">-</div>
+<div class="qr-workspace-shell">
+  <!-- Panel 1: Filter Scope & Operational Context -->
+  <div class="card exec-card qr-scope-card">
+    <header class="exec-card__header exec-card__header--purple">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--purple">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7"></rect>
+            <rect x="14" y="3" width="7" height="7"></rect>
+            <rect x="14" y="14" width="7" height="7"></rect>
+            <rect x="3" y="14" width="7" height="7"></rect>
+          </svg>
+        </div>
+        <div>
+          <h3 class="exec-card__title">Lokasi &amp; Konteks QR Absensi</h3>
+          <p class="exec-card__subtitle">Pilih Client dan Site operasional untuk menghasilkan dynamic token presensi</p>
+        </div>
+      </div>
+      <div class="exec-badge-pill exec-badge-pill--purple">Dynamic QR Token</div>
+    </header>
+    <div class="exec-card__body">
+      <div class="qr-scope-toolbar">
+        <div class="form-row">
+          <label for="qrClientSelect">Client Operasional</label>
+          <select id="qrClientSelect" class="input" {% if not clients %}disabled{% endif %}>
+            {% if not clients %}
+            <option value="">Belum ada client</option>
+            {% endif %}
+            {% for client in clients %}
+            <option value="{{ client.id }}" {% if selected_client_id and selected_client_id|string == client.id|string %}selected{% endif %}>
+              {{ client.name }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label for="qrSiteSelect">Site / Penempatan</label>
+          <select id="qrSiteSelect" class="input" {% if not sites %}disabled{% endif %}>
+            {% if not sites %}
+            <option value="">Belum ada site</option>
+            {% else %}
+            <option value="">Pilih site</option>
+            {% endif %}
+            {% for site in sites %}
+            <option
+              value="{{ site.id }}"
+              data-client-id="{{ site.client_id or '' }}"
+              {% if selected_site_id and selected_site_id|string == site.id|string %}selected{% endif %}
+            >
+              {{ site.client_name or '-' }} - {{ site.name }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="qr-meta-card">
+          <span class="qr-meta-title">Masa Berlaku Token</span>
+          <div class="qr-expiry" id="qrExpiry">-</div>
+          <div class="qr-remaining" id="qrRemaining">-</div>
+        </div>
+      </div>
     </div>
   </div>
 
-  <div class="qr-toggle" role="tablist" aria-label="Pilihan QR">
-    <button class="qr-toggle-btn active" type="button" data-qr-action="IN" aria-pressed="true">Masuk</button>
-    <button class="qr-toggle-btn" type="button" data-qr-action="OUT" aria-pressed="false">Pulang</button>
+  <!-- Panel 2: 4-Grid Modern Executive KPI Cards -->
+  <div class="qr-kpis" aria-label="Ringkasan validasi QR">
+    <article class="qr-kpi qr-kpi--blue">
+      <span>Mode Validasi</span>
+      <strong>Check-In &amp; Out</strong>
+      <span>Presensi dua arah</span>
+    </article>
+    <article class="qr-kpi qr-kpi--green">
+      <span>Siklus Token</span>
+      <strong>12 Jam</strong>
+      <span>Rotasi dinamis berkala</span>
+    </article>
+    <article class="qr-kpi qr-kpi--amber">
+      <span>Verifikasi Radius</span>
+      <strong>Geofence Site</strong>
+      <span>Validasi lokasi aktif</span>
+    </article>
+    <article class="qr-kpi qr-kpi--purple">
+      <span>Keamanan Token</span>
+      <strong>Anti-Fraud</strong>
+      <span>Terverifikasi server</span>
+    </article>
   </div>
 
-  <div class="qr-canvas-wrap">
-    <img id="qrCanvas" width="260" height="260" aria-label="QR absensi" alt="QR absensi" />
-  </div>
+  <!-- Panel 3: Terminal Display QR Card -->
+  <div class="card exec-card qr-station-card">
+    <header class="exec-card__header exec-card__header--blue">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--blue">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+        </div>
+        <div>
+          <h3 class="exec-card__title">Terminal Display Barcode &amp; QR</h3>
+          <p class="exec-card__subtitle">Tampilkan di pos jaga atau cetak barcode dinamis untuk dipindai oleh Security Officer</p>
+        </div>
+      </div>
+      <div class="qr-actions">
+        <button class="btn primary" type="button" id="btnRefreshQr">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+          </svg>
+          Refresh QR
+        </button>
+        <button class="btn secondary" type="button" id="btnCopyQr">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          Salin Kode
+        </button>
+      </div>
+    </header>
 
-  <div class="muted" id="qrStatus">Memuat QR...</div>
+    <div class="exec-card__body qr-station-body">
+      <!-- Action Switcher (IN vs OUT) -->
+      <div class="qr-toggle" role="tablist" aria-label="Pilihan QR">
+        <button class="qr-toggle-btn active" type="button" data-qr-action="IN" aria-pressed="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+            <polyline points="10 17 15 12 10 7"></polyline>
+            <line x1="15" y1="12" x2="3" y2="12"></line>
+          </svg>
+          Presensi Masuk (IN)
+        </button>
+        <button class="qr-toggle-btn" type="button" data-qr-action="OUT" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+          Presensi Pulang (OUT)
+        </button>
+      </div>
 
-  <div class="qr-actions">
-    <button class="btn primary" type="button" id="btnRefreshQr">Refresh QR</button>
-    <button class="btn secondary" type="button" id="btnCopyQr">Salin kode</button>
+      <!-- QR Canvas Presentation Stage -->
+      <div class="qr-canvas-wrap">
+        <img id="qrCanvas" width="260" height="260" aria-label="QR absensi" alt="QR absensi" />
+      </div>
+
+      <!-- Live Status Line -->
+      <div id="qrStatus" role="status" aria-live="polite">Memuat QR...</div>
+    </div>
   </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
-<script src="{{ url_for('static', filename='js/admin_qr.js') }}"></script>
+<script src="{{ url_for('static', filename='js/admin_qr.js') }}?v={{ boot_id|default('') }}"></script>
 {% endblock %}
