@@ -302,7 +302,8 @@ baru menulis hasil. Di Add Roster global, bulan payload Harian diturunkan dari t
 form dan validasi Assignment tetap mengikuti tanggal tersebut. Daftar Hasil Roster
 mempertahankan filter selama edit dan membuka bulan hasil setelah Apply berhasil.
 Filter Project Roster berdiri sendiri; Tanggal Mulai berada pada kartu Matriks Work
-Schedule dan menjadi bagian URL melalui `period_start`. Bulan `YYYY-MM` dari tanggal
+Schedule dengan label dan field sejajar dalam satu baris, dan menjadi bagian URL
+melalui `period_start`. Bulan `YYYY-MM` dari tanggal
 ini menjadi bulan jangkar daftar hasil, sedangkan matriks memakai periode
 satu bulan dari tanggal mulai sampai satu hari sebelum tanggal yang sama pada bulan
 berikutnya.
