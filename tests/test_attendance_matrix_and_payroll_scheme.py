@@ -158,7 +158,7 @@ def test_build_attendance_matrix_schemes(attendance_matrix_db):
     assert matrix_mid_month["rows"][0]["name"] == "Siti Rahma"
 
 
-def test_attendance_matrix_web_route(attendance_matrix_db, monkeypatch):
+def _render_matrix_web_route(attendance_matrix_db, monkeypatch):
     conn = presensi._db_connect()
     now = presensi._now_ts()
     try:
@@ -225,6 +225,8 @@ def test_attendance_matrix_web_route(attendance_matrix_db, monkeypatch):
     assert "Hadir Tepat Waktu" in html
     assert "Terlambat" in html
     assert "attendance-view-tab" in html
+    assert "is-weekend-cell" not in html
+    return html
 
 
 def test_update_project_payroll_scheme_route(attendance_matrix_db, monkeypatch):
@@ -360,3 +362,78 @@ def test_attendance_work_mode_template_and_css():
     assert '.attendance-workmode-badge--remote' in css
     assert '.attendance-workmode-badge--visit' in css
     assert '.attendance-workmode-badge--hybrid' in css
+
+
+def test_matrix_uses_roster_off_flag_and_not_weekends(attendance_matrix_db, monkeypatch):
+    test_build_attendance_matrix_schemes(attendance_matrix_db)
+    monkeypatch.setattr(presensi, "_today_key", lambda: "2026-10-31")
+    conn = presensi._db_connect()
+    try:
+        conn.execute("INSERT INTO users (id, tenant_id, email, password_hash, role, created_at) VALUES (1601,201,'changed@test.local','fake','employee',?)", (presensi._now_ts(),))
+        conn.execute("INSERT INTO shifts (id,tenant_id,site_id,scope_type,name,code,start_time,end_time,is_off_day,created_at) VALUES (1701,201,501,'SITE','Libur','OF','00:00','00:00',1,?), (1702,201,501,'SITE','Office Pagi','OP','08:00','17:00',0,?)", (presensi._now_ts(),presensi._now_ts()))
+        # Canonical Employee ID must work despite a different login email.
+        for day, shift, status in [("2026-10-03",1702,"scheduled"), ("2026-10-04",1702,"scheduled"), ("2026-10-05",1701,"scheduled"), ("2026-10-06",1702,"off"), ("2026-10-07",1701,"cancelled")]:
+            conn.execute("INSERT INTO employee_rosters (tenant_id,employee_id,employee_user_id,site_id,shift_id,roster_date,status,created_at) VALUES (201,601,1601,501,?,?,?,?)", (shift,day,status,presensi._now_ts()))
+        # Legacy roster without Employee ID remains readable.
+        conn.execute("INSERT INTO users (id,tenant_id,email,password_hash,role,created_at) VALUES (1602,201,'budi@test.local','fake','employee',?)", (presensi._now_ts(),))
+        conn.execute("INSERT INTO employee_rosters (tenant_id,employee_user_id,site_id,shift_id,roster_date,status,created_at) VALUES (201,1602,501,1701,'2026-10-08','scheduled',?)", (presensi._now_ts(),))
+        conn.commit()
+    finally:
+        conn.close()
+    matrix = presensi._build_attendance_matrix(501, "2026-10")
+    row = matrix["rows"][0]
+    cells = {cell["date"]: cell for cell in row["cells"]}
+    assert cells["2026-10-03"]["code"] == "A"  # Saturday is scheduled work.
+    assert cells["2026-10-04"]["code"] == "A"  # Sunday is scheduled work.
+    assert cells["2026-10-05"]["code"] == "OFF"  # Flag, no English 'off' in name.
+    assert cells["2026-10-06"]["code"] == "OFF"
+    assert cells["2026-10-07"]["title"] == "Belum ada roster"
+    assert cells["2026-10-08"]["code"] == "OFF"
+    assert cells["2026-10-10"]["title"] == "Belum ada roster"
+    assert row["count_off"] == 3
+    assert row["count_a"] == matrix["kpi_absent"] == 2
+    assert matrix["daily_totals"]["2026-10-05"]["off"] == 1
+    assert matrix["daily_totals"]["2026-10-05"]["absent"] == 0
+
+
+def test_holiday_generated_off_is_visible_in_attendance_matrix(tmp_path, monkeypatch):
+    from datetime import timedelta
+    from tests.test_holiday_calendar_crud import _prepare_holiday_db
+    actor = _prepare_holiday_db(tmp_path, monkeypatch)
+    day = (date.today() + timedelta(days=2)).isoformat()
+    holiday = presensi._create_holiday({"name": "Libur Project", "holiday_date": day,
+        "holiday_type": "site", "pay_status": "paid", "status": "active", "site_id": 50300}, actor)
+    assert holiday["roster_sync"]["created"] == 1
+    matrix = presensi._build_attendance_matrix(50300, day[:7])
+    assert matrix["rows"]
+    cell = next(c for c in matrix["rows"][0]["cells"] if c["date"] == day)
+    assert cell["code"] == "OFF"
+    assert matrix["daily_totals"][day]["off"] == 1
+
+
+def test_matrix_alternating_rows_browser(attendance_matrix_db, monkeypatch):
+    from playwright.sync_api import sync_playwright
+    from tests.test_outsource_enterprise_playwright_smoke import _launch_chromium
+    html = _render_matrix_web_route(attendance_matrix_db, monkeypatch)
+    css = (Path(__file__).resolve().parents[1] / "static/css/attendance_global.css").read_text(encoding="utf-8")
+    with sync_playwright() as pw:
+        browser = _launch_chromium(pw)
+        page = browser.new_page()
+        page.set_content(html)
+        page.add_style_tag(content=":root {--panel:#ffffff;--accent:#2563eb;--border:#cbd5e1;}" + css)
+        page.evaluate("""() => {
+            const body = document.querySelector('#attendanceMatrixTable tbody');
+            body.append(body.firstElementChild.cloneNode(true));
+        }""")
+        for theme in ("light", "dark"):
+            page.evaluate("theme => { document.documentElement.dataset.theme = theme; document.documentElement.style.setProperty('--panel', theme === 'dark' ? '#101a30' : '#ffffff'); }", theme)
+            colors = page.locator('#attendanceMatrixTable tbody tr').evaluate_all("rows => rows.map(r => getComputedStyle(r.querySelector('td')).backgroundColor)")
+            assert colors[0] != colors[1]
+            assert page.locator('#attendanceMatrixTable .is-weekend-cell').count() == 0
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.locator('#attendanceMatrixTable').is_visible()
+        browser.close()
+
+
+def test_attendance_matrix_web_route(attendance_matrix_db, monkeypatch):
+    _render_matrix_web_route(attendance_matrix_db, monkeypatch)

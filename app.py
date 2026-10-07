@@ -86039,26 +86039,27 @@ def _build_attendance_matrix(
                 except ValueError:
                     pass
 
-        roster_off_map = set()
-        if _table_exists(conn, "employee_rosters") and _table_exists(conn, "users"):
-            has_shifts = _table_exists(conn, "shifts")
-            shift_join = "LEFT JOIN shifts s ON s.id = r.shift_id" if has_shifts else ""
-            shift_cond = "OR lower(s.name) LIKE '%off%'" if has_shifts else ""
-            cur_ros = conn.execute(
-                f"""
-                SELECT lower(u.email) AS email, r.roster_date, r.status
+        roster_map = {}
+        if _table_exists(conn, "employee_rosters"):
+            roster_rows = conn.execute(
+                """
+                SELECT r.employee_id, lower(u.email) AS email, r.roster_date,
+                       r.status, sh.is_off_day
                 FROM employee_rosters r
-                JOIN users u ON u.id = r.employee_user_id
-                {shift_join}
-                WHERE r.site_id = ?
-                  AND r.roster_date >= ?
-                  AND r.roster_date <= ?
-                  AND (lower(r.status) = 'off' {shift_cond})
+                JOIN sites site ON site.id = r.site_id AND site.tenant_id = r.tenant_id
+                LEFT JOIN users u ON u.id = r.employee_user_id AND u.tenant_id = r.tenant_id
+                LEFT JOIN shifts sh ON sh.id = r.shift_id AND sh.tenant_id = r.tenant_id
+                WHERE r.site_id = ? AND r.roster_date BETWEEN ? AND ?
+                  AND lower(r.status) != 'cancelled'
                 """,
                 (site_id, start_str, end_str),
-            )
-            for rrow in cur_ros.fetchall():
-                roster_off_map.add((rrow["email"], rrow["roster_date"]))
+            ).fetchall()
+            for roster in roster_rows:
+                # Employee identity wins; User email is compatibility for unmigrated rows.
+                identity = roster["employee_id"] if roster["employee_id"] is not None else roster["email"]
+                roster_map[(identity, roster["roster_date"])] = (
+                    bool(roster["is_off_day"]) or str(roster["status"]).lower() == "off"
+                )
     finally:
         conn.close()
 
@@ -86086,7 +86087,9 @@ def _build_attendance_matrix(
             is_future = (d_str > today_str)
             att = att_map.get((em, d_str))
             l_info = leave_map.get((em, d_str))
-            is_roster_off = (em, d_str) in roster_off_map
+            roster_off = roster_map.get((emp.get("id"), d_str))
+            if roster_off is None:
+                roster_off = roster_map.get((em, d_str))
 
             if att and (att["check_in"] or att["check_out"]):
                 if att["late_flag"]:
@@ -86114,11 +86117,15 @@ def _build_attendance_matrix(
                     code = "C"
                     cls_badge = "matrix-badge--leave"
                     title = f"Cuti: {l_info.get('reason') or '-'}"
-            elif is_roster_off or is_wk:
+            elif roster_off is True:
                 count_off += 1
                 code = "OFF"
                 cls_badge = "matrix-badge--off"
                 title = "Libur / Off"
+            elif roster_off is None:
+                code = "·"
+                cls_badge = "matrix-badge--future"
+                title = "Belum ada roster"
             elif not is_future:
                 count_a += 1
                 code = "A"

@@ -275,3 +275,17 @@ Target online memiliki satu publication aktif dengan 960 item Roster, sementara
 `attendance_events` masih kosong. Verifier untuk hari kerja publication menghasilkan
 `WAITING_ATTENDANCE` dengan nol mismatch; kondisi ini adalah bukti pre-check-in,
 bukan bukti physical-device Attendance.
+
+## Matriks presensi pada parent Attendance
+
+Sabtu/Minggu bukan libur otomatis. Status OFF membaca `employee_rosters` dan
+flag Shift `is_off_day` (atau status roster `off`), menggunakan identitas Employee
+canonical; email akun hanya untuk roster legacy tanpa `employee_id`.
+Holiday Calendar memasukkan libur melalui roster Off sesuai ADR-004, sehingga
+matriks tidak menimpa roster kerja yang dipertahankan oleh lifecycle Holiday.
+Roster cancelled tidak menetapkan hari kerja. Tanpa roster dan tanpa bukti hadir
+atau cuti approved, sel menampilkan “Belum ada roster”, bukan Alpa.
+Bukti hadir/cuti mempertahankan prioritas tampilan existing. Ringkasan OFF/Alpa
+mengikuti status sel; matriks ini tetap proyeksi read-only, bukan authority Payroll.
+Baris Employee bergantian memakai tint accent 4% yang mengikuti tema, termasuk
+kolom sticky; Sabtu/Minggu tidak diberi dekor yang menyiratkan libur.

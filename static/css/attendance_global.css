@@ -3101,3 +3101,11 @@ html[data-theme="light"] .matrix-badge--absent {
   color: #dc2626;
   border-color: rgba(239, 68, 68, 0.45);
 }
+
+/* Subtle alternating employee rows, including opaque sticky cells on horizontal scroll. */
+html[data-theme] .attendance-matrix-table tbody tr:nth-child(even) > td {
+  background: color-mix(in srgb, var(--accent) 4%, var(--panel)) !important;
+}
+html[data-theme] .attendance-matrix-table tbody tr:hover > td {
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel)) !important;
+}

@@ -465,7 +465,7 @@
             </tr>
             <tr class="matrix-date-subhead">
               {% for d in matrix_data.days %}
-              <th class="col-date-th {% if d.is_weekend %}is-weekend{% endif %} {% if d.is_today %}is-today{% endif %}" scope="col" title="{{ d.date }} ({{ d.day_name }})">
+              <th class="col-date-th {% if d.is_today %}is-today{% endif %}" scope="col" title="{{ d.date }} ({{ d.day_name }})">
                 <div class="matrix-th-date">
                   <span class="matrix-th-day">{{ d.day_name }}</span>
                   <span class="matrix-th-num">{{ d.day }}</span>
@@ -488,7 +488,7 @@
                 </div>
               </td>
               {% for cell in row.cells %}
-              <td class="col-matrix-cell {% if cell.is_weekend %}is-weekend-cell{% endif %} {% if cell.is_today %}is-today-cell{% endif %}">
+              <td class="col-matrix-cell {% if cell.is_today %}is-today-cell{% endif %}">
                 <span class="matrix-att-badge {{ cell.cls }}" title="{{ cell.title }}" aria-label="{{ row.name }} {{ cell.date }}: {{ cell.code }}">
                   {{ cell.code }}
                 </span>
@@ -520,7 +520,7 @@
               </td>
               {% for d in matrix_data.days %}
               {% set dt = matrix_data.daily_totals.get(d.date) %}
-              <td class="col-matrix-cell col-total-cell {% if d.is_weekend %}is-weekend-cell{% endif %}">
+              <td class="col-matrix-cell col-total-cell">
                 <strong class="matrix-daily-total" title="Hadir: {{ dt.hadir if dt else 0 }} (Tepat: {{ dt.tepat if dt else 0 }}, Telat: {{ dt.telat if dt else 0 }}), Leave: {{ dt.leave if dt else 0 }}, Alpa: {{ dt.absent if dt else 0 }}">
                   {{ dt.hadir if dt else 0 }}
                 </strong>
@@ -573,7 +573,7 @@
           </div>
           <div class="attendance-matrix-legend__item">
             <span class="matrix-att-badge matrix-badge--off">OFF</span>
-            <span>Libur / Off</span>
+            <span>Libur / Off sesuai roster (termasuk Holiday Calendar)</span>
           </div>
           <div class="attendance-matrix-legend__item">
             <span class="matrix-att-badge matrix-badge--absent">A</span>
@@ -581,7 +581,7 @@
           </div>
           <div class="attendance-matrix-legend__item">
             <span class="matrix-att-badge matrix-badge--future">&middot;</span>
-            <span>Belum Berjalan</span>
+            <span>Belum berjalan / Belum ada roster (lihat keterangan sel)</span>
           </div>
         </div>
       </div>
