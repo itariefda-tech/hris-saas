@@ -22,7 +22,16 @@
 .work-rules-shell > section,
 .work-rules-shell > div,
 .work-rules-shell > nav,
-.hr-binder-panel > * {
+.hr-binder-panel > *,
+.work-rules-content-panels > *,
+.break-management-workspace > *,
+.holiday-calendar-workspace > *,
+.employee-capability-shell > *,
+.work-rules-content-panels > section,
+.work-rules-content-panels > div,
+.break-management-workspace > section,
+.holiday-calendar-workspace > section,
+.employee-capability-shell > section {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
 }
@@ -43,11 +52,16 @@ html[data-theme="light"] .hr-binder {
 }
 
 .hr-binder-panel,
-.work-rules-content-panels {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
+.work-rules-content-panels,
+.break-management-workspace,
+.holiday-calendar-workspace,
+.employee-capability-shell {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
   margin: 0 !important;
   padding: 0 !important;
   background: transparent !important;
@@ -58,11 +72,22 @@ html[data-theme="light"] .hr-binder {
 /* ── Floating Cockpit Tabs Header & Navigation ── */
 .work-rules-tabs-header,
 .work-rules-top-nav-wrap {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+  width: 100% !important;
   margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.work-rules-tabs-header .work-mode-info-button {
+  flex: 0 0 36px !important;
+  width: 36px !important;
+  height: 36px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 50% !important;
 }
 
 .work-rules-parent-tabs.hr-binder-tabs {
@@ -198,8 +223,9 @@ html[data-theme="light"] .work-mode-info-button {
   display: grid !important;
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   gap: 16px !important;
-  margin-top: 6px !important;
-  margin-bottom: 16px !important;
+  margin: 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
 }
 
 @media (max-width: 1080px) {
@@ -324,6 +350,8 @@ html[data-theme="light"] .work-rules-kpi-sub {
 }
 
 /* ── Executive Card Surfaces & Headers (.exec-card) ── */
+.exec-card,
+.card.exec-card,
 .work-rules-shell .card,
 .work-rules-section,
 .break-management-workspace .card,
@@ -340,6 +368,7 @@ html[data-theme="light"] .work-rules-kpi-sub {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   overflow: hidden;
   transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  margin: 0 !important;
   box-sizing: border-box;
 }
 

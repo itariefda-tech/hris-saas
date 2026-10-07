@@ -35,9 +35,8 @@
 }
 
 .work-rules-project-filter-panel {
-  padding-block: 12px;
-  margin-top: 14px;
-  margin-bottom: 4px;
+  margin: 0 !important;
+  box-sizing: border-box;
 }
 .work-rules-project-filter-grid {
   display: flex;

@@ -55,14 +55,12 @@
   {% set shift_child_tab = active_shift_tab or request.args.get('shift_tab') or 'shift-setup' %}
 {% endif %}
 <style>
-  .work-rules-tabs-header { display:flex; align-items:center; gap:16px; padding-right:16px; }
+  .work-rules-tabs-header { display:flex; align-items:center; gap:14px; width:100%; margin:0 !important; padding:0 !important; }
   .work-rules-tabs-header .work-rules-parent-tabs { flex:1; min-width:0; }
-  .work-mode-info-button { flex:0 0 36px; width:36px; height:36px; padding:0; margin-block:12px; border-radius:50%; }
+  .work-mode-info-button { flex:0 0 36px; width:36px; height:36px; padding:0; margin:0 !important; border-radius:50%; }
   #work-mode-info { width:min(760px, calc(100vw - 32px)); max-height:85vh; overflow:auto; box-sizing:border-box; padding:20px; border:1px solid var(--border); border-radius:18px; background:linear-gradient(180deg, rgba(17,24,39,.98), rgba(11,16,32,.98)); color:#e2e8f0; box-shadow:0 22px 48px rgba(2,6,23,.55); }
   html[data-theme="light"] #work-mode-info { background:var(--card-light); color:var(--ink); border-color:rgba(15,23,42,.18); }
   #work-mode-info::backdrop { background:rgba(0,0,0,.55); }
-
-  .work-rules-shell { display:grid; gap:16px; }
   .work-rules-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
   .work-rules-head h4 { margin:0; font-size:18px; }
   .work-rules-head p { margin:4px 0 0; color:var(--muted); font-size:12px; line-height:1.45; max-width:680px; }
@@ -201,7 +199,7 @@
   .policy-section-jump { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
   .policy-section-jump a { color:var(--accent); font-size:13px; font-weight:750; text-decoration:none; }
   .policy-section-jump a + a::before { content:"·"; color:var(--muted); padding-right:8px; }
-  .policy-preview { margin-top:16px; border:1px solid color-mix(in srgb, var(--accent) 15%, var(--border)); border-radius:16px; background:color-mix(in srgb, var(--panel) 92%, var(--accent) 4%); padding:18px 20px; }
+  .policy-preview { margin:0 !important; border:1px solid color-mix(in srgb, var(--accent) 15%, var(--border)); border-radius:16px; background:color-mix(in srgb, var(--panel) 92%, var(--accent) 4%); padding:18px 20px; }
   .policy-preview-form { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; margin:0; }
   .policy-preview-form .form-row { display:flex; flex-direction:column; gap:6px; min-width:190px; margin:0; }
   .policy-preview-form .label { font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted); }
@@ -393,7 +391,6 @@
   {% endif %}
 
 {% if user.role == "hr_superadmin" and policy_tab == "shift" %}
-<div class="work-rules-shell">
   {% if shift_child_tab == "shift-setup" %}
     <div class="work-rules-kpis" role="region" aria-label="Ringkasan Master Shift">
       <div class="work-rules-kpi work-rules-kpi-card--blue">
@@ -627,12 +624,11 @@
   {% else %}
     {% include "dashboard/_holiday_calendar_panel.html" %}
   {% endif %}
-</div>
 {% endif %}
 
 {# {% if policy_tab != "shift" and policy_child_tab == "create" %} #}
 {% if policy_tab != "shift" and policy_child_tab in ["create", "list", "leave-policy"] %}
-<div class="card" id="attendance-policy" style="margin-top:16px;">
+<div class="card exec-card" id="attendance-policy">
   <header class="exec-card__header exec-card__header--blue">
     <div class="exec-card__title-wrap">
       <div class="exec-card__icon exec-card__icon--blue">
@@ -747,7 +743,7 @@
 
 {# {% if policy_tab != "shift" and policy_child_tab == "list" %} #}
 {% if policy_tab != "shift" and policy_child_tab in ["create", "list", "leave-policy"] %}
-<div class="card exec-card" style="margin-top:16px;">
+<div class="card exec-card">
   <header class="exec-card__header exec-card__header--blue">
     <div class="exec-card__title-wrap">
       <div class="exec-card__icon exec-card__icon--blue">
@@ -963,7 +959,7 @@
 {% endif %}
 
 {% if policy_tab != "shift" and policy_child_tab in ["create", "list", "leave-policy"] %}
-<div class="card exec-card" id="leave-policy-section" data-leave-policy-panel style="margin-top:16px;">
+<div class="card exec-card" id="leave-policy-section" data-leave-policy-panel>
   <header class="exec-card__header exec-card__header--amber">
     <div class="exec-card__title-wrap">
       <div class="exec-card__icon exec-card__icon--amber">
@@ -1060,7 +1056,7 @@
   </div>
 </div>
 
-<div class="card exec-card" style="margin-top:16px;">
+<div class="card exec-card">
   <header class="exec-card__header exec-card__header--amber">
     <div class="exec-card__title-wrap">
       <div class="exec-card__icon exec-card__icon--amber">
