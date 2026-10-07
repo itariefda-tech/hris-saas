@@ -20,6 +20,33 @@
      data-csrf-token="{{ csrf_token }}"
      data-prefill-employee-id="{{ selected_employee_id or '' }}">
 
+  {# 1. FILTER PROJECT PALING ATAS (SHARED UI) #}
+  {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+  {% set selected_site_id = movement_filters.get('site_id') or request.args.get('site_id') %}
+  {{ project_scope_filter(
+      sites=sites or [],
+      selected_site=selected_site_id,
+      title="Lokasi Operasional / Project Scope",
+      subtitle="Pilih Project untuk membatasi ruang lingkup permohonan, persetujuan, dan riwayat movement",
+      card_class="card exec-card movement-project-filter-card",
+      card_aria_label="Filter Project Movement",
+      form_action=url_for('admin.employees_movement_status_page'),
+      form_id="movementProjectScopeFilterForm",
+      select_id="movement-project-scope-filter",
+      select_name="site_id",
+      select_attrs='data-movement-project-scope-filter data-project-filter',
+      select_aria_label="Pilih Project",
+      empty_label="Pilih Project (Semua)",
+      empty_value="",
+      show_label=true,
+      label_text="Project",
+      badge_html='<div class="exec-badge-pill exec-badge-pill--blue"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Operational Scope</div>',
+      preserve_request_args=true,
+      exclude_args=['site_id'],
+      show_active_badge=true,
+      active_badge_default="Semua Project"
+  ) }}
+
   <!-- KPI Metrics Section (Executive 4-Column Grid) -->
   <div class="movement-kpis">
     <div class="movement-kpi movement-kpi--blue">
@@ -137,13 +164,16 @@
         </div>
         <div>
           <h3>Daftar Movement Requests</h3>
-          <p class="muted">Pantau status approval, filter menurut site / department, dan terapkan jadwal efektif movement.</p>
+          <p class="muted">Pantau status approval, filter menurut status / department, dan terapkan jadwal efektif movement.</p>
         </div>
       </div>
 
       <div class="movement-toolbar">
         <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}" data-movement-filter-form>
           <input type="hidden" name="movement_section" value="list" />
+          {% if movement_filters.get('site_id') %}
+          <input type="hidden" name="site_id" value="{{ movement_filters.get('site_id') }}" />
+          {% endif %}
           <label class="form-row">
             <span>Employee</span>
             <select class="input" name="employee_id">
@@ -185,15 +215,6 @@
             <input class="input" type="search" name="department" value="{{ movement_filters.get('department', '') }}" placeholder="Department" />
           </label>
           <label class="form-row">
-            <span>Site</span>
-            <select class="input" name="site_id">
-              <option value="">All site</option>
-              {% for site in sites %}
-              <option value="{{ site.id }}" {% if movement_filters.get('site_id')|string == site.id|string %}selected{% endif %}>{{ site.name }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label class="form-row">
             <span>Sort</span>
             <select class="input" name="sort">
               {% for value, label in [("created_desc", "Newest"), ("created_asc", "Oldest"), ("effective_asc", "Effective Asc"), ("effective_desc", "Effective Desc"), ("status", "Status")] %}
@@ -202,7 +223,7 @@
             </select>
           </label>
           <div class="movement-filter-actions">
-            <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page', movement_section='list') }}">Reset</a>
+            <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page', movement_section='list', site_id=movement_filters.get('site_id') or None) }}">Reset</a>
             <button class="btn secondary" type="submit">Filter</button>
           </div>
         </form>
@@ -278,6 +299,9 @@
       </div>
       <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}">
         <input type="hidden" name="movement_section" value="rehire" />
+        {% if movement_filters.get('site_id') %}
+        <input type="hidden" name="site_id" value="{{ movement_filters.get('site_id') }}" />
+        {% endif %}
         <label class="form-row">
           <span>Search Rehire</span>
           <input class="input" type="search" name="rehire_query" value="{{ rehire_filters.get('query', '') if rehire_filters else '' }}" placeholder="Name, NIK, NIP, email, request no" />

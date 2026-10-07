@@ -36,6 +36,9 @@
     <section class="reprimand-register" aria-label="Daftar surat peringatan">
       <form class="reprimand-filter" method="get">
         <input type="hidden" name="movement_section" value="reprimand" />
+        {% if movement_filters and movement_filters.get('site_id') %}
+        <input type="hidden" name="site_id" value="{{ movement_filters.get('site_id') }}" />
+        {% endif %}
         <select class="input" name="reprimand_type">
           <option value="">Semua jenis</option>
           {% for value, label in [('SP1','SP 1'),('SP2','SP 2'),('SP3','SP 3'),('INITIAL_FINAL_WARNING','Awal dan Terakhir')] %}

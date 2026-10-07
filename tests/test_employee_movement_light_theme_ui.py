@@ -81,6 +81,15 @@ def test_movement_template_has_kpis_top_nav_and_thematic_headers():
     assert 'movement-panel-head movement-panel-head--emerald' in template
     assert 'movement-panel-head movement-panel-head--amber' in reprimand_template
 
+    # Top Shared Project Scope Filter
+    assert 'project_scope_filter' in template
+    assert 'id="movementProjectScopeFilterForm"' in template
+    assert 'select_id="movement-project-scope-filter"' in template
+
+    # Redundant Site Filter dropdown removed from list movement filter form
+    list_filter_form = template.split("data-movement-filter-form", 1)[1].split("</form>", 1)[0]
+    assert '<select class="input" name="site_id">' not in list_filter_form
+
 
 def test_movement_page_renders_with_light_theme_elements(movement_phase4_db):
     flask_app = presensi.create_app()
@@ -100,6 +109,8 @@ def test_movement_page_renders_with_light_theme_elements(movement_phase4_db):
         assert 'movement-nav-btn--create' in html
         assert 'movement-nav-btn--list' in html
         assert 'movement-panel-head--blue' in html
+        assert 'movementProjectScopeFilterForm' in html
+        assert 'movement-project-scope-filter' in html
 
 
 def test_movement_browser_visual_interaction(movement_phase4_db, tmp_path):
@@ -136,6 +147,10 @@ def test_movement_browser_visual_interaction(movement_phase4_db, tmp_path):
                 # Open page in Light Mode
                 page.goto(f"http://127.0.0.1:{server.server_port}/dashboard/admin/employees/movement-status")
                 page.evaluate("document.documentElement.setAttribute('data-theme', 'light')")
+
+                # Verify Top Project Scope Filter
+                assert page.locator(".movement-project-filter-card").is_visible()
+                assert page.locator("#movement-project-scope-filter").is_visible()
 
                 # Verify KPI summary cards
                 assert page.locator(".movement-kpis").is_visible()

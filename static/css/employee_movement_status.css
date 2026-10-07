@@ -37,6 +37,14 @@ html[data-theme="dark"] {
   width: 100%;
 }
 
+.movement-project-filter-card {
+  margin-bottom: 0 !important;
+  border-radius: 16px;
+  background: var(--mov-bg-surface);
+  border: 1px solid var(--mov-border);
+  box-shadow: var(--mov-card-shadow);
+}
+
 /* ==========================================================================
    1. KPI Summary Cards (Executive 4-Column Responsive Grid)
    ========================================================================== */
