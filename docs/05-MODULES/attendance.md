@@ -288,4 +288,6 @@ atau cuti approved, sel menampilkan “Belum ada roster”, bukan Alpa.
 Bukti hadir/cuti mempertahankan prioritas tampilan existing. Ringkasan OFF/Alpa
 mengikuti status sel; matriks ini tetap proyeksi read-only, bukan authority Payroll.
 Baris Employee bergantian memakai tint accent 4% yang mengikuti tema, termasuk
-kolom sticky; Sabtu/Minggu tidak diberi dekor yang menyiratkan libur.
+kolom sticky; Sabtu/Minggu tidak diberi dekor yang menyiratkan libur. Badge OFF
+memakai merah maroon, sedangkan Alpa memakai merah blood yang lebih terang;
+keduanya tetap dapat dibedakan melalui inisial status.

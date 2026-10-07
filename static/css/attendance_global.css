@@ -2924,17 +2924,17 @@ body.matrix-panning-active * {
 }
 
 .matrix-badge--off {
-  background: rgba(100, 116, 139, 0.15);
-  color: #94a3b8;
-  border: 1px solid rgba(100, 116, 139, 0.35);
+  background: rgba(127, 29, 29, 0.24);
+  color: #f87171;
+  border: 1px solid rgba(185, 28, 28, 0.48);
   font-size: 9.5px;
   letter-spacing: -0.02em;
 }
 
 .matrix-badge--absent {
-  background: rgba(239, 68, 68, 0.22);
-  color: #ef4444;
-  border: 1px solid rgba(239, 68, 68, 0.5);
+  background: rgba(220, 38, 38, 0.24);
+  color: #f04444;
+  border: 1px solid rgba(239, 68, 68, 0.52);
   font-weight: 900;
 }
 
@@ -3091,15 +3091,15 @@ html[data-theme="light"] .matrix-badge--leave {
 }
 
 html[data-theme="light"] .matrix-badge--off {
-  background: rgba(100, 116, 139, 0.12);
-  color: #475569;
-  border-color: rgba(100, 116, 139, 0.35);
+  background: rgba(127, 29, 29, 0.12);
+  color: #991b1b;
+  border-color: rgba(153, 27, 27, 0.36);
 }
 
 html[data-theme="light"] .matrix-badge--absent {
-  background: rgba(239, 68, 68, 0.15);
-  color: #dc2626;
-  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(220, 38, 38, 0.16);
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.45);
 }
 
 /* Subtle alternating employee rows, including opaque sticky cells on horizontal scroll. */
