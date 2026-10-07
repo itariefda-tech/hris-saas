@@ -62,3 +62,4 @@ def test_work_time_review_and_reconciliation_no_redundant_client_site_filters(du
         assert '<select class="input" id="wtrcSite"' not in html_recon
         # But DOES have hidden site_id input populated with site_id
         assert '<input type="hidden" name="site_id" value="99"' in html_recon
+
