@@ -162,6 +162,36 @@
           </div>
           <div class="alert info" id="announcementCreateAlert" style="display:none;"></div>
         </form>
+
+        {# Subpanel: Broadcast Feed langsung di Tab 1 #}
+        <div class="comm-subpanel comm-subpanel--feed">
+          <div class="comm-subhead comm-subhead--green">
+            <div class="comm-subhead__title-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h24s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <div>
+                <h4>Daftar Pengumuman Aktif</h4>
+                <p>Broadcast operasional yang sedang tayang di sistem</p>
+              </div>
+            </div>
+            <span class="exec-badge-pill exec-badge-pill--green">{{ communication_announcements|length }} Aktif</span>
+          </div>
+          <div class="comm-list">
+            {% if not communication_announcements %}
+            <div class="comm-empty">Belum ada pengumuman aktif.</div>
+            {% else %}
+              {% for item in communication_announcements[:5] %}
+              <div class="comm-feed-item">
+                <div class="comm-feed-top">
+                  <div class="comm-feed-title">{{ item.title }}</div>
+                  {% if item.is_mandatory %}<span class="comm-badge ok">Mandatory</span>{% endif %}
+                </div>
+                <div class="comm-feed-sub">{{ item.message[:160] }}{% if item.message|length > 160 %}...{% endif %}</div>
+                <div class="comm-feed-sub">{{ item.target_type|upper }}{% if item.target_id %}: {{ item.target_id }}{% endif %} • {{ item.created_at|display_datetime or "-" }}</div>
+              </div>
+              {% endfor %}
+            {% endif %}
+          </div>
+        </div>
       </div>
     </article>
 
@@ -237,8 +267,15 @@
       <div class="exec-card__body">
         <div class="comm-table-stack">
           <div class="comm-subpanel">
-            <div class="comm-head">
-              <h4>Announcement Feed</h4>
+            <div class="comm-subhead comm-subhead--blue">
+              <div class="comm-subhead__title-wrap">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h24s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                <div>
+                  <h4>Announcement Feed</h4>
+                  <p>Arus siaran pesan dan pengumuman operasional aktif</p>
+                </div>
+              </div>
+              <span class="exec-badge-pill exec-badge-pill--blue">{{ communication_announcements|length }} Broadcasts</span>
             </div>
             <div class="comm-list">
               {% if not communication_announcements %}
@@ -260,8 +297,15 @@
 
           <div class="comm-grid-2">
             <div class="comm-subpanel">
-              <div class="comm-head">
-                <h4>Incident Feed</h4>
+              <div class="comm-subhead comm-subhead--rose">
+                <div class="comm-subhead__title-wrap">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                  <div>
+                    <h4>Incident Feed</h4>
+                    <p>Laporan eskalasi dan kendala lapangan</p>
+                  </div>
+                </div>
+                <span class="exec-badge-pill exec-badge-pill--rose">{{ communication_incidents|length }} Incident</span>
               </div>
               <div class="comm-list">
                 {% if not communication_incidents %}
@@ -282,8 +326,15 @@
             </div>
 
             <div class="comm-subpanel">
-              <div class="comm-head">
-                <h4>Monitor & Audit Trail</h4>
+              <div class="comm-subhead comm-subhead--purple">
+                <div class="comm-subhead__title-wrap">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+                  <div>
+                    <h4>Monitor &amp; Audit Trail</h4>
+                    <p>Log audit sistem dan riwayat pesan</p>
+                  </div>
+                </div>
+                <span class="exec-badge-pill exec-badge-pill--purple">Security Audit</span>
               </div>
               <div class="comm-list">
                 {% for item in communication_recent_messages[:4] %}
@@ -326,6 +377,16 @@
       </header>
       <div class="exec-card__body">
         <div class="comm-subpanel comm-control-stack">
+          <div class="comm-subhead comm-subhead--amber">
+            <div class="comm-subhead__title-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <div>
+                <h4>Policy Status &amp; Scope Selector</h4>
+                <p>Status fitur komunikasi dan pemilih target client/site</p>
+              </div>
+            </div>
+            <span class="exec-badge-pill exec-badge-pill--amber">Scope Settings</span>
+          </div>
           <div class="comm-status-row">
             <span class="comm-badge {% if communication_owner_policy.chat_enabled %}ok{% else %}off{% endif %}">Chat: {% if communication_owner_policy.chat_enabled %}ON{% else %}OFF{% endif %}</span>
             <span class="comm-badge {% if communication_owner_policy.announcement_enabled %}ok{% else %}off{% endif %}">Announcement: {% if communication_owner_policy.announcement_enabled %}ON{% else %}OFF{% endif %}</span>
@@ -362,9 +423,15 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <input type="hidden" name="client_id" value="{{ communication_filters.client_id }}" />
           <input type="hidden" name="site_id" value="{{ selected_communication_site.id }}" />
-          <div class="comm-head">
-            <h4>Site Communication Setup</h4>
-            <p>Kontrol aktif, limit pesan, dan batas lampiran untuk site yang dipilih.</p>
+          <div class="comm-subhead comm-subhead--green">
+            <div class="comm-subhead__title-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <div>
+                <h4>Site Communication Setup</h4>
+                <p>Kontrol aktif, limit pesan, dan batas lampiran untuk site yang dipilih</p>
+              </div>
+            </div>
+            <span class="exec-badge-pill exec-badge-pill--green">Site Config</span>
           </div>
           <div class="comm-setup-head">
             <div class="comm-setup-scope">
