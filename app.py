@@ -65112,6 +65112,40 @@ def _roster_month_bounds(value: object | None = None) -> tuple[str, str, str]:
     return current.strftime("%Y-%m"), first, last
 
 
+def _roster_matrix_period(site: dict | None, month: object = None, legacy_period_start: object = None) -> dict:
+    """Read-only matrix range from the canonical Site payroll calendar."""
+    site = dict(site) if site else {}
+    schedule = _normalize_payroll_schedule(site.get("payroll_cutoff_scheme"))
+    raw_month = str(month or "").strip()
+    raw_start = str(legacy_period_start or "").strip()
+    if raw_month:
+        month_key = _normalize_period_input(raw_month)
+        if not month_key:
+            raise ValueError("Bulan periode roster tidak valid.")
+    elif raw_start:
+        start_key = _normalize_date_input(raw_start)
+        if not start_key:
+            raise ValueError("Tanggal mulai periode roster tidak valid.")
+        selected = date.fromisoformat(start_key)
+        # Old dated links select the payroll period containing that date.
+        if schedule == PAYROLL_SCHEDULE_MID_MONTH and selected.day >= 16:
+            selected = (selected.replace(day=28) + timedelta(days=4)).replace(day=1)
+        month_key = selected.strftime("%Y-%m")
+    else:
+        month_key = (
+            _attendance_local_now(site.get("timezone") or "Asia/Jakarta").strftime("%Y-%m")
+            if site else _today_key()[:7]
+        )
+    period = _payroll_period_info(month_key, schedule)
+    return {
+        "month_key": month_key,
+        "date_from": period["period_start"],
+        "date_to": period["period_end"],
+        "payroll_schedule": schedule,
+        "scheme_label": "16 bulan sebelumnya – 15 bulan terpilih" if schedule == PAYROLL_SCHEDULE_MID_MONTH else "1 – akhir bulan",
+    }
+
+
 def _roster_period_end_for_start(period_start: object) -> str:
     """Return the inclusive end of a one-month roster period."""
     start_key = _normalize_date_input(period_start)
@@ -89105,13 +89139,25 @@ def admin_bp() -> Blueprint:
             conn.close()
 
     def _roster_workspace_return_url(user, *, project_site_id=None, project_context=None, **values):
+        result_date = values.pop("matrix_date", None)
         target_page = values.pop("roster_page", None)
         if target_page is None:
             target_page = "add" if values.get("rotation_view") in {"templates", "crews", "generate"} else "matrix"
-        if "period_start" not in values:
-            preserved_period_start = _normalize_date_input(request.values.get("period_start"))
-            if preserved_period_start:
-                values["period_start"] = preserved_period_start
+        if target_page != "add" and "month" not in values:
+            preserved_month = _normalize_period_input(request.values.get("month"))
+            if preserved_month:
+                values["month"] = preserved_month
+            elif "period_start" not in values:
+                preserved_period_start = _normalize_date_input(request.values.get("period_start"))
+                if preserved_period_start:
+                    values["period_start"] = preserved_period_start
+        if target_page != "add" and result_date:
+            result_site_raw = project_site_id or values.get("site_id") or request.values.get("project_site_id")
+            result_site = _get_site_by_id(int(result_site_raw)) if str(result_site_raw or "").isdigit() else None
+            result_site = dict(result_site) if result_site else None
+            if result_site and int(result_site.get("tenant_id") or 0) == int(_resolve_tenant_id_for_user(user) or 0):
+                values["month"] = _roster_matrix_period(result_site, legacy_period_start=result_date)["month_key"]
+                values.pop("period_start", None)
         raw_project_site_id = (
             project_site_id
             if project_site_id is not None
@@ -89259,10 +89305,8 @@ def admin_bp() -> Blueprint:
             _normalize_date_input(request.args.get("period_start"))
             if roster_page != "add" else None
         )
-        fallback_month = (
-            requested_period_start[:7]
-            if requested_period_start
-            else request.args.get("month")
+        fallback_month = request.args.get("month") or (
+            requested_period_start[:7] if requested_period_start else None
         )
         daily_month_key, daily_date_from, daily_date_to = _roster_month_bounds(
             request.args.get("daily_month") or fallback_month
@@ -89277,10 +89321,12 @@ def admin_bp() -> Blueprint:
         # same month so preview/save never appears disconnected from its output.
         authoring_month_selected = bool(fallback_month or request.args.get("daily_month") or request.args.get("group_month"))
         if roster_tab == "rotation" and authoring_month_selected:
-            list_month_key, list_date_from, list_date_to = group_month_key, group_date_from, group_date_to
+            if not request.args.get("list_month"):
+                list_month_key, list_date_from, list_date_to = group_month_key, group_date_from, group_date_to
             month_key, date_from, date_to = group_month_key, group_date_from, group_date_to
         elif roster_tab == "daily" and authoring_month_selected:
-            list_month_key, list_date_from, list_date_to = daily_month_key, daily_date_from, daily_date_to
+            if not request.args.get("list_month"):
+                list_month_key, list_date_from, list_date_to = daily_month_key, daily_date_from, daily_date_to
             month_key, date_from, date_to = daily_month_key, daily_date_from, daily_date_to
         elif roster_tab == "rotation":
             month_key, date_from, date_to = group_month_key, group_date_from, group_date_to
@@ -89297,15 +89343,6 @@ def admin_bp() -> Blueprint:
             list_date_to_key = None
         if list_date_key and list_date_to_key and list_date_to_key < list_date_key:
             list_date_to_key = list_date_key
-        period_start = requested_period_start or f"{list_month_key}-01"
-        matrix_date_from = max(date_from, period_start)
-        # Work Schedule periods run from the selected start date through the
-        # day before the matching date in the following month. For example,
-        # 2026-09-16 produces 2026-10-15 and 2026-09-26 produces 2026-10-25.
-        try:
-            matrix_date_to = _roster_period_end_for_start(period_start)
-        except (TypeError, ValueError):
-            matrix_date_to = date_to
         site_raw = (
             str(project_context.site_id)
             if project_context
@@ -89341,10 +89378,24 @@ def admin_bp() -> Blueprint:
                 if int(site.get("id") or 0) == int(project_context.site_id)
             ]
             allowed_site_ids = {int(project_context.site_id)}
-        if site_id and allowed_site_ids and site_id not in allowed_site_ids:
+        if site_id and site_id not in allowed_site_ids:
             site_id = None
-        if bulk_site_id and allowed_site_ids and bulk_site_id not in allowed_site_ids:
+        if bulk_site_id and bulk_site_id not in allowed_site_ids:
             bulk_site_id = None
+        matrix_site = next((dict(site) for site in sites if int(site.get("id") or 0) == site_id), None)
+        try:
+            matrix_period = _roster_matrix_period(
+                matrix_site,
+                request.args.get("month") if roster_page != "add" else month_key,
+                request.args.get("period_start") if roster_page != "add" else None,
+            )
+        except ValueError as exc:
+            abort(400, description=str(exc))
+        matrix_month_key = matrix_period["month_key"]
+        matrix_date_from, matrix_date_to = matrix_period["date_from"], matrix_period["date_to"]
+        period_start = matrix_date_from
+        operational_date_from = matrix_date_from if roster_page != "add" else date_from
+        operational_date_to = matrix_date_to if roster_page != "add" else date_to
         assignments = _list_roster_assignment_options(
             tenant_id=tenant_id,
             client_id=client_scope,
@@ -89437,10 +89488,10 @@ def admin_bp() -> Blueprint:
                 for key, value in site_shift_availability.items()
                 if int(key) in allowed_site_ids
             }
-        lock_date_from = _normalize_date_input(request.args.get("lock_date_from")) or date_from
-        lock_date_to = _normalize_date_input(request.args.get("lock_date_to")) or date_to
+        lock_date_from = _normalize_date_input(request.args.get("lock_date_from")) or operational_date_from
+        lock_date_to = _normalize_date_input(request.args.get("lock_date_to")) or operational_date_to
         if lock_date_to < lock_date_from:
-            lock_date_from, lock_date_to = date_from, date_to
+            lock_date_from, lock_date_to = operational_date_from, operational_date_to
         publish_readiness = _work_mode_roster_publish_readiness(
             tenant_id=tenant_id,
             site_id=site_id,
@@ -89481,16 +89532,16 @@ def admin_bp() -> Blueprint:
             (
                 item for item in roster_publications
                 if item["status"] == "PUBLISHED"
-                and item["date_from"] <= date_to
-                and item["date_to"] >= date_from
+                and item["date_from"] <= operational_date_to
+                and item["date_to"] >= operational_date_from
             ),
             None,
         )
         attendance_coverage = (
             _roster_attendance_coverage_dashboard(
                 tenant_id=tenant_id,
-                date_from=date_from,
-                date_to=date_to,
+                date_from=operational_date_from,
+                date_to=operational_date_to,
                 allowed_site_ids=(
                     {site_id}
                     if site_id
@@ -89562,7 +89613,7 @@ def admin_bp() -> Blueprint:
         )
         all_signatures = _get_roster_operational_signatures(
             site_id or (daily_project.get("id") if daily_project else None),
-            month_key,
+            matrix_month_key,
             tenant_id=tenant_id,
         )
         daily_roster_matrix = (
@@ -89608,24 +89659,16 @@ def admin_bp() -> Blueprint:
             if site_id
             else []
         )
-        matrix_rosters = (
-            rotation_rosters
-            if (client_scope and roster_tab == "rotation")
-            else (
-                _list_employee_rosters(
-                    tenant_id=tenant_id,
-                    site_id=site_id,
-                    date_from=matrix_date_from,
-                    date_to=matrix_date_to,
-                )
-                if site_id
-                else []
-            )
-        )
+        matrix_rosters = _list_employee_rosters(
+            tenant_id=tenant_id, site_id=site_id,
+            date_from=matrix_date_from, date_to=matrix_date_to,
+        ) if site_id else []
+        if client_scope and roster_tab == "rotation":
+            matrix_rosters = [row for row in matrix_rosters if str(row.get("source") or "").lower() == "rotation_template"]
         all_roster_matrix = build_roster_matrix(
             matrix_rosters,
             matrix_assignments,
-            month_key=list_month_key,
+            month_key=matrix_month_key,
             date_from=matrix_date_from,
             date_to=matrix_date_to,
             shift_options=shift_options,
@@ -89669,6 +89712,8 @@ def admin_bp() -> Blueprint:
             list_date_from=list_date_from,
             list_date_to=list_date_to,
             period_start=period_start,
+            matrix_month_key=matrix_month_key,
+            matrix_scheme_label=matrix_period["scheme_label"],
             daily_view=daily_view,
             daily_roster_mode=daily_roster_mode,
             date_from=date_from,
@@ -89749,19 +89794,12 @@ def admin_bp() -> Blueprint:
         if user.role == "client_admin":
             _require_client_admin_site(user, site_id)
 
-        raw_period_start = (request.args.get("period_start") or "").strip()
-        requested_period_start = _normalize_date_input(raw_period_start)
-        if raw_period_start and not requested_period_start:
-            return Response("Tanggal mulai periode tidak valid.", status=400, mimetype="text/plain")
-        month_key, date_from, date_to = _roster_month_bounds(
-            requested_period_start[:7] if requested_period_start else request.args.get("month")
-        )
-        period_start = requested_period_start or date_from
-        matrix_date_from = max(date_from, period_start)
         try:
-            matrix_date_to = _roster_period_end_for_start(period_start)
-        except (TypeError, ValueError):
-            matrix_date_to = date_to
+            matrix_period = _roster_matrix_period(site, request.args.get("month"), request.args.get("period_start"))
+        except ValueError as exc:
+            return Response(str(exc), status=400, mimetype="text/plain")
+        month_key = matrix_period["month_key"]
+        matrix_date_from, matrix_date_to = matrix_period["date_from"], matrix_period["date_to"]
 
         assignments = _list_roster_assignment_options(
             tenant_id=tenant_id,
@@ -89964,7 +90002,8 @@ def admin_bp() -> Blueprint:
                     ok=True, message=f"{result['processed']} roster berhasil diterapkan.",
                     redirect_url=_roster_workspace_return_url(
                         user, project_site_id=project_site_id, roster_tab="daily",
-                        month=str(daily_request.get("date_from") or _today_key())[:7],
+                        matrix_date=str(daily_request.get("date_from") or _today_key()),
+                        list_month=str(daily_request.get("date_from") or _today_key())[:7],
                         site_id=daily_request.get("site_filter_id") or "", roster_mode="bulk",
                     ),
                 )
@@ -89990,7 +90029,7 @@ def admin_bp() -> Blueprint:
                 ok=True, message="Roster Harian berhasil diterapkan.",
                 redirect_url=_roster_workspace_return_url(
                     user, project_site_id=project_site_id, roster_tab="daily",
-                    month=str(payload["roster_date"])[:7], site_id=payload.get("site_id") or "",
+                    matrix_date=str(payload["roster_date"]), list_month=str(payload["roster_date"])[:7], site_id=payload.get("site_id") or "",
                 ),
             )
         except ValueError as exc:
@@ -90041,7 +90080,8 @@ def admin_bp() -> Blueprint:
         return redirect(
             _roster_workspace_return_url(user,
                 roster_tab=return_tab,
-                month=month_key,
+                matrix_date=payload.get("roster_date"),
+                list_month=str(payload.get("roster_date") or _today_key())[:7],
                 site_id=payload.get("site_id") or "",
                 **({"employee_user_id": payload.get("employee_user_id") or ""}
                    if return_tab == "list" else {}),
@@ -90168,8 +90208,8 @@ def admin_bp() -> Blueprint:
                 f"Bulk Employee Shift diterapkan: {result['processed']} roster individual"
                 f"{replay_label}. {result['error_count']} error."
             )
-            output_month = str(((batch or {}).get("request") or {}).get("date_from") or month_key)[:7]
-            return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, list_month=output_month, site_id=site_id,
+            output_date = str(((batch or {}).get("request") or {}).get("date_from") or f"{month_key}-01")
+            return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, matrix_date=output_date, list_month=output_date[:7], site_id=site_id,
                 **({"roster_mode": "bulk", "batch_key": batch_key} if return_tab == "daily" else {}),
             ))
         except ValueError as err:
@@ -90198,7 +90238,7 @@ def admin_bp() -> Blueprint:
                     project_site_id=body.get("project_site_id"),
                     roster_tab="rotation",
                     list_month=result.get("output_month") or _today_key()[:7],
-                    period_start=result.get("effective_from") or "",
+                    matrix_date=result.get("effective_from") or "",
                     site_id=(body.get("setup") or {}).get("site_id"),
                 )
             return jsonify(ok=True, **result)
@@ -90825,7 +90865,8 @@ def admin_bp() -> Blueprint:
             result = _roster_copy_from_form(request.form, user)
             redirect_url = _roster_workspace_return_url(user,
                 roster_tab=return_tab,
-                month=result["target_from"][:7],
+                matrix_date=result["target_from"],
+                list_month=result["target_from"][:7],
                 site_id=site_id,
             )
             message = "Penyalinan roster berhasil. Silakan cek di Daftar Hasil Roster."
@@ -90972,7 +91013,7 @@ def admin_bp() -> Blueprint:
             )
         except ValueError as err:
             flash(str(err))
-        return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, month=month_key, site_id=site_id or "", employee_user_id=employee_user_id or ""))
+        return redirect(_roster_workspace_return_url(user, roster_tab=return_tab, month=month_key, matrix_date=submitted_date_from, site_id=site_id or "", employee_user_id=employee_user_id or ""))
 
     def _render_employee_capabilities(*, project_context=None):
         """Render one canonical builder in global or Project Workspace context."""

@@ -7,6 +7,7 @@ from tests.test_roster_group_setup import (
     _login_browser_context,
 )
 from tests.test_shift_rotation_routes_rcr3a import _login
+from tests.roster_browser_transport import buffer_roster_documents
 
 
 def test_global_pages_render_separate_responsibilities_and_scope(r1b_db):
@@ -37,7 +38,7 @@ def test_global_pages_render_separate_responsibilities_and_scope(r1b_db):
             html = add.get_data(as_text=True)
             assert 'class="roster-matrix-table"' not in html
             assert 'class="card roster-list-panel"' not in html
-            assert 'id="roster-period-start"' not in html
+            assert 'id="roster-period-month"' not in html
             assert 'name="period_start"' not in html
             assert 'data-roster-method-switch="daily"' in html
             assert 'data-roster-method-switch="rotation"' in html
@@ -107,10 +108,13 @@ def test_browser_navigation_dates_order_reload_scope_and_five_steps(r1b_db):
         with sync_playwright() as pw:
             browser = _launch_chromium(pw)
             context = browser.new_context(base_url=base, viewport={'width': 1440, 'height': 1000})
+            buffer_roster_documents(context)
             _login_browser_context(context, base, 'order.hr@test.local')
             page = context.new_page()
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
+            failed_requests = []
+            page.on('requestfailed', lambda request: failed_requests.append((request.url, request.failure)))
             page.goto('/dashboard/admin/rosters?site_id=91200&period_start=2026-09-16', wait_until='networkidle')
             keys = lambda: page.locator('[data-matrix-row]').evaluate_all('(rows) => rows.map(row => row.dataset.employeeKey)')
             def assert_order(expected):
@@ -120,7 +124,8 @@ def test_browser_navigation_dates_order_reload_scope_and_five_steps(r1b_db):
                     (r1b_db.parent / 'order-failure.html').write_text(page.content(), encoding='utf-8')
                     page.screenshot(path=str(r1b_db.parent / 'order-failure.png'), full_page=True)
                     response = context.request.get(page.url)
-                    print('ORDER FAILURE', page.url, errors, response.status, response.text().count('class="matrix-row"'))
+                    (r1b_db.parent / 'order-failure-response.html').write_text(response.text(), encoding='utf-8')
+                    print('ORDER FAILURE', page.url, errors, failed_requests, response.status, response.text().count('class="matrix-row"'))
                     raise
                 assert keys() == expected
             initial = keys()
@@ -139,9 +144,9 @@ def test_browser_navigation_dates_order_reload_scope_and_five_steps(r1b_db):
             assert keys() == expected[:6] + [expected[7], expected[6]]
             page.locator('[data-matrix-row-move="up"]').last.click()
             assert_order(expected)
-            page.locator('#roster-period-start').fill('2026-10-16')
-            page.locator('#roster-period-start').press('Tab')
-            page.wait_for_url('**period_start=2026-10-16*', wait_until='networkidle')
+            page.locator('#roster-period-month').fill('2026-10')
+            page.locator('#roster-period-month').press('Tab')
+            page.wait_for_url('**month=2026-10*', wait_until='networkidle')
             assert_order(expected)
             page.get_by_role('link', name='Add Roster', exact=True).click()
             page.wait_for_load_state('networkidle')
@@ -213,6 +218,7 @@ def test_browser_navigation_dates_order_reload_scope_and_five_steps(r1b_db):
             # Corrupt browser preference falls back safely without script errors.
             page.locator('[data-roster-matrix-reorderable]').evaluate("el => localStorage.setItem(el.dataset.orderStorageKey, '{broken')")
             page.reload(wait_until='networkidle')
+            page.wait_for_selector('.roster-period-matrix-panel', state='visible')
             assert_order(initial)
             assert not errors
             conn = presensi._db_connect()

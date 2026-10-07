@@ -535,9 +535,9 @@ html[data-theme="light"] .roster-period-filter-bar {
   white-space: nowrap;
 }
 
-.roster-period-filter-bar input.input[type="date"] {
-  width: 140px;
-  min-width: 140px;
+.roster-period-filter-bar input.input[type="month"] {
+  width: 180px;
+  min-width: 180px;
   height: 40px;
   border-radius: 10px;
   border: 1.5px solid var(--border);

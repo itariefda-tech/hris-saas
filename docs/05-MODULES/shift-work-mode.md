@@ -159,8 +159,18 @@ tampilan awal bersama Daftar Hasil Roster dan memuat seluruh Employee dengan
 Assignment aktif pada Project terpilih, termasuk Employee yang belum memiliki roster.
 Card legenda `KODE & JAM SHIFT` pada matriks bersifat read-only dan tidak menampilkan
 ikon edit; Setup Shift tetap dimiliki flow authoring Roster.
-Field Tanggal Mulai memilih periode kalender matriks; periode memakai tanggal mulai
-sampai satu hari sebelum tanggal yang sama pada bulan berikutnya (contoh 16 Oktober–15 November).
+Filter **Bulan** membaca `sites.payroll_cutoff_scheme` dari Project yang diizinkan.
+`MONTH_END` menampilkan tanggal 1 sampai akhir bulan terpilih; `MID_MONTH`
+menampilkan 16 bulan sebelumnya sampai 15 bulan terpilih, sama dengan resolver
+periode matriks Attendance (`_payroll_period_info`). Oktober 2026 berarti
+1–31 Oktober atau 16 September–15 Oktober. Hari diurutkan kronologis termasuk
+pergantian bulan/tahun dan Februari kabisat. Default bulan mengikuti timezone Site.
+Skema ditampilkan di toolbar; label bulan dan field tetap sejajar satu baris.
+Matriks, ringkasan HK/OFF, Assignment yang overlap, pengesahan bulanan, Export PDF,
+serta default readiness/Finalisasi memakai bulan/rentang yang sama. Link GET baru
+memakai `month=YYYY-MM`. Link legacy `period_start` tetap diterima dan dipetakan
+ke periode gaji yang mencakup tanggal tersebut; `month` eksplisit selalu menang.
+Query kalender tidak menulis roster atau mengubah skema gaji Project.
 Tombol panah atas/bawah di samping nama dan jabatan memindahkan satu baris;
 Shift + klik panah memindahkan lima baris, dibatasi ujung tabel. Tombol **A–Z** pada
 header Employee/Jabatan mengurutkan nama sesuai abjad. Urutan terakhir dan penomoran
@@ -172,7 +182,7 @@ Preferensi hanya berlaku pada browser tersebut dan tidak mengubah domain roster
 atau urutan export PDF server. Kegagalan penyimpanan browser ditampilkan ke pengguna.
 Halaman Add Roster memuat pilihan metode Harian dan Group beserta formnya, tanpa
 matriks atau daftar hasil. Tanggal Mulai pada form menjadi input authoring mandiri;
-`period_start` matriks tidak membatasi tanggal tersebut. Preview/Apply tetap memakai
+Bulan matriks tidak membatasi tanggal tersebut. Preview/Apply tetap memakai
 validasi dan writer canonical. Hasil Apply membuka halaman Matriks Roster pada
 Project/periode hasil.
 Pada entrypoint Project Workspace, Project sudah dikunci oleh context URL canonical
@@ -301,12 +311,12 @@ mempertahankan input, sedangkan `Konfirmasi & Terapkan Roster` merevalidasi prev
 baru menulis hasil. Di Add Roster global, bulan payload Harian diturunkan dari tanggal
 form dan validasi Assignment tetap mengikuti tanggal tersebut. Daftar Hasil Roster
 mempertahankan filter selama edit dan membuka bulan hasil setelah Apply berhasil.
-Filter Project Roster berdiri sendiri; Tanggal Mulai berada pada kartu Matriks Work
-Schedule dengan label dan field sejajar dalam satu baris, dan menjadi bagian URL
-melalui `period_start`. Bulan `YYYY-MM` dari tanggal
-ini menjadi bulan jangkar daftar hasil, sedangkan matriks memakai periode
-satu bulan dari tanggal mulai sampai satu hari sebelum tanggal yang sama pada bulan
-berikutnya.
+Filter Project Roster berdiri sendiri; kontrol pada kartu Matriks Work
+Schedule telah diganti menjadi filter Bulan dengan label/field sejajar satu baris
+melalui `month=YYYY-MM`. Matriks mengikuti kalender gaji Project seperti kontrak
+di atas. Daftar Hasil tetap memiliki filter bulan kalender sendiri; perubahan filter
+daftar tidak mengubah bulan matriks. Form Harian/Group tetap memakai tanggal
+authoring mandiri dan hasil Apply membuka periode gaji yang mencakup tanggal hasil.
 Form Harian
 disabled sampai Project dipilih dan Project membawa konteks Client-nya secara
 canonical. Pemicu edit Pengesahan Operasional hanya dirender pada kartu matriks di
@@ -315,8 +325,8 @@ Project Workspace menyediakan workspace Roster lengkap sebagai entry point konte
 lain tanpa menjadi owner jadwal baru. Route Project merender matriks Work Schedule,
 panel metode Harian, panel metode Group, Daftar Hasil Roster, Salin, Lock, dan
 publication langsung di dalam desain Project Workspace. Project dikunci oleh `sites.id`
-dari route sehingga selector Project/Site tidak dirender; pengguna memilih Tanggal Mulai
-dan metode.
+dari route sehingga selector Project/Site tidak dirender; pengguna memilih Bulan
+matriks dan metode.
 Seluruh form memakai endpoint, service, validasi, dan tabel canonical yang sama dengan
 Work Schedule global. Setelah aksi selesai, konteks `project_site_id` mengembalikan
 pengguna ke route Project Workspace yang sama. Import dan Salin dari entry point ini

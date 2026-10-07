@@ -6,6 +6,7 @@ from tests.test_shift_employee_canonical_r1b import r1b_db, _actor
 from tests.test_daily_roster_shift_contract import _shift
 from tests.test_shift_rotation_routes_rcr3a import _enable_http_actor, _login
 from tests.test_shift_rotation_ui_rcr3b import _flask_app
+from tests.roster_browser_transport import buffer_roster_documents
 from tests.test_outsource_enterprise_playwright_smoke import (
     _ServerThread, _free_port, _launch_chromium, _login_browser_context, sync_playwright,
 )
@@ -170,6 +171,7 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
         with sync_playwright() as playwright:
             browser = _launch_chromium(playwright)
             context = browser.new_context(base_url=base_url, viewport={'width': 1360, 'height': 960})
+            buffer_roster_documents(context)
             _login_browser_context(context, base_url, 'daily.bulk@test.local')
             page = context.new_page(); errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))

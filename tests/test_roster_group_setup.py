@@ -249,7 +249,8 @@ def test_setup_http_permission_csrf_and_reload(r1b_db):
         assert preview.status_code == 200, preview.get_data(as_text=True)
         saved=client.post(base+"save", json={"setup":p,"preview_token":preview.json["preview_token"]},headers=headers)
         assert saved.status_code == 200, saved.get_data(as_text=True)
-        assert "period_start=2026-09-01" in saved.json["redirect_url"]
+        assert "month=2026-09" in saved.json["redirect_url"]
+        assert "period_start" not in saved.json["redirect_url"]
         page=client.get(saved.json["redirect_url"])
         assert page.status_code == 200
         matrix_html = page.get_data(as_text=True)

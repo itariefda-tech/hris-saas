@@ -4,6 +4,7 @@ import app as presensi
 from tests.test_shift_employee_canonical_r1b import r1b_db, _actor, _payload
 from tests.test_shift_rotation_routes_rcr3a import _enable_http_actor, _login
 from tests.test_shift_rotation_ui_rcr3b import _flask_app
+from tests.roster_browser_transport import buffer_roster_documents
 from tests.test_outsource_enterprise_playwright_smoke import _ServerThread, _free_port, _launch_chromium, _login_browser_context, sync_playwright
 
 
@@ -70,6 +71,7 @@ def test_selected_copy_browser_scope_actions_modal_and_reload(r1b_db):
     try:
         with sync_playwright() as pw:
             browser=_launch_chromium(pw);context=browser.new_context(base_url=base,viewport={'width':1360,'height':960})
+            buffer_roster_documents(context)
             _login_browser_context(context,base,'copy.selection@test.local');page=context.new_page();errors=[]
             page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto('/dashboard/admin/rosters?month=2026-09')
@@ -105,8 +107,8 @@ def test_selected_copy_browser_scope_actions_modal_and_reload(r1b_db):
             progress.locator('[data-roster-copy-progress-actions]').wait_for(state='visible', timeout=60000)
             assert progress.is_visible()
             assert 'berhasil' in progress.locator('[data-roster-copy-progress-status]').inner_text()
-            assert 'period_start=2026-09-01' in page.url
-            assert page.locator('#roster-period-start').input_value() == '2026-09-01'
+            assert 'month=2026-09' in page.url
+            assert page.locator('#roster-period-month').input_value() == '2026-09'
             progress.locator('[data-roster-copy-progress-close]').click()
             modal.wait_for(state='visible')
             assert modal.is_visible()
@@ -119,15 +121,15 @@ def test_selected_copy_browser_scope_actions_modal_and_reload(r1b_db):
             page.locator('[data-roster-select-row]').first.check();page.locator('[data-roster-selection-menu-toggle]').click()
             assert page.locator('#rosterSelectionMenu').is_visible()
             page.keyboard.press('Escape');assert page.locator('#rosterSelectionMenu').is_hidden()
-            page.locator('#roster-period-start').evaluate("el => { el.value = '2026-08-01'; el.dispatchEvent(new Event('input', {bubbles:true})); }")
+            page.locator('#roster-period-month').evaluate("el => { el.value = '2026-08'; el.dispatchEvent(new Event('input', {bubbles:true})); }")
             assert toggle.is_disabled()
             assert page.locator('[data-roster-selection-menu-toggle]').is_hidden()
             assert page.locator('[data-roster-action-heading]').is_visible()
             assert page.locator('[data-roster-select-all-label]').is_hidden()
             assert page.locator('[data-roster-select-row]:checked').count()==0
             assert page.locator('[data-roster-normal-actions]').first.is_visible()
-            page.locator('#roster-period-start').dispatch_event('change')
-            page.wait_for_url('**period_start=2026-08-01*')
+            page.locator('#roster-period-month').dispatch_event('change')
+            page.wait_for_url('**month=2026-08*')
             assert page.locator('[data-roster-select-row]:checked').count() == 0
             assert not errors;browser.close()
     finally:server.stop()

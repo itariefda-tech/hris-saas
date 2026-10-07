@@ -50,14 +50,14 @@ def test_work_schedule_starts_with_project_filter_and_payroll_period_matrix():
     assert 'work-rules-project-filter-grid' in template
     assert 'roster-daily-project-filter' in template
     assert 'data-roster-project-filter' in template
-    assert "'name': 'period_start'" in template
+    assert "'name': 'month'" in template
     filter_block = template.split('project_scope_filter', 1)[1].split('roster-top-nav', 1)[0]
     assert '>Reset</a>' not in filter_block
     assert 'type="month"' not in filter_block
     assert '>Aplly</button>' not in filter_block
     assert 'class="card roster-period-matrix-panel"' in template
-    assert '<label class="label" for="roster-period-start">Tanggal Mulai</label>' in template
-    assert 'id="roster-period-start" type="date" name="period_start" value="{{ period_start }}" aria-label="Tanggal mulai periode" required' in template
+    assert '<label class="label" for="roster-period-month">Bulan</label>' in template
+    assert 'id="roster-period-month" type="month" name="month" value="{{ matrix_month_key }}" aria-label="Bulan periode gaji roster" required' in template
     assert 'data-roster-period-filter' in template
     assert 'reorderable=filters.site_id' in template
     assert 'data-matrix-row-move="up"' in (root / "templates/dashboard/_roster_matrix_table.html").read_text(encoding="utf-8")
@@ -78,5 +78,5 @@ def test_work_schedule_starts_with_project_filter_and_payroll_period_matrix():
     assert 'const projectSelect = document.querySelector("[data-roster-project-filter]");' in template
     assert 'const monthValue = () => independentAuthoring' in template
     assert "document.getElementById('roster-date')?.value?.slice(0, 7)" in template
-    assert ': periodStart?.value?.slice(0, 7)' in template
+    assert ': matrixMonth?.value' in template
     assert 'employeeSelect.disabled = bulk || !projectSelected() || !selectedMonth;' in template

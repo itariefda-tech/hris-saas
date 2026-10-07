@@ -1209,7 +1209,8 @@
   .roster-period-filter-bar .input { width:100%; min-width:0; height:40px; border-radius:10px; border:1.5px solid var(--border); font-size:13.5px; }
   .roster-period-filter-bar .form-row { flex-direction:row; align-items:center; gap:12px; }
   .roster-period-filter-bar label.label { white-space:nowrap; }
-  .roster-period-filter-bar .form-row .input { width:140px; min-width:140px; flex:0 0 140px; box-sizing:border-box; }
+  .roster-period-filter-bar .form-row .input { width:180px; min-width:180px; flex:0 0 180px; box-sizing:border-box; }
+  .roster-period-scheme { font-size:12px; color:var(--muted); }
   .matrix-emp-cell { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; }
   .matrix-order-controls { display:flex; flex-direction:column; gap:2px; }
   .matrix-order-button { display:inline-flex; align-items:center; justify-content:center; width:22px; height:16px; padding:0; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--muted); cursor:pointer; }
@@ -1464,14 +1465,14 @@
        ),
        hidden_inputs=(
          [{'name': 'roster_tab', 'value': roster_tab}] +
-         ([{'name': 'period_start', 'value': period_start}] if show_roster_results else []) +
+         ([{'name': 'month', 'value': matrix_month_key}] if show_roster_results else []) +
          ([{'name': 'roster_mode', 'value': 'bulk'}] if (roster_tab == 'daily' and daily_roster_mode == 'bulk') else [])
        ),
        show_active_badge=(daily_project is not none or filters.site_id),
        onchange="this.form.submit()"
    ) }}
    <nav class="roster-top-nav roster-cockpit-nav" aria-label="Navigasi Roster">
-     <a class="btn secondary" href="{{ url_for('admin.rosters', site_id=filters.site_id or '', **({'roster_tab': 'rotation'} if user.role == 'client_admin' else {})) }}"{% if roster_page == 'matrix' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Matriks Roster</a>
+     <a class="btn secondary" href="{{ url_for('admin.rosters', site_id=filters.site_id or '', month=matrix_month_key if show_roster_results else '', **({'roster_tab': 'rotation'} if user.role == 'client_admin' else {})) }}"{% if roster_page == 'matrix' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Matriks Roster</a>
      <a class="btn secondary" href="{{ url_for('admin.rosters_add', site_id=filters.site_id or '', **({'roster_tab': 'rotation'} if user.role == 'client_admin' else {})) }}"{% if roster_page == 'add' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>Add Roster</a>
    </nav>
    <section class="project-kpis roster-kpis" aria-label="Ringkasan Metrik Work Schedule">
@@ -1522,12 +1523,13 @@
          <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
          <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
          <div class="form-row">
-           <label class="label" for="roster-period-start">Tanggal Mulai</label>
-           <input class="input" id="roster-period-start" type="date" name="period_start" value="{{ period_start }}" aria-label="Tanggal mulai periode" required />
+           <label class="label" for="roster-period-month">Bulan</label>
+           <input class="input" id="roster-period-month" type="month" name="month" value="{{ matrix_month_key }}" aria-label="Bulan periode gaji roster" required />
          </div>
        </form>
+       <span class="roster-period-scheme">{% if filters.site_id %}Skema: {{ matrix_scheme_label }}{% else %}Pilih Project untuk menentukan skema periode gaji.{% endif %}</span>
      </div>
-     {{ roster_matrix_table(all_roster_matrix, "Matriks Work Schedule", "Belum ada data roster pada project dan periode yang dipilih.", reorderable=filters.site_id, order_storage_key=matrix_order_storage_key, export_url=(url_for('admin.rosters_matrix_export', site_id=filters.site_id, period_start=period_start) if filters.site_id else none)) }}
+     {{ roster_matrix_table(all_roster_matrix, "Matriks Work Schedule", "Belum ada data roster pada project dan periode yang dipilih.", reorderable=filters.site_id, order_storage_key=matrix_order_storage_key, export_url=(url_for('admin.rosters_matrix_export', site_id=filters.site_id, month=matrix_month_key) if filters.site_id else none)) }}
      <script src="{{ url_for('static', filename='js/roster_matrix_order.js') }}?v={{ boot_id|default('') }}"></script>
    </section>
    {% endif %}
@@ -1790,10 +1792,8 @@
     </div>
     <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid{% if roster_tab != 'daily' %} roster-list-filter-grid--month{% endif %}" method="get" action="{{ roster_workspace_url() }}">
       <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
-      {% if roster_tab == 'daily' %}
-      <input type="hidden" name="period_start" value="{{ period_start }}" />
-      <input type="hidden" name="month" value="{{ month_key }}" />
-      {% else %}
+      <input type="hidden" name="month" value="{{ matrix_month_key }}" />
+      {% if roster_tab != 'daily' %}
       <div class="form-row"><label class="label" for="list-month-local">Bulan Daftar Roster</label><input class="input" id="list-month-local" type="month" name="list_month" value="{{ list_month_key }}" required onchange="this.form.submit()" /></div>
       {% endif %}
       <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
@@ -1816,7 +1816,7 @@
       </div>
       <div class="btn-row">
         <button class="btn primary" type="submit">Filter</button>
-        <a class="btn secondary roster-filter-reset" href="{{ roster_workspace_url(roster_tab=roster_tab, month=list_month_key, site_id=filters.site_id or '', employee_user_id='', list_date='', list_date_to='') }}" aria-label="Reset filter" title="Reset filter">
+        <a class="btn secondary roster-filter-reset" href="{{ roster_workspace_url(roster_tab=roster_tab, month=matrix_month_key, list_month=list_month_key, site_id=filters.site_id or '', employee_user_id='', list_date='', list_date_to='') }}" aria-label="Reset filter" title="Reset filter">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v5h5"/><path d="M5.4 9a7.5 7.5 0 1 1-.1 6.1"/></svg>
           <span class="sr-only">Reset filter</span>
         </a>
@@ -1986,7 +1986,7 @@
             <a class="btn primary" href="{{ roster_workspace_url(roster_page='add', roster_tab='daily', site_id=filters.site_id or '') }}">Buka Roster Harian</a>
             {% else %}
             <p>{{ blocker.action }}</p>
-            <a class="btn secondary" href="{{ roster_workspace_url(roster_tab=roster_tab, month=month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Periksa Daftar Hasil Roster</a>
+            <a class="btn secondary" href="{{ roster_workspace_url(roster_tab=roster_tab, month=matrix_month_key, list_month=list_month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Periksa Daftar Hasil Roster</a>
             {% endif %}
           </div>
         </section>
@@ -2002,7 +2002,7 @@
       <div class="modal-card roster-lock-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterLockModalTitle" tabindex="-1">
     <form class="roster-tool-card" method="post" action="{{ url_for('admin.rosters_lock') }}" data-roster-lock>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <input type="hidden" name="month" value="{{ month_key }}" />
+      <input type="hidden" name="month" value="{{ matrix_month_key }}" />
       <input type="hidden" name="return_roster_tab" value="{{ roster_tab }}" />
       <div class="card-header-actions roster-panel-header">
         <div>
@@ -2050,7 +2050,7 @@
     </div>
     {% endif %}
 
-  {% set active_signatures = daily_signatures if roster_tab == 'daily' else (rotation_signatures if roster_tab == 'rotation' else (daily_signatures or rotation_signatures or all_signatures)) %}
+  {% set active_signatures = all_signatures %}
   <div class="modal roster-signatures-modal-layer" id="rosterSignaturesModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterSignaturesModalTitle">
     <div class="modal-card roster-signatures-modal-card">
       <div class="modal-head">
@@ -2062,7 +2062,7 @@
       </div>
       <form id="rosterSignaturesForm" method="post" action="{{ url_for('admin.rosters_signatures_save') }}" data-roster-signatures-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <input type="hidden" name="month" value="{{ month_key }}" />
+        <input type="hidden" name="month" value="{{ matrix_month_key }}" />
         <input type="hidden" name="site_id" value="{{ daily_project.id if daily_project else (rotation_project.id if rotation_project else (filters.site_id or '')) }}" />
         <input type="hidden" name="return_roster_tab" value="{{ roster_tab or 'daily' }}" />
 
@@ -2719,12 +2719,12 @@
   })();
   (function () {
     const projectSelect = document.querySelector("[data-roster-project-filter]");
-    const periodStart = document.getElementById("roster-period-start");
+    const matrixMonth = document.getElementById("roster-period-month");
     const independentAuthoring = {{ (roster_page == 'add')|tojson }};
     const legacyMonth = document.querySelector('input[name="month"]');
     const monthValue = () => independentAuthoring
       ? document.getElementById('roster-date')?.value?.slice(0, 7) || ''
-      : periodStart?.value?.slice(0, 7) || legacyMonth?.value || "";
+      : matrixMonth?.value || legacyMonth?.value || "";
     const projectSiteId = document.querySelector('[data-roster-ui]')?.dataset.projectSiteId || '';
     const projectSelected = () => Boolean(projectSiteId || projectSelect?.value);
     document.querySelectorAll('[data-roster-method-switch]').forEach(button => button.addEventListener('click', () => {
@@ -2732,7 +2732,6 @@
       ['daily_month','group_month','list_month'].forEach(key => url.searchParams.delete(key));
       const selectedMonth = monthValue();
       if (selectedMonth) url.searchParams.set('month', selectedMonth);
-      if (periodStart?.value) url.searchParams.set('period_start', periodStart.value);
       if (projectSelect?.value) url.searchParams.set('site_id', projectSelect.value);
       window.location.assign(url.toString());
     }));
