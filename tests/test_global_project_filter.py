@@ -117,6 +117,17 @@ def test_unified_project_filter_macro_renders_on_attendance_and_payroll(tmp_path
         assert 'data-work-time-project-filter' in html_time
         assert html_time.index('work-time-scope-card') < html_time.index('aria-label="Work Time Workspace Tabs"') < html_time.index('tso-shell')
 
+        # 9. Communication — Hierarchy: Top Filter -> Standalone Tabs -> Content Panels
+        res_comm = client.get("/dashboard/admin/communication?communication_site_id=50300")
+        assert res_comm.status_code == 200
+        html_comm = res_comm.get_data(as_text=True)
+        assert 'project-scope-card' in html_comm
+        assert 'comm-project-filter-panel' in html_comm
+        assert 'Lokasi Operasional / Project Scope' in html_comm
+        assert 'id="communication-project-filter"' in html_comm
+        assert 'data-communication-project-filter' in html_comm
+        assert html_comm.index('comm-project-filter-panel') < html_comm.index('aria-label="Communication Sections"') < html_comm.index('comm-main')
+
 
 def test_tab_links_carry_selected_site_across_attendance_subpages(tmp_path, monkeypatch):
     """Verify that _live_report_tabs.html propagates site_id across attendance subpages."""

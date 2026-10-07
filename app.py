@@ -99623,13 +99623,21 @@ def admin_bp() -> Blueprint:
         ][:16]
         clients = _clients()
         communication_client_filter_raw = (request.args.get("communication_client_id") or "").strip()
-        communication_site_filter_raw = (request.args.get("communication_site_id") or "").strip()
+        communication_site_filter_raw = (request.args.get("communication_site_id") or request.args.get("site_id") or "").strip()
         communication_client_filter = int(communication_client_filter_raw) if communication_client_filter_raw.isdigit() else 0
-        communication_filter_sites = _list_sites_by_client(communication_client_filter) if communication_client_filter else []
         communication_site_filter = int(communication_site_filter_raw) if communication_site_filter_raw.isdigit() else 0
+        if communication_site_filter and not communication_client_filter:
+            st = _get_site_by_id(communication_site_filter)
+            if st:
+                communication_client_filter = int(_row_get(st, "client_id") or 0)
+        communication_filter_sites = _list_sites_by_client(communication_client_filter) if communication_client_filter else []
         selected_communication_site = None
         if communication_site_filter:
             selected_communication_site = next((site for site in communication_filter_sites if int(site.get("id") or 0) == communication_site_filter), None)
+            if not selected_communication_site:
+                st = _get_site_by_id(communication_site_filter)
+                if st:
+                    selected_communication_site = st
             if not selected_communication_site:
                 communication_site_filter = 0
         communication_site_config = (
