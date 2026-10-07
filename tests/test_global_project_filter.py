@@ -95,6 +95,28 @@ def test_unified_project_filter_macro_renders_on_attendance_and_payroll(tmp_path
         assert 'id="roster-daily-project-filter" name="site_id"' in html_rosters_add
         assert 'data-roster-project-filter' in html_rosters_add
 
+        # 7. Work Rules (Policies) — Hierarchy: Top Filter -> Standalone Tabs -> Content Panels
+        res_rules = client.get("/dashboard/admin/policies?site_id=50300")
+        assert res_rules.status_code == 200
+        html_rules = res_rules.get_data(as_text=True)
+        assert 'project-scope-card' in html_rules
+        assert 'work-rules-project-filter-panel' in html_rules
+        assert 'Lokasi Operasional / Project Scope' in html_rules
+        assert 'id="work-rules-project-filter" name="site_id"' in html_rules
+        assert 'data-project-filter' in html_rules
+        assert html_rules.index('work-rules-project-filter-panel') < html_rules.index('aria-label="Work Rules Workspace Tabs"') < html_rules.index('work-rules-content-panels')
+
+        # 8. Work Time (Timesheet) — Hierarchy: Top Filter -> Standalone Tabs -> Content Panels
+        res_time = client.get("/dashboard/admin/timesheets?site_id=50300")
+        assert res_time.status_code == 200
+        html_time = res_time.get_data(as_text=True)
+        assert 'project-scope-card' in html_time
+        assert 'work-time-scope-card' in html_time
+        assert 'Lokasi Operasional / Project Scope' in html_time
+        assert 'id="work-time-project-filter" name="site_id"' in html_time
+        assert 'data-work-time-project-filter' in html_time
+        assert html_time.index('work-time-scope-card') < html_time.index('aria-label="Work Time Workspace Tabs"') < html_time.index('tso-shell')
+
 
 def test_tab_links_carry_selected_site_across_attendance_subpages(tmp_path, monkeypatch):
     """Verify that _live_report_tabs.html propagates site_id across attendance subpages."""

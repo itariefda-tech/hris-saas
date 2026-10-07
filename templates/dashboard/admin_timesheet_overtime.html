@@ -22,11 +22,40 @@
 
 {% block body %}
 {% if project_context %}<section class="project-workspace project-work-time" data-dashboard-history-managed="project-work-time">{% include "dashboard/projects/_operational_header.html" %}{% endif %}
-<div class="hr-settings-shell">
-  <div class="{% if project_context %}project-binder-frame{% else %}card hr-binder{% endif %}">
+<div class="hr-settings-shell work-time-shell{% if project_context %} project-binder-frame{% endif %}">
     {% if not project_context %}
-    <div class="work-rules-tabs-header work-time-tabs-header">
-      <nav class="tabs hr-binder-tabs work-rules-parent-tabs work-time-parent-tabs" aria-label="Work Time Workspace Tabs">
+    {# 1. FILTER PROJECT PALING ATAS (SHARED UI SAMA SEPERTI WORK SCHEDULE) #}
+    {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
+    {% set selected_site_id = request.args.get('site_id') %}
+    {{ project_scope_filter(
+        sites=work_time_sites or [],
+        selected_site=selected_site_id,
+        title="Lokasi Operasional / Project Scope",
+        subtitle="Pilih Project untuk memuat Timesheet, Overtime, review Exception, dan Rekonsiliasi Payroll",
+        card_class="card exec-card work-time-scope-card work-rules-project-filter-panel",
+        card_aria_label="Filter Project Work Time",
+        form_action=request.path,
+        form_id="workTimeProjectFilterForm",
+        form_class="work-rules-project-filter-grid",
+        form_attrs='data-work-time-project-filter-form',
+        select_id="work-time-project-filter",
+        select_name="site_id",
+        select_attrs='data-work-time-project-filter',
+        select_aria_label="Pilih Project",
+        empty_label="Pilih Project (Semua)",
+        show_label=true,
+        label_text="Project",
+        badge_html='<div class="exec-badge-pill exec-badge-pill--blue"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Work Time Scope</div>',
+        preserve_request_args=true,
+        exclude_args=['site_id'],
+        show_active_badge=(selected_site_id is not none and selected_site_id != ''),
+        active_badge_default="Semua Project",
+        onchange="this.form.submit()"
+    ) }}
+
+    {# 2. DIBAWAH FILTER PROJECT: BUTTON TOP NAV BAR (STANDALONE, TIDAK BERGABUNG DENGAN PANEL MANAPUN) #}
+    <div class="work-rules-tabs-header work-time-tabs-header work-time-top-nav-wrap">
+      <nav class="tabs hr-binder-tabs work-rules-parent-tabs work-time-parent-tabs work-time-top-nav" aria-label="Work Time Workspace Tabs">
         <a class="tab-btn hr-binder-tab {% if workspace_mode == 'timesheet' %}active{% endif %}" href="{{ url_for('admin.timesheets', site_id=request.args.get('site_id'), employee_id=request.args.get('employee_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'timesheet' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">01</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span class="hr-binder-tab__label">Timesheet</span></a>
         <a class="tab-btn hr-binder-tab {% if workspace_mode == 'overtime' %}active{% endif %}" href="{{ url_for('admin.overtime', site_id=request.args.get('site_id'), employee_id=request.args.get('employee_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'overtime' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">02</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span class="hr-binder-tab__label">Overtime</span></a>
         <a class="tab-btn hr-binder-tab {% if workspace_mode == 'exceptions' %}active{% endif %}" href="{{ url_for('admin.work_time_review', site_id=request.args.get('site_id'), period_start=request.args.get('period_start'), period_end=request.args.get('period_end')) }}" {% if workspace_mode == 'exceptions' %}aria-current="page"{% endif %}><span class="hr-binder-tab__index">03</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span class="hr-binder-tab__label">Perlu Ditangani</span></a>
@@ -36,36 +65,8 @@
       </nav>
     </div>
     {% endif %}
+    {# 3. LANJUT PANEL CONTENT #}
     <div class="hr-binder-panel tso-shell" data-tso-root data-workspace-mode="{{ workspace_mode }}"{% if project_context %} data-project-api-prefix="/api/projects/{{ project_context.site_id }}" data-project-period='{{ work_time_period|tojson }}'{% endif %}>
-      {% if not project_context %}
-      {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
-      {% set selected_site_id = request.args.get('site_id') %}
-      {{ project_scope_filter(
-          sites=work_time_sites or [],
-          selected_site=selected_site_id,
-          title="Lokasi Operasional / Project Scope",
-          subtitle="Pilih Project untuk memuat Timesheet, Overtime, review Exception, dan Rekonsiliasi Payroll",
-          card_class="card exec-card work-time-scope-card work-rules-project-filter-panel",
-          card_aria_label="Filter Project Work Time",
-          form_action=request.path,
-          form_id="workTimeProjectFilterForm",
-          form_class="work-rules-project-filter-grid",
-          form_attrs='data-work-time-project-filter-form',
-          select_id="work-time-project-filter",
-          select_name="site_id",
-          select_attrs='data-work-time-project-filter',
-          select_aria_label="Pilih Project",
-          empty_label="Pilih Project (Semua)",
-          show_label=true,
-          label_text="Project",
-          badge_html='<div class="exec-badge-pill exec-badge-pill--blue"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Work Time Scope</div>',
-          preserve_request_args=true,
-          exclude_args=['site_id'],
-          show_active_badge=(selected_site_id is not none and selected_site_id != ''),
-          active_badge_default="Semua Project",
-          onchange="this.form.submit()"
-      ) }}
-      {% endif %}
       {% if workspace_mode == "reconciliation" %}
       <section class="tso-card project-table-card" data-wtrc-root{% if project_context %} data-project-site-id="{{ project_context.site_id }}" data-api-url="/api/projects/{{ project_context.site_id }}/work-time/reconciliation" data-project-period='{{ work_time_period|tojson }}'{% endif %} data-clients='{{ work_time_clients|tojson }}' data-sites='{{ work_time_sites|tojson }}'>
         <div class="tso-card-head">
@@ -224,7 +225,6 @@
       {% endif %}
       {% endif %}
     </div>
-  </div>
 </div>
 
 {% if project_context %}</section>{% endif %}

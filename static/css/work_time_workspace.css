@@ -6,13 +6,15 @@
    ========================================================================== */
 
 /* ── Base Shell Container & Uniform Panel Spacing ── */
-.hr-settings-shell {
+.hr-settings-shell,
+.work-time-shell {
   display: flex;
   flex-direction: column;
   gap: 16px;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
+  margin: 0;
 }
 
 .hr-binder {
@@ -35,11 +37,14 @@ html[data-theme="light"] .hr-binder {
   flex-direction: column;
   gap: 16px;
   width: 100%;
-  margin-top: 14px;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
-.tso-shell,
-.work-time-shell {
+.tso-shell {
   --tso-panel-gap: 16px;
   display: flex;
   flex-direction: column;
@@ -48,11 +53,20 @@ html[data-theme="light"] .hr-binder {
   max-width: 100%;
   box-sizing: border-box;
   min-width: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 /* Enforce uniform zero margins on all direct children for consistent panel gap */
-.tso-shell > *,
+.hr-settings-shell > *,
 .work-time-shell > *,
+.work-time-shell > section,
+.work-time-shell > div,
+.work-time-shell > nav,
+.tso-shell > *,
 .hr-binder-panel.tso-shell > * {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
@@ -60,11 +74,13 @@ html[data-theme="light"] .hr-binder {
 
 /* ── Floating Cockpit Tabs Header & Navigation (Matches Work Rules & Work Schedule) ── */
 .work-time-tabs-header,
+.work-time-top-nav-wrap,
 .work-rules-tabs-header {
   display: flex;
   align-items: center;
   gap: 14px;
   width: 100%;
+  margin: 0 !important;
 }
 
 .work-time-parent-tabs.hr-binder-tabs,

@@ -4,14 +4,27 @@
    Tokens: Dark & Light Mode, Colored Panel Headers, 4-Grid KPIs, Cockpit Nav
    ========================================================================== */
 
-/* ── Base Shell & Binder Layout ── */
-.hr-settings-shell {
+/* ── Base Shell & Uniform Panel Spacing (Matches Work Schedule & AGENTS.md) ── */
+.hr-settings-shell,
+.work-rules-shell {
   display: flex;
   flex-direction: column;
   gap: 16px;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
+  margin: 0;
+}
+
+/* Enforce uniform zero margins on all direct children for consistent 16px panel gap */
+.hr-settings-shell > *,
+.work-rules-shell > *,
+.work-rules-shell > section,
+.work-rules-shell > div,
+.work-rules-shell > nav,
+.hr-binder-panel > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
 }
 
 .hr-binder {
@@ -29,20 +42,27 @@ html[data-theme="light"] .hr-binder {
   box-shadow: 0 4px 20px rgba(148, 163, 184, 0.12), 0 1px 3px rgba(148, 163, 184, 0.05) !important;
 }
 
-.hr-binder-panel {
+.hr-binder-panel,
+.work-rules-content-panels {
   display: flex;
   flex-direction: column;
   gap: 16px;
   width: 100%;
-  margin-top: 14px;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 /* ── Floating Cockpit Tabs Header & Navigation ── */
-.work-rules-tabs-header {
+.work-rules-tabs-header,
+.work-rules-top-nav-wrap {
   display: flex;
   align-items: center;
   gap: 14px;
   width: 100%;
+  margin: 0 !important;
 }
 
 .work-rules-parent-tabs.hr-binder-tabs {
@@ -360,7 +380,7 @@ html[data-theme="light"] .employee-capability-panel:hover {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 16px 22px;
+  padding: 14px 22px;
   margin: 0;
   border-bottom: 1.5px solid rgba(37, 99, 235, 0.28);
   background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%);

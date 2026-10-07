@@ -10,37 +10,23 @@
 {% endblock %}
 
 {% block body %}
-{% if project_context %}
-<section class="project-workspace project-workforce-workspace">
-{% include "dashboard/projects/_operational_header.html" %}
-{% else %}
-<div class="hr-settings-shell">
-<div class="card hr-binder">
-  {% set work_rules_active_tab = 'employee-capability' %}
-  {% include "dashboard/_work_rules_parent_tabs.html" %}
-  <div class="hr-binder-panel">
-{% endif %}
-<div class="employee-capability-shell{% if project_context %} project-binder-frame{% endif %}" data-employee-capability-page
-     data-effective-url="{{ url_for('admin_employee_capabilities_effective') }}"
-     data-history-url="{{ url_for('admin_employee_capabilities_history') }}"
-     data-save-url="{{ url_for('admin_employee_capabilities_settings_save') }}"
-     data-csrf-token="{{ csrf_token }}"
-     data-tenant-id="{{ capability_tenant_id or '' }}"
-     data-project-site-id="{{ capability_project_site_id|default('', true) }}">
+{% if project_context %}<section class="project-workspace project-workforce-workspace">{% include "dashboard/projects/_operational_header.html" %}{% endif %}
+<div class="hr-settings-shell work-rules-shell{% if project_context %} project-binder-frame{% endif %}">
   {% if not project_context %}
+  {# 1. FILTER PROJECT PALING ATAS (SHARED UI SAMA SEPERTI WORK SCHEDULE) #}
   {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
   {{ project_scope_filter(
       sites=capability_sites,
       selected_site=capability_project_site_id|default('', true),
       title="Lokasi Operasional / Project Scope",
       subtitle="Pilih Project untuk membatasi ruang lingkup pengaturan Employee Capability",
-      card_class="card employee-capability-project-panel exec-card",
+      card_class="card employee-capability-project-panel exec-card work-rules-project-filter-panel",
       card_attrs='data-capability-project-panel',
       card_aria_label="Filter Project",
       form_id="capabilityProjectFilterForm",
-      form_class="employee-capability-project-filter",
+      form_class="employee-capability-project-filter work-rules-project-filter-grid",
       select_id="capability-site-id",
-      select_attrs='data-capability-site',
+      select_attrs='data-capability-site data-project-filter',
       select_aria_label="Pilih Project",
       empty_label="Pilih Project (Semua)",
       empty_value="",
@@ -50,7 +36,23 @@
       show_active_badge=true,
       active_badge_default="Semua Project"
   ) }}
+
+  {# 2. DIBAWAH FILTER PROJECT: BUTTON TOP NAV BAR (STANDALONE, TIDAK BERGABUNG DENGAN PANEL MANAPUN) #}
+  <div class="work-rules-tabs-header work-rules-top-nav-wrap">
+    {% set work_rules_active_tab = 'employee-capability' %}
+    {% set project_prefill_site_id = capability_project_site_id|default('', true) %}
+    {% include "dashboard/_work_rules_parent_tabs.html" %}
+  </div>
   {% endif %}
+
+  {# 3. LANJUT PANEL CONTENT #}
+  <div class="employee-capability-shell hr-binder-panel work-rules-content-panels" data-employee-capability-page
+       data-effective-url="{{ url_for('admin_employee_capabilities_effective') }}"
+       data-history-url="{{ url_for('admin_employee_capabilities_history') }}"
+       data-save-url="{{ url_for('admin_employee_capabilities_settings_save') }}"
+       data-csrf-token="{{ csrf_token }}"
+       data-tenant-id="{{ capability_tenant_id or '' }}"
+       data-project-site-id="{{ capability_project_site_id|default('', true) }}">
 
   <div class="work-rules-kpis" role="region" aria-label="Ringkasan Employee Capability">
     <div class="work-rules-kpi work-rules-kpi-card--purple">
@@ -206,10 +208,6 @@
     </div>
   </section>
 </div>
-{% if not project_context %}
-  </div>
 </div>
-</div>
-{% endif %}
 {% if project_context %}</section>{% endif %}
 {% endblock %}

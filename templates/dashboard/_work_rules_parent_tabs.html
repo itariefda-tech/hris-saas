@@ -21,7 +21,7 @@
     <span class="hr-binder-tab__label">Holiday</span>
   </a>
   {% set work_rules_tab.index = work_rules_tab.index + 1 %}
-  <a class="tab-btn hr-binder-tab{% if work_rules_active_tab == 'employee-capability' %} active{% endif %}" href="{{ url_for('admin.employee_capabilities') }}"{% if work_rules_active_tab == 'employee-capability' %} aria-current="page"{% endif %}>
+  <a class="tab-btn hr-binder-tab{% if work_rules_active_tab == 'employee-capability' %} active{% endif %}" href="{{ url_for('admin.employee_capabilities', site_id=project_prefill_site_id or '') }}"{% if work_rules_active_tab == 'employee-capability' %} aria-current="page"{% endif %}>
     <span class="hr-binder-tab__index">{{ "%02d"|format(work_rules_tab.index) }}</span>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
     <span class="hr-binder-tab__label">Employee Capability</span>
