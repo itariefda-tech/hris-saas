@@ -157,6 +157,31 @@ Hasil `PROJECT_SETUP` selalu `production_authorized=false`,
 tanggal berlaku/approved compensation, approved/locked Timesheet/Overtime, statutory
 dan payroll run yang belum tersedia. API tidak menulis payroll atau profile.
 
+### Presensi employee dari database Attendance — 7 Oktober 2026
+
+Setup membaca `GET /api/attendance/employee-summary` dengan canonical `site_id`,
+`employee_id`, `start_date` dan `end_date`. Adapter membutuhkan akses view Payroll
+serta view Attendance; employee harus mempunyai Assignment efektif pada Site dan
+periode. Endpoint tidak membaca workbook, tidak menginstal schema dan tidak menulis
+Attendance atau Payroll. Semua query terikat tenant/Site/employee/tanggal.
+
+UI memisahkan hari kerja dari `employee_rosters`/Shift, hari unik dengan check-in
+valid dari `attendance_events`, dan hadir dari `attendance_calculations` final/locked.
+Ringkasan final menggunakan aggregator Attendance existing. Event void/rejected/
+superseded diabaikan; check-in ganda tidak menambah jumlah hari. Data mentah tetap
+berlabel belum final. Duplikasi roster/calculation tidak dianggap coverage final.
+Database tanpa record ditampilkan nol dengan status belum final; schema/HTTP error
+menampilkan unavailable/retry, bukan angka Excel atau nol palsu. Penggantian employee
+atau periode membatalkan request lama, membersihkan angka sebelumnya dan memuat ulang.
+
+`Schedule` Lookup tetap parameter acuan rumus (fallback yang belum disahkan),
+bukan jumlah presensi, hari kerja employee atau jumlah hari jabatan. Menggantinya
+langsung dengan jumlah hari hadir akan mengubah formula/policy, sehingga tidak
+terjadi otomatis. Penghasilan tersimpan tetap dimuat dari Compensation/database;
+acuan Excel hanya dipakai lewat tindakan eksplisit untuk employee terpilih. Sumber
+operasional yang ada namun belum final tidak dianggap hilang dan tidak digantikan
+Excel. Authority gaji final tetap approved/locked Timesheet dan Overtime (ADR-005).
+
 ### Konfigurasi periode dan penghasilan per Employee — 5 Oktober 2026 (lokal)
 
 Setup sekarang mempunyai Pengaturan, Komponen, BPJS/Pajak/Transaksi, dan Review.

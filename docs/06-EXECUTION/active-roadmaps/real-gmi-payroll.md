@@ -44,6 +44,16 @@ perubahan Payroll.
 
 ### Ringkasan posisi sekarang untuk owner
 
+**Koreksi sumber presensi — 7 Oktober 2026 (lokal):** Setup memuat jumlah presensi
+employee lewat adapter GET Attendance dari tabel database canonical sesuai
+employee/Site/tanggal. Roster, hari dengan check-in, dan Attendance final ditampilkan
+terpisah; tidak mengambil jumlah hadir dari Lookup/jabatan. Divisor Excel tetap
+acuan rumus sementara yang belum disahkan, bukan jumlah presensi. Data kosong atau
+belum final tidak diganti angka Excel. Request gagal mempunyai unavailable/retry,
+dan pergantian employee/periode membersihkan angka sebelumnya. Tidak ada perubahan
+approval, payroll writer, migrasi atau data VPS dari koreksi source ini.
+
+
 **Checkpoint UAT dan pemeriksaan VPS, 7 Oktober 2026:** owner melaporkan satu
 employee telah disimpan. Pembacaan read-only kontrak Setup dari database VPS
 mengonfirmasi versi 2, satu link individual valid ke Compensation `EMPLOYEE_RATE`,

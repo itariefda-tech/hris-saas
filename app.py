@@ -6680,6 +6680,48 @@ def create_app() -> Flask:
         data = _attendance_pay_cycle_summary_for_user(user, month_value)
         return jsonify(ok=True, data=data), 200
 
+    @app.route("/api/attendance/employee-summary", methods=["GET"])
+    def attendance_employee_summary():
+        """Scoped canonical Attendance counts for Payroll setup, without writes."""
+        from services.attendance_employee_summary import employee_summary
+
+        user = _current_user()
+        for module, permission in ((MODULE_PAYROLL, "view_payroll"), (MODULE_ATTENDANCE, "view_attendance")):
+            denied = _require_payroll_route_guard(user, allowed_roles=ADMIN_ROLES | CLIENT_ROLES,
+                module_key=module, permission_keys=permission)
+            if denied:
+                return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        client_scope = _client_user_client_id(user) if user.role in CLIENT_ROLES else None
+        if not tenant_id or user.role in CLIENT_ROLES and not client_scope or user.role in ADMIN_ROLES and not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, client_scope):
+            return _payroll_required_response()
+        project = _payroll_selected_project(user, request.args.get("site_id"))
+        if not project:
+            return jsonify(ok=False, reason="ATTENDANCE_PROJECT_REQUIRED"), 422
+        raw_id = request.args.get("employee_id", "")
+        if not re.fullmatch(r"[0-9]{1,19}", raw_id) or not 0 < int(raw_id) <= 9223372036854775807:
+            return jsonify(ok=False, reason="ATTENDANCE_EMPLOYEE_REQUIRED"), 422
+        conn = _db_connect()
+        try:
+            conn.execute("BEGIN")
+            data = employee_summary(conn, tenant_id=tenant_id, site_id=project["id"],
+                employee_id=int(raw_id), start_date=request.args.get("start_date", ""),
+                end_date=request.args.get("end_date", ""), summarize_days=_attendance_summary_contract_from_days)
+            response = jsonify(ok=True, data=data)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        except PermissionError:
+            return _json_forbidden()
+        except (ValueError, TypeError) as exc:
+            status = 503 if str(exc) == "ATTENDANCE_RESULT_INVALID" or isinstance(exc, json.JSONDecodeError) else 422
+            return jsonify(ok=False, reason="Data Attendance tidak dapat dibaca." if status==503 else "Rentang tanggal Attendance tidak valid."), status
+        except sqlite3.Error:
+            return jsonify(ok=False, reason="Sumber Attendance tidak tersedia. Coba muat ulang."), 503
+        finally:
+            conn.close()
+
     def _pkwt_api_user(permission_key: str):
         user = _current_user()
         forbidden = _require_api_role(user, ADMIN_ROLES | {"client_admin"})

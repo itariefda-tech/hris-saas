@@ -4,6 +4,7 @@
   const form=root.querySelector('#pdForm'), message=root.querySelector('#pdMessage'), results=root.querySelector('#pdResults'), rows=root.querySelector('#pdEarningRows');
   const keys=['effective_from','effective_to','pay_date','tax_period','bpjs_period','rounding','absence_method','tax_method','tax_rule_reference','bpjs_rule_reference'];
   let source,config,rate,generation=0,controller,saving=false,token,partialRate;
+  let attendanceGeneration=0,attendanceController;
   const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));return n;};
   const opt=(value,text)=>el('option',text,{value});
   const tell=(text,error=false)=>{message.textContent=text;message.setAttribute('role',error?'alert':'status');};
@@ -18,10 +19,40 @@
   function buttons(){root.querySelector('#pdCalculate').disabled=!rate||!employee()?.setup_eligible||saving;root.querySelector('#pdSave').disabled=!rate||!employee()?.setup_eligible||saving||!config?.can_save;['pdReset','pdInactiveBlanks','pdUseReference'].forEach(id=>{root.querySelector('#'+id).disabled=!rate||!employee()?.setup_eligible||saving;});}
   function invalidate(){if(!saving){token=undefined;partialRate=undefined;}results.replaceChildren();}
   function cohort(){const selected=employee();form.elements.position_id.value=selected?.position_id||'';root.querySelector('#pdEmployeePosition').textContent=selected?.position_name||'—';root.querySelector('#pdCohort').textContent=selected?(selected.setup_eligible?'Employee ID '+selected.employee_id:'Assignment perlu ditinjau'):'Pilih employee';}
+  function clearAttendance(text='Pilih employee untuk memuat presensi.'){
+    ++attendanceGeneration;attendanceController?.abort();
+    ['pdScheduledDays','pdPresentDays','pdFinalPresentDays'].forEach(id=>root.querySelector('#'+id).textContent='—');
+    const status=root.querySelector('#pdAttendanceStatus');status.textContent=text;status.setAttribute('role','status');
+    root.querySelector('#pdAttendanceRetry').disabled=!employee()||saving;
+  }
+  async function loadAttendance(){
+    clearAttendance();const selected=employee();if(!selected)return;
+    const id=attendanceGeneration;attendanceController=new AbortController();const control=attendanceController;
+    const retry=root.querySelector('#pdAttendanceRetry'),status=root.querySelector('#pdAttendanceStatus');retry.disabled=true;
+    status.textContent='Memuat presensi employee dari Attendance…';
+    const url=endpoint(root.dataset.attendanceEndpoint);url.searchParams.set('employee_id',selected.employee_id);
+    url.searchParams.set('start_date',config.period_start);url.searchParams.set('end_date',config.period_end);
+    const timeout=setTimeout(()=>control.abort(),15000);
+    try{
+      const data=await request(url,{signal:control.signal});if(id!==attendanceGeneration)return;
+      const schedule=data.schedule,attendance=data.attendance;
+      root.querySelector('#pdScheduledDays').textContent=schedule.available?String(schedule.scheduled_work_days):'—';
+      root.querySelector('#pdPresentDays').textContent=attendance.available?String(attendance.observed_present_days):'—';
+      root.querySelector('#pdFinalPresentDays').textContent=attendance.final_summary?String(attendance.final_summary.present_days):'—';
+      status.textContent=`${data.period_start} → ${data.period_end}. `+(data.database_available?'Sumber database Attendance. ':'Sumber database belum lengkap; Excel tidak menggantikan jumlah presensi. ')+
+        (attendance.status==='FINAL'?'Attendance final tersedia; approval/lock Timesheet dan Overtime tetap diperlukan.':`Attendance belum final lengkap (${attendance.final_calculation_days} hari final). Check-in adalah bukti operasional sementara.`)+
+        (schedule.unresolved_days?` ${schedule.unresolved_days} hari roster perlu ditinjau.`:'');
+    }catch(error){
+      if(id!==attendanceGeneration)return;
+      status.textContent='Presensi tidak dapat dimuat: '+(error.name==='AbortError'?'waktu tunggu habis.':error.message)+' Coba muat ulang. Jumlah tidak diambil dari Excel.';
+      status.setAttribute('role','alert');
+    }finally{clearTimeout(timeout);if(id===attendanceGeneration)retry.disabled=saving;}
+  }
+  root.querySelector('#pdAttendanceRetry').addEventListener('click',loadAttendance);
   function renderRate(saved=true,useReference=false){
-    rate=source.rates.find(r=>r.key===form.elements.rate_key.value);rows.replaceChildren();buttons();if(!rate){root.querySelector('#pdCompensationStatus').textContent='Belum tersimpan';return;}
+    rate=source.rates.find(r=>r.key===form.elements.rate_key.value);rows.replaceChildren();buttons();if(!rate){root.querySelector('#pdFormulaDivisor').textContent='—';root.querySelector('#pdCompensationStatus').textContent='Belum tersimpan';return;}
     const old=saved?slot():undefined,decision=source.configuration_defaults;
-    cohort();root.querySelector('#pdCompensationStatus').textContent=old?`${old.compensation_status} · revisi ${old.compensation_revision_id}`:'Belum tersimpan';root.querySelector('#pdScheduledDays').textContent=rate.scheduled_days;
+    cohort();root.querySelector('#pdCompensationStatus').textContent=old?`${old.compensation_status} · revisi ${old.compensation_revision_id}`:'Belum tersimpan';root.querySelector('#pdFormulaDivisor').textContent=rate.scheduled_days;
     rate.components.forEach(c=>{
       const value=old?.values.find(v=>v.code===c.code),mode=old?.participation.find(v=>v.code===c.code)?.mode;
       const select=el('select',null,{class:'input','data-component-mode':c.code,'aria-label':'Penggunaan '+c.name});select.append(opt('ACTIVE','Aktif'),opt('INACTIVE','Nonaktif'),opt('UNRESOLVED','Belum ditetapkan'));
@@ -65,16 +96,16 @@
     const selectedEmployee=form.elements.employee_id.value;const select=form.elements.employee_id;select.replaceChildren(opt('','Pilih employee periode ini'));
     data.employees.forEach(e=>{const option=opt(String(e.employee_id),[e.employee_number||'ID '+e.employee_id,e.name,e.position_name||(e.setup_eligible?'Tanpa jabatan':'Assignment perlu ditinjau')].join(' · '));option.disabled=!e.setup_eligible;select.append(option);});select.value=selectedEmployee;cohort();
     root.querySelector('#pdServerVersion').textContent=data.saved?'Versi '+data.saved.version_no+' · '+data.saved.state:'Belum tersimpan';
-    if(data.saved)form.elements.reason.value=data.saved.reason;renderSources();if(rate)renderRate();buttons();
+    if(data.saved)form.elements.reason.value=data.saved.reason;renderSources();if(rate)renderRate();buttons();loadAttendance();
     root.querySelector('#pdStorageNote').textContent=!data.storage_available?'Penyimpanan server belum tersedia. Migrasi konfigurasi dan Compensation perlu dipasang secara eksplisit.':!data.can_save?'Setup dapat dibaca. Penyimpanan memerlukan akses manage Payroll dan fitur Compensation aktif.':'Save menyimpan tarif ke Compensation, lalu versi konfigurasi Project. Tarif masih draft; persetujuan memakai lifecycle Compensation.';
   }
-  function choosePeriod(){rate=undefined;const select=form.elements.rate_key;select.replaceChildren(opt('','Pilih acuan Lookup'));source.rates.filter(r=>r.month===Number(form.elements.period.value.slice(5))).forEach(r=>select.append(opt(r.key,r.position)));select.disabled=select.options.length<2;rows.replaceChildren();root.querySelector('#pdScheduledDays').textContent='—';root.querySelector('#pdCompensationStatus').textContent='Belum tersimpan';form.elements.position_id.value='';buttons();}
-  async function loadConfig(){const id=++generation;controller?.abort();controller=new AbortController();config=undefined;buttons();if(!form.elements.period.value)return;try{const data=await request(endpoint(root.dataset.configurationEndpoint,form.elements.period.value),{signal:controller.signal});if(id!==generation)return;applyConfig(data);tell(data.saved?'Konfigurasi versi '+data.saved.version_no+' dimuat dari server.':'Lengkapi konfigurasi periode dan penghasilan setiap employee.');}catch(e){if(id===generation&&e.name!=='AbortError')tell('Konfigurasi server tidak dapat dimuat: '+e.message+' Muat ulang setup untuk mencoba lagi.',true);}}
-  async function load(){if(saving)return;const id=++generation;controller?.abort();controller=new AbortController();source=undefined;config=undefined;rate=undefined;form.hidden=true;root.querySelector('#pdTabs').hidden=true;results.replaceChildren();buttons();tell('Memuat Setup Payroll…');if(!document.getElementById('payrollWorkspace').dataset.siteId){tell('Pilih satu Project pada filter di atas untuk membuka Setup Payroll.');return;}try{const data=await request(root.dataset.endpoint,{signal:controller.signal});if(id!==generation)return;source=data;root.querySelector('#pdProjectContext').textContent=data.project.name;root.querySelector('#pdSourceNotes').textContent=data.source.source_notes.join(' ');form.reset();const period=new URL(location.href).searchParams.get('setup_period');if(/^\d{4}-\d{2}$/.test(period||''))form.elements.period.value=period;else if(data.configuration_defaults?.period)form.elements.period.value=data.configuration_defaults.period;choosePeriod();form.hidden=false;root.querySelector('#pdTabs').hidden=false;tab('pdConfig');tell('Tarif Excel tersedia. Pilih periode, employee dan acuan Excel untuk melengkapi konfigurasi.');await loadConfig();}catch(e){if(e.name!=='AbortError')tell(e.message,true);}}
+  function choosePeriod(){rate=undefined;const select=form.elements.rate_key;select.replaceChildren(opt('','Pilih acuan Lookup'));source.rates.filter(r=>r.month===Number(form.elements.period.value.slice(5))).forEach(r=>select.append(opt(r.key,r.position)));select.disabled=select.options.length<2;rows.replaceChildren();root.querySelector('#pdFormulaDivisor').textContent='—';root.querySelector('#pdCompensationStatus').textContent='Belum tersimpan';form.elements.position_id.value='';buttons();}
+  async function loadConfig(){const id=++generation;controller?.abort();controller=new AbortController();config=undefined;clearAttendance();buttons();if(!form.elements.period.value)return;try{const data=await request(endpoint(root.dataset.configurationEndpoint,form.elements.period.value),{signal:controller.signal});if(id!==generation)return;applyConfig(data);tell(data.saved?'Konfigurasi versi '+data.saved.version_no+' dimuat dari server.':'Lengkapi konfigurasi periode dan penghasilan setiap employee.');}catch(e){if(id===generation&&e.name!=='AbortError')tell('Konfigurasi server tidak dapat dimuat: '+e.message+' Muat ulang setup untuk mencoba lagi.',true);}}
+  async function load(){if(saving)return;const id=++generation;controller?.abort();controller=new AbortController();source=undefined;config=undefined;rate=undefined;clearAttendance();form.hidden=true;root.querySelector('#pdTabs').hidden=true;results.replaceChildren();buttons();tell('Memuat Setup Payroll…');if(!document.getElementById('payrollWorkspace').dataset.siteId){tell('Pilih satu Project pada filter di atas untuk membuka Setup Payroll.');return;}try{const data=await request(root.dataset.endpoint,{signal:controller.signal});if(id!==generation)return;source=data;root.querySelector('#pdProjectContext').textContent=data.project.name;root.querySelector('#pdSourceNotes').textContent=data.source.source_notes.join(' ');form.reset();const period=new URL(location.href).searchParams.get('setup_period');if(/^\d{4}-\d{2}$/.test(period||''))form.elements.period.value=period;else if(data.configuration_defaults?.period)form.elements.period.value=data.configuration_defaults.period;choosePeriod();form.hidden=false;root.querySelector('#pdTabs').hidden=false;tab('pdConfig');tell('Tarif Excel tersedia. Pilih periode, employee dan acuan Excel untuk melengkapi konfigurasi.');await loadConfig();}catch(e){if(e.name!=='AbortError')tell(e.message,true);}}
   const rateInput=()=>[...rows.querySelectorAll('[data-component]')].map(input=>({code:input.dataset.component,mode:rows.querySelector(`[data-component-mode="${input.dataset.component}"]`).value,value:input.value,unit:rows.querySelector(`[data-component-unit="${input.dataset.component}"]`).value}));
   function validateRate(){const components=rateInput();if(components.some(c=>c.mode==='UNRESOLVED'))throw new Error('Tentukan aktif/nonaktif untuk semua komponen tarif.');return{period:form.elements.period.value,rate_key:rate.key,source_fingerprint:source.source.fingerprint,components:components.map(c=>({code:c.code,value:c.mode==='INACTIVE'?'0':c.value}))};}
   function review(title,pending){results.replaceChildren(el('h4',title));const list=el('ul');pending.forEach(text=>list.append(el('li',text)));results.append(list);tab('pdResult');}
-  form.addEventListener('input',invalidate);form.addEventListener('change',invalidate);form.elements.period.addEventListener('change',()=>{choosePeriod();loadConfig();});form.elements.rate_key.addEventListener('change',()=>renderRate());form.elements.employee_id.addEventListener('change',()=>{cohort();const saved=slot();form.elements.rate_key.value=saved?.rate_key||'';renderRate();invalidate();buttons();});
+  form.addEventListener('input',invalidate);form.addEventListener('change',invalidate);form.elements.period.addEventListener('change',()=>{choosePeriod();loadConfig();});form.elements.rate_key.addEventListener('change',()=>renderRate());form.elements.employee_id.addEventListener('change',()=>{cohort();const saved=slot();form.elements.rate_key.value=saved?.rate_key||'';renderRate();invalidate();buttons();loadAttendance();});
   form.addEventListener('invalid',e=>{const panel=e.target.closest('[role="tabpanel"]');if(panel)tab(panel.id);},true);
   form.addEventListener('submit',async e=>{e.preventDefault();if(!source||!rate||!employee()?.setup_eligible||saving)return;const id=++generation;controller?.abort();controller=new AbortController();root.querySelector('#pdCalculate').disabled=true;try{const data=await request(root.dataset.endpoint,{method:'POST',signal:controller.signal,headers:headers(''),body:JSON.stringify(validateRate())});if(id!==generation)return;review('Tarif '+data.position+' diperiksa · '+data.period_start+' → '+data.period_end,config?.pending||data.pending);tell('Kelengkapan tarif diperiksa. Persetujuan dan sumber operasional tetap perlu ditinjau.');}catch(error){if(error.name!=='AbortError'&&id===generation)tell(error.message,true);}finally{if(id===generation)buttons();}});
   root.querySelector('#pdSave').addEventListener('click',async()=>{

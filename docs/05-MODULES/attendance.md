@@ -59,6 +59,23 @@ Saat approval, shift malam menggunakan tanggal kerja roster sebagai `work_date`,
 tetapi punch setelah tengah malam memakai tanggal kalender berikutnya pada `event_time`.
 Setelah disetujui, event presensi secara otomatis dimaterialisasi ke tabel canonical `attendance_events`.
 
+## Ringkasan employee untuk Setup Payroll
+
+`GET /api/attendance/employee-summary?site_id=...&employee_id=...&start_date=...&end_date=...`
+adalah adapter read-only database untuk Setup Payroll, memerlukan permission
+`view_payroll` dan `view_attendance` beserta module/scope guards existing. Assignment
+efektif membatasi akses canonical employee/Site pada periode; query event, roster
+dan calculation selalu membatasi tenant, Site, employee serta work_date/roster_date.
+
+Sumbernya adalah roster/Shift, check-in canonical yang tidak rejected/superseded/void,
+dan calculation aktif final/locked. Ringkasan calculation memakai aggregator
+Attendance existing. Check-in berulang pada work_date yang sama dihitung satu hari.
+Tidak memakai workbook, jabatan, legacy attendance, dry-run schema installer atau
+writer. Hari yang belum punya calculation tidak dijadikan absen atau Attendance
+final. Nol data, schema belum tersedia, request gagal dan duplikasi dibedakan secara
+explicit; tidak ada fallback jumlah hadir Excel. Status FINAL menjelaskan coverage
+calculation, bukan readiness Payroll atau pengesahan freshness/Timesheet/Overtime.
+
 ## Project read permission dan konfigurasi scoped
 
 Overview dan Reports Project tidak memberi izin pembacaan Attendance tambahan:

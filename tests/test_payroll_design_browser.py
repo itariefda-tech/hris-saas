@@ -103,3 +103,62 @@ def test_storage_unavailable_disables_server_save_and_load_failure_clears_state(
     page.unroute('**/api/payroll/setup/configuration?*')
     page.locator('#pdRetry').click();page.locator('#pdForm').wait_for()
     assert page.locator('#pdSetupPeriod').input_value()=='2026-07'
+
+
+def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallback(configured_setup,workspace_browser):
+    _,source,c,_,_,_=configured_setup
+    event=dict(c.execute('SELECT * FROM attendance_events WHERE employee_id=50500 LIMIT 1').fetchone())
+    event.pop('id');event.update(idempotency_key='payroll-attendance-browser-checkin',work_date='2026-07-10',
+        event_type='checkin',event_status='raw',event_time='2026-07-10T07:00:00+07:00')
+    c.execute('INSERT INTO attendance_events ('+','.join(event)+') VALUES ('+','.join('?' for _ in event)+')',list(event.values()))
+    roster=dict(c.execute('SELECT * FROM employee_rosters WHERE employee_id=50500 LIMIT 1').fetchone())
+    roster.pop('id');roster['roster_date']='2026-07-10'
+    c.execute('INSERT INTO employee_rosters ('+','.join(roster)+') VALUES ('+','.join('?' for _ in roster)+')',list(roster.values()));c.commit()
+    page,_,_,_=workspace_browser
+    page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300',wait_until='networkidle')
+    with page.expect_response(lambda r:'/api/attendance/employee-summary?' in r.url) as read:
+        page.locator('#pdEmployee').select_option('50500')
+    assert read.value.status==200 and read.value.json()['data']['employee_id']==50500
+    page.wait_for_function("document.querySelector('#pdPresentDays').textContent==='1'")
+    assert page.locator('#pdScheduledDays').inner_text()=='1'
+    assert page.locator('#pdFinalPresentDays').inner_text()=='—'
+    page.locator('#pdPosition').select_option('07:SO')
+    assert page.locator('#pdFormulaDivisor').inner_text()=='20'
+    assert page.locator('#pdPresentDays').inner_text()=='1'  # Lookup 20 is a different field.
+    page.reload(wait_until='networkidle');page.locator('#pdEmployee').select_option('50500')
+    page.wait_for_function("document.querySelector('#pdPresentDays').textContent==='1'")
+    page.locator('#pdEmployee').select_option('50501')
+    page.wait_for_function("document.querySelector('#pdPresentDays').textContent==='0'")
+    page.route('**/api/attendance/employee-summary?*',lambda route:route.fulfill(status=503,json={'ok':False,'reason':'Attendance unavailable'}))
+    page.locator('#pdAttendanceRetry').click()
+    page.wait_for_function("document.querySelector('#pdAttendanceStatus').getAttribute('role')==='alert'")
+    assert page.locator('#pdPresentDays').inner_text()=='—'
+    assert 'Excel' in page.locator('#pdAttendanceStatus').inner_text()
+    page.unroute('**/api/attendance/employee-summary?*')
+    page.locator('#pdAttendanceRetry').click()
+    page.wait_for_function("document.querySelector('#pdPresentDays').textContent==='0'")
+    page.evaluate("""() => {
+      const original=window.fetch;
+      window.fetch=(url,options)=>{
+        const response=original(url,options);
+        if(String(url).includes('/api/attendance/employee-summary') && new URL(url).searchParams.get('employee_id')==='50500')
+          return response.then(value=>new Promise(resolve=>{window.releaseOldAttendance=()=>resolve(value);}));
+        return response;
+      };
+      window.restoreAttendanceFetch=()=>{window.fetch=original;};
+    }""")
+    page.locator('#pdEmployee').select_option('50500')
+    page.wait_for_function('typeof window.releaseOldAttendance === "function"')
+    page.locator('#pdEmployee').select_option('50501')
+    page.wait_for_function("document.querySelector('#pdPresentDays').textContent==='0'")
+    page.evaluate('async () => {window.releaseOldAttendance();await new Promise(resolve=>setTimeout(resolve,50));window.restoreAttendanceFetch();}')
+    assert page.locator('#pdPresentDays').inner_text()=='0'
+    page.locator('#pdSetupPeriod').fill('2026-08')
+    page.wait_for_function("document.querySelector('#pdEffectiveTo').value==='2026-08-15'")
+    page.wait_for_function("document.querySelector('#pdPresentDays').textContent==='0'")
+    for width in (1440,390):
+        page.set_viewport_size({'width':width,'height':1000})
+        assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth')
+        screenshots=os.environ.get('PAYROLL_DESIGN_SCREENSHOT_DIR')
+        if screenshots:
+            page.screenshot(path=str(Path(screenshots)/f'attendance-source-{width}.png'),full_page=True)

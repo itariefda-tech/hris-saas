@@ -1,16 +1,17 @@
 <section id="gmiDesign" class="pd-panel exec-card" {% if payroll_active_tab != 'gmiDesign' %}hidden{% endif %} aria-labelledby="gmiTabDesign"
  data-endpoint="{{ url_for('payroll_project_setup', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
  data-configuration-endpoint="{{ url_for('payroll_project_configuration', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
+ data-attendance-endpoint="{{ url_for('attendance_employee_summary', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
  data-storage-key="payroll-setup-v1:{{ user.tenant_id }}:{{ user.id }}:site:{{ payroll_selected_project.id if payroll_selected_project else 'all' }}">
   <header class="pd-header exec-card__header exec-card__header--blue">
-    <div><h3 class="exec-card__title">Setup Payroll</h3><p class="exec-card__subtitle">Siapkan periode dan tarif per jabatan PT. PRIMA MAKMUR BITUNG dari PAYROLL 16 - 15.xlsx.</p></div>
+    <div><h3 class="exec-card__title">Setup Payroll</h3><p class="exec-card__subtitle">Siapkan penghasilan employee dan sumber operasional PT. PRIMA MAKMUR BITUNG. Excel menjadi acuan rumus dan referensi tarif yang belum tersedia.</p></div>
     <span class="exec-badge-pill exec-badge-pill--blue">Konfigurasi Project</span>
   </header>
   <div class="exec-card__body pd-body">
     <div class="pd-kpis">
       <div class="pd-kpi"><span>Project setup</span><strong>PT. PRIMA MAKMUR BITUNG</strong><span>Project lain belum siap disetup</span></div>
-      <div class="pd-kpi"><span>Skema periode</span><strong>16–15</strong><span>Sesuai workbook sumber</span></div>
-      <div class="pd-kpi"><span>Sumber tarif</span><strong>Lookup</strong><span>Tarif per bulan dan jabatan</span></div>
+      <div class="pd-kpi"><span>Skema periode</span><strong>16–15</strong><span>Periode setup yang dipilih</span></div>
+      <div class="pd-kpi"><span>Owner penghasilan</span><strong>Employee</strong><span>Versi Compensation tersimpan</span></div>
       <div class="pd-kpi"><span>Status</span><strong>Setup</strong><span>Lengkapi sebelum payroll run</span></div>
     </div>
     <p id="pdMessage" role="status" aria-live="polite">{% if payroll_selected_project %}Memuat Setup Payroll…{% else %}Pilih satu Project pada filter di atas untuk membuka Setup Payroll.{% endif %}</p>
@@ -32,7 +33,7 @@
               <div class="form-row"><label class="label" for="pdEmployee">Employee <span class="required-mark">*</span></label><select class="input" id="pdEmployee" name="employee_id" required><option value="">Pilih employee periode ini</option></select><small class="field-hint">Peserta berasal dari Assignment efektif pada Project dan periode ini.</small></div>
               <div class="form-row"><label class="label" for="pdPosition">Acuan Excel <span class="required-mark">*</span></label><select class="input" id="pdPosition" name="rate_key" required disabled><option value="">Pilih periode terlebih dahulu</option></select><small class="field-hint">Acuan Lookup untuk ditinjau per employee; bukan master gaji pokok jabatan.</small></div>
               <div class="form-row"><span class="label">Basis Gaji</span><strong>Bulanan</strong><small class="field-hint">Tarif Lookup; tanggal berlaku perlu diverifikasi.</small></div>
-              <div class="form-row"><span class="label">Schedule / Divisor Excel</span><strong id="pdScheduledDays">—</strong><small class="field-hint">Pembagi sumber; bukan jumlah hadir employee.</small></div>
+              <div class="form-row"><span class="label">Divisor Acuan Rumus</span><strong id="pdFormulaDivisor">—</strong><small class="field-hint">Parameter rumus Excel sementara; bukan jumlah presensi atau hari roster. Penggunaannya memerlukan pengesahan.</small></div>
               <div class="form-row"><span class="label">Referensi Potongan Absen</span><strong>(Pokok + FIX OT) ÷ Schedule</strong><small class="field-hint">Masterdata!AF/AN; treatment akan divalidasi.</small></div>
               <div class="form-row"><label class="label" for="pdEffectiveFrom">Berlaku Mulai</label><input class="input" id="pdEffectiveFrom" name="effective_from" type="date" readonly></div>
               <div class="form-row"><label class="label" for="pdEffectiveTo">Berlaku Sampai</label><input class="input" id="pdEffectiveTo" name="effective_to" type="date" readonly></div>
@@ -43,6 +44,18 @@
             </div>
             <div class="exec-callout exec-callout--amber" style="margin-top:16px;"><div class="exec-callout__content"><strong>Periode sumber perlu ditinjau</strong><p id="pdSourceNotes"></p></div></div>
             <p id="pdRecommendation" class="field-hint" hidden></p>
+          </div>
+        </div>
+        <div class="pd-sub-card">
+          <header class="pd-sub-card__header pd-sub-card__header--green"><div><h4 class="pd-sub-card__title">Presensi Employee</h4><p class="pd-sub-card__subtitle">Dibaca dari API Attendance sesuai employee, Project dan rentang periode. Jumlah presensi tidak mengikuti jabatan atau Excel.</p></div></header>
+          <div class="pd-sub-card__body">
+            <div class="pd-form-grid pd-grid-3">
+              <div class="form-row"><span class="label">Hari Kerja Terjadwal</span><strong id="pdScheduledDays">—</strong><small class="field-hint">Roster employee dari database.</small></div>
+              <div class="form-row"><span class="label">Hari dengan Check-in</span><strong id="pdPresentDays">—</strong><small class="field-hint">Hari unik dengan event check-in; belum merupakan approval Payroll.</small></div>
+              <div class="form-row"><span class="label">Hadir pada Attendance Final</span><strong id="pdFinalPresentDays">—</strong><small class="field-hint">Hasil calculation final/locked; sumber waktu Payroll tetap melalui Timesheet dan Overtime.</small></div>
+            </div>
+            <p id="pdAttendanceStatus" class="field-hint" role="status" aria-live="polite">Pilih employee untuk memuat presensi.</p>
+            <button type="button" class="btn secondary" id="pdAttendanceRetry" disabled>Muat ulang presensi</button>
           </div>
         </div>
       </section>
@@ -79,7 +92,7 @@
           <div class="pd-sub-card__body"><div class="pd-table-wrap" tabindex="0" aria-label="Sumber komponen Payroll"><table><thead><tr><th>Komponen</th><th>Kategori / Owner</th><th>Penggunaan</th><th>Referensi Periode Ini</th><th>Acuan Excel</th></tr></thead><tbody id="pdSourceRows"></tbody></table></div></div>
         </div>
       </section>
-      <div class="form-row"><label class="label" for="pdReason">Alasan / Referensi Setup <span class="required-mark">*</span></label><input class="input" id="pdReason" name="reason" maxlength="1000" value="Setup payroll Project berdasarkan sumber Excel dan periode yang dipilih."></div>
+      <div class="form-row"><label class="label" for="pdReason">Alasan / Referensi Setup <span class="required-mark">*</span></label><input class="input" id="pdReason" name="reason" maxlength="1000" value="Setup payroll Project menggunakan data employee dan sumber operasional periode yang dipilih."></div>
       <div class="pd-toolbar">
         <button type="submit" class="btn primary" id="pdCalculate" disabled>Periksa Setup</button>
         <button type="button" class="btn primary" id="pdSave" disabled>Simpan versi setup ke server</button>
@@ -90,4 +103,4 @@
     <p class="field-hint" id="pdStorageNote">Konfigurasi disimpan per versi di server. Penghasilan individual menjadi draft Compensation; persetujuan, validasi statutory dan sumber waktu tetap diperlukan sebelum payroll run.</p>
   </div>
 </section>
-<script src="{{ url_for('static', filename='js/payroll_setup_configuration.js', v='20261005-employee') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_setup_configuration.js', v='20261007-attendance') }}" defer></script>
