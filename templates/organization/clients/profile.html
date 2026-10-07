@@ -4,413 +4,525 @@
 {% set subtitle = client.name %}
 
 {% block body %}
-<div class="card">
-  <div class="inline" style="justify-content: space-between; align-items: center;">
-    <div>
-      <div class="muted">Ringkasan client</div>
-      <div style="font-size:20px; font-weight:700;">{{ client.name }}</div>
-    </div>
-    <a class="btn secondary" href="{{ url_for('organization.clients') }}">Kembali ke daftar</a>
-  </div>
-</div>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/organization_workspace.css') }}" />
 
-<div class="card" style="margin-top:12px;">
-  <div class="tabs client-profile-tabs">
-    <button class="tab-btn client-profile-tab-btn active" data-tab="overview" type="button">Overview</button>
-    <button class="tab-btn client-profile-tab-btn" data-tab="sites" type="button">Sites</button>
-    <button class="tab-btn client-profile-tab-btn" data-tab="assignments" type="button">Assignments</button>
-    {% if user.role == "hr_superadmin" %}
-    <button class="tab-btn client-profile-tab-btn" data-tab="contract" type="button">Contract</button>
-    {% endif %}
-    <button class="tab-btn client-profile-tab-btn" data-tab="contacts" type="button">Contacts (PIC)</button>
-  </div>
+<div class="org-shell">
+  {# 1. Top Header Card: Ringkasan Entitas Client #}
+  <article class="org-card">
+    <header class="org-card__header org-card__header--blue" style="border-bottom:0;">
+      <div class="org-card__title-wrap">
+        <span class="org-card__icon org-card__icon--blue" style="width:44px; height:44px;">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+        </span>
+        <div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <h3 class="org-card__title" style="font-size:18px;">{{ client.name }}</h3>
+            {% if client.is_active %}
+            <span class="org-badge org-badge--green">Aktif</span>
+            {% else %}
+            <span class="org-badge org-badge--amber">Non Aktif</span>
+            {% endif %}
+            {% if client.scope_type == 'internal_ho' or client.is_internal %}
+            <span class="org-badge org-badge--purple">Internal HO</span>
+            {% endif %}
+          </div>
+          <p class="org-card__subtitle">{{ client.legal_name or 'Entitas Klien Komersial' }} &bull; {{ client.address or 'Alamat belum diatur' }}</p>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <a class="btn secondary btn-compact" href="{{ url_for('organization.clients') }}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          Kembali ke Daftar Client
+        </a>
+      </div>
+    </header>
+  </article>
 
-  <div class="tab-panel active" id="tab-overview">
-    <div class="form-grid" style="grid-template-columns: repeat(2, minmax(240px, 1fr));">
-      <div class="form-row">
-        <div class="label">Nama Perusahaan</div>
-        <div>{{ client.name }}</div>
-      </div>
-      <div class="form-row">
-        <div class="label">Nama Legal</div>
-        <div>{{ client.legal_name or '-' }}</div>
-      </div>
-      <div class="form-row">
-        <div class="label">Alamat</div>
-        <div>{{ client.address }}</div>
-      </div>
-      <div class="form-row">
-        <div class="label">Status</div>
-        <div>{% if client.is_active %}Aktif{% else %}Non Aktif{% endif %}</div>
-      </div>
-      <div class="form-row">
-        <div class="label">Email Kantor</div>
-        <div>{{ client.office_email }}</div>
-      </div>
-      <div class="form-row">
-        <div class="label">Telp Kantor</div>
-        <div>{{ client.office_phone }}</div>
-      </div>
-      <div class="form-row" style="grid-column: 1 / -1;">
-        <div class="label">Catatan</div>
-        <div>{{ client.notes or '-' }}</div>
-      </div>
-    </div>
-    <div class="form-grid" style="grid-template-columns: repeat(4, minmax(160px, 1fr)); margin-top:12px;">
-      <div class="form-row">
-        <div class="label">Sites Aktif</div>
-        <div>{{ summary.sites_active }}/{{ summary.sites_total }}</div>
-      </div>
-      <div class="form-row">
-        <div class="label">Assignment Aktif</div>
-        <div>{{ summary.assignments_active }}</div>
-      </div>
-      <div class="form-row">
-        <div class="label">Policy Client</div>
-        <div>{% if summary.client_policy_active %}Aktif{% else %}Belum ada{% endif %}</div>
-      </div>
-      <div class="form-row">
-        <div class="label">Policy Site</div>
-        <div>{{ summary.site_policy_count }}/{{ summary.sites_total }}</div>
-      </div>
-    </div>
-  </div>
+  {# 2. Top Bar Nav (Button Bar Navigation untuk Sub Halaman Client) #}
+  <div class="org-top-nav-wrap">
+    <nav class="org-top-nav client-profile-tabs" aria-label="Client Profile Sections">
+      <button class="org-nav-btn org-nav-btn--clients tab-btn client-profile-tab-btn active" data-tab="overview" type="button">
+        <span class="org-nav-btn__badge">01</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <span>Overview</span>
+      </button>
 
-  <div class="tab-panel" id="tab-sites">
-    <div class="table-wrap">
-      <table class="table" aria-label="Site list">
-        <thead>
-          <tr>
-            <th>Nama Site</th>
-            <th>Lokasi</th>
-            <th>Radius</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% if not sites %}
-          <tr><td colspan="4" class="muted">Belum ada site untuk client ini.</td></tr>
-          {% endif %}
-          {% for s in sites %}
-          <tr>
-            <td>{{ s.name }}</td>
-            <td>{{ s.latitude }}, {{ s.longitude }}</td>
-            <td>{{ s.radius_meters }} m</td>
-            <td>{% if s.is_active %}Aktif{% else %}Non Aktif{% endif %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+      <button class="org-nav-btn org-nav-btn--locations tab-btn client-profile-tab-btn" data-tab="sites" type="button">
+        <span class="org-nav-btn__badge">02</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        <span>Sites ({{ sites|length }})</span>
+      </button>
+
+      <button class="org-nav-btn org-nav-btn--structure tab-btn client-profile-tab-btn" data-tab="assignments" type="button">
+        <span class="org-nav-btn__badge">03</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Assignments ({{ assignments|length }})</span>
+      </button>
+
+      {% if user.role == "hr_superadmin" %}
+      <button class="org-nav-btn org-nav-btn--company tab-btn client-profile-tab-btn" data-tab="contract" type="button">
+        <span class="org-nav-btn__badge">04</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>Contract &amp; Billing</span>
+      </button>
+      {% endif %}
+
+      <button class="org-nav-btn org-nav-btn--clients tab-btn client-profile-tab-btn" data-tab="contacts" type="button" style="--accent:#0d9488;">
+        <span class="org-nav-btn__badge">05</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        <span>Contacts (PIC)</span>
+      </button>
+    </nav>
   </div>
 
-  <div class="tab-panel" id="tab-assignments">
-    <div class="form-row">
-      <div class="label">Ringkasan</div>
-      <div>
-        Total: {{ assignments|length }},
-        Aktif: {{ assignments|selectattr("status", "equalto", "ACTIVE")|list|length }}
+  {# 3. Sub-halaman: Tab Overview #}
+  <section class="tab-panel active" id="tab-overview">
+    <div class="org-shell">
+      {# KPI Grid Overview #}
+      <div class="org-kpis">
+        <div class="org-kpi org-kpi--blue">
+          <span class="org-kpi__label">Sites Aktif</span>
+          <strong class="org-kpi__value">{{ summary.sites_active }} / {{ summary.sites_total }}</strong>
+          <span class="org-kpi__meta">Titik penempatan berjalan</span>
+        </div>
+        <div class="org-kpi org-kpi--green">
+          <span class="org-kpi__label">Assignment Aktif</span>
+          <strong class="org-kpi__value">{{ summary.assignments_active }}</strong>
+          <span class="org-kpi__meta">Personel yang ditugaskan</span>
+        </div>
+        <div class="org-kpi org-kpi--purple">
+          <span class="org-kpi__label">Policy Client</span>
+          <strong class="org-kpi__value">{% if summary.client_policy_active %}Aktif{% else %}Belum Ada{% endif %}</strong>
+          <span class="org-kpi__meta">Kebijakan tingkat entitas</span>
+        </div>
+        <div class="org-kpi org-kpi--amber">
+          <span class="org-kpi__label">Policy Site</span>
+          <strong class="org-kpi__value">{{ summary.site_policy_count }} / {{ summary.sites_total }}</strong>
+          <span class="org-kpi__meta">Site dengan aturan khusus</span>
+        </div>
       </div>
-    </div>
-    <div class="table-wrap" style="margin-top:8px;">
-      <table class="table" aria-label="Assignments summary">
-        <thead>
-          <tr>
-            <th>Pegawai</th>
-            <th>Site</th>
-            <th>Periode</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% if not assignments %}
-          <tr><td colspan="4" class="muted">Belum ada assignment.</td></tr>
-          {% endif %}
-          {% for a in assignments %}
-          <tr>
-            <td>{{ a.employee_name or a.employee_email }}</td>
-            <td>{{ a.site_name or '-' }}</td>
-            <td>{{ a.start_date|ddmmyyyy }}{% if a.end_date %} - {{ a.end_date|ddmmyyyy }}{% endif %}</td>
-            <td>{{ a.status }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
 
-  <div class="tab-panel" id="tab-policies" hidden>
-    <div class="table-wrap">
-      <table class="table" aria-label="Policies list">
-        <thead>
-          <tr>
-            <th>Scope</th>
-            <th>Target</th>
-            <th>Efektif</th>
-            <th>Rules</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% if not policies %}
-          <tr><td colspan="4" class="muted">Belum ada policy.</td></tr>
-          {% endif %}
-          {% for p in policies %}
-          <tr>
-            <td>{{ p.scope_type }}</td>
-            <td>{% if p.scope_type == "SITE" %}{{ p.site_name or '-' }}{% else %}{{ p.client_name or '-' }}{% endif %}</td>
-            <td>{{ p.effective_from|ddmmyyyy }}{% if p.effective_to %} - {{ p.effective_to|ddmmyyyy }}{% endif %}</td>
-            <td>
-              GPS: {{ "Ya" if p.allow_gps else "Tidak" }},
-              Selfie: {{ "Ya" if p.require_selfie else "Tidak" }},
-              QR: {{ "Ya" if p.allow_qr else "Tidak" }},
-              Auto CO: {{ "Ya" if p.auto_checkout else "Tidak" }}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+      {# Card Detail Informasi Client #}
+      <article class="org-card">
+        <header class="org-card__header org-card__header--blue">
+          <div class="org-card__title-wrap">
+            <span class="org-card__icon org-card__icon--blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+            </span>
+            <div>
+              <h3 class="org-card__title">Informasi Profil Perusahaan</h3>
+              <p class="org-card__subtitle">Data administrasi resmi dan kontak operasional kantor pusat klien</p>
+            </div>
+          </div>
+        </header>
+        <div class="org-card__body">
+          <div class="org-form-grid" style="grid-template-columns: repeat(2, minmax(260px, 1fr));">
+            <div class="org-form-row">
+              <span class="label">Nama Perusahaan</span>
+              <div style="font-weight:700; font-size:14.5px;">{{ client.name }}</div>
+            </div>
+            <div class="org-form-row">
+              <span class="label">Nama Legal Dokumen</span>
+              <div>{{ client.legal_name or '-' }}</div>
+            </div>
+            <div class="org-form-row">
+              <span class="label">Alamat Kantor</span>
+              <div>{{ client.address or '-' }}</div>
+            </div>
+            <div class="org-form-row">
+              <span class="label">Status Akun</span>
+              <div>
+                {% if client.is_active %}
+                <span class="org-badge org-badge--green">Aktif</span>
+                {% else %}
+                <span class="org-badge org-badge--amber">Non Aktif</span>
+                {% endif %}
+              </div>
+            </div>
+            <div class="org-form-row">
+              <span class="label">Email Resmi Kantor</span>
+              <div>{{ client.office_email or '-' }}</div>
+            </div>
+            <div class="org-form-row">
+              <span class="label">No. Telepon Kantor</span>
+              <div>{{ client.office_phone or '-' }}</div>
+            </div>
+            <div class="org-form-row" style="grid-column: 1 / -1;">
+              <span class="label">Catatan Tambahan</span>
+              <div class="muted">{{ client.notes or '-' }}</div>
+            </div>
+          </div>
+        </div>
+      </article>
     </div>
-  </div>
+  </section>
 
+  {# 4. Sub-halaman: Tab Sites #}
+  <section class="tab-panel" id="tab-sites" style="display:none;">
+    <article class="org-card">
+      <header class="org-card__header org-card__header--green">
+        <div class="org-card__title-wrap">
+          <span class="org-card__icon org-card__icon--green">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          </span>
+          <div>
+            <h3 class="org-card__title">Daftar Sites Terhubung</h3>
+            <p class="org-card__subtitle">Titik lokasi operasional dan koordinat validasi GPS absensi</p>
+          </div>
+        </div>
+        <span class="org-badge org-badge--green">{{ sites|length }} Sites</span>
+      </header>
+      <div class="org-card__body">
+        <div class="org-table-wrap">
+          <table class="table" aria-label="Site list">
+            <thead>
+              <tr>
+                <th>Nama Site</th>
+                <th>Koordinat Lokasi</th>
+                <th>Radius Presensi</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% if not sites %}
+              <tr><td colspan="4" class="muted" style="text-align:center; padding:24px;">Belum ada site terdaftar untuk client ini.</td></tr>
+              {% endif %}
+              {% for s in sites %}
+              <tr>
+                <td><strong>{{ s.name }}</strong></td>
+                <td><span style="font-family:monospace; font-size:12px;">{{ s.latitude }}, {{ s.longitude }}</span></td>
+                <td>{{ s.radius_meters }} m</td>
+                <td>
+                  {% if s.is_active %}
+                  <span class="org-badge org-badge--green">Aktif</span>
+                  {% else %}
+                  <span class="org-badge org-badge--amber">Non Aktif</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  {# 5. Sub-halaman: Tab Assignments #}
+  <section class="tab-panel" id="tab-assignments" style="display:none;">
+    <article class="org-card">
+      <header class="org-card__header org-card__header--purple">
+        <div class="org-card__title-wrap">
+          <span class="org-card__icon org-card__icon--purple">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </span>
+          <div>
+            <h3 class="org-card__title">Penugasan Personel (Assignments)</h3>
+            <p class="org-card__subtitle">Daftar pegawai yang aktif ditempatkan pada proyek client ini</p>
+          </div>
+        </div>
+        <span class="org-badge org-badge--purple">Total: {{ assignments|length }} (Aktif: {{ assignments|selectattr("status", "equalto", "ACTIVE")|list|length }})</span>
+      </header>
+      <div class="org-card__body">
+        <div class="org-table-wrap">
+          <table class="table" aria-label="Assignments summary">
+            <thead>
+              <tr>
+                <th>Pegawai</th>
+                <th>Site Penempatan</th>
+                <th>Periode Penugasan</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% if not assignments %}
+              <tr><td colspan="4" class="muted" style="text-align:center; padding:24px;">Belum ada assignment personel pada client ini.</td></tr>
+              {% endif %}
+              {% for a in assignments %}
+              <tr>
+                <td><strong>{{ a.employee_name or a.employee_email }}</strong></td>
+                <td>{{ a.site_name or '-' }}</td>
+                <td>{{ a.start_date|ddmmyyyy }}{% if a.end_date %} &mdash; {{ a.end_date|ddmmyyyy }}{% endif %}</td>
+                <td>
+                  {% if a.status == 'ACTIVE' %}
+                  <span class="org-badge org-badge--green">ACTIVE</span>
+                  {% else %}
+                  <span class="org-badge org-badge--amber">{{ a.status }}</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  {# 6. Sub-halaman: Tab Contract & Billing (Khusus hr_superadmin) #}
   {% if user.role == "hr_superadmin" %}
-  <div class="tab-panel" id="tab-contract">
-    <div class="form-grid client-profile-billing-panels">
-      <div class="card client-profile-contract-card">
-        <div style="font-weight:700; margin-bottom:8px;">Kontrak Aktif</div>
-        <form class="stack" method="post" action="{{ url_for('organization.client_contract_save', client_id=client.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <div class="form-grid client-profile-contract-fields">
-            <div class="form-row">
-              <label class="label" for="contract-no">Nomor Kontrak</label>
+  <section class="tab-panel" id="tab-contract" style="display:none;">
+    <div class="org-shell">
+      <article class="org-card">
+        <header class="org-card__header org-card__header--amber">
+          <div class="org-card__title-wrap">
+            <span class="org-card__icon org-card__icon--amber">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            </span>
+            <div>
+              <h3 class="org-card__title">Kontrak Kerjasama Aktif</h3>
+              <p class="org-card__subtitle">Informasi nomor SPK / kontrak komersial, periode layanan, dan SLA</p>
+            </div>
+          </div>
+        </header>
+        <div class="org-card__body">
+          <form method="post" action="{{ url_for('organization.client_contract_save', client_id=client.id) }}" class="org-form-grid">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <div class="org-form-row">
+              <label class="label" for="contract-no">Nomor Kontrak <span style="color:#ef4444;">*</span></label>
               <input class="input" id="contract-no" name="contract_no" value="{{ active_contract.contract_no if active_contract else client.contract_no or '' }}" required />
             </div>
-            <div class="form-row">
-              <label class="label" for="contract-start">Mulai</label>
+            <div class="org-form-row">
+              <label class="label" for="contract-start">Tanggal Mulai</label>
               <input class="input" id="contract-start" type="date" name="start_date" value="{{ active_contract.start_date if active_contract else client.contract_start or '' }}" />
             </div>
-            <div class="form-row">
-              <label class="label" for="contract-end">Sampai</label>
+            <div class="org-form-row">
+              <label class="label" for="contract-end">Tanggal Selesai</label>
               <input class="input" id="contract-end" type="date" name="end_date" value="{{ active_contract.end_date if active_contract else client.contract_end or '' }}" />
             </div>
-            <div class="form-row">
+            <div class="org-form-row">
               <label class="label" for="contract-notice">Notice Period (hari)</label>
               <input class="input" id="contract-notice" type="number" min="0" name="notice_period_days" value="{{ active_contract.notice_period_days if active_contract else 30 }}" />
             </div>
+            <div class="org-form-row" style="grid-column: 1 / -1;">
+              <label class="label" for="contract-scope">Ringkasan Lingkup Kerja (Scope)</label>
+              <textarea class="input" id="contract-scope" name="scope_summary" rows="3">{{ active_contract.scope_summary if active_contract else '' }}</textarea>
+            </div>
+            <div class="org-form-row" style="grid-column: 1 / -1;">
+              <label class="label" for="contract-sla">Ketentuan SLA</label>
+              <textarea class="input" id="contract-sla" name="sla_summary" rows="3">{{ active_contract.sla_summary if active_contract else '' }}</textarea>
+            </div>
+            <div class="org-form-row" style="grid-column: 1 / -1;">
+              <div style="display:flex; justify-content:flex-end;">
+                <button class="btn primary" type="submit" style="min-width:130px;">Simpan Kontrak</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </article>
+
+      <article class="org-card">
+        <header class="org-card__header org-card__header--teal">
+          <div class="org-card__title-wrap">
+            <span class="org-card__icon org-card__icon--teal">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+            </span>
+            <div>
+              <h3 class="org-card__title">Konfigurasi Billing &amp; Penagihan</h3>
+              <p class="org-card__subtitle">Skema tarif, pajak, termin pembayaran, dan alamat email invoice</p>
+            </div>
           </div>
-          <div class="form-row">
-            <label class="label" for="contract-scope">Scope</label>
-            <textarea class="input" id="contract-scope" name="scope_summary" rows="3">{{ active_contract.scope_summary if active_contract else '' }}</textarea>
-          </div>
-          <div class="form-row">
-            <label class="label" for="contract-sla">SLA</label>
-            <textarea class="input" id="contract-sla" name="sla_summary" rows="3">{{ active_contract.sla_summary if active_contract else '' }}</textarea>
-          </div>
-          <div class="btn-row">
-            <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
-          </div>
-        </form>
-      </div>
-      <div class="card client-profile-billing-card" hidden>
-        <div style="font-weight:700; margin-bottom:8px;">Konfigurasi Billing</div>
-        <form class="stack" method="post" action="{{ url_for('organization.client_billing_save', client_id=client.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <div class="form-row">
-            <label class="label" for="billing-type">Billing Type</label>
-            <select class="input" id="billing-type" name="billing_type">
-              {% for option in billing_type_options %}
-              <option value="{{ option }}" {% if billing_config and billing_config.billing_type == option %}selected{% endif %}>{{ option|replace('_', ' ')|title }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="form-grid client-profile-billing-inline-fields">
-            <div class="form-row">
-              <label class="label" for="billing-rate">Rate</label>
+        </header>
+        <div class="org-card__body">
+          <form method="post" action="{{ url_for('organization.client_billing_save', client_id=client.id) }}" class="org-form-grid">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <div class="org-form-row">
+              <label class="label" for="billing-type">Tipe Billing</label>
+              <select class="input" id="billing-type" name="billing_type">
+                {% for option in billing_type_options %}
+                <option value="{{ option }}" {% if billing_config and billing_config.billing_type == option %}selected{% endif %}>{{ option|replace('_', ' ')|title }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="org-form-row">
+              <label class="label" for="billing-rate">Tarif Rate (Rp)</label>
               <input class="input" id="billing-rate" type="number" min="0" step="1000" name="rate" value="{{ billing_config.rate if billing_config else 0 }}" />
             </div>
-            <div class="form-row">
-              <label class="label" for="billing-tax">Tax (%)</label>
+            <div class="org-form-row">
+              <label class="label" for="billing-tax">Pajak PPN (%)</label>
               <input class="input" id="billing-tax" type="number" min="0" step="0.01" name="tax_percent" value="{{ billing_config.tax_percent if billing_config else 0 }}" />
             </div>
-          </div>
-          <div class="form-row">
-            <label class="label" for="billing-terms">Payment Terms (hari)</label>
-            <input class="input" id="billing-terms" type="number" min="0" name="payment_terms_days" value="{{ billing_config.payment_terms_days if billing_config else 30 }}" />
-          </div>
-          <div class="form-row">
-            <label class="label" for="billing-email">Invoice Email</label>
-            <input class="input" id="billing-email" type="email" name="invoice_email" value="{{ billing_config.invoice_email if billing_config else client.office_email or '' }}" />
-          </div>
-          <div class="form-row">
-            <div class="label">Formula</div>
-            <div class="muted">{{ billing_summary.unit_count }} x Rp {{ "{:,.0f}".format(billing_summary.rate or 0).replace(",", ".") }} + pajak Rp {{ "{:,.0f}".format(billing_summary.tax_amount or 0).replace(",", ".") }}</div>
-          </div>
-          <div class="btn-row">
-            <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
-          </div>
-        </form>
-      </div>
+            <div class="org-form-row">
+              <label class="label" for="billing-terms">Payment Terms (hari)</label>
+              <input class="input" id="billing-terms" type="number" min="0" name="payment_terms_days" value="{{ billing_config.payment_terms_days if billing_config else 30 }}" />
+            </div>
+            <div class="org-form-row" style="grid-column: 1 / -1;">
+              <label class="label" for="billing-email">Email Penerima Invoice</label>
+              <input class="input" id="billing-email" type="email" name="invoice_email" value="{{ billing_config.invoice_email if billing_config else client.office_email or '' }}" />
+            </div>
+            <div class="org-form-row" style="grid-column: 1 / -1;">
+              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+                <div class="muted">
+                  Estimasi Formula: {{ billing_summary.unit_count }} unit &times; Rp {{ "{:,.0f}".format(billing_summary.rate or 0).replace(",", ".") }} + pajak Rp {{ "{:,.0f}".format(billing_summary.tax_amount or 0).replace(",", ".") }}
+                </div>
+                <button class="btn primary" type="submit" style="min-width:130px;">Simpan Billing</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </article>
     </div>
-    {% if billing_summary.warnings %}
-    <div class="alert info" style="margin-top:12px;" hidden>
-      {% for warning in billing_summary.warnings %}
-      <div>{{ warning }}</div>
-      {% endfor %}
-    </div>
-    {% endif %}
-    <div class="form-grid client-profile-billing-metrics-grid" style="margin-top:12px;" hidden>
-      <div class="client-profile-status-card">
-        <span class="client-profile-status-label">Pegawai</span>
-        <strong class="client-profile-status-value">{{ billing_summary.total_employees }}</strong>
-        <span class="client-profile-status-meta">Unit aktif terhitung</span>
-      </div>
-      <div class="client-profile-status-card">
-        <span class="client-profile-status-label">Sites</span>
-        <strong class="client-profile-status-value">{{ billing_summary.total_sites }}</strong>
-        <span class="client-profile-status-meta">Lokasi aktif client</span>
-      </div>
-      <div class="client-profile-status-card">
-        <span class="client-profile-status-label">Attendance</span>
-        <strong class="client-profile-status-value">{{ billing_summary.total_attendance }}</strong>
-        <span class="client-profile-status-meta">Check-in periode aktif</span>
-      </div>
-      <div class="client-profile-status-card">
-        <span class="client-profile-status-label">Shifts</span>
-        <strong class="client-profile-status-value">{{ billing_summary.total_shifts }}</strong>
-        <span class="client-profile-status-meta">Jadwal yang dihitung</span>
-      </div>
-    </div>
-  </div>
+  </section>
   {% endif %}
 
-  <div class="tab-panel" id="tab-contacts">
-    <div class="form-grid" style="grid-template-columns: repeat(2, minmax(240px, 1fr));">
-      <div class="form-row">
-        <div class="label">PIC Legacy</div>
-        <div>{{ client.pic_name }}</div>
-      </div>
-      <div class="form-row">
-        <div class="label">Jabatan</div>
-        <div>{{ client.pic_title }}</div>
-      </div>
-      <div class="form-row">
-        <div class="label">No HP</div>
-        <div>{{ client.pic_phone }}</div>
-      </div>
-      <div class="form-row">
-        <div class="label">Email Kantor</div>
-        <div>{{ client.office_email }}</div>
-      </div>
-    </div>
-    <div class="card" style="margin-top:12px;">
-      <div style="font-weight:700; margin-bottom:8px;">Tambah PIC</div>
-      <form class="form-grid" style="grid-template-columns: repeat(2, minmax(240px, 1fr));" method="post" action="{{ url_for('organization.client_contacts_create', client_id=client.id) }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <input type="hidden" name="contact_type" value="OPERATIONAL" />
-        <div class="form-row">
-          <label class="label" for="contact-name">Nama PIC</label>
-          <input class="input" id="contact-name" type="text" name="name" required />
-        </div>
-        <div class="form-row">
-          <label class="label" for="contact-title">Jabatan</label>
-          <input class="input" id="contact-title" type="text" name="title" />
-        </div>
-        <div class="form-row">
-          <label class="label" for="contact-phone">No HP</label>
-          <input class="input" id="contact-phone" type="text" name="phone" />
-        </div>
-        <div class="form-row">
-          <label class="label" for="contact-email">Email</label>
-          <input class="input" id="contact-email" type="email" name="email" />
-        </div>
-        {% if user.role == 'hr_superadmin' %}
-        <fieldset class="form-row single" style="grid-column:1 / -1; border:1px solid var(--border); border-radius:8px; padding:12px;">
-          <legend class="label">Akses Dashboard Client per Site</legend>
-          <div class="inline" style="gap:12px; flex-wrap:wrap;">
-            {% for site in sites if site.is_active %}
-            <label class="inline" style="gap:7px;">
-              <input type="checkbox" name="site_ids" value="{{ site.id }}" />
-              {{ site.name }}
-            </label>
-            {% else %}
-            <span class="muted">Belum ada Site aktif. PIC tetap dapat disimpan sebagai kontak tanpa akses dashboard.</span>
-            {% endfor %}
+  {# 7. Sub-halaman: Tab Contacts (PIC) #}
+  <section class="tab-panel" id="tab-contacts" style="display:none;">
+    <div class="org-shell">
+      {# Form Tambah PIC Baru #}
+      <article class="org-card">
+        <header class="org-card__header org-card__header--teal">
+          <div class="org-card__title-wrap">
+            <span class="org-card__icon org-card__icon--teal">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+            </span>
+            <div>
+              <h3 class="org-card__title">Tambah Kontak Person (PIC)</h3>
+              <p class="org-card__subtitle">Daftarkan perwakilan klien dan beri otoritas akses ke Dashboard Client per Site</p>
+            </div>
           </div>
-          <div class="muted" style="margin-top:8px;">Pilih satu atau beberapa Site. Email wajib diisi bila PIC diberi akses dashboard.</div>
-        </fieldset>
-        {% endif %}
-        <div class="form-row single" style="grid-column: 1 / -1;">
-          <label class="inline" style="gap:8px;">
-            <input type="checkbox" name="is_primary" value="1" />
-            Jadikan primary untuk tipe ini
-          </label>
-        </div>
-        <div class="form-row single" style="grid-column: 1 / -1;">
-          <div class="form-inline">
-            <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
-          </div>
-        </div>
-      </form>
-    </div>
-    <div class="table-wrap" style="margin-top:12px;">
-      <table class="table" aria-label="Client contacts">
-        <thead>
-          <tr>
-            <th>Nama</th>
-            <th>Jabatan</th>
-            <th>Kontak</th>
-            {% if user.role == 'hr_superadmin' %}<th>Akses Site</th>{% endif %}
-            <th>Primary</th>
-            <th>Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% if not contacts %}
-          <tr><td colspan="{{ 6 if user.role == 'hr_superadmin' else 5 }}" class="muted">Belum ada PIC tambahan.</td></tr>
-          {% endif %}
-          {% for c in contacts %}
-          <tr>
-            <td>{{ c.name }}</td>
-            <td>{{ c.title or '-' }}</td>
-            {% if user.role == 'hr_superadmin' %}<td>
-              <div>{{ c.phone or '-' }}</div>
-              <div class="muted">{{ c.email or '-' }}</div>
-            </td>{% endif %}
-            <td>
-              <form method="post" action="{{ url_for('organization.client_contacts_sites', contact_id=c.id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <div style="display:grid; gap:7px; min-width:180px;">
-                  {% for site in sites if site.is_active %}
-                  <label class="inline" style="gap:6px;">
-                    <input type="checkbox" name="site_ids" value="{{ site.id }}" {% if site.id|int in c.dashboard_site_ids %}checked{% endif %} />
-                    {{ site.name }}
-                  </label>
-                  {% endfor %}
-                  <button class="btn secondary" type="submit">Simpan akses</button>
-                </div>
-              </form>
-              {% if c.dashboard_site_names %}<div class="muted" style="margin-top:6px;">Aktif: {{ c.dashboard_site_names }}</div>{% endif %}
-            </td>
-            <td>{% if c.is_primary %}<span class="badge">PRIMARY</span>{% else %}-{% endif %}</td>
-            <td>
-              <div class="inline">
-                {% if not c.is_primary %}
-                <form method="post" action="{{ url_for('organization.client_contacts_primary', contact_id=c.id) }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                  <button class="btn secondary" type="submit">Set Primary</button>
-                </form>
-                {% endif %}
-                <form method="post" action="{{ url_for('organization.client_contacts_delete', contact_id=c.id) }}" onsubmit="return confirm('Hapus kontak ini?');">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                  <button class="btn secondary" type="submit">Hapus</button>
-                </form>
+        </header>
+        <div class="org-card__body">
+          <form class="org-form-grid" method="post" action="{{ url_for('organization.client_contacts_create', client_id=client.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="contact_type" value="OPERATIONAL" />
+            <div class="org-form-row">
+              <label class="label" for="contact-name">Nama PIC <span style="color:#ef4444;">*</span></label>
+              <input class="input" id="contact-name" type="text" name="name" required />
+            </div>
+            <div class="org-form-row">
+              <label class="label" for="contact-title">Jabatan</label>
+              <input class="input" id="contact-title" type="text" name="title" />
+            </div>
+            <div class="org-form-row">
+              <label class="label" for="contact-phone">No. Handphone</label>
+              <input class="input" id="contact-phone" type="text" name="phone" />
+            </div>
+            <div class="org-form-row">
+              <label class="label" for="contact-email">Email PIC</label>
+              <input class="input" id="contact-email" type="email" name="email" />
+            </div>
+
+            {% if user.role == 'hr_superadmin' %}
+            <div class="org-form-row" style="grid-column: 1 / -1; border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: color-mix(in srgb, var(--panel) 40%, var(--surface));">
+              <span class="label" style="margin-bottom:8px;">Otoritas Akses Dashboard Client per Site</span>
+              <div style="display:flex; gap:14px; flex-wrap:wrap;">
+                {% for site in sites if site.is_active %}
+                <label style="display:inline-flex; align-items:center; gap:7px; font-size:13px; cursor:pointer;">
+                  <input type="checkbox" name="site_ids" value="{{ site.id }}" />
+                  <span>{{ site.name }}</span>
+                </label>
+                {% else %}
+                <span class="muted" style="font-size:12.5px;">Belum ada Site aktif. PIC tetap dapat disimpan sebagai kontak tanpa akses dashboard.</span>
+                {% endfor %}
               </div>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+              <div class="muted" style="margin-top:8px; font-size:11.5px;">Pilih satu atau beberapa Site. Email wajib diisi bila PIC diberi akses dashboard.</div>
+            </div>
+            {% endif %}
+
+            <div class="org-form-row" style="grid-column: 1 / -1;">
+              <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px;">
+                <input type="checkbox" name="is_primary" value="1" />
+                <span>Jadikan sebagai Kontak Utama (Primary)</span>
+              </label>
+            </div>
+
+            <div class="org-form-row" style="grid-column: 1 / -1;">
+              <div style="display:flex; justify-content:flex-end;">
+                <button class="btn primary" type="submit" style="min-width:130px;">Simpan PIC</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </article>
+
+      {# Daftar Kontak PIC #}
+      <article class="org-card">
+        <header class="org-card__header org-card__header--blue">
+          <div class="org-card__title-wrap">
+            <span class="org-card__icon org-card__icon--blue">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+            </span>
+            <div>
+              <h3 class="org-card__title">Daftar PIC Terdaftar</h3>
+              <p class="org-card__subtitle">Daftar PIC operasional dan konfigurasi pemetaan hak akses site</p>
+            </div>
+          </div>
+          <span class="org-badge org-badge--blue">{{ contacts|length }} Kontak</span>
+        </header>
+        <div class="org-card__body">
+          <div class="org-table-wrap">
+            <table class="table" aria-label="Client contacts">
+              <thead>
+                <tr>
+                  <th>Nama</th>
+                  <th>Jabatan</th>
+                  <th>Kontak</th>
+                  {% if user.role == 'hr_superadmin' %}<th>Akses Site</th>{% endif %}
+                  <th>Status</th>
+                  <th style="text-align:right;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% if not contacts %}
+                <tr><td colspan="{{ 6 if user.role == 'hr_superadmin' else 5 }}" class="muted" style="text-align:center; padding:24px;">Belum ada PIC tambahan terdaftar.</td></tr>
+                {% endif %}
+                {% for c in contacts %}
+                <tr>
+                  <td><strong>{{ c.name }}</strong></td>
+                  <td>{{ c.title or '-' }}</td>
+                  <td>
+                    <div>{{ c.phone or '-' }}</div>
+                    <div class="muted" style="font-size:12px;">{{ c.email or '-' }}</div>
+                  </td>
+                  {% if user.role == 'hr_superadmin' %}
+                  <td>
+                    <form method="post" action="{{ url_for('organization.client_contacts_sites', contact_id=c.id) }}">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                      <div style="display:flex; flex-direction:column; gap:6px; min-width:180px;">
+                        {% for site in sites if site.is_active %}
+                        <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
+                          <input type="checkbox" name="site_ids" value="{{ site.id }}" {% if site.id|int in c.dashboard_site_ids %}checked{% endif %} />
+                          <span>{{ site.name }}</span>
+                        </label>
+                        {% endfor %}
+                        <button class="btn secondary btn-compact" type="submit" style="align-self:flex-start; margin-top:4px;">Simpan Akses</button>
+                      </div>
+                    </form>
+                    {% if c.dashboard_site_names %}
+                    <div class="muted" style="margin-top:6px; font-size:11.5px;">Aktif: {{ c.dashboard_site_names }}</div>
+                    {% endif %}
+                  </td>
+                  {% endif %}
+                  <td>
+                    {% if c.is_primary %}
+                    <span class="org-badge org-badge--green">PRIMARY</span>
+                    {% else %}
+                    <span class="muted">-</span>
+                    {% endif %}
+                  </td>
+                  <td style="text-align:right;">
+                    <div style="display:inline-flex; gap:6px;">
+                      {% if not c.is_primary %}
+                      <form method="post" action="{{ url_for('organization.client_contacts_primary', contact_id=c.id) }}" style="display:inline;">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                        <button class="btn secondary btn-compact" type="submit">Set Primary</button>
+                      </form>
+                      {% endif %}
+                      <form method="post" action="{{ url_for('organization.client_contacts_delete', contact_id=c.id) }}" style="display:inline;" onsubmit="return confirm('Hapus kontak ini?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                        <button class="btn secondary btn-compact" type="submit">Hapus</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </article>
     </div>
-  </div>
+  </section>
 </div>
 
 <script>
@@ -419,7 +531,11 @@
     const tabPanels = Array.from(document.querySelectorAll(".tab-panel"));
     function setActiveTab(name){
       tabButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === name));
-      tabPanels.forEach((panel) => panel.classList.toggle("active", panel.id === `tab-${name}`));
+      tabPanels.forEach((panel) => {
+        const isMatch = panel.id === `tab-${name}`;
+        panel.classList.toggle("active", isMatch);
+        panel.style.display = isMatch ? "" : "none";
+      });
     }
     tabButtons.forEach((btn) => {
       btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));

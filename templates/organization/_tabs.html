@@ -1,30 +1,37 @@
-<nav class="tabs hr-binder-tabs" aria-label="Organization Tabs">
-  {% set org_tab = namespace(index=1) %}
-  {% if (permissions.get("manage_clients_view") or permissions.get("manage_clients_add")) and menu_visibility.get("clients", true) %}
-  <a class="tab-btn hr-binder-tab {% if organization_active == 'clients' %}active{% endif %}" href="{{ url_for('organization.clients', tab='clients') }}" {% if organization_active == 'clients' %}aria-current="page"{% endif %}>
-    <span class="hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
-    <span class="hr-binder-tab__label">Clients</span>
-  </a>
-  {% set org_tab.index = org_tab.index + 1 %}
-  {% endif %}
-  {% if permissions.get("manage_sites") and menu_visibility.get("sites", true) %}
-  <a class="tab-btn hr-binder-tab {% if organization_active == 'locations' %}active{% endif %}" href="{{ url_for('organization.locations', tab='sites') }}" {% if organization_active == 'locations' %}aria-current="page"{% endif %}>
-    <span class="hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
-    <span class="hr-binder-tab__label">Projects</span>
-  </a>
-  {% set org_tab.index = org_tab.index + 1 %}
-  {% endif %}
-  {% if permissions.get("manage_employees_view") %}
-  <a class="tab-btn hr-binder-tab {% if organization_active == 'structure' %}active{% endif %}" href="{{ url_for('organization.structure') }}" {% if organization_active == 'structure' %}aria-current="page"{% endif %}>
-    <span class="hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
-    <span class="hr-binder-tab__label">Structure</span>
-  </a>
-  {% set org_tab.index = org_tab.index + 1 %}
-  {% endif %}
-  {% if user.role == "hr_superadmin" %}
-  <a class="tab-btn hr-binder-tab {% if organization_active == 'company' %}active{% endif %}" href="{{ url_for('organization.company') }}" {% if organization_active == 'company' %}aria-current="page"{% endif %}>
-    <span class="hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
-    <span class="hr-binder-tab__label">Company Profile</span>
-  </a>
-  {% endif %}
-</nav>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/organization_workspace.css') }}" />
+<div class="org-top-nav-wrap">
+  <nav class="org-top-nav" aria-label="Organization Top Navigation">
+    {% set org_tab = namespace(index=1) %}
+    {% if (permissions.get("manage_clients_view") or permissions.get("manage_clients_add")) and menu_visibility.get("clients", true) %}
+    <a class="org-nav-btn org-nav-btn--clients tab-btn hr-binder-tab {% if organization_active == 'clients' %}active{% endif %}" href="{{ url_for('organization.clients') }}" {% if organization_active == 'clients' %}aria-current="page"{% endif %}>
+      <span class="org-nav-btn__badge hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+      <span class="hr-binder-tab__label">Clients</span>
+    </a>
+    {% set org_tab.index = org_tab.index + 1 %}
+    {% endif %}
+    {% if permissions.get("manage_sites") and menu_visibility.get("sites", true) %}
+    <a class="org-nav-btn org-nav-btn--locations org-nav-btn--sites tab-btn hr-binder-tab {% if organization_active == 'locations' %}active{% endif %}" href="{{ url_for('organization.locations') }}" {% if organization_active == 'locations' %}aria-current="page"{% endif %}>
+      <span class="org-nav-btn__badge hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+      <span class="hr-binder-tab__label">Projects (Sites)</span>
+    </a>
+    {% set org_tab.index = org_tab.index + 1 %}
+    {% endif %}
+    {% if permissions.get("manage_employees_view") %}
+    <a class="org-nav-btn org-nav-btn--structure tab-btn hr-binder-tab {% if organization_active == 'structure' %}active{% endif %}" href="{{ url_for('organization.structure') }}" {% if organization_active == 'structure' %}aria-current="page"{% endif %}>
+      <span class="org-nav-btn__badge hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+      <span class="hr-binder-tab__label">Structure</span>
+    </a>
+    {% set org_tab.index = org_tab.index + 1 %}
+    {% endif %}
+    {% if user.role == "hr_superadmin" %}
+    <a class="org-nav-btn org-nav-btn--company tab-btn hr-binder-tab {% if organization_active == 'company' %}active{% endif %}" href="{{ url_for('organization.company') }}" {% if organization_active == 'company' %}aria-current="page"{% endif %}>
+      <span class="org-nav-btn__badge hr-binder-tab__index">{{ "%02d"|format(org_tab.index) }}</span>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-3"/><path d="M9 9h1"/><path d="M9 13h1"/><path d="M9 17h1"/></svg>
+      <span class="hr-binder-tab__label">Company Profile</span>
+    </a>
+    {% endif %}
+  </nav>
+</div>

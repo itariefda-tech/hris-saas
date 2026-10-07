@@ -9,11 +9,14 @@
 {% set missing_count = readiness.missing_fields|length if readiness.missing_fields else 0 %}
 {% set completed_count = required_count - missing_count %}
 {% set completion_pct = ((completed_count * 100 / required_count)|round(0, 'floor'))|int if required_count else 0 %}
+
+<link rel="stylesheet" href="{{ url_for('static', filename='css/organization_workspace.css') }}" />
+
 <style>
   .company-profile-form .form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 12px;
+    gap: 14px 18px;
     align-items: start;
   }
   .company-profile-form .form-grid--two {
@@ -21,51 +24,43 @@
   }
   .btn-row-fit {
     display: flex;
-    gap: 10px;
+    gap: 12px;
     flex-wrap: wrap;
-    justify-content: center;
-  }
-  .btn-row-fit > * {
-    flex: 1 1 auto;
-    min-width: max-content;
-  }
-  .btn-row-fit > form {
-    display: inline;
-  }
-  .btn-row-fit > form .btn {
-    width: auto;
+    justify-content: flex-end;
   }
   .company-profile-form .form-row {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 6px;
     min-width: 0;
     margin: 0;
-    line-height: 1.25;
-    white-space: nowrap;
-    justify-items: stretch;
-    text-align: left;
   }
-  .company-profile-form .form-row > span:first-child {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .company-profile-form .form-row > span:first-child,
+  .company-profile-form .form-row > label {
+    font-size: 11px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
   }
   .company-profile-form .input,
-  .company-profile-form textarea.input {
-    width: calc(100% - 52px);
+  .company-profile-form textarea.input,
+  .company-profile-form select.input {
+    width: 100%;
     min-width: 0;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    font-size: 13.5px;
     box-sizing: border-box;
-    white-space: normal;
-    justify-self: end;
   }
   .company-profile-form .company-profile-toggle-row {
     min-height: 42px;
-    align-content: center;
-    border: 1px solid rgba(148, 163, 184, .28);
-    border-radius: 8px;
-    padding: 10px 12px;
-    background: rgba(15, 23, 42, .03);
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    background: color-mix(in srgb, var(--panel) 50%, var(--surface));
   }
   .company-profile-form .company-profile-toggle {
     display: flex;
@@ -73,15 +68,13 @@
     gap: 10px;
     min-width: 0;
     font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
   }
   .company-profile-form .company-profile-toggle input {
     inline-size: 18px;
     block-size: 18px;
     flex: 0 0 auto;
-  }
-  .company-profile-form .company-profile-toggle span {
-    min-width: 0;
-    overflow-wrap: anywhere;
   }
   .company-profile-form .required-mark {
     color: #dc2626;
@@ -90,11 +83,17 @@
   .company-profile-kpi-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 12px;
+    gap: 16px;
     align-items: stretch;
   }
   .company-profile-kpi-grid .kpi-card {
     min-width: 0;
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
   }
   html[data-theme="light"] .company-profile-kpi-grid .kpi-card {
     background:
@@ -116,217 +115,343 @@
     }
   }
 </style>
-<div class="hr-settings-shell">
-<div class="card hr-binder">
+
+<div class="org-shell">
   {% set organization_active = "company" %}
   {% include "organization/_tabs.html" %}
-  <div class="hr-binder-panel">
-<div class="stack">
-  <div class="card">
-    <div class="kpi-grid company-profile-kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-card__meta">Completion</div>
-        <div class="kpi-card__value">{{ completion_pct }}%</div>
-        <div class="kpi-card__meta">{{ completed_count }}/{{ required_count }} required</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-card__meta">Missing Fields</div>
-        <div class="kpi-card__value">{{ readiness.missing_fields|length }}</div>
-        <div class="kpi-card__meta">{{ 'Required lengkap' if not readiness.missing_fields else 'Perlu dilengkapi' }}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-card__meta">Site HO</div>
-        <div class="kpi-card__value">{{ 'Ready' if readiness.site_ready else 'Need Sync' }}</div>
-        <div class="kpi-card__meta">{{ (readiness.site or {}).name or 'Belum tersedia' }}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-card__meta">Internal HO</div>
-        <div class="kpi-card__value">{{ 'Ready' if readiness.internal_ho_ready else ('Need Sync' if readiness.internal_ho_required else 'Optional') }}</div>
-        <div class="kpi-card__meta">{{ 'Gate aktif' if readiness.internal_ho_required else 'Tidak wajib' }}</div>
-      </div>
-    </div>
-    {% if readiness.missing_fields %}
-    <div class="alert info" style="margin-top:12px;">Lengkapi field wajib: {{ readiness.missing_fields|join(', ') }}.</div>
-    {% elif readiness.repairable %}
-    <div class="alert info" style="margin-top:12px;">Profile sudah lengkap. Jalankan sync untuk melengkapi target operasional yang belum siap.</div>
-    {% endif %}
-  </div>
 
-  <form method="post" action="{{ action_url }}" class="stack company-profile-form">
+  {# 1. Card: Profil Readiness & Completion KPIs #}
+  <article class="org-card">
+    <header class="org-card__header org-card__header--amber">
+      <div class="org-card__title-wrap">
+        <span class="org-card__icon org-card__icon--amber">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </span>
+        <div>
+          <h3 class="org-card__title">Status Kesiapan Company Profile</h3>
+          <p class="org-card__subtitle">Validasi integritas data profil perusahaan untuk kebutuhan legal, payroll, dan site operasional</p>
+        </div>
+      </div>
+      <span class="org-badge org-badge--amber">{{ completion_pct }}% Lengkap</span>
+    </header>
+    <div class="org-card__body">
+      <div class="kpi-grid company-profile-kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-card__meta" style="font-size:11px; font-weight:750; text-transform:uppercase; color:var(--muted);">Completion Rate</div>
+          <div class="kpi-card__value" style="font-size:24px; font-weight:850; color:var(--text); margin:4px 0;">{{ completion_pct }}%</div>
+          <div class="kpi-card__meta" style="font-size:12px; color:var(--muted);">{{ completed_count }}/{{ required_count }} field wajib</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-card__meta" style="font-size:11px; font-weight:750; text-transform:uppercase; color:var(--muted);">Field Kurang</div>
+          <div class="kpi-card__value" style="font-size:24px; font-weight:850; color:var(--text); margin:4px 0;">{{ readiness.missing_fields|length }}</div>
+          <div class="kpi-card__meta" style="font-size:12px; color:var(--muted);">{{ 'Required lengkap' if not readiness.missing_fields else 'Perlu dilengkapi' }}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-card__meta" style="font-size:11px; font-weight:750; text-transform:uppercase; color:var(--muted);">Site Head Office</div>
+          <div class="kpi-card__value" style="font-size:24px; font-weight:850; color:var(--text); margin:4px 0;">{{ 'Ready' if readiness.site_ready else 'Need Sync' }}</div>
+          <div class="kpi-card__meta" style="font-size:12px; color:var(--muted);">{{ (readiness.site or {}).name or 'Belum tersedia' }}</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-card__meta" style="font-size:11px; font-weight:750; text-transform:uppercase; color:var(--muted);">Internal HO Policy</div>
+          <div class="kpi-card__value" style="font-size:24px; font-weight:850; color:var(--text); margin:4px 0;">{{ 'Ready' if readiness.internal_ho_ready else ('Need Sync' if readiness.internal_ho_required else 'Optional') }}</div>
+          <div class="kpi-card__meta" style="font-size:12px; color:var(--muted);">{{ 'Gate aktif' if readiness.internal_ho_required else 'Tidak wajib' }}</div>
+        </div>
+      </div>
+      {% if readiness.missing_fields %}
+      <div class="alert info" style="margin-top:12px;">Lengkapi field wajib: {{ readiness.missing_fields|join(', ') }}.</div>
+      {% elif readiness.repairable %}
+      <div class="alert info" style="margin-top:12px;">Profile sudah lengkap. Jalankan sync untuk melengkapi target operasional yang belum siap.</div>
+      {% endif %}
+    </div>
+  </article>
+
+  {# 2. Form Company Profile #}
+  <form method="post" action="{{ action_url }}" class="org-shell company-profile-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <input type="hidden" name="timezone" value="Asia/Jakarta" />
 
-    <section class="card">
-      <h3 style="margin-top:0;">Company Identity</h3>
-      <div class="form-grid form-grid--two">
-        <label class="form-row"><span>Company Name <span class="required-mark">*</span></span>
-          <input class="input" name="company_name" value="{{ profile.get('company_name') or '' }}" required />
-          {% if errors.get('company_name') %}<small class="muted">{{ errors.get('company_name') }}</small>{% endif %}
-        </label>
-        <label class="form-row"><span>Legal Name <span class="required-mark">*</span></span>
-          <input class="input" name="legal_name" value="{{ profile.get('legal_name') or '' }}" required />
-          {% if errors.get('legal_name') %}<small class="muted">{{ errors.get('legal_name') }}</small>{% endif %}
-        </label>
-      </div>
-      <div class="form-grid" style="margin-top:12px;">
-        <label class="form-row">Brand Name
-          <input class="input" name="brand_name" value="{{ profile.get('brand_name') or '' }}" />
-        </label>
-        <label class="form-row">Business Type
-          <input class="input" name="business_type" value="{{ profile.get('business_type') or '' }}" />
-          {% if errors.get('business_type') %}<small class="muted">{{ errors.get('business_type') }}</small>{% endif %}
-        </label>
-        <label class="form-row">Industry
-          <input class="input" name="industry" value="{{ profile.get('industry') or '' }}" />
-          {% if errors.get('industry') %}<small class="muted">{{ errors.get('industry') }}</small>{% endif %}
-        </label>
-      </div>
-    </section>
-
-    <section class="card">
-      <h3 style="margin-top:0;">Legal and Tax</h3>
-      <div class="form-grid">
-        <label class="form-row">NPWP / Tax ID
-          <input class="input" name="tax_id" value="{{ profile.get('tax_id') or '' }}" />
-          {% if errors.get('tax_id') %}<small class="muted">{{ errors.get('tax_id') }}</small>{% endif %}
-        </label>
-        <label class="form-row">NIB / Registration
-          <input class="input" name="registration_number" value="{{ profile.get('registration_number') or '' }}" />
-          {% if errors.get('registration_number') %}<small class="muted">{{ errors.get('registration_number') }}</small>{% endif %}
-        </label>
-        <label class="form-row">Business License
-          <input class="input" name="business_license_number" value="{{ profile.get('business_license_number') or '' }}" />
-        </label>
-      </div>
-    </section>
-
-    <section class="card">
-      <h3 style="margin-top:0;">Primary Address</h3>
-      <div class="form-grid form-grid--two">
-        <label class="form-row"><span>Address Line 1 <span class="required-mark">*</span></span>
-          <input class="input" name="address_line_1" value="{{ profile.get('address_line_1') or '' }}" required />
-          {% if errors.get('address_line_1') %}<small class="muted">{{ errors.get('address_line_1') }}</small>{% endif %}
-        </label>
-        <label class="form-row"><span>Address Line 2 <span class="required-mark">*</span></span>
-          <input class="input" name="address_line_2" value="{{ profile.get('address_line_2') or '' }}" required />
-          {% if errors.get('address_line_2') %}<small class="muted">{{ errors.get('address_line_2') }}</small>{% endif %}
-        </label>
-      </div>
-      <div class="form-grid" style="margin-top:12px;">
-        <label class="form-row"><span>Province <span class="required-mark">*</span></span>
-          <input class="input" name="province" value="{{ profile.get('province') or '' }}" required />
-          {% if errors.get('province') %}<small class="muted">{{ errors.get('province') }}</small>{% endif %}
-        </label>
-        <label class="form-row"><span>City <span class="required-mark">*</span></span>
-          <input class="input" name="city" value="{{ profile.get('city') or '' }}" required />
-          {% if errors.get('city') %}<small class="muted">{{ errors.get('city') }}</small>{% endif %}
-        </label>
-        <label class="form-row"><span>District <span class="required-mark">*</span></span>
-          <input class="input" name="district" value="{{ profile.get('district') or '' }}" required />
-          {% if errors.get('district') %}<small class="muted">{{ errors.get('district') }}</small>{% endif %}
-        </label>
-        <label class="form-row"><span>Village <span class="required-mark">*</span></span>
-          <input class="input" name="village" value="{{ profile.get('village') or '' }}" required />
-          {% if errors.get('village') %}<small class="muted">{{ errors.get('village') }}</small>{% endif %}
-        </label>
-        <label class="form-row"><span>Postal Code <span class="required-mark">*</span></span>
-          <input class="input" name="postal_code" value="{{ profile.get('postal_code') or '' }}" required />
-          {% if errors.get('postal_code') %}<small class="muted">{{ errors.get('postal_code') }}</small>{% endif %}
-        </label>
-        <label class="form-row"><span>Country <span class="required-mark">*</span></span>
-          <input class="input" name="country" value="{{ profile.get('country') or 'Indonesia' }}" required />
-          {% if errors.get('country') %}<small class="muted">{{ errors.get('country') }}</small>{% endif %}
-        </label>
-      </div>
-    </section>
-
-    <section class="card">
-      <h3 style="margin-top:0;">Primary Contact</h3>
-      <div class="form-grid">
-        <label class="form-row">Company Email
-          <input class="input" type="email" name="email" value="{{ profile.get('email') or '' }}" />
-          {% if errors.get('email') %}<small class="muted">{{ errors.get('email') }}</small>{% endif %}
-        </label>
-        <label class="form-row">Company Phone
-          <input class="input" name="phone" value="{{ profile.get('phone') or '' }}" />
-          {% if errors.get('phone') %}<small class="muted">{{ errors.get('phone') }}</small>{% endif %}
-        </label>
-        <label class="form-row">Website
-          <input class="input" name="website" value="{{ profile.get('website') or '' }}" />
-        </label>
-        <label class="form-row"><span>PIC Name <span class="required-mark">*</span></span>
-          <input class="input" name="primary_contact_name" value="{{ profile.get('primary_contact_name') or '' }}" required />
-          {% if errors.get('primary_contact_name') %}<small class="muted">{{ errors.get('primary_contact_name') }}</small>{% endif %}
-        </label>
-        <input type="hidden" name="primary_contact_title" value="{{ profile.get('primary_contact_title') or '' }}" />
-        <label class="form-row"><span>PIC Email <span class="required-mark">*</span></span>
-          <input class="input" type="email" name="primary_contact_email" value="{{ profile.get('primary_contact_email') or '' }}" required />
-          {% if errors.get('primary_contact_email') %}<small class="muted">{{ errors.get('primary_contact_email') }}</small>{% endif %}
-        </label>
-        <label class="form-row">PIC Phone
-          <input class="input" name="primary_contact_phone" value="{{ profile.get('primary_contact_phone') or '' }}" />
-          {% if errors.get('primary_contact_phone') %}<small class="muted">{{ errors.get('primary_contact_phone') }}</small>{% endif %}
-        </label>
-      </div>
-    </section>
-
-    <section class="card">
-      <h3 style="margin-top:0;">Operational Defaults</h3>
-      <div class="form-grid form-grid--two">
-        <div class="form-row company-profile-toggle-row">
-          <label class="company-profile-toggle">
-            <input type="checkbox" name="use_standard_timezone" value="1" checked />
-            <span>Timezone: Asia/Jakarta <span class="required-mark">*</span></span>
-          </label>
-          {% if errors.get('timezone') %}<small class="muted">{{ errors.get('timezone') }}</small>{% endif %}
+    {# Section 1: Company Identity #}
+    <article class="org-card">
+      <header class="org-card__header org-card__header--blue">
+        <div class="org-card__title-wrap">
+          <span class="org-card__icon org-card__icon--blue">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+          </span>
+          <div>
+            <h3 class="org-card__title">Company Identity</h3>
+            <p class="org-card__subtitle">Identitas brand, nama resmi perusahaan, tipe bisnis, dan klasifikasi industri</p>
+          </div>
         </div>
-        <label class="form-row"><span>Currency <span class="required-mark">*</span></span>
-          <input class="input" name="default_currency" value="{{ profile.get('default_currency') or 'IDR' }}" required />
-          {% if errors.get('default_currency') %}<small class="muted">{{ errors.get('default_currency') }}</small>{% endif %}
-        </label>
+      </header>
+      <div class="org-card__body">
+        <div class="form-grid form-grid--two">
+          <div class="form-row">
+            <span>Company Name <span class="required-mark">*</span></span>
+            <input class="input" name="company_name" value="{{ profile.get('company_name') or '' }}" required />
+            {% if errors.get('company_name') %}<small class="muted" style="color:#ef4444;">{{ errors.get('company_name') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>Legal Name <span class="required-mark">*</span></span>
+            <input class="input" name="legal_name" value="{{ profile.get('legal_name') or '' }}" required />
+            {% if errors.get('legal_name') %}<small class="muted" style="color:#ef4444;">{{ errors.get('legal_name') }}</small>{% endif %}
+          </div>
+        </div>
+        <div class="form-grid" style="margin-top:14px;">
+          <div class="form-row">
+            <span>Brand Name</span>
+            <input class="input" name="brand_name" value="{{ profile.get('brand_name') or '' }}" />
+          </div>
+          <div class="form-row">
+            <span>Business Type</span>
+            <input class="input" name="business_type" value="{{ profile.get('business_type') or '' }}" />
+            {% if errors.get('business_type') %}<small class="muted" style="color:#ef4444;">{{ errors.get('business_type') }}</small>{% endif %}
+          </div>
+          <div class="form-row" style="grid-column: 1 / -1;">
+            <span>Industry</span>
+            <input class="input" name="industry" value="{{ profile.get('industry') or '' }}" />
+            {% if errors.get('industry') %}<small class="muted" style="color:#ef4444;">{{ errors.get('industry') }}</small>{% endif %}
+          </div>
+        </div>
       </div>
-    </section>
+    </article>
 
-    <section class="card">
-      <h3 style="margin-top:0;">Branding and Documents</h3>
-      <div class="form-grid form-grid--two">
-        <label class="form-row">Logo URL
-          <input class="input" name="logo_url" value="{{ profile.get('logo_url') or '' }}" />
-        </label>
-        <label class="form-row">Stamp URL
-          <input class="input" name="company_stamp_url" value="{{ profile.get('company_stamp_url') or '' }}" />
-        </label>
+    {# Section 2: Legal and Tax #}
+    <article class="org-card">
+      <header class="org-card__header org-card__header--purple">
+        <div class="org-card__title-wrap">
+          <span class="org-card__icon org-card__icon--purple">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          </span>
+          <div>
+            <h3 class="org-card__title">Legal and Tax</h3>
+            <p class="org-card__subtitle">Nomor Pokok Wajib Pajak (NPWP), NIB registrasi, dan izin operasional badan usaha</p>
+          </div>
+        </div>
+      </header>
+      <div class="org-card__body">
+        <div class="form-grid">
+          <div class="form-row">
+            <span>NPWP / Tax ID</span>
+            <input class="input" name="tax_id" value="{{ profile.get('tax_id') or '' }}" />
+            {% if errors.get('tax_id') %}<small class="muted" style="color:#ef4444;">{{ errors.get('tax_id') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>NIB / Registration</span>
+            <input class="input" name="registration_number" value="{{ profile.get('registration_number') or '' }}" />
+            {% if errors.get('registration_number') %}<small class="muted" style="color:#ef4444;">{{ errors.get('registration_number') }}</small>{% endif %}
+          </div>
+          <div class="form-row" style="grid-column: 1 / -1;">
+            <span>Business License</span>
+            <input class="input" name="business_license_number" value="{{ profile.get('business_license_number') or '' }}" />
+          </div>
+        </div>
       </div>
-      <div class="form-grid" style="margin-top:12px;">
-        <label class="form-row"><span>Bank Name <span class="required-mark">*</span></span>
-          <input class="input" name="bank_name" value="{{ profile.get('bank_name') or '' }}" required />
-          {% if errors.get('bank_name') %}<small class="muted">{{ errors.get('bank_name') }}</small>{% endif %}
-        </label>
-        <label class="form-row">Bank Account Name
-          <input class="input" name="bank_account_name" value="{{ profile.get('bank_account_name') or '' }}" />
-        </label>
-        <label class="form-row">Bank Account Number
-          <input class="input" name="bank_account_number" value="{{ profile.get('bank_account_number') or '' }}" />
-        </label>
-        <label class="form-row">Invoice Prefix
-          <input class="input" name="invoice_prefix" value="{{ profile.get('invoice_prefix') or '' }}" />
-        </label>
-        <label class="form-row"><span>Payroll Signer Name <span class="required-mark">*</span></span>
-          <input class="input" name="payroll_signer_name" value="{{ profile.get('payroll_signer_name') or '' }}" required />
-          {% if errors.get('payroll_signer_name') %}<small class="muted">{{ errors.get('payroll_signer_name') }}</small>{% endif %}
-        </label>
-        <label class="form-row"><span>Payroll Signer Title <span class="required-mark">*</span></span>
-          <input class="input" name="payroll_signer_title" value="{{ profile.get('payroll_signer_title') or '' }}" required />
-          {% if errors.get('payroll_signer_title') %}<small class="muted">{{ errors.get('payroll_signer_title') }}</small>{% endif %}
-        </label>
-      </div>
-      <label class="form-row" style="margin-top:12px;">Document Footer
-        <textarea class="input" name="document_footer_text" rows="3">{{ profile.get('document_footer_text') or '' }}</textarea>
-      </label>
-    </section>
+    </article>
 
-    <div class="btn-row-fit" style="margin-top:12px;">
-      <button class="btn primary" type="submit">{{ 'Save and Continue' if is_onboarding else 'Save Profile' }}</button>
+    {# Section 3: Primary Address #}
+    <article class="org-card">
+      <header class="org-card__header org-card__header--green">
+        <div class="org-card__title-wrap">
+          <span class="org-card__icon org-card__icon--green">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          </span>
+          <div>
+            <h3 class="org-card__title">Primary Address</h3>
+            <p class="org-card__subtitle">Alamat kantor pusat resmi perusahaan sesuai domisili legal</p>
+          </div>
+        </div>
+      </header>
+      <div class="org-card__body">
+        <div class="form-grid form-grid--two">
+          <div class="form-row">
+            <span>Address Line 1 <span class="required-mark">*</span></span>
+            <input class="input" name="address_line_1" value="{{ profile.get('address_line_1') or '' }}" required />
+            {% if errors.get('address_line_1') %}<small class="muted" style="color:#ef4444;">{{ errors.get('address_line_1') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>Address Line 2 <span class="required-mark">*</span></span>
+            <input class="input" name="address_line_2" value="{{ profile.get('address_line_2') or '' }}" required />
+            {% if errors.get('address_line_2') %}<small class="muted" style="color:#ef4444;">{{ errors.get('address_line_2') }}</small>{% endif %}
+          </div>
+        </div>
+        <div class="form-grid" style="margin-top:14px;">
+          <div class="form-row">
+            <span>Province <span class="required-mark">*</span></span>
+            <input class="input" name="province" value="{{ profile.get('province') or '' }}" required />
+            {% if errors.get('province') %}<small class="muted" style="color:#ef4444;">{{ errors.get('province') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>City <span class="required-mark">*</span></span>
+            <input class="input" name="city" value="{{ profile.get('city') or '' }}" required />
+            {% if errors.get('city') %}<small class="muted" style="color:#ef4444;">{{ errors.get('city') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>District <span class="required-mark">*</span></span>
+            <input class="input" name="district" value="{{ profile.get('district') or '' }}" required />
+            {% if errors.get('district') %}<small class="muted" style="color:#ef4444;">{{ errors.get('district') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>Village <span class="required-mark">*</span></span>
+            <input class="input" name="village" value="{{ profile.get('village') or '' }}" required />
+            {% if errors.get('village') %}<small class="muted" style="color:#ef4444;">{{ errors.get('village') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>Postal Code <span class="required-mark">*</span></span>
+            <input class="input" name="postal_code" value="{{ profile.get('postal_code') or '' }}" required />
+            {% if errors.get('postal_code') %}<small class="muted" style="color:#ef4444;">{{ errors.get('postal_code') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>Country <span class="required-mark">*</span></span>
+            <input class="input" name="country" value="{{ profile.get('country') or 'Indonesia' }}" required />
+            {% if errors.get('country') %}<small class="muted" style="color:#ef4444;">{{ errors.get('country') }}</small>{% endif %}
+          </div>
+        </div>
+      </div>
+    </article>
+
+    {# Section 4: Primary Contact #}
+    <article class="org-card">
+      <header class="org-card__header org-card__header--teal">
+        <div class="org-card__title-wrap">
+          <span class="org-card__icon org-card__icon--teal">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </span>
+          <div>
+            <h3 class="org-card__title">Primary Contact</h3>
+            <p class="org-card__subtitle">Email, telepon perusahaan, dan informasi penanggung jawab utama (PIC)</p>
+          </div>
+        </div>
+      </header>
+      <div class="org-card__body">
+        <div class="form-grid">
+          <div class="form-row">
+            <span>Company Email</span>
+            <input class="input" type="email" name="email" value="{{ profile.get('email') or '' }}" />
+            {% if errors.get('email') %}<small class="muted" style="color:#ef4444;">{{ errors.get('email') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>Company Phone</span>
+            <input class="input" name="phone" value="{{ profile.get('phone') or '' }}" />
+            {% if errors.get('phone') %}<small class="muted" style="color:#ef4444;">{{ errors.get('phone') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>Website</span>
+            <input class="input" name="website" value="{{ profile.get('website') or '' }}" />
+          </div>
+          <div class="form-row">
+            <span>PIC Name <span class="required-mark">*</span></span>
+            <input class="input" name="primary_contact_name" value="{{ profile.get('primary_contact_name') or '' }}" required />
+            {% if errors.get('primary_contact_name') %}<small class="muted" style="color:#ef4444;">{{ errors.get('primary_contact_name') }}</small>{% endif %}
+          </div>
+          <input type="hidden" name="primary_contact_title" value="{{ profile.get('primary_contact_title') or '' }}" />
+          <div class="form-row">
+            <span>PIC Email <span class="required-mark">*</span></span>
+            <input class="input" type="email" name="primary_contact_email" value="{{ profile.get('primary_contact_email') or '' }}" required />
+            {% if errors.get('primary_contact_email') %}<small class="muted" style="color:#ef4444;">{{ errors.get('primary_contact_email') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>PIC Phone</span>
+            <input class="input" name="primary_contact_phone" value="{{ profile.get('primary_contact_phone') or '' }}" />
+            {% if errors.get('primary_contact_phone') %}<small class="muted" style="color:#ef4444;">{{ errors.get('primary_contact_phone') }}</small>{% endif %}
+          </div>
+        </div>
+      </div>
+    </article>
+
+    {# Section 5: Operational Defaults #}
+    <article class="org-card">
+      <header class="org-card__header org-card__header--amber">
+        <div class="org-card__title-wrap">
+          <span class="org-card__icon org-card__icon--amber">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+          </span>
+          <div>
+            <h3 class="org-card__title">Operational Defaults</h3>
+            <p class="org-card__subtitle">Standar zona waktu operasional sistem dan mata uang default transaksi</p>
+          </div>
+        </div>
+      </header>
+      <div class="org-card__body">
+        <div class="form-grid form-grid--two">
+          <div class="form-row company-profile-toggle-row">
+            <label class="company-profile-toggle">
+              <input type="checkbox" name="use_standard_timezone" value="1" checked />
+              <span>Timezone: Asia/Jakarta <span class="required-mark">*</span></span>
+            </label>
+            {% if errors.get('timezone') %}<small class="muted" style="color:#ef4444;">{{ errors.get('timezone') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>Currency <span class="required-mark">*</span></span>
+            <input class="input" name="default_currency" value="{{ profile.get('default_currency') or 'IDR' }}" required />
+            {% if errors.get('default_currency') %}<small class="muted" style="color:#ef4444;">{{ errors.get('default_currency') }}</small>{% endif %}
+          </div>
+        </div>
+      </div>
+    </article>
+
+    {# Section 6: Branding and Documents #}
+    <article class="org-card">
+      <header class="org-card__header org-card__header--rose">
+        <div class="org-card__title-wrap">
+          <span class="org-card__icon org-card__icon--rose">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          </span>
+          <div>
+            <h3 class="org-card__title">Branding and Documents</h3>
+            <p class="org-card__subtitle">Logo, stempel digital, rekening bank resmi, dan penandatangan slip gaji</p>
+          </div>
+        </div>
+      </header>
+      <div class="org-card__body">
+        <div class="form-grid form-grid--two">
+          <div class="form-row">
+            <span>Logo URL</span>
+            <input class="input" name="logo_url" value="{{ profile.get('logo_url') or '' }}" />
+          </div>
+          <div class="form-row">
+            <span>Stamp URL</span>
+            <input class="input" name="company_stamp_url" value="{{ profile.get('company_stamp_url') or '' }}" />
+          </div>
+        </div>
+        <div class="form-grid" style="margin-top:14px;">
+          <div class="form-row">
+            <span>Bank Name <span class="required-mark">*</span></span>
+            <input class="input" name="bank_name" value="{{ profile.get('bank_name') or '' }}" required />
+            {% if errors.get('bank_name') %}<small class="muted" style="color:#ef4444;">{{ errors.get('bank_name') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>Bank Account Name</span>
+            <input class="input" name="bank_account_name" value="{{ profile.get('bank_account_name') or '' }}" />
+          </div>
+          <div class="form-row">
+            <span>Bank Account Number</span>
+            <input class="input" name="bank_account_number" value="{{ profile.get('bank_account_number') or '' }}" />
+          </div>
+          <div class="form-row">
+            <span>Invoice Prefix</span>
+            <input class="input" name="invoice_prefix" value="{{ profile.get('invoice_prefix') or '' }}" />
+          </div>
+          <div class="form-row">
+            <span>Payroll Signer Name <span class="required-mark">*</span></span>
+            <input class="input" name="payroll_signer_name" value="{{ profile.get('payroll_signer_name') or '' }}" required />
+            {% if errors.get('payroll_signer_name') %}<small class="muted" style="color:#ef4444;">{{ errors.get('payroll_signer_name') }}</small>{% endif %}
+          </div>
+          <div class="form-row">
+            <span>Payroll Signer Title <span class="required-mark">*</span></span>
+            <input class="input" name="payroll_signer_title" value="{{ profile.get('payroll_signer_title') or '' }}" required />
+            {% if errors.get('payroll_signer_title') %}<small class="muted" style="color:#ef4444;">{{ errors.get('payroll_signer_title') }}</small>{% endif %}
+          </div>
+        </div>
+        <div class="form-row" style="margin-top:14px;">
+          <span>Document Footer Text</span>
+          <textarea class="input" name="document_footer_text" rows="3">{{ profile.get('document_footer_text') or '' }}</textarea>
+        </div>
+      </div>
+    </article>
+
+    {# Form Actions #}
+    <div class="btn-row-fit" style="margin-top:8px;">
+      <button class="btn primary" type="submit" style="min-width:140px;">{{ 'Save and Continue' if is_onboarding else 'Save Profile' }}</button>
       {% if not is_onboarding %}
       {% if internal_ho_enabled %}
       <form method="post" action="{{ url_for('organization.company_sync_internal_ho') }}" style="display:inline;">
@@ -337,8 +462,5 @@
       {% endif %}
     </div>
   </form>
-</div>
-  </div>
-</div>
 </div>
 {% endblock %}

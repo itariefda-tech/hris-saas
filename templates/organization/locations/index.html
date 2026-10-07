@@ -8,11 +8,11 @@
 {% set cp_status = company_profile_readiness or {} %}
 {% set single_branch_site_locked = site_context.get("is_single_branch") and sites|length >= 1 %}
 {% set create_form_disabled = site_context.get("disable_create_form") %}
-{% set site_tab = request.args.get('tab') or 'sites' %}
+
 <style>
   .site-coordinate-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(128px, auto);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(130px, auto);
     gap: 8px;
     align-items: stretch;
   }
@@ -21,9 +21,11 @@
     grid-template-rows: 1fr 1fr;
     align-items: center;
     justify-items: center;
-    min-height: 42px;
-    line-height: 1.05;
+    min-height: 40px;
+    line-height: 1.1;
     white-space: normal;
+    font-size: 11.5px;
+    font-weight: 700;
   }
   @media (max-width: 640px) {
     .site-coordinate-grid {
@@ -34,231 +36,359 @@
     }
   }
 </style>
-<div class="hr-settings-shell">
-<div class="card hr-binder">
+
+<div class="org-shell">
   {% set organization_active = "locations" %}
   {% include "organization/_tabs.html" %}
-  <div class="hr-binder-panel">
-<nav class="tabs organization-setup-child-tabs organization-setup-child-tabs--compact" aria-label="Site Tabs">
-  <a class="tab-btn organization-setup-child-tab {% if site_tab == 'sites' %}active{% endif %}" href="{{ url_for('organization.locations', tab='sites') }}" {% if site_tab == 'sites' %}aria-current="page"{% endif %}><span>Daftar {{ menu_visibility.get('site_label', 'Site') }}</span></a>
-  <a class="tab-btn organization-setup-child-tab {% if site_tab == 'add-site' %}active{% endif %}" href="{{ url_for('organization.locations', tab='add-site') }}" {% if site_tab == 'add-site' %}aria-current="page"{% endif %}><span>Tambah {{ menu_visibility.get('site_label', 'Site') }}</span></a>
-</nav>
-{% if site_tab == "add-site" %}
-<div class="card" id="add-site">
-    {% if create_form_disabled %}
-    <div class="muted" style="margin-bottom:12px;">
-      Tambah site dinonaktifkan untuk single branch. Silakan edit lokasi kerja yang sudah ada, atau upgrade ke organisasi multi branch/site untuk menambah lokasi kerja titik point gps absensi lebih dari satu.
+
+  {# 1. Executive 4-Column KPI Cards #}
+  <section class="org-kpis" aria-label="Ringkasan Project dan Site">
+    <div class="org-kpi org-kpi--blue">
+      <span class="org-kpi__label">Total Projects (Sites)</span>
+      <strong class="org-kpi__value">{{ sites|length }}</strong>
+      <span class="org-kpi__meta">Titik lokasi operasional</span>
     </div>
-    {% endif %}
-    <form class="form-grid site-form-compact" style="grid-template-columns: repeat(2, minmax(260px, 1fr));" method="post" action="{{ url_for('organization.locations_create') }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-  <fieldset {% if create_form_disabled %}disabled{% endif %} style="display:contents; border:0; margin:0; padding:0;">
-    {% if site_context.get("show_client_selector") %}
-      <div class="form-row">
-        <label class="label" for="site-client">Client :</label>
-        <select class="input" id="site-client" name="client_id" required>
-          <option value="" selected>Pilih client</option>
-          {% for c in clients %}
-            <option value="{{ c.id }}">{{ c.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-    {% endif %}
-    <div class="form-row">
-      <label class="label" for="site-name">Nama site :</label>
-      <input class="input" id="site-name" type="text" name="name" placeholder="Nama site" required />
+    <div class="org-kpi org-kpi--green">
+      <span class="org-kpi__label">Sites Aktif</span>
+      <strong class="org-kpi__value">{{ sites|selectattr("is_active")|list|length }}</strong>
+      <span class="org-kpi__meta">Geofence presensi aktif</span>
     </div>
-    <div class="form-row">
-      <label class="label" for="site-timezone">Timezone :</label>
-      <input class="input" id="site-timezone" type="text" name="timezone" placeholder="contoh : Jakarta" />
+    <div class="org-kpi org-kpi--purple">
+      <span class="org-kpi__label">Compliant GPS</span>
+      <strong class="org-kpi__value">{{ sites|selectattr("compliance_label", "equalto", "Compliant")|list|length }}</strong>
+      <span class="org-kpi__meta">3/3 Kriteria terpenuhi</span>
     </div>
-    <div class="form-row">
-      <label class="label" for="site-lat">Koordinat</label>
-      <div class="site-coordinate-grid">
-        <input class="input" id="site-lat" type="number" name="latitude" placeholder="Latitude" step="0.000001" required />
-        <input class="input" id="site-lon" type="number" name="longitude" placeholder="Longitude" step="0.000001" required />
-        <button class="btn secondary site-location-button" type="button" data-get-site-location data-target-lat="site-lat" data-target-lon="site-lon" data-target-radius="site-radius">
-          <span>Ambil Lokasi</span>
-          <span>Sini</span>
-        </button>
-      </div>
+    <div class="org-kpi org-kpi--amber">
+      <span class="org-kpi__label">Watch &amp; Risk</span>
+      <strong class="org-kpi__value">{{ (sites|length) - (sites|selectattr("compliance_label", "equalto", "Compliant")|list|length) }}</strong>
+      <span class="org-kpi__meta">Perlu review policy / roster</span>
     </div>
-    <div class="form-row">
-      <label class="label" for="site-radius">Radius (meter) :</label>
-      <input class="input" id="site-radius" type="number" name="radius_meters" placeholder="Radius (meter), wajib Minimal 100 M" min="1" required />
-    </div>
-    <div class="form-row">
-      <label class="label" for="site-notes">Catatan :</label>
-      <input class="input" id="site-notes" type="text" name="notes" placeholder="Catatan (opsional)" />
-    </div>
-    <div class="form-row">
-      <label class="label" for="site-payroll-scheme">Skema Periode Gaji :</label>
-      <select class="input" id="site-payroll-scheme" name="payroll_cutoff_scheme">
-        <option value="MONTH_END" selected>1 - Akhir Bulan (Default)</option>
-        <option value="MID_MONTH">16 - 15 Bulan Berikutnya</option>
-      </select>
-    </div>
-    <div class="form-row single" style="grid-column: 1 / -1;">
-      <div class="form-inline" style="align-items:center; justify-content:space-between; gap:12px;">
-        <div class="muted">
-          {% if site_context.get("is_single_branch") %}
-          Site single branch adalah lokasi kerja utama untuk validasi GPS absensi.
-          {% elif site_context.get("is_multi_branch") %}
-          Akses PIC Dashboard Client diatur dari profil Client setelah Site dibuat.
-          {% else %}
-          Akses PIC Dashboard Client diatur dari profil Client setelah Site dibuat.
-          {% endif %}
+  </section>
+
+  {# Audit Alert bila ada Orphan Sites #}
+  {% if orphan_sites %}
+  <div class="org-card" style="border-left: 4px solid #f59e0b;">
+    <div class="org-card__header org-card__header--amber">
+      <div class="org-card__title-wrap">
+        <span class="org-card__icon org-card__icon--amber">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </span>
+        <div>
+          <h3 class="org-card__title">Audit: Site Tanpa Client Valid</h3>
+          <p class="org-card__subtitle">Ditemukan {{ orphan_sites|length }} site tanpa client yang terikat. Edit site untuk memilih client yang benar.</p>
         </div>
-        <button class="btn primary btn-fixed-100" type="submit" {% if create_form_disabled %}disabled{% endif %}>Simpan</button>
       </div>
     </div>
-    </fieldset>
-    </form>
-</div>
-{% else %}
-
-{% if orphan_sites %}
-<div class="card" style="margin-top:12px;">
-  <div style="font-weight:700; margin-bottom:6px;">Audit: Site tanpa client</div>
-  <div class="muted" style="margin-bottom:6px;">Ditemukan {{ orphan_sites|length }} site tanpa client valid. Edit site untuk memilih client yang benar.</div>
-  <div class="muted">
-    {% for s in orphan_sites %}
-      <div>{{ s.name }} (ID {{ s.id }})</div>
-    {% endfor %}
-  </div>
-</div>
-{% endif %}
-
-<div class="card" style="margin-top:12px;">
-  <div class="table-wrap site-table-wrap">
-    <table class="table site-list-table" aria-label="Site list">
-      <thead>
-        <tr>
-          <th>Site<br><span class="attendance-head-sub">{{ site_context.get("parent_label", "Perusahaan") }}</span></th>
-          <th>Timezone<br><span class="attendance-head-sub">Scope</span></th>
-          <th>Koordinat<br><span class="attendance-head-sub">Radius (m)</span></th>
-          <th>Compliance</th>
-          <th>Status</th>
-          <th>Aksi</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% if not sites %}
-        <tr><td colspan="6" class="muted">Belum ada site.</td></tr>
-        {% endif %}
-        {% for s in sites %}
-        {% set site_is_ho = s.scope_type == 'internal_ho' or s.is_internal %}
-        <tr>
-          <td class="site-name-cell">
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ s.name }}</strong>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{% if site_context.get("show_client_selector") %}{{ s.client_name or "-" }}{% else %}{{ site_context.get("tenant_name") or "Perusahaan" }}{% endif %}</strong>
-                {% if s.is_orphan %}
-                <span>Orphan</span>
-                {% elif site_is_ho %}
-                <span>Company Profile baseline</span>
-                {% endif %}
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ s.timezone or '-' }}</strong>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ "Internal" if site_is_ho else "Operational" }}</strong>
-              </div>
-            </div>
-          </td>
-          <td class="site-coord">
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ "%.6f"|format(s.latitude or 0) }}, {{ "%.6f"|format(s.longitude or 0) }}</strong>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ s.radius_meters or 0 }}</strong>
-              </div>
-            </div>
-          </td>
-          <td>
-            <span class="badge {{ s.compliance_class }}">
-              {{ s.compliance_label }} ({{ s.compliance_score }}/3)
-            </span>
-          </td>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{% if s.is_active %}Active{% else %}Disabled{% endif %}</strong>
-              </div>
-            </div>
-          </td>
-          <td>
-            <details class="dropdown">
-              <summary class="btn secondary icon-btn" aria-label="Aksi">
-                <span></span>
-                <span></span>
-                <span></span>
-              </summary>
-              <div class="dropdown-menu">
-                <button class="btn secondary" type="button" data-modal-open="site-edit-{{ s.id }}">Edit</button>
-                {% if site_is_ho %}
-                <span class="muted dropdown-center">Protected</span>
-                {% else %}
-                <form method="post" action="{{ url_for('organization.locations_toggle', site_id=s.id) }}" onsubmit="return confirm('Toggle status site ini?');">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                  <button class="btn secondary" type="submit" {% if single_branch_site_locked and s.is_active %}disabled title="Site single branch wajib aktif untuk titik GPS absensi"{% endif %}>{% if s.is_active %}Disable{% else %}Enable{% endif %}</button>
-                </form>
-                <form method="post" action="{{ url_for('organization.locations_delete', site_id=s.id) }}" onsubmit="return confirm('Hapus site ini?');">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                  <button class="btn secondary" type="submit" {% if single_branch_site_locked %}disabled title="Site single branch wajib ada untuk titik GPS absensi"{% endif %}>Delete</button>
-                </form>
-                {% endif %}
-              </div>
-            </details>
-          </td>
-        </tr>
+    <div class="org-card__body">
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        {% for s in orphan_sites %}
+        <span class="org-badge org-badge--amber">{{ s.name }} (ID {{ s.id }})</span>
         {% endfor %}
-      </tbody>
-    </table>
+      </div>
+    </div>
   </div>
+  {% endif %}
+
+  {# 2. Panel Tambah Project (Site) Baru (Gabung pada halaman yang sama) #}
+  <article class="org-card" id="panel-add-site">
+    <header class="org-card__header org-card__header--green">
+      <div class="org-card__title-wrap">
+        <span class="org-card__icon org-card__icon--green">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="9" y1="10" x2="15" y2="10"/></svg>
+        </span>
+        <div>
+          <h3 class="org-card__title">Tambah Project (Site) Baru</h3>
+          <p class="org-card__subtitle">Daftarkan lokasi operasional, koordinat geofence, dan skema periode gaji</p>
+        </div>
+      </div>
+      <button class="btn secondary btn-compact" type="button" id="toggleAddSiteBtn">
+        <span id="toggleAddSiteIcon">&minus;</span> <span id="toggleAddSiteText">Ciutkan Form</span>
+      </button>
+    </header>
+
+    <div class="org-card__body" id="addSiteBody">
+      <div id="add-site">
+        {% if create_form_disabled %}
+        <div class="alert info" style="margin-bottom:14px;">
+          Tambah site dinonaktifkan untuk single branch. Silakan edit lokasi kerja yang sudah ada, atau upgrade ke organisasi multi branch/site untuk menambah lokasi kerja titik point gps absensi lebih dari satu.
+        </div>
+        {% endif %}
+
+        <form class="org-form-grid" method="post" action="{{ url_for('organization.locations_create') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <fieldset {% if create_form_disabled %}disabled{% endif %} style="display:contents; border:0; margin:0; padding:0;">
+            {% if site_context.get("show_client_selector") %}
+            <div class="org-form-row">
+              <label class="label" for="site-client">Client <span style="color:#ef4444;">*</span> :</label>
+              <select class="input" id="site-client" name="client_id" required>
+                <option value="" selected>Pilih client</option>
+                {% for c in clients %}
+                  <option value="{{ c.id }}">{{ c.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            {% endif %}
+
+            <div class="org-form-row">
+              <label class="label" for="site-name">Nama Site <span style="color:#ef4444;">*</span> :</label>
+              <input class="input" id="site-name" type="text" name="name" placeholder="Nama site" required />
+            </div>
+
+            <div class="org-form-row">
+              <label class="label" for="site-timezone">Timezone :</label>
+              <input class="input" id="site-timezone" type="text" name="timezone" placeholder="contoh : Jakarta" />
+            </div>
+
+            <div class="org-form-row">
+              <label class="label" for="site-lat">Koordinat <span style="color:#ef4444;">*</span> :</label>
+              <div class="site-coordinate-grid">
+                <input class="input" id="site-lat" type="number" name="latitude" placeholder="Latitude" step="0.000001" required />
+                <input class="input" id="site-lon" type="number" name="longitude" placeholder="Longitude" step="0.000001" required />
+                <button class="btn secondary site-location-button" type="button" data-get-site-location data-target-lat="site-lat" data-target-lon="site-lon" data-target-radius="site-radius">
+                  <span>Ambil Lokasi</span>
+                  <span>Sini</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="org-form-row">
+              <label class="label" for="site-radius">Radius (meter) <span style="color:#ef4444;">*</span> :</label>
+              <input class="input" id="site-radius" type="number" name="radius_meters" placeholder="Radius (meter), wajib Minimal 100 M" min="1" required />
+            </div>
+
+            <div class="org-form-row">
+              <label class="label" for="site-payroll-scheme">Skema Periode Gaji :</label>
+              <select class="input" id="site-payroll-scheme" name="payroll_cutoff_scheme">
+                <option value="MONTH_END" selected>1 - Akhir Bulan (Default)</option>
+                <option value="MID_MONTH">16 - 15 Bulan Berikutnya</option>
+              </select>
+            </div>
+
+            <div class="org-form-row" style="grid-column: 1 / -1;">
+              <label class="label" for="site-notes">Catatan :</label>
+              <input class="input" id="site-notes" type="text" name="notes" placeholder="Catatan (opsional)" />
+            </div>
+
+            <div class="org-form-row" style="grid-column: 1 / -1; margin-top: 8px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+                <div class="muted" style="font-size:12.5px;">
+                  Akses PIC Dashboard Client dikelola dari profil Client, bukan dari Site.
+                </div>
+                <div style="display:flex; gap:10px;">
+                  <button class="btn secondary" type="reset">Reset</button>
+                  <button class="btn primary" type="submit" style="min-width:130px;" {% if create_form_disabled %}disabled{% endif %}>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                    Simpan Site
+                  </button>
+                </div>
+              </div>
+            </div>
+          </fieldset>
+        </form>
+      </div>
+    </div>
+  </article>
+
+  {# 3. Panel Daftar Project (Site) dengan Filter Toolbar & Pencarian #}
+  <article class="org-card" id="panel-site-list">
+    <header class="org-card__header org-card__header--blue">
+      <div class="org-card__title-wrap">
+        <span class="org-card__icon org-card__icon--blue">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+        </span>
+        <div>
+          <h3 class="org-card__title">Daftar Project (Site)</h3>
+          <p class="org-card__subtitle">Daftar seluruh lokasi penempatan kerja, status GPS, dan audit kepatuhan</p>
+        </div>
+      </div>
+      <span class="org-badge org-badge--blue" id="siteTotalBadge">{{ sites|length }} Lokasi</span>
+    </header>
+
+    <div class="org-card__body">
+      {# Toolbar Filter & Pencarian #}
+      <div class="org-filter-bar">
+        <div class="org-filter-group org-filter-group--search">
+          <label class="label" for="siteSearchInput">Pencarian Cepat</label>
+          <div class="org-search-box">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input class="input" id="siteSearchInput" type="text" placeholder="Cari nama project/site, timezone, kota..." />
+          </div>
+        </div>
+
+        {% if site_context.get("show_client_selector") %}
+        <div class="org-filter-group">
+          <label class="label" for="siteClientFilter">Client</label>
+          <select class="input" id="siteClientFilter">
+            <option value="">Semua Client</option>
+            {% for c in clients %}
+            <option value="{{ c.name|lower }}">{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% endif %}
+
+        <div class="org-filter-group">
+          <label class="label" for="siteStatusFilter">Status</label>
+          <select class="input" id="siteStatusFilter">
+            <option value="">Semua Status</option>
+            <option value="active">Active</option>
+            <option value="disabled">Disabled</option>
+          </select>
+        </div>
+
+        <div class="org-filter-group">
+          <label class="label" for="siteComplianceFilter">Kepatuhan</label>
+          <select class="input" id="siteComplianceFilter">
+            <option value="">Semua Compliance</option>
+            <option value="compliant">Compliant</option>
+            <option value="watch">Watch</option>
+            <option value="risk">Risk</option>
+          </select>
+        </div>
+
+        <div style="display:flex; align-items:center; height:40px; margin-left:auto;">
+          <span class="org-badge org-badge--green" id="siteMatchCount">{{ sites|length }} ditampilkan</span>
+        </div>
+      </div>
+
+      <div class="org-table-wrap">
+        <table class="table site-list-table" aria-label="Site list">
+          <thead>
+            <tr>
+              <th>Site<br><span class="attendance-head-sub">{{ site_context.get("parent_label", "Perusahaan") }}</span></th>
+              <th>Timezone<br><span class="attendance-head-sub">Scope</span></th>
+              <th>Koordinat<br><span class="attendance-head-sub">Radius (m)</span></th>
+              <th>Compliance</th>
+              <th>Status</th>
+              <th style="text-align:right;">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="siteTableBody">
+            {% if not sites %}
+            <tr id="emptySiteRow"><td colspan="6" class="muted" style="text-align:center; padding:24px;">Belum ada site.</td></tr>
+            {% endif %}
+            {% for s in sites %}
+            {% set site_is_ho = s.scope_type == 'internal_ho' or s.is_internal %}
+            <tr class="site-row"
+                data-name="{{ s.name|lower }}"
+                data-client="{% if site_context.get('show_client_selector') %}{{ (s.client_name or '')|lower }}{% else %}{{ (site_context.get('tenant_name') or '')|lower }}{% endif %}"
+                data-timezone="{{ (s.timezone or '')|lower }}"
+                data-status="{{ 'active' if s.is_active else 'disabled' }}"
+                data-compliance="{{ (s.compliance_label or '')|lower }}">
+              <td class="site-name-cell">
+                <div class="attendance-cell-pair">
+                  <div class="attendance-cell-main">
+                    <strong style="color:var(--text); font-size:13.5px;">{{ s.name }}</strong>
+                    {% if site_is_ho %}<span class="org-badge org-badge--purple" style="font-size:10px; margin-left:6px;">HO Baseline</span>{% endif %}
+                    {% if s.is_orphan %}<span class="org-badge org-badge--rose" style="font-size:10px; margin-left:6px;">Orphan</span>{% endif %}
+                  </div>
+                  <div class="attendance-cell-sub">
+                    <span style="color:var(--muted); font-size:12px;">{% if site_context.get("show_client_selector") %}{{ s.client_name or "-" }}{% else %}{{ site_context.get("tenant_name") or "Perusahaan" }}{% endif %}</span>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <div class="attendance-cell-pair">
+                  <div class="attendance-cell-main">
+                    <span>{{ s.timezone or '-' }}</span>
+                  </div>
+                  <div class="attendance-cell-sub">
+                    <span style="font-size:11.5px; color:var(--muted);">{{ "Internal" if site_is_ho else "Operational" }}</span>
+                  </div>
+                </div>
+              </td>
+              <td class="site-coord">
+                <div class="attendance-cell-pair">
+                  <div class="attendance-cell-main">
+                    <span style="font-family:monospace; font-size:12px;">{{ "%.6f"|format(s.latitude or 0) }}, {{ "%.6f"|format(s.longitude or 0) }}</span>
+                  </div>
+                  <div class="attendance-cell-sub">
+                    <span>{{ s.radius_meters or 0 }} m</span>
+                  </div>
+                </div>
+              </td>
+              <td>
+                {% if s.compliance_label == 'Compliant' %}
+                <span class="org-badge org-badge--green">{{ s.compliance_label }} ({{ s.compliance_score }}/3)</span>
+                {% elif s.compliance_label == 'Watch' %}
+                <span class="org-badge org-badge--amber">{{ s.compliance_label }} ({{ s.compliance_score }}/3)</span>
+                {% else %}
+                <span class="org-badge org-badge--rose">{{ s.compliance_label }} ({{ s.compliance_score }}/3)</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if s.is_active %}
+                <span class="org-badge org-badge--green">Active</span>
+                {% else %}
+                <span class="org-badge org-badge--amber">Disabled</span>
+                {% endif %}
+              </td>
+              <td style="text-align:right;">
+                <details class="dropdown">
+                  <summary class="btn secondary icon-btn" aria-label="Aksi">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                  </summary>
+                  <div class="dropdown-menu">
+                    <button class="btn secondary" type="button" data-modal-open="site-edit-{{ s.id }}">Edit</button>
+                    {% if site_is_ho %}
+                    <span class="muted dropdown-center">Protected</span>
+                    {% else %}
+                    <form method="post" action="{{ url_for('organization.locations_toggle', site_id=s.id) }}" onsubmit="return confirm('Toggle status site ini?');">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                      <button class="btn secondary" type="submit" {% if single_branch_site_locked and s.is_active %}disabled title="Site single branch wajib aktif untuk titik GPS absensi"{% endif %}>{% if s.is_active %}Disable{% else %}Enable{% endif %}</button>
+                    </form>
+                    <form method="post" action="{{ url_for('organization.locations_delete', site_id=s.id) }}" onsubmit="return confirm('Hapus site ini?');">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                      <button class="btn secondary" type="submit" {% if single_branch_site_locked %}disabled title="Site single branch wajib ada untuk titik GPS absensi"{% endif %}>Delete</button>
+                    </form>
+                    {% endif %}
+                  </div>
+                </details>
+              </td>
+            </tr>
+            {% endfor %}
+            <tr id="noMatchSiteRow" style="display:none;">
+              <td colspan="6" class="muted" style="text-align:center; padding:24px;">Tidak ada project / site yang cocok dengan filter atau pencarian.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </article>
 </div>
-  </div>
-{% endif %}
-</div>
-</div>
+
+{# Edit Modals #}
 {% for s in sites %}
 <div class="modal" id="site-edit-{{ s.id }}" aria-hidden="true">
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="site-edit-title-{{ s.id }}">
-    <div class="modal-title" id="site-edit-title-{{ s.id }}">Edit Site</div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="site-edit-title-{{ s.id }}" style="border-radius:16px;">
+    <div class="modal-title" id="site-edit-title-{{ s.id }}">Edit Site: {{ s.name }}</div>
     <div class="stack">
-      <form id="site-edit-form-{{ s.id }}" method="post" action="{{ url_for('organization.locations_update', site_id=s.id) }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <form id="site-edit-form-{{ s.id }}" method="post" action="{{ url_for('organization.locations_update', site_id=s.id) }}" class="org-form-grid" style="grid-template-columns:1fr 1fr;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         {% if site_context.get("show_client_selector") %}
-          <div class="form-row">
-            <label class="label" for="site-client-{{ s.id }}">Client</label>
-            <select class="input" id="site-client-{{ s.id }}" name="client_id" required>
-              <option value="" {% if not s.client_id %}selected{% endif %}>Pilih client</option>
-              {% for c in clients %}
-              <option value="{{ c.id }}" {% if s.client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
-              {% endfor %}
-            </select>
-          </div>
+        <div class="org-form-row">
+          <label class="label" for="site-client-{{ s.id }}">Client</label>
+          <select class="input" id="site-client-{{ s.id }}" name="client_id" required>
+            <option value="" {% if not s.client_id %}selected{% endif %}>Pilih client</option>
+            {% for c in clients %}
+            <option value="{{ c.id }}" {% if s.client_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
         {% else %}
-          <input type="hidden" name="client_id" value="{{ s.client_id or '' }}" />
+        <input type="hidden" name="client_id" value="{{ s.client_id or '' }}" />
         {% endif %}
-        <div class="form-row">
-          <label class="label" for="site-name-{{ s.id }}">Nama Site</label>
+        <div class="org-form-row">
+          <label class="label" for="site-name-{{ s.id }}">Nama Site <span style="color:#ef4444;">*</span></label>
           <input class="input" id="site-name-{{ s.id }}" type="text" name="name" value="{{ s.name }}" required />
         </div>
-        <div class="form-row">
+        <div class="org-form-row">
           <label class="label" for="site-timezone-{{ s.id }}">Timezone</label>
           <input class="input" id="site-timezone-{{ s.id }}" type="text" name="timezone" value="{{ s.timezone or '' }}" />
         </div>
-        <div class="form-row">
+        <div class="org-form-row" style="grid-column:1 / -1;">
           <label class="label" for="site-lat-{{ s.id }}">Koordinat</label>
           <div class="site-coordinate-grid">
             <input class="input" id="site-lat-{{ s.id }}" type="number" name="latitude" value="{{ s.latitude or '' }}" step="0.000001" required />
@@ -269,41 +399,106 @@
             </button>
           </div>
         </div>
-        <div class="form-row">
-          <label class="label" for="site-radius-{{ s.id }}">Radius (meter)</label>
+        <div class="org-form-row">
+          <label class="label" for="site-radius-{{ s.id }}">Radius (meter) <span style="color:#ef4444;">*</span></label>
           <input class="input" id="site-radius-{{ s.id }}" type="number" name="radius_meters" value="{{ s.radius_meters or '' }}" min="1" required />
         </div>
-        <div class="form-row">
-          <label class="label" for="site-notes-{{ s.id }}">Catatan</label>
-          <input class="input" id="site-notes-{{ s.id }}" type="text" name="notes" value="{{ s.notes or '' }}" />
-        </div>
-        <div class="form-row">
+        <div class="org-form-row">
           <label class="label" for="site-payroll-scheme-{{ s.id }}">Skema Periode Gaji</label>
           <select class="input" id="site-payroll-scheme-{{ s.id }}" name="payroll_cutoff_scheme">
             <option value="MONTH_END" {% if s.payroll_cutoff_scheme != 'MID_MONTH' %}selected{% endif %}>1 - Akhir Bulan (Default)</option>
             <option value="MID_MONTH" {% if s.payroll_cutoff_scheme == 'MID_MONTH' %}selected{% endif %}>16 - 15 Bulan Berikutnya</option>
           </select>
         </div>
-        <div class="btn-row" style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
-          <div class="muted">
-            {% if site_context.get("show_client_selector") %}
-            Akses PIC Dashboard Client dikelola dari profil Client, bukan dari Site.
-            {% else %}
-            Akses PIC Dashboard Client dikelola dari profil Client, bukan dari Site.
-            {% endif %}
+        <div class="org-form-row" style="grid-column:1 / -1;">
+          <label class="label" for="site-notes-{{ s.id }}">Catatan</label>
+          <input class="input" id="site-notes-{{ s.id }}" type="text" name="notes" value="{{ s.notes or '' }}" />
+        </div>
+        <div class="org-form-row" style="grid-column:1 / -1; margin-top:8px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
+            <div class="muted" style="font-size:12px;">
+              Akses PIC Dashboard Client dikelola dari profil Client, bukan dari Site.
+            </div>
+            <div style="display:flex; gap:10px;">
+              <button class="btn secondary" type="button" data-modal-close>Batal</button>
+              <button class="btn primary" type="submit" style="min-width:120px;">Simpan</button>
+            </div>
           </div>
-          <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
         </div>
       </form>
-      <div class="modal-footer">
-        <button class="btn secondary full" type="button" data-modal-close>Tutup</button>
-      </div>
     </div>
   </div>
 </div>
 {% endfor %}
+
 <script>
   (function(){
+    // 1. Site Search & Multi-Filter
+    const searchInput = document.getElementById("siteSearchInput");
+    const clientFilter = document.getElementById("siteClientFilter");
+    const statusFilter = document.getElementById("siteStatusFilter");
+    const compFilter = document.getElementById("siteComplianceFilter");
+    const siteRows = Array.from(document.querySelectorAll(".site-row"));
+    const matchBadge = document.getElementById("siteMatchCount");
+    const noMatchRow = document.getElementById("noMatchSiteRow");
+
+    function filterSites() {
+      if (!siteRows.length) return;
+      const query = (searchInput ? searchInput.value : "").trim().toLowerCase();
+      const clientVal = (clientFilter ? clientFilter.value : "").trim().toLowerCase();
+      const statusVal = statusFilter ? statusFilter.value : "";
+      const compVal = (compFilter ? compFilter.value : "").trim().toLowerCase();
+      let count = 0;
+
+      siteRows.forEach((row) => {
+        const name = row.dataset.name || "";
+        const client = row.dataset.client || "";
+        const tz = row.dataset.timezone || "";
+        const status = row.dataset.status || "";
+        const comp = row.dataset.compliance || "";
+
+        const matchesQuery = !query || name.includes(query) || tz.includes(query);
+        const matchesClient = !clientVal || client.includes(clientVal);
+        const matchesStatus = !statusVal || status === statusVal;
+        const matchesComp = !compVal || comp.includes(compVal);
+
+        if (matchesQuery && matchesClient && matchesStatus && matchesComp) {
+          row.style.display = "";
+          count++;
+        } else {
+          row.style.display = "none";
+        }
+      });
+
+      if (matchBadge) {
+        matchBadge.textContent = count + " ditampilkan";
+      }
+      if (noMatchRow) {
+        noMatchRow.style.display = count === 0 ? "" : "none";
+      }
+    }
+
+    if (searchInput) searchInput.addEventListener("input", filterSites);
+    if (clientFilter) clientFilter.addEventListener("change", filterSites);
+    if (statusFilter) statusFilter.addEventListener("change", filterSites);
+    if (compFilter) compFilter.addEventListener("change", filterSites);
+
+    // 2. Toggle Collapse Form Tambah Site
+    const toggleBtn = document.getElementById("toggleAddSiteBtn");
+    const formBody = document.getElementById("addSiteBody");
+    const toggleText = document.getElementById("toggleAddSiteText");
+    const toggleIcon = document.getElementById("toggleAddSiteIcon");
+
+    if (toggleBtn && formBody) {
+      toggleBtn.addEventListener("click", () => {
+        const isHidden = formBody.style.display === "none";
+        formBody.style.display = isHidden ? "" : "none";
+        if (toggleText) toggleText.textContent = isHidden ? "Ciutkan Form" : "Buka Form";
+        if (toggleIcon) toggleIcon.innerHTML = isHidden ? "&minus;" : "&#43;";
+      });
+    }
+
+    // 3. Modal open / close handlers
     const openButtons = document.querySelectorAll("[data-modal-open]");
     const closeButtons = document.querySelectorAll("[data-modal-close]");
     openButtons.forEach((btn) => {
@@ -338,6 +533,8 @@
         }
       });
     });
+
+    // 4. Dropdowns floating behaviour
     const dropdowns = document.querySelectorAll(".dropdown");
     dropdowns.forEach((drop) => {
       drop.addEventListener("toggle", () => {
@@ -360,6 +557,8 @@
         drop.removeAttribute("open");
       });
     });
+
+    // 5. GPS Geolocation Picker
     const locationButtons = document.querySelectorAll("[data-get-site-location]");
     if (locationButtons.length) {
       const requestCoordinates = () => new Promise((resolve, reject) => {
