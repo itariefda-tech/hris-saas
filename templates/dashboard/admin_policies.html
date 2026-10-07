@@ -273,7 +273,7 @@
 </style>
 
 {% if shift_child_tab == 'work-mode' %}{% set shift_child_tab = 'shift-setup' %}{% endif %}
-<div class="hr-settings-shell work-rules-shell{% if project_context %} project-binder-frame{% endif %}">
+<div class="{% if not project_context %}hr-settings-shell work-rules-shell{% else %}project-binder-frame{% endif %}">
   {% macro purl(t, pt, st) %}{{ url_for('admin.project_shift_setup', site_id=project_context.site_id, tab=t, policy_child_tab=pt, shift_tab=st) if project_context else url_for('admin.policies', site_id=project_prefill_site_id or '', tab=t, policy_child_tab=pt, shift_tab=st) }}{% endmacro %}
   {% if project_context %}
     {# In project workspace, Work Rules is eliminated. Shift, Roster, Break Time, and Holiday are top-level parent binder tabs in _subnav.html #}

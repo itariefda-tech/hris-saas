@@ -71,7 +71,7 @@
       {% endif %}
       <div class="exec-card__body">
         <div class="pkwt-filter-row{% if project_context %} project-filter project-pkwt-filter project-filter-card{% endif %}">
-          <input class="input" data-pkwt-search placeholder="Cari NIK, nama, nomor surat, client, site, branch, atau project">
+          <input class="input" data-pkwt-search placeholder="{{ 'Cari NIK, nama, nomor surat...' if project_context else 'Cari NIK, nama, nomor surat, client, site, branch, atau project' }}">
           <select class="input" data-pkwt-filter>
             <option value="">Semua status</option>
             <option>DRAFT</option>
@@ -96,7 +96,7 @@
               <label><input type="checkbox" value="period" checked> Awal / Akhir</label>
               <label><input type="checkbox" value="contract"> PKWT Ke- / Nomor</label>
               <label><input type="checkbox" value="status" checked> Status / Sisa</label>
-              <label><input type="checkbox" value="decision"> Keputusan / Client</label>
+              <label><input type="checkbox" value="decision"> {{ 'Keputusan' if project_context else 'Keputusan / Client' }}</label>
               <label><input type="checkbox" value="document" checked disabled> Dokumen / Aksi</label>
             </div>
           </details>
@@ -110,7 +110,7 @@
                 <th data-pkwt-col="period">Awal<span class="pkwt-head-sub">Akhir</span></th>
                 <th data-pkwt-col="contract" hidden>PKWT Ke-<span class="pkwt-head-sub">Nomor</span></th>
                 <th data-pkwt-col="status">Status<span class="pkwt-head-sub">Sisa</span></th>
-                <th data-pkwt-col="decision" hidden>Keputusan<span class="pkwt-head-sub">Client</span></th>
+                <th data-pkwt-col="decision" hidden>{{ 'Keputusan' if project_context else 'Keputusan<span class="pkwt-head-sub">Client</span>'|safe }}</th>
                 <th data-pkwt-col="document">Dokumen<span class="pkwt-head-sub">Aksi</span></th>
               </tr>
             </thead>

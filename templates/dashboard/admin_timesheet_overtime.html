@@ -22,7 +22,7 @@
 
 {% block body %}
 {% if project_context %}<section class="project-workspace project-work-time" data-dashboard-history-managed="project-work-time">{% include "dashboard/projects/_operational_header.html" %}{% endif %}
-<div class="hr-settings-shell work-time-shell{% if project_context %} project-binder-frame{% endif %}">
+<div class="{% if not project_context %}hr-settings-shell work-time-shell{% else %}project-binder-frame{% endif %}">
     {% if not project_context %}
     {# 1. FILTER PROJECT PALING ATAS (SHARED UI SAMA SEPERTI WORK SCHEDULE) #}
     {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
@@ -76,7 +76,7 @@
         <form class="wtex-toolbar project-filter-card" data-wtrc-filter-form>
           <div class="tso-field"><label for="wtrcStart">Mulai</label><input class="input" id="wtrcStart" name="period_start" type="date" required /></div>
           <div class="tso-field"><label for="wtrcEnd">Selesai</label><input class="input" id="wtrcEnd" name="period_end" type="date" required /></div>
-          <input type="hidden" name="site_id" value="{{ request.args.get('site_id') or (project_context.site_id if project_context else '') }}" />
+          {% if not project_context %}<input type="hidden" name="site_id" value="{{ request.args.get('site_id') or '' }}" />{% endif %}
           <div class="tso-field"><label for="wtrcState">Authority</label><select class="input" id="wtrcState" name="authority_state"><option value="">Semua state</option><option value="READY_FOR_PAYROLL">Siap Payroll</option><option value="PAYROLL_DRAFT">Payroll Draft</option><option value="PAYROLL_APPROVED_IMMUTABLE">Payroll Approved</option><option value="PAYROLL_APPROVED_STALE_IMMUTABLE">Approved stale / correction</option><option value="BLOCKED">Blocked</option></select></div>
           <div class="tso-actions"><button class="btn primary" type="submit">Terapkan filter</button></div>
         </form>
@@ -105,7 +105,7 @@
         <form class="wtex-toolbar project-filter-card" data-wtex-filter-form>
           <div class="tso-field"><label for="wtexStart">Mulai</label><input class="input" id="wtexStart" name="period_start" type="date" required /></div>
           <div class="tso-field"><label for="wtexEnd">Selesai</label><input class="input" id="wtexEnd" name="period_end" type="date" required /></div>
-          <input type="hidden" name="site_id" value="{{ request.args.get('site_id') or (project_context.site_id if project_context else '') }}" />
+          {% if not project_context %}<input type="hidden" name="site_id" value="{{ request.args.get('site_id') or '' }}" />{% endif %}
           <div class="tso-field"><label for="wtexOwner">Owner</label><select class="input" id="wtexOwner" name="owner"><option value="">Semua owner</option><option value="duty_coverage">Duty Coverage</option><option value="attendance">Attendance</option><option value="timesheet">Timesheet</option><option value="overtime_evidence">Overtime Evidence</option><option value="overtime_request">Overtime Request</option><option value="overtime_period">Overtime Period</option><option value="payroll">Payroll</option><option value="approval_routing">Approval Routing</option></select></div>
           <div class="tso-field"><label for="wtexSeverity">Severity</label><select class="input" id="wtexSeverity" name="severity"><option value="">Semua severity</option><option value="BLOCKER">Blocker</option><option value="ACTION_REQUIRED">Perlu tindakan</option><option value="WARNING">Warning</option></select></div>
           <div class="tso-actions"><button class="btn primary" type="submit">Terapkan filter</button></div>
