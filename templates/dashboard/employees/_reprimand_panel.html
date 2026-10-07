@@ -1,9 +1,23 @@
 <section class="hr-binder-panel movement-parent-panel reprimand-section" id="movement-parent-panel-reprimand" role="tabpanel" data-movement-parent-panel="reprimand" aria-label="Reprimand transactions" {% if movement_parent_tab != 'reprimand' %}hidden{% endif %}>
-  <div class="movement-section-head"><div><h3>Reprimand · Surat Peringatan</h3><p class="muted">Buat surat peringatan Employee dengan pencatatan yang konsisten dan profesional.</p></div></div>
+  <div class="movement-panel-head movement-panel-head--amber">
+    <div class="movement-panel-head__icon">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    </div>
+    <div>
+      <h3>Reprimand · Surat Peringatan</h3>
+      <p class="muted">Buat surat peringatan Employee dengan pencatatan yang konsisten, berkeadilan, dan profesional.</p>
+    </div>
+  </div>
   <div class="reprimand-layout">
     <form class="reprimand-form" method="post" action="{{ url_for('admin.employees_reprimand_create') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <div class="reprimand-form-head"><div><strong>New Reprimand</strong><span>Informasi surat dan tindakan korektif</span></div><span class="movement-badge is-draft">Employee Scope</span></div>
+      <div class="reprimand-form-head">
+        <div>
+          <strong>New Reprimand</strong>
+          <span>Informasi surat dan tindakan korektif</span>
+        </div>
+        <span class="movement-badge is-draft">Employee Scope</span>
+      </div>
       <div class="reprimand-form-grid">
         <label class="form-row form-row--wide"><span>Employee</span><select class="input" name="employee_id" required><option value="">Pilih Employee</option>{% for employee in employees %}<option value="{{ employee.id }}" {% if selected_employee_id|string == employee.id|string %}selected{% endif %}>{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }} · {{ employee.directory_full_name or employee.full_name or employee.name or '-' }}</option>{% endfor %}</select></label>
         <label class="form-row"><span>Jenis Surat</span><select class="input" name="reprimand_type" required><option value="SP1">SP 1</option><option value="SP2">SP 2</option><option value="SP3">SP 3</option><option value="INITIAL_FINAL_WARNING">Surat Peringatan Awal dan Terakhir</option></select></label>
@@ -20,8 +34,60 @@
       <div class="movement-form-actions"><button class="btn" type="submit">Simpan Surat Peringatan</button></div>
     </form>
     <section class="reprimand-register" aria-label="Daftar surat peringatan">
-      <form class="reprimand-filter" method="get"><input type="hidden" name="movement_section" value="reprimand" /><select class="input" name="reprimand_type"><option value="">Semua jenis</option>{% for value, label in [('SP1','SP 1'),('SP2','SP 2'),('SP3','SP 3'),('INITIAL_FINAL_WARNING','Awal dan Terakhir')] %}<option value="{{ value }}" {% if reprimand_filters.type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><select class="input" name="reprimand_status"><option value="">Semua status</option><option value="DRAFT" {% if reprimand_filters.status == 'DRAFT' %}selected{% endif %}>Draft</option><option value="ISSUED" {% if reprimand_filters.status == 'ISSUED' %}selected{% endif %}>Issued</option></select><button class="btn secondary" type="submit">Filter</button></form>
-      <div class="movement-table-wrap"><table class="table"><thead><tr><th>Nomor Surat</th><th>Employee</th><th>Jenis</th><th>Tanggal</th><th>Status</th></tr></thead><tbody>{% for item in reprimands %}<tr><td><strong>{{ item.letter_number }}</strong><div class="muted">Kejadian {{ item.incident_date|ddmmyyyy }}</div></td><td>{{ item.employee_name }}<div class="muted">{{ item.employee_number }}</div></td><td>{{ 'Awal & Terakhir' if item.reprimand_type == 'INITIAL_FINAL_WARNING' else item.reprimand_type|replace('SP','SP ') }}</td><td>{{ item.issue_date|ddmmyyyy }}{% if item.effective_until %}<div class="muted">s.d. {{ item.effective_until|ddmmyyyy }}</div>{% endif %}</td><td><span class="movement-badge is-{{ item.status|lower }}">{{ item.status|title }}</span></td></tr>{% else %}<tr><td colspan="5" class="muted">Belum ada surat peringatan.</td></tr>{% endfor %}</tbody></table></div>
+      <form class="reprimand-filter" method="get">
+        <input type="hidden" name="movement_section" value="reprimand" />
+        <select class="input" name="reprimand_type">
+          <option value="">Semua jenis</option>
+          {% for value, label in [('SP1','SP 1'),('SP2','SP 2'),('SP3','SP 3'),('INITIAL_FINAL_WARNING','Awal dan Terakhir')] %}
+          <option value="{{ value }}" {% if reprimand_filters.type == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <select class="input" name="reprimand_status">
+          <option value="">Semua status</option>
+          <option value="DRAFT" {% if reprimand_filters.status == 'DRAFT' %}selected{% endif %}>Draft</option>
+          <option value="ISSUED" {% if reprimand_filters.status == 'ISSUED' %}selected{% endif %}>Issued</option>
+        </select>
+        <button class="btn secondary" type="submit">Filter</button>
+      </form>
+      <div class="movement-table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Nomor Surat</th>
+              <th>Employee</th>
+              <th>Jenis</th>
+              <th>Tanggal</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in reprimands %}
+            <tr>
+              <td>
+                <strong>{{ item.letter_number }}</strong>
+                <div class="muted">Kejadian {{ item.incident_date|ddmmyyyy }}</div>
+              </td>
+              <td>
+                {{ item.employee_name }}
+                <div class="muted">{{ item.employee_number }}</div>
+              </td>
+              <td>{{ 'Awal & Terakhir' if item.reprimand_type == 'INITIAL_FINAL_WARNING' else item.reprimand_type|replace('SP','SP ') }}</td>
+              <td>
+                {{ item.issue_date|ddmmyyyy }}
+                {% if item.effective_until %}
+                <div class="muted">s.d. {{ item.effective_until|ddmmyyyy }}</div>
+                {% endif %}
+              </td>
+              <td><span class="movement-badge is-{{ item.status|lower }}">{{ item.status|title }}</span></td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" class="muted">Belum ada surat peringatan.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </section>
   </div>
 </section>

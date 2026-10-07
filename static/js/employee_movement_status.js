@@ -971,11 +971,6 @@
       setMessage("Pilih Employee sebelum memproses Employee Exit.", "error");
       return;
     }
-    const exitLabel = resignationForm.elements.exit_type?.selectedOptions?.[0]?.textContent || "klasifikasi terpilih";
-    if (!window.confirm(`Proses Employee Exit (${exitLabel})? Assignment aktif akan berakhir dan login Employee dinonaktifkan.`)) {
-      event.preventDefault();
-      return;
-    }
     resignationForm.action = resignationUrlTemplate.replace("__EMPLOYEE_ID__", encodeURIComponent(employeeId));
   });
   form?.elements.movement_type?.addEventListener("change", () => syncMovementSemanticFields());

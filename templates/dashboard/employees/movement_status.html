@@ -4,7 +4,7 @@
 {% set subtitle = "Kelola request movement, approval, apply, dan history employee." %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_movement_status.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/employee_movement_status.css') }}?v={{ boot_id|default('20261007_v2') }}" />
 {% endblock %}
 
 {% block body %}
@@ -19,81 +19,131 @@
      data-resignation-url-template="{{ resignation_url_template }}"
      data-csrf-token="{{ csrf_token }}"
      data-prefill-employee-id="{{ selected_employee_id or '' }}">
-	  <div class="card hr-binder movement-parent-binder" data-movement-parent-binder data-active-tab="{{ movement_parent_tab }}">
-      <nav class="tabs hr-binder-tabs" role="tablist" aria-label="Movement and Status Sections">
-        <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'create' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'create' else 'false' }}" aria-controls="movement-parent-panel-create" data-movement-parent-tab="create">
+
+  <!-- KPI Metrics Section (Executive 4-Column Grid) -->
+  <div class="movement-kpis">
+    <div class="movement-kpi movement-kpi--blue">
+      <span>Total Movement</span>
+      <strong>{{ movement_pagination.total or movement_requests|length }}</strong>
+      <span>Permohonan aktif & riwayat</span>
+    </div>
+    <div class="movement-kpi movement-kpi--indigo">
+      <span>Rehire Requests</span>
+      <strong>{{ rehire_pagination.total or rehire_requests|length }}</strong>
+      <span>Pengaktifan kembali</span>
+    </div>
+    <div class="movement-kpi movement-kpi--amber">
+      <span>Surat Peringatan</span>
+      <strong>{{ reprimands|length }}</strong>
+      <span>Tindakan pembinaan / SP</span>
+    </div>
+    <div class="movement-kpi movement-kpi--purple">
+      <span>Eligible Employees</span>
+      <strong>{{ employees|length }}</strong>
+      <span>Karyawan terdaftar aktif</span>
+    </div>
+  </div>
+
+  <div class="card hr-binder movement-parent-binder" data-movement-parent-binder data-active-tab="{{ movement_parent_tab }}">
+    <div class="movement-top-nav-wrap">
+      <nav class="tabs hr-binder-tabs movement-top-nav" role="tablist" aria-label="Movement and Status Sections">
+        <button class="tab-btn hr-binder-tab movement-nav-btn movement-nav-btn--create{% if movement_parent_tab == 'create' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'create' else 'false' }}" aria-controls="movement-parent-panel-create" data-movement-parent-tab="create">
           <span class="hr-binder-tab__index">01</span>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
           <span class="hr-binder-tab__label">Create Movement</span>
         </button>
-        <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'list' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'list' else 'false' }}" aria-controls="movement-parent-panel-list" data-movement-parent-tab="list">
+        <button class="tab-btn hr-binder-tab movement-nav-btn movement-nav-btn--list{% if movement_parent_tab == 'list' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'list' else 'false' }}" aria-controls="movement-parent-panel-list" data-movement-parent-tab="list">
           <span class="hr-binder-tab__index">02</span>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
           <span class="hr-binder-tab__label">List Movement</span>
         </button>
-        <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'reprimand' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'reprimand' else 'false' }}" aria-controls="movement-parent-panel-reprimand" data-movement-parent-tab="reprimand">
+        <button class="tab-btn hr-binder-tab movement-nav-btn movement-nav-btn--reprimand{% if movement_parent_tab == 'reprimand' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'reprimand' else 'false' }}" aria-controls="movement-parent-panel-reprimand" data-movement-parent-tab="reprimand">
           <span class="hr-binder-tab__index">03</span>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <span class="hr-binder-tab__label">Reprimand</span>
         </button>
-        <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'resign' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'resign' else 'false' }}" aria-controls="movement-parent-panel-resign" data-movement-parent-tab="resign">
+        <button class="tab-btn hr-binder-tab movement-nav-btn movement-nav-btn--resign{% if movement_parent_tab == 'resign' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'resign' else 'false' }}" aria-controls="movement-parent-panel-resign" data-movement-parent-tab="resign">
           <span class="hr-binder-tab__index">04</span>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
           <span class="hr-binder-tab__label">Employee Exit</span>
         </button>
-        <button class="tab-btn hr-binder-tab{% if movement_parent_tab == 'rehire' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'rehire' else 'false' }}" aria-controls="movement-parent-panel-rehire" data-movement-parent-tab="rehire">
+        <button class="tab-btn hr-binder-tab movement-nav-btn movement-nav-btn--rehire{% if movement_parent_tab == 'rehire' %} active{% endif %}" type="button" role="tab" aria-selected="{{ 'true' if movement_parent_tab == 'rehire' else 'false' }}" aria-controls="movement-parent-panel-rehire" data-movement-parent-tab="rehire">
           <span class="hr-binder-tab__index">05</span>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>
           <span class="hr-binder-tab__label">Rehire</span>
         </button>
       </nav>
+    </div>
 
-      {% include "dashboard/employees/_reprimand_panel.html" %}
+    {% include "dashboard/employees/_reprimand_panel.html" %}
 
-      <section class="hr-binder-panel movement-parent-panel resignation-section" id="movement-parent-panel-resign" role="tabpanel" data-movement-parent-panel="resign" aria-label="Employee Exit" {% if movement_parent_tab != 'resign' %}hidden{% endif %}>
-        <div class="movement-section-head">
-          <div>
-            <h3>Employee Exit</h3>
-            <p class="muted">Proses berakhirnya hubungan kerja. Status lifecycle mengikuti klasifikasi keluar, Assignment aktif berakhir, dan login Employee dinonaktifkan.</p>
-          </div>
+    <!-- Panel 04: Employee Exit -->
+    <section class="hr-binder-panel movement-parent-panel resignation-section" id="movement-parent-panel-resign" role="tabpanel" data-movement-parent-panel="resign" aria-label="Employee Exit" {% if movement_parent_tab != 'resign' %}hidden{% endif %}>
+      <div class="movement-panel-head movement-panel-head--rose">
+        <div class="movement-panel-head__icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         </div>
-        <div class="movement-operational-alert">
-          <strong>Perhatian</strong>
-          <span>Gunakan Rehire untuk mengaktifkan kembali Employee yang telah keluar. Employee Exit tidak dapat dijadwalkan untuk tanggal masa depan.</span>
+        <div>
+          <h3>Employee Exit</h3>
+          <p class="muted">Proses berakhirnya hubungan kerja. Status lifecycle mengikuti klasifikasi keluar, Assignment aktif berakhir, dan login Employee dinonaktifkan.</p>
         </div>
-        <form class="resignation-form" method="post" data-resignation-form>
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <div class="resignation-form-grid">
-            <label class="form-row form-row--wide"><span>Employee</span>
-              <select class="input" name="employee_id" data-resignation-employee required>
-                <option value="">Pilih Employee</option>
-                {% for employee in employees %}
-                {% set employee_name = employee.directory_full_name or employee.full_name or employee.name or '-' %}
-                {% set employee_status = employee.directory_status or employee.employment_status or '' %}
-                {% if employee_status|lower not in ['inactive', 'resigned', 'terminated', 'retired', 'blacklisted'] %}
-                <option value="{{ employee.id }}" data-job-level="{{ employee.directory_job_level_name or employee.job_level_name or '-' }}" data-join-date="{{ employee.directory_join_date or employee.join_date or '' }}" {% if selected_employee_id|string == employee.id|string %}selected{% endif %}>{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }} - {{ employee_name }}</option>
-                {% endif %}
-                {% endfor %}
-              </select>
-            </label>
-            <label class="form-row"><span>Job Level</span><input class="input" type="text" data-resignation-job-level readonly /></label>
-            <label class="form-row"><span>Join Date</span><input class="input" type="text" data-resignation-join-date readonly /></label>
-            <label class="form-row"><span>Exit Date</span><input class="input" type="date" name="exit_date" data-resignation-date required /></label>
-            <label class="form-row"><span>Length of Service</span><input class="input" type="text" data-resignation-length readonly /></label>
-            <label class="form-row"><span>Klasifikasi Keluar</span><select class="input" name="exit_type" required><option value="">Pilih klasifikasi</option><option value="voluntary_resignation">Mengundurkan Diri</option><option value="mutual_separation">Berakhir atas Kesepakatan Bersama</option><option value="retirement">Pensiun</option><option value="termination">PHK / Termination</option><option value="contract_end">Kontrak Berakhir</option><option value="job_abandonment">Mangkir Tanpa Kabar</option><option value="death">Meninggal Dunia</option><option value="other">Lainnya</option></select></label>
-            <label class="form-row"><span>Merit Pay</span><input class="input" type="text" inputmode="decimal" name="merit_pay" data-resignation-money value="0" /></label>
-            <label class="form-row"><span>Severance</span><input class="input" type="text" inputmode="decimal" name="severance" data-resignation-money value="0" /></label>
-            <label class="form-row"><span>Compensation Pay</span><input class="input" type="text" inputmode="decimal" name="compensation_pay" data-resignation-money value="0" /></label>
-            <label class="form-row"><span>Time Off Compensation</span><input class="input" type="text" inputmode="decimal" name="time_off_compensation" data-resignation-time-off value="0" /></label>
-            <label class="form-row"><span>Amount per day</span><input class="input" type="text" inputmode="decimal" name="amount_per_day" data-resignation-money value="0" /></label>
-            <label class="form-row"><span>Total Amount</span><input class="input" type="text" name="total_amount" data-resignation-total value="0" readonly /></label>
-            <label class="form-row form-row--wide"><span>Keterangan / Alasan</span><textarea class="input" name="reason" rows="3" maxlength="500" required placeholder="Jelaskan alasan atau dasar Employee Exit"></textarea></label>
-            <label class="form-row form-row--wide"><span>Catatan Internal</span><textarea class="input" name="notes" rows="3" placeholder="Tambahkan catatan internal jika diperlukan"></textarea></label>
-          </div>
-          <p class="muted">Pemeriksaan pengembalian aset tetap menggunakan data Asset Management canonical saat integrasi tersedia.</p>
-          <div class="movement-form-actions"><button class="btn employee-resign-submit" type="submit">Proses Employee Exit</button></div>
-        </form>
-      </section>
+      </div>
+      <div class="movement-operational-alert">
+        <strong>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          Perhatian
+        </strong>
+        <span>Gunakan Rehire untuk mengaktifkan kembali Employee yang telah keluar. Employee Exit tidak dapat dijadwalkan untuk tanggal masa depan.</span>
+      </div>
+      <form class="resignation-form" method="post" data-resignation-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="resignation-form-grid">
+          <label class="form-row form-row--wide"><span>Employee</span>
+            <select class="input" name="employee_id" data-resignation-employee required>
+              <option value="">Pilih Employee</option>
+              {% for employee in employees %}
+              {% set employee_name = employee.directory_full_name or employee.full_name or employee.name or '-' %}
+              {% set employee_status = employee.directory_status or employee.employment_status or '' %}
+              {% if employee_status|lower not in ['inactive', 'resigned', 'terminated', 'retired', 'blacklisted'] %}
+              <option value="{{ employee.id }}" data-job-level="{{ employee.directory_job_level_name or employee.job_level_name or '-' }}" data-join-date="{{ employee.directory_join_date or employee.join_date or '' }}" {% if selected_employee_id|string == employee.id|string %}selected{% endif %}>{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }} - {{ employee_name }}</option>
+              {% endif %}
+              {% endfor %}
+            </select>
+          </label>
+          <label class="form-row"><span>Job Level</span><input class="input" type="text" data-resignation-job-level readonly /></label>
+          <label class="form-row"><span>Join Date</span><input class="input" type="text" data-resignation-join-date readonly /></label>
+          <label class="form-row"><span>Exit Date</span><input class="input" type="date" name="exit_date" data-resignation-date required /></label>
+          <label class="form-row"><span>Length of Service</span><input class="input" type="text" data-resignation-length readonly /></label>
+          <label class="form-row"><span>Klasifikasi Keluar</span><select class="input" name="exit_type" required><option value="">Pilih klasifikasi</option><option value="voluntary_resignation">Mengundurkan Diri</option><option value="mutual_separation">Berakhir atas Kesepakatan Bersama</option><option value="retirement">Pensiun</option><option value="termination">PHK / Termination</option><option value="contract_end">Kontrak Berakhir</option><option value="job_abandonment">Mangkir Tanpa Kabar</option><option value="death">Meninggal Dunia</option><option value="other">Lainnya</option></select></label>
+          <label class="form-row"><span>Merit Pay</span><input class="input" type="text" inputmode="decimal" name="merit_pay" data-resignation-money value="0" /></label>
+          <label class="form-row"><span>Severance</span><input class="input" type="text" inputmode="decimal" name="severance" data-resignation-money value="0" /></label>
+          <label class="form-row"><span>Compensation Pay</span><input class="input" type="text" inputmode="decimal" name="compensation_pay" data-resignation-money value="0" /></label>
+          <label class="form-row"><span>Time Off Compensation</span><input class="input" type="text" inputmode="decimal" name="time_off_compensation" data-resignation-time-off value="0" /></label>
+          <label class="form-row"><span>Amount per day</span><input class="input" type="text" inputmode="decimal" name="amount_per_day" data-resignation-money value="0" /></label>
+          <label class="form-row"><span>Total Amount</span><input class="input" type="text" name="total_amount" data-resignation-total value="0" readonly /></label>
+          <label class="form-row form-row--wide"><span>Keterangan / Alasan</span><textarea class="input" name="reason" rows="3" maxlength="500" required placeholder="Jelaskan alasan atau dasar Employee Exit"></textarea></label>
+          <label class="form-row form-row--wide"><span>Catatan Internal</span><textarea class="input" name="notes" rows="3" placeholder="Tambahkan catatan internal jika diperlukan"></textarea></label>
+        </div>
+        <p class="muted">Pemeriksaan pengembalian aset tetap menggunakan data Asset Management canonical saat integrasi tersedia.</p>
+        <div class="movement-form-actions"><button class="btn employee-resign-submit" type="submit">Proses Employee Exit</button></div>
+      </form>
+    </section>
 
-      <section class="hr-binder-panel movement-parent-panel" id="movement-parent-panel-list" role="tabpanel" data-movement-parent-panel="list" {% if movement_parent_tab != 'list' %}hidden{% endif %}>
-	      <div class="movement-toolbar">
-	        <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}" data-movement-filter-form>
-            <input type="hidden" name="movement_section" value="list" />
+    <!-- Panel 02: List Movement -->
+    <section class="hr-binder-panel movement-parent-panel" id="movement-parent-panel-list" role="tabpanel" data-movement-parent-panel="list" {% if movement_parent_tab != 'list' %}hidden{% endif %}>
+      <div class="movement-panel-head movement-panel-head--indigo">
+        <div class="movement-panel-head__icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+        </div>
+        <div>
+          <h3>Daftar Movement Requests</h3>
+          <p class="muted">Pantau status approval, filter menurut site / department, dan terapkan jadwal efektif movement.</p>
+        </div>
+      </div>
+
+      <div class="movement-toolbar">
+        <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}" data-movement-filter-form>
+          <input type="hidden" name="movement_section" value="list" />
           <label class="form-row">
             <span>Employee</span>
             <select class="input" name="employee_id">
@@ -152,7 +202,7 @@
             </select>
           </label>
           <div class="movement-filter-actions">
-	            <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page', movement_section='list') }}">Reset</a>
+            <a class="btn secondary" href="{{ url_for('admin.employees_movement_status_page', movement_section='list') }}">Reset</a>
             <button class="btn secondary" type="submit">Filter</button>
           </div>
         </form>
@@ -160,7 +210,7 @@
 
       <div class="movement-message movement-list-message" role="status" aria-live="polite" data-movement-message></div>
 
-	      <div class="movement-layout movement-list-layout">
+      <div class="movement-layout movement-list-layout">
         <section class="movement-list-panel" aria-label="Movement request list">
           <div class="movement-table-wrap">
             <table class="table">
@@ -210,202 +260,211 @@
             <span class="muted">Page {{ movement_pagination.page or 1 }} / {{ ((movement_pagination.total or 0) // (movement_pagination.limit or 25)) + (1 if (movement_pagination.total or 0) % (movement_pagination.limit or 25) else 0) }}</span>
           </div>
         </section>
-
-	      </div>
+      </div>
       <dialog class="movement-detail-panel movement-detail-dialog" data-movement-detail-panel aria-label="Detail movement request"></dialog>
-      </section>
+    </section>
 
-	      <section class="hr-binder-panel movement-parent-panel rehire-section" id="movement-parent-panel-rehire" role="tabpanel" data-movement-parent-panel="rehire" aria-label="Rehire requests" {% if movement_parent_tab != 'rehire' %}hidden{% endif %}>
-        <div class="movement-section-head">
-          <div>
-            <h3>Rehire Requests</h3>
-            <p class="muted">Lookup former employee, ajukan Rehire, dan pantau hasil Assignment serta kebijakan Account.</p>
-          </div>
-          {% if movement_capabilities.request %}<button class="btn" type="button" data-rehire-open-create>Create Rehire</button>{% endif %}
+    <!-- Panel 05: Rehire -->
+    <section class="hr-binder-panel movement-parent-panel rehire-section" id="movement-parent-panel-rehire" role="tabpanel" data-movement-parent-panel="rehire" aria-label="Rehire requests" {% if movement_parent_tab != 'rehire' %}hidden{% endif %}>
+      <div class="movement-panel-head movement-panel-head--emerald">
+        <div class="movement-panel-head__icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>
         </div>
-	        <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}">
-            <input type="hidden" name="movement_section" value="rehire" />
-          <label class="form-row">
-            <span>Search Rehire</span>
-            <input class="input" type="search" name="rehire_query" value="{{ rehire_filters.get('query', '') if rehire_filters else '' }}" placeholder="Name, NIK, NIP, email, request no" />
-          </label>
-          <label class="form-row">
-            <span>Rehire Status</span>
-            <select class="input" name="rehire_status">
-              <option value="">All status</option>
-              {% for status in ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SCHEDULED", "APPLIED", "REJECTED", "CANCELLED", "FAILED"] %}
-              <option value="{{ status }}" {% if rehire_filters and rehire_filters.get('status') == status %}selected{% endif %}>{{ status|replace("_", " ")|title }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <div class="movement-filter-actions">
-            <button class="btn secondary" type="submit">Filter Rehire</button>
+        <div>
+          <h3>Rehire Requests</h3>
+          <p class="muted">Lookup former employee, ajukan Rehire, dan pantau hasil Assignment serta kebijakan Account.</p>
+        </div>
+        {% if movement_capabilities.request %}<button class="btn" type="button" data-rehire-open-create style="margin-left: auto;">Create Rehire</button>{% endif %}
+      </div>
+      <form class="movement-filter-form" method="get" action="{{ url_for('admin.employees_movement_status_page') }}">
+        <input type="hidden" name="movement_section" value="rehire" />
+        <label class="form-row">
+          <span>Search Rehire</span>
+          <input class="input" type="search" name="rehire_query" value="{{ rehire_filters.get('query', '') if rehire_filters else '' }}" placeholder="Name, NIK, NIP, email, request no" />
+        </label>
+        <label class="form-row">
+          <span>Rehire Status</span>
+          <select class="input" name="rehire_status">
+            <option value="">All status</option>
+            {% for status in ["DRAFT", "PENDING_APPROVAL", "APPROVED", "SCHEDULED", "APPLIED", "REJECTED", "CANCELLED", "FAILED"] %}
+            <option value="{{ status }}" {% if rehire_filters and rehire_filters.get('status') == status %}selected{% endif %}>{{ status|replace("_", " ")|title }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <div class="movement-filter-actions">
+          <button class="btn secondary" type="submit">Filter Rehire</button>
+        </div>
+      </form>
+      <div class="movement-layout rehire-list-layout">
+        <section class="movement-list-panel" aria-label="Rehire request list">
+          <div class="movement-table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Rehire No</th>
+                  <th>Former Employee</th>
+                  <th>Status</th>
+                  <th>Rehire Date</th>
+                  <th>Current Target</th>
+                  <th>Follow-Up</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody data-rehire-list-body data-total="{{ rehire_pagination.total or 0 }}">
+                {% for rehire in rehire_requests %}
+                {% set pending = rehire.integration_status if rehire.integration_status else {} %}
+                <tr data-rehire-row="{{ rehire.id }}">
+                  <td>
+                    <strong>{{ rehire.movement_number }}</strong>
+                    <div class="muted">{{ rehire.created_at or "-" }}</div>
+                  </td>
+                  <td>
+                    <div>{{ rehire.employee_name or "-" }}</div>
+                    <div class="muted">{{ rehire.employee_number or rehire.employee_nik or rehire.employee_id }}</div>
+                  </td>
+                  <td><span class="movement-badge is-{{ rehire.request_status|lower|replace('_', '-') }}">{{ rehire.request_status|replace("_", " ")|title }}</span></td>
+                  <td>{{ rehire.effective_date or "-" }}</td>
+                  <td>
+                    <div>{{ rehire.current_position_name or "-" }}</div>
+                    <div class="muted">{{ rehire.current_department_name or "-" }}</div>
+                  </td>
+                  <td>
+                    {% if pending %}
+                    <span class="movement-badge is-scheduled">Integration Status</span>
+                    {% else %}
+                    <span class="muted">Belum ada status apply</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <button class="btn secondary" type="button" data-rehire-open-detail="{{ rehire.id }}">Detail</button>
+                  </td>
+                </tr>
+                {% else %}
+                <tr data-rehire-empty>
+                  <td colspan="7" class="muted">Belum ada rehire request sesuai filter.</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="movement-table-footer">
+            <span class="muted" data-rehire-total>{{ rehire_pagination.total or 0 }} rehire request ditemukan</span>
+            <span class="muted">Page {{ rehire_pagination.page or 1 }}</span>
+          </div>
+        </section>
+      </div>
+
+      <dialog class="movement-detail-panel rehire-detail-dialog" data-rehire-detail-panel aria-label="Detail rehire request"></dialog>
+    </section>
+
+    <!-- Panel 01: Create Movement -->
+    <section class="hr-binder-panel movement-parent-panel" id="movement-parent-panel-create" role="tabpanel" data-movement-parent-panel="create" {% if movement_parent_tab != 'create' %}hidden{% endif %}>
+      <div class="movement-form-card" data-movement-form-panel aria-labelledby="movement-form-title">
+        <form data-movement-form>
+          <div class="movement-modal-header movement-panel-head movement-panel-head--blue">
+            <div class="movement-panel-head__icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+            </div>
+            <div>
+              <h3 id="movement-form-title">Create Movement</h3>
+              <p class="muted">Pengajuan mutasi, promosi, demosi, rotasi, perubahan status kerja, dan perpanjangan kontrak.</p>
+            </div>
+          </div>
+          <div class="movement-message movement-modal-message is-error" data-movement-modal-message role="alert" tabindex="-1" hidden></div>
+          <div class="movement-modal-body">
+            <input type="hidden" name="movement_id" />
+            <label class="form-row">
+              <span>Employee</span>
+              <select class="input" name="employee_id" required>
+                <option value="">Select employee</option>
+                {% for employee in employees %}
+                {% set option_name = employee.directory_full_name or employee.full_name or employee.name or '-' %}
+                <option value="{{ employee.id }}">{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }} - {{ option_name }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label class="form-row">
+              <span>Movement Type</span>
+              <select class="input" name="movement_type" required>
+                <option value="PROMOTION">Promotion</option>
+                <option value="MUTATION">Mutation</option>
+                <option value="ROTATION">Rotation</option>
+                <option value="DEMOTION">Demotion</option>
+                <option value="EMPLOYMENT_STATUS_CHANGE">Employment Status Change</option>
+                <option value="CONTRACT_EXTENSION">Contract Extension/Renewal</option>
+              </select>
+            </label>
+            <label class="form-row">
+              <span>Effective Date</span>
+              <input class="input" type="date" name="effective_date" required />
+            </label>
+            <label class="form-row" data-movement-single-item>
+              <span>Field</span>
+              <select class="input" name="field_name" required>
+                <option value="position_id">Position</option>
+                <option value="job_level_id">Job Level</option>
+              </select>
+            </label>
+            <label class="form-row" data-movement-single-item>
+              <span>After Value</span>
+              <input class="input" name="after_value" list="movement-employment-status-values" required />
+              <select class="input" name="after_master_value" hidden disabled></select>
+              <datalist id="movement-employment-status-values">
+                <option value="active">Active</option>
+                <option value="probation">Probation</option>
+                <option value="contract">Contract</option>
+                <option value="permanent">Permanent</option>
+                <option value="suspended">Suspended</option>
+                <option value="inactive">Inactive</option>
+                <option value="resigned">Resigned</option>
+                <option value="terminated">Terminated</option>
+                <option value="retired">Retired</option>
+                <option value="blacklisted">Blacklisted / Terblokir</option>
+              </datalist>
+            </label>
+            <div class="form-row form-row--wide" data-movement-contract-fields hidden>
+              <span>Contract Extension Detail</span>
+              <div class="movement-contract-grid">
+                <label class="form-row"><span>Contract Number</span><input class="input" name="contract_number" /></label>
+                <label class="form-row"><span>Contract Type</span><input class="input" name="contract_type" placeholder="contract" /></label>
+                <label class="form-row"><span>Contract Status</span><select class="input" name="contract_status"><option value="active">Active</option><option value="draft">Draft</option><option value="expired">Expired</option><option value="terminated">Terminated</option><option value="archived">Archived</option></select></label>
+                <label class="form-row"><span>Contract Start Date</span><input class="input" type="date" name="contract_start_date" /></label>
+                <label class="form-row"><span>Contract End Date</span><input class="input" type="date" name="contract_end_date" /></label>
+                <label class="form-row"><span>Contract Notes</span><input class="input" name="contract_notes" /></label>
+              </div>
+              <small class="muted">Contract End Date wajib. Field lain dapat diisi bersama dalam satu request.</small>
+            </div>
+            <div class="form-row form-row--wide" data-movement-placement-fields hidden>
+              <span>Operational Placement</span>
+              <div class="movement-contract-grid">
+                <label class="form-row"><span>Client</span><select class="input" name="placement_client_id"><option value="">Select client</option>{% for client in clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></label>
+                <label class="form-row"><span>Site</span><select class="input" name="placement_site_id" disabled><option value="">Select site</option></select></label>
+              </div>
+              <small class="muted">Mutation/Rotation memperbarui Assignment melalui Site. Shift dan work mode tetap dikelola melalui Employee Roster.</small>
+            </div>
+            <label class="form-row">
+              <span>Supporting Document ID</span>
+              <input class="input" name="supporting_document_id" inputmode="numeric" placeholder="Optional document id" />
+            </label>
+            <div class="movement-reason-notes-grid">
+              <label class="form-row">
+                <span>Reason</span>
+                <textarea class="input" name="reason" rows="4" required></textarea>
+              </label>
+              <label class="form-row">
+                <span>Notes</span>
+                <textarea class="input" name="notes" rows="4"></textarea>
+              </label>
+            </div>
+          </div>
+          <div class="movement-modal-footer">
+            <button class="btn secondary" type="button" data-movement-cancel>Cancel</button>
+            <button class="btn" type="submit" data-movement-submit>Save Draft</button>
           </div>
         </form>
-        <div class="movement-layout rehire-list-layout">
-          <section class="movement-list-panel" aria-label="Rehire request list">
-            <div class="movement-table-wrap">
-              <table class="table">
-                <thead>
-                  <tr>
-                    <th>Rehire No</th>
-                    <th>Former Employee</th>
-                    <th>Status</th>
-                    <th>Rehire Date</th>
-                    <th>Current Target</th>
-                    <th>Follow-Up</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody data-rehire-list-body data-total="{{ rehire_pagination.total or 0 }}">
-                  {% for rehire in rehire_requests %}
-                  {% set pending = rehire.integration_status if rehire.integration_status else {} %}
-                  <tr data-rehire-row="{{ rehire.id }}">
-                    <td>
-                      <strong>{{ rehire.movement_number }}</strong>
-                      <div class="muted">{{ rehire.created_at or "-" }}</div>
-                    </td>
-                    <td>
-                      <div>{{ rehire.employee_name or "-" }}</div>
-                      <div class="muted">{{ rehire.employee_number or rehire.employee_nik or rehire.employee_id }}</div>
-                    </td>
-                    <td><span class="movement-badge is-{{ rehire.request_status|lower|replace('_', '-') }}">{{ rehire.request_status|replace("_", " ")|title }}</span></td>
-                    <td>{{ rehire.effective_date or "-" }}</td>
-                    <td>
-                      <div>{{ rehire.current_position_name or "-" }}</div>
-                      <div class="muted">{{ rehire.current_department_name or "-" }}</div>
-                    </td>
-                    <td>
-                      {% if pending %}
-                      <span class="movement-badge is-scheduled">Integration Status</span>
-                      {% else %}
-                      <span class="muted">Belum ada status apply</span>
-                      {% endif %}
-                    </td>
-                    <td>
-                      <button class="btn secondary" type="button" data-rehire-open-detail="{{ rehire.id }}">Detail</button>
-                    </td>
-                  </tr>
-                  {% else %}
-                  <tr data-rehire-empty>
-                    <td colspan="7" class="muted">Belum ada rehire request sesuai filter.</td>
-                  </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-            <div class="movement-table-footer">
-              <span class="muted" data-rehire-total>{{ rehire_pagination.total or 0 }} rehire request ditemukan</span>
-              <span class="muted">Page {{ rehire_pagination.page or 1 }}</span>
-            </div>
-          </section>
-
-        </div>
-
-        <dialog class="movement-detail-panel rehire-detail-dialog" data-rehire-detail-panel aria-label="Detail rehire request"></dialog>
-	      </section>
-
-	  <section class="hr-binder-panel movement-parent-panel" id="movement-parent-panel-create" role="tabpanel" data-movement-parent-panel="create" {% if movement_parent_tab != 'create' %}hidden{% endif %}>
-	    <div class="movement-form-card" data-movement-form-panel aria-labelledby="movement-form-title">
-	      <form data-movement-form>
-	        <div class="movement-modal-header">
-	          <h3 id="movement-form-title">Create Movement</h3>
-	        </div>
-        <div class="movement-message movement-modal-message is-error" data-movement-modal-message role="alert" tabindex="-1" hidden></div>
-        <div class="movement-modal-body">
-          <input type="hidden" name="movement_id" />
-          <label class="form-row">
-            <span>Employee</span>
-            <select class="input" name="employee_id" required>
-              <option value="">Select employee</option>
-              {% for employee in employees %}
-              {% set option_name = employee.directory_full_name or employee.full_name or employee.name or '-' %}
-              <option value="{{ employee.id }}">{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }} - {{ option_name }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label class="form-row">
-            <span>Movement Type</span>
-            <select class="input" name="movement_type" required>
-              <option value="PROMOTION">Promotion</option>
-              <option value="MUTATION">Mutation</option>
-              <option value="ROTATION">Rotation</option>
-              <option value="DEMOTION">Demotion</option>
-              <option value="EMPLOYMENT_STATUS_CHANGE">Employment Status Change</option>
-              <option value="CONTRACT_EXTENSION">Contract Extension/Renewal</option>
-            </select>
-          </label>
-          <label class="form-row">
-            <span>Effective Date</span>
-            <input class="input" type="date" name="effective_date" required />
-          </label>
-          <label class="form-row" data-movement-single-item>
-            <span>Field</span>
-            <select class="input" name="field_name" required>
-              <option value="position_id">Position</option>
-              <option value="job_level_id">Job Level</option>
-            </select>
-          </label>
-          <label class="form-row" data-movement-single-item>
-            <span>After Value</span>
-            <input class="input" name="after_value" list="movement-employment-status-values" required />
-            <select class="input" name="after_master_value" hidden disabled></select>
-            <datalist id="movement-employment-status-values">
-              <option value="active">Active</option>
-              <option value="probation">Probation</option>
-              <option value="contract">Contract</option>
-              <option value="permanent">Permanent</option>
-              <option value="suspended">Suspended</option>
-              <option value="inactive">Inactive</option>
-              <option value="resigned">Resigned</option>
-              <option value="terminated">Terminated</option>
-              <option value="retired">Retired</option>
-              <option value="blacklisted">Blacklisted / Terblokir</option>
-            </datalist>
-          </label>
-          <div class="form-row form-row--wide" data-movement-contract-fields hidden>
-            <span>Contract Extension Detail</span>
-            <div class="movement-contract-grid">
-              <label class="form-row"><span>Contract Number</span><input class="input" name="contract_number" /></label>
-              <label class="form-row"><span>Contract Type</span><input class="input" name="contract_type" placeholder="contract" /></label>
-              <label class="form-row"><span>Contract Status</span><select class="input" name="contract_status"><option value="active">Active</option><option value="draft">Draft</option><option value="expired">Expired</option><option value="terminated">Terminated</option><option value="archived">Archived</option></select></label>
-              <label class="form-row"><span>Contract Start Date</span><input class="input" type="date" name="contract_start_date" /></label>
-              <label class="form-row"><span>Contract End Date</span><input class="input" type="date" name="contract_end_date" /></label>
-              <label class="form-row"><span>Contract Notes</span><input class="input" name="contract_notes" /></label>
-            </div>
-            <small class="muted">Contract End Date wajib. Field lain dapat diisi bersama dalam satu request.</small>
-          </div>
-          <div class="form-row form-row--wide" data-movement-placement-fields hidden>
-            <span>Operational Placement</span>
-            <div class="movement-contract-grid">
-              <label class="form-row"><span>Client</span><select class="input" name="placement_client_id"><option value="">Select client</option>{% for client in clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></label>
-              <label class="form-row"><span>Site</span><select class="input" name="placement_site_id" disabled><option value="">Select site</option></select></label>
-            </div>
-            <small class="muted">Mutation/Rotation memperbarui Assignment melalui Site. Shift dan work mode tetap dikelola melalui Employee Roster.</small>
-          </div>
-          <label class="form-row">
-            <span>Supporting Document ID</span>
-            <input class="input" name="supporting_document_id" inputmode="numeric" placeholder="Optional document id" />
-          </label>
-          <div class="movement-reason-notes-grid">
-            <label class="form-row">
-              <span>Reason</span>
-              <textarea class="input" name="reason" rows="4" required></textarea>
-            </label>
-            <label class="form-row">
-              <span>Notes</span>
-              <textarea class="input" name="notes" rows="4"></textarea>
-            </label>
-          </div>
-        </div>
-	        <div class="movement-modal-footer">
-	          <button class="btn secondary" type="button" data-movement-cancel>Cancel</button>
-	          <button class="btn" type="submit" data-movement-submit>Save Draft</button>
-	        </div>
-	      </form>
-	    </div>
-	  </section>
-    </div>
+      </div>
+    </section>
+  </div>
 
   <div class="movement-modal" data-rehire-modal hidden aria-hidden="true">
     <section class="movement-modal-panel" role="dialog" aria-modal="true" aria-labelledby="rehire-form-title">
@@ -521,5 +580,5 @@
 <script type="application/json" id="rehire-initial-data">{{ rehire_requests|tojson }}</script>
 <script type="application/json" id="movement-capabilities">{{ movement_capabilities|tojson }}</script>
 <script type="application/json" id="movement-master-data">{{ {'departments': departments, 'positions': positions, 'job_levels': job_levels, 'clients': clients, 'sites': sites}|tojson }}</script>
-<script src="{{ url_for('static', filename='js/employee_movement_status.js') }}?v={{ boot_id|default('') }}" defer></script>
+<script src="{{ url_for('static', filename='js/employee_movement_status.js') }}?v={{ boot_id|default('20261007_v2') }}" defer></script>
 {% endblock %}

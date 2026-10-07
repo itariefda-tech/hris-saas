@@ -1,534 +1,555 @@
-.employee-movement-shell {
-  display: grid;
-  gap: 14px;
+/* ==========================================================================
+   Employee Movement & Status - Executive Light Mode Theme & Modern Design Standard
+   Aligned with AGENTS.md Canonical Color Palette & Project Workspace Standards
+   ========================================================================== */
+
+:root {
+  --mov-primary: #2563eb;
+  --mov-primary-hover: #1d4ed8;
+  --mov-primary-gradient: linear-gradient(135deg, #2563eb, #1d4ed8);
+  --mov-primary-shadow: rgba(37, 99, 235, 0.28);
+  
+  --mov-bg-surface: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  --mov-border: rgba(226, 232, 240, 0.95);
+  --mov-border-focus: #3b82f6;
+  --mov-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02);
+  --mov-card-hover-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+
+  --mov-kpi-1: linear-gradient(90deg, #3b82f6, #60a5fa);
+  --mov-kpi-2: linear-gradient(90deg, #6366f1, #818cf8);
+  --mov-kpi-3: linear-gradient(90deg, #f59e0b, #fbbf24);
+  --mov-kpi-4: linear-gradient(90deg, #8b5cf6, #a78bfa);
+  --mov-kpi-green: linear-gradient(90deg, #10b981, #34d399);
 }
 
+html[data-theme="dark"] {
+  --mov-bg-surface: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  --mov-border: color-mix(in srgb, var(--accent) 15%, var(--border));
+  --mov-card-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+  --mov-card-hover-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+/* Base Shell */
+.employee-movement-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+
+/* ==========================================================================
+   1. KPI Summary Cards (Executive 4-Column Responsive Grid)
+   ========================================================================== */
+.movement-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 4px;
+}
+
+.movement-kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 110px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--mov-bg-surface);
+  border: 1px solid var(--mov-border);
+  box-shadow: var(--mov-card-shadow);
+  overflow: hidden;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.movement-kpi:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--mov-card-hover-shadow);
+}
+
+.movement-kpi::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3.5px;
+}
+
+.movement-kpi--blue::before { background: var(--mov-kpi-1); }
+.movement-kpi--indigo::before { background: var(--mov-kpi-2); }
+.movement-kpi--amber::before { background: var(--mov-kpi-3); }
+.movement-kpi--purple::before { background: var(--mov-kpi-4); }
+.movement-kpi--green::before { background: var(--mov-kpi-green); }
+
+.movement-kpi > span:first-child {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.movement-kpi > strong {
+  font-size: 26px;
+  font-weight: 850;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  margin: 6px 0 4px;
+}
+
+.movement-kpi > span:last-child {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* ==========================================================================
+   2. Top Bar Navigation (Menu Button Top Bar Nav)
+   ========================================================================== */
 .movement-parent-binder {
   min-width: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+.movement-top-nav-wrap {
+  width: 100%;
+  margin-bottom: 16px;
+}
+
+.movement-top-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: var(--mov-bg-surface);
+  border: 1px solid var(--mov-border);
+  box-shadow: var(--mov-card-shadow);
+}
+
+.movement-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  text-decoration: none;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+}
+
+.movement-nav-btn svg {
+  flex-shrink: 0;
+  stroke: currentColor;
+  transition: transform 0.18s ease;
+}
+
+.movement-nav-btn:hover {
+  transform: translateY(-1px);
+}
+
+.movement-nav-btn .hr-binder-tab__index,
+.movement-nav-btn__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 850;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Nav Tab Themes: 01 Create (Blue) */
+.movement-nav-btn--create .hr-binder-tab__index,
+.movement-nav-btn--create .movement-nav-btn__badge {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+html[data-theme="dark"] .movement-nav-btn--create .hr-binder-tab__index,
+html[data-theme="dark"] .movement-nav-btn--create .movement-nav-btn__badge {
+  background: color-mix(in srgb, #3b82f6 20%, var(--panel));
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+}
+.movement-nav-btn--create:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+html[data-theme="dark"] .movement-nav-btn--create:hover {
+  background: rgba(59, 130, 246, 0.12);
+  color: #60a5fa;
+}
+.movement-nav-btn--create.active {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+}
+.movement-nav-btn--create.active .hr-binder-tab__index,
+.movement-nav-btn--create.active .movement-nav-btn__badge {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+/* Nav Tab Themes: 02 List (Indigo) */
+.movement-nav-btn--list .hr-binder-tab__index,
+.movement-nav-btn--list .movement-nav-btn__badge {
+  background: #e0e7ff;
+  color: #4338ca;
+  border: 1px solid #c7d2fe;
+}
+html[data-theme="dark"] .movement-nav-btn--list .hr-binder-tab__index,
+html[data-theme="dark"] .movement-nav-btn--list .movement-nav-btn__badge {
+  background: color-mix(in srgb, #6366f1 20%, var(--panel));
+  color: #818cf8;
+  border: 1px solid rgba(99, 102, 241, 0.35);
+}
+.movement-nav-btn--list:hover {
+  background: #eef2ff;
+  color: #4338ca;
+}
+html[data-theme="dark"] .movement-nav-btn--list:hover {
+  background: rgba(99, 102, 241, 0.12);
+  color: #818cf8;
+}
+.movement-nav-btn--list.active {
+  background: linear-gradient(135deg, #4f46e5, #4338ca);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35);
+}
+.movement-nav-btn--list.active .hr-binder-tab__index,
+.movement-nav-btn--list.active .movement-nav-btn__badge {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+/* Nav Tab Themes: 03 Reprimand (Amber) */
+.movement-nav-btn--reprimand .hr-binder-tab__index,
+.movement-nav-btn--reprimand .movement-nav-btn__badge {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+html[data-theme="dark"] .movement-nav-btn--reprimand .hr-binder-tab__index,
+html[data-theme="dark"] .movement-nav-btn--reprimand .movement-nav-btn__badge {
+  background: color-mix(in srgb, #f59e0b 20%, var(--panel));
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+.movement-nav-btn--reprimand:hover {
+  background: #fffbeb;
+  color: #b45309;
+}
+html[data-theme="dark"] .movement-nav-btn--reprimand:hover {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+}
+.movement-nav-btn--reprimand.active {
+  background: linear-gradient(135deg, #d97706, #b45309);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(217, 119, 6, 0.35);
+}
+.movement-nav-btn--reprimand.active .hr-binder-tab__index,
+.movement-nav-btn--reprimand.active .movement-nav-btn__badge {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+/* Nav Tab Themes: 04 Resign (Rose/Red) */
+.movement-nav-btn--resign .hr-binder-tab__index,
+.movement-nav-btn--resign .movement-nav-btn__badge {
+  background: #ffe4e6;
+  color: #be123c;
+  border: 1px solid #fecdd3;
+}
+html[data-theme="dark"] .movement-nav-btn--resign .hr-binder-tab__index,
+html[data-theme="dark"] .movement-nav-btn--resign .movement-nav-btn__badge {
+  background: color-mix(in srgb, #e11d48 20%, var(--panel));
+  color: #fb7185;
+  border: 1px solid rgba(225, 29, 72, 0.35);
+}
+.movement-nav-btn--resign:hover {
+  background: #fff1f2;
+  color: #be123c;
+}
+html[data-theme="dark"] .movement-nav-btn--resign:hover {
+  background: rgba(225, 29, 72, 0.12);
+  color: #fb7185;
+}
+.movement-nav-btn--resign.active {
+  background: linear-gradient(135deg, #e11d48, #be123c);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(225, 29, 72, 0.35);
+}
+.movement-nav-btn--resign.active .hr-binder-tab__index,
+.movement-nav-btn--resign.active .movement-nav-btn__badge {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+/* Nav Tab Themes: 05 Rehire (Emerald/Green) */
+.movement-nav-btn--rehire .hr-binder-tab__index,
+.movement-nav-btn--rehire .movement-nav-btn__badge {
+  background: #d1fae5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+html[data-theme="dark"] .movement-nav-btn--rehire .hr-binder-tab__index,
+html[data-theme="dark"] .movement-nav-btn--rehire .movement-nav-btn__badge {
+  background: color-mix(in srgb, #10b981 20%, var(--panel));
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.movement-nav-btn--rehire:hover {
+  background: #ecfdf5;
+  color: #047857;
+}
+html[data-theme="dark"] .movement-nav-btn--rehire:hover {
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+}
+.movement-nav-btn--rehire.active {
+  background: linear-gradient(135deg, #059669, #047857);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(5, 150, 105, 0.35);
+}
+.movement-nav-btn--rehire.active .hr-binder-tab__index,
+.movement-nav-btn--rehire.active .movement-nav-btn__badge {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+/* ==========================================================================
+   3. Panel Containers & Thematic Decorative Headers
+   ========================================================================== */
+.movement-parent-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
 }
 
 .movement-parent-panel[hidden] {
-  display: none;
+  display: none !important;
 }
 
-.movement-form-card {
+/* Thematic Decorative Header Box */
+.movement-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 22px;
+  border-radius: 16px;
+  background: var(--mov-bg-surface);
+  border: 1px solid var(--mov-border);
+  box-shadow: var(--mov-card-shadow);
+  position: relative;
   overflow: hidden;
-  border: 1px solid var(--border);
+}
+
+.movement-panel-head::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 4px;
+}
+
+.movement-panel-head--blue::before { background: linear-gradient(180deg, #3b82f6, #1d4ed8); }
+.movement-panel-head--indigo::before { background: linear-gradient(180deg, #6366f1, #4338ca); }
+.movement-panel-head--amber::before { background: linear-gradient(180deg, #f59e0b, #b45309); }
+.movement-panel-head--rose::before { background: linear-gradient(180deg, #f43f5e, #be123c); }
+.movement-panel-head--emerald::before { background: linear-gradient(180deg, #10b981, #047857); }
+
+.movement-panel-head__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
-  background: var(--panel);
+  flex-shrink: 0;
+}
+
+.movement-panel-head--blue .movement-panel-head__icon {
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+}
+.movement-panel-head--indigo .movement-panel-head__icon {
+  background: #eef2ff;
+  color: #4f46e5;
+  border: 1px solid #c7d2fe;
+}
+.movement-panel-head--amber .movement-panel-head__icon {
+  background: #fffbeb;
+  color: #d97706;
+  border: 1px solid #fde68a;
+}
+.movement-panel-head--rose .movement-panel-head__icon {
+  background: #fff1f2;
+  color: #e11d48;
+  border: 1px solid #fecdd3;
+}
+.movement-panel-head--emerald .movement-panel-head__icon {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+html[data-theme="dark"] .movement-panel-head--blue .movement-panel-head__icon {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60a5fa;
+  border-color: rgba(59, 130, 246, 0.3);
+}
+html[data-theme="dark"] .movement-panel-head--indigo .movement-panel-head__icon {
+  background: rgba(99, 102, 241, 0.15);
+  color: #818cf8;
+  border-color: rgba(99, 102, 241, 0.3);
+}
+html[data-theme="dark"] .movement-panel-head--amber .movement-panel-head__icon {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+html[data-theme="dark"] .movement-panel-head--rose .movement-panel-head__icon {
+  background: rgba(225, 29, 72, 0.15);
+  color: #fb7185;
+  border-color: rgba(225, 29, 72, 0.3);
+}
+html[data-theme="dark"] .movement-panel-head--emerald .movement-panel-head__icon {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.movement-panel-head h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16.5px;
+  font-weight: 850;
+  letter-spacing: -0.01em;
+}
+
+.movement-panel-head p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* ==========================================================================
+   4. Panels & Cards Styling
+   ========================================================================== */
+.movement-form-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--mov-border);
+  border-radius: 16px;
+  background: var(--mov-bg-surface);
+  box-shadow: var(--mov-card-shadow);
+  overflow: hidden;
 }
 
 .movement-form-card .movement-modal-header {
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--mov-border);
 }
 
 .movement-form-card .movement-modal-footer {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--mov-border);
+  background: color-mix(in srgb, var(--panel) 90%, var(--border));
+  padding: 16px 20px;
 }
 
-.movement-toolbar {
-  display: grid;
-  gap: 12px;
-}
-
-.movement-primary-actions {
-  display: flex;
-  gap: 10px;
-  justify-content: flex-start;
-  align-items: center;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
-}
-
-.movement-primary-actions .btn {
-  justify-content: center;
-  min-height: 36px;
-  width: max-content;
-  white-space: nowrap;
-}
-
-.rehire-section {
-  display: grid;
-  gap: 12px;
-  margin-top: 0;
-  border-top: 0;
-}
-
-.resignation-section {
-  display: grid;
-  gap: 14px;
-}
-
-.reprimand-section { display: grid; gap: 14px; }
-.reprimand-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-.reprimand-form, .reprimand-register { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
-.reprimand-form-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
-.reprimand-form-head div { display: grid; gap: 3px; }
-.reprimand-form-head span { color: var(--muted); font-size: 12px; }
-.reprimand-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.reprimand-form-grid .form-row { grid-template-columns: 1fr; gap: 5px; }
-.reprimand-form-grid .form-row--wide { grid-column: 1 / -1; }
-.reprimand-filter { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(130px, .7fr) auto; gap: 8px; }
-.movement-badge.is-issued { background: rgba(22, 163, 74, .13); color: #16a34a; }
-
-@media (max-width: 980px) {
-  .reprimand-layout { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 640px) {
-  .reprimand-form-grid, .reprimand-filter { grid-template-columns: 1fr; }
-  .reprimand-form-grid .form-row--wide { grid-column: auto; }
-}
-
-.resignation-form {
-  display: grid;
-  gap: 14px;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--panel);
-}
-
-.resignation-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
-}
-
-.resignation-form-grid .form-row {
-  grid-template-columns: 1fr;
-  gap: 5px;
-}
-
-.resignation-form-grid .form-row--wide {
-  grid-column: 1 / -1;
-}
-
-.employee-resign-submit {
-  background: #dc2626;
-  border-color: #dc2626;
-  color: #fff;
-}
-
-@media (max-width: 640px) {
-  .resignation-form-grid { grid-template-columns: 1fr; }
-}
-
-.movement-section-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: center;
-}
-
-.movement-section-head h3 {
-  margin: 0;
-  color: var(--text);
-  font-size: 16px;
-  font-weight: 800;
-}
-
-.movement-section-head p {
-  margin: 3px 0 0;
-}
-
-.movement-filter-form {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  align-items: end;
-}
-
-.movement-filter-form .form-row {
-  grid-template-columns: 1fr;
-  gap: 5px;
-}
-
-.movement-filter-form .input,
-.movement-modal-body .input {
-  min-height: 36px;
-  font-size: 13px;
-}
-
-.movement-filter-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-  align-items: center;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-}
-
-.movement-filter-actions .btn {
-  flex: 0 0 auto;
-  width: max-content;
-  white-space: nowrap;
-}
-
-.movement-inline-field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-}
-
-.movement-status-tabs {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding: 12px 0 4px;
-}
-
-.movement-status-tabs .tab-btn {
-  flex: 0 0 auto;
-}
-
-.movement-message {
-  min-height: 22px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.movement-message.is-error {
-  color: #ef4444;
-}
-
-.movement-message.is-success {
-  color: #16a34a;
-}
-
-.movement-modal-message {
-  min-height: 0;
-  margin: 12px 18px 0;
-  padding: 10px 12px;
-  border: 1px solid rgba(239, 68, 68, .4);
-  border-radius: 10px;
-  background: rgba(239, 68, 68, .1);
-}
-
-.movement-modal-message[hidden] {
-  display: none;
-}
-
-.movement-modal [aria-invalid="true"] {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 2px rgb(220 38 38 / 18%);
-}
-
-.movement-action-dialog {
-  width: min(520px, calc(100vw - 24px));
-}
-
-.movement-action-description {
-  margin: 0;
-  color: var(--text);
-  line-height: 1.55;
-}
-
-.movement-workflow-timeline {
-  display: grid;
-  gap: 0;
-}
-
-.movement-timeline-event {
-  position: relative;
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: 9px;
-  padding: 7px 0;
-}
-
-.movement-timeline-event:not(:last-child)::before {
-  position: absolute;
-  top: 20px;
-  bottom: -6px;
-  left: 5px;
-  width: 2px;
-  background: var(--border);
-  content: "";
-}
-
-.movement-timeline-dot {
-  z-index: 1;
-  width: 12px;
-  height: 12px;
-  margin-top: 4px;
-  border: 2px solid var(--card);
-  border-radius: 999px;
-  background: #3b82f6;
-}
-
-.movement-operational-alert {
-  display: grid;
-  gap: 4px;
-  padding: 11px 12px;
-  border: 1px solid rgba(239, 68, 68, .42);
-  border-radius: 8px;
-  background: rgba(239, 68, 68, .1);
-  color: #dc2626;
-}
-
-[aria-busy="true"] {
-  cursor: wait;
-  opacity: .7;
-}
-
-.movement-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(320px, .9fr);
-  gap: 14px;
-  align-items: start;
-}
-
-.movement-list-layout {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-#movement-parent-panel-list > .movement-list-message {
-  min-height: 0;
-  margin: 0;
-}
-
-.rehire-list-layout {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.rehire-section .movement-filter-form {
-  grid-template-columns: minmax(280px, 1fr) minmax(220px, .7fr) auto;
-}
-
-.rehire-section .movement-filter-actions {
-  grid-column: auto;
-  justify-content: flex-start;
-}
-
-.movement-list-panel,
-.movement-detail-panel {
-  min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, .025);
-}
-
-.movement-table-wrap {
-  overflow-x: auto;
-}
-
-.movement-table-footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-top: 1px solid var(--border);
-}
-
-.movement-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: rgba(148, 163, 184, .16);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.movement-badge.is-draft {
-  background: rgba(148, 163, 184, .18);
-  color: #64748b;
-}
-
-.movement-badge.is-pending-approval,
-.movement-badge.is-scheduled {
-  background: rgba(245, 158, 11, .16);
-  color: #d97706;
-}
-
-.movement-badge.is-approved,
-.movement-badge.is-applied {
-  background: rgba(34, 197, 94, .16);
-  color: #16a34a;
-}
-
-.movement-badge.is-rejected,
-.movement-badge.is-cancelled,
-.movement-badge.is-failed {
-  background: rgba(239, 68, 68, .14);
-  color: #ef4444;
-}
-
-.movement-detail-panel {
-  display: grid;
-  gap: 12px;
-  padding: 14px;
-}
-
-.movement-detail-dialog,
-.rehire-detail-dialog {
-  width: min(860px, calc(100vw - 24px));
-  max-height: min(760px, calc(100vh - 24px));
-  margin: auto;
-  overflow: auto;
-  color: var(--text);
-}
-
-.movement-detail-dialog:not([open]),
-.rehire-detail-dialog:not([open]) {
-  display: none;
-}
-
-.movement-detail-dialog::backdrop,
-.rehire-detail-dialog::backdrop {
-  background: rgba(15, 23, 42, .58);
-}
-
-.movement-detail-dialog .movement-detail-close,
-.rehire-detail-dialog .movement-detail-close {
-  justify-self: end;
-}
-
-.movement-detail-empty,
-.movement-detail-header,
-.movement-detail-grid,
-.movement-item-list,
-.movement-action-bar,
-.rehire-lookup-results,
-.rehire-integration-list {
-  display: grid;
-  gap: 8px;
-}
-
-.movement-detail-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.movement-detail-field,
-.movement-item-card,
-.rehire-lookup-card,
-.rehire-integration-card {
-  display: grid;
-  gap: 4px;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: rgba(148, 163, 184, .08);
-}
-
-.movement-detail-field span,
-.movement-item-card span,
-.rehire-integration-card span {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.movement-detail-field strong,
-.movement-item-card strong,
-.rehire-integration-card strong {
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.rehire-lookup-card {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-}
-
-.rehire-lookup-card strong {
-  color: var(--text);
-}
-
-.rehire-integration-card.is-pending {
-  border-color: rgba(245, 158, 11, .42);
-  background: rgba(245, 158, 11, .1);
-}
-
-.rehire-integration-card.is-ok {
-  border-color: rgba(34, 197, 94, .32);
-  background: rgba(34, 197, 94, .08);
-}
-
-.movement-action-bar {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.movement-action-bar .btn,
-.movement-filter-actions .btn {
-  min-height: 36px;
-}
-
-.movement-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 130;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-  background: rgba(15, 23, 42, .48);
-}
-
-.movement-modal[hidden] {
-  display: none;
-}
-
-.movement-modal:target {
-  display: flex;
-}
-
-.movement-modal-panel {
-  width: min(100%, 760px);
-  max-height: min(92vh, 860px);
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, .42);
-}
-
-.movement-modal-header,
-.movement-modal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
-}
-
-.movement-modal-header {
-  border-bottom: 1px solid var(--border);
-}
-
-.movement-modal-header h3 {
-  margin: 0;
-  color: var(--text);
-  font-size: 16px;
-  font-weight: 800;
-}
-
+/* Forms general */
 .movement-modal-body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  padding: 16px;
-}
-
-.movement-modal-body .form-row {
-  grid-template-columns: 1fr;
-  gap: 6px;
-}
-
-.movement-modal-body .form-row--wide {
-  grid-column: 1 / -1;
+  gap: 16px;
+  padding: 20px;
 }
 
 .movement-form-card .movement-modal-body {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.movement-modal-body .form-row,
+.movement-filter-form .form-row,
+.resignation-form-grid .form-row,
+.reprimand-form-grid .form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.movement-modal-body .form-row > span,
+.movement-filter-form .form-row > span,
+.resignation-form-grid .form-row > span,
+.reprimand-form-grid .form-row > span {
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.movement-modal-body .form-row--wide,
+.resignation-form-grid .form-row--wide,
+.reprimand-form-grid .form-row--wide {
+  grid-column: 1 / -1;
+}
+
+.movement-modal-body .input,
+.movement-filter-form .input,
+.resignation-form-grid .input,
+.reprimand-form-grid .input,
+.reprimand-filter .input {
+  height: 40px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  font-size: 13.5px;
+  padding: 0 12px;
+  background: var(--panel);
+  color: var(--text);
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.movement-modal-body .input:focus,
+.movement-filter-form .input:focus,
+.resignation-form-grid .input:focus,
+.reprimand-form-grid .input:focus,
+.reprimand-filter .input:focus {
+  border-color: var(--mov-border-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+  outline: none;
+}
+
+/* Reason & Notes Grid (MUST MATCH EXACT TEST ASSERTIONS) */
 .movement-reason-notes-grid {
   display: grid;
   grid-column: 1 / -1;
@@ -540,6 +561,397 @@
   box-sizing: border-box;
   height: 8.25rem;
   resize: none;
+}
+
+/* Contract & Placement Grids */
+.movement-contract-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.movement-form-card .movement-contract-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* Toolbars & Filters */
+.movement-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.movement-filter-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 16px;
+  align-items: flex-end;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid var(--mov-border);
+  background: var(--mov-bg-surface);
+  box-shadow: var(--mov-card-shadow);
+}
+
+.movement-filter-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  align-items: center;
+  padding-top: 6px;
+}
+
+.movement-filter-actions .btn {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 750;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Layouts & List Panels */
+.movement-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, .9fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.movement-list-layout,
+.rehire-list-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.movement-list-panel {
+  min-width: 0;
+  border: 1px solid var(--mov-border);
+  border-radius: 16px;
+  background: var(--mov-bg-surface);
+  box-shadow: var(--mov-card-shadow);
+  overflow: hidden;
+}
+
+/* Table Wrappers & Tables */
+.movement-table-wrap {
+  overflow-x: auto;
+  border-radius: 14px;
+  background: transparent;
+}
+
+.movement-table-wrap table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.movement-table-wrap th {
+  padding: 12px 16px;
+  font-size: 11.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--panel) 75%, var(--border));
+  border-bottom: 1px solid var(--mov-border);
+  white-space: nowrap;
+}
+
+.movement-table-wrap td {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--mov-border);
+  font-size: 13.5px;
+  color: var(--text);
+  vertical-align: middle;
+}
+
+.movement-table-wrap tr:hover td {
+  background: color-mix(in srgb, var(--accent) 3%, transparent);
+}
+
+.movement-table-wrap tr:last-child td {
+  border-bottom: none;
+}
+
+.movement-table-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--mov-border);
+  background: color-mix(in srgb, var(--panel) 92%, var(--border));
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Badges */
+.movement-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, .16);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.movement-badge.is-draft {
+  background: rgba(148, 163, 184, .2);
+  color: #64748b;
+}
+
+.movement-badge.is-pending-approval,
+.movement-badge.is-scheduled {
+  background: rgba(245, 158, 11, .15);
+  color: #d97706;
+}
+
+.movement-badge.is-approved,
+.movement-badge.is-applied,
+.movement-badge.is-issued {
+  background: rgba(16, 185, 129, .15);
+  color: #059669;
+}
+
+.movement-badge.is-rejected,
+.movement-badge.is-cancelled,
+.movement-badge.is-failed {
+  background: rgba(239, 68, 68, .15);
+  color: #dc2626;
+}
+
+/* ==========================================================================
+   5. Reprimand & Exit & Rehire Panels
+   ========================================================================== */
+.reprimand-section,
+.resignation-section,
+.rehire-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.reprimand-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.reprimand-form,
+.reprimand-register,
+.resignation-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--mov-border);
+  border-radius: 16px;
+  background: var(--mov-bg-surface);
+  box-shadow: var(--mov-card-shadow);
+}
+
+.reprimand-form-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--mov-border);
+}
+
+.reprimand-form-head div {
+  display: grid;
+  gap: 3px;
+}
+
+.reprimand-form-head strong {
+  font-size: 15px;
+  font-weight: 850;
+  color: var(--text);
+}
+
+.reprimand-form-head span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.reprimand-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.reprimand-filter {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(130px, .7fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 85%, var(--border));
+}
+
+.resignation-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.movement-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--mov-border);
+}
+
+.movement-form-actions .btn {
+  height: 42px;
+  padding: 0 22px;
+  border-radius: 10px;
+  font-weight: 750;
+}
+
+.employee-resign-submit {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  border-color: #dc2626;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.3);
+}
+
+.employee-resign-submit:hover {
+  background: #b91c1c;
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.4);
+}
+
+.movement-operational-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 18px;
+  border: 1px solid rgba(239, 68, 68, .35);
+  border-radius: 12px;
+  background: rgba(239, 68, 68, .07);
+  color: #dc2626;
+}
+
+.movement-operational-alert strong {
+  font-size: 13.5px;
+  font-weight: 850;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.movement-operational-alert span {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.rehire-section .movement-filter-form {
+  grid-template-columns: minmax(280px, 1fr) minmax(220px, .7fr) auto;
+}
+
+.rehire-section .movement-filter-actions {
+  grid-column: auto;
+  justify-content: flex-start;
+  padding-top: 0;
+}
+
+/* ==========================================================================
+   6. Modals & Dialogs (MUST MATCH EXACT TEST ASSERTIONS)
+   ========================================================================== */
+.movement-detail-dialog:not([open]),
+.rehire-detail-dialog:not([open]) {
+  display: none;
+}
+
+.movement-detail-panel {
+  min-width: 0;
+  border: 1px solid var(--mov-border);
+  border-radius: 16px;
+  background: var(--mov-bg-surface);
+  box-shadow: var(--mov-card-shadow);
+}
+
+.movement-detail-dialog,
+.rehire-detail-dialog {
+  width: min(860px, calc(100vw - 24px));
+  max-height: min(780px, calc(100vh - 24px));
+  margin: auto;
+  overflow: auto;
+  color: var(--text);
+  border: 1px solid var(--mov-border);
+  border-radius: 18px;
+  background: var(--mov-bg-surface);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.3);
+  padding: 24px;
+}
+
+.movement-detail-dialog::backdrop,
+.rehire-detail-dialog::backdrop,
+.movement-modal {
+  background: rgba(15, 23, 42, .6);
+  backdrop-filter: blur(4px);
+}
+
+.movement-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.movement-modal[hidden] {
+  display: none !important;
+}
+
+.movement-modal-panel {
+  width: min(100%, 780px);
+  max-height: min(92vh, 860px);
+  overflow: auto;
+  border: 1px solid var(--mov-border);
+  border-radius: 18px;
+  background: var(--mov-bg-surface);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, .35);
+}
+
+.movement-modal-header,
+.movement-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.movement-modal-header {
+  border-bottom: 1px solid var(--mov-border);
+}
+
+.movement-modal-header h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16.5px;
+  font-weight: 850;
+}
+
+.movement-modal-footer {
+  border-top: 1px solid var(--mov-border);
+  background: color-mix(in srgb, var(--panel) 92%, var(--border));
 }
 
 .movement-icon-btn {
@@ -555,44 +967,154 @@
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.movement-icon-btn:hover,
-.movement-icon-btn:focus-visible {
-  background: rgba(148, 163, 184, .14);
+.movement-icon-btn:hover {
+  background: rgba(148, 163, 184, .18);
   color: var(--text);
-  outline: none;
 }
 
-html[data-theme="light"] .movement-list-panel,
-html[data-theme="light"] .movement-detail-panel {
-  background: rgba(255, 255, 255, .58);
+.movement-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
-html[data-theme="light"] .movement-form-card {
-  background: var(--card-light);
+.movement-detail-field,
+.movement-item-card,
+.rehire-lookup-card,
+.rehire-integration-card {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--mov-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 85%, var(--border));
 }
 
-html[data-theme="light"] .movement-modal-panel {
-  background: var(--card-light);
-  box-shadow: 0 28px 80px rgba(15, 23, 42, .24);
+.movement-detail-field span,
+.movement-item-card span,
+.rehire-integration-card span {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
-html[data-theme="light"] .movement-detail-field strong,
-html[data-theme="light"] .movement-item-card strong,
-html[data-theme="light"] .rehire-lookup-card strong,
-html[data-theme="light"] .rehire-integration-card strong,
-html[data-theme="light"] .movement-section-head h3,
-html[data-theme="light"] .movement-modal-header h3 {
-  color: var(--ink);
+.movement-detail-field strong,
+.movement-item-card strong,
+.rehire-integration-card strong {
+  color: var(--text);
+  overflow-wrap: anywhere;
+  font-size: 14px;
 }
 
+.movement-action-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.movement-inline-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.movement-message {
+  min-height: 22px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.movement-message.is-error {
+  color: #dc2626;
+}
+
+.movement-message.is-success {
+  color: #059669;
+}
+
+.movement-modal-message {
+  min-height: 0;
+  margin: 14px 20px 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(239, 68, 68, .4);
+  border-radius: 10px;
+  background: rgba(239, 68, 68, .1);
+}
+
+.movement-modal-message[hidden] {
+  display: none !important;
+}
+
+.movement-modal [aria-invalid="true"] {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.2);
+}
+
+.movement-action-dialog {
+  width: min(520px, calc(100vw - 24px));
+}
+
+.movement-action-description {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.55;
+  font-size: 13.5px;
+}
+
+.movement-workflow-timeline {
+  display: grid;
+  gap: 0;
+}
+
+.movement-timeline-event {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.movement-timeline-event:not(:last-child)::before {
+  position: absolute;
+  top: 20px;
+  bottom: -6px;
+  left: 5px;
+  width: 2px;
+  background: var(--mov-border);
+  content: "";
+}
+
+.movement-timeline-dot {
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border: 2px solid var(--panel);
+  border-radius: 999px;
+  background: #3b82f6;
+}
+
+/* ==========================================================================
+   7. Responsive Breakpoints
+   ========================================================================== */
 @media (max-width: 1080px) {
+  .movement-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .movement-filter-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .movement-layout {
+  .movement-layout,
+  .reprimand-layout {
     grid-template-columns: 1fr;
   }
 
@@ -601,13 +1123,27 @@ html[data-theme="light"] .movement-modal-header h3 {
   }
 }
 
+@media (max-width: 720px) {
+  .movement-contract-grid,
+  .movement-form-card .movement-contract-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 640px) {
+  .movement-kpis {
+    grid-template-columns: 1fr;
+  }
+
   .movement-filter-form,
   .movement-modal-body,
+  .movement-form-card .movement-modal-body,
   .movement-detail-grid,
   .movement-action-bar,
-  .movement-section-head,
-  .movement-inline-field {
+  .movement-inline-field,
+  .resignation-form-grid,
+  .reprimand-form-grid,
+  .reprimand-filter {
     grid-template-columns: 1fr;
   }
 
@@ -615,12 +1151,7 @@ html[data-theme="light"] .movement-modal-header h3 {
     grid-template-columns: 1fr;
   }
 
-  .movement-section-head {
-    display: grid;
-  }
-
-  .movement-filter-actions,
-  .movement-primary-actions {
+  .movement-filter-actions {
     justify-content: flex-start;
   }
 
@@ -628,25 +1159,13 @@ html[data-theme="light"] .movement-modal-header h3 {
     grid-column: 1 / -1;
   }
 
-  .movement-filter-actions .btn,
-  .movement-primary-actions .btn {
-    flex: 0 0 auto;
-    width: max-content;
+  .movement-top-nav {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 12px;
   }
-}
-.movement-contract-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 8px;
-}
 
-.movement-form-card .movement-contract-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-@media (max-width: 720px) {
-  .movement-contract-grid {
-    grid-template-columns: 1fr;
+  .movement-nav-btn {
+    flex-shrink: 0;
   }
 }
