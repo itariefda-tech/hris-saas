@@ -28,7 +28,7 @@ def page(request):
         active="employees", employee_tab="list", theme="dark",
         url_for=lambda endpoint, **kw: "/static/" + kw["filename"]
         if endpoint == "static" else "/" + endpoint,
-        get_flashed_messages=lambda: [],
+        get_flashed_messages=lambda **kwargs: [],
     )
     overrides = getattr(request, "param", {})
     render_context["permissions"].update(overrides.get("permissions", {}))

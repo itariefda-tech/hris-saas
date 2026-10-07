@@ -336,6 +336,28 @@ delete is exposed.
 
 ## 8. UI and navigation map
 
+Action notifications use one shared document-level renderer:
+`templates/components/floating_notifications.html`,
+`static/css/floating_notifications.css`, and
+`static/js/floating_notifications.js`. Flask flash messages are consumed once with
+categories and deduplicated after redirects. The fixed stack sits above custom
+modals and outside panel layout from the initial server render, including without
+JavaScript. With JavaScript, a manual popover also uses the browser top layer;
+while a native modal dialog is open, the stack is hosted inside it so the close
+controls remain interactive, then returns to the document body when it closes.
+Transient dashboard feedback explicitly marked `data-floating-feedback`
+is forwarded to that stack while its existing handler, selector, response contract,
+and DOM owner stay intact. Contextual help, readiness/publication notices, and field
+validation remain owned by their page. Authentication's dedicated form feedback is
+a separate existing UI surface.
+
+Success/info cards auto-dismiss after eight seconds; hover, keyboard focus, and a
+hidden document pause this timer. Error/warning cards have no stack auto-dismiss.
+Existing handlers can still explicitly clear their source and its card. Close
+controls, theme tokens, safe text rendering, responsive bounds, and live-region
+semantics belong to the shared component. Notifications create no database owner
+or cross-page persistence; a consumed Flask flash does not repeat on refresh.
+
 ```text
 Public
 ├── Login

@@ -23,6 +23,7 @@
   <title>{{ (employee_scope_display.primary_value.split(',')[0] if employee_scope_display and employee_scope_display.primary_value else "Pegawai") }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/employee_mobile.css', v='legacy-functional-parity-20260915') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/floating_notifications.css') }}?v={{ boot_id|default('') }}" />
 </head>
 <body class="employee-body" data-email="{{ user.email }}" data-dashboard-home="{{ url_for('dashboard_employee') }}" data-initial-pane="{{ 1 if legacy_report else 0 }}">
   <script id="legacyCapabilities" type="application/json">{{ legacy_capabilities|default({}, true)|tojson }}</script>
@@ -249,7 +250,7 @@
               </div>
             </div>
 
-            <div class="presence-toast" id="attToast" role="status" aria-live="polite"></div>
+            <div class="presence-toast" id="attToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
             <div class="sr-only" id="checkinStatus">Check-in: -</div>
             <div class="sr-only" id="checkoutStatus">Check-out: -</div>
           </div>
@@ -400,7 +401,7 @@
             <p class="muted">Ganti password secara berkala untuk keamanan.</p>
             <button class="btn primary full" id="btnOpenChangePassword" type="button" data-i18n="modal.change_password">Ganti Password</button>
           </div>
-          <div class="leave-toast" id="leaveToast" role="status" aria-live="polite"></div>
+          <div class="leave-toast" id="leaveToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
         </section>
 
         <section class="swipe-pane patrol-ops-pane" data-pane="2" aria-label="Patrol / Guard Tour"{% if not legacy_capabilities.guard_tour %} hidden{% endif %}>
@@ -435,7 +436,7 @@
               <button class="btn primary" id="btnPatrolStart" type="button" data-i18n="patrol.start">Mulai Patrol</button>
               <button class="btn secondary" id="btnPatrolRefresh" type="button" data-i18n="common.refresh">Refresh</button>
             </div>
-            <div class="presence-toast patrol-toast" id="patrolToast" role="status" aria-live="polite"></div>
+            <div class="presence-toast patrol-toast" id="patrolToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
           </div>
 
           <div class="card mobile-card patrol-input-card">
@@ -535,7 +536,7 @@
                 <button class="btn secondary" type="button" data-patrol-ops-quick="handover">Handover</button>
                 <button class="btn danger" type="button" id="btnPatrolOpsEmergency">Emergency</button>
               </div>
-              <div class="patrol-ops-alert warning" id="patrolOpsAlert" role="alert" aria-live="assertive">
+              <div class="patrol-ops-alert warning" id="patrolOpsAlert" role="alert" aria-live="assertive" data-floating-feedback>
                 Modul Patroli Ops sedang memuat. Jika pesan ini tidak berubah, refresh halaman.
               </div>
               <input type="hidden" id="patrolOpsCategory" name="category" value="activity" />
@@ -571,7 +572,7 @@
               <input class="input" id="patrolOpsPhoto" name="photo" type="file" accept="image/*" capture="environment" />
               <button class="btn primary full" id="btnPatrolOpsSubmit" type="submit">Kirim Aktivitas</button>
             </form>
-            <div class="presence-toast patrol-toast" id="patrolOpsToast" role="status" aria-live="polite"></div>
+            <div class="presence-toast patrol-toast" id="patrolOpsToast" role="status" aria-live="polite" data-floating-feedback="show"></div>
           </div>
 
           <div class="card mobile-card card-collapsible" id="patrol-ops-history-card" data-collapsible>
@@ -645,7 +646,7 @@
                   <textarea class="input" id="employeeChatMessageInput" rows="3" placeholder="Tulis pesan operasional"></textarea>
                   <button class="btn primary full" id="employeeChatSendButton" type="submit">Kirim Pesan</button>
                 </form>
-                <div class="presence-toast" id="employeeChatToast" role="status" aria-live="polite"></div>
+                <div class="presence-toast" id="employeeChatToast" role="status" aria-live="polite" data-floating-feedback></div>
               </div>
               <div class="employee-comm-meta-grid">
                 <div class="employee-comm-card employee-comm-side-card" data-legacy-feature="announcement"{% if not legacy_capabilities.announcement %} hidden{% endif %}>
@@ -755,7 +756,7 @@
   <div class="modal" id="employee-profile-modal" aria-hidden="true">
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="employee-profile-title">
       <div class="modal-title" id="employee-profile-title">Lengkapi Data Pegawai</div>
-      <div class="alert info" id="employee-profile-msg" style="display:none;"></div>
+      <div class="alert info" id="employee-profile-msg" style="display:none;" data-floating-feedback></div>
       <form id="employee-profile-form" class="stack">
         <div class="form-row">
           <label class="label" for="emp-nip">NIP</label>
@@ -818,7 +819,7 @@
           <button class="btn secondary" type="button" id="btnCloseChangePassword" data-i18n="common.cancel">Batal</button>
         </div>
       </form>
-      <div class="alert info" id="changePasswordAlert" style="display:none;"></div>
+      <div class="alert info" id="changePasswordAlert" style="display:none;" data-floating-feedback></div>
     </div>
   </div>
 
@@ -1485,5 +1486,6 @@
       });
     })();
   </script>
+  {% include "components/floating_notifications.html" %}
 </body>
 </html>

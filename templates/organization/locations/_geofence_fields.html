@@ -1,0 +1,18 @@
+{# Shared fields for the canonical sites geofence; prefix keeps IDs unique. #}
+<div class="site-geofence-fields">
+  <div class="site-form-field">
+    <label for="{{ geofence_prefix }}-lat">Latitude</label>
+    <input class="input" id="{{ geofence_prefix }}-lat" type="number" name="latitude" value="{{ geofence_site.latitude if geofence_site.latitude is not none else '' }}" step="any" min="-90" max="90" required />
+    <small class="muted">-90 hingga 90</small>
+  </div>
+  <div class="site-form-field">
+    <label for="{{ geofence_prefix }}-lon">Longitude</label>
+    <input class="input" id="{{ geofence_prefix }}-lon" type="number" name="longitude" value="{{ geofence_site.longitude if geofence_site.longitude is not none else '' }}" step="any" min="-180" max="180" required />
+    <small class="muted">-180 hingga 180</small>
+  </div>
+  <div class="site-form-field">
+    <label for="{{ geofence_prefix }}-radius">Radius (meter)</label>
+    <input class="input" id="{{ geofence_prefix }}-radius" type="number" name="radius_meters" value="{{ geofence_site.radius_meters if geofence_site.radius_meters is not none else '' }}" step="1" min="1" required />
+    <small class="muted">Jarak dari titik koordinat</small>
+  </div>
+</div>

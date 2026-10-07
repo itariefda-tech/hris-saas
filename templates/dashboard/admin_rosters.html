@@ -4,6 +4,7 @@
 {% set subtitle = "" %}
 
 {% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/roster_copy_modal.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/roster_workspace.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/project_matrix.css') }}?v={{ boot_id|default('') }}" />
@@ -1354,9 +1355,6 @@
 {% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
 <div id="rosterWorkspace" class="hr-settings-shell roster-workspace{% if roster_tab == 'rotation' %} roster-group-workspace{% endif %}{% if project_context %} project-workspace project-roster-workspace{% endif %}">
 <div class="roster-shell{% if project_context %} project-binder-frame{% endif %}" data-roster-ui data-project-site-id="{{ project_context.site_id if project_context else '' }}">
-  {% for msg in get_flashed_messages() %}
-  <div class="alert info" role="status" aria-live="polite">{{ msg }}</div>
-  {% endfor %}
 
    {% if roster_tab in ["daily", "rotation"] %}
   {% set roster_publication_attention = not active_roster_publication or not active_roster_publication.consistency.ok %}
@@ -1364,7 +1362,6 @@
   <div class="modal" id="rosterImportModal" aria-hidden="true" data-open-on-load="{{ 'true' if open_roster_import else 'false' }}">
     <div class="modal-card roster-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterImportTitle" tabindex="-1">
       <div class="modal-head"><h3 id="rosterImportTitle">Import Roster</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Import Roster">×</button></div>
-      {% if open_roster_import %}{% for msg in get_flashed_messages() %}<div class="alert info" role="status">{{ msg }}</div>{% endfor %}{% endif %}
     <form class="roster-tool-card" method="post" action="{{ url_for('admin.rosters_import') }}" enctype="multipart/form-data" data-roster-import>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="month" value="{{ month_key }}" />
@@ -1544,7 +1541,7 @@
           <fieldset{% if not daily_project %} disabled{% endif %}>
             <div class="daily-shift-setup-rows" data-daily-shift-setup-rows hidden></div>
           </fieldset>
-          <div class="alert" data-daily-shift-setup-message role="status" tabindex="-1" hidden></div>
+          <div class="alert" data-daily-shift-setup-message role="status" tabindex="-1" hidden data-floating-feedback></div>
           <div class="btn-row daily-shift-setup-actions" hidden>
             <button class="btn secondary" type="button" data-daily-shift-add aria-label="Tambah Shift" title="Tambah Shift">+</button>
             <button class="btn primary daily-shift-setup-save" type="submit" data-daily-shift-setup-save aria-label="Simpan Shift" title="Simpan Shift"{% if not daily_project %} disabled{% endif %}><svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M5 4h11l3 3v13H5zM8 4v6h8V4M8 20v-6h8v6"/></svg></button>
@@ -1624,7 +1621,7 @@
         <div class="modal-card roster-preview-modal-card" role="dialog" aria-modal="true" aria-labelledby="dailyRosterPreviewTitle" tabindex="-1">
           <div class="modal-head"><h3 id="dailyRosterPreviewTitle">Previes roster harian</h3><button class="mini-btn" type="button" data-daily-preview-close aria-label="Edit">×</button></div>
           <div data-daily-preview-content></div>
-          <div class="alert" data-daily-preview-message role="status" tabindex="-1" hidden></div>
+          <div class="alert" data-daily-preview-message role="status" tabindex="-1" hidden data-floating-feedback></div>
           <div class="roster-preview-applying" data-daily-preview-loading role="status" aria-live="polite" hidden><span class="roster-preview-applying__spinner" aria-hidden="true"></span><span>Please wait…</span></div>
           <div class="btn-row"><button class="btn secondary" type="button" data-daily-preview-close>Edit</button><button class="btn primary" type="button" data-daily-preview-apply disabled>Apply</button></div>
         </div>
@@ -1868,10 +1865,13 @@
   </div>
 
   <div class="modal" id="rosterCopyTargetModal" aria-hidden="true">
-    <div class="modal-card roster-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterCopyTargetTitle" tabindex="-1">
-      <button class="mini-btn" type="button" data-modal-close aria-label="Tutup Salin Roster">×</button>
-      <h3 id="rosterCopyTargetTitle">Salin Roster Terpilih</h3>
-      <form class="roster-tool-card" method="post" action="{{ url_for('admin.rosters_copy') }}" data-roster-copy>
+    <div class="modal-card roster-import-modal-card roster-copy-target-card" role="dialog" aria-modal="true" aria-labelledby="rosterCopyTargetTitle" tabindex="-1">
+      <header class="roster-copy-header">
+        <span class="roster-copy-header__icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></span>
+        <div class="roster-copy-header__text"><h3 id="rosterCopyTargetTitle">Salin Roster Terpilih</h3><p>Salin jadwal ke periode target yang baru.</p></div>
+        <button class="mini-btn" type="button" data-modal-close aria-label="Tutup Salin Roster">&times;</button>
+      </header>
+      <form class="roster-tool-card roster-copy-form" method="post" action="{{ url_for('admin.rosters_copy') }}" data-roster-copy>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="copy_mode" value="selected" />
         <input type="hidden" name="month" value="{{ month_key }}" />
@@ -1879,10 +1879,10 @@
         <input type="hidden" name="employee_user_id" value="{{ filters.employee_user_id or '' }}" />
         <input type="hidden" name="return_roster_tab" value="{{ roster_tab }}" />
         <div data-copy-selected-inputs></div>
-        <p class="muted" data-copy-selection-summary></p>
-        <p class="muted">Tanggal sumber paling awal dipindahkan ke tanggal target. Jarak antarhari tetap sama. Target yang sudah memiliki roster akan ditolak; pilih tanggal yang masih kosong.</p>
+        <div class="roster-copy-selection"><span>Roster sumber</span><p data-copy-selection-summary></p></div>
+        <div class="roster-copy-guidance"><p>Tanggal sumber paling awal dipindahkan ke tanggal target. Jarak antarhari tetap sama.</p><p>Target yang sudah memiliki roster akan ditolak. Pilih tanggal yang masih kosong.</p></div>
         <div class="form-row"><label class="label" for="copy-target-from">Tanggal Target Mulai</label><input class="input" id="copy-target-from" type="date" name="target_from" required /></div>
-        <div class="btn-row"><button class="btn secondary" type="button" data-modal-close>Batal</button><button class="btn primary" type="submit">Salin Roster</button></div>
+        <footer class="roster-copy-footer"><button class="btn secondary" type="button" data-modal-close>Batal</button><button class="btn primary" type="submit">Salin Roster</button></footer>
       </form>
     </div>
   </div>
@@ -2031,7 +2031,7 @@
         <input type="hidden" name="site_id" value="{{ daily_project.id if daily_project else (rotation_project.id if rotation_project else (filters.site_id or '')) }}" />
         <input type="hidden" name="return_roster_tab" value="{{ roster_tab or 'daily' }}" />
 
-        <div class="alert" data-roster-signatures-alert role="status" hidden></div>
+        <div class="alert" data-roster-signatures-alert role="status" hidden data-floating-feedback></div>
 
         <div class="roster-signatures-grid">
           <!-- 1. Diperiksa & Disetujui (1) -->
@@ -2165,7 +2165,7 @@
         <input type="hidden" name="site_id" id="matrixShiftSetupSiteId" value="{{ daily_project.id if daily_project else (rotation_project.id if rotation_project else (filters.site_id or '')) }}" />
         <input type="hidden" name="return_roster_tab" value="{{ roster_tab or 'daily' }}" />
 
-        <div class="alert" data-matrix-shift-setup-alert role="status" hidden></div>
+        <div class="alert" data-matrix-shift-setup-alert role="status" hidden data-floating-feedback></div>
 
         {% if not (daily_project or rotation_project or filters.site_id) %}
         <div class="form-row" style="margin-bottom: 14px;">

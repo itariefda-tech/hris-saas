@@ -6,6 +6,7 @@
   <title>{{ (hris_brand_title or "HRIS PRO") }} - Workforce Control</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v={{ boot_id|default('') }}" />
   {% block head_extra %}{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/floating_notifications.css') }}?v={{ boot_id|default('') }}" />
 </head>
 <body>
   {% block body %}{% endblock %}
@@ -21,5 +22,6 @@
   <script src="{{ url_for('static', filename='js/i18n.js') }}?v={{ boot_id|default('') }}"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}?v={{ boot_id|default('') }}"></script>
   <script src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>
+  {% include "components/floating_notifications.html" %}
 </body>
 </html>

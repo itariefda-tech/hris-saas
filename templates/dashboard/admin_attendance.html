@@ -252,7 +252,7 @@
         </div>
       </form>
       <div class="attendance-filter-helper attendance-report-helper" id="attendanceReportHelper">{{ helper_text }}</div>
-      <div class="alert error" id="attendanceReportAlert" style="display:none; margin-bottom:16px;"></div>
+      <div class="alert error" id="attendanceReportAlert" style="display:none; margin-bottom:16px;" data-floating-feedback></div>
 
       {% elif report_view == 'range' %}
       <!-- Range View: Modern 1-Row Toolbar (Refresh, Filter Dropdown, and Search aligned right) -->
@@ -386,7 +386,7 @@
         </div>
       </div>
       <div class="attendance-filter-helper attendance-report-helper" id="attendanceReportHelper">{{ helper_text }}</div>
-      <div class="alert error" id="attendanceReportAlert" style="display:none; margin-bottom:16px;"></div>
+      <div class="alert error" id="attendanceReportAlert" style="display:none; margin-bottom:16px;" data-floating-feedback></div>
 
       {% else %}
       <!-- Live Presensi: Tanpa form filter, menampilkan live kehadiran today -->
@@ -397,7 +397,7 @@
         </svg>
         {{ helper_text }}
       </div>
-      <div class="alert error" id="attendanceReportAlert" style="display:none; margin-bottom:16px;"></div>
+      <div class="alert error" id="attendanceReportAlert" style="display:none; margin-bottom:16px;" data-floating-feedback></div>
       {% endif %}
 
       {% if report_view == 'matrix' and matrix_data %}
@@ -773,9 +773,7 @@
   </section>
   {% endif %}
 
-  {% for msg in get_flashed_messages() %}
-  <div class="alert info" style="margin-top:16px;">{{ msg }}</div>
-  {% endfor %}
+
 
 </div>
 

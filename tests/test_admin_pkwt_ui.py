@@ -17,7 +17,7 @@ def test_pkwt_template_uses_dashboard_body_block():
 def test_pkwt_template_renders_workspace_and_api_loader():
     environment = Environment(loader=FileSystemLoader(str(ROOT / "templates")))
     environment.globals["url_for"] = lambda endpoint, **values: f"/{endpoint}"
-    environment.globals["get_flashed_messages"] = lambda: []
+    environment.globals["get_flashed_messages"] = lambda **kwargs: []
     template = environment.get_template("dashboard/admin_pkwt.html")
     html = template.render(
         user=type("User", (), {"email": "hr@example.test", "role": "hr_superadmin", "selfie_path": None, "must_change_password": False})(),

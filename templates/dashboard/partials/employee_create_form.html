@@ -2,7 +2,7 @@
 {% from "dashboard/employees/_recorded_data.html" import section as recorded_section %}
 <form id="employee-create-form" method="post" action="{{ form_action or url_for('admin.employees_create') }}" enctype="multipart/form-data" data-initial-tab="{{ active_tab|default('personal') }}" data-initial-section="{{ active_section|default(request.args.get('section', '')) }}"{% if employee_create_mode is defined %} data-create-initial-mode="{{ employee_create_mode }}" data-create-mode="{{ employee_create_mode }}"{% endif %}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-  <div class="alert error employee-submit-alert" data-employee-submit-alert role="alert" tabindex="-1" hidden></div>
+  <div class="alert error employee-submit-alert" data-employee-submit-alert role="alert" tabindex="-1" hidden data-floating-feedback></div>
   <div class="employee-create-binder-toolbar">
   <nav class="tabs hr-binder-tabs employee-create-parent-tabs" role="tablist" aria-label="{{ employee_form_label|default('Add Employee') }} Parent Tabs">
     <button class="tab-btn hr-binder-tab employee-create-parent-tab active is-active" type="button" role="tab" aria-selected="true" data-employee-create-parent-tab="personal" aria-controls="employee-create-parent-panel-personal"><span class="hr-binder-tab__index">01</span><span class="hr-binder-tab__label">Personal</span></button>
@@ -324,7 +324,7 @@
             </div>
 
             <!-- Alert notification box for asynchronous feedback -->
-            <div class="employee-doc-alert" data-doc-alert role="alert" hidden></div>
+            <div class="employee-doc-alert" data-doc-alert role="alert" hidden data-floating-feedback></div>
 
             <!-- Document List Table -->
             <div class="employee-doc-section-card">
@@ -674,14 +674,14 @@
       <input class="input" id="employee-nip-preview" type="text" value="YYMMDDKKXXXXX" readonly data-employee-nip-preview />
     </div>
     <p class="employee-create-note">NIP dibentuk dari tanggal pertama masuk, kode kelompok pegawai, dan nomor urut sistem.</p>
-    <div class="alert error" data-employee-nip-error hidden></div>
+    <div class="alert error" data-employee-nip-error hidden data-floating-feedback></div>
     <div class="employee-nip-dialog-actions">
       <button class="btn secondary" type="button" data-employee-nip-close>Batal</button>
       <button class="btn" type="submit" data-employee-nip-generate>Generate NIP</button>
     </div>
   </form>
 </dialog>
-<div class="alert success employee-nip-success" data-employee-nip-success hidden role="status">NIP berhasil dibuat.</div>
+<div class="alert success employee-nip-success" data-employee-nip-success hidden role="status" data-floating-feedback>NIP berhasil dibuat.</div>
 <style>
   .employee-required-mark{color:#dc2626;font-weight:700}.employee-submit-alert{margin-bottom:14px}.employee-nip-field{display:flex;align-items:center;gap:8px;min-width:0}.employee-nip-field .input{min-width:0;flex:1}.employee-nip-generate-button{flex:0 0 auto;padding-inline:12px}.employee-nip-dialog{width:min(520px,calc(100vw - 32px));padding:0;border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--text);box-shadow:0 24px 70px rgba(15,23,42,.28)}.employee-nip-dialog::backdrop{background:rgba(15,23,42,.58)}.employee-nip-dialog-card{display:grid;gap:14px;padding:18px}.employee-nip-dialog-header,.employee-nip-dialog-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}.employee-nip-dialog-header h3{margin:0}.employee-nip-dialog-actions{justify-content:flex-end}.employee-nip-success{position:fixed;right:20px;bottom:20px;z-index:1000}@media(max-width:560px){.employee-nip-field{align-items:stretch;flex-direction:column}.employee-nip-generate-button{align-self:flex-start}.employee-nip-dialog-actions{align-items:stretch;flex-direction:column-reverse}.employee-nip-dialog-actions .btn{width:100%}}
 </style>

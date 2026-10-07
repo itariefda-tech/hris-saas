@@ -102,8 +102,8 @@
           <p class="org-card__subtitle">Daftarkan lokasi operasional, koordinat geofence, dan skema periode gaji</p>
         </div>
       </div>
-      <button class="btn secondary btn-compact" type="button" id="toggleAddSiteBtn">
-        <span id="toggleAddSiteIcon">{% if is_add_site_open %}&minus;{% else %}&#43;{% endif %}</span> <span id="toggleAddSiteText">{% if is_add_site_open %}Ciutkan Form{% else %}Buka Form{% endif %}</span>
+      <button class="btn secondary org-collapse-button" type="button" id="toggleAddSiteBtn" aria-controls="addSiteBody" aria-expanded="{{ 'true' if is_add_site_open else 'false' }}" aria-label="{{ 'Ciutkan Form' if is_add_site_open else 'Buka Form' }}" title="{{ 'Ciutkan Form' if is_add_site_open else 'Buka Form' }}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
     </header>
 
@@ -362,14 +362,20 @@
 
 {# Edit Modals #}
 {% for s in sites %}
-<div class="modal" id="site-edit-{{ s.id }}" aria-hidden="true">
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="site-edit-title-{{ s.id }}" style="border-radius:16px;">
-    <div class="modal-title" id="site-edit-title-{{ s.id }}">Edit Site: {{ s.name }}</div>
-    <div class="stack">
-      <form id="site-edit-form-{{ s.id }}" method="post" action="{{ url_for('organization.locations_update', site_id=s.id) }}" class="org-form-grid" style="grid-template-columns:1fr 1fr;">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+<div class="modal site-edit-modal" id="site-edit-{{ s.id }}" aria-hidden="true">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="site-edit-title-{{ s.id }}" tabindex="-1">
+    <header class="site-edit-header">
+      <span class="site-edit-header__icon" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 12-9 12S3 17 3 10a9 9 0 1 1 18 0Z"/><circle cx="12" cy="10" r="3"/></svg></span>
+      <div class="site-edit-header__text"><h3 id="site-edit-title-{{ s.id }}">Edit Project</h3><p>{{ s.name }}</p></div>
+      <button class="mini-btn" type="button" data-modal-close aria-label="Tutup Edit Project">&times;</button>
+    </header>
+    <form id="site-edit-form-{{ s.id }}" method="post" action="{{ url_for('organization.locations_update', site_id=s.id) }}" class="site-edit-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <section class="site-form-section" aria-labelledby="site-identity-title-{{ s.id }}">
+        <h4 id="site-identity-title-{{ s.id }}">Informasi Project</h4>
+        <div class="site-form-grid">
         {% if site_context.get("show_client_selector") %}
-        <div class="org-form-row">
+        <div class="site-form-field">
           <label class="label" for="site-client-{{ s.id }}">Client</label>
           <select class="input" id="site-client-{{ s.id }}" name="client_id" required>
             <option value="" {% if not s.client_id %}selected{% endif %}>Pilih client</option>
@@ -381,59 +387,32 @@
         {% else %}
         <input type="hidden" name="client_id" value="{{ s.client_id or '' }}" />
         {% endif %}
-        <div class="org-form-row">
-          <label class="label" for="site-name-{{ s.id }}">Nama Site <span style="color:#ef4444;">*</span></label>
-          <input class="input" id="site-name-{{ s.id }}" type="text" name="name" value="{{ s.name }}" required />
+
+          <div class="site-form-field"><label for="site-name-{{ s.id }}">Nama Project</label><input class="input" id="site-name-{{ s.id }}" type="text" name="name" value="{{ s.name }}" required /></div>
+          <div class="site-form-field"><label for="site-timezone-{{ s.id }}">Timezone</label><input class="input" id="site-timezone-{{ s.id }}" type="text" name="timezone" value="{{ s.timezone or '' }}" /></div>
+          <div class="site-form-field"><label for="site-payroll-scheme-{{ s.id }}">Skema Periode Gaji</label><select class="input" id="site-payroll-scheme-{{ s.id }}" name="payroll_cutoff_scheme"><option value="MONTH_END" {% if s.payroll_cutoff_scheme != 'MID_MONTH' %}selected{% endif %}>1 - Akhir Bulan (Default)</option><option value="MID_MONTH" {% if s.payroll_cutoff_scheme == 'MID_MONTH' %}selected{% endif %}>16 - 15 Bulan Berikutnya</option></select></div>
         </div>
-        <div class="org-form-row">
-          <label class="label" for="site-timezone-{{ s.id }}">Timezone</label>
-          <input class="input" id="site-timezone-{{ s.id }}" type="text" name="timezone" value="{{ s.timezone or '' }}" />
-        </div>
-        <div class="org-form-row" style="grid-column:1 / -1;">
-          <label class="label" for="site-lat-{{ s.id }}">Koordinat</label>
-          <div class="site-coordinate-grid">
-            <input class="input" id="site-lat-{{ s.id }}" type="number" name="latitude" value="{{ s.latitude or '' }}" step="0.000001" required />
-            <input class="input" id="site-lon-{{ s.id }}" type="number" name="longitude" value="{{ s.longitude or '' }}" step="0.000001" required />
-            <button class="btn secondary site-location-button" type="button" data-get-site-location data-target-lat="site-lat-{{ s.id }}" data-target-lon="site-lon-{{ s.id }}" data-target-radius="site-radius-{{ s.id }}">
-              <span>Ambil Lokasi</span>
-              <span>Sini</span>
-            </button>
-          </div>
-        </div>
-        <div class="org-form-row">
-          <label class="label" for="site-radius-{{ s.id }}">Radius (meter) <span style="color:#ef4444;">*</span></label>
-          <input class="input" id="site-radius-{{ s.id }}" type="number" name="radius_meters" value="{{ s.radius_meters or '' }}" min="1" required />
-        </div>
-        <div class="org-form-row">
-          <label class="label" for="site-payroll-scheme-{{ s.id }}">Skema Periode Gaji</label>
-          <select class="input" id="site-payroll-scheme-{{ s.id }}" name="payroll_cutoff_scheme">
-            <option value="MONTH_END" {% if s.payroll_cutoff_scheme != 'MID_MONTH' %}selected{% endif %}>1 - Akhir Bulan (Default)</option>
-            <option value="MID_MONTH" {% if s.payroll_cutoff_scheme == 'MID_MONTH' %}selected{% endif %}>16 - 15 Bulan Berikutnya</option>
-          </select>
-        </div>
-        <div class="org-form-row" style="grid-column:1 / -1;">
-          <label class="label" for="site-notes-{{ s.id }}">Catatan</label>
-          <input class="input" id="site-notes-{{ s.id }}" type="text" name="notes" value="{{ s.notes or '' }}" />
-        </div>
-        <div class="org-form-row" style="grid-column:1 / -1; margin-top:8px;">
-          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
-            <div class="muted" style="font-size:12px;">
-              Akses PIC Dashboard Client dikelola dari profil Client, bukan dari Site.
-            </div>
-            <div style="display:flex; gap:10px;">
-              <button class="btn secondary" type="button" data-modal-close>Batal</button>
-              <button class="btn primary" type="submit" style="min-width:120px;">Simpan</button>
-            </div>
-          </div>
-        </div>
-      </form>
-    </div>
+      </section>
+      <section class="site-form-section" aria-labelledby="site-geofence-title-{{ s.id }}">
+        <h4 id="site-geofence-title-{{ s.id }}">Titik Koordinat &amp; Radius</h4>
+        {% with geofence_prefix='site-' ~ s.id, geofence_site=s %}{% include 'organization/locations/_geofence_fields.html' %}{% endwith %}
+        <div><button class="btn secondary" type="button" data-get-site-location data-target-lat="site-{{ s.id }}-lat" data-target-lon="site-{{ s.id }}-lon" data-target-radius="site-{{ s.id }}-radius"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>Ambil Lokasi Saat Ini</button></div>
+      </section>
+      <div class="site-form-field"><label for="site-notes-{{ s.id }}">Catatan</label><input class="input" id="site-notes-{{ s.id }}" type="text" name="notes" value="{{ s.notes or '' }}" /></div>
+      <footer class="site-form-footer"><small class="muted">Akses PIC Dashboard Client dikelola dari profil Client.</small><div class="site-form-actions"><button class="btn secondary" type="button" data-modal-close>Batal</button><button class="btn primary" type="submit">Simpan Project</button></div></footer>
+    </form>
   </div>
 </div>
 {% endfor %}
 
 <script>
   (function(){
+    document.querySelectorAll('[data-modal-open^="site-edit-"]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const menu = button.closest('details.dropdown');
+        if (menu) menu.open = false;
+      });
+    });
     // 1. Site Search & Multi-Filter
     const searchInput = document.getElementById("siteSearchInput");
     const clientFilter = document.getElementById("siteClientFilter");
@@ -487,8 +466,6 @@
     // 2. Toggle Collapse Form Tambah Site
     const toggleBtn = document.getElementById("toggleAddSiteBtn");
     const formBody = document.getElementById("addSiteBody");
-    const toggleText = document.getElementById("toggleAddSiteText");
-    const toggleIcon = document.getElementById("toggleAddSiteIcon");
 
     if (toggleBtn && formBody) {
       toggleBtn.addEventListener("click", () => {
@@ -500,14 +477,16 @@
           formBody.style.setProperty("display", "flex", "important");
           formBody.classList.remove("is-collapsed");
           formBody.removeAttribute("hidden");
-          if (toggleText) toggleText.textContent = "Ciutkan Form";
-          if (toggleIcon) toggleIcon.innerHTML = "&minus;";
+          toggleBtn.setAttribute("aria-expanded", "true");
+          toggleBtn.setAttribute("aria-label", "Ciutkan Form");
+          toggleBtn.title = "Ciutkan Form";
         } else {
           formBody.style.setProperty("display", "none", "important");
           formBody.classList.add("is-collapsed");
           formBody.setAttribute("hidden", "hidden");
-          if (toggleText) toggleText.textContent = "Buka Form";
-          if (toggleIcon) toggleIcon.innerHTML = "&#43;";
+          toggleBtn.setAttribute("aria-expanded", "false");
+          toggleBtn.setAttribute("aria-label", "Buka Form");
+          toggleBtn.title = "Buka Form";
         }
       });
     }

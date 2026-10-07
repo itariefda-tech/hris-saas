@@ -4,6 +4,7 @@
 {% set subtitle = "" %}
 
 {% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/project_site_forms.css') }}?v={{ boot_id|default('') }}" />
 {% include "dashboard/projects/_style.html" %}
 {% endblock %}
 
@@ -945,6 +946,19 @@
         <div><span>Status</span><span class="proj-stat__badge {% if project_context.site.is_active %}proj-stat__badge--green{% else %}proj-stat__badge--red{% endif %}">{{ 'Active' if project_context.site.is_active else 'Inactive' }}</span></div>
         <div><span>Timezone</span><strong>{{ project_context.site.timezone or '-' }}</strong></div>
       </div>
+    </article>
+    <article class="card project-geofence-card">
+      <div class="project-context-header__actions"><div><h3 style="margin:0">Titik Koordinat &amp; Radius</h3><p class="muted" style="margin:5px 0 0;font-size:12.5px">Titik lokasi dan jangkauan area absensi Project.</p></div></div>
+      {% if permissions.get('manage_site') %}
+      <form class="project-geofence-form" method="post" action="{{ url_for('organization.locations_update', site_id=project_context.site_id, project_site_id=project_context.site_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="update_scope" value="geofence" />
+        {% with geofence_prefix='project-geofence', geofence_site=project_context.site %}{% include 'organization/locations/_geofence_fields.html' %}{% endwith %}
+        <footer class="site-form-footer"><small class="muted">Pastikan titik koordinat sesuai lokasi Project.</small><div class="site-form-actions"><button class="btn primary" type="submit">Simpan Lokasi</button></div></footer>
+      </form>
+      {% else %}
+      <div class="project-info-list" style="margin-top:14px"><div><span>Latitude</span><strong>{{ project_context.site.latitude if project_context.site.latitude is not none else '-' }}</strong></div><div><span>Longitude</span><strong>{{ project_context.site.longitude if project_context.site.longitude is not none else '-' }}</strong></div><div><span>Radius</span><strong>{{ project_context.site.radius_meters if project_context.site.radius_meters is not none else '-' }} m</strong></div></div>
+      {% endif %}
     </article>
     <article class="card">
       <h3 style="margin:0 0 4px">Access &amp; PIC</h3>

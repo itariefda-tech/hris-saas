@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: shift-work-mode
 owner: scheduling
-last_verified: 2026-10-07
+last_verified: 2026-10-08
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
@@ -421,6 +421,15 @@ diringkas melalui alert. Seluruh ID pilihan harus tetap berada dalam filter Bula
 Site, Employee, tenant, dan Client aktif; pelanggaran scope menolak request sebelum
 ada item yang diproses. Bulk Lock memublikasikan hanya employee/tanggal terpilih dan
 tidak memperluas lock ke roster lain dalam bulan yang sama.
+
+Modal Salin Roster memisahkan ringkasan roster sumber, penjelasan perpindahan tanggal,
+tanggal target mulai, dan footer Batal/Salin. Layout mengikuti tema terang/gelap dan
+tetap berada dalam viewport mobile; modal progres memakai surface dan hierarki yang
+sama. Kontrak pilihan `roster_ids`, jarak tanggal sumber, penolakan konflik target,
+Work Mode, permission, tenant/Site scope, dan reload tetap dimiliki alur copy existing.
+Progres menyatakan berhasil setelah respons server `ok`; hasil copy dapat diperiksa
+di daftar hasil dan database setelah reload. Coverage ada pada
+`tests/test_project_site_form_ui.py` dan `tests/test_roster_copy_progress_ui.py`.
 Kolom Aksi memakai lebar tetap 126 px untuk maksimal tiga tombol ikon 32 px (Edit,
 Hapus, dan status Lock). Setiap ikon memiliki `title`, `aria-label`, dan focus outline;
 menu Bulk menggunakan semantics menu serta status pilihan `aria-live`. Tombol Bulk

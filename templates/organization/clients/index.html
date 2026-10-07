@@ -58,8 +58,8 @@
           <p class="org-card__subtitle">Daftarkan akun klien atau mitra kerja komersial baru ke dalam sistem</p>
         </div>
       </div>
-      <button class="btn secondary btn-compact" type="button" id="toggleAddClientBtn">
-        <span id="toggleAddClientIcon">{% if is_add_open %}&minus;{% else %}&#43;{% endif %}</span> <span id="toggleAddClientText">{% if is_add_open %}Ciutkan Form{% else %}Buka Form{% endif %}</span>
+      <button class="btn secondary org-collapse-button" type="button" id="toggleAddClientBtn" aria-controls="addClientBody" aria-expanded="{{ 'true' if is_add_open else 'false' }}" aria-label="{{ 'Ciutkan Form' if is_add_open else 'Buka Form' }}" title="{{ 'Ciutkan Form' if is_add_open else 'Buka Form' }}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>
     </header>
     <div class="org-card__body{% if not is_add_open %} is-collapsed{% endif %}" id="addClientBody"{% if not is_add_open %} hidden style="display: none !important;"{% else %} style="display: flex !important;"{% endif %}>
@@ -395,8 +395,6 @@
     // 2. Toggle Collapse Form Tambah Client
     const toggleBtn = document.getElementById("toggleAddClientBtn");
     const formBody = document.getElementById("addClientBody");
-    const toggleText = document.getElementById("toggleAddClientText");
-    const toggleIcon = document.getElementById("toggleAddClientIcon");
 
     if (toggleBtn && formBody) {
       toggleBtn.addEventListener("click", () => {
@@ -408,14 +406,16 @@
           formBody.style.setProperty("display", "flex", "important");
           formBody.classList.remove("is-collapsed");
           formBody.removeAttribute("hidden");
-          if (toggleText) toggleText.textContent = "Ciutkan Form";
-          if (toggleIcon) toggleIcon.innerHTML = "&minus;";
+          toggleBtn.setAttribute("aria-expanded", "true");
+          toggleBtn.setAttribute("aria-label", "Ciutkan Form");
+          toggleBtn.title = "Ciutkan Form";
         } else {
           formBody.style.setProperty("display", "none", "important");
           formBody.classList.add("is-collapsed");
           formBody.setAttribute("hidden", "hidden");
-          if (toggleText) toggleText.textContent = "Buka Form";
-          if (toggleIcon) toggleIcon.innerHTML = "&#43;";
+          toggleBtn.setAttribute("aria-expanded", "false");
+          toggleBtn.setAttribute("aria-label", "Buka Form");
+          toggleBtn.title = "Buka Form";
         }
       });
     }

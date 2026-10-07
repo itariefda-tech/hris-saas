@@ -298,7 +298,8 @@ def test_browser_server_retry_and_real_save(wizard_browser, phase13_db):
     with page.expect_response(lambda r: r.request.method == 'POST' and r.url.endswith('/employees/create')) as result:
         page.get_by_role('button', name='Simpan Employee', exact=True).click()
     assert result.value.status == 422
-    expect(page.locator('[data-employee-submit-alert]')).to_be_visible()
+    expect(page.locator('.floating-notification[data-notification-tone="error"]')).to_be_visible()
+    expect(page.locator('[data-employee-submit-alert]')).to_be_hidden()
     assert page.locator('[name="document_file_0"]').evaluate('(el) => el.files.length') == 1
     page.get_by_role('button', name='Ubah Identitas & Kontak', exact=True).click()
     assert page.locator('[name="name"]').input_value() == 'Wizard Browser'

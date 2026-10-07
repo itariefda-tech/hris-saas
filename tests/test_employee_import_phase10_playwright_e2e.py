@@ -201,7 +201,7 @@ def test_review_buffer_browser_upload_select_approve_reload_and_persistence(phas
         page.locator("[data-buffer-approve]").click()
         page.locator("[data-buffer-approve-confirm]").check()
         page.locator("[data-buffer-approve-submit]").click()
-        page.locator("[data-buffer-operation-result]").filter(has_text="1 kandidat menjadi Employee Draft").wait_for(timeout=30000)
+        page.locator(".floating-notification").filter(has_text="1 kandidat menjadi Employee Draft").wait_for(timeout=30000)
         page.locator("[data-buffer-body]").get_by_text("Sudah Masuk", exact=True).wait_for()
 
         page.reload(wait_until="networkidle")
@@ -275,7 +275,7 @@ def test_review_buffer_browser_discard_batch_cleans_staging_and_survives_reload(
         with page.expect_response(lambda response: response.url.endswith("/buffer/discard")) as discard_response:
             discard_button.click()
         assert discard_response.value.status == 200, discard_response.value.text()
-        page.locator("[data-buffer-operation-result]").filter(
+        page.locator(".floating-notification").filter(
             has_text="1 kandidat dan hasil validasi batch telah dihapus"
         ).wait_for(timeout=30000)
         assert "Review buffer telah dihapus" in page.locator("[data-import-status]").inner_text()
@@ -378,7 +378,7 @@ def test_phase10_browser_download_blocker_retry_review_reload_mobile_and_cross_t
         page.locator("[data-buffer-approve]").click()
         page.locator("[data-buffer-approve-confirm]").check()
         page.locator("[data-buffer-approve-submit]").evaluate("el => { el.click(); el.click(); }")
-        page.locator("[data-buffer-operation-result]").filter(has_text="1 kandidat menjadi Employee Draft").wait_for(timeout=30000)
+        page.locator(".floating-notification").filter(has_text="1 kandidat menjadi Employee Draft").wait_for(timeout=30000)
         page.locator("[data-buffer-body]").get_by_text("Sudah Masuk", exact=True).wait_for()
         page.evaluate("localStorage.setItem('theme', 'dark')")
         page.reload(wait_until="networkidle")
@@ -496,7 +496,7 @@ def test_phase10_browser_warning_two_tab_stale_state_and_file_expiry_buffer_surv
         page_one.locator("[data-buffer-approve]").click()
         page_one.locator("[data-buffer-approve-confirm]").check()
         page_one.locator("[data-buffer-approve-submit]").click()
-        page_one.locator("[data-buffer-operation-result]").filter(has_text="1 kandidat menjadi Employee Draft").wait_for(timeout=30000)
+        page_one.locator(".floating-notification").filter(has_text="1 kandidat menjadi Employee Draft").wait_for(timeout=30000)
         page_two.reload(wait_until="networkidle")
         page_two.locator("[data-buffer-body]").get_by_text("Sudah Masuk", exact=True).wait_for()
         assert page_two.locator("[data-buffer-body]").filter(has_text="PW-P10-WARN").locator("[data-buffer-select]").is_disabled()
@@ -523,7 +523,7 @@ def test_phase10_browser_warning_two_tab_stale_state_and_file_expiry_buffer_surv
         page_one.locator("[data-buffer-approve]").click()
         page_one.locator("[data-buffer-approve-confirm]").check()
         page_one.locator("[data-buffer-approve-submit]").click()
-        page_one.locator("[data-buffer-operation-result]").filter(has_text="1 kandidat menjadi Employee Draft").wait_for(timeout=30000)
+        page_one.locator(".floating-notification").filter(has_text="1 kandidat menjadi Employee Draft").wait_for(timeout=30000)
 
         conn = sqlite3.connect(db_path)
         assert conn.execute("SELECT COUNT(*) FROM employees WHERE employee_number='PW-P10-WARN'").fetchone()[0] == 1

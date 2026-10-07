@@ -101,6 +101,7 @@
       .client-access-addon-pill { font-size:11px; padding:0 10px; }
     }
   </style>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/floating_notifications.css') }}?v={{ boot_id|default('') }}" />
 </head>
 <body data-dashboard-home="{{ url_for('dashboard_client') }}" data-initial-tab="{{ initial_pane }}">
   {% macro employee_action_menu(employee, csrf_token) %}
@@ -203,9 +204,6 @@
     </div>
   </header>
 
-  {% for msg in get_flashed_messages() %}
-  <div class="alert info" style="margin:12px 0;">{{ msg }}</div>
-  {% endfor %}
 
   <main class="client-main">
     <div class="swipe-viewport">
@@ -1717,5 +1715,6 @@
   <script src="{{ url_for('static', filename='js/client_dashboard.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dashboard_back_guard.js') }}"></script>
   <script src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>
+  {% include "components/floating_notifications.html" %}
 </body>
 </html>

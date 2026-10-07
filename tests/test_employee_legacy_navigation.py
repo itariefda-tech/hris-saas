@@ -625,10 +625,11 @@ def test_legacy_browser_recovers_from_initial_state_error_after_reload(employee_
             page.on('pageerror', lambda error: page_errors.append(str(error)))
             page.route(state_route, abort_legacy_state)
             page.goto(base + '/dashboard/pegawai', wait_until='domcontentloaded')
-            page.locator('#attToast.show').wait_for()
+            page.locator('.floating-notification').filter(has_text='Koneksi bermasalah').wait_for()
             assert page.locator('#btnCheckin').is_disabled()
             assert page.locator('#btnCheckout').is_disabled()
-            assert 'Koneksi bermasalah' in page.locator('#attToast').inner_text()
+            assert 'Koneksi bermasalah' in page.locator('.floating-notification').filter(has_text='Koneksi bermasalah').inner_text()
+            assert page.locator('#attToast').is_hidden()
             assert page.locator('#btnBreakStart').is_disabled()
             assert page.locator('#btnBreakEnd').is_disabled()
 

@@ -216,6 +216,7 @@
     }
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/floating_notifications.css') }}?v={{ boot_id|default('') }}" />
 </head>
 <body class="owner-console-body">
   <script>
@@ -358,7 +359,7 @@
             </label>
           </article>
         </div>
-        <div class="alert info owner-status" data-owner-console-status role="status" aria-live="polite"></div>
+        <div class="alert info owner-status" data-owner-console-status role="status" aria-live="polite" data-floating-feedback></div>
       </div>
     </section>
   </main>
@@ -392,5 +393,6 @@
     })();
   </script>
   <script src="{{ url_for('static', filename='js/owner_console.js') }}?v={{ boot_id|default('') }}"></script>
+  {% include "components/floating_notifications.html" %}
 </body>
 </html>

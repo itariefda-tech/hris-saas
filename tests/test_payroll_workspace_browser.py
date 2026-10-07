@@ -134,7 +134,8 @@ def test_profile_switch_reset_error_retry_and_failed_save_do_not_generate(worksp
     page.wait_for_function("document.querySelector('#payrollAlert').textContent.includes('Simpan gagal')")
     assert not any(url.endswith("/api/payroll/generate") for url in attempted)
     assert p._get_payroll_by_employee_period("stage5@test.local", "2026-07") == before
-    assert page.locator("#payrollAlert").is_visible()
+    assert page.locator('.floating-notification[data-notification-tone="error"]').filter(has_text="Simpan gagal").is_visible()
+    assert page.locator("#payrollAlert").is_hidden()
 
 
 def test_cutoff_form_persists_and_returns_to_settings_tab(workspace_browser):

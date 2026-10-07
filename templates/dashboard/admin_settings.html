@@ -49,9 +49,6 @@
   </nav>
   <div class="hr-binder-panel">
 
-  {% for msg in get_flashed_messages() %}
-  <div class="alert info">{{ msg }}</div>
-  {% endfor %}
 
   {% if tab == 'users' and user.role == "hr_superadmin" %}
   <div class="card" style="margin-bottom:12px;">

@@ -31,6 +31,7 @@
   <title>{{ title or ((hris_brand_title or "HRIS PRO") ~ " - Dashboard") }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v={{ boot_id|default('') }}" />
   {% block head_extra %}{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/floating_notifications.css') }}?v={{ boot_id|default('') }}" />
 </head>
 <body data-dashboard-home="{{ url_for('admin.overview') }}">
   {% set permissions = permissions if permissions is defined else {} %}
@@ -389,9 +390,6 @@
       {% if user.must_change_password %}
       <div class="alert info">Silakan ganti password sebelum melanjutkan aktivitas.</div>
       {% endif %}
-      {% for msg in get_flashed_messages() %}
-      <div class="alert info">{{ msg }}</div>
-      {% endfor %}
 
       {% block body %}{% endblock %}
     </main>
@@ -409,7 +407,7 @@
           <button class="btn secondary" type="button" id="btnCloseChangePassword" data-i18n="common.cancel">Batal</button>
         </div>
       </form>
-      <div class="alert info" id="changePasswordAlert" style="display:none;"></div>
+      <div class="alert info" id="changePasswordAlert" style="display:none;" data-floating-feedback></div>
     </div>
   </div>
   <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
@@ -551,5 +549,6 @@
       document.addEventListener('scroll', refreshOpenDropdowns, {capture: true, passive: true});
     })();
   </script>
+  {% include "components/floating_notifications.html" %}
 </body>
 </html>

@@ -37338,6 +37338,22 @@ def _create_site(
         conn.close()
 
 
+def _parse_site_geofence(latitude_raw, longitude_raw, radius_raw):
+    try:
+        latitude = float(latitude_raw)
+        longitude = float(longitude_raw)
+        radius_meters = int(radius_raw)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("Latitude, longitude, dan radius wajib angka.") from None
+    if not math.isfinite(latitude) or not -90 <= latitude <= 90:
+        raise ValueError("Latitude harus berada antara -90 dan 90.")
+    if not math.isfinite(longitude) or not -180 <= longitude <= 180:
+        raise ValueError("Longitude harus berada antara -180 dan 180.")
+    if radius_meters <= 0:
+        raise ValueError("Radius harus lebih besar dari 0.")
+    return latitude, longitude, radius_meters
+
+
 def _update_site(
     site_id: int,
     client_id: int | None,
@@ -37353,10 +37369,19 @@ def _update_site(
     pic_name: str | None = None,
     pic_email: str | None = None,
     payroll_cutoff_scheme: str | None = None,
+    geofence_only: bool = False,
 ) -> None:
     client_name = _client_name_by_id(client_id) or ""
     conn = _db_connect()
     try:
+        if geofence_only:
+            conn.execute(
+                """UPDATE sites
+                   SET latitude = ?, longitude = ?, radius_meters = ?, updated_at = ?
+                   WHERE id = ?""",
+                (latitude, longitude, radius_meters, _now_ts(), site_id),
+            )
+            return
         previous = conn.execute(
             "SELECT client_id FROM sites WHERE id = ?",
             (site_id,),
@@ -100257,14 +100282,11 @@ def admin_bp() -> Blueprint:
             flash("Nama site wajib diisi.")
             return redirect(url_for("organization.locations", tab="add-site"))
         try:
-            latitude = float(latitude_raw)
-            longitude = float(longitude_raw)
-            radius_meters = int(radius_raw)
-        except ValueError:
-            flash("Latitude, longitude, dan radius wajib angka.")
-            return redirect(url_for("organization.locations", tab="add-site"))
-        if radius_meters <= 0:
-            flash("Radius harus lebih besar dari 0.")
+            latitude, longitude, radius_meters = _parse_site_geofence(
+                latitude_raw, longitude_raw, radius_raw
+            )
+        except ValueError as exc:
+            flash(str(exc), "error")
             return redirect(url_for("organization.locations", tab="add-site"))
         payroll_cutoff_scheme = (request.form.get("payroll_cutoff_scheme") or "MONTH_END").strip().upper()
         if payroll_cutoff_scheme not in {"MONTH_END", "MID_MONTH"}:
@@ -100294,10 +100316,38 @@ def admin_bp() -> Blueprint:
     def settings_sites_update(site_id: int):
         user = _current_user()
         _require_hr_or_client_admin(user)
+        current_site = _get_site_by_id(site_id)
+        if not current_site:
+            abort(404)
+        if not _tenant_scope_allows_site(user, site_id):
+            abort(403)
+        project_context = _project_action_context()
+        if project_context and project_context.site_id != site_id:
+            abort(400)
+        return_url = (
+            url_for("admin.project_setup", site_id=project_context.site_id)
+            if project_context else url_for("organization.locations")
+        )
+        if request.form.get("update_scope") == "geofence":
+            try:
+                latitude, longitude, radius_meters = _parse_site_geofence(
+                    request.form.get("latitude"), request.form.get("longitude"),
+                    request.form.get("radius_meters"),
+                )
+            except ValueError as exc:
+                flash(str(exc), "error")
+                return redirect(return_url)
+            _update_site(
+                site_id=site_id, client_id=current_site["client_id"],
+                name=current_site["name"], latitude=latitude, longitude=longitude,
+                radius_meters=radius_meters, notes=current_site["notes"],
+                timezone=current_site["timezone"], work_mode=None, geofence_only=True,
+            )
+            flash("Titik koordinat dan radius Project berhasil diperbarui.", "success")
+            return redirect(return_url)
         tenant_id = _resolve_tenant_id_for_user(user)
         tenant = _get_tenant_by_id(tenant_id) if tenant_id else None
         org_type = _normalize_tenant_org_type(_row_get(tenant, "organization_type") if tenant else None)
-        current_site = _get_site_by_id(site_id)
         client_id_raw = (request.form.get("client_id") or "").strip()
         name = (request.form.get("name") or "").strip()
         timezone = (request.form.get("timezone") or "").strip()
@@ -100332,14 +100382,11 @@ def admin_bp() -> Blueprint:
             flash("Nama site wajib diisi.")
             return redirect(url_for("organization.locations"))
         try:
-            latitude = float(latitude_raw)
-            longitude = float(longitude_raw)
-            radius_meters = int(radius_raw)
-        except ValueError:
-            flash("Latitude, longitude, dan radius wajib angka.")
-            return redirect(url_for("organization.locations"))
-        if radius_meters <= 0:
-            flash("Radius harus lebih besar dari 0.")
+            latitude, longitude, radius_meters = _parse_site_geofence(
+                latitude_raw, longitude_raw, radius_raw
+            )
+        except ValueError as exc:
+            flash(str(exc), "error")
             return redirect(url_for("organization.locations"))
         payroll_cutoff_scheme = (request.form.get("payroll_cutoff_scheme") or "").strip().upper() or None
         if payroll_cutoff_scheme and payroll_cutoff_scheme not in {"MONTH_END", "MID_MONTH"}:

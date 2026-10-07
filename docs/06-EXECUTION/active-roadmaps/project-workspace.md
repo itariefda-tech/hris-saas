@@ -871,3 +871,13 @@ BLOCKED — NOT COMMITTED/PUSHED**.
   sendiri (`admin.project_attendance`, `admin.project_workforce_view`, `admin.project_work_time`,
   `admin.project_reports`, dan `admin.project_employee_capabilities`). Pengguna tetap berada di dalam
   konteks `site_id` workspace tanpa diarahkan keluar ke halaman HRIS global.
+
+## Project Setup location editing checkpoint (2026-10-08)
+
+Project Setup menyediakan form Titik Koordinat & Radius sebagai entry point tambahan
+ke endpoint Organization Site existing. `update_scope=geofence` memperbarui hanya
+koordinat/radius pada canonical `sites.id`, dengan permission `manage_site`, CSRF,
+tenant scope, dan validasi konteks Project. Tidak ada selector, persistence lokasi,
+atau writer domain baru. Kontrak current tercatat pada
+`docs/05-MODULES/organization.md`; evidence verification dan batas Git/deployment
+tercatat pada `docs/07-EVIDENCE/regression-reports/project-site-form-ui-2026-10-08.md`.

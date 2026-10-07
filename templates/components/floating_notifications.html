@@ -1,0 +1,16 @@
+{# One renderer per document. Flask flashes are consumed once, after redirect. #}
+<aside class="floating-notifications" data-floating-notifications aria-label="Notifikasi aplikasi" aria-live="polite">
+  {% set notifications = namespace(seen=[]) %}
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+    {% set tone = 'error' if category in ['error', 'danger', 'err'] else 'success' if category in ['success', 'ok'] else 'warning' if category == 'warning' else 'info' %}
+    {% set notification_key = (tone, message) %}
+    {% if notification_key not in notifications.seen %}
+      {% set notifications.seen = notifications.seen + [notification_key] %}
+      <div class="floating-notification" data-notification-tone="{{ tone }}" role="{{ 'alert' if tone in ['error', 'warning'] else 'status' }}" aria-atomic="true">
+        <span class="floating-notification__message">{{ message }}</span>
+        <button class="floating-notification__close" type="button" data-notification-close aria-label="Tutup notifikasi" hidden>&times;</button>
+      </div>
+    {% endif %}
+  {% endfor %}
+</aside>
+<script src="{{ url_for('static', filename='js/floating_notifications.js') }}?v={{ boot_id|default('') }}" defer></script>

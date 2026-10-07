@@ -46,6 +46,7 @@
     @media(max-width:760px){.access-grid{grid-template-columns:1fr}.access-panel{padding:16px}}
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/floating_notifications.css') }}?v={{ boot_id|default('') }}" />
 </head>
 <body class="platform-console-body">
   <main class="console-wrap">
@@ -64,13 +65,7 @@
       <a href="{{ url_for('platform_api_keys') }}">API Keys</a>
       <a href="{{ url_for('platform_security') }}">Security</a>
     </nav>
-    {% with messages = get_flashed_messages() %}
-      {% if messages %}
-        {% for message in messages %}
-        <div class="flash">{{ message }}</div>
-        {% endfor %}
-      {% endif %}
-    {% endwith %}
+
     <section class="grid">
       <div class="card"><div>Kode perusahaan</div><strong>{{ tenant.company_code or '-' }}</strong></div>
       <div class="card"><div>Package</div><strong>{{ payload.subscription.package_key or '-' }}</strong></div>
@@ -166,5 +161,6 @@
       });
     }
   </script>
+  {% include "components/floating_notifications.html" %}
 </body>
 </html>

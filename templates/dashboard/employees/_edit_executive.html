@@ -581,7 +581,7 @@
         <input class="input" id="exec-nip-preview" type="text" value="YYMMDDKKXXXXX" readonly data-employee-nip-preview style="font-weight:700; font-family:monospace;" />
       </div>
       <p class="muted" style="margin:8px 0 0; font-size:12px;">NIP otomatis dibentuk dari kombinasi tanggal pertama masuk, kode kelompok pegawai, dan urutan sistem.</p>
-      <div class="alert error" data-employee-nip-error hidden style="margin-top:10px;"></div>
+      <div class="alert error" data-employee-nip-error hidden style="margin-top:10px;" data-floating-feedback></div>
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
         <button type="button" class="btn secondary" data-employee-nip-close>Batal</button>
         <button class="btn" type="submit" data-employee-nip-generate>Generate NIP</button>
@@ -589,4 +589,4 @@
     </form>
   </div>
 </dialog>
-<div class="alert success employee-nip-success" data-employee-nip-success hidden role="status">NIP berhasil dibuat dan dimasukkan ke form.</div>
+<div class="alert success employee-nip-success" data-employee-nip-success hidden role="status" data-floating-feedback>NIP berhasil dibuat dan dimasukkan ke form.</div>

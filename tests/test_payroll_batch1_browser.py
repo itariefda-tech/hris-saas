@@ -47,7 +47,7 @@ def test_payroll_permissions_adjustment_and_reload_in_browser(payroll, monkeypat
                 page.locator("#btnSavePayroll").click()
             assert saved.value.status == 200, saved.value.text()
             result = saved.value.json()["data"]
-            page.locator("#payrollDetailAlert").filter(has_text=saved.value.json()["message"]).wait_for()
+            page.locator(".floating-notification").filter(has_text=saved.value.json()["message"]).wait_for()
             assert result["total_gaji"] == result["breakdown"]["net"]
             page.reload(wait_until="networkidle")
             page.evaluate("id => window.showPayrollDetail(id)", pid)

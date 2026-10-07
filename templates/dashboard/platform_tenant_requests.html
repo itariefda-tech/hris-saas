@@ -32,6 +32,7 @@
     .review-form{display:grid;gap:8px;min-width:260px}.review-form label{display:grid;gap:4px;font-size:11px;font-weight:750;text-transform:uppercase;color:var(--muted)}.review-form input,.review-form textarea{width:100%;min-height:40px;padding:8px;border:1.5px solid var(--border);border-radius:10px;background:var(--panel);color:var(--text)}.review-form textarea{min-height:56px;resize:vertical}.review-actions{display:flex;gap:8px}.review-actions button{padding:9px 12px;border:0;border-radius:10px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:white;font-weight:750;cursor:pointer}.review-actions button.danger{background:rgba(239,68,68,.15);color:#dc2626}
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/floating_notifications.css') }}?v={{ boot_id|default('') }}" />
 </head>
 <body class="platform-console-body">
   <main class="console-wrap">
@@ -52,9 +53,7 @@
     </nav>
 
     <nav class="filters" aria-label="Bagian persetujuan"><a href="#registration">Pendaftaran</a><a href="#access">Perubahan Akses</a></nav>
-    {% with messages = get_flashed_messages() %}
-      {% if messages %}{% for message in messages %}<div class="flash">{{ message }}</div>{% endfor %}{% endif %}
-    {% endwith %}
+
     <section class="approval-panel" id="registration">
     <h2>Pendaftaran Akun Bisnis</h2><p>Permintaan baru menunggu keputusan Owner sebelum trial dibuat.</p>
     <div class="filters" aria-label="Filter status request">
@@ -110,5 +109,6 @@
     </section>
   </main>
   <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
+  {% include "components/floating_notifications.html" %}
 </body>
 </html>

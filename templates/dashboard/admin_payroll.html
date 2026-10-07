@@ -9,7 +9,7 @@
 
 {% block body %}
 <div id="payrollWorkspace" class="payroll-workspace" data-site-id="{{ payroll_selected_project.id if payroll_selected_project else '' }}" data-can-manage="{{ payroll_can_manage|default(false)|tojson }}" data-can-approve="{{ payroll_can_approve|default(false)|tojson }}">
-<div id="payrollAlert" class="alert info" role="status" aria-live="polite" style="display:none;"></div>
+<div id="payrollAlert" class="alert info" role="status" aria-live="polite" style="display:none;" data-floating-feedback></div>
 {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
 
 {% set payroll_alert_html = none %}
@@ -389,7 +389,7 @@
       </div>
       <span class="exec-badge-pill exec-badge-pill--blue" id="detailStatusBadge">Slip Detail</span>
     </div>
-    <div id="payrollDetailAlert" class="alert info" role="status" aria-live="polite" style="display:none;"></div>
+    <div id="payrollDetailAlert" class="alert info" role="status" aria-live="polite" style="display:none;" data-floating-feedback></div>
     <div class="modal-body">
       <div class="payroll-detail-grid">
         <div class="detail-section">

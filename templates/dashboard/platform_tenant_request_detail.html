@@ -29,6 +29,7 @@
     .flash{border:1px solid #22c55e;background:#f0fdf4;color:#166534;border-radius:8px;padding:11px 13px;margin:0 0 14px}
   </style>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/owner_platform.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/floating_notifications.css') }}?v={{ boot_id|default('') }}" />
 </head>
 <body class="platform-console-body">
   <main class="console-wrap">
@@ -44,13 +45,7 @@
       <a href="{{ url_for('platform_onboarding') }}">Onboarding</a>
       <a href="{{ url_for('platform_console') }}">Overview</a>
     </nav>
-    {% with messages = get_flashed_messages() %}
-      {% if messages %}
-        {% for message in messages %}
-        <div class="flash">{{ message }}</div>
-        {% endfor %}
-      {% endif %}
-    {% endwith %}
+
 
     <section class="panel">
       <span class="badge">{{ 'approved+converted' if request.status == 'converted' else request.status }}</span>
@@ -105,5 +100,6 @@
     </section>
   </main>
   <script src="{{ url_for('static', filename='js/dashboard_theme.js') }}"></script>
+  {% include "components/floating_notifications.html" %}
 </body>
 </html>

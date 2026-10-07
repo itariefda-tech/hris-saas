@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: organization
 owner: organization
-last_verified: 2026-09-03
+last_verified: 2026-10-08
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/organization/ORGANIZATION_DOMAIN.md
@@ -17,6 +17,8 @@ code_references:
   - templates/organization/clients/profile.html
   - templates/organization/locations/index.html
   - tests/test_organization_domain_routing.py
+  - templates/organization/locations/_geofence_fields.html
+  - tests/test_project_site_form_ui.py
 ---
 
 # Organization
@@ -68,6 +70,28 @@ dikoreksi melalui Edit Site, bukan sekadar filter UI. Backend memvalidasi Client
 tenant, menyimpan `sites.client_id` beserta label kompatibilitas `client_name`, dan
 memindahkan binding Client akun koordinator bila akun tersebut tetap mengelola Site
 yang sama. Client tenant lain atau koordinator milik Site lain tetap ditolak.
+
+### Project location editing entry points
+
+Edit Project pada Organization dan form **Titik Koordinat & Radius** pada Project
+Workspace → Project Setup memakai field bersama dan endpoint kanonikal
+`POST /admin/organization/locations/<site_id>/update`, yang mendispatch controller
+`admin.settings_sites_update` dan writer `_update_site`. Workspace menyertakan
+`project_site_id` dari URL serta `update_scope=geofence`; writer memperbarui hanya
+`sites.latitude`, `sites.longitude`, `sites.radius_meters`, dan `updated_at`.
+Nama, Client, timezone, catatan, dan skema gaji tidak dikirim sebagai snapshot form
+lokasi atau ditimpa oleh update parsial. Response kembali ke Project Setup yang sama.
+
+Kedua entry point tetap memakai CSRF, permission `manage_site`, tenant scope dan
+mapping Site pengguna. Project Setup menampilkan nilai read-only bila pengguna tidak
+memiliki permission edit. Koordinat nol adalah nilai valid; latitude harus finite
+di rentang -90..90, longitude -180..180, dan radius integer positif. Validasi yang
+sama dipakai Create dan Edit Site. Penyimpanan tetap pada canonical `sites.id`.
+
+Toggle form Tambah Client dan Tambah Project memakai ikon chevron saja, dengan
+`aria-label`, `title`, `aria-controls`, dan `aria-expanded` sesuai state awal maupun
+setelah toggle. Modal Edit Project memisahkan informasi Project, koordinat/radius,
+catatan, dan footer aksi; layout dua/tiga kolom menjadi satu kolom pada mobile.
 
 Employee Directory resolves a referenced `organization_unit_id` (or legacy-compatible
 `department_id`) to the current tenant-scoped Organization Unit name at read time. A
