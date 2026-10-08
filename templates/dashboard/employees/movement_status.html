@@ -1,6 +1,6 @@
 {% extends "dashboard/base.html" %}
 {% set active = "employees" %}
-{% set heading = "Employee Movement & Status" %}
+{% set heading = "Transaction HR Documents" %}
 {% set subtitle = "Kelola request movement, approval, apply, dan history employee." %}
 
 {% block head_extra %}
@@ -403,7 +403,7 @@
                 <option value="">Select employee</option>
                 {% for employee in employees %}
                 {% set option_name = employee.directory_full_name or employee.full_name or employee.name or '-' %}
-                <option value="{{ employee.id }}">{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }} - {{ option_name }}</option>
+                <option value="{{ employee.id }}">{{ option_name }}</option>
                 {% endfor %}
               </select>
             </label>
@@ -464,7 +464,7 @@
                 <label class="form-row"><span>Client</span><select class="input" name="placement_client_id"><option value="">Select client</option>{% for client in clients %}<option value="{{ client.id }}">{{ client.name }}</option>{% endfor %}</select></label>
                 <label class="form-row"><span>Site</span><select class="input" name="placement_site_id" disabled><option value="">Select site</option></select></label>
               </div>
-              <small class="muted">Mutation/Rotation memperbarui Assignment melalui Site. Shift dan work mode tetap dikelola melalui Employee Roster.</small>
+              <small class="muted">Mutation/Rotation memperbarui Assignment melalui Site.</small>
             </div>
             <label class="form-row">
               <span>Supporting Document ID</span>

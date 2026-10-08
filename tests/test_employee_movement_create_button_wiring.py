@@ -72,22 +72,29 @@ def test_create_movement_is_inline_and_parent_tab_controller_is_idempotent():
     assert 'activateMovementParentTab("list")' in script
 
 
-def test_create_movement_form_uses_four_columns_with_two_column_reason_and_notes():
+def test_create_movement_form_uses_five_columns_with_two_column_reason_and_notes():
     template = (
         ROOT / "templates" / "dashboard" / "employees" / "movement_status.html"
     ).read_text(encoding="utf-8")
+    sidebar = (ROOT / "templates" / "dashboard" / "base.html").read_text(encoding="utf-8")
     styles = (ROOT / "static" / "css" / "employee_movement_status.css").read_text(
         encoding="utf-8"
     )
 
     create_form = template.split("data-movement-form", 1)[1].split("</form>", 1)[0]
+    assert '{% set heading = "Transaction HR Documents" %}' in template
+    assert 'title="Transaction Dc"' in sidebar
+    assert '<span class="nav-child-label nav-label">Transaction Dc</span>' in sidebar
     assert 'class="movement-reason-notes-grid"' in create_form
+    assert '>{{ option_name }}</option>' in create_form
+    assert "directory_employee_number or employee.employee_number or employee.nik" not in create_form
+    assert "Shift dan work mode tetap dikelola melalui Employee Roster." not in create_form
     assert 'name="reason" rows="4"' in create_form
     assert 'name="notes" rows="4"' in create_form
-    assert '.movement-form-card .movement-modal-body {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}' in styles
+    assert '.movement-form-card .movement-modal-body {\n  grid-template-columns: repeat(5, minmax(0, 1fr));\n}' in styles
     assert '.movement-reason-notes-grid {\n  display: grid;\n  grid-column: 1 / -1;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}' in styles
     assert '.movement-reason-notes-grid textarea {\n  box-sizing: border-box;\n  height: 8.25rem;\n  resize: none;\n}' in styles
-    assert '.movement-form-card .movement-contract-grid {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}' in styles
+    assert '.movement-form-card .movement-contract-grid {\n  grid-template-columns: repeat(5, minmax(0, 1fr));\n}' in styles
 
 
 def test_parent_binder_server_default_and_explicit_sections(movement_phase4_db):

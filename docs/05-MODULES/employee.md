@@ -259,7 +259,8 @@ Employment yang tampak aktif tetapi root identity nonaktif, yang dapat memblokir
 provisioning akun secara tepat namun membingungkan operator.
 
 The Employee sidebar owns top-level navigation to List Employee, Add Employee,
-and Movement & Status. Those child links are the only parent navigation;
+and Transaction Dc (the Movement & Status workspace, headed “Transaction HR Documents”).
+Those child links are the only parent navigation;
 the List, Add, and Lookup workspaces do not repeat an Employee Management header or
 parent tab strip. Internal tabs that organize a single form or workflow remain owned
 by that workspace. The Add Employee parent tabs use the shared `hr-binder` shell;
