@@ -34,7 +34,8 @@ html[data-theme="dark"] {
 
 /* ── Base Shell & Uniform 16px Spacing ── */
 .reports-shell,
-.reports-workspace-shell {
+.reports-workspace-shell,
+.reports-parent-binder {
   display: flex !important;
   flex-direction: column !important;
   gap: 16px !important;
@@ -42,15 +43,21 @@ html[data-theme="dark"] {
   max-width: 100% !important;
   box-sizing: border-box !important;
   margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 .reports-shell > *,
-.reports-workspace-shell > * {
+.reports-workspace-shell > *,
+.reports-parent-binder > * {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
 }
 
-/* ── Standalone Top Bar Nav (Button Bar) ── */
+/* ── Standalone Top Bar Nav (Button Bar — persis Timesheet) ── */
+.reports-tabs-header,
 .reports-top-nav-wrap {
   display: flex !important;
   align-items: center !important;
@@ -61,7 +68,8 @@ html[data-theme="dark"] {
   box-sizing: border-box !important;
 }
 
-.reports-top-nav {
+.reports-top-nav,
+.tabs.hr-binder-tabs.reports-top-nav {
   display: flex !important;
   align-items: center !important;
   gap: 8px !important;
@@ -74,6 +82,12 @@ html[data-theme="dark"] {
   box-shadow: var(--rep-card-shadow) !important;
   overflow-x: auto !important;
   box-sizing: border-box !important;
+  border-bottom: none !important;
+}
+
+.reports-top-nav::after,
+.tabs.hr-binder-tabs.reports-top-nav::after {
+  display: none !important;
 }
 
 .reports-nav-btn {
@@ -326,7 +340,6 @@ html[data-theme="dark"] {
 
 /* ── Filter Toolbar (.reports-filter-toolbar) ── */
 .reports-filter-toolbar,
-.reports-dashboard-filter-grid,
 .calendar-report-filters {
   display: flex !important;
   align-items: flex-end !important;
@@ -344,7 +357,14 @@ html[data-theme="dark"] {
 .reports-dashboard-filter-grid {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  width: 100% !important;
+  gap: 14px !important;
+  flex: 1 1 520px !important;
+  min-width: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
 }
 
 @media (max-width: 900px) {
@@ -564,21 +584,24 @@ html[data-theme="dark"] .status-late { background: rgba(245, 158, 11, 0.18) !imp
 html[data-theme="dark"] .status-absent { background: rgba(239, 68, 68, 0.18) !important; color: #f87171 !important; border-color: rgba(239, 68, 68, 0.3) !important; }
 html[data-theme="dark"] .status-on-leave { background: rgba(6, 182, 212, 0.18) !important; color: #22d3ee !important; border-color: rgba(6, 182, 212, 0.3) !important; }
 
-/* ── Panel Card Wraps ── */
-.reports-parent-binder.card {
-  border: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-  margin: 0 !important;
-}
-
-.reports-parent-binder__panel {
+/* ── Panel Card Wraps (Unwrapped & Transparent — persis Timesheet) ── */
+.reports-parent-binder,
+.reports-parent-binder.card,
+.reports-parent-binder__panel,
+.reports-shell .hr-binder-panel,
+.reports-parent-binder .hr-binder-panel,
+html[data-theme="light"] .reports-shell .hr-binder-panel,
+html[data-theme="light"] .reports-parent-binder .hr-binder-panel,
+html[data-theme="light"] .reports-parent-binder__panel {
   display: flex !important;
   flex-direction: column !important;
   gap: 16px !important;
   width: 100% !important;
-  margin-top: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 .reports-parent-panel {
@@ -586,17 +609,39 @@ html[data-theme="dark"] .status-on-leave { background: rgba(6, 182, 212, 0.18) !
   flex-direction: column !important;
   gap: 16px !important;
   width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 .reports-parent-panel[hidden] {
   display: none !important;
 }
 
+.reports-parent-panel > *,
+.reports-parent-binder__panel > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.card-body,
 .reports-parent-panel .card-body {
   display: flex !important;
   flex-direction: column !important;
   gap: 16px !important;
+  width: 100% !important;
+  margin: 0 !important;
   padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.reports-parent-panel .card-body > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
 }
 
 /* ── Advanced & Custom Builders ── */
@@ -814,7 +859,42 @@ html[data-theme="dark"] .late-60 { background: rgba(239, 68, 68, 0.2) !important
 }
 
 .tab-panel.active {
-  display: block !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+  padding: 20px 22px !important;
+  border-radius: 16px !important;
+  background: var(--rep-bg-surface) !important;
+  border: 1px solid var(--rep-border) !important;
+  box-shadow: var(--rep-card-shadow) !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+.tab-panel.active .table-header {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 12px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.tab-panel.active .reports-table-wrap,
+.tab-panel.active .table-wrap {
+  border-radius: 12px !important;
+  border: 1px solid var(--rep-border) !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  overflow-x: auto !important;
+  margin: 0 !important;
+}
+
+html[data-theme="dark"] .tab-panel.active .reports-table-wrap,
+html[data-theme="dark"] .tab-panel.active .table-wrap {
+  background: rgba(15, 23, 42, 0.4) !important;
 }
 
 .advanced-widget {

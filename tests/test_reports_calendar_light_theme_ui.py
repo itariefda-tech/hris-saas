@@ -26,9 +26,12 @@ def test_reports_css_conforms_to_modern_light_theme():
     # Uniform 16px Spacing
     assert "gap: 16px !important;" in css_content
 
-    # Standalone Top Bar Nav
+    # Standalone Top Bar Nav & Decoupled Panels (persis Timesheet)
+    assert ".reports-tabs-header" in css_content
     assert ".reports-top-nav-wrap" in css_content
     assert ".reports-top-nav" in css_content
+    assert ".reports-parent-binder" in css_content
+    assert ".reports-parent-binder__panel" in css_content
     assert ".reports-nav-btn" in css_content
     assert ".reports-nav-btn--dashboard" in css_content
 
@@ -156,7 +159,9 @@ def test_reports_page_renders_with_light_theme_elements(reports_calendar_ui_db):
         assert "reports_workspace.css" in html
         assert 'class="reports-shell"' in html
 
-        # Executive Top Nav Buttons
+        # Executive Top Nav Buttons & Decoupled Header
+        assert "reports-tabs-header" in html
+        assert "reports-parent-binder" in html
         assert "reports-top-nav" in html
         assert "reports-nav-btn--dashboard" in html
 

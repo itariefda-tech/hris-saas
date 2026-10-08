@@ -45,7 +45,8 @@
   {% set reports_parent_tab = requested_reports_parent_tab %}
 {% endif %}
 <div class="reports-parent-binder" data-reports-parent-binder data-active-tab="{{ reports_parent_tab }}">
-  <div class="reports-top-nav-wrap">
+  {# Top Nav Bar (Standalone, tidak bergabung dengan panel manapun — persis Timesheet) #}
+  <div class="reports-tabs-header reports-top-nav-wrap">
     <nav class="tabs hr-binder-tabs reports-top-nav" role="tablist" aria-label="Reports Sections">
       {% set report_tab_index = namespace(value=1) %}
       {% if calendar_reports_enabled %}
@@ -94,7 +95,7 @@
       <button class="btn secondary" id="btnCalendarReportExport" type="button">Export Excel CSV</button>
     </div>
   </div>
-  <div class="calendar-report-filters" style="margin-top:0;">
+  <div class="calendar-report-filters">
     <div class="calendar-report-field"><label class="label" for="calendarReportType">Report</label><select class="input" id="calendarReportType">
       <option value="schedule_attendance">Schedule vs Attendance</option>
       <option value="task_completion">Task Completion</option>
@@ -108,7 +109,7 @@
     <div class="calendar-report-field"><label class="label" for="calendarReportEmployee">Employee</label><select class="input" id="calendarReportEmployee"><option value="">Semua employee</option>{% for employee in employees %}<option value="{{ employee.id }}" data-client-id="{{ employee.client_id or '' }}" data-site-id="{{ employee.site_id or '' }}">{{ employee.name or employee.email }}</option>{% endfor %}</select></div>
     <div class="calendar-report-field calendar-report-actions"><button class="btn primary" id="btnCalendarReportGenerate" type="button">Generate Calendar Report</button></div>
   </div>
-  <div class="reports-table-wrap table-wrap" style="margin-top:0;">
+  <div class="reports-table-wrap table-wrap">
     <table class="table calendar-report-table" aria-label="Calendar HRIS report">
       <thead id="calendarReportHead"><tr><th>Report</th></tr></thead>
       <tbody id="calendarReportRows"><tr><td class="muted">Generate report untuk melihat data.</td></tr></tbody>
@@ -328,7 +329,7 @@
       <span class="status-badge {{ 'status-on-time' if advanced_reporting_enabled else 'status-absent' }}">{{ 'Active' if advanced_reporting_enabled else 'Add-on required' }}</span>
     </div>
   </div>
-  <div class="advanced-grid" style="margin-top:0;">
+  <div class="advanced-grid">
     <section class="advanced-panel advanced-widget" data-widget-id="insight" draggable="true">
       <h4>Insight</h4>
       <div class="insight-list" id="advancedInsightCards">
@@ -344,10 +345,10 @@
       <canvas id="advancedClientChart" height="160" aria-label="Attendance by client chart"></canvas>
     </section>
   </div>
-  <div class="client-performance-scorecards" id="clientPerformanceCards" style="margin-top:0;">
+  <div class="client-performance-scorecards" id="clientPerformanceCards">
     <div class="muted">Generate report untuk melihat scorecard client.</div>
   </div>
-  <div class="advanced-grid advanced-grid--tables" style="margin-top:0;">
+  <div class="advanced-grid advanced-grid--tables">
     <section class="advanced-panel advanced-widget" data-widget-id="leave-pattern" draggable="true">
       <div class="table-header"><h4>Leave Pattern</h4></div>
       <div class="reports-table-wrap table-wrap">
@@ -402,7 +403,7 @@
       <button class="btn secondary" id="btnLoadReportTemplates" type="button">Load Templates</button>
     </div>
   </div>
-  <div class="custom-builder-grid" style="margin-top:0;">
+  <div class="custom-builder-grid">
     <div>
       <label class="label" for="customTemplateName">Template</label>
       <input class="input" id="customTemplateName" placeholder="Nama template">
@@ -435,7 +436,7 @@
       <button class="btn secondary" id="btnSaveCustomReport" type="button">Save Template</button>
     </div>
   </div>
-  <div class="reports-table-wrap table-wrap" style="margin-top:0;">
+  <div class="reports-table-wrap table-wrap">
     <table class="table" aria-label="Custom report builder result">
       <thead id="customReportHead"><tr><th>Custom Report</th></tr></thead>
       <tbody id="customReportRows"><tr><td class="muted">Run custom report untuk melihat data.</td></tr></tbody>
