@@ -24,6 +24,8 @@
 {% set icon_roster = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' %}
 {% set icon_break = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>' %}
 {% set icon_holiday = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>' %}
+{% set icon_coverage = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>' %}
+{% set icon_swap = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>' %}
 {% set icon_timesheet = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><circle cx="12" cy="16" r="2"/><path d="M12 12v2"/></svg>' %}
 {% set icon_overtime = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/><path d="M17 17l4 4"/></svg>' %}
 {% set icon_exceptions = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>' %}
@@ -36,7 +38,7 @@
 {# ═══════════════════════════════════════════════════════════════
    WORKFORCE TABS
    ═══════════════════════════════════════════════════════════════ #}
-{% if project_view.startswith('workforce') or request.endpoint == 'admin.project_employee_capabilities' %}
+{% if (project_view and project_view.startswith('workforce')) or request.endpoint == 'admin.project_employee_capabilities' %}
 <nav class="tabs hr-binder-tabs project-parent-tabs project-workforce-tabs" aria-label="Project Workforce Navigation">
   {{ project_parent_tab(1, 'Employees', url_for('admin.project_workforce_view', site_id=project_context.site_id, view_name='employees'), project_view in ['workforce', 'workforce-employees'], icon_employees) }}
   {{ project_parent_tab(2, 'Assignment', url_for('admin.project_assignments', site_id=project_context.site_id), project_view == 'workforce-assignments', icon_assignment) }}
@@ -48,22 +50,26 @@
 {# ═══════════════════════════════════════════════════════════════
    SCHEDULING TABS
    ═══════════════════════════════════════════════════════════════ #}
-{% elif project_view == 'scheduling' or request.endpoint in ['admin.project_scheduling', 'admin.project_shift_setup', 'admin.project_shift', 'admin.project_break_time', 'admin.project_holiday'] or (project_context and request.endpoint == 'admin.policies') %}
+{% elif (project_view and project_view.startswith('scheduling')) or request.endpoint in ['admin.project_scheduling', 'admin.project_shift_setup', 'admin.project_shift', 'admin.project_break_time', 'admin.project_holiday', 'admin.project_duty_coverage', 'admin.project_shift_swap'] or (project_context and request.endpoint == 'admin.policies') %}
 {% set is_break_time = (request.endpoint == 'admin.project_break_time') or (request.args.get('policy_child_tab') == 'break-management') %}
 {% set is_holiday = (request.endpoint == 'admin.project_holiday') or (request.args.get('shift_tab') == 'holiday-calendar') %}
-{% set is_roster = request.endpoint == 'admin.project_scheduling' or (project_view == 'scheduling' and not is_break_time and not is_holiday and request.endpoint not in ['admin.project_shift_setup', 'admin.project_shift', 'admin.policies']) %}
-{% set is_shift = not is_roster and not is_break_time and not is_holiday %}
+{% set is_duty_coverage = (request.endpoint == 'admin.project_duty_coverage') or (project_view == 'scheduling-duty-coverage') or (request.args.get('roster_tab') == 'duty-coverage') %}
+{% set is_shift_swap = (request.endpoint == 'admin.project_shift_swap') or (project_view == 'scheduling-shift-swap') or (request.args.get('roster_tab') == 'shift-swap') %}
+{% set is_roster = (request.endpoint == 'admin.project_scheduling' or (project_view == 'scheduling')) and not is_break_time and not is_holiday and not is_duty_coverage and not is_shift_swap and request.endpoint not in ['admin.project_shift_setup', 'admin.project_shift', 'admin.policies'] %}
+{% set is_shift = not is_roster and not is_break_time and not is_holiday and not is_duty_coverage and not is_shift_swap %}
 <nav class="tabs hr-binder-tabs project-parent-tabs project-scheduling-tabs" aria-label="Project Scheduling Navigation">
   {{ project_parent_tab(1, 'Shift', url_for('admin.project_shift_setup', site_id=project_context.site_id), is_shift, icon_shift) }}
   {{ project_parent_tab(2, 'Roster', url_for('admin.project_scheduling', site_id=project_context.site_id), is_roster, icon_roster) }}
   {{ project_parent_tab(3, 'Break Time', url_for('admin.project_break_time', site_id=project_context.site_id), is_break_time, icon_break) }}
   {{ project_parent_tab(4, 'Holiday', url_for('admin.project_holiday', site_id=project_context.site_id), is_holiday, icon_holiday) }}
+  {{ project_parent_tab(5, 'Penggantian', url_for('admin.project_duty_coverage', site_id=project_context.site_id), is_duty_coverage, icon_coverage) }}
+  {{ project_parent_tab(6, 'Tukar Jaga', url_for('admin.project_shift_swap', site_id=project_context.site_id), is_shift_swap, icon_swap) }}
 </nav>
 
 {# ═══════════════════════════════════════════════════════════════
    ATTENDANCE TABS
    ═══════════════════════════════════════════════════════════════ #}
-{% elif project_view.startswith('attendance') or request.endpoint in ['admin.project_attendance', 'admin.project_attendance_view'] %}
+{% elif (project_view and project_view.startswith('attendance')) or request.endpoint in ['admin.project_attendance', 'admin.project_attendance_view'] %}
 {% set att_mode = project_attendance_mode or (request.view_args.get('view_name') if request.view_args else '') or request.args.get('tab') or 'events' %}
 <nav class="tabs hr-binder-tabs project-parent-tabs project-attendance-tabs" aria-label="Project Attendance Navigation">
   {{ project_parent_tab(1, 'Log & Live Presensi', url_for('admin.project_attendance_view', site_id=project_context.site_id, view_name='events'), att_mode in ['events', 'attendance'], icon_att_events) }}

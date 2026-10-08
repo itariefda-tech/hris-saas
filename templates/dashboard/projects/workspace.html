@@ -6,6 +6,7 @@
 {% block head_extra %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/project_site_forms.css') }}?v={{ boot_id|default('') }}" />
 {% include "dashboard/projects/_style.html" %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 {% endblock %}
 
 {% block body %}
@@ -87,6 +88,33 @@
       <svg class="kpi-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"></path><path d="M4 20L21 3"></path><path d="M21 16v5h-5"></path><path d="M15 15l6 6"></path><path d="M4 4l5 5"></path></svg>
     </article>
     {% endif %}
+  </div>
+
+  <!-- Project Workspace Quick Actions Bar (Point 3.C.1) -->
+  <div class="card project-overview-quick-actions" style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:16px 20px; border-radius:16px; margin-bottom:20px; background:var(--panel);">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <div style="width:38px; height:38px; border-radius:10px; background:color-mix(in srgb, var(--accent) 14%, transparent); display:flex; align-items:center; justify-content:center; color:var(--accent);">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+      </div>
+      <div>
+        <h4 style="margin:0; font-size:14px; font-weight:750;">Aksi Cepat Operasional Project</h4>
+        <p class="muted" style="margin:2px 0 0; font-size:12px;">Respon cepat insiden pos lapangan, pergantian darurat personil, dan monitoring patroli terpadu.</p>
+      </div>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <button type="button" class="btn primary" onclick="document.getElementById('modal-quick-incident').showModal()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/></svg>
+        + Lapor Insiden
+      </button>
+      <a class="btn secondary" href="{{ url_for('admin.project_duty_coverage', site_id=project_context.site_id) }}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>
+        + Cari Pengganti
+      </a>
+      <a class="btn secondary" href="{{ url_for('admin.project_patrol', site_id=project_context.site_id) }}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Monitoring Patroli
+      </a>
+    </div>
   </div>
 
   <!-- 2 Graphics Panels -->
@@ -710,7 +738,7 @@
             </td>
             <td>
               {% if (row.status or '')|upper == 'PENDING' %}
-                <a class="btn xs primary" href="{{ url_for('admin.approvals') }}?tab=attendance">Review</a>
+                <button type="button" class="btn xs primary" data-open-corr-modal data-id="{{ row.id }}" data-name="{{ row.employee_name }}" data-date="{{ row.work_date|ddmmyyyy }}" data-type="{{ (row.correction_type or 'regularization')|replace('_',' ')|title }}" data-reason="{{ row.reason or '-' }}">Review</button>
               {% else %}
                 <small class="muted">{{ row.review_note or 'Selesai' }}</small>
               {% endif %}
@@ -788,7 +816,7 @@
             </td>
             <td>
               {% if (row.status or '')|upper == 'PENDING' %}
-                <a class="btn xs primary" href="{{ url_for('admin.approvals') }}?tab=leave">Review</a>
+                <button type="button" class="btn xs primary" data-open-leave-modal data-id="{{ row.id }}" data-name="{{ row.employee_name }}" data-type="{{ (row.leave_type or row.request_kind or 'Izin')|replace('_',' ')|title }}" data-dates="{{ row.date_from|ddmmyyyy }}{% if row.date_to and row.date_to != row.date_from %} s/d {{ row.date_to|ddmmyyyy }}{% endif %}" data-reason="{{ row.reason or '-' }}">Review</button>
               {% else %}
                 <small class="muted">{{ row.approved_by_role or '-' }} {% if row.approved_at %}({{ row.approved_at }}){% endif %}</small>
               {% endif %}
@@ -830,10 +858,10 @@
         <p class="muted" style="margin:3px 0 0; font-size:13px;">Generate, submit, approval, reopen, dan lock tetap dijalankan oleh lifecycle Work Time canonical.</p>
       </div>
       <div class="project-actions">
-        <a class="btn primary" href="{{ project_urls.timesheets }}">Timesheet</a>
-        <a class="btn secondary" href="{{ project_urls.overtime }}">Overtime</a>
-        <a class="btn secondary" href="{{ project_urls.work_time_exceptions }}">Exceptions</a>
-        {% if project_context.permissions.view_payroll %}<a class="btn secondary" href="{{ project_urls.work_time_reconciliation }}">Reconciliation</a>{% endif %}
+        <a class="btn primary" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='timesheet', period=project_period) }}">Timesheet</a>
+        <a class="btn secondary" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='overtime', period=project_period) }}">Overtime</a>
+        <a class="btn secondary" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='exceptions', period=project_period) }}">Exceptions</a>
+        {% if project_context.permissions.view_payroll %}<a class="btn secondary" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='reconciliation', period=project_period) }}">Reconciliation</a>{% endif %}
       </div>
     </div>
   </article>
@@ -860,7 +888,7 @@
     <div class="project-empty" role="status">
       <h3>Timesheet belum dibuat</h3>
       <p class="muted">Buat Timesheet melalui owner canonical untuk periode Project ini.</p>
-      <a class="btn primary" href="{{ project_urls.timesheets }}">Buka Timesheet</a>
+      <a class="btn primary" href="{{ url_for('admin.project_work_time', site_id=project_context.site_id, workspace_mode='timesheet', period=project_period) }}">Buka Timesheet</a>
     </div>
     {% endif %}
   </article>
@@ -933,6 +961,350 @@
   </article>
   {% endif %}
 
+  {% elif project_view == 'patrol' %}
+  <div class="project-binder-frame project-patrol-workspace">
+    <form class="card project-filter" method="get" action="{{ url_for('admin.project_patrol', site_id=project_context.site_id) }}">
+      <div class="form-row">
+        <label class="label" for="patrol-filter-from">Dari</label>
+        <input class="input" id="patrol-filter-from" name="from" type="date" value="{{ request.args.get('from') or project_attendance_from }}" />
+      </div>
+      <div class="form-row">
+        <label class="label" for="patrol-filter-to">Sampai</label>
+        <input class="input" id="patrol-filter-to" name="to" type="date" value="{{ request.args.get('to') or project_attendance_to }}" />
+      </div>
+      <div class="form-row">
+        <label class="label" for="patrol-filter-cat">Kategori</label>
+        <select class="input" id="patrol-filter-cat" name="category">
+          <option value="">Semua Kategori</option>
+          <option value="incident" {% if request.args.get('category') == 'incident' %}selected{% endif %}>Insiden Lapangan</option>
+          <option value="security_finding" {% if request.args.get('category') == 'security_finding' %}selected{% endif %}>Temuan Keamanan</option>
+          <option value="parking_management" {% if request.args.get('category') == 'parking_management' %}selected{% endif %}>Parkir &amp; Akses</option>
+          <option value="asset_inspection" {% if request.args.get('category') == 'asset_inspection' %}selected{% endif %}>Pemeriksaan Aset</option>
+          <option value="operational_note" {% if request.args.get('category') == 'operational_note' %}selected{% endif %}>Catatan Operasional</option>
+        </select>
+      </div>
+      <button class="btn primary" type="submit">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        Terapkan
+      </button>
+    </form>
+
+    <div class="project-kpis">
+      <article class="card project-kpi">
+        <span>Total Kejadian</span>
+        <strong>{{ project_patrol.summary.total }}</strong>
+        <span>Catatan &amp; insiden terlaporkan</span>
+      </article>
+      <article class="card project-kpi">
+        <span>Insiden Kritis</span>
+        <strong>{{ project_patrol.summary.critical }}</strong>
+        <span>Perlu perhatian segera</span>
+      </article>
+      <article class="card project-kpi">
+        <span>Dalam Penanganan</span>
+        <strong>{{ project_patrol.summary.open }}</strong>
+        <span>Status Open / Pending</span>
+      </article>
+      <article class="card project-kpi">
+        <span>Selesai / Teratasi</span>
+        <strong>{{ project_patrol.summary.resolved }}</strong>
+        <span>Insiden &amp; temuan tuntas</span>
+      </article>
+    </div>
+
+    <article class="card">
+      <div class="project-context-header__actions" style="margin-bottom:14px;">
+        <div>
+          <h3 style="margin:0">Monitoring Kejadian &amp; Patroli Terpadu</h3>
+          <p class="muted" style="margin:3px 0 0; font-size:13px;">Linimasa laporan insiden lapangan, pemeriksaan pos ronda, dan catatan operasional khusus project ini.</p>
+        </div>
+        <div class="project-actions">
+          <button type="button" class="btn primary" onclick="document.getElementById('modal-quick-incident').showModal()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/></svg>
+            + Lapor Insiden Baru
+          </button>
+        </div>
+      </div>
+
+      {% if project_patrol.events %}
+      <div class="project-table-wrap">
+        <table class="table project-table">
+          <thead>
+            <tr>
+              <th>Waktu</th>
+              <th>Kategori</th>
+              <th>Tingkat</th>
+              <th>Keterangan / Temuan</th>
+              <th>Arah / Sub-lokasi</th>
+              <th>Petugas</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ev in project_patrol.events %}
+            <tr>
+              <td><strong>{{ ev.created_at[:16] if ev.created_at else '-' }}</strong></td>
+              <td><span class="proj-att-badge proj-att-badge--break">{{ (ev.category or 'incident')|replace('_',' ')|title }}</span></td>
+              <td>
+                {% set sev = (ev.severity or 'info')|lower %}
+                <span class="proj-att-badge {% if sev == 'critical' %}proj-att-badge--rejected{% elif sev == 'warning' %}proj-att-badge--pending{% else %}proj-att-badge--approved{% endif %}">
+                  {{ sev|upper }}
+                </span>
+              </td>
+              <td>
+                <strong>{{ ev.note or '-' }}</strong>
+                {% if ev.vehicle_plate %}<br><small class="muted">Plat: {{ ev.vehicle_plate }} ({{ ev.vehicle_type or 'Kendaraan' }})</small>{% endif %}
+              </td>
+              <td>{{ ev.direction|title if ev.direction else '-' }}</td>
+              <td><strong>{{ ev.employee_name or 'Petugas' }}</strong></td>
+              <td>
+                {% set st = (ev.status or 'OPEN')|upper %}
+                <span class="proj-att-badge {% if st == 'RESOLVED' %}proj-att-badge--approved{% else %}proj-att-badge--pending{% endif %}">
+                  {{ st }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="project-empty" role="status">
+        <h3>Belum Ada Laporan Patroli / Insiden</h3>
+        <p class="muted">Tidak ada kejadian atau insiden tercatat pada rentang tanggal terpilih untuk project ini.</p>
+      </div>
+      {% endif %}
+    </article>
+
+    <article class="card" style="margin-top:16px;">
+      <div class="project-context-header__actions" style="margin-bottom:12px;">
+        <h3 style="margin:0">Konfigurasi Rute &amp; Checkpoint Terdaftar</h3>
+      </div>
+      <div class="project-info-list">
+        <div><span>Rute Patroli Aktif</span><strong>{{ project_patrol.routes|length }} rute ronda</strong></div>
+        <div><span>Titik Checkpoint Terpasang</span><strong>{{ project_patrol.checkpoints|length }} barcode / NFC titik</strong></div>
+      </div>
+      <p class="muted" style="margin:14px 0 0; font-size:12.5px; border-top:1px solid var(--border); padding-top:10px;">Petugas di lapangan melakukan scan checkpoint secara live melalui aplikasi mobile Guard Tour.</p>
+    </article>
+  </div>
+
+  {% elif project_view == 'scheduling-duty-coverage' %}
+  <div class="project-binder-frame project-coverage-workspace">
+    <form class="card project-filter" method="get" action="{{ url_for('admin.project_duty_coverage', site_id=project_context.site_id) }}">
+      <div class="form-row">
+        <label class="label" for="cov-filter-status">Status Kasus</label>
+        <select class="input" id="cov-filter-status" name="status">
+          <option value="">Semua Status</option>
+          <option value="active">Aktif / Berjalan</option>
+          <option value="emergency">Emergency Applied</option>
+          <option value="closed">Selesai / Ditutup</option>
+        </select>
+      </div>
+      <button class="btn primary" type="submit">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        Terapkan
+      </button>
+    </form>
+
+    <div class="project-kpis">
+      <article class="card project-kpi">
+        <span>Total Penggantian</span>
+        <strong>{{ project_duty_coverage.summary.total }}</strong>
+        <span>Kasus pergantian personil</span>
+      </article>
+      <article class="card project-kpi">
+        <span>Aktif / Terjadwal</span>
+        <strong>{{ project_duty_coverage.summary.active }}</strong>
+        <span>Status Ready / Draft</span>
+      </article>
+      <article class="card project-kpi">
+        <span>Emergency Applied</span>
+        <strong>{{ project_duty_coverage.summary.emergency }}</strong>
+        <span>Penggantian darurat langsung</span>
+      </article>
+      <article class="card project-kpi">
+        <span>Selesai / Closed</span>
+        <strong>{{ project_duty_coverage.summary.closed }}</strong>
+        <span>Dinas terlaksana &amp; tertutup</span>
+      </article>
+    </div>
+
+    <article class="card">
+      <div class="project-context-header__actions" style="margin-bottom:14px;">
+        <div>
+          <h3 style="margin:0">Penanganan Penggantian Dinas (Duty Coverage)</h3>
+          <p class="muted" style="margin:3px 0 0; font-size:13px;">Pengaturan dinas pengganti saat satpam berhalangan hadir mendadak untuk menjaga kuota pos jaga tetap terpenuhi.</p>
+        </div>
+        <div class="project-actions">
+          <button type="button" class="btn primary" onclick="document.getElementById('modal-quick-coverage').showModal()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>
+            + Ajukan Penggantian
+          </button>
+        </div>
+      </div>
+
+      {% if project_duty_coverage.cases %}
+      <div class="project-table-wrap">
+        <table class="table project-table">
+          <thead>
+            <tr>
+              <th>Tanggal Dinas</th>
+              <th>Personil Berhalangan</th>
+              <th>Shift</th>
+              <th>Alasan</th>
+              <th>Personil Pengganti</th>
+              <th>Mode</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in project_duty_coverage.cases %}
+            <tr>
+              <td><strong>{{ c.duty_date|ddmmyyyy if c.duty_date else '-' }}</strong></td>
+              <td>
+                <strong>{{ c.absent_employee_name or '-' }}</strong>
+                {% if c.absent_employee_number %}<br><small class="muted">{{ c.absent_employee_number }}</small>{% endif %}
+              </td>
+              <td>{{ c.shift_name or 'Shift Lapangan' }}</td>
+              <td>
+                <span class="proj-att-badge proj-att-badge--break">{{ (c.reason_code or 'Darurat')|upper }}</span>
+                {% if c.reason_note %}<br><small class="muted">{{ c.reason_note }}</small>{% endif %}
+              </td>
+              <td>
+                {% if c.replacement_employee_name %}
+                  <strong>{{ c.replacement_employee_name }}</strong>
+                  {% if c.replacement_employee_number %}<br><small class="muted">{{ c.replacement_employee_number }}</small>{% endif %}
+                {% else %}
+                  <span class="muted" style="font-style:italic;">Belum ditentukan</span>
+                {% endif %}
+              </td>
+              <td><span class="proj-stat__badge proj-stat__badge--blue">{{ (c.mode or 'emergency')|title }}</span></td>
+              <td>
+                {% set st = (c.status or 'DRAFT')|upper %}
+                <span class="proj-att-badge {% if st in ['APPLIED','CLOSED','REVIEWED'] %}proj-att-badge--approved{% elif st == 'EMERGENCY_APPLIED' %}proj-att-badge--pending{% else %}proj-att-badge--break{% endif %}">
+                  {{ st }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="project-empty" role="status">
+        <h3>Belum Ada Kasus Penggantian Dinas</h3>
+        <p class="muted">Seluruh jadwal satpam saat ini terpenuhi dan belum ada kasus mangkir / penggantian yang diajukan.</p>
+      </div>
+      {% endif %}
+    </article>
+  </div>
+
+  {% elif project_view == 'scheduling-shift-swap' %}
+  <div class="project-binder-frame project-swap-workspace">
+    <form class="card project-filter" method="get" action="{{ url_for('admin.project_shift_swap', site_id=project_context.site_id) }}">
+      <div class="form-row">
+        <label class="label" for="swap-filter-status">Status</label>
+        <select class="input" id="swap-filter-status" name="status">
+          <option value="">Semua Status</option>
+          <option value="pending_partner">Menunggu Rekan</option>
+          <option value="pending_approval">Menunggu Otorisasi</option>
+          <option value="approved">Disetujui</option>
+          <option value="rejected">Ditolak</option>
+          <option value="applied">Terapkan</option>
+        </select>
+      </div>
+      <button class="btn primary" type="submit">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        Terapkan
+      </button>
+    </form>
+
+    <div class="project-kpis">
+      <article class="card project-kpi">
+        <span>Total Pengajuan</span>
+        <strong>{{ project_shift_swap.summary.total }}</strong>
+        <span>Tukar shift diajukan</span>
+      </article>
+      <article class="card project-kpi">
+        <span>Menunggu Rekan</span>
+        <strong>{{ project_shift_swap.summary.pending_partner }}</strong>
+        <span>Konfirmasi partner</span>
+      </article>
+      <article class="card project-kpi">
+        <span>Menunggu Otorisasi</span>
+        <strong>{{ project_shift_swap.summary.pending_approval }}</strong>
+        <span>Butuh persetujuan admin</span>
+      </article>
+      <article class="card project-kpi">
+        <span>Terlaksana</span>
+        <strong>{{ project_shift_swap.summary.applied }}</strong>
+        <span>Jadwal tertukar otomatis</span>
+      </article>
+    </div>
+
+    <article class="card">
+      <div class="project-context-header__actions" style="margin-bottom:14px;">
+        <div>
+          <h3 style="margin:0">Persetujuan &amp; Monitoring Tukar Jaga</h3>
+          <p class="muted" style="margin:3px 0 0; font-size:13px;">Proses pertukaran jadwal antar sesama personil keamanan dengan otorisasi pengawas operasional.</p>
+        </div>
+      </div>
+
+      {% if project_shift_swap.requests %}
+      <div class="project-table-wrap">
+        <table class="table project-table">
+          <thead>
+            <tr>
+              <th>Kode Swap</th>
+              <th>Pemohon</th>
+              <th>Tanggal / Shift Pemohon</th>
+              <th>Partner (Rekan)</th>
+              <th>Tanggal / Shift Partner</th>
+              <th>Status</th>
+              <th>Aksi Otorisasi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in project_shift_swap.requests %}
+            <tr>
+              <td><code>{{ s.swap_key }}</code></td>
+              <td>
+                <strong>{{ s.requester_name }}</strong>
+                {% if s.requester_number %}<br><small class="muted">{{ s.requester_number }}</small>{% endif %}
+              </td>
+              <td><strong>{{ s.requester_date|ddmmyyyy if s.requester_date else '-' }}</strong></td>
+              <td>
+                <strong>{{ s.partner_name }}</strong>
+                {% if s.partner_number %}<br><small class="muted">{{ s.partner_number }}</small>{% endif %}
+              </td>
+              <td><strong>{{ s.partner_date|ddmmyyyy if s.partner_date else '-' }}</strong></td>
+              <td>
+                {% set st = (s.status or 'PENDING_PARTNER')|upper %}
+                <span class="proj-att-badge {% if st in ['APPROVED','APPLIED'] %}proj-att-badge--approved{% elif st == 'REJECTED' %}proj-att-badge--rejected{% else %}proj-att-badge--pending{% endif %}">
+                  {{ st|replace('_',' ') }}
+                </span>
+              </td>
+              <td>
+                {% if st == 'PENDING_APPROVAL' %}
+                  <button type="button" class="btn xs primary" data-open-swap-modal data-key="{{ s.swap_key }}" data-req="{{ s.requester_name }}" data-part="{{ s.partner_name }}">Otorisasi</button>
+                {% else %}
+                  <small class="muted">{{ s.admin_review_note or 'Tuntas' }}</small>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="project-empty" role="status">
+        <h3>Belum Ada Pengajuan Tukar Jaga</h3>
+        <p class="muted">Belum ada personil yang mengajukan permohonan pertukaran shift pada project ini.</p>
+      </div>
+      {% endif %}
+    </article>
+  </div>
+
   {% elif project_view == 'setup' %}
   <div class="project-setup-grid">
     <article class="card">
@@ -954,10 +1326,13 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <input type="hidden" name="update_scope" value="geofence" />
         {% with geofence_prefix='project-geofence', geofence_site=project_context.site %}{% include 'organization/locations/_geofence_fields.html' %}{% endwith %}
+        <div id="project-geofence-map" style="height:240px; width:100%; border-radius:12px; margin:14px 0 6px; border:1px solid var(--border); overflow:hidden; position:relative; z-index:1;"></div>
+        <small class="muted" style="display:block; margin-bottom:12px;">Geser pin atau klik pada peta untuk menyesuaikan koordinat Latitude &amp; Longitude secara presisi.</small>
         <footer class="site-form-footer"><small class="muted">Pastikan titik koordinat sesuai lokasi Project.</small><div class="site-form-actions"><button class="btn primary" type="submit">Simpan Lokasi</button></div></footer>
       </form>
       {% else %}
       <div class="project-info-list" style="margin-top:14px"><div><span>Latitude</span><strong>{{ project_context.site.latitude if project_context.site.latitude is not none else '-' }}</strong></div><div><span>Longitude</span><strong>{{ project_context.site.longitude if project_context.site.longitude is not none else '-' }}</strong></div><div><span>Radius</span><strong>{{ project_context.site.radius_meters if project_context.site.radius_meters is not none else '-' }} m</strong></div></div>
+      <div id="project-geofence-map" style="height:240px; width:100%; border-radius:12px; margin-top:14px; border:1px solid var(--border); overflow:hidden; position:relative; z-index:1;"></div>
       {% endif %}
     </article>
     <article class="card">
@@ -1035,5 +1410,393 @@
   </div>
   {% endif %}
 
+  <!-- Modal: Quick Lapor Insiden (Point 3.C.1 & 3.B.1) -->
+  <dialog id="modal-quick-incident" class="project-modal" style="border:none; border-radius:16px; padding:24px; max-width:500px; width:92%; background:var(--panel); color:var(--text); box-shadow:0 12px 40px rgba(0,0,0,0.3);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h3 style="margin:0; font-size:17px; font-weight:750;">+ Lapor Kejadian / Insiden Project</h3>
+      <button type="button" class="btn sm secondary" onclick="document.getElementById('modal-quick-incident').close()">&times;</button>
+    </div>
+    <form id="form-quick-incident" method="post" action="/api/projects/{{ project_context.site_id }}/patrol/events/create" style="display:flex; flex-direction:column; gap:12px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-row">
+        <label class="label" for="incident-category">Kategori Laporan</label>
+        <select class="input" id="incident-category" name="category" required style="height:40px;">
+          <option value="incident">Insiden Lapangan / Keributan</option>
+          <option value="security_finding">Temuan Keamanan / Pintu Tidak Terkunci</option>
+          <option value="parking_management">Pelanggaran Parkir / Lalu Lintas</option>
+          <option value="asset_inspection">Kerusakan Aset / Fasilitas</option>
+          <option value="operational_note">Catatan Operasional Khusus</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="label" for="incident-severity">Tingkat Keparahan</label>
+        <select class="input" id="incident-severity" name="severity" required style="height:40px;">
+          <option value="info">Info / Biasa</option>
+          <option value="warning">Warning / Waspada</option>
+          <option value="critical">Critical / Darurat</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="label" for="incident-direction">Pos / Sub-Lokasi</label>
+        <input class="input" type="text" id="incident-direction" name="direction" placeholder="Contoh: Pos Barat, Lobby Utama, Basement..." style="height:40px;">
+      </div>
+      <div class="form-row">
+        <label class="label" for="incident-note">Keterangan / Kronologi</label>
+        <textarea class="input" id="incident-note" name="note" rows="3" placeholder="Jelaskan detail kejadian..." required style="padding:10px; resize:vertical;"></textarea>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:8px;">
+        <button type="button" class="btn secondary" onclick="document.getElementById('modal-quick-incident').close()">Batal</button>
+        <button type="submit" class="btn primary">Simpan Laporan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: In-Context Approval Koreksi (Point 3.A.1) -->
+  <dialog id="modal-project-review-correction" class="project-modal" style="border:none; border-radius:16px; padding:24px; max-width:480px; width:90%; background:var(--panel); color:var(--text); box-shadow:0 12px 40px rgba(0,0,0,0.3);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h3 style="margin:0; font-size:17px; font-weight:750;">Review Koreksi Presensi</h3>
+      <button type="button" class="btn sm secondary" onclick="document.getElementById('modal-project-review-correction').close()">&times;</button>
+    </div>
+    <div style="font-size:13.5px; line-height:1.6; margin-bottom:16px; padding:14px; background:color-mix(in srgb, var(--panel) 80%, var(--border)); border-radius:12px; border:1px solid var(--border);">
+      <div><span class="muted">Personil:</span> <strong id="modal-corr-name">-</strong></div>
+      <div><span class="muted">Tanggal:</span> <strong id="modal-corr-date">-</strong></div>
+      <div><span class="muted">Tipe Koreksi:</span> <strong id="modal-corr-type">-</strong></div>
+      <div><span class="muted">Alasan:</span> <span id="modal-corr-reason">-</span></div>
+    </div>
+    <form method="post" id="form-corr-decision" style="display:flex; flex-direction:column; gap:14px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="id" id="modal-corr-id">
+      <input type="hidden" name="next" value="{{ request.full_path }}">
+      <div class="form-row">
+        <label class="label" for="modal-corr-note">Catatan Review (Opsional)</label>
+        <input class="input" type="text" name="note" id="modal-corr-note" placeholder="Catatan persetujuan / penolakan..." style="height:40px;">
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
+        <button type="button" id="btn-corr-reject" class="btn danger" style="padding:9px 18px;">Tolak</button>
+        <button type="button" id="btn-corr-approve" class="btn primary" style="padding:9px 18px;">Setujui</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: In-Context Approval Cuti & Izin (Point 3.A.1) -->
+  <dialog id="modal-project-review-leave" class="project-modal" style="border:none; border-radius:16px; padding:24px; max-width:480px; width:90%; background:var(--panel); color:var(--text); box-shadow:0 12px 40px rgba(0,0,0,0.3);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h3 style="margin:0; font-size:17px; font-weight:750;">Review Permohonan Cuti / Izin</h3>
+      <button type="button" class="btn sm secondary" onclick="document.getElementById('modal-project-review-leave').close()">&times;</button>
+    </div>
+    <div style="font-size:13.5px; line-height:1.6; margin-bottom:16px; padding:14px; background:color-mix(in srgb, var(--panel) 80%, var(--border)); border-radius:12px; border:1px solid var(--border);">
+      <div><span class="muted">Personil:</span> <strong id="modal-leave-name">-</strong></div>
+      <div><span class="muted">Jenis Izin:</span> <strong id="modal-leave-type">-</strong></div>
+      <div><span class="muted">Periode:</span> <strong id="modal-leave-dates">-</strong></div>
+      <div><span class="muted">Alasan:</span> <span id="modal-leave-reason">-</span></div>
+    </div>
+    <form id="form-leave-decision" style="display:flex; flex-direction:column; gap:14px;">
+      <input type="hidden" id="modal-leave-id">
+      <div class="form-row">
+        <label class="label" for="modal-leave-note">Catatan Review (Opsional)</label>
+        <input class="input" type="text" id="modal-leave-note" placeholder="Catatan persetujuan / penolakan..." style="height:40px;">
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
+        <button type="button" id="btn-leave-reject" class="btn danger" style="padding:9px 18px;">Tolak</button>
+        <button type="button" id="btn-leave-approve" class="btn primary" style="padding:9px 18px;">Setujui</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: Otorisasi Tukar Jaga (Point 3.B.3) -->
+  <dialog id="modal-project-shift-swap-decision" class="project-modal" style="border:none; border-radius:16px; padding:24px; max-width:480px; width:90%; background:var(--panel); color:var(--text); box-shadow:0 12px 40px rgba(0,0,0,0.3);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h3 style="margin:0; font-size:17px; font-weight:750;">Otorisasi Tukar Jaga</h3>
+      <button type="button" class="btn sm secondary" onclick="document.getElementById('modal-project-shift-swap-decision').close()">&times;</button>
+    </div>
+    <div style="font-size:13.5px; line-height:1.6; margin-bottom:16px; padding:14px; background:color-mix(in srgb, var(--panel) 80%, var(--border)); border-radius:12px; border:1px solid var(--border);">
+      <div><span class="muted">Kode Swap:</span> <code id="modal-swap-key">-</code></div>
+      <div><span class="muted">Pemohon:</span> <strong id="modal-swap-req">-</strong></div>
+      <div><span class="muted">Partner:</span> <strong id="modal-swap-part">-</strong></div>
+    </div>
+    <form id="form-swap-decision" style="display:flex; flex-direction:column; gap:14px;">
+      <input type="hidden" id="modal-swap-key-hidden">
+      <div class="form-row">
+        <label class="label" for="modal-swap-note">Catatan / Alasan Otorisasi</label>
+        <input class="input" type="text" id="modal-swap-note" placeholder="Catatan pengawas operasional..." style="height:40px;">
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
+        <button type="button" id="btn-swap-reject" class="btn danger" style="padding:9px 18px;">Tolak</button>
+        <button type="button" id="btn-swap-approve" class="btn primary" style="padding:9px 18px;">Setujui</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: Buat Kasus Penggantian Dinas (Point 3.B.2) -->
+  <dialog id="modal-quick-coverage" class="project-modal" style="border:none; border-radius:16px; padding:24px; max-width:500px; width:92%; background:var(--panel); color:var(--text); box-shadow:0 12px 40px rgba(0,0,0,0.3);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h3 style="margin:0; font-size:17px; font-weight:750;">+ Ajukan Kasus Penggantian Personil</h3>
+      <button type="button" class="btn sm secondary" onclick="document.getElementById('modal-quick-coverage').close()">&times;</button>
+    </div>
+    <form id="form-quick-coverage" method="post" action="/api/projects/{{ project_context.site_id }}/duty-coverage/create" style="display:flex; flex-direction:column; gap:12px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-row">
+        <label class="label" for="cov-duty-date">Tanggal Dinas</label>
+        <input class="input" type="date" id="cov-duty-date" name="duty_date" required style="height:40px;">
+      </div>
+      <div class="form-row">
+        <label class="label" for="cov-absent-emp">Personil Berhalangan (ID Employee)</label>
+        <input class="input" type="number" id="cov-absent-emp" name="absent_employee_id" placeholder="ID Karyawan yang absen..." required style="height:40px;">
+      </div>
+      <div class="form-row">
+        <label class="label" for="cov-replacement-emp">Personil Pengganti (ID Employee / Opsional)</label>
+        <input class="input" type="number" id="cov-replacement-emp" name="replacement_employee_id" placeholder="ID Karyawan pengganti (bisa menyusul)..." style="height:40px;">
+      </div>
+      <div class="form-row">
+        <label class="label" for="cov-mode">Mode Penggantian</label>
+        <select class="input" id="cov-mode" name="mode" style="height:40px;">
+          <option value="emergency">Emergency (Darurat)</option>
+          <option value="plan">Plan (Terencana)</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="label" for="cov-reason-code">Alasan</label>
+        <select class="input" id="cov-reason-code" name="reason_code" style="height:40px;">
+          <option value="emergency">Darurat Mendadak</option>
+          <option value="sakit">Sakit</option>
+          <option value="izin">Izin Kepentingan Keluarga</option>
+          <option value="alpa">Mangkir Tanpa Kabar</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="label" for="cov-reason-note">Keterangan Tambahan</label>
+        <input class="input" type="text" id="cov-reason-note" name="reason_note" placeholder="Keterangan singkat..." style="height:40px;">
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:8px;">
+        <button type="button" class="btn secondary" onclick="document.getElementById('modal-quick-coverage').close()">Batal</button>
+        <button type="submit" class="btn primary">Simpan Kasus</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+  (function(){
+    // In-context Koreksi modal
+    document.querySelectorAll('[data-open-corr-modal]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        document.getElementById('modal-corr-id').value = btn.dataset.id || '';
+        document.getElementById('modal-corr-name').textContent = btn.dataset.name || '-';
+        document.getElementById('modal-corr-date').textContent = btn.dataset.date || '-';
+        document.getElementById('modal-corr-type').textContent = btn.dataset.type || '-';
+        document.getElementById('modal-corr-reason').textContent = btn.dataset.reason || '-';
+        document.getElementById('modal-project-review-correction').showModal();
+      });
+    });
+
+    var btnCorrReject = document.getElementById('btn-corr-reject');
+    if (btnCorrReject) {
+      btnCorrReject.addEventListener('click', function(){
+        var id = document.getElementById('modal-corr-id').value;
+        if (!id) return;
+        var form = document.getElementById('form-corr-decision');
+        form.action = '/dashboard/admin/manual_attendance/' + encodeURIComponent(id) + '/reject';
+        form.submit();
+      });
+    }
+    var btnCorrApprove = document.getElementById('btn-corr-approve');
+    if (btnCorrApprove) {
+      btnCorrApprove.addEventListener('click', function(){
+        var id = document.getElementById('modal-corr-id').value;
+        if (!id) return;
+        var form = document.getElementById('form-corr-decision');
+        form.action = '/dashboard/admin/manual_attendance/' + encodeURIComponent(id) + '/approve';
+        form.submit();
+      });
+    }
+
+    // In-context Leave modal
+    document.querySelectorAll('[data-open-leave-modal]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        document.getElementById('modal-leave-id').value = btn.dataset.id || '';
+        document.getElementById('modal-leave-name').textContent = btn.dataset.name || '-';
+        document.getElementById('modal-leave-type').textContent = btn.dataset.type || '-';
+        document.getElementById('modal-leave-dates').textContent = btn.dataset.dates || '-';
+        document.getElementById('modal-leave-reason').textContent = btn.dataset.reason || '-';
+        document.getElementById('modal-project-review-leave').showModal();
+      });
+    });
+
+    function processLeave(action) {
+      var id = document.getElementById('modal-leave-id').value;
+      var note = document.getElementById('modal-leave-note').value;
+      var csrf = document.querySelector('meta[name="csrf-token"]') ? document.querySelector('meta[name="csrf-token"]').content : '';
+      fetch('/api/leave/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ id: id, action: action, note: note })
+      })
+      .then(function(res){ return res.json(); })
+      .then(function(data){
+        if (data.ok) {
+          window.location.reload();
+        } else {
+          alert(data.message || 'Gagal memproses approval.');
+        }
+      })
+      .catch(function(err){ alert('Terjadi kesalahan jaringan.'); });
+    }
+
+    var btnApproveLeave = document.getElementById('btn-leave-approve');
+    if (btnApproveLeave) btnApproveLeave.addEventListener('click', function(){ processLeave('approve'); });
+    var btnRejectLeave = document.getElementById('btn-leave-reject');
+    if (btnRejectLeave) btnRejectLeave.addEventListener('click', function(){ processLeave('reject'); });
+
+    // Shift swap decision modal
+    document.querySelectorAll('[data-open-swap-modal]').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        document.getElementById('modal-swap-key-hidden').value = btn.dataset.key || '';
+        document.getElementById('modal-swap-key').textContent = btn.dataset.key || '-';
+        document.getElementById('modal-swap-req').textContent = btn.dataset.req || '-';
+        document.getElementById('modal-swap-part').textContent = btn.dataset.part || '-';
+        document.getElementById('modal-project-shift-swap-decision').showModal();
+      });
+    });
+
+    function processSwap(decision) {
+      var swapKey = document.getElementById('modal-swap-key-hidden').value;
+      var note = document.getElementById('modal-swap-note').value;
+      var csrf = document.querySelector('meta[name="csrf-token"]') ? document.querySelector('meta[name="csrf-token"]').content : '';
+      fetch('/api/projects/{{ project_context.site_id }}/shift-swap/' + encodeURIComponent(swapKey) + '/decision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ decision: decision, note: note })
+      })
+      .then(function(res){ return res.json(); })
+      .then(function(data){
+        if (data.ok) {
+          window.location.reload();
+        } else {
+          alert(data.message || 'Gagal memproses swap.');
+        }
+      })
+      .catch(function(err){ alert('Terjadi kesalahan jaringan.'); });
+    }
+
+    var btnApproveSwap = document.getElementById('btn-swap-approve');
+    if (btnApproveSwap) btnApproveSwap.addEventListener('click', function(){ processSwap('APPROVE'); });
+    var btnRejectSwap = document.getElementById('btn-swap-reject');
+    if (btnRejectSwap) btnRejectSwap.addEventListener('click', function(){ processSwap('REJECT'); });
+
+    // Quick incident form AJAX
+    var formIncident = document.getElementById('form-quick-incident');
+    if (formIncident) {
+      formIncident.addEventListener('submit', function(e){
+        e.preventDefault();
+        var fd = new FormData(formIncident);
+        fetch(formIncident.action, { method: 'POST', body: fd })
+          .then(function(r){ return r.json(); })
+          .then(function(d){
+            if (d.ok) {
+              alert('Laporan insiden berhasil dikirim!');
+              window.location.reload();
+            } else {
+              alert(d.message || 'Gagal mengirim laporan insiden.');
+            }
+          })
+          .catch(function(){ alert('Gagal mengirim laporan insiden.'); });
+      });
+    }
+
+    // Quick duty coverage form AJAX
+    var formCoverage = document.getElementById('form-quick-coverage');
+    if (formCoverage) {
+      formCoverage.addEventListener('submit', function(e){
+        e.preventDefault();
+        var fd = new FormData(formCoverage);
+        fetch(formCoverage.action, { method: 'POST', body: fd })
+          .then(function(r){ return r.json(); })
+          .then(function(d){
+            if (d.ok) {
+              alert('Kasus penggantian dinas berhasil dibuat!');
+              window.location.reload();
+            } else {
+              alert(d.message || 'Gagal membuat kasus penggantian.');
+            }
+          })
+          .catch(function(){ alert('Gagal membuat kasus.'); });
+      });
+    }
+
+    // Interactive Leaflet Geofence Map (Point 3.C.2)
+    var mapEl = document.getElementById('project-geofence-map');
+    if (mapEl) {
+      function initMap() {
+        if (typeof L === 'undefined') return;
+        var latInput = document.getElementById('project-geofence-lat');
+        var lonInput = document.getElementById('project-geofence-lon');
+        var radInput = document.getElementById('project-geofence-radius');
+
+        var lat = latInput && latInput.value ? parseFloat(latInput.value) : {{ project_context.site.latitude if project_context.site.latitude is not none else -6.2088 }};
+        var lon = lonInput && lonInput.value ? parseFloat(lonInput.value) : {{ project_context.site.longitude if project_context.site.longitude is not none else 106.8456 }};
+        var rad = radInput && radInput.value ? parseInt(radInput.value, 10) : {{ project_context.site.radius_meters if project_context.site.radius_meters is not none else 100 }};
+        if (isNaN(lat)) lat = -6.2088;
+        if (isNaN(lon)) lon = 106.8456;
+        if (isNaN(rad) || rad <= 0) rad = 100;
+
+        var map = L.map(mapEl).setView([lat, lon], 16);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(map);
+
+        var isEditable = !!latInput;
+        var marker = L.marker([lat, lon], { draggable: isEditable }).addTo(map);
+        var circle = L.circle([lat, lon], {
+          radius: rad,
+          color: '#2563eb',
+          fillColor: '#3b82f6',
+          fillOpacity: 0.18
+        }).addTo(map);
+
+        if (isEditable) {
+          marker.on('drag', function(e) {
+            var pos = e.target.getLatLng();
+            circle.setLatLng(pos);
+            latInput.value = pos.lat.toFixed(6);
+            lonInput.value = pos.lng.toFixed(6);
+          });
+          map.on('click', function(e) {
+            marker.setLatLng(e.latlng);
+            circle.setLatLng(e.latlng);
+            latInput.value = e.latlng.lat.toFixed(6);
+            lonInput.value = e.latlng.lng.toFixed(6);
+          });
+          function syncFromInputs() {
+            var nLat = parseFloat(latInput.value);
+            var nLon = parseFloat(lonInput.value);
+            var nRad = parseInt(radInput.value, 10);
+            if (!isNaN(nLat) && !isNaN(nLon)) {
+              marker.setLatLng([nLat, nLon]);
+              circle.setLatLng([nLat, nLon]);
+              map.panTo([nLat, nLon]);
+            }
+            if (!isNaN(nRad) && nRad > 0) {
+              circle.setRadius(nRad);
+            }
+          }
+          latInput.addEventListener('input', syncFromInputs);
+          lonInput.addEventListener('input', syncFromInputs);
+          radInput.addEventListener('input', syncFromInputs);
+        }
+      }
+
+      if (typeof L !== 'undefined') {
+        initMap();
+      } else {
+        var script = document.createElement('script');
+        script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        script.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+        script.crossOrigin = '';
+        script.onload = initMap;
+        document.head.appendChild(script);
+      }
+    }
+  })();
+  </script>
 </section>
 {% endblock %}

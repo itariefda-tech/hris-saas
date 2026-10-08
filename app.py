@@ -12831,6 +12831,158 @@ def create_app() -> Flask:
         )
         return jsonify(ok=True, message="Pengajuan ditolak."), 200
 
+    @app.route("/api/projects/<int:site_id>/shift-swap/<swap_key>/decision", methods=["POST"])
+    def api_project_shift_swap_decision(site_id: int, swap_key: str):
+        user = _current_user()
+        if not user or user.role not in {"owner", "hr_superadmin", "manager_operational", "admin_asistent", "field_supervisor", "supervisor"}:
+            return jsonify(ok=False, message="Akses ditolak."), 403
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id or not _tenant_scope_allows_site(user, site_id):
+            return jsonify(ok=False, message="Project scope ditolak."), 403
+        data = _get_json()
+        decision = (data.get("decision") or "APPROVE").strip().upper()
+        reason = (data.get("reason") or data.get("note") or "").strip()
+        conn = _db_connect()
+        try:
+            row = conn.execute(
+                "SELECT * FROM shift_swap_requests WHERE swap_key = ? AND tenant_id = ? AND site_id = ?",
+                (swap_key, tenant_id, site_id),
+            ).fetchone()
+            if not row:
+                return jsonify(ok=False, message="Pengajuan tukar shift tidak ditemukan."), 404
+            if str(row["status"] or "").upper() != "PENDING_APPROVAL":
+                return jsonify(ok=False, message="Status pengajuan bukan PENDING_APPROVAL."), 400
+            from services.shift_swap import ShiftSwapService
+            service = ShiftSwapService(conn, int(tenant_id), feature_enabled=True)
+            actor = {"user_id": int(user.id), "employee_id": int(getattr(user, "employee_id", 0) or getattr(user, "id", 0)), "role": user.role}
+            accept = (decision == "APPROVE")
+            if row["approval_task_key"]:
+                result = service.decide(swap_key, {"decision": "APPROVE" if accept else "REJECT", "note": reason}, actor=actor)
+            else:
+                result = service._apply_decision(dict(row), int(user.id), "APPROVE" if accept else "REJECT")
+            conn.commit()
+            return jsonify(ok=True, data=result, status="APPLIED" if accept else "REJECTED", message="Keputusan tukar shift berhasil disimpan."), 200
+        except Exception as exc:
+            conn.rollback()
+            return jsonify(ok=False, message=str(exc)), 400
+        finally:
+            conn.close()
+
+    @app.route("/api/projects/<int:site_id>/patrol/events/create", methods=["POST"])
+    def api_project_patrol_events_create(site_id: int):
+        user = _current_user()
+        if not user or user.role not in {"owner", "hr_superadmin", "manager_operational", "admin_asistent", "field_supervisor", "supervisor"}:
+            return jsonify(ok=False, message="Akses ditolak."), 403
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id or not _tenant_scope_allows_site(user, site_id):
+            return jsonify(ok=False, message="Project scope ditolak."), 403
+        site = _get_site_by_id(site_id)
+        if not site:
+            return jsonify(ok=False, message="Site tidak ditemukan."), 404
+        data = request.form if request.form else _get_json()
+        category = _normalize_patrol_ops_category(data.get("category")) or "incident"
+        severity = _normalize_patrol_ops_severity(data.get("severity"), category) or "info"
+        note = (data.get("note") or data.get("description") or "").strip()
+        if not note:
+            return jsonify(ok=False, message="Catatan / keterangan wajib diisi."), 400
+        now_ts = _now_ts()
+        conn = _db_connect()
+        try:
+            site_client_id = _row_get(site, "client_id")
+            event_id = _insert_patrol_ops_event_with_conn(
+                conn,
+                category=category,
+                event_type="operational_note",
+                severity=severity,
+                direction=(data.get("direction") or "").strip().lower(),
+                vehicle_plate=(data.get("vehicle_plate") or "").strip().upper(),
+                vehicle_type=(data.get("vehicle_type") or "").strip(),
+                note=note,
+                checklist=[],
+                photo_path="",
+                lat=_parse_optional_float(data.get("lat")),
+                lng=_parse_optional_float(data.get("lng")),
+                is_emergency=(severity == "critical"),
+                user=user,
+                employee={"name": user.name or "Supervisor", "email": user.email, "id": user.id},
+                assignment={"site_id": site_id, "client_id": site_client_id},
+                site={"id": site_id, "client_id": site_client_id},
+                now_ts=now_ts,
+            )
+            conn.commit()
+            return jsonify(ok=True, message="Laporan insiden / catatan berhasil disimpan.", data={"id": event_id}, event_id=event_id), 201
+        except Exception as exc:
+            conn.rollback()
+            return jsonify(ok=False, message=str(exc)), 400
+        finally:
+            conn.close()
+
+    @app.route("/api/projects/<int:site_id>/duty-coverage/create", methods=["POST"])
+    def api_project_duty_coverage_create(site_id: int):
+        user = _current_user()
+        if not user or user.role not in {"owner", "hr_superadmin", "manager_operational", "admin_asistent", "field_supervisor", "supervisor"}:
+            return jsonify(ok=False, message="Akses ditolak."), 403
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id or not _tenant_scope_allows_site(user, site_id):
+            return jsonify(ok=False, message="Project scope ditolak."), 403
+        site = _get_site_by_id(site_id)
+        if not site:
+            return jsonify(ok=False, message="Site tidak ditemukan."), 404
+        data = request.form if request.form else _get_json()
+        duty_date = (data.get("duty_date") or "").strip()
+        absent_emp_id = int(data.get("absent_employee_id") or 0)
+        replacement_emp_id = int(data.get("replacement_employee_id") or 0)
+        shift_id = int(data.get("shift_id") or 0)
+        reason_code = (data.get("reason_code") or "emergency").strip().lower()
+        reason_note = (data.get("reason_note") or "").strip()
+        mode = (data.get("mode") or "emergency").strip().lower()
+        if not duty_date or not absent_emp_id:
+            return jsonify(ok=False, message="Tanggal dinas dan personil berhalangan wajib diisi."), 400
+        conn = _db_connect()
+        try:
+            from services.duty_coverage import DutyCoverageRepository
+            repo = DutyCoverageRepository(conn, int(tenant_id))
+            absent_roster = conn.execute(
+                "SELECT id, shift_id, client_id, site_id FROM employee_rosters WHERE employee_id = ? AND roster_date = ? AND tenant_id = ? LIMIT 1",
+                (absent_emp_id, duty_date, tenant_id),
+            ).fetchone()
+            if not absent_roster:
+                return jsonify(ok=False, message="Roster personil berhalangan tidak ditemukan pada tanggal tersebut."), 400
+            original_roster_id = absent_roster["id"]
+            if not shift_id:
+                shift_id = absent_roster["shift_id"] or 0
+            reason_map = {
+                "sakit": "sick",
+                "izin": "permission",
+                "alpa": "no_show",
+                "emergency": "emergency",
+                "darurat": "emergency",
+            }
+            mapped_reason = reason_map.get(reason_code, reason_code)
+            if mapped_reason not in {"other", "permission", "sick", "emergency", "approved_leave", "no_show"}:
+                mapped_reason = "emergency"
+            mapped_mode = "planned" if mode in ("plan", "planned") else "emergency"
+            case_payload = {
+                "duty_date": duty_date,
+                "site_id": site_id,
+                "client_id": _row_get(site, "client_id") or _row_get(absent_roster, "client_id"),
+                "shift_id": shift_id,
+                "absent_employee_id": absent_emp_id,
+                "replacement_employee_id": replacement_emp_id or None,
+                "original_roster_id": original_roster_id,
+                "reason_code": mapped_reason,
+                "reason_note": reason_note or None,
+                "mode": mapped_mode,
+            }
+            case = repo.create_case(case_payload, actor_user_id=int(user.id), actor_role=user.role)
+            conn.commit()
+            return jsonify(ok=True, data=case, case_id=case["id"], message="Kasus penggantian personil berhasil dibuat."), 201
+        except Exception as exc:
+            conn.rollback()
+            return jsonify(ok=False, message=str(exc)), 400
+        finally:
+            conn.close()
+
     return app
 
 
@@ -87800,6 +87952,123 @@ def admin_bp() -> Blueprint:
                     )
             finally:
                 conn.close()
+        project_patrol = None
+        project_duty_coverage = None
+        project_shift_swap = None
+
+        if view_name == "patrol":
+            conn = _db_connect()
+            try:
+                patrol_summary = _patrol_ops_summary_from_db(
+                    client_id=context.client_id,
+                    site_id=context.site_id,
+                )
+                checkpoints = []
+                if _table_exists(conn, "patrol_checkpoints"):
+                    cur = conn.execute(
+                        "SELECT * FROM patrol_checkpoints WHERE site_id = ? AND COALESCE(is_active, 1) = 1 ORDER BY sequence_no ASC, id ASC",
+                        (context.site_id,),
+                    )
+                    checkpoints = [dict(r) for r in cur.fetchall()]
+                routes = []
+                if _table_exists(conn, "patrol_routes"):
+                    cur = conn.execute(
+                        "SELECT * FROM patrol_routes WHERE site_id = ? AND COALESCE(is_active, 1) = 1 ORDER BY id ASC",
+                        (context.site_id,),
+                    )
+                    routes = [dict(r) for r in cur.fetchall()]
+                events = _patrol_ops_events(
+                    client_id=context.client_id,
+                    site_id=context.site_id,
+                    limit=50,
+                )
+                payload_events = [_patrol_ops_event_payload(e) for e in events]
+                project_patrol = {
+                    "summary": patrol_summary,
+                    "checkpoints": checkpoints,
+                    "routes": routes,
+                    "events": payload_events,
+                }
+            finally:
+                conn.close()
+        elif view_name == "scheduling-duty-coverage":
+            conn = _db_connect()
+            try:
+                cases = []
+                summary = {"total": 0, "active": 0, "emergency": 0, "closed": 0}
+                if _table_exists(conn, "duty_coverage_cases"):
+                    cur = conn.execute(
+                        """
+                        SELECT c.*,
+                               abs_emp.name AS absent_employee_name,
+                               COALESCE(abs_emp.employee_number, abs_emp.nik) AS absent_employee_number,
+                               rep_emp.name AS replacement_employee_name,
+                               COALESCE(rep_emp.employee_number, rep_emp.nik) AS replacement_employee_number,
+                               s.name AS shift_name
+                        FROM duty_coverage_cases c
+                        LEFT JOIN employees abs_emp ON abs_emp.id = c.absent_employee_id
+                        LEFT JOIN employees rep_emp ON rep_emp.id = c.replacement_employee_id
+                        LEFT JOIN shifts s ON s.id = c.shift_id
+                        WHERE c.tenant_id = ? AND c.site_id = ?
+                        ORDER BY c.duty_date DESC, c.id DESC
+                        LIMIT 100
+                        """,
+                        (context.tenant_id, context.site_id),
+                    )
+                    cases = [dict(r) for r in cur.fetchall()]
+                    summary["total"] = len(cases)
+                    for c in cases:
+                        st = str(c.get("status") or "").upper()
+                        if st in {"DRAFT", "READY", "PENDING_APPROVAL", "APPROVED"}:
+                            summary["active"] += 1
+                        elif st == "EMERGENCY_APPLIED":
+                            summary["emergency"] += 1
+                        elif st in {"APPLIED", "CLOSED", "REVIEWED"}:
+                            summary["closed"] += 1
+                project_duty_coverage = {
+                    "cases": cases,
+                    "summary": summary,
+                }
+            finally:
+                conn.close()
+        elif view_name == "scheduling-shift-swap":
+            conn = _db_connect()
+            try:
+                requests = []
+                summary = {"total": 0, "pending_partner": 0, "pending_approval": 0, "applied": 0}
+                if _table_exists(conn, "shift_swap_requests"):
+                    cur = conn.execute(
+                        """
+                        SELECT s.*,
+                               req.name AS requester_name,
+                               COALESCE(req.employee_number, req.nik) AS requester_number,
+                               part.name AS partner_name,
+                               COALESCE(part.employee_number, part.nik) AS partner_number
+                        FROM shift_swap_requests s
+                        LEFT JOIN employees req ON req.id = s.requester_employee_id
+                        LEFT JOIN employees part ON part.id = s.partner_employee_id
+                        WHERE s.tenant_id = ? AND s.site_id = ?
+                        ORDER BY s.id DESC
+                        LIMIT 100
+                        """,
+                        (context.tenant_id, context.site_id),
+                    )
+                    requests = [dict(r) for r in cur.fetchall()]
+                    summary["total"] = len(requests)
+                    for r in requests:
+                        st = str(r.get("status") or "").upper()
+                        if st == "PENDING_PARTNER":
+                            summary["pending_partner"] += 1
+                        elif st == "PENDING_APPROVAL":
+                            summary["pending_approval"] += 1
+                        elif st == "APPLIED":
+                            summary["applied"] += 1
+                project_shift_swap = {
+                    "requests": requests,
+                    "summary": summary,
+                }
+            finally:
+                conn.close()
         attendance_navigation = {}
         attendance_exports = []
         if attendance is not None:
@@ -87885,6 +88154,9 @@ def admin_bp() -> Blueprint:
                 "admin.project_reports_attendance_export", site_id=context.site_id,
                 **{"from": attendance_from, "to": attendance_to},
             ),
+            "patrol": url_for("admin.project_patrol", site_id=context.site_id),
+            "duty_coverage": url_for("admin.project_duty_coverage", site_id=context.site_id),
+            "shift_swap": url_for("admin.project_shift_swap", site_id=context.site_id),
             "main_hris": url_for("admin.overview"),
         }
         user_sites = _project_workspace_sites_for_user(user, include_inactive=False)
@@ -87911,6 +88183,9 @@ def admin_bp() -> Blueprint:
             project_work_time=work_time,
             project_payroll=payroll_readiness,
             project_payroll_available=project_payroll_available,
+            project_patrol=project_patrol,
+            project_duty_coverage=project_duty_coverage,
+            project_shift_swap=project_shift_swap,
             project_month=month_key,
             project_period=period_key,
             project_attendance_from=attendance_from,
@@ -87949,6 +88224,16 @@ def admin_bp() -> Blueprint:
     def project_scheduling(site_id: int):
         return _render_project_workspace(site_id, "scheduling")
 
+    @bp.route("/projects/<int:site_id>/scheduling/duty-coverage", methods=["GET"])
+    @bp.route("/projects/<int:site_id>/duty-coverage", methods=["GET"], endpoint="project_duty_coverage")
+    def project_duty_coverage(site_id: int):
+        return _render_project_workspace(site_id, "scheduling-duty-coverage")
+
+    @bp.route("/projects/<int:site_id>/scheduling/shift-swap", methods=["GET"])
+    @bp.route("/projects/<int:site_id>/shift-swap", methods=["GET"], endpoint="project_shift_swap")
+    def project_shift_swap(site_id: int):
+        return _render_project_workspace(site_id, "scheduling-shift-swap")
+
     @bp.route("/projects/<int:site_id>/attendance", methods=["GET"])
     def project_attendance(site_id: int):
         requested_tab = (request.args.get("tab") or "").strip().lower()
@@ -87963,6 +88248,10 @@ def admin_bp() -> Blueprint:
         if view_name not in {"events", "calculations", "corrections", "leave"}:
             abort(404)
         return _render_project_workspace(site_id, f"attendance-{view_name}" if view_name != "events" else "attendance")
+
+    @bp.route("/projects/<int:site_id>/patrol", methods=["GET"])
+    def project_patrol(site_id: int):
+        return _render_project_workspace(site_id, "patrol")
 
     @bp.route("/projects/<int:site_id>/work-time", methods=["GET"])
     @bp.route("/projects/<int:site_id>/work-time/<workspace_mode>", methods=["GET"])

@@ -111,6 +111,7 @@ class ProjectWorkspaceContextResolver:
                 ("work_time", ("view_attendance",)),
                 ("payroll", ("view_payroll",)),
                 ("reports", ("view_reports",)),
+                ("patrol", ("view_attendance", "manage_schedule", "manage_assignments", "manage_policies", "view_reports")),
             )
             if any(permissions.get(key) for key in keys)
         )
