@@ -33,7 +33,7 @@
               <div class="form-row"><label class="label" for="pdEmployee">Employee <span class="required-mark">*</span></label><select class="input" id="pdEmployee" name="employee_id" required><option value="">Pilih employee periode ini</option></select><small class="field-hint">Peserta berasal dari Assignment efektif pada Project dan periode ini.</small></div>
               <div class="form-row"><label class="label" for="pdPosition">Acuan Excel <span class="required-mark">*</span></label><select class="input" id="pdPosition" name="rate_key" required disabled><option value="">Pilih periode terlebih dahulu</option></select><small class="field-hint">Acuan Lookup untuk ditinjau per employee; bukan master gaji pokok jabatan.</small></div>
               <div class="form-row"><span class="label">Basis Gaji</span><strong>Bulanan</strong><small class="field-hint">Tarif Lookup; tanggal berlaku perlu diverifikasi.</small></div>
-              <div class="form-row"><span class="label">Divisor Acuan Rumus</span><strong id="pdFormulaDivisor">—</strong><small class="field-hint">Parameter rumus Excel sementara; bukan jumlah presensi atau hari roster. Penggunaannya memerlukan pengesahan.</small></div>
+              <div class="form-row"><span class="label">Divisor Presensi</span><strong id="pdFormulaDivisor">—</strong><small class="field-hint">Jumlah hadir dari Attendance final employee pada periode ini. Kosong sampai Attendance final lengkap; tidak memakai Schedule Lookup.</small></div>
               <div class="form-row"><span class="label">Referensi Potongan Absen</span><strong>(Pokok + FIX OT) ÷ Schedule</strong><small class="field-hint">Masterdata!AF/AN; treatment akan divalidasi.</small></div>
               <div class="form-row"><label class="label" for="pdEffectiveFrom">Berlaku Mulai</label><input class="input" id="pdEffectiveFrom" name="effective_from" type="date" readonly></div>
               <div class="form-row"><label class="label" for="pdEffectiveTo">Berlaku Sampai</label><input class="input" id="pdEffectiveTo" name="effective_to" type="date" readonly></div>
@@ -47,7 +47,7 @@
           </div>
         </div>
         <div class="pd-sub-card">
-          <header class="pd-sub-card__header pd-sub-card__header--green"><div><h4 class="pd-sub-card__title">Presensi Employee</h4><p class="pd-sub-card__subtitle">Dibaca dari API Attendance sesuai employee, Project dan rentang periode. Jumlah presensi tidak mengikuti jabatan atau Excel.</p></div></header>
+          <header class="pd-sub-card__header pd-sub-card__header--green"><div><h4 class="pd-sub-card__title">Presensi Employee</h4><p class="pd-sub-card__subtitle">Dibaca dari API Attendance sesuai employee, Project dan rentang periode. Divisor memakai hari hadir dari Attendance final lengkap, bukan Schedule Lookup.</p></div></header>
           <div class="pd-sub-card__body">
             <div class="pd-form-grid pd-grid-3">
               <div class="form-row"><span class="label">Hari Kerja Terjadwal</span><strong id="pdScheduledDays">—</strong><small class="field-hint">Roster employee dari database.</small></div>
@@ -103,4 +103,4 @@
     <p class="field-hint" id="pdStorageNote">Konfigurasi disimpan per versi di server. Penghasilan individual menjadi draft Compensation; persetujuan, validasi statutory dan sumber waktu tetap diperlukan sebelum payroll run.</p>
   </div>
 </section>
-<script src="{{ url_for('static', filename='js/payroll_setup_configuration.js', v='20261007-attendance') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_setup_configuration.js', v='20261008-attendance-divisor') }}" defer></script>

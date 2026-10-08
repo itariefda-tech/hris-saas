@@ -174,13 +174,15 @@ Database tanpa record ditampilkan nol dengan status belum final; schema/HTTP err
 menampilkan unavailable/retry, bukan angka Excel atau nol palsu. Penggantian employee
 atau periode membatalkan request lama, membersihkan angka sebelumnya dan memuat ulang.
 
-`Schedule` Lookup tetap parameter acuan rumus (fallback yang belum disahkan),
-bukan jumlah presensi, hari kerja employee atau jumlah hari jabatan. Menggantinya
-langsung dengan jumlah hari hadir akan mengubah formula/policy, sehingga tidak
-terjadi otomatis. Penghasilan tersimpan tetap dimuat dari Compensation/database;
-acuan Excel hanya dipakai lewat tindakan eksplisit untuk employee terpilih. Sumber
-operasional yang ada namun belum final tidak dianggap hilang dan tidak digantikan
-Excel. Authority gaji final tetap approved/locked Timesheet dan Overtime (ADR-005).
+`Schedule` Lookup tetap metadata sumber Excel dan tidak menjadi divisor presensi.
+Endpoint GET Attendance mengembalikan `attendance.formula_divisor` dari jumlah hari
+hadir pada `attendance_calculations` final/locked hanya ketika coverage roster periode
+lengkap. Selama hasil belum lengkap, nilainya `null` dan UI menampilkan `—`; nilai
+Schedule maupun check-in mentah tidak menjadi fallback. Field ini adalah proyeksi
+referensi rumus, bukan otorisasi kalkulasi Payroll. Penghasilan tersimpan tetap dimuat
+dari Compensation/database; acuan Excel untuk tarif hanya dipakai lewat tindakan
+eksplisit untuk employee terpilih. Authority gaji final tetap approved/locked
+Timesheet dan Overtime (ADR-005).
 
 ### Konfigurasi periode dan penghasilan per Employee — 5 Oktober 2026 (lokal)
 

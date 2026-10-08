@@ -72,12 +72,14 @@ def employee_summary(conn, *, tenant_id, site_id, employee_id, start_date, end_d
     final_dates = {day for day, rows in grouped.items() if len(rows)==1 and rows[0]['lifecycle_status'] in ('final','locked')}
     final_summary = summarize_days(final_days) if final_days else None
     complete = bool(by_date) and not missing and not schedule['unresolved_days'] and set(by_date)==final_dates
+    formula_divisor = final_summary['present_days'] if complete and final_summary else None
     return dict(version='attendance.employee_summary.v1', employee_id=employee_id, site_id=site_id,
         period_start=start_date, period_end=end_date, database_available=not missing, missing_tables=missing,
         schedule=schedule, attendance=dict(available='attendance_events' in tables,
             source='attendance_events', observed_present_days=sum('checkin' in p for p in punches.values()),
             paired_punch_days=sum({'checkin','checkout'}<=p for p in punches.values()),
             final_calculation_days=len(final_dates), final_summary=final_summary,
+            formula_divisor=formula_divisor, formula_divisor_source='attendance_calculations.final_summary.present_days',
             status='FINAL' if complete else 'PENDING_FINAL', duplicate_calculation_days=sum(len(r)>1 for r in grouped.values())),
         official_calculation_source='approved_timesheet_and_overtime', can_calculate_payroll=False,
         excel_fallback_used=False)

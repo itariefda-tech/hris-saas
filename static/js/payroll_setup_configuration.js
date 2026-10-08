@@ -22,6 +22,7 @@
   function clearAttendance(text='Pilih employee untuk memuat presensi.'){
     ++attendanceGeneration;attendanceController?.abort();
     ['pdScheduledDays','pdPresentDays','pdFinalPresentDays'].forEach(id=>root.querySelector('#'+id).textContent='—');
+    root.querySelector('#pdFormulaDivisor').textContent='—';
     const status=root.querySelector('#pdAttendanceStatus');status.textContent=text;status.setAttribute('role','status');
     root.querySelector('#pdAttendanceRetry').disabled=!employee()||saving;
   }
@@ -39,6 +40,7 @@
       root.querySelector('#pdScheduledDays').textContent=schedule.available?String(schedule.scheduled_work_days):'—';
       root.querySelector('#pdPresentDays').textContent=attendance.available?String(attendance.observed_present_days):'—';
       root.querySelector('#pdFinalPresentDays').textContent=attendance.final_summary?String(attendance.final_summary.present_days):'—';
+      root.querySelector('#pdFormulaDivisor').textContent=attendance.status==='FINAL'&&Number.isInteger(attendance.formula_divisor)?String(attendance.formula_divisor):'—';
       status.textContent=`${data.period_start} → ${data.period_end}. `+(data.database_available?'Sumber database Attendance. ':'Sumber database belum lengkap; Excel tidak menggantikan jumlah presensi. ')+
         (attendance.status==='FINAL'?'Attendance final tersedia; approval/lock Timesheet dan Overtime tetap diperlukan.':`Attendance belum final lengkap (${attendance.final_calculation_days} hari final). Check-in adalah bukti operasional sementara.`)+
         (schedule.unresolved_days?` ${schedule.unresolved_days} hari roster perlu ditinjau.`:'');
@@ -50,9 +52,9 @@
   }
   root.querySelector('#pdAttendanceRetry').addEventListener('click',loadAttendance);
   function renderRate(saved=true,useReference=false){
-    rate=source.rates.find(r=>r.key===form.elements.rate_key.value);rows.replaceChildren();buttons();if(!rate){root.querySelector('#pdFormulaDivisor').textContent='—';root.querySelector('#pdCompensationStatus').textContent='Belum tersimpan';return;}
+    rate=source.rates.find(r=>r.key===form.elements.rate_key.value);rows.replaceChildren();buttons();if(!rate){root.querySelector('#pdCompensationStatus').textContent='Belum tersimpan';return;}
     const old=saved?slot():undefined,decision=source.configuration_defaults;
-    cohort();root.querySelector('#pdCompensationStatus').textContent=old?`${old.compensation_status} · revisi ${old.compensation_revision_id}`:'Belum tersimpan';root.querySelector('#pdFormulaDivisor').textContent=rate.scheduled_days;
+    cohort();root.querySelector('#pdCompensationStatus').textContent=old?`${old.compensation_status} · revisi ${old.compensation_revision_id}`:'Belum tersimpan';
     rate.components.forEach(c=>{
       const value=old?.values.find(v=>v.code===c.code),mode=old?.participation.find(v=>v.code===c.code)?.mode;
       const select=el('select',null,{class:'input','data-component-mode':c.code,'aria-label':'Penggunaan '+c.name});select.append(opt('ACTIVE','Aktif'),opt('INACTIVE','Nonaktif'),opt('UNRESOLVED','Belum ditetapkan'));

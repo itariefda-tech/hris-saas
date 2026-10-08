@@ -44,14 +44,15 @@ perubahan Payroll.
 
 ### Ringkasan posisi sekarang untuk owner
 
-**Koreksi sumber presensi — 7 Oktober 2026 (lokal):** Setup memuat jumlah presensi
-employee lewat adapter GET Attendance dari tabel database canonical sesuai
+**Koreksi sumber presensi dan divisor — 8 Oktober 2026 (lokal):** Setup memuat
+jumlah presensi employee lewat GET Attendance dari tabel database canonical sesuai
 employee/Site/tanggal. Roster, hari dengan check-in, dan Attendance final ditampilkan
-terpisah; tidak mengambil jumlah hadir dari Lookup/jabatan. Divisor Excel tetap
-acuan rumus sementara yang belum disahkan, bukan jumlah presensi. Data kosong atau
-belum final tidak diganti angka Excel. Request gagal mempunyai unavailable/retry,
-dan pergantian employee/periode membersihkan angka sebelumnya. Tidak ada perubahan
-approval, payroll writer, migrasi atau data VPS dari koreksi source ini.
+terpisah. `attendance.formula_divisor` berasal dari jumlah hadir pada hasil Attendance
+final hanya ketika coverage roster periode lengkap; selama belum final nilainya null,
+UI menampilkan `—`, dan Schedule Lookup tidak menjadi fallback. Field ini adalah
+proyeksi referensi rumus, bukan otorisasi kalkulasi Payroll. Request gagal mempunyai
+unavailable/retry, dan pergantian employee/periode membersihkan angka sebelumnya.
+Tidak ada perubahan approval, payroll writer, migrasi atau data VPS dari koreksi ini.
 
 
 **Checkpoint UAT dan pemeriksaan VPS, 7 Oktober 2026:** owner melaporkan satu
