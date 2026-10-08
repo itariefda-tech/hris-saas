@@ -1,5 +1,8 @@
 """Daily/global table parity and real actions on disposable SQLite."""
+import json
+
 import pytest
+from werkzeug.datastructures import MultiDict
 
 import app as presensi
 from tests.test_shift_employee_canonical_r1b import r1b_db
@@ -148,6 +151,18 @@ def test_daily_global_table_parity_and_bulk_actions(r1b_db):
                 assert page.locator('#rosterSelectionMenu').is_visible()
 
             select(ids[0])
+            page.locator('[data-roster-edit-work-mode-selected]').click()
+            work_mode_modal = page.locator('#rosterBulkWorkModeModal')
+            work_mode_modal.wait_for(state='visible')
+            assert '1 roster dipilih' in work_mode_modal.inner_text()
+            page.locator('#roster-bulk-work-mode').select_option(label='Remote')
+            with page.expect_navigation():
+                page.locator('[data-roster-bulk-work-mode-submit]').click()
+            page.reload()
+            conn = presensi._db_connect()
+            assert conn.execute('SELECT work_mode FROM employee_rosters WHERE id=?', (ids[0],)).fetchone()[0] == 'REMOTE'
+            conn.close()
+            select(ids[0])
             page.locator('[data-roster-copy-selected]').click()
             page.locator('#copy-target-from').fill('2026-10-10')
             page.locator('#rosterCopyTargetModal button[type=submit]').click()
@@ -227,3 +242,85 @@ def test_daily_bulk_delete_keeps_final_and_rejects_foreign_scope(r1b_db):
     selection = f'data-roster-select-row value="{ids[2]}"'
     assert selection in daily
     assert selection in global_list
+
+
+def test_bulk_edit_work_mode_updates_only_mutable_selected_rosters(r1b_db):
+    from tests.test_shift_employee_canonical_r1b import _actor
+    from tests.test_shift_rotation_routes_rcr3a import _login
+
+    ids = _sources()
+    actor = _actor()
+    actor.id = 91400
+    presensi._publish_employee_rosters(
+        tenant_id=91000, site_id=91200, employee_user_id=91400,
+        date_from='2026-09-02', date_to='2026-09-02', actor=actor,
+    )
+    conn = presensi._db_connect()
+    remote_id = conn.execute(
+        "SELECT id FROM work_mode_policies WHERE tenant_id IS NULL AND key='REMOTE'"
+    ).fetchone()[0]
+    conn.execute("UPDATE employee_rosters SET source='rotation_template', notes='Keep source' WHERE id=?", (ids[0],))
+    conn.commit()
+    before = dict(conn.execute('SELECT * FROM employee_rosters WHERE id=?', (ids[0],)).fetchone())
+    conn.close()
+
+    form = MultiDict({
+        'csrf_token': 'csrf-rcr3a', 'month': '2026-09', 'site_id': '91200',
+        'return_roster_tab': 'daily', 'bulk_action': 'edit_work_mode',
+        'work_mode_policy_id': str(remote_id),
+    })
+    form.setlist('roster_ids', [str(value) for value in ids])
+    _enable_http_actor()
+    with _flask_app().test_client() as client:
+        _login(client)
+        response = client.post('/dashboard/admin/rosters/selected-action', data=form, follow_redirects=True)
+        html = response.get_data(as_text=True)
+        assert response.status_code == 200
+        assert 'Bulk Edit Work Mode: 2 dari 3 roster berhasil diproses.' in html
+        assert '1 dilewati' in html
+        assert 'Edit Work Mode' in html
+
+    conn = presensi._db_connect()
+    edited = dict(conn.execute('SELECT * FROM employee_rosters WHERE id=?', (ids[0],)).fetchone())
+    assert edited['work_mode_policy_id'] == remote_id
+    assert edited['work_mode'] == 'REMOTE'
+    assert json.loads(edited['work_mode_policy_snapshot'])['requires_site_geofence'] == 0
+    assert edited['source'] == before['source']
+    assert edited['shift_id'] == before['shift_id']
+    assert edited['notes'] == before['notes']
+    assert conn.execute('SELECT work_mode FROM employee_rosters WHERE id=?', (ids[1],)).fetchone()[0] == 'ONSITE'
+    assert conn.execute('SELECT work_mode FROM employee_rosters WHERE id=?', (ids[2],)).fetchone()[0] == 'REMOTE'
+    conn.close()
+
+
+def test_bulk_edit_work_mode_rejects_wrong_scope_and_policy_before_writes(r1b_db):
+    from tests.test_shift_employee_canonical_r1b import _actor, _payload
+
+    ids = _sources()
+    foreign_id = presensi._upsert_employee_roster(
+        _payload(employee_id=92300, tenant_id=92000, shift_id=92500,
+                 date='2026-09-01', site_id=92200, client_id=92100), None,
+    )
+    conn = presensi._db_connect()
+    remote_id = conn.execute(
+        "SELECT id FROM work_mode_policies WHERE tenant_id IS NULL AND key='REMOTE'"
+    ).fetchone()[0]
+    conn.close()
+    form = MultiDict({
+        'month': '2026-09', 'site_id': '91200', 'bulk_action': 'edit_work_mode',
+        'work_mode_policy_id': str(remote_id),
+    })
+    form.setlist('roster_ids', [str(ids[0]), str(foreign_id)])
+    with pytest.raises(ValueError, match='scope filter'):
+        presensi._roster_selected_action_from_form(form, _actor())
+    form.setlist('roster_ids', [str(ids[0])])
+    form['work_mode_policy_id'] = '999999'
+    with pytest.raises(ValueError, match='tidak tersedia'):
+        presensi._roster_selected_action_from_form(form, _actor())
+    form['work_mode_policy_id'] = str(remote_id)
+    form['list_date'] = '2026-09-02'
+    with pytest.raises(ValueError, match='scope filter'):
+        presensi._roster_selected_action_from_form(form, _actor())
+    conn = presensi._db_connect()
+    assert conn.execute('SELECT work_mode FROM employee_rosters WHERE id=?', (ids[0],)).fetchone()[0] == 'ONSITE'
+    conn.close()

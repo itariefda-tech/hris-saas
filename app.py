@@ -70675,6 +70675,8 @@ def _selected_roster_rows_from_form(form: dict, actor: User | None) -> list[dict
     month = str(form.get("month") or "").strip()
     site_raw = str(form.get("site_id") or "").strip()
     employee_raw = str(form.get("employee_user_id") or "").strip()
+    list_date_raw = str(form.get("list_date") or "").strip()
+    list_date_to_raw = str(form.get("list_date_to") or "").strip()
     if (
         not tenant_id
         or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month)
@@ -70686,12 +70688,22 @@ def _selected_roster_rows_from_form(form: dict, actor: User | None) -> list[dict
         raise ValueError("Filter Employee untuk aksi Bulk tidak valid.")
     selected_ids = set(_parse_selected_roster_ids(form))
     _, date_from, date_to = _roster_month_bounds(month)
+    list_date = _normalize_date_input(list_date_raw) if list_date_raw else None
+    list_date_to = _normalize_date_input(list_date_to_raw) if list_date_to_raw else None
+    if (list_date_raw and not list_date) or (list_date_to_raw and not list_date_to):
+        raise ValueError("Filter tanggal untuk aksi Bulk tidak valid.")
+    if (list_date and not date_from <= list_date <= date_to) or (
+        list_date_to and not date_from <= list_date_to <= date_to
+    ) or (list_date_to and not list_date):
+        raise ValueError("Filter tanggal untuk aksi Bulk berada di luar bulan daftar.")
+    if list_date_to and list_date_to < list_date:
+        raise ValueError("Rentang tanggal untuk aksi Bulk tidak valid.")
     rows = _list_employee_rosters(
         tenant_id=tenant_id,
         site_id=int(site_raw),
         employee_user_id=int(employee_raw) if employee_raw else None,
-        date_from=date_from,
-        date_to=date_to,
+        date_from=list_date or date_from,
+        date_to=list_date_to or list_date or date_to,
     )
     selected_rows = [row for row in rows if int(row["id"]) in selected_ids]
     if {int(row["id"]) for row in selected_rows} != selected_ids:
@@ -70701,12 +70713,90 @@ def _selected_roster_rows_from_form(form: dict, actor: User | None) -> list[dict
     return selected_rows
 
 
+def _update_employee_roster_work_mode_by_id(
+    roster_id: int,
+    policy_id: int,
+    *,
+    expected_updated_at: object,
+    actor: User | None,
+) -> None:
+    conn = _db_connect()
+    try:
+        _ensure_shift_workmode_payroll_schema(conn)
+        existing = _employee_roster_by_id_with_conn(conn, roster_id)
+        _assert_employee_roster_mutation_scope(existing, actor)
+        _assert_employee_roster_is_mutable_with_conn(
+            conn, existing, expected_updated_at=expected_updated_at,
+        )
+        tenant_id = int(_row_get(existing, "tenant_id") or 0) or None
+        resolved = _resolve_work_mode_policy_strict_with_conn(
+            conn, tenant_id=tenant_id, policy_id=policy_id,
+        )
+        if not resolved.get("ok"):
+            raise ValueError(resolved.get("message") or "Work Mode tidak dapat digunakan.")
+        policy = dict(resolved["policy"])
+        if policy.get("key") not in WORK_MODE_OPERATIONAL_KEYS:
+            raise ValueError("Work Mode roster hanya mendukung Office, Visit, atau Remote.")
+        now = _now_ts()
+        provenance = {
+            "strategy": "explicit_roster_policy_version",
+            "authoritative_source": "work_mode_policy_versions",
+            "policy_id": policy_id,
+            "policy_version_id": int(policy["version_id"]),
+            "source": existing["source"],
+            "fallback_used": False,
+            "legacy_sources_consulted": [],
+            "resolved_at": now,
+        }
+        conn.execute(
+            """
+            UPDATE employee_rosters
+            SET work_mode_policy_id = ?, work_mode_policy_version_id = ?,
+                work_mode = ?, work_mode_policy_snapshot = ?,
+                work_mode_resolution_provenance = ?, updated_by_user_id = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                policy_id, int(policy["version_id"]), policy["key"],
+                json.dumps(_work_mode_policy_snapshot(policy), ensure_ascii=True, sort_keys=True),
+                json.dumps(provenance, ensure_ascii=True, sort_keys=True),
+                actor.id if actor else None, now, roster_id,
+            ),
+        )
+        conn.commit()
+        _log_audit_event(
+            entity_type="employee_roster", entity_id=roster_id, action="UPDATE",
+            actor=actor,
+            summary="Work Mode roster diubah dari Bulk Daftar Roster.",
+            details={
+                "tenant_id": tenant_id,
+                "employee_id": existing["employee_id"],
+                "roster_date": existing["roster_date"],
+                "before_work_mode_policy_id": existing["work_mode_policy_id"],
+                "before_work_mode_policy_version_id": existing["work_mode_policy_version_id"],
+                "after_work_mode_policy_id": policy_id,
+                "after_work_mode_policy_version_id": int(policy["version_id"]),
+            },
+        )
+    finally:
+        conn.close()
+
+
 def _roster_selected_action_from_form(form: dict, actor: User | None) -> dict:
     action = str(form.get("bulk_action") or "").strip().lower()
-    if action not in {"delete", "lock"}:
+    if action not in {"delete", "lock", "edit_work_mode"}:
         raise ValueError("Aksi Bulk roster tidak dikenali.")
     rows = _selected_roster_rows_from_form(form, actor)
     tenant_id = _resolve_tenant_id_for_user(actor)
+    policy_id = None
+    if action == "edit_work_mode":
+        policy_raw = str(form.get("work_mode_policy_id") or "").strip()
+        if not policy_raw.isdigit() or int(policy_raw) <= 0:
+            raise ValueError("Pilih Work Mode untuk roster terpilih.")
+        policy_id = int(policy_raw)
+        allowed = _list_operational_work_mode_policies(tenant_id, include_global=True)
+        if policy_id not in {int(policy["id"]) for policy in allowed}:
+            raise ValueError("Work Mode tidak tersedia untuk tenant ini.")
     processed = 0
     skipped_reasons: dict[str, int] = {}
 
@@ -70717,6 +70807,11 @@ def _roster_selected_action_from_form(form: dict, actor: User | None) -> dict:
         try:
             if action == "delete":
                 _delete_employee_roster_by_id(int(row["id"]), actor=actor)
+            elif action == "edit_work_mode":
+                _update_employee_roster_work_mode_by_id(
+                    int(row["id"]), policy_id,
+                    expected_updated_at=row.get("updated_at"), actor=actor,
+                )
             else:
                 if row.get("locked_at"):
                     skip("sudah di-lock")
@@ -90599,12 +90694,17 @@ def admin_bp() -> Blueprint:
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
         site_id = (request.form.get("site_id") or "").strip()
         employee_user_id = (request.form.get("employee_user_id") or "").strip()
+        list_date = (request.form.get("list_date") or "").strip()
+        list_date_to = (request.form.get("list_date_to") or "").strip()
         return_tab = request.form.get("return_roster_tab")
         if return_tab not in {"daily", "rotation", "list"}:
             return_tab = "daily"
         try:
             result = _roster_selected_action_from_form(request.form, user)
-            label = "Hapus" if result["action"] == "delete" else "Lock Roster"
+            label = {
+                "delete": "Hapus", "lock": "Lock Roster",
+                "edit_work_mode": "Edit Work Mode",
+            }[result["action"]]
             message = (
                 f"Bulk {label}: {result['processed']} dari {result['selected']} roster berhasil diproses."
             )
@@ -90623,6 +90723,8 @@ def admin_bp() -> Blueprint:
                 month=month_key,
                 site_id=site_id,
                 employee_user_id=employee_user_id,
+                list_date=list_date,
+                list_date_to=list_date_to,
             )
         )
 

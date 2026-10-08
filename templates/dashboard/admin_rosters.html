@@ -1746,6 +1746,7 @@
           <button class="btn secondary" type="button" data-roster-selection-menu-toggle aria-label="Buka aksi untuk roster terpilih" title="Pilih minimal satu roster" aria-expanded="false" aria-controls="rosterSelectionMenu" disabled>⋮</button>
           <div id="rosterSelectionMenu" class="roster-selection-menu" role="menu" aria-label="Aksi roster terpilih" hidden>
             <button class="btn secondary" type="button" role="menuitem" data-roster-copy-selected title="Salin roster metode Harian terpilih ke periode lain"{% if roster_tab != 'daily' %} hidden disabled{% endif %}>Salin</button>
+            <button class="btn secondary" type="button" role="menuitem" data-roster-edit-work-mode-selected title="Ubah Work Mode roster terpilih yang belum Final atau dipakai Attendance">Edit Work Mode</button>
             <button class="btn secondary" type="button" role="menuitem" data-roster-lock-selected title="Lock roster eligible; roster lain akan dilewati">Lock Roster</button>
             <button class="btn danger" type="button" role="menuitem" data-roster-delete-selected title="Hapus roster eligible; roster Final atau terpakai akan dilewati">Hapus</button>
           </div>
@@ -1790,7 +1791,10 @@
       <input type="hidden" name="month" value="{{ month_key }}" />
       <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
       <input type="hidden" name="employee_user_id" value="{{ filters.employee_user_id or '' }}" />
+      <input type="hidden" name="list_date" value="{{ list_date_key or '' }}" />
+      <input type="hidden" name="list_date_to" value="{{ list_date_to_key or '' }}" />
       <input type="hidden" name="bulk_action" value="" data-roster-bulk-action />
+      <input type="hidden" name="work_mode_policy_id" value="" data-roster-bulk-work-mode />
       <div data-roster-selected-action-inputs></div>
     </form>
     <div>
@@ -1798,6 +1802,32 @@
     </div>
      </section>
    {% endif %}
+
+   <div class="modal" id="rosterBulkWorkModeModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterBulkWorkModeTitle">
+    <div class="modal-card roster-edit-modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="rosterBulkWorkModeTitle">Edit Work Mode</h3>
+          <div class="panel-sub" data-roster-bulk-work-mode-summary></div>
+        </div>
+        <button class="mini-btn" type="button" data-modal-close aria-label="Tutup Edit Work Mode">×</button>
+      </div>
+      <div class="form-row">
+        <label class="label" for="roster-bulk-work-mode">Work Mode baru</label>
+        <select class="input" id="roster-bulk-work-mode" required>
+          <option value="">Pilih Work Mode</option>
+          {% for wm in work_mode_options %}
+          <option value="{{ wm.id }}">{% if wm.key == "ONSITE" %}Office{% elif wm.key == "CLIENT_VISIT" %}Visit{% elif wm.key == "REMOTE" %}Remote{% else %}{{ wm.name }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <p class="muted">Roster Final, hasil Penggantian, atau yang sudah dipakai Attendance akan dilewati. Kebutuhan GPS mengikuti policy Work Mode dan aturan Presensi.</p>
+      <div class="btn-row">
+        <button class="btn secondary" type="button" data-modal-close>Batal</button>
+        <button class="btn primary" type="button" data-roster-bulk-work-mode-submit>Terapkan Work Mode</button>
+      </div>
+    </div>
+   </div>
 
    <div class="modal" id="rosterEditModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterEditModalTitle">
     <div class="modal-card roster-edit-modal-card">
@@ -2593,13 +2623,29 @@
       closeMenu(); modal.classList.add('show'); modal.setAttribute('aria-hidden','false'); document.getElementById('copy-target-from').focus();
     });
     const actionForm = document.querySelector('[data-roster-selected-action-form]');
-    const submitSelectedAction = (action, confirmation) => {
-      const chosen = selected(); if (!chosen.length || !window.confirm(confirmation)) return;
+    const submitSelectedAction = (action, confirmation, policyId = '') => {
+      const chosen = selected(); if (!chosen.length || (confirmation && !window.confirm(confirmation))) return;
       const inputs = actionForm.querySelector('[data-roster-selected-action-inputs]'); inputs.replaceChildren();
       chosen.forEach(box => { const input = document.createElement('input'); input.type = 'hidden'; input.name = 'roster_ids'; input.value = box.value; inputs.append(input); });
       actionForm.querySelector('[data-roster-bulk-action]').value = action;
+      actionForm.querySelector('[data-roster-bulk-work-mode]').value = policyId;
       closeMenu(); actionForm.requestSubmit();
     };
+    const workModeModal = document.getElementById('rosterBulkWorkModeModal');
+    const workModeSelect = document.getElementById('roster-bulk-work-mode');
+    document.querySelector('[data-roster-edit-work-mode-selected]').addEventListener('click', () => {
+      const count = selected().length; if (!count) return;
+      workModeModal.querySelector('[data-roster-bulk-work-mode-summary]').textContent = `${count} roster dipilih`;
+      workModeSelect.value = '';
+      closeMenu();
+      workModeModal.classList.add('show');
+      workModeModal.setAttribute('aria-hidden', 'false');
+      workModeSelect.focus();
+    });
+    document.querySelector('[data-roster-bulk-work-mode-submit]').addEventListener('click', () => {
+      if (!workModeSelect.reportValidity()) return;
+      submitSelectedAction('edit_work_mode', '', workModeSelect.value);
+    });
     document.querySelector('[data-roster-lock-selected]').addEventListener('click', () => submitSelectedAction('lock', 'Lock roster yang memenuhi syarat? Roster yang tidak dapat di-lock akan dilewati.'));
     document.querySelector('[data-roster-delete-selected]')?.addEventListener('click', () => submitSelectedAction('delete', 'Hapus roster yang memenuhi syarat? Roster Final, hasil Penggantian, atau yang sudah dipakai Attendance akan dilewati.'));
     const invalidateSelection = () => { selecting = false; toggle.disabled = true; sync(); };

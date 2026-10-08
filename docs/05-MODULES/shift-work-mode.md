@@ -413,8 +413,16 @@ belum dipakai oleh snapshot Attendance, dan bukan hasil flow `Penggantian`.
 Edit memakai version check dan dapat memindahkan tanggal typo tanpa membuat duplikasi;
 hapus menyimpan audit snapshot. Roster Final tetap harus melalui Finalisasi Ulang atau
 owner correction yang sesuai agar bukti publikasi dan downstream tetap konsisten.
-Mode seleksi daftar memakai tombol `Bulk` dan menu aksi `Salin`, `Hapus`, serta
-`Lock Roster`. Hapus dan Lock memvalidasi ulang setiap roster di server: item eligible
+Mode seleksi daftar memakai tombol `Bulk` dan menu aksi `Salin`, `Edit Work Mode`,
+`Hapus`, serta `Lock Roster`. Edit Work Mode memilih satu policy operasional yang
+aktif untuk seluruh roster terpilih. Server memvalidasi tenant, Site, Employee,
+versi policy, dan mutability setiap roster; hanya snapshot Work Mode, versi,
+provenance, actor, dan waktu update yang berubah. Shift, tanggal, status, source,
+serta notes tetap. Roster Final, hasil Penggantian, atau yang sudah dipakai
+Attendance dilewati dan diringkas bersama hasil lainnya. Pengaturan geofence/GPS
+tetap mengikuti versi Work Mode dan Attendance Policy yang ada; memilih Remote
+tidak otomatis menghapus kebutuhan koordinat GPS pada metode presensi GPS.
+Hapus dan Lock memvalidasi ulang setiap roster di server: item eligible
 tetap diproses, sedangkan roster Final, roster Penggantian, roster yang sudah dipakai
 Attendance, roster yang sudah di-lock, atau item yang gagal readiness dilewati dan
 diringkas melalui alert. Seluruh ID pilihan harus tetap berada dalam filter Bulan,
