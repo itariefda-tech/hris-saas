@@ -83,8 +83,10 @@ def test_create_movement_form_uses_five_columns_with_two_column_reason_and_notes
 
     create_form = template.split("data-movement-form", 1)[1].split("</form>", 1)[0]
     assert '{% set heading = "Transaction HR Documents" %}' in template
-    assert 'title="Transaction Dc"' in sidebar
-    assert '<span class="nav-child-label nav-label">Transaction Dc</span>' in sidebar
+    assert 'title="Data Pelamar"' in sidebar
+    assert '<span class="nav-child-label nav-label">Data Pelamar</span>' in sidebar
+    assert 'title="Transaction"' in sidebar
+    assert '<span class="nav-child-label nav-label">Transaction</span>' in sidebar
     assert 'class="movement-reason-notes-grid"' in create_form
     assert '>{{ option_name }}</option>' in create_form
     assert "directory_employee_number or employee.employee_number or employee.nik" not in create_form

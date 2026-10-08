@@ -1,6 +1,6 @@
 {% extends "dashboard/base.html" %}
 {% set active = "bulk_operations" %}
-{% set heading = "Bulk Operations" %}
+{% set heading = "Matriks Sheet" %}
 {% set subtitle = "Pilih Employee dalam matriks, review perubahan, lalu jalankan operasi massal." %}
 
 {% block head_extra %}
@@ -23,7 +23,7 @@
   <header class="bulk-header">
     <div>
       <span class="bulk-eyebrow">WORKSPACE · OPERASI MASSAL</span>
-      <h2>Bulk Operations</h2>
+      <h2>Matriks Sheet</h2>
       <p>Pilih Employee → atur perubahan → review dampak → terapkan. Perubahan sel belum tersimpan sebelum Apply.</p>
     </div>
     <div class="bulk-header__actions">
@@ -32,7 +32,7 @@
     </div>
   </header>
 
-  <nav class="bulk-domain-tabs" aria-label="Domain Bulk Operations">
+  <nav class="bulk-domain-tabs" aria-label="Domain Matriks Sheet">
     <button type="button" class="active" aria-current="page" data-bulk-domain="employee">Employee</button>
     <button type="button" data-bulk-domain="assignment">Assignment</button>
     <button type="button" data-bulk-domain="position">Position</button>

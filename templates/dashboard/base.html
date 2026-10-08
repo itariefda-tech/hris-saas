@@ -126,11 +126,11 @@
               </span>
               <span class="nav-child-label nav-label">List Employee</span>
             </a>
-            <a class="nav-child-link{% if employee_endpoint in ['admin.recruitment_applications', 'admin.recruitment_application_detail'] %} active{% endif %}" href="{{ url_for('admin.recruitment_applications') }}" title="Daftar Pelamar"{% if employee_endpoint in ['admin.recruitment_applications', 'admin.recruitment_application_detail'] %} aria-current="page"{% endif %}>
+            <a class="nav-child-link{% if employee_endpoint in ['admin.recruitment_applications', 'admin.recruitment_application_detail'] %} active{% endif %}" href="{{ url_for('admin.recruitment_applications') }}" title="Data Pelamar"{% if employee_endpoint in ['admin.recruitment_applications', 'admin.recruitment_application_detail'] %} aria-current="page"{% endif %}>
               <span class="nav-child-icon nav-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 2v6h6M12 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </span>
-              <span class="nav-child-label nav-label">Daftar Pelamar</span>
+              <span class="nav-child-label nav-label">Data Pelamar</span>
             </a>
             {% if permissions.get("manage_employees_add") %}
             <a class="nav-child-link{% if employee_endpoint == 'admin.employees_create_form' %} active{% endif %}" href="{{ url_for('admin.employees_create_form') }}" title="Add Employee"{% if employee_endpoint == 'admin.employees_create_form' %} aria-current="page"{% endif %}>
@@ -140,11 +140,11 @@
               <span class="nav-child-label nav-label">Add Employee</span>
             </a>
             {% endif %}
-            <a class="nav-child-link{% if employee_endpoint == 'admin.employees_movement_status_page' %} active{% endif %}" href="{{ url_for('admin.employees_movement_status_page') }}" title="Transaction Dc"{% if employee_endpoint == 'admin.employees_movement_status_page' %} aria-current="page"{% endif %}>
+            <a class="nav-child-link{% if employee_endpoint == 'admin.employees_movement_status_page' %} active{% endif %}" href="{{ url_for('admin.employees_movement_status_page') }}" title="Transaction"{% if employee_endpoint == 'admin.employees_movement_status_page' %} aria-current="page"{% endif %}>
               <span class="nav-child-icon nav-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none"><path d="m17 4 4 4-4 4M21 8H9a4 4 0 0 0-4 4M7 20l-4-4 4-4M3 16h12a4 4 0 0 0 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </span>
-              <span class="nav-child-label nav-label">Transaction Dc</span>
+              <span class="nav-child-label nav-label">Transaction</span>
             </a>
           </div>
           {% endif %}
@@ -279,11 +279,11 @@
           </a>
           <div id="featuresSubmenu" class="nav-children features-children" aria-label="Features submenu"{% if not features_is_active %} hidden{% endif %}>
           {% if features_bulk_visible %}
-            <a href="{{ url_for('admin.bulk_operations') }}" class="nav-child-link{% if active == 'bulk_operations' %} active{% endif %}" title="Bulk Operations"{% if active == 'bulk_operations' %} aria-current="page"{% endif %}>
+            <a href="{{ url_for('admin.bulk_operations') }}" class="nav-child-link{% if active == 'bulk_operations' %} active{% endif %}" title="Matriks sheet"{% if active == 'bulk_operations' %} aria-current="page"{% endif %}>
               <span class="nav-child-icon nav-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M3 9h18M3 14h18M9 4v16M15 9v11" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
               </span>
-              <span class="nav-child-label nav-label">Bulk Operations</span>
+              <span class="nav-child-label nav-label">Matriks sheet</span>
             </a>
           {% endif %}
           {% if features_calendar_visible %}

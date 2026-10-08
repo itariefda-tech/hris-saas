@@ -157,7 +157,9 @@ def test_batch1_workspace_preview_atomic_apply_conflict_and_rollback(batch1_app,
         page = client.get("/dashboard/admin/bulk-operations?q=Employee&status=active")
         assert page.status_code == 200
         html = page.get_data(as_text=True)
-        assert "Bulk Operations" in html
+        assert "Matriks Sheet" in html
+        assert 'title="Matriks sheet"' in html
+        assert '<span class="nav-child-label nav-label">Matriks sheet</span>' in html
         assert "Ukuran perlengkapan Employee" in html
         assert 'data-bulk-domain="assignment"' in html
         assert 'data-bulk-domain="roster"' in html

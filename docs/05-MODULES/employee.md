@@ -259,7 +259,7 @@ Employment yang tampak aktif tetapi root identity nonaktif, yang dapat memblokir
 provisioning akun secara tepat namun membingungkan operator.
 
 The Employee sidebar owns top-level navigation to List Employee, Add Employee,
-and Transaction Dc (the Movement & Status workspace, headed “Transaction HR Documents”).
+and Transaction (the Movement & Status workspace, headed “Transaction HR Documents”).
 Those child links are the only parent navigation;
 the List, Add, and Lookup workspaces do not repeat an Employee Management header or
 parent tab strip. Internal tabs that organize a single form or workflow remain owned
@@ -918,7 +918,9 @@ regulation helpers are not disabled by this HTTP authoring freeze.
 ### Bulk Operations as an independent working method
 
 Bulk Operations is an independent HRIS entry point alongside Global module pages and
-Project Workspace. Its sidebar entry is a child of Features alongside Calendar and Reports,
+Project Workspace. Its sidebar display label is `Matriks sheet`, and the workspace
+header is `Matriks Sheet`; the underlying working method remains Bulk Operations. Its
+sidebar entry is a child of Features alongside Calendar and Reports,
 uses `active=bulk_operations`, and is absent from Employee and HR Management submenus.
 List Employee retains its contextual shortcut with current filters. Project Workspace
 must not embed Bulk or expose a contextual menu/tab/shortcut to it; the common application
