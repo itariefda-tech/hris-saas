@@ -221,6 +221,13 @@ def test_global_project_browser_unprepared_setup_sources_records_and_reload(proj
         assert page.locator('#'+tab).is_visible()
         assert page.locator('#payrollProjectSelect').input_value() == '50300'
         assert page.locator('.payroll-scope-card').is_visible()
+        notice = page.locator('#payrollSetupScopeAlert')
+        assert notice.is_visible()
+        assert page.locator('.payroll-scope-card #payrollSetupScopeAlert, .payroll-scope-card .alert').count() == 0
+        assert notice.evaluate("el => el.parentElement.id") == 'payrollWorkspace'
+        assert notice.bounding_box()['y'] >= page.locator('#gmiTabs').bounding_box()['y'] + page.locator('#gmiTabs').bounding_box()['height']
+        assert notice.evaluate("el => getComputedStyle(el).borderTopWidth") == '0px'
+        assert notice.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgba(0, 0, 0, 0)'
     page.locator('#btnTogglePayrollSetup').click()
     assert [value for value in page.locator('#employeeEmail option').evaluate_all('(options) => options.map(o => o.value)') if value] == ['stage5@test.local']
     with page.expect_response(lambda r: '/api/payroll/profile?' in r.url) as profile:

@@ -12,11 +12,6 @@
 <div id="payrollAlert" class="alert info" role="status" aria-live="polite" style="display:none;" data-floating-feedback></div>
 {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
 
-{% set payroll_alert_html = none %}
-{% if payroll_selected_project and not payroll_project_setup_available %}
-  {% set payroll_alert_html = '<p class="alert info" id="payrollSetupScopeAlert" role="alert">Project ' ~ payroll_selected_project.name ~ ' belum siap disetup. Setup Payroll saat ini hanya disiapkan untuk PT. PRIMA MAKMUR BITUNG.</p>' %}
-{% endif %}
-
 {{ project_scope_filter(
     sites=payroll_matrix_sites,
     selected_site=payroll_selected_project,
@@ -35,7 +30,6 @@
     hidden_inputs=[{'name': 'payroll_tab', 'value': payroll_active_tab}],
     preserve_request_args=true,
     exclude_args=['site_id', 'payroll_tab', 'gmi_site_id', 'client_id', 'gmi_after'],
-    custom_body_alert=payroll_alert_html,
     show_active_badge=true,
     active_badge_default="Semua Project",
     onchange=none
@@ -69,6 +63,9 @@
     </button>
   </nav>
 </div>
+{% if payroll_selected_project and not payroll_project_setup_available %}
+<p class="payroll-workspace-note" id="payrollSetupScopeAlert" role="status">Project {{ payroll_selected_project.name }} belum siap disetup. Setup Payroll saat ini hanya disiapkan untuk PT. PRIMA MAKMUR BITUNG.</p>
+{% endif %}
 {% include "dashboard/_payroll_start.html" %}
 {% include "dashboard/_payroll_matrix.html" %}
 {% include "dashboard/_payroll_design.html" %}

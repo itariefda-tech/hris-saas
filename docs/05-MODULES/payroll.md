@@ -141,7 +141,10 @@ canonical Site sebelum memuat source. Nama Site terpilih harus canonical
 **PT. PRIMA MAKMUR BITUNG** (case/whitespace dinormalisasi). File tenant/Site yang tidak cocok tidak
 dipakai. Project tanpa extract mendapat 409 `PAYROLL_SETUP_NOT_READY`, form
 disembunyikan dan alert belum siap disetup tampil pada halaman server-rendered
-untuk seluruh parent tab. Semua Project meminta pemilihan satu Project.
+untuk seluruh parent tab. Informasi kesiapan Project tampil sebagai teks tanpa panel
+di bawah navigasi utama Payroll, di luar komponen filter Project bersama. Panel filter
+hanya memuat header, pilihan Project, dan badge Project aktif; aturan ini berlaku
+untuk seluruh subhalaman Payroll global. Semua Project meminta pemilihan satu Project.
 
 Operator memilih bulan/tahun setup secara eksplisit, lalu jabatan dengan tarif
 Lookup bulan yang sama. REPORT!D3 dan Timesheet!N6/AB6 memuat periode berbeda;
