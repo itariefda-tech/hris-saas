@@ -155,11 +155,15 @@ Work Schedule langsung membuka workspace Roster tanpa tab parent tambahan. Pengg
 tetap dibuka sebagai aksi operasional dari Daftar Hasil Roster ketika feature aktif.
 Workspace global memiliki satu panel filter Project (`sites.id`) mandiri yang memakai
 ukuran dan padding panel Project Filter Work Rules. Tepat di bawah filter tersebut,
-dua tombol top nav **Matriks Roster** (`/dashboard/admin/rosters`) dan **Add Roster**
+tiga tombol top nav berurutan **Matriks Roster** (`/dashboard/admin/rosters`),
+**Tabel Roster** (`/dashboard/admin/rosters/table`), dan **Add Roster**
 (`/dashboard/admin/rosters/add`) membuka halaman masing-masing, bukan parent binder.
-Filter Project berada di atas navigasi pada kedua halaman. Matriks Roster menjadi
-tampilan awal bersama Daftar Hasil Roster dan memuat seluruh Employee dengan
-Assignment aktif pada Project terpilih, termasuk Employee yang belum memiliki roster.
+Filter Project berada di atas navigasi global. Matriks Roster hanya memuat matriks
+dan periode semua Employee dengan Assignment aktif pada Project terpilih, termasuk
+Employee yang belum memiliki roster. Tabel Roster memiliki filter hasil dan aksi
+operasionalnya sendiri. Pada client_admin, Tabel Roster menampilkan daftar Group
+terbatas sesuai permission existing. Add Roster memiliki form authoring tanpa matriks
+atau tabel.
 Card legenda `KODE & JAM SHIFT` pada matriks bersifat read-only dan tidak menampilkan
 ikon edit; Setup Shift tetap dimiliki flow authoring Roster.
 Filter **Bulan** membaca `sites.payroll_cutoff_scheme` dari Project yang diizinkan.
@@ -269,9 +273,10 @@ Satu fieldset tanpa border mempertahankan penguncian input selama Preview/Simpan
   checksum, dan generator. Tidak ada variabel pola baru. Generate compatibility untuk
   Crew existing tetap tersedia, tetapi pembuatan Group baru langsung memakai Tinjau →
   Konfirmasi & Terapkan ke `employee_rosters`.
-- Hasil Apply tampil pada Daftar Hasil Roster gabungan. Scope Project/bulan tetap sama;
-  `source=rotation_template` tetap terlihat sebagai asal jadwal. Tampilan client_admin
-  mempertahankan daftar Group terbatas sesuai permission existing.
+- Hasil Apply dapat diperiksa melalui Matriks Roster atau Tabel Roster. Scope
+  Project/bulan tetap sama; `source=rotation_template` tetap terlihat sebagai asal
+  jadwal. Tabel client_admin mempertahankan daftar Group terbatas sesuai permission
+  existing.
 - Input dipertahankan saat validasi/server gagal; perubahan susunan membatalkan preview.
   Tidak ada perubahan otomatis pada roster existing, publication, atau Assignment.
 
@@ -332,12 +337,13 @@ Form Harian
 disabled sampai Project dipilih dan Project membawa konteks Client-nya secara
 canonical. Pemicu edit Pengesahan Operasional hanya dirender pada kartu matriks di
 workspace global dan Project; form roster tetap tidak memuat tombol tersebut.
-Project Workspace menyediakan workspace Roster lengkap sebagai entry point kontekstual
-lain tanpa menjadi owner jadwal baru. Route Project merender matriks Work Schedule,
-panel metode Harian, panel metode Group, Daftar Hasil Roster, Salin, Lock, dan
-publication langsung di dalam desain Project Workspace. Project dikunci oleh `sites.id`
-dari route sehingga selector Project/Site tidak dirender; pengguna memilih Bulan
-matriks dan metode.
+Project Workspace menyediakan workspace Roster sebagai entry point kontekstual lain
+tanpa menjadi owner jadwal baru. Di dalam Roster tersedia subhalaman **Matriks Roster**,
+**Tabel Roster**, dan **Add Roster** dalam urutan tersebut. Matriks hanya merender
+Matriks Work Schedule; Tabel memiliki Daftar Hasil, filter, Salin, Lock, dan publication;
+Add memuat panel metode Harian dan Group. Site (`sites.id`) dikunci oleh route sehingga
+selector Project/Site tidak dirender; pengguna memilih Bulan matriks atau tabel pada
+halaman terkait.
 Seluruh form memakai endpoint, service, validasi, dan tabel canonical yang sama dengan
 Work Schedule global. Setelah aksi selesai, konteks `project_site_id` mengembalikan
 pengguna ke route Project Workspace yang sama. Import dan Salin dari entry point ini
@@ -345,11 +351,11 @@ dibatasi ke Project aktif. Halaman Project tidak lagi memakai Roster Projection 
 Panel Attendance Coverage yang membaca rantai Attendance harian tetap menjadi fasilitas
 entry point global dan tidak dihitung saat render awal Project Workspace, sehingga authoring
 Roster Project tidak tertahan oleh perhitungan lintas hari.
-Di halaman global Matriks Roster, Daftar Hasil Roster berada di bawah matriks, memakai Project/bulan yang sama dan
-memuat semua sumber, termasuk `rotation_template`, `copy`, dan import. Filter Employee
-dan Tanggal opsional mempersempit daftar hasil saja; Tanggal dibatasi ke bulan daftar.
-Matriks tetap menampilkan seluruh Employee Project pada periode yang dipilih;
-mengganti metode tidak memfilter sumber hasil. Daftar memakai satu baris per roster
+Di halaman Tabel Roster, Daftar Hasil Roster memakai Project dan bulan daftar yang
+dipilih, memuat semua sumber termasuk `rotation_template`, `copy`, dan import. Filter
+Employee dan Tanggal opsional mempersempit daftar hasil saja; Tanggal dibatasi ke bulan
+daftar. Halaman Matriks tetap menampilkan seluruh Employee Project pada periode yang
+dipilih dan tidak berubah oleh filter tabel. Daftar memakai satu baris per roster
 dengan kolom operasional Tanggal, Employee, Jabatan, Shift, Kode & Jam Shift,
 Work Mode, Status, Lock, Sumber, Catatan, Dikunci Pada, dan Dibuat Pada.
 Kode & Jam Shift memakai format `KODE | HH:MM - HH:MM`. Semua kolom operasional

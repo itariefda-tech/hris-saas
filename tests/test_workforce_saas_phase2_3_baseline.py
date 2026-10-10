@@ -1749,7 +1749,7 @@ def test_shift_workmode_phase7b_bulk_copy_import_and_lock_helpers(workforce_saas
         )
         template_download = client.get("/dashboard/admin/rosters/import-template")
         roster_evidence = client.get(
-            "/dashboard/admin/rosters?roster_tab=daily&month=2026-07&site_id=10"
+            "/dashboard/admin/rosters/table?roster_tab=daily&month=2026-07&site_id=10"
         )
 
     assert repeated_lock.status_code == 302

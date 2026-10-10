@@ -30,7 +30,7 @@ def test_header_modals_first_entry_reload_and_methods(r1b_db):
             for width in (1440, 390):
                 page.set_viewport_size({"width": width, "height": 900})
                 for query in ("", "?roster_tab=daily&site_id=91200", "?roster_tab=rotation&site_id=91200"):
-                    page.goto(base + "/dashboard/admin/rosters" + query, wait_until="networkidle")
+                    page.goto(base + "/dashboard/admin/rosters/table" + query, wait_until="networkidle")
                     for reload_page in (False, True):
                         if reload_page:
                             page.reload(wait_until="networkidle")
@@ -63,7 +63,7 @@ def test_roster_header_actions_on_direct_entry(r1b_db, schema_ready, query):
     _enable_http_actor()
     with _app().test_client() as client:
         _login(client)
-        response = client.get('/dashboard/admin/rosters' + query)
+        response = client.get('/dashboard/admin/rosters/table' + query)
         assert response.status_code == 200
         html = response.get_data(as_text=True)
         header = html.split('class="card roster-list-panel"', 1)[1].split('</header>', 1)[0]
@@ -97,7 +97,7 @@ def test_import_and_publication_modals_cover_daily_panel(r1b_db):
             page.on("pageerror", lambda error: errors.append(str(error)))
             for width in (1440, 390):
                 page.set_viewport_size({"width": width, "height": 900})
-                page.goto(base + "/dashboard/admin/rosters?site_id=91200", wait_until="networkidle")
+                page.goto(base + "/dashboard/admin/rosters/table?site_id=91200", wait_until="networkidle")
                 page.reload(wait_until="networkidle")
                 for theme in ("light", "dark"):
                     page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
@@ -105,10 +105,10 @@ def test_import_and_publication_modals_cover_daily_panel(r1b_db):
                         page.locator(f'[data-modal-open="{modal_id}"]').click()
                         modal = page.locator("#" + modal_id)
                         expect(modal.get_by_role("dialog")).to_be_visible()
-                        # Put the matrix underneath the overlay to expose stacking leaks.
-                        page.locator(".roster-period-matrix-panel").evaluate("el => el.scrollIntoView({block: 'center'})")
+                        # Keep the result panel underneath the overlay to expose stacking leaks.
+                        page.locator(".roster-list-panel").evaluate("el => el.scrollIntoView({block: 'center'})")
                         leaks = modal.evaluate("""modal => {
-                            const panel = document.querySelector('.roster-period-matrix-panel').getBoundingClientRect();
+                            const panel = document.querySelector('.roster-list-panel').getBoundingClientRect();
                             const left = Math.max(0, panel.left), right = Math.min(innerWidth, panel.right);
                             const top = Math.max(0, panel.top), bottom = Math.min(innerHeight, panel.bottom);
                             const leaks = [];

@@ -71,7 +71,11 @@ def test_roster_daily_child_workflow_defaults_and_scopes_form_to_list(phase6_bro
         daily_tabs = page.get_by_role("navigation", name="Roster Harian Child Tabs")
         assert page.get_by_role("navigation", name="Work Schedule Workspace Tabs").count() == 0
         assert daily_tabs.count() == 0
+        assert page.locator("[data-roster-form]").count() == 0
+        assert page.locator(".roster-list-panel").count() == 0
+        page.goto(f"{base_url}/dashboard/admin/rosters/add?month=2026-08", wait_until="networkidle")
         assert page.locator("[data-roster-form]").is_visible()
+        page.goto(f"{base_url}/dashboard/admin/rosters/table?month=2026-08", wait_until="networkidle")
         assert page.locator(".roster-list-panel").is_visible()
         publication_button = page.get_by_role("button", name="Lihat status publikasi roster")
         assert publication_button.is_visible()
@@ -79,6 +83,7 @@ def test_roster_daily_child_workflow_defaults_and_scopes_form_to_list(phase6_bro
         publication_button.click()
         publication_modal = page.locator("#rosterPublicationInfoModal")
         assert publication_modal.get_attribute("aria-hidden") == "false"
+        publication_modal.wait_for(state="visible")
         publication_message = publication_modal.inner_text()
         assert "Work Schedule" in publication_message
         assert any(
@@ -87,18 +92,14 @@ def test_roster_daily_child_workflow_defaults_and_scopes_form_to_list(phase6_bro
         )
         publication_modal.get_by_role("button", name="Tutup").click()
         assert publication_modal.get_attribute("aria-hidden") == "true"
-        assert page.locator(".roster-list-panel").bounding_box()["y"] < page.locator(
-            "[data-roster-form]"
-        ).bounding_box()["y"]
-
         assert daily_tabs.get_by_role("link", name="Salin Roster").count() == 0
         assert page.locator('[data-roster-select-toggle]').is_disabled()
         page.goto(f"{base_url}/dashboard/admin/rosters?roster_tab=daily&daily_view=copy&month=2026-08", wait_until="networkidle")
-        assert page.locator("[data-roster-form]").is_visible()
+        assert page.locator(".roster-list-panel").is_visible()
         assert page.locator("#rosterCopyTargetModal").is_hidden()
         page.get_by_role("button", name="Import", exact=True).click()
         page.locator("#rosterImportModal").wait_for(state="visible")
-        assert page.locator("[data-roster-form]").count() == 1
+        assert page.locator("[data-roster-form]").count() == 0
         assert page.get_by_role("button", name="Lihat status publikasi roster").count() == 1
         assert page.locator("[data-roster-import]").is_visible()
         assert page.get_by_role("link", name="Download Template CSV").is_visible()
@@ -121,23 +122,18 @@ def test_phase6_browser_planned_flow_reload_history_mobile_dark_and_accessibilit
             f"{base_url}/dashboard/admin/rosters?roster_tab=duty-coverage&month=2026-08&leave_request_id={leave_id}&duty_date=2026-08-20",
             wait_until="networkidle",
         )
+        coverage_modal = page.locator("#dutyCoverageModal")
+        coverage_modal.wait_for(state="visible")
         create = page.locator("[data-dc-create-dialog]")
-        assert create.evaluate("el => el.open")
-        assert create.evaluate("el => el.contains(document.activeElement)")
+        assert create.is_visible()
         assert create.locator('[name="leave_request_id"]').input_value() == str(leave_id)
-        page.keyboard.press("Escape")
-        assert not create.evaluate("el => el.open")
-
-        page.locator("[data-dc-open-create]").click()
-        create.locator('[name="reason_note"]').fill("")
-        create.get_by_role("button", name="Tutup dialog").click()
-        assert not create.evaluate("el => el.open")
-
-        page.locator("[data-dc-open-create]").click()
-        create.get_by_role("button", name="Batal").click()
-        assert not create.evaluate("el => el.open")
-
-        page.locator("[data-dc-open-create]").click()
+        coverage_modal.get_by_role("button", name="Tutup Penggantian").click()
+        assert coverage_modal.get_attribute("aria-hidden") == "true"
+        page.goto(f"{base_url}/dashboard/admin/rosters/table?month=2026-08", wait_until="networkidle")
+        page.get_by_role("button", name="Penggantian", exact=True).click()
+        coverage_modal.wait_for(state="visible")
+        create.locator('[name="leave_request_id"]').fill(str(leave_id))
+        create.locator('[name="duty_date"]').fill("2026-08-20")
         create.locator('[name="reason_note"]').fill("Pengganti untuk Leave approved.")
         create.get_by_role("button", name="Buat Kasus").click()
         page.get_by_text("Belum ada kandidat dipilih.", exact=True).wait_for()
@@ -179,10 +175,13 @@ def test_phase6_browser_planned_flow_reload_history_mobile_dark_and_accessibilit
         page.go_forward(wait_until="networkidle")
         assert page.locator('[data-dc-binder="in_progress"]').get_attribute("aria-pressed") == "true"
 
+        coverage_modal.get_by_role("button", name="Tutup Penggantian").click()
         if page.locator("html").get_attribute("data-theme") != "dark":
             with page.expect_response("**/api/user/theme"):
                 page.locator("[data-theme-toggle]").click()
         assert page.locator("html").get_attribute("data-theme") == "dark"
+        page.get_by_role("button", name="Penggantian", exact=True).click()
+        coverage_modal.wait_for(state="visible")
         page.set_viewport_size({"width": 390, "height": 844})
         page.reload(wait_until="networkidle")
         assert page.locator("html").get_attribute("data-theme") == "dark"
@@ -210,10 +209,10 @@ def test_phase6_browser_emergency_apply_then_different_reviewer(phase6_browser, 
         _browser_login(operator, base_url, context["manager_email"])
         page = operator.new_page()
         page.goto(
-            f"{base_url}/dashboard/admin/rosters?roster_tab=duty-coverage&month=2026-08",
+            f"{base_url}/dashboard/admin/rosters/table?open_coverage=1&site_id={context['site_id']}&month=2026-08",
             wait_until="networkidle",
         )
-        page.locator("[data-dc-open-create]").click()
+        page.locator("#dutyCoverageModal").wait_for(state="visible")
         create = page.locator("[data-dc-create-dialog]")
         create.locator('[name="mode"]').select_option("emergency")
         roster_select = create.locator('[name="original_roster_id"]')

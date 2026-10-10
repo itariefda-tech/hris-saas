@@ -13198,6 +13198,7 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.project_setup",
     "admin.project_presence",
     "admin.rosters",
+    "admin.rosters_table",
     "admin.rosters_add",
     "admin.daily_roster_preview",
     "admin.daily_roster_apply",
@@ -15181,6 +15182,7 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.assignments_end": "manage_project",
         "admin.assignments_delete": "manage_project",
         "admin.rosters": "manage_schedule",
+        "admin.rosters_table": "manage_schedule",
         "admin.rosters_add": "manage_schedule",
         "admin.rosters_matrix_export": "manage_schedule",
         "admin.roster_publication_detail": "manage_schedule",
@@ -18072,6 +18074,7 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.assignments_end": "assignments",
         "admin.assignments_delete": "assignments",
         "admin.rosters": "rosters",
+        "admin.rosters_table": "rosters",
         "admin.rosters_add": "rosters",
         "admin.rosters_matrix_export": "rosters",
         "admin.roster_publication_detail": "rosters",
@@ -86700,7 +86703,7 @@ def admin_bp() -> Blueprint:
                 return abort(403)
             if endpoint not in CLIENT_ADMIN_ROTATION_ENDPOINTS:
                 return redirect(url_for("dashboard_employee"))
-            if endpoint in {"admin.rosters", "admin.rosters_add"} and (
+            if endpoint in {"admin.rosters", "admin.rosters_table", "admin.rosters_add"} and (
                 request.args.get("roster_tab") or ""
             ).strip().lower() != "rotation":
                 return redirect(url_for("dashboard_employee"))
@@ -87934,7 +87937,13 @@ def admin_bp() -> Blueprint:
         if view_name in {"workforce", "workforce-employees"}:
             return _render_employees_workspace(project_context=context)
         if view_name == "scheduling":
-            return _render_rosters_workspace(project_context=context)
+            return _render_rosters_workspace(
+                project_context=context,
+                roster_page=(
+                    request.args.get("roster_page")
+                    or ("table" if request.args.get("roster_tab") == "list" else "matrix")
+                ),
+            )
         attendance_page, attendance_snapshot = 1, None
         if view_name.startswith("attendance") or view_name == "reports":
             attendance_page = _project_report_integer("page", 1)
@@ -89709,9 +89718,25 @@ def admin_bp() -> Blueprint:
 
     def _roster_workspace_return_url(user, *, project_site_id=None, project_context=None, **values):
         result_date = values.pop("matrix_date", None)
-        target_page = values.pop("roster_page", None)
+        request_payload = request.get_json(silent=True)
+        request_return_page = (
+            request.values.get("return_roster_page")
+            or request.values.get("roster_page")
+            or (
+                request_payload.get("return_roster_page") or request_payload.get("roster_page")
+                if isinstance(request_payload, dict) else None
+            )
+        )
+        target_page = values.pop("roster_page", None) or request_return_page
+        values.pop("return_roster_page", None)
+        if target_page is None and values.get("roster_tab") == "list":
+            target_page = "table"
         if target_page is None:
             target_page = "add" if values.get("rotation_view") in {"templates", "crews", "generate"} else "matrix"
+        if target_page not in {"matrix", "table", "add"}:
+            target_page = "matrix"
+        if target_page == "matrix" and values.get("roster_tab") == "list":
+            values["roster_tab"] = "daily"
         if target_page != "add" and "month" not in values:
             preserved_month = _normalize_period_input(request.values.get("month"))
             if preserved_month:
@@ -89737,7 +89762,8 @@ def admin_bp() -> Blueprint:
             if target_page == "add":
                 values.pop("period_start", None)
                 return url_for("admin.rosters_add", **values)
-            return url_for("admin.rosters", **values)
+            endpoint = "admin.rosters_table" if target_page == "table" else "admin.rosters"
+            return url_for(endpoint, **values)
         # The Project Workspace renderer already resolved and authorized this
         # context. Reusing it avoids repeating the full permission/addon
         # lookup for every roster navigation URL emitted by the template.
@@ -89749,8 +89775,10 @@ def admin_bp() -> Blueprint:
             if scoped_value.isdigit() and int(scoped_value) != int(project_context.site_id):
                 abort(404)
             values.pop(key, None)
-        if values.get("roster_tab") == "list":
-            values["roster_tab"] = "daily"
+        if target_page == "matrix":
+            values.pop("roster_page", None)
+        else:
+            values["roster_page"] = target_page
         return url_for(
             "admin.project_scheduling",
             site_id=project_context.site_id,
@@ -89793,18 +89821,28 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_or_client_admin(user)
 
+        requested_roster_page = request.args.get("roster_page") or roster_page or "matrix"
+        requested_roster_page = str(requested_roster_page).strip().lower()
+        if requested_roster_page == "list":
+            requested_roster_page = "table"
+        roster_page = (
+            requested_roster_page
+            if requested_roster_page in {"matrix", "table", "add"}
+            else "matrix"
+        )
         # Keep the shared template's navigation contract available for both
         # entry points before any workspace context or future render branch is
         # assembled.
         def roster_workspace_url(**values):
-            if not project_context and roster_page == "add":
+            target_page = values.pop("roster_page", roster_page)
+            if not project_context and target_page == "add":
                 values.pop("period_start", None)
-                values.pop("roster_page", None)
                 return url_for("admin.rosters_add", **values)
             return _roster_workspace_return_url(
                 user,
                 project_site_id=project_context.site_id if project_context else None,
                 project_context=project_context,
+                roster_page=target_page,
                 **values,
             )
 
@@ -90255,8 +90293,10 @@ def admin_bp() -> Blueprint:
             ),
             roster_workspace_url=roster_workspace_url,
             roster_page=roster_page,
-            show_roster_authoring=bool(project_context or roster_page == "add"),
-            show_roster_results=bool(project_context or roster_page != "add"),
+            show_roster_authoring=roster_page == "add",
+            show_roster_matrix=roster_page == "matrix",
+            show_roster_table=roster_page == "table",
+            show_roster_results=roster_page in {"matrix", "table"},
             matrix_order_storage_key=f"roster-matrix-order:v1:{tenant_id}:{user.id}:{site_id}",
             matrix_peer_available=_matrix_peer_available(user, "admin.attendance"),
             roster_tab=roster_tab,
@@ -90323,7 +90363,16 @@ def admin_bp() -> Blueprint:
 
     @bp.route("/rosters", methods=["GET"])
     def rosters():
-        return _render_rosters_workspace()
+        return _render_rosters_workspace(
+            roster_page=(
+                request.args.get("roster_page")
+                or ("table" if request.args.get("roster_tab") == "list" else "matrix")
+            )
+        )
+
+    @bp.route("/rosters/table", methods=["GET"])
+    def rosters_table():
+        return _render_rosters_workspace(roster_page="table")
 
     @bp.route("/rosters/add", methods=["GET"])
     def rosters_add():
@@ -90559,7 +90608,7 @@ def admin_bp() -> Blueprint:
                 return jsonify(
                     ok=True, message=f"{result['processed']} roster berhasil diterapkan.",
                     redirect_url=_roster_workspace_return_url(
-                        user, project_site_id=project_site_id, roster_tab="daily",
+                        user, project_site_id=project_site_id, roster_page="matrix", roster_tab="daily",
                         matrix_date=str(daily_request.get("date_from") or _today_key()),
                         list_month=str(daily_request.get("date_from") or _today_key())[:7],
                         site_id=daily_request.get("site_filter_id") or "", roster_mode="bulk",
@@ -90586,7 +90635,7 @@ def admin_bp() -> Blueprint:
             return jsonify(
                 ok=True, message="Roster Harian berhasil diterapkan.",
                 redirect_url=_roster_workspace_return_url(
-                    user, project_site_id=project_site_id, roster_tab="daily",
+                    user, project_site_id=project_site_id, roster_page="matrix", roster_tab="daily",
                     matrix_date=str(payload["roster_date"]), list_month=str(payload["roster_date"])[:7], site_id=payload.get("site_id") or "",
                 ),
             )
@@ -90801,6 +90850,7 @@ def admin_bp() -> Blueprint:
             if save:
                 result["redirect_url"] = _roster_workspace_return_url(user,
                     project_site_id=body.get("project_site_id"),
+                    roster_page="matrix",
                     roster_tab="rotation",
                     list_month=result.get("output_month") or _today_key()[:7],
                     matrix_date=result.get("effective_from") or "",
@@ -93554,7 +93604,7 @@ def admin_bp() -> Blueprint:
                 "employee_list": url_for("admin.employees"),
                 "assignment_list": url_for("admin.assignments", tab="list"),
                 "movement_list": url_for("admin.employees_movement_status_page", tab="list"),
-                "roster_list": url_for("admin.rosters", roster_tab="list"),
+                "roster_list": url_for("admin.rosters_table"),
             },
             bulk_limits={"selection": 1000, "cells": 5000},
             bulk_references=references,

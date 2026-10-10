@@ -188,7 +188,7 @@ def test_project_site_forms_and_copy_modal_browser(project_workspace_db, tmp_pat
                 expect(page.locator('.floating-notification').filter(has_text='Titik koordinat')).to_be_visible()
                 page.reload()
                 expect(page.locator('#project-geofence-radius')).to_have_value('175')
-                page.goto('/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=901&list_date=2026-09-07')
+                page.goto('/dashboard/admin/rosters/table?roster_tab=daily&month=2026-09&site_id=901&list_date=2026-09-07')
                 page.evaluate('(theme) => document.documentElement.dataset.theme = theme',theme)
                 page.locator('[data-roster-select-toggle]').click()
                 page.locator('[data-roster-select-row][value="901"]').check()

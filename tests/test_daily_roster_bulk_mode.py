@@ -225,6 +225,8 @@ def test_daily_bulk_browser_toggle_scope_preview_apply_reload(r1b_db):
             preview_modal.get_by_role('button', name='Apply').click()
             page.wait_for_url('**/rosters?**month=2026-09*')
             page.reload()
+            assert page.locator('.roster-matrix-table').count() == 1
+            page.goto('/dashboard/admin/rosters/table?roster_tab=daily&month=2026-09&site_id=91200')
             assert page.locator('.roster-list-table tbody tr').count() == 2
             page.set_viewport_size({'width': 390, 'height': 844})
             page.goto('/dashboard/admin/rosters/add?site_id=91200&roster_mode=bulk')

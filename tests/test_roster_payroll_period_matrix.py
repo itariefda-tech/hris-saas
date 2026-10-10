@@ -99,7 +99,7 @@ def test_matrix_view_pdf_totals_and_project_scheme_share_range(r1b_db, monkeypat
             assert calendar_matrix["days"][-1]["date"] == "2026-10-31"
             assert calendar_matrix["grand_total_hk"] == 3
             assert len(calendar_matrix['rows']) == 1
-            rotation_page = client.get('/dashboard/admin/rosters?site_id=91200&roster_tab=rotation&month=2026-11&list_month=2026-08')
+            rotation_page = client.get('/dashboard/admin/rosters/table?site_id=91200&roster_tab=rotation&month=2026-11&list_month=2026-08')
             assert rotation_page.status_code == 200
             html = rotation_page.get_data(as_text=True)
             list_form = re.search(r'<form[^>]*class="[^"]*roster-list-filter-grid[^"]*"[^>]*>(.*?)</form>', html, re.S).group(1)

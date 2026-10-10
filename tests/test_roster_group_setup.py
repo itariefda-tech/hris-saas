@@ -270,7 +270,9 @@ def test_setup_http_permission_csrf_and_reload(r1b_db):
         assert 'Anggota mengikuti Assignment pada Site dan periode terpilih.' not in html
         setup_header = html.split('id="rotationSetupTitle"', 1)[1].split("</div>", 2)[0]
         assert 'data-modal-open="scheduledChangeModal"' not in setup_header
-        list_header = matrix_html.split('class="roster-list-head"', 1)[1].split("</header>", 1)[0]
+        table_page = client.get('/dashboard/admin/rosters/table?roster_tab=rotation&site_id=91200')
+        assert table_page.status_code == 200
+        list_header = table_page.get_data(as_text=True).split('class="roster-list-head"', 1)[1].split("</header>", 1)[0]
         assert 'data-modal-open="scheduledChangeModal"' in list_header
         assert 'data-modal-open="rotationHistoryModal"' in list_header
         assert 'data-setup-preview-modal' in html
@@ -304,14 +306,19 @@ def test_roster_methods_share_one_result_list(r1b_db):
     with app.test_client() as client:
         _login(client)
         unfiltered = client.get("/dashboard/admin/rosters")
-        daily = client.get("/dashboard/admin/rosters?roster_tab=daily&site_id=91200&month=2026-09").get_data(as_text=True)
-        group = client.get("/dashboard/admin/rosters?roster_tab=rotation&site_id=91200&month=2026-09").get_data(as_text=True)
+        matrix = client.get("/dashboard/admin/rosters?roster_tab=daily&site_id=91200&month=2026-09").get_data(as_text=True)
+        daily = client.get("/dashboard/admin/rosters/table?roster_tab=daily&site_id=91200&month=2026-09").get_data(as_text=True)
+        group = client.get("/dashboard/admin/rosters/table?roster_tab=rotation&site_id=91200&month=2026-09").get_data(as_text=True)
     assert unfiltered.status_code == 200
     assert 'action="/dashboard/admin/rosters"' in unfiltered.get_data(as_text=True)
+    assert 'Daftar Hasil Roster' not in matrix
+    assert 'class="roster-matrix-table"' in matrix
+    assert 'class="table-wrap roster-list-table"' not in matrix
     for html in (daily, group):
         assert "Daftar Hasil Roster" in html
         assert "05-09-2026" in html and "06-09-2026" in html
-        assert html.count('class="roster-matrix-table"') == 1
+        assert html.count('class="roster-matrix-table"') == 0
+        assert html.count('class="table-wrap roster-list-table"') == 1
         assert html.count('data-roster-workspace-filter>') == 1
         assert '>Add Roster</a>' in html
         assert '>Matriks Roster</a>' in html
@@ -386,8 +393,11 @@ def test_setup_browser_site_preview_save_mobile_and_reload(r1b_db):
             page.screenshot(path=str(r1b_db.parent / 'roster-group-setup-mobile.png'), full_page=True)
             form.get_by_role('button',name='Konfirmasi & Terapkan Roster').click()
             page.wait_for_url('**list_month=2026-10**',wait_until='networkidle')
-            assert 'period_start=2026-10-16' in page.url
+            assert 'month=2026-10' in page.url
+            assert page.locator('.roster-matrix-table').is_visible()
             page.reload(wait_until='networkidle')
+            page.get_by_role('link', name='Tabel Roster', exact=True).click()
+            page.wait_for_load_state('networkidle')
             assert page.locator('.roster-list-panel').is_visible()
             page.get_by_role('link', name='Add Roster', exact=True).click()
             page.locator('[data-roster-method-switch="rotation"]').click()

@@ -16,6 +16,8 @@ def test_global_pages_render_separate_responsibilities_and_scope(r1b_db):
     app = _app()
     assert presensi._permission_for_admin_endpoint('admin.rosters_add') == 'manage_schedule'
     assert presensi._admin_endpoint_menu_key('admin.rosters_add') == 'rosters'
+    assert presensi._permission_for_admin_endpoint('admin.rosters_table') == 'manage_schedule'
+    assert presensi._admin_endpoint_menu_key('admin.rosters_table') == 'rosters'
     with app.test_client() as client:
         assert client.get('/dashboard/admin/rosters/add').status_code == 302
         _login(client)
@@ -29,10 +31,19 @@ def test_global_pages_render_separate_responsibilities_and_scope(r1b_db):
             assert matrix.status_code == 200
             html = matrix.get_data(as_text=True)
             assert 'class="roster-matrix-table"' in html
-            assert 'class="card roster-list-panel"' in html
+            assert 'class="card roster-list-panel"' not in html
             assert 'data-roster-method-switch="daily"' not in html
             assert 'data-roster-group-setup' not in html
             assert html.index('aria-label="Filter Project Roster"') < html.index('aria-label="Navigasi Roster"')
+            assert html.index('>Matriks Roster</a>') < html.index('>Tabel Roster</a>') < html.index('>Add Roster</a>')
+            assert 'aria-current="page"' in html
+            table = client.get(f'/dashboard/admin/rosters/table?site_id=91200&roster_tab={method}&month=2026-09')
+            assert table.status_code == 200
+            table_html = table.get_data(as_text=True)
+            assert 'class="roster-matrix-table"' not in table_html
+            assert html.count('>Tabel Roster</a>') == 1
+            assert table_html.index('aria-label="Filter Project Roster"') < table_html.index('aria-label="Navigasi Roster"')
+            assert 'aria-current="page"' in table_html
             add = client.get(f'/dashboard/admin/rosters/add?site_id=91200&roster_tab={method}&period_start=2026-12-01')
             assert add.status_code == 200
             html = add.get_data(as_text=True)
@@ -56,7 +67,11 @@ def test_global_pages_render_separate_responsibilities_and_scope(r1b_db):
         _login(client, user_id=91401, role='client_admin')
         client_matrix = client.get('/dashboard/admin/rosters?roster_tab=rotation&site_id=91200')
         assert client_matrix.status_code == 200
-        assert 'Daftar Roster Group' in client_matrix.get_data(as_text=True)
+        assert 'Daftar Roster Group' not in client_matrix.get_data(as_text=True)
+        client_table = client.get('/dashboard/admin/rosters/table?roster_tab=rotation&site_id=91200')
+        assert client_table.status_code == 200
+        assert 'Daftar Roster Group' in client_table.get_data(as_text=True)
+        assert 'class="card roster-list-panel"' not in client_table.get_data(as_text=True)
         client_add = client.get('/dashboard/admin/rosters/add?roster_tab=rotation&site_id=91200')
         assert client_add.status_code == 200
         assert 'id="groupRosterListTitle"' not in client_add.get_data(as_text=True)

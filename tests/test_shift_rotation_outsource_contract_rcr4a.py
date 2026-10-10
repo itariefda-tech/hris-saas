@@ -71,7 +71,9 @@ def test_rcr4a_client_admin_enters_only_rotation_admin_and_uses_schedule_permiss
 
     assert rotation.status_code == 200
     rotation_html = rotation.get_data(as_text=True)
-    assert "Roster Group" in rotation_html
+    assert '>Matriks Roster</a>' in rotation_html
+    assert 'data-roster-group-setup' not in rotation_html
+    assert ">Add Roster</a>" in rotation_html
     assert 'data-roster-form' not in rotation_html
     assert 'aria-label="Work Schedule Workspace Tabs"' not in rotation_html
     assert 'aria-label="Roster Group Child Tabs"' not in rotation_html

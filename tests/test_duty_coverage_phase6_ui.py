@@ -74,24 +74,26 @@ def test_roster_child_tabs_and_global_replacement_label_follow_workspace_contrac
         import_legacy = client.get(
             "/dashboard/admin/rosters?roster_tab=import&month=2026-08"
         )
+        add = client.get("/dashboard/admin/rosters/add?month=2026-08").get_data(as_text=True)
 
     assert response.status_code == 200
     body = response.get_data(as_text=True)
-    assert ">Roster Harian</span>" in body
+    assert ">Matriks Roster</a>" in body
     assert 'aria-label="Work Schedule Workspace Tabs"' not in body
     assert 'Roster Harian Child Tabs' not in body
-    assert 'data-roster-form' in body
-    assert 'data-roster-select-toggle' in body
-    assert 'data-modal-open="dutyCoverageModal"' in body and 'Penggantian' in body
-    assert body.count('<section class="card roster-list-panel">') == 1
-    assert "Daftar Roster" in body
+    assert 'data-roster-form' not in body
+    assert 'class="table-wrap roster-list-table"' not in body
+    assert 'data-modal-open="dutyCoverageModal"' not in body
+    assert 'data-roster-form' in add
+    assert 'class="table-wrap roster-list-table"' not in add
 
     legacy_body = legacy.get_data(as_text=True)
     assert legacy.status_code == 200
-    assert "data-roster-form" in legacy_body
+    assert "data-roster-form" not in legacy_body
     assert "roster-list-panel" in legacy_body
-    assert "roster-list-table" in legacy_body
+    assert 'class="table-wrap roster-list-table"' in legacy_body
     assert 'data-modal-open="rosterImportModal"' in legacy_body
+    assert 'data-modal-open="dutyCoverageModal"' in legacy_body and 'Penggantian' in legacy_body
     assert copy_child.status_code == 302 and "roster_tab=list" in copy_child.location
     assert import_legacy.status_code == 302 and "roster_tab=list" in import_legacy.location
 

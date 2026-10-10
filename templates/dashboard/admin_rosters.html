@@ -1,6 +1,6 @@
 {% extends "dashboard/base.html" %}
 {% set active = "projects" if project_context else "rosters" %}
-{% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else ("Add Roster" if roster_page == 'add' else "Matriks Roster") %}
+{% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else ("Add Roster" if roster_page == 'add' else ("Tabel Roster" if roster_page == 'table' else "Matriks Roster")) %}
 {% set subtitle = "" %}
 
 {% block head_extra %}
@@ -334,6 +334,10 @@
   .roster-list-filter-grid .btn-row > .btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:auto; min-width:0; padding-inline:12px; text-align:center; }
   .roster-list-filter-grid .roster-filter-reset { width:40px; min-width:40px; height:40px; padding:0; }
   .roster-list-filter-grid .roster-filter-reset svg { width:17px; height:17px; }
+  @media (max-width: 1280px) {
+    .roster-list-filter-grid:not(.roster-list-filter-grid--month),
+    .roster-list-filter-grid.roster-list-filter-grid--month { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  }
   .roster-month-picker { min-width:172px; cursor:pointer; }
   .roster-month-picker::-webkit-calendar-picker-indicator { cursor:pointer; }
   /* Desktop remains compact; narrow screens keep readable columns through horizontal scrolling. */
@@ -1354,11 +1358,11 @@
 
 {% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
 <div id="rosterWorkspace" class="hr-settings-shell roster-workspace{% if roster_tab == 'rotation' %} roster-group-workspace{% endif %}{% if project_context %} project-workspace project-roster-workspace{% endif %}">
-<div class="roster-shell{% if project_context %} project-binder-frame{% endif %}" data-roster-ui data-project-site-id="{{ project_context.site_id if project_context else '' }}">
+<div class="roster-shell{% if project_context %} project-binder-frame{% endif %}" data-roster-ui data-roster-page="{{ roster_page }}" data-project-site-id="{{ project_context.site_id if project_context else '' }}">
 
    {% if roster_tab in ["daily", "rotation"] %}
   {% set roster_publication_attention = not active_roster_publication or not active_roster_publication.consistency.ok %}
-   {% if roster_tab in ["daily", "rotation"] %}
+   {% if show_roster_table and roster_tab in ["daily", "rotation"] %}
   <div class="modal" id="rosterImportModal" aria-hidden="true" data-open-on-load="{{ 'true' if open_roster_import else 'false' }}">
     <div class="modal-card roster-import-modal-card" role="dialog" aria-modal="true" aria-labelledby="rosterImportTitle" tabindex="-1">
       <div class="modal-head"><h3 id="rosterImportTitle">Import Roster</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Import Roster">×</button></div>
@@ -1376,7 +1380,7 @@
   </div>
   {% endif %}
    {% if daily_view == "list" %}
-   {% if roster_tab in ["daily", "rotation"] %}
+   {% if show_roster_table and roster_tab in ["daily", "rotation"] %}
   {% if active_roster_publication %}
   {% set roster_publication_message_class = 'success' if active_roster_publication.consistency.ok else 'danger' %}
   {% set roster_publication_message_title = 'sudah aktif' if active_roster_publication.consistency.ok else 'perlu Lock Roster Ulang' %}
@@ -1425,16 +1429,20 @@
        ),
        hidden_inputs=(
          [{'name': 'roster_tab', 'value': roster_tab}] +
+         [{'name': 'roster_page', 'value': roster_page}] +
          ([{'name': 'month', 'value': matrix_month_key}] if show_roster_results else []) +
          ([{'name': 'roster_mode', 'value': 'bulk'}] if (roster_tab == 'daily' and daily_roster_mode == 'bulk') else [])
        ),
        show_active_badge=(daily_project is not none or filters.site_id),
        onchange="this.form.submit()"
    ) }}
+{% endif %}
    <nav class="roster-top-nav roster-cockpit-nav" aria-label="Navigasi Roster">
-     <a class="btn secondary" href="{{ url_for('admin.rosters', site_id=filters.site_id or '', month=matrix_month_key if show_roster_results else '', **({'roster_tab': 'rotation'} if user.role == 'client_admin' else {})) }}"{% if roster_page == 'matrix' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Matriks Roster</a>
-     <a class="btn secondary" href="{{ url_for('admin.rosters_add', site_id=filters.site_id or '', **({'roster_tab': 'rotation'} if user.role == 'client_admin' else {})) }}"{% if roster_page == 'add' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>Add Roster</a>
+     <a class="btn secondary" href="{{ roster_workspace_url(roster_page='matrix', site_id=filters.site_id or '', month=matrix_month_key if show_roster_results else '', roster_tab='rotation' if user.role == 'client_admin' else roster_tab) }}"{% if roster_page == 'matrix' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Matriks Roster</a>
+     <a class="btn secondary" href="{{ roster_workspace_url(roster_page='table', site_id=filters.site_id or '', month=matrix_month_key if show_roster_results else '', roster_tab='rotation' if user.role == 'client_admin' else roster_tab) }}"{% if roster_page == 'table' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16v14H4z"/><path d="M4 10h16M9 5v14M15 5v14"/></svg>Tabel Roster</a>
+     <a class="btn secondary" href="{{ roster_workspace_url(roster_page='add', site_id=filters.site_id or '', roster_tab='rotation' if user.role == 'client_admin' else roster_tab) }}"{% if roster_page == 'add' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>Add Roster</a>
    </nav>
+{% if not project_context %}
    <section class="project-kpis roster-kpis" aria-label="Ringkasan Metrik Work Schedule">
      <div class="project-kpi roster-kpi roster-kpi-card--blue">
        <span>{{ 'Employee Terdaftar' if roster_page == 'add' else 'Headcount Terjadwal' }}</span>
@@ -1458,7 +1466,7 @@
      </div>
    </section>
    {% endif %}
-   {% if show_roster_results %}
+   {% if show_roster_matrix %}
    <section class="card roster-period-matrix-panel" aria-label="Matriks Work Schedule">
      <header class="exec-card__header exec-card__header--blue" style="border-radius:16px 16px 0 0;">
        <div class="exec-card__title-wrap">
@@ -1687,10 +1695,8 @@
    {% endif %}
      </div>
    </section>
-   {% else %}
-     {% include "dashboard/_roster_rotation.html" %}
    {% endif %}
-   {% if show_roster_results and user.role != 'client_admin' %}
+    {% if show_roster_table and user.role != 'client_admin' %}
      <section class="card roster-list-panel">
     <header class="roster-list-head">
       <div>
@@ -1801,6 +1807,9 @@
       {{ roster_table(list_rosters, "Roster list") }}
     </div>
      </section>
+      {% include "dashboard/_roster_rotation.html" %}
+    {% elif show_roster_table and user.role == 'client_admin' %}
+      {% include "dashboard/_roster_rotation.html" %}
    {% endif %}
 
    <div class="modal" id="rosterBulkWorkModeModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterBulkWorkModeTitle">
@@ -1939,7 +1948,7 @@
 
   {% endif %}
 
-  {% if roster_tab in ["daily", "rotation"] %}
+  {% if show_roster_table and roster_tab in ["daily", "rotation"] %}
     {% if readiness_detail_visible %}
     <div class="modal" id="rosterReadinessModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterReadinessTitle">
       <div class="modal-card roster-readiness-modal-card" data-work-mode-publish-readiness aria-live="polite">
@@ -1981,7 +1990,7 @@
             <a class="btn primary" href="{{ roster_workspace_url(roster_page='add', roster_tab='daily', site_id=filters.site_id or '') }}">Buka Roster Harian</a>
             {% else %}
             <p>{{ blocker.action }}</p>
-            <a class="btn secondary" href="{{ roster_workspace_url(roster_tab=roster_tab, month=matrix_month_key, list_month=list_month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Periksa Daftar Hasil Roster</a>
+            <a class="btn secondary" href="{{ roster_workspace_url(roster_page='table', roster_tab=roster_tab, month=matrix_month_key, list_month=list_month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '') }}">Periksa Daftar Hasil Roster</a>
             {% endif %}
           </div>
         </section>
@@ -2045,6 +2054,8 @@
     </div>
     {% endif %}
 
+  {% endif %}
+  {% if show_roster_matrix %}
   {% set active_signatures = all_signatures %}
   <div class="modal roster-signatures-modal-layer" id="rosterSignaturesModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="rosterSignaturesModalTitle">
     <div class="modal-card roster-signatures-modal-card">
@@ -2177,6 +2188,8 @@
     </div>
   </div>
 
+  {% endif %}
+  {% if show_roster_matrix %}
   <div class="modal" id="matrixShiftSetupModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="matrixShiftSetupModalTitle">
     <div class="modal-card matrix-shift-setup-modal-card">
       <div class="modal-head">
@@ -2231,8 +2244,9 @@
   <script id="matrixLegendShiftsData" type="application/json">
     {{ (all_roster_matrix.legend if all_roster_matrix and all_roster_matrix.legend else [])|tojson }}
   </script>
+  {% endif %}
 
-    {% if show_roster_results and roster_operational_diagnostics_visible and (project_context or roster_tab != 'daily') %}
+    {% if show_roster_table and roster_operational_diagnostics_visible and (project_context or roster_tab != 'daily') %}
     {% if attendance_coverage %}
     <section class="card roster-tool-card" data-roster-attendance-coverage>
       <button class="card-header-actions roster-panel-header roster-table-collapse-toggle" type="button" data-roster-collapse-toggle aria-expanded="false" aria-controls="rosterAttendanceCoverageTable">
@@ -2301,7 +2315,6 @@
       </div>
     </section>
   {% endif %}
-  {% endif %}
 
 </div>
 </div>
@@ -2327,17 +2340,30 @@
       window.history.replaceState(window.history.state, "", url);
     }
   }
-  (function initProjectRosterContext() {
+  (function initRosterPostContext() {
     const root = document.querySelector('[data-roster-ui]');
+    if (!root) return;
+    const rosterPage = root.dataset.rosterPage || 'matrix';
     const projectSiteId = root?.dataset.projectSiteId || '';
-    if (!projectSiteId) return;
-    root.querySelectorAll('form[method="post"]').forEach((form) => {
-      if (form.querySelector('input[name="project_site_id"]')) return;
-      const input = document.createElement('input');
-      input.type = 'hidden';
-      input.name = 'project_site_id';
-      input.value = projectSiteId;
-      form.appendChild(input);
+    const forms = [
+      ...root.querySelectorAll('form[method="post"]'),
+      ...document.querySelectorAll('#dutyCoverageModal form[method="post"]')
+    ];
+    forms.forEach((form) => {
+      if (!form.querySelector('input[name="return_roster_page"]')) {
+        const pageInput = document.createElement('input');
+        pageInput.type = 'hidden';
+        pageInput.name = 'return_roster_page';
+        pageInput.value = rosterPage;
+        form.appendChild(pageInput);
+      }
+      if (projectSiteId && !form.querySelector('input[name="project_site_id"]')) {
+        const siteInput = document.createElement('input');
+        siteInput.type = 'hidden';
+        siteInput.name = 'project_site_id';
+        siteInput.value = projectSiteId;
+        form.appendChild(siteInput);
+      }
     });
   })();
   (function () {

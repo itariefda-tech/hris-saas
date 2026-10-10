@@ -589,8 +589,17 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
         daily_response = client.get(
             "/dashboard/admin/projects/901/scheduling?month=2026-09&roster_tab=daily"
         )
+        daily_add_response = client.get(
+            "/dashboard/admin/projects/901/scheduling?roster_page=add&roster_tab=daily"
+        )
         response = client.get(
-            "/dashboard/admin/projects/901/scheduling?month=2026-09&roster_tab=rotation"
+            "/dashboard/admin/projects/901/scheduling?month=2026-09&roster_page=matrix&roster_tab=rotation"
+        )
+        table_response = client.get(
+            "/dashboard/admin/projects/901/scheduling?month=2026-09&roster_page=table&roster_tab=rotation"
+        )
+        add_project_response = client.get(
+            "/dashboard/admin/projects/901/scheduling?roster_page=add&roster_tab=rotation"
         )
         global_response = client.get(
             "/dashboard/admin/rosters?month=2026-09&roster_tab=daily&site_id=901"
@@ -604,32 +613,48 @@ def test_project_scheduling_renders_scoped_roster_workspace_with_existing_writer
 
     assert response.status_code == 200
     assert daily_response.status_code == 200
+    assert daily_add_response.status_code == 200
+    assert table_response.status_code == 200
+    assert add_project_response.status_code == 200
     assert global_response.status_code == 200
     assert b"Project Morning" in response.data
-    assert b"pub_project_901" in response.data
+    assert b"pub_project_901" not in response.data
     assert b'aria-label="Project Navigation"' in response.data
     assert b'aria-label="Project Scheduling Navigation"' in response.data
     assert b'data-project-site-id="901"' in response.data
-    assert b'data-roster-method-switch="rotation" aria-selected="true"' in response.data
-    assert b"data-rotation-ui" in response.data
-    assert b"Daftar Hasil Roster" in response.data
+    assert b'aria-label="Navigasi Roster"' in response.data
+    assert response.data.index(b">Matriks Roster</a>") < response.data.index(b">Tabel Roster</a>") < response.data.index(b">Add Roster</a>")
+    assert b'data-roster-method-switch="rotation" aria-selected="true"' not in response.data
+    assert b'data-roster-group-setup' not in response.data
+    assert b"Daftar Hasil Roster" not in response.data
     assert b"Matriks Work Schedule" in response.data
-    assert b"Daftar Roster Gabungan" not in response.data
+    assert b"Daftar Hasil Roster" not in response.data
     assert b'data-roster-attendance-coverage' not in response.data
     assert b'id="roster-daily-project-filter"' not in response.data
     assert b'work-rules-project-filter-panel' not in response.data
     assert b"Roster Projection" not in response.data
-    assert b'data-roster-method-switch="daily" aria-selected="true"' in daily_response.data
+    assert b'data-roster-method-switch="daily" aria-selected="true"' not in daily_response.data
+    assert b'data-daily-roster-authoring' in daily_add_response.data
     assert b"Setup Shift" in daily_response.data
     assert b'data-modal-open="matrixShiftSetupModal"' not in daily_response.data
-    assert b"Mode Roster" in daily_response.data
+    assert b"Mode Roster" in daily_add_response.data
     assert b'id="roster-daily-project-filter"' not in daily_response.data
-    assert b'<option value="">Pilih Employee</option>' in daily_response.data
-    assert b'data-roster-employee-filter disabled' not in daily_response.data
-    assert b'Pilih Site terlebih dahulu' not in daily_response.data
+    assert b'<option value="">Pilih Employee</option>' in daily_add_response.data
+    assert b'data-roster-employee-filter disabled' not in daily_add_response.data
+    assert b'Pilih Site terlebih dahulu' not in daily_add_response.data
     assert b'id="roster-daily-project-filter"' in global_response.data
     assert b'work-rules-project-filter-panel' in global_response.data
     assert b'data-daily-roster-authoring data-preview-url=' not in global_response.data
+    assert b"Daftar Hasil Roster" in table_response.data
+    assert b"pub_project_901" in table_response.data
+    assert b'class="table-wrap roster-list-table"' in table_response.data
+    assert b'class="roster-matrix-table"' not in table_response.data
+    assert b'data-project-site-id="901"' in table_response.data
+    assert b'id="roster-daily-project-filter"' not in table_response.data
+    assert b'data-roster-method-switch="rotation" aria-selected="true"' in add_project_response.data
+    assert b'class="table-wrap roster-list-table"' not in add_project_response.data
+    assert b'class="roster-matrix-table"' not in add_project_response.data
+    assert b'aria-label="Navigasi Roster"' in add_project_response.data
     assert add_response.status_code == 200
     assert b'data-daily-roster-authoring' in add_response.data
     assert b'action="/dashboard/admin/projects/901/scheduling' in response.data

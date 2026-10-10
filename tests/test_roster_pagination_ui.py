@@ -33,8 +33,8 @@ def _seed_rosters(count: int = 20, site_id: int = 91200, client_id: int = 91100,
     return created_ids
 
 
-def test_roster_table_pagination_markup_rendered_on_all_three_tabs(r1b_db):
-    """Verify that pagination markup and data-page-size='15' are rendered on daily, group, and global lists."""
+def test_roster_table_pagination_markup_is_owned_by_table_page(r1b_db):
+    """Verify pagination belongs to the dedicated Table page, not Matrix or Add."""
     _apply_schema()
     _enable_http_actor()
     _seed_rosters(count=3, site_id=91200)
@@ -42,11 +42,21 @@ def test_roster_table_pagination_markup_rendered_on_all_three_tabs(r1b_db):
     with _flask_app().test_client() as client:
         _login(client)
 
-        # Tab 1: Roster Harian (Daily)
-        daily_res = client.get("/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200")
+        matrix_res = client.get("/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200")
+        assert matrix_res.status_code == 200
+        matrix_html = matrix_res.get_data(as_text=True)
+        assert 'class="roster-matrix-table"' in matrix_html
+        assert 'class="table-wrap roster-list-table"' not in matrix_html
+
+        add_res = client.get("/dashboard/admin/rosters/add?roster_tab=daily&site_id=91200")
+        assert add_res.status_code == 200
+        assert 'class="table-wrap roster-list-table"' not in add_res.get_data(as_text=True)
+
+        # Dedicated Table page supports both authoring methods as a filter.
+        daily_res = client.get("/dashboard/admin/rosters/table?roster_tab=daily&month=2026-09&site_id=91200")
         assert daily_res.status_code == 200
         daily_html = daily_res.get_data(as_text=True)
-        assert 'data-roster-paginated-table' in daily_html
+        assert 'class="table-wrap roster-list-table"' in daily_html
         assert 'data-page-size="15"' in daily_html
         assert 'data-roster-pagination' in daily_html
         assert 'data-roster-page-numbers' in daily_html
@@ -54,22 +64,21 @@ def test_roster_table_pagination_markup_rendered_on_all_three_tabs(r1b_db):
         assert 'data-roster-page="next"' in daily_html
         assert daily_html.index('data-roster-select-page aria-label=') < daily_html.index('data-roster-select-all aria-label=')
 
-        # Tab 2: Roster Group (Rotation)
-        group_res = client.get("/dashboard/admin/rosters?roster_tab=rotation&month=2026-09&site_id=91200")
+        group_res = client.get("/dashboard/admin/rosters/table?roster_tab=rotation&month=2026-09&site_id=91200")
         assert group_res.status_code == 200
         group_html = group_res.get_data(as_text=True)
-        assert 'data-roster-paginated-table' in group_html
+        assert 'class="table-wrap roster-list-table"' in group_html
         assert 'data-page-size="15"' in group_html
         assert 'data-roster-pagination' in group_html
         assert 'data-roster-page-numbers' in group_html
         assert 'data-roster-page="prev"' in group_html
         assert 'data-roster-page="next"' in group_html
 
-        # Tab 3: Daftar Roster (Global)
+        # Legacy list URL remains compatible and resolves to Table.
         global_res = client.get("/dashboard/admin/rosters?roster_tab=list&month=2026-09&site_id=91200")
         assert global_res.status_code == 200
         global_html = global_res.get_data(as_text=True)
-        assert 'data-roster-paginated-table' in global_html
+        assert 'class="table-wrap roster-list-table"' in global_html
         assert 'data-page-size="15"' in global_html
         assert 'data-roster-pagination' in global_html
         assert 'data-roster-page-numbers' in global_html
@@ -86,15 +95,15 @@ def test_roster_pagination_preserves_all_rows_for_client_side_slicing(r1b_db):
     with _flask_app().test_client() as client:
         _login(client)
 
-        # Tab 1: Daily
-        daily_html = client.get("/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200").get_data(as_text=True)
+        # Dedicated Table page
+        daily_html = client.get("/dashboard/admin/rosters/table?roster_tab=daily&month=2026-09&site_id=91200").get_data(as_text=True)
         for rid in roster_ids:
             assert f'data-roster-select-row value="{rid}"' in daily_html
 
         row_matches = re.findall(r'data-roster-select-row value="\d+"', daily_html)
         assert len(row_matches) == 22
 
-        # Tab 3: Global (list)
+        # Legacy list query remains an alias for Table.
         global_html = client.get("/dashboard/admin/rosters?roster_tab=list&month=2026-09&site_id=91200").get_data(as_text=True)
         global_row_matches = re.findall(r'data-roster-select-row value="\d+"', global_html)
         assert len(global_row_matches) == 22
@@ -137,7 +146,7 @@ def test_roster_pagination_browser_interaction(r1b_db):
     server = _ServerThread(_flask_app(), _free_port())
     server.start()
     base = f"http://127.0.0.1:{server.server.server_port}"
-    daily_url = "/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200"
+    daily_url = "/dashboard/admin/rosters/table?roster_tab=daily&month=2026-09&site_id=91200"
 
     try:
         with sync_playwright() as pw:
@@ -146,7 +155,7 @@ def test_roster_pagination_browser_interaction(r1b_db):
             _login_browser_context(context, base, "pagination.admin@test.local")
             page = context.new_page()
 
-            # --- Test Daily Roster Tab ---
+            # --- Test dedicated Table page ---
             page.goto(daily_url)
             page.wait_for_selector(".roster-list-table tbody tr")
 
@@ -214,7 +223,7 @@ def test_roster_pagination_browser_interaction(r1b_db):
             assert len(visible_rows_p1_back) == 15
             assert "1\u201315 dari 20 roster" in page.locator("[data-roster-pagination-info]").text_content()
 
-            # --- Test Global Roster Tab (roster_tab=list) ---
+            # --- Test legacy list URL compatibility ---
             global_url = "/dashboard/admin/rosters?roster_tab=list&month=2026-09&site_id=91200"
             page.goto(global_url)
             page.wait_for_selector(".roster-list-table tbody tr")

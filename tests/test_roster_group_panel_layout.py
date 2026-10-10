@@ -72,7 +72,7 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 assert page.get_by_text('Susun pola berulang, anggota regu efektif', exact=False).count() == 0
                 assert page.get_by_text('Anggota mengikuti Assignment pada Site dan periode terpilih.', exact=False).count() == 0
                 assert panel.locator('.roster-list-head').count() == 0
-                page.get_by_role('link', name='Matriks Roster', exact=True).click()
+                page.get_by_role('link', name='Tabel Roster', exact=True).click()
                 page.wait_for_load_state('networkidle')
                 list_header = panel.locator('.roster-list-head').last
                 for label in ('Perubahan Terjadwal', 'Log History'):

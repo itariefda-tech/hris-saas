@@ -52,9 +52,9 @@ def test_roster_list_exposes_operational_fields_with_column_manager():
     assert 'role="menu" aria-label="Aksi roster terpilih"' in template
     assert 'role="menuitem" data-roster-lock-selected' in template
     assert ".roster-list-table tbody td > strong { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }" in template
-    assert '<label class="label" for="roster-period-start">Tanggal Mulai</label>' in template
-    assert 'id="roster-period-start" type="date" name="period_start"' in template
-    assert 'aria-label="Tanggal mulai periode"' in template
+    assert '<label class="label" for="roster-period-month">Bulan</label>' in template
+    assert 'id="roster-period-month" type="month" name="month"' in template
+    assert 'id="roster-list-date-filter" type="date" name="list_date"' in template
 
 
 def test_roster_copy_target_modal_uses_selected_rows():

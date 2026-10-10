@@ -120,7 +120,8 @@ def test_roster_matrix_ui_rendering(r1b_db):
     _enable_http_actor()
 
     url_daily = '/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200'
-    url_list = '/dashboard/admin/rosters?roster_tab=list&month=2026-09&site_id=91200'
+    url_list = '/dashboard/admin/rosters/table?roster_tab=daily&month=2026-09&site_id=91200'
+    url_add = '/dashboard/admin/rosters/add?roster_tab=daily&site_id=91200'
 
     with _flask_app().test_client() as client:
         _login(client)
@@ -133,10 +134,12 @@ def test_roster_matrix_ui_rendering(r1b_db):
         assert res_daily.status_code == 200
         html_daily = res_daily.get_data(as_text=True)
 
-        # Matrix and operational result list are rendered together; the old
+        # Matrix and operational result list have separate pages; the old
         # local-storage view switcher no longer owns either surface.
         assert re.search(r"<[^>]+data-roster-view-toggle(?:\s|=|>)", html_daily) is None
         assert re.search(r"<[^>]+data-roster-view-panel(?:\s|=|>)", html_daily) is None
+        assert 'aria-label="Navigasi Roster"' in html_daily
+        assert html_daily.index('>Matriks Roster</a>') < html_daily.index('>Tabel Roster</a>') < html_daily.index('>Add Roster</a>')
 
         # Matrix table structure exists
         assert 'class="roster-matrix-table"' in html_daily
@@ -147,6 +150,7 @@ def test_roster_matrix_ui_rendering(r1b_db):
         assert 'matrix-emp-job' in html_daily
         assert 'matrix-hk-stat' in html_daily
         assert 'PENGESAHAN OPERASIONAL' in html_daily
+        assert 'class="table-wrap roster-list-table"' not in html_daily
 
         # 2. Test Combined / List Roster Tab
         res_list = client.get(url_list)
@@ -156,8 +160,10 @@ def test_roster_matrix_ui_rendering(r1b_db):
         assert re.search(r"<[^>]+data-roster-view-toggle(?:\s|=|>)", html_list) is None
         assert re.search(r"<[^>]+data-roster-view-panel(?:\s|=|>)", html_list) is None
 
-        # Matrix table rendered in list tab
-        assert 'class="roster-matrix-table"' in html_list
+        # Dedicated Table page owns the roster result list.
+        assert 'class="roster-matrix-table"' not in html_list
+        assert 'class="table-wrap roster-list-table"' in html_list
+        assert 'Daftar Hasil Roster' in html_list
 
         # Shift Legend is read-only; Setup Shift remains available through roster authoring.
         assert 'KODE &amp; JAM SHIFT' in html_daily
@@ -165,6 +171,13 @@ def test_roster_matrix_ui_rendering(r1b_db):
         assert 'id="matrixShiftSetupModal"' in html_daily
         assert 'id="btnMatrixShiftAddRow"' in html_daily
         assert 'id="btnSaveMatrixShiftSetup"' in html_daily
+
+        add_res = client.get(url_add)
+        assert add_res.status_code == 200
+        html_add = add_res.get_data(as_text=True)
+        assert 'data-daily-roster-authoring' in html_add
+        assert 'class="roster-matrix-table"' not in html_add
+        assert 'class="table-wrap roster-list-table"' not in html_add
 
 
 def test_roster_matrix_shift_setup_save_api(r1b_db):

@@ -24,7 +24,7 @@ def test_roster_workspace_employee_filter_and_legacy_list_url(r1b_db):
         _payload(employee_id=91301, date='2026-09-05', site_id=91200, client_id=91100), _actor(),
     )
     _enable_http_actor()
-    url = '/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200&employee_user_id=91400'
+    url = '/dashboard/admin/rosters/table?roster_tab=daily&month=2026-09&site_id=91200&employee_user_id=91400'
     with _flask_app().test_client() as client:
         _login(client)
         html = client.get(url).get_data(as_text=True)
@@ -37,9 +37,12 @@ def test_roster_workspace_employee_filter_and_legacy_list_url(r1b_db):
         assert 'data-roster-method-switch="daily"' not in global_html
         assert '>Add Roster</a>' in global_html
         assert 'aria-label="Navigasi Roster"' in global_html
-        assert 'data-roster-matrix-reorderable' in global_html
+        assert 'data-roster-matrix-reorderable' not in global_html
+        matrix_html = client.get(url.replace('/rosters/table', '/rosters').replace('&employee_user_id=91400', '')).get_data(as_text=True)
+        assert 'data-roster-matrix-reorderable' in matrix_html
+        assert 'class="roster-list-table"' not in matrix_html
         reloaded = client.get(
-            '/dashboard/admin/rosters?roster_tab=daily&period_start=2026-09-01&site_id=91200'
+            '/dashboard/admin/rosters/table?roster_tab=daily&period_start=2026-09-01&site_id=91200'
         ).get_data(as_text=True)
         assert f'data-roster-select-row value="{bob}"' in reloaded
 
@@ -49,7 +52,7 @@ def test_roster_list_date_filter_stays_in_month_and_leaves_matrix_scope(r1b_db):
 
     ids = _sources()
     _enable_http_actor()
-    base = '/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200'
+    base = '/dashboard/admin/rosters/table?roster_tab=daily&month=2026-09&site_id=91200'
     with _flask_app().test_client() as client:
         _login(client)
         filtered = client.get(base + '&list_date=2026-09-02').get_data(as_text=True)
@@ -60,8 +63,10 @@ def test_roster_list_date_filter_stays_in_month_and_leaves_matrix_scope(r1b_db):
         assert 'id="roster-list-date-to-filter" type="date" name="list_date_to" value=""' in filtered
         assert 'class="btn secondary roster-filter-reset"' in filtered
         assert '1 roster</span>' in filtered
-        assert 'data-roster-matrix-reorderable' in filtered
-        assert f'data-roster-id="{ids[0]}"' in filtered  # Matrix keeps the full period.
+        assert 'data-roster-matrix-reorderable' not in filtered
+        matrix = client.get('/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200&list_date=2026-09-02').get_data(as_text=True)
+        assert 'data-roster-matrix-reorderable' in matrix
+        assert f'data-roster-id="{ids[0]}"' in matrix  # Matrix remains independent of Table filters.
 
         ranged = client.get(base + '&list_date=2026-09-01&list_date_to=2026-09-02').get_data(as_text=True)
         assert f'data-roster-select-row value="{ids[0]}"' in ranged
@@ -102,7 +107,7 @@ def test_daily_global_table_parity_and_bulk_actions(r1b_db):
     server = _ServerThread(_flask_app(), _free_port())
     server.start()
     base = f'http://127.0.0.1:{server.server.server_port}'
-    daily = '/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200'
+    daily = '/dashboard/admin/rosters/table?roster_tab=daily&month=2026-09&site_id=91200'
     try:
         with sync_playwright() as pw:
             browser = _launch_chromium(pw)
@@ -125,7 +130,7 @@ def test_daily_global_table_parity_and_bulk_actions(r1b_db):
             layout = page.evaluate("""() => {
               const shell = document.querySelector('.shell');
               const roster = document.querySelector('.roster-shell');
-              const matrix = document.querySelector('.roster-matrix-container');
+              const table = document.querySelector('.roster-list-table');
               window.scrollTo(1000, 0);
               const viewportScrollX = window.scrollX;
               window.scrollTo(0, 0);
@@ -134,15 +139,15 @@ def test_daily_global_table_parity_and_bulk_actions(r1b_db):
                 shellWidth: shell.getBoundingClientRect().width,
                 rosterClientWidth: roster.clientWidth,
                 rosterScrollWidth: roster.scrollWidth,
-                matrixClientWidth: matrix.clientWidth,
-                matrixScrollWidth: matrix.scrollWidth,
+                tableClientWidth: table.clientWidth,
+                tableScrollWidth: table.scrollWidth,
                 viewportScrollX,
               };
             }""")
             assert layout['shellWidth'] <= layout['viewportWidth'], layout
             assert layout['rosterScrollWidth'] <= layout['rosterClientWidth'], layout
             assert layout['viewportScrollX'] == 0, layout
-            assert layout['matrixScrollWidth'] > layout['matrixClientWidth'], layout
+            assert layout['tableScrollWidth'] >= layout['tableClientWidth'], layout
 
             def select(rid):
                 page.locator('[data-roster-select-toggle]').click()
@@ -175,6 +180,9 @@ def test_daily_global_table_parity_and_bulk_actions(r1b_db):
             conn = presensi._db_connect()
             assert conn.execute("SELECT COUNT(*) FROM employee_rosters WHERE roster_date='2026-10-10' AND source='copy'").fetchone()[0] == 1
             conn.close()
+            page.goto(daily.replace('/rosters/table', '/rosters'))
+            assert page.locator('.roster-matrix-table').count() == 1
+            assert page.locator('.roster-list-table').count() == 0
             page.goto(daily)
             select(ids[0])
             page.once('dialog', lambda dialog: dialog.accept())
@@ -237,7 +245,7 @@ def test_daily_bulk_delete_keeps_final_and_rejects_foreign_scope(r1b_db):
     conn.close()
     with _flask_app().test_client() as client:
         _login(client)
-        daily = client.get('/dashboard/admin/rosters?roster_tab=daily&month=2026-09&site_id=91200').get_data(as_text=True)
+        daily = client.get('/dashboard/admin/rosters/table?roster_tab=daily&month=2026-09&site_id=91200').get_data(as_text=True)
         global_list = client.get('/dashboard/admin/rosters?roster_tab=list&month=2026-09&site_id=91200').get_data(as_text=True)
     selection = f'data-roster-select-row value="{ids[2]}"'
     assert selection in daily

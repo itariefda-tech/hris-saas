@@ -60,8 +60,11 @@ def test_work_schedule_starts_with_project_filter_and_payroll_period_matrix():
     assert 'id="roster-period-month" type="month" name="month" value="{{ matrix_month_key }}" aria-label="Bulan periode gaji roster" required' in template
     assert 'data-roster-period-filter' in template
     assert 'reorderable=filters.site_id' in template
-    assert 'data-matrix-row-move="up"' in (root / "templates/dashboard/_roster_matrix_table.html").read_text(encoding="utf-8")
-    assert 'data-matrix-row-move="down"' in (root / "templates/dashboard/_roster_matrix_table.html").read_text(encoding="utf-8")
+    matrix_template = (root / "templates/dashboard/_roster_matrix_table.html").read_text(encoding="utf-8")
+    matrix_controls = (root / "templates/dashboard/_project_matrix_controls.html").read_text(encoding="utf-8")
+    assert 'employee_moves(row.employee_name, loop.first, loop.last)' in matrix_template
+    assert 'data-matrix-row-move="up"' in matrix_controls
+    assert 'data-matrix-row-move="down"' in matrix_controls
     assert 'class="roster-daily-editor card" data-roster-form' in template
     assert "css/policy_scope.css" in template
     assert '.roster-period-filter-bar { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap;' in template
