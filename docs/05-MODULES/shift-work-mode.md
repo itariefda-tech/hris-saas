@@ -179,7 +179,7 @@ memakai `month=YYYY-MM`. Link legacy `period_start` tetap diterima dan dipetakan
 ke periode gaji yang mencakup tanggal tersebut; `month` eksplisit selalu menang.
 Query kalender tidak menulis roster atau mengubah skema gaji Project.
 Tombol panah atas/bawah di samping nama dan jabatan memindahkan satu baris;
-Shift + klik panah memindahkan lima baris, dibatasi ujung tabel. Tombol **A–Z** pada
+Ctrl + klik panah memindahkan lima baris, dibatasi ujung tabel. Tombol **A–Z** pada
 header Employee/Jabatan mengurutkan nama sesuai abjad. Urutan terakhir dan penomoran
 disimpan sebagai preferensi localStorage per tenant, akun, dan Site tanpa kunci
 periode; reload, perpindahan halaman, perubahan periode, dan kembali ke Project
@@ -188,7 +188,7 @@ yang sementara tidak ada pada periode tetap memiliki posisi dalam preferensi.
 Preferensi dipakai bersama Matriks Presensi pada browser/origin yang sama dan tidak
 mengubah domain roster atau urutan export PDF server. Key Employee canonical dan
 migrasi alias akun menjaga urutan lama. Kegagalan penyimpanan browser ditampilkan
-ke pengguna. Klik + geser, seleksi teks dengan modifier, panah, Shift + klik lima
+ke pengguna. Klik + geser, seleksi teks dengan modifier, panah, Ctrl + klik lima
 baris, serta A–Z memakai plugin/macro yang sama pada kedua matriks. Tautan antar
 matriks mempertahankan Project dan bulan serta mengikuti permission tujuan.
 Lihat [kontrak keterikatan matriks](attendance.md#keterikatan-matriks-roster-dan-matriks-presensi)

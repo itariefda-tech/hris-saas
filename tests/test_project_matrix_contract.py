@@ -250,8 +250,12 @@ def test_browser_shared_order_pan_navigation_storage_and_mobile(r1b_db):
             page.locator('[data-matrix-reorderable]').evaluate('(el, keys) => localStorage.setItem(el.dataset.orderStorageKey, JSON.stringify(keys))', legacy)
             page.reload(wait_until='networkidle')
             assert keys(page) == list(reversed(initial))
-            page.locator('[data-matrix-row-move="down"]').first.click(modifiers=['Shift'])
+            assert 'Ctrl + klik: turun 5 baris' in page.locator('[data-matrix-row-move="down"]').first.get_attribute('title')
+            page.locator('[data-matrix-row-move="down"]').first.click(modifiers=['Control'])
             ordered = keys(page)
+            reversed_initial = list(reversed(initial))
+            assert ordered == reversed_initial[1:6] + [reversed_initial[0]] + reversed_initial[6:]
+            assert page.evaluate('window.getSelection().toString()') == ''
             peer = page.locator('[data-matrix-peer]')
             peer.click(); page.wait_for_load_state('networkidle')
             assert 'view=matrix' in page.url and 'month=2026-10' in page.url

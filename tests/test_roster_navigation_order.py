@@ -145,17 +145,19 @@ def test_browser_navigation_dates_order_reload_scope_and_five_steps(r1b_db):
                 assert keys() == expected
             initial = keys()
             assert len(initial) == 8
-            page.locator('[data-matrix-row-move="down"]').first.click(modifiers=['Shift'])
+            assert 'Ctrl + klik: turun 5 baris' in page.locator('[data-matrix-row-move="down"]').first.get_attribute('title')
+            page.locator('[data-matrix-row-move="down"]').first.click(modifiers=['Control'])
             expected = initial[1:6] + [initial[0]] + initial[6:]
             assert_order(expected)
+            assert page.evaluate('window.getSelection().toString()') == ''
             page.reload(wait_until='networkidle')
             assert_order(expected)
-            page.locator('[data-matrix-row-move="up"]').nth(5).click(modifiers=['Shift'])
+            page.locator('[data-matrix-row-move="up"]').nth(5).click(modifiers=['Control'])
             assert_order(initial)
             page.locator('[data-matrix-row-move="up"]').nth(1).click(modifiers=['Shift'])
             expected = [initial[1], initial[0]] + initial[2:]
             assert_order(expected)
-            page.locator('[data-matrix-row-move="down"]').nth(6).click(modifiers=['Shift'])
+            page.locator('[data-matrix-row-move="down"]').nth(6).click(modifiers=['Control'])
             assert keys() == expected[:6] + [expected[7], expected[6]]
             page.locator('[data-matrix-row-move="up"]').last.click()
             assert_order(expected)

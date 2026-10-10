@@ -346,7 +346,7 @@ Komponen bersama adalah `project_matrix_pan.js`, `roster_matrix_order.js`,
 `project_matrix.css`, dan macro `_project_matrix_controls.html`. Keduanya memakai
 klik + geser tanpa modifier; Shift/Ctrl/Alt/Meta mempertahankan seleksi teks,
 touch tetap native, dan tombol/link tidak memulai drag. Panah memindahkan satu
-baris; Shift + klik memindahkan lima baris; A–Z mengurutkan nama. Kolom sticky
+baris; Ctrl + klik memindahkan lima baris; A–Z mengurutkan nama. Kolom sticky
 tidak menghalangi kontrol pada viewport mobile.
 
 Preferensi urutan memakai storage key existing

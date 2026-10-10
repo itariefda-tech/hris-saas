@@ -85,7 +85,7 @@
       const row = button.closest('[data-matrix-row]');
       const current = rows();
       const index = current.indexOf(row);
-      const delta = (button.dataset.matrixRowMove === 'up' ? -1 : 1) * (event.shiftKey ? 5 : 1);
+      const delta = (button.dataset.matrixRowMove === 'up' ? -1 : 1) * (event.ctrlKey ? 5 : 1);
       const target = Math.max(0, Math.min(current.length - 1, index + delta));
       if (target === index) return;
       body.insertBefore(row, target < index ? current[target] : current[target].nextSibling);
