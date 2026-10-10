@@ -14,8 +14,9 @@ from tests.test_payroll_workspace_browser import workspace_browser  # noqa: F401
 def projects(payroll):
     application, actor, pid, timesheet = payroll
     conn = p._db_connect()
+    # create_app provisions another tenant's Head Office at 50301.
     conn.execute("""INSERT INTO sites (id, tenant_id, client_id, name, scope_type, is_internal)
-                    VALUES (50301,50100,50200,'Synthetic HO','internal_ho',1)""")
+                    VALUES (50311,50100,50200,'Synthetic HO','internal_ho',1)""")
     conn.execute("""INSERT INTO sites (id, tenant_id, client_id, name, scope_type, is_internal)
                     VALUES (50302,50100,50200,'Synthetic Customer B','customer',0)""")
     conn.commit(); conn.close()
@@ -39,7 +40,7 @@ def test_project_selects_preset_from_canonical_metadata_and_does_not_write(proje
               for table in ('payroll', 'payroll_employee_profiles', 'assignments')}
     conn.execute("UPDATE sites SET name='Head Office Customer' WHERE id=50300")
     conn.commit()
-    for site_id, preset in ((50300, 'OUTSOURCE'), (50301, 'HEAD_OFFICE')):
+    for site_id, preset in ((50300, 'OUTSOURCE'), (50311, 'HEAD_OFFICE')):
         path = f'/api/payroll/design-preview?site_id={site_id}'
         contract = request_scope(projects, 'payroll_design_preview', path)
         assert contract.status_code == 200
@@ -75,32 +76,32 @@ def test_invalid_or_unknown_project_never_widens_scope(projects, endpoint, path,
 
 def historical_placement():
     conn = p._db_connect()
-    conn.execute("UPDATE employees SET site_id=50301,is_active=0 WHERE id=50500")
-    conn.execute("UPDATE users SET site_id=50301,branch_id=50301 WHERE id=50400")
+    conn.execute("UPDATE employees SET site_id=50311,is_active=0 WHERE id=50500")
+    conn.execute("UPDATE users SET site_id=50311,branch_id=50311 WHERE id=50400")
     conn.execute("UPDATE assignments SET status='ENDED',end_date='2026-07-31' WHERE id=50700")
     conn.execute("""INSERT INTO assignments
         (id,tenant_id,employee_user_id,employee_id,client_id,site_id,start_date,status,created_at)
-        VALUES (50701,50100,50400,50500,50200,50301,'2026-08-01','ACTIVE',?)""", (p._now_ts(),))
+        VALUES (50701,50100,50400,50500,50200,50311,'2026-08-01','ACTIVE',?)""", (p._now_ts(),))
     conn.commit(); conn.close()
 
 
 def test_employee_selector_and_profile_follow_dated_assignment_not_current_placement(projects):
     historical_placement()
-    for period, site_id, expected in [('2026-07',50300,[50500]), ('2026-07',50301,[]),
-                                       ('2026-08',50300,[]), ('2026-08',50301,[50500])]:
+    for period, site_id, expected in [('2026-07',50300,[50500]), ('2026-07',50311,[]),
+                                       ('2026-08',50300,[]), ('2026-08',50311,[50500])]:
         response = request_scope(projects, 'payroll_project_employees',
             f'/api/payroll/project-employees?site_id={site_id}&period={period}')
         assert response.status_code == 200
         assert [row['id'] for row in response.get_json()['data']] == expected
     profile = '/api/payroll/profile?employee_email=stage5@test.local&period=2026-07'
     assert request_scope(projects, 'payroll_profile', profile+'&site_id=50300').status_code == 200
-    assert request_scope(projects, 'payroll_profile', profile+'&site_id=50301').status_code == 403
+    assert request_scope(projects, 'payroll_profile', profile+'&site_id=50311').status_code == 403
 
 
 def test_scoped_generate_keeps_official_authority_and_historical_site(projects):
     historical_placement()
     payload = {'employee_email':'stage5@test.local', 'period':'2026-07', 'salary_base':6000000}
-    denied = request_scope(projects, 'payroll_generate', '/api/payroll/generate?site_id=50301', method='POST', payload=payload)
+    denied = request_scope(projects, 'payroll_generate', '/api/payroll/generate?site_id=50311', method='POST', payload=payload)
     assert denied.status_code == 403
     response = request_scope(projects, 'payroll_generate', '/api/payroll/generate?site_id=50300', method='POST', payload=payload)
     assert response.status_code == 200, response.get_data(as_text=True)
@@ -114,7 +115,7 @@ def test_scoped_generate_rejects_mixed_site_source_period_without_rewriting_snap
     conn = p._db_connect()
     conn.execute("""INSERT INTO assignments
         (id,tenant_id,employee_user_id,employee_id,client_id,site_id,start_date,status,created_at)
-        VALUES (50701,50100,50400,50500,50200,50301,'2026-07-18','ACTIVE',?)""", (p._now_ts(),))
+        VALUES (50701,50100,50400,50500,50200,50311,'2026-07-18','ACTIVE',?)""", (p._now_ts(),))
     conn.commit(); conn.close()
     before = p._get_payroll_by_id(projects[2])
     response = request_scope(projects, 'payroll_generate', '/api/payroll/generate?site_id=50300',
@@ -125,7 +126,7 @@ def test_scoped_generate_rejects_mixed_site_source_period_without_rewriting_snap
 
 def test_scoped_profile_cannot_write_another_project_or_conflicting_context(projects):
     before = p._get_payroll_profile_for_employee('stage5@test.local')
-    payload = {'employee_email':'stage5@test.local', 'salary_base':1, 'period':'2026-07', 'site_id':50301}
+    payload = {'employee_email':'stage5@test.local', 'salary_base':1, 'period':'2026-07', 'site_id':50311}
     assert request_scope(projects, 'payroll_profile', '/api/payroll/profile', method='POST', payload=payload).status_code == 403
     assert request_scope(projects, 'payroll_profile', '/api/payroll/profile?site_id=50300', method='POST', payload=payload).status_code == 400
     assert p._get_payroll_profile_for_employee('stage5@test.local') == before
@@ -135,7 +136,7 @@ def test_scoped_profile_cannot_write_another_project_or_conflicting_context(proj
 def test_record_actions_obey_selected_snapshot_project(projects, endpoint, method):
     pid = projects[2]
     before = p._get_payroll_by_id(pid)
-    response = request_scope(projects, endpoint, f'/api/payroll/{pid}?site_id=50301', method=method, payroll_id=pid)
+    response = request_scope(projects, endpoint, f'/api/payroll/{pid}?site_id=50311', method=method, payroll_id=pid)
     assert response.status_code == 403
     assert p._get_payroll_by_id(pid) == before
 
@@ -152,7 +153,7 @@ def test_records_do_not_treat_legacy_branch_number_as_site_identity(projects):
 def test_missing_profile_does_not_load_last_input_from_another_project(projects):
     conn = p._db_connect()
     conn.execute("DELETE FROM payroll_employee_profiles WHERE employee_id=50500")
-    conn.execute("UPDATE payroll SET site_id=50301,branch_id=50300 WHERE id=?", (projects[2],))
+    conn.execute("UPDATE payroll SET site_id=50311,branch_id=50300 WHERE id=?", (projects[2],))
     conn.commit(); conn.close()
     response = request_scope(projects, 'payroll_profile',
         '/api/payroll/profile?site_id=50300&period=2026-07&employee_email=stage5@test.local')
@@ -210,7 +211,7 @@ def test_global_project_browser_unprepared_setup_sources_records_and_reload(proj
     # while preserving the shared Project context across other operational tabs.
     assert page.locator('#pdForm').is_hidden()
     assert page.locator('#payrollSetupScopeAlert').is_visible()
-    select_project(50301)
+    select_project(50311)
     assert page.locator('#pdForm').is_hidden()
     assert page.locator('#payrollSetupScopeAlert').is_visible()
     select_project(50300)
@@ -249,12 +250,12 @@ def test_global_project_browser_unprepared_setup_sources_records_and_reload(proj
         page.locator('#gmiFilter [type=submit]').click()
     assert matrix.value.status == 200 and 'site_id=50300' in matrix.value.url
     page.locator('#gmiRows button').first.wait_for()
-    select_project(50301)
+    select_project(50311)
     assert page.locator('#gmiReadiness').is_visible()
     assert page.locator('#gmiRows button').count() == 0
-    assert page.locator('#gmiFilter [name=site_id]').input_value() == '50301'
+    assert page.locator('#gmiFilter [name=site_id]').input_value() == '50311'
     page.reload(wait_until='networkidle')
-    assert page.locator('#gmiReadiness').is_visible() and page.locator('#payrollProjectSelect').input_value() == '50301'
+    assert page.locator('#gmiReadiness').is_visible() and page.locator('#payrollProjectSelect').input_value() == '50311'
     page.locator('#gmiTabRecords').click()
     page.wait_for_function("document.querySelector('#payrollRows').textContent.includes('No payroll records')")
     select_project(50300)
@@ -276,8 +277,8 @@ def test_global_project_browser_unprepared_setup_sources_records_and_reload(proj
     no_js = context.browser.new_context(base_url=context.pages[0].url.split('/dashboard')[0], java_script_enabled=False)
     no_js.add_cookies(context.cookies())
     static_page = no_js.new_page()
-    static_page.goto('/dashboard/admin/payroll?payroll_tab=gmiSetup&site_id=50301')
-    assert static_page.locator('#payrollProjectSelect').input_value() == '50301'
+    static_page.goto('/dashboard/admin/payroll?payroll_tab=gmiSetup&site_id=50311')
+    assert static_page.locator('#payrollProjectSelect').input_value() == '50311'
     assert static_page.locator('#gmiSetup').is_visible() and static_page.locator('#gmiStart').is_hidden()
     assert static_page.locator('#gmiTabSetup').get_attribute('aria-selected') == 'true'
     no_js.close()
