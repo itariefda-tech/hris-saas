@@ -257,3 +257,58 @@ def test_roster_pagination_browser_interaction(r1b_db):
     finally:
         server.stop()
 
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright unavailable")
+def test_roster_columns_are_hidden_before_table_script_runs(r1b_db):
+    """A saved selection must control the first painted table, before late page scripts."""
+    _apply_schema()
+    _enable_http_actor()
+    presensi._create_user(
+        name="Column Admin",
+        email="column.admin@test.local",
+        role="hr_superadmin",
+        password="secret123",
+        tenant_id=91000,
+        tier="enterprise",
+    )
+    _seed_rosters(count=1, site_id=91200)
+
+    server = _ServerThread(_flask_app(), _free_port())
+    server.start()
+    base = f"http://127.0.0.1:{server.server.server_port}"
+    url = "/dashboard/admin/rosters/table?roster_tab=daily&month=2026-09&site_id=91200"
+    try:
+        with sync_playwright() as pw:
+            browser = _launch_chromium(pw)
+            context = browser.new_context(base_url=base)
+            _login_browser_context(context, base, "column.admin@test.local")
+            page = context.new_page()
+            page.add_init_script("localStorage.setItem('hris.rosterList.columns.v2', JSON.stringify(['date', 'employee']));")
+
+            def probe_before_late_script(route):
+                response = route.fetch()
+                html = response.text()
+                table_start = html.index('data-roster-column-table')
+                table_end = html.index('</table>', table_start) + len('</table>')
+                probe = '''<script>
+                  window.__rosterColumnFirstRender = {
+                    hidden: document.documentElement.getAttribute('data-roster-hidden-columns'),
+                    shift: getComputedStyle(document.querySelector('.roster-list-table th[data-roster-column="shift"]')).display,
+                    actions: getComputedStyle(document.querySelector('.roster-list-table th[data-roster-column="actions"]')).display
+                  };
+                </script>'''
+                route.fulfill(response=response, body=html[:table_end] + probe + html[table_end:])
+
+            page.route("**/dashboard/admin/rosters/table?**", probe_before_late_script)
+            page.goto(url, wait_until="networkidle")
+            first = page.evaluate("window.__rosterColumnFirstRender")
+            assert "shift" in first["hidden"].split()
+            assert first["shift"] == "none"
+            assert first["actions"] != "none"
+            assert page.locator('.roster-list-table th[data-roster-column="shift"]').is_hidden()
+            assert page.locator('.roster-list-table th[data-roster-column="actions"]').is_visible()
+            assert page.locator('[data-roster-column-option][value="shift"]').is_checked() is False
+            browser.close()
+    finally:
+        server.stop()
+

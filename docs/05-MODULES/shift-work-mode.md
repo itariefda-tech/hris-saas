@@ -360,6 +360,9 @@ dengan kolom operasional Tanggal, Employee, Jabatan, Shift, Kode & Jam Shift,
 Work Mode, Status, Lock, Sumber, Catatan, Dikunci Pada, dan Dibuat Pada.
 Kode & Jam Shift memakai format `KODE | HH:MM - HH:MM`. Semua kolom operasional
 tampil secara bawaan dan dapat diatur lewat Kelola Kolom; pilihan disimpan di browser.
+Pada Tabel Roster global, preferensi kolom yang tersimpan diterapkan sebelum tabel
+pertama kali terlihat, sehingga kolom yang disembunyikan tidak sempat tampil saat
+halaman dimuat ulang. Jika penyimpanan browser tidak tersedia, semua kolom tampil.
 Kolom Aksi selalu terlihat agar Edit, Lock, dan Bulk tetap dapat digunakan. Roster
 cancelled juga dibedakan pada tanggalnya. Import membuka modal canonical; Bulk menyediakan Lock Roster
 dan Hapus, sedangkan Salin tersedia saat metode Harian dipilih. Aksi pilihan tetap

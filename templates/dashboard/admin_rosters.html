@@ -2,16 +2,6 @@
 {% set active = "projects" if project_context else "rosters" %}
 {% set heading = ("Workspace project : " ~ (project_context.client_name or "Internal")) if project_context else ("Add Roster" if roster_page == 'add' else ("Tabel Roster" if roster_page == 'table' else "Matriks Roster")) %}
 {% set subtitle = "" %}
-
-{% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/roster_copy_modal.css') }}?v={{ boot_id|default('') }}" />
-<link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
-<link rel="stylesheet" href="{{ url_for('static', filename='css/roster_workspace.css') }}?v={{ boot_id|default('') }}" />
-<link rel="stylesheet" href="{{ url_for('static', filename='css/project_matrix.css') }}?v={{ boot_id|default('') }}" />
-{% endblock %}
-
-{% block body %}
-{% from "dashboard/_roster_matrix_table.html" import roster_matrix_table %}
 {% set roster_list_columns = [
   ('date', 'Tanggal'), ('employee', 'Employee'), ('job', 'Jabatan'),
   ('shift', 'Shift'), ('shift_code_time', 'Kode & Jam Shift'),
@@ -19,6 +9,36 @@
   ('source', 'Sumber'), ('notes', 'Catatan'), ('locked_at', 'Dikunci Pada'),
   ('created_at', 'Dibuat Pada')
 ] %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/roster_copy_modal.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/roster_workspace.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/project_matrix.css') }}?v={{ boot_id|default('') }}" />
+{% if not project_context and roster_page == 'table' %}
+<style>
+  {% for column_key, column_label in roster_list_columns %}
+  html[data-roster-hidden-columns~="{{ column_key }}"] .roster-list-table [data-roster-column="{{ column_key }}"] { display:none !important; }
+  {% endfor %}
+</style>
+<script>
+  (function applyInitialRosterColumns() {
+    const known = {{ roster_list_columns|map(attribute=0)|list|tojson }};
+    try {
+      const stored = JSON.parse(localStorage.getItem('hris.rosterList.columns.v2') || 'null');
+      if (!Array.isArray(stored)) return;
+      const selected = known.filter(key => stored.includes(key));
+      if (!selected.length) return;
+      const hidden = known.filter(key => !selected.includes(key));
+      if (hidden.length) document.documentElement.setAttribute('data-roster-hidden-columns', hidden.join(' '));
+    } catch (error) { /* Default to every column when storage is unavailable. */ }
+  })();
+</script>
+{% endif %}
+{% endblock %}
+
+{% block body %}
+{% from "dashboard/_roster_matrix_table.html" import roster_matrix_table %}
 {% macro roster_table(rosters, table_label) %}
     <div class="table-wrap roster-list-table" data-roster-paginated-table>
       <table class="table table-wide" aria-label="{{ table_label }}" data-page-size="15" data-roster-column-table>
@@ -2414,6 +2434,7 @@
       if (selected.length) options.forEach(option => { option.checked = selected.includes(option.value); });
     } catch (error) { /* Default to every column when storage is unavailable. */ }
     apply();
+    document.documentElement.removeAttribute('data-roster-hidden-columns');
     const close = () => { panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); };
     toggle.addEventListener('click', () => {
       panel.hidden = !panel.hidden;
