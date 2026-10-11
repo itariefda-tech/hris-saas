@@ -97,6 +97,7 @@ Flask composition root: app.py:create_app()
 ├── organization Blueprint                  /admin/organization
 ├── supervisor + supervisor_api Blueprints  /dashboard/supervisor, /api/supervisor
 ├── approval adapter Blueprints              admin/supervisor APIs
+├── shift_swap Blueprint                     /api/shift-swap, /dashboard/employee/shift-swap
 ├── mobile_api Blueprint [default-off]       /api/v1/mobile
 ├── extracted domain services               services/**
 ├── direct SQLite repositories/queries       app.py + services/**
@@ -479,6 +480,7 @@ This table lists operator-visible screens and groups data-only GET endpoints sep
 | Barcode | `/dashboard/admin/qr` | `admin.qr_page` | `dashboard/admin_qr.html` or upgrade | Admin/menu gate | ACTIVE-PARTIAL |
 | Settings | `/dashboard/admin/settings` | `admin.settings` | `dashboard/admin_settings.html` | listed admin roles + permissions | ACTIVE |
 | Supervisor approvals | `/dashboard/supervisor/approvals` | `supervisor.approval_list` | `dashboard/supervisor_workspace.html` | Supervisor routing permissions/flag | ACTIVE-PARTIAL |
+| Danru Shift Swap Approvals | `/dashboard/employee/shift-swap/danru-approvals` | `shift_swap.danru_approvals_view` | `dashboard/employee_shift_swap_danru.html` | Employee with Danru mandate & Site delegation enabled | ACTIVE |
 | Employee dashboard | `/dashboard/pegawai` | `dashboard_employee` | legacy or V2 selector | Employee | ACTIVE |
 | Employee Enterprise/V2 | `/dashboard/pegawai-enterprise...` | enterprise endpoints | V2 group templates/partials | Employee + feature/add-on | ACTIVE-PARTIAL |
 | Client dashboard | `/dashboard/client` | `dashboard_client` | `dashboard/client.html` | Client roles/scopes | LEGACY/ACTIVE-PARTIAL |

@@ -11,6 +11,11 @@ supersedes:
   - docs/90-ARCHIVE/superseded-audits/work-mode/WORK_MODE_CURRENT_STATE_AUDIT.md
 code_references:
   - app.py
+  - services/shift_swap_service.py
+  - services/shift_swap_blueprint.py
+  - migrations/20261011_shift_swap_requests.sql
+  - tests/test_shift_swap_workflow.py
+  - tests/test_shift_swap_f6.py
   - services/roster_group_setup.py
   - migrations/20260829_shift_scheduled_change_v1.sql
   - tests/test_shift_scheduled_change_v1.py
@@ -647,20 +652,30 @@ Employee dan jabatan, kode Shift per tanggal, H.K/OFF, legenda Shift, serta peng
 operasional. Endpoint export mempertahankan tenant dan Site scope pengguna serta tidak
 melakukan persistence.
 
-### Employee Tukar Tugas dua arah
+### Employee Tukar Tugas dua arah & Persetujuan Tukar Jaga (Shift Swap)
 
-Tukar Tugas adalah workflow insidental terpisah dari Perubahan Terjadwal Crew dan
+Tukar Tugas / Tukar Jaga adalah workflow insidental terpisah dari Perubahan Terjadwal Crew dan
 Leave. Employee memilih satu roster tugas miliknya dan satu roster tugas Employee
-pasangan dalam Site yang sama melalui Android. Pasangan wajib memberi consent sebelum
-Approval Routing membuat task DANRU. Bila mandat tidak tersedia, actor DANRU adalah
-salah satu peserta, atau mandat efektif berbeda antar tanggal, route
-`coordinator_or_admin` memilih penerima pusat yang sudah ditugaskan.
+pasangan dalam Site yang sama melalui mobile app atau web dashboard (`employee_v2.html`,
+`employee_v2_page.html`, dan `employee.html`).
+
+Workflow persetujuan didukung oleh arsitektur delegasi mandat dan fallback:
+1. **Delegasi Mandat ke Danru**: Pengaturan per-Site (`shift_swap_site_settings.danru_delegation_enabled`)
+   mengizinkan Komandan Regu (Danru / Supervisor lapangan) memproses permohonan anggota di
+   workspace persetujuan Danru (`/dashboard/employee/shift-swap/danru-approvals`).
+2. **Superadmin Approval & Fallback Takeover**: Tab "Tukar Jaga" di Manual Approvals
+   (`/dashboard/admin/approvals`) menyediakan toggle switch delegasi per-Site serta tabel antrian
+   lengkap. Jika toggle dinonaktifkan (OFF) atau permohonan membutuhkan penanganan langsung,
+   Superadmin dapat langsung mengeksekusi persetujuan (fallback takeover).
+3. **Penyimpanan Transaksional**: Dicatat dalam tabel kanonikal `shift_swap_requests` dan
+   `shift_swap_site_settings` (migrasi `migrations/20261011_shift_swap_requests.sql`),
+   ditangani oleh `services/shift_swap_service.py` dan blueprint `services/shift_swap_blueprint.py`.
 
 Pengajuan normal ditutup 12 jam sebelum Shift paling awal. Server merevalidasi
 Assignment, Shift, overlap, minimum rest tenant yang enforced, lock, publication,
 Attendance evidence, source checksum, dan CAS tepat sebelum Apply. Untuk dua tanggal,
 kedua Employee wajib memiliki roster pada kedua tanggal; seluruh dua atau empat baris
-ditukar dalam satu transaksi. `employee_rosters` tetap authority dan hanya payload
+ditukar dalam satu transaksi atomik. `employee_rosters` tetap authority dan hanya payload
 jadwal yang berpindah, sedangkan identitas Employee, Assignment, Client, dan Site tidak.
 Event request/consent/decision bersifat append-only. Sesudah Apply, reversal harus
 berupa pengajuan baru. Emergency sesudah cut-off memakai Duty Coverage, dan Leave baru

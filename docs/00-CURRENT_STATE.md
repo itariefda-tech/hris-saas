@@ -91,7 +91,8 @@ High-impact current facts:
   a Site filter within Bulk only narrows its cohort. The current editable cells remain
   the five uniform sizes; other supported domains use validated commands. See the
   [Bulk contract](06-EXECUTION/active-roadmaps/bulk-operations-workspace.md).
-- SaaS Platform, Organization, Employee, Assignment, PKWT, Work Rules, Roster,
+- SaaS Platform, Organization, Employee, Assignment, PKWT, Work Rules, Roster
+  (including Shift Swap with Danru delegation & Superadmin fallback),
   Attendance, Leave, Timesheet, Overtime, Payroll, Reporting, Approval/Supervisor, and
   optional Patrol surfaces exist.
 - Recruitment provides a tenant-bound public Security Officer form, private audited
