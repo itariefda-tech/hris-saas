@@ -85109,12 +85109,18 @@ def _mobile_bootstrap_payload(user: User, employee: dict, tenant_id: int) -> dic
         user.role == "employee"
         and _bool_setting(current_app.config.get(APPROVAL_ROUTING_ENABLED_CONFIG), False)
         and _duty_coverage_feature_enabled(int(tenant_id))
-        and _tenant_user_has_permission(user, "approval.routine.decide")
-        and _tenant_user_has_permission(user, "leave.approve")
     ):
         conn = _db_connect()
         try:
-            if _table_exists(conn, "duty_coverage_coordinator_assignments"):
+            from services import shift_swap_service
+            site_id_val = int(_row_get(site, "id") or 0) if site else None
+            if shift_swap_service.is_danru_user(conn, int(tenant_id), user.id, site_id=site_id_val):
+                team_approvals_enabled = True
+            elif (
+                _tenant_user_has_permission(user, "approval.routine.decide")
+                and _tenant_user_has_permission(user, "leave.approve")
+                and _table_exists(conn, "duty_coverage_coordinator_assignments")
+            ):
                 team_approvals_enabled = conn.execute(
                     """
                     SELECT 1

@@ -39,12 +39,22 @@ def register_employee_routes(bp, h):
         if denied is not None:
             return None, denied
         user, _employee, tenant = actor
+        conn = h._db_connect()
+        is_danru = False
+        try:
+            from services import shift_swap_service
+            is_danru = shift_swap_service.is_danru_user(conn, int(tenant), user.id)
+        except Exception:
+            pass
         if (
             not h._bool_setting(h.current_app.config.get(h.APPROVAL_ROUTING_ENABLED_CONFIG), False)
             or not h._duty_coverage_feature_enabled(int(tenant))
-            or not h._tenant_user_has_permission(user, "approval.routine.decide")
-            or not h._tenant_user_has_permission(user, "leave.approve")
+            or (not is_danru and (
+                not h._tenant_user_has_permission(user, "approval.routine.decide")
+                or not h._tenant_user_has_permission(user, "leave.approve")
+            ))
         ):
+            conn.close()
             return None, h._mobile_error(
                 "TEAM_APPROVALS_DISABLED",
                 "Mandat Persetujuan Tim belum aktif untuk akun ini.",
@@ -52,7 +62,6 @@ def register_employee_routes(bp, h):
             )
         from services.approval_routing import AbsenceCoverageRoutingService
 
-        conn = h._db_connect()
         service = AbsenceCoverageRoutingService(
             conn,
             int(tenant),
@@ -102,9 +111,15 @@ def register_employee_routes(bp, h):
         from services.shift_swap import ShiftSwapService
 
         conn = h._db_connect()
+        is_danru = False
+        try:
+            from services import shift_swap_service
+            is_danru = shift_swap_service.is_danru_user(conn, int(tenant), user.id)
+        except Exception:
+            pass
         permissions = {
             key for key in ("approval.routine.decide",)
-            if h._tenant_user_has_permission(user, key)
+            if h._tenant_user_has_permission(user, key) or is_danru
         }
         return (
             ShiftSwapService(conn, int(tenant), feature_enabled=True),
