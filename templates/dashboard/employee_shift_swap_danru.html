@@ -1,0 +1,798 @@
+<!doctype html>
+<html lang="id" data-theme="{{ user.theme|default('dark') }}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>Otorisasi Tukar Jaga Danru - Employee HRIS</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/attendance_global.css') }}?v={{ boot_id|default('') }}" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #2563eb;
+    }
+    html[data-theme="light"] {
+      --bg: #f8fafc;
+      --panel: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .danru-container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 20px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    /* Top bar */
+    .danru-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+    .danru-back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 700;
+      transition: all 0.15s ease;
+    }
+    .danru-back-link:hover {
+      background: color-mix(in srgb, var(--panel) 80%, var(--border));
+    }
+    .danru-header-title {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .danru-header-title h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 850;
+      letter-spacing: -0.02em;
+    }
+    .danru-header-title p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .danru-badges {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .danru-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 750;
+      background: color-mix(in srgb, var(--accent) 15%, transparent);
+      color: var(--accent);
+      border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    }
+
+    /* ── KPI Grid (AGENTS.md Section 7) ── */
+    .project-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 1080px) {
+      .project-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 600px) {
+      .project-kpis {
+        grid-template-columns: 1fr;
+      }
+    }
+    .project-kpi {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 110px;
+      padding: 18px 20px;
+      border-radius: 16px;
+      border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+      background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.04);
+      position: relative;
+      overflow: hidden;
+      box-sizing: border-box;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    html[data-theme="light"] .project-kpi {
+      background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+      border: 1px solid rgba(226, 232, 240, 0.95);
+      box-shadow: 0 3px 12px rgba(148,163,184,0.1), 0 1px 2px rgba(148,163,184,0.05);
+    }
+    .project-kpi:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+    }
+    .project-kpi::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+    }
+    .project-kpi--blue::before { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+    .project-kpi--green::before { background: linear-gradient(90deg, #10b981, #34d399); }
+    .project-kpi--amber::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+    .project-kpi--purple::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+
+    .project-kpi > span:first-child {
+      font-size: 11px;
+      font-weight: 750;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .project-kpi > strong {
+      font-size: 26px;
+      font-weight: 850;
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      margin: 8px 0;
+    }
+    .project-kpi > span:last-child {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    /* ── Filter Toolbar ── */
+    .project-filter {
+      display: flex;
+      align-items: flex-end;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 16px 20px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      margin-bottom: 20px;
+      box-sizing: border-box;
+    }
+    .form-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      min-width: 180px;
+    }
+    .form-row label {
+      font-size: 11px;
+      font-weight: 750;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .form-row select, .form-row input {
+      height: 40px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13.5px;
+      padding: 0 12px;
+      box-sizing: border-box;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .form-row select:focus, .form-row input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+    }
+
+    /* ── Table Wrap ── */
+    .project-table-wrap {
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      overflow-x: auto;
+      background: var(--panel);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.04);
+      margin-bottom: 30px;
+    }
+    .project-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13.5px;
+    }
+    .project-table th {
+      font-size: 11.5px;
+      font-weight: 750;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      background: color-mix(in srgb, var(--panel) 70%, var(--bg));
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .project-table td {
+      padding: 14px 16px;
+      border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+      vertical-align: middle;
+    }
+    .project-table tr:last-child td {
+      border-bottom: none;
+    }
+    .project-table tr:hover td {
+      background: color-mix(in srgb, var(--accent) 4%, transparent);
+    }
+
+    /* Status badges */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 750;
+    }
+    .status-badge--pending {
+      background: rgba(245, 158, 11, 0.15);
+      color: #f59e0b;
+      border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+    .status-badge--approved {
+      background: rgba(16, 185, 129, 0.15);
+      color: #10b981;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .status-badge--rejected {
+      background: rgba(239, 68, 68, 0.15);
+      color: #ef4444;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    /* Buttons */
+    .btn-danru {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 750;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid transparent;
+      text-decoration: none;
+      transition: all 0.15s ease;
+    }
+    .btn-danru--approve {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
+    }
+    .btn-danru--approve:hover {
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.45);
+      transform: translateY(-1px);
+    }
+    .btn-danru--reject {
+      background: rgba(239, 68, 68, 0.15);
+      color: #ef4444;
+      border-color: rgba(239, 68, 68, 0.3);
+    }
+    .btn-danru--reject:hover {
+      background: rgba(239, 68, 68, 0.25);
+    }
+
+    /* Modal */
+    .danru-modal-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 16px;
+    }
+    .danru-modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      max-width: 480px;
+      width: 100%;
+      padding: 24px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .danru-modal h3 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+    }
+    .danru-modal p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .danru-modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    /* Toast */
+    .danru-toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      background: #1e293b;
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+      z-index: 2000;
+      display: none;
+      align-items: center;
+      gap: 10px;
+    }
+    .danru-toast.is-success {
+      background: #064e3b;
+      border-color: #059669;
+      color: #6ee7b7;
+    }
+    .danru-toast.is-error {
+      background: #7f1d1d;
+      border-color: #dc2626;
+      color: #fca5a5;
+    }
+  </style>
+</head>
+<body>
+  <div class="danru-container">
+    <!-- Topbar Navigation & Header -->
+    <header class="danru-topbar">
+      <div style="display: flex; align-items: center; gap: 14px;">
+        <a href="{{ url_for('dashboard_employee_enterprise') }}" class="danru-back-link" title="Kembali ke Dashboard">
+          &larr; Dashboard Pegawai
+        </a>
+        <div class="danru-header-title">
+          <h1>Otorisasi Tukar Jaga (Danru)</h1>
+          <p>Mandat operasional Komandan Regu untuk persetujuan permohonan tukar shift personil lapangan.</p>
+        </div>
+      </div>
+      <div class="danru-badges">
+        <span class="danru-pill">
+          <span>&#9881;</span> Mandat Danru Aktif
+        </span>
+        {% if danru_sites %}
+        {% for site in danru_sites %}
+        <span class="danru-pill" style="background: rgba(16, 185, 129, 0.12); color: #10b981; border-color: rgba(16, 185, 129, 0.25);">
+          Site: {{ site.name }}
+        </span>
+        {% endfor %}
+        {% endif %}
+      </div>
+    </header>
+
+    <!-- 4-Column KPI Grid -->
+    <section class="project-kpis" aria-label="Ringkasan Otorisasi Danru">
+      <article class="project-kpi project-kpi--blue">
+        <span>Total Permohonan</span>
+        <strong id="kpi-total">{{ kpis.total|default(0) }}</strong>
+        <span>Semua pengajuan tukar shift</span>
+      </article>
+      <article class="project-kpi project-kpi--amber">
+        <span>Menunggu Otorisasi</span>
+        <strong id="kpi-pending">{{ kpis.pending|default(0) }}</strong>
+        <span>Membutuhkan persetujuan Danru</span>
+      </article>
+      <article class="project-kpi project-kpi--green">
+        <span>Disetujui</span>
+        <strong id="kpi-approved">{{ kpis.approved|default(0) }}</strong>
+        <span>Jadwal dinas diperbarui otomatis</span>
+      </article>
+      <article class="project-kpi project-kpi--purple">
+        <span>Ditolak</span>
+        <strong id="kpi-rejected">{{ kpis.rejected|default(0) }}</strong>
+        <span>Pengajuan tidak disetujui</span>
+      </article>
+    </section>
+
+    <!-- Filter Toolbar -->
+    <div class="project-filter">
+      <div class="form-row">
+        <label for="danru-filter-status">Filter Status</label>
+        <select id="danru-filter-status">
+          <option value="">Semua Status</option>
+          <option value="PENDING" selected>Menunggu Otorisasi (Pending)</option>
+          <option value="APPROVED">Disetujui (Approved)</option>
+          <option value="REJECTED">Ditolak (Rejected)</option>
+        </select>
+      </div>
+      <div class="form-row" style="flex: 2;">
+        <label for="danru-search">Cari Personil / Kode</label>
+        <input type="text" id="danru-search" placeholder="Ketik nama pemohon, rekan, atau kode swap..." />
+      </div>
+      <button type="button" class="btn-danru btn-danru--approve" id="btn-refresh-danru" style="height: 40px; padding: 0 18px;">
+        <span>&#8635;</span> Muat Ulang
+      </button>
+    </div>
+
+    <!-- Data Table -->
+    <div class="project-table-wrap">
+      <table class="project-table" id="danru-swap-table">
+        <thead>
+          <tr>
+            <th>No / Kode</th>
+            <th>Pemohon &amp; Jadwal</th>
+            <th>Rekan Pengganti &amp; Jadwal</th>
+            <th>Alasan Tukar Jaga</th>
+            <th>Status</th>
+            <th style="text-align: right;">Aksi Danru</th>
+          </tr>
+        </thead>
+        <tbody id="danru-table-body">
+          {% if items %}
+          {% for item in items %}
+          <tr data-row-id="{{ item.id }}" data-status="{{ item.status }}" data-text="{{ item.requester_name|lower }} {{ item.counterpart_name|lower }} {{ item.request_number|lower }}">
+            <td>
+              <strong>{{ loop.index }}</strong><br />
+              <code style="font-size: 11px; color: var(--muted);">{{ item.request_number }}</code>
+            </td>
+            <td>
+              <strong>{{ item.requester_name }}</strong><br />
+              <span style="font-size: 12px; color: var(--muted);">{{ item.requester_date }} ({{ item.requester_shift_name }})</span>
+            </td>
+            <td>
+              <strong>{{ item.counterpart_name }}</strong><br />
+              <span style="font-size: 12px; color: var(--muted);">{{ item.counterpart_date }} ({{ item.counterpart_shift_name }})</span>
+            </td>
+            <td>
+              <span style="font-size: 13px;">{{ item.reason }}</span>
+              {% if item.decision_note %}
+              <div style="font-size: 11.5px; color: var(--muted); margin-top: 4px;">
+                <em>Catatan: {{ item.decision_note }}</em>
+              </div>
+              {% endif %}
+            </td>
+            <td>
+              {% if item.status in ['PENDING_APPROVAL', 'PENDING_PARTNER'] %}
+              <span class="status-badge status-badge--pending">Menunggu Danru</span>
+              {% elif item.status in ['APPROVED', 'APPLIED'] %}
+              <span class="status-badge status-badge--approved">Disetujui</span>
+              {% elif item.status in ['REJECTED', 'CANCELLED'] %}
+              <span class="status-badge status-badge--rejected">Ditolak</span>
+              {% else %}
+              <span class="status-badge">{{ item.status }}</span>
+              {% endif %}
+            </td>
+            <td style="text-align: right; white-space: nowrap;">
+              {% if item.status in ['PENDING_APPROVAL', 'PENDING_PARTNER'] %}
+              <div style="display: inline-flex; gap: 8px;">
+                <button type="button" class="btn-danru btn-danru--approve" onclick="openApproveModal({{ item.id }}, '{{ item.request_number }}', '{{ item.requester_name }}', '{{ item.counterpart_name }}')">
+                  Setujui
+                </button>
+                <button type="button" class="btn-danru btn-danru--reject" onclick="openRejectModal({{ item.id }}, '{{ item.request_number }}', '{{ item.requester_name }}', '{{ item.counterpart_name }}')">
+                  Tolak
+                </button>
+              </div>
+              {% else %}
+              <span style="font-size: 12px; color: var(--muted);">Selesai</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+          {% else %}
+          <tr>
+            <td colspan="6" style="text-align: center; padding: 36px; color: var(--muted);">
+              Tidak ada permohonan tukar jaga dalam daftar antrean regu Anda.
+            </td>
+          </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Modal Approve -->
+  <div class="danru-modal-overlay" id="modal-approve" style="display: none;">
+    <div class="danru-modal">
+      <div style="display: flex; align-items: center; justify-content: space-between;">
+        <h3>Konfirmasi Otorisasi Danru</h3>
+        <button type="button" class="btn-danru" style="background:none; border:none; color:var(--muted); font-size:18px;" onclick="closeModals()">&times;</button>
+      </div>
+      <p id="approve-summary">Apakah Anda menyetujui pertukaran jadwal antara kedua personil berikut?</p>
+      <div class="form-row">
+        <label for="approve-note">Catatan Pengawas (Opsional)</label>
+        <input type="text" id="approve-note" placeholder="Contoh: Disetujui, koordinasi personil lengkap." />
+      </div>
+      <div class="danru-modal-actions">
+        <button type="button" class="btn-danru" style="background:var(--bg); color:var(--text); border:1px solid var(--border);" onclick="closeModals()">Batal</button>
+        <button type="button" class="btn-danru btn-danru--approve" id="btn-confirm-approve">Ya, Setujui Tukar Shift</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Reject -->
+  <div class="danru-modal-overlay" id="modal-reject" style="display: none;">
+    <div class="danru-modal">
+      <div style="display: flex; align-items: center; justify-content: space-between;">
+        <h3>Tolak Permohonan Tukar Jaga</h3>
+        <button type="button" class="btn-danru" style="background:none; border:none; color:var(--muted); font-size:18px;" onclick="closeModals()">&times;</button>
+      </div>
+      <p id="reject-summary">Tentukan alasan penolakan permohonan tukar jaga:</p>
+      <div class="form-row">
+        <label for="reject-note">Alasan Penolakan (Wajib Diisi)</label>
+        <input type="text" id="reject-note" placeholder="Contoh: Kebutuhan personil ploting utama belum terpenuhi." required />
+      </div>
+      <div class="danru-modal-actions">
+        <button type="button" class="btn-danru" style="background:var(--bg); color:var(--text); border:1px solid var(--border);" onclick="closeModals()">Batal</button>
+        <button type="button" class="btn-danru btn-danru--reject" id="btn-confirm-reject">Tolak Permohonan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="danru-toast" id="danru-toast" role="status"></div>
+
+  <script>
+    let activeSwapId = null;
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+    function showToast(msg, isSuccess = true) {
+      const toast = document.getElementById('danru-toast');
+      toast.textContent = msg;
+      toast.className = 'danru-toast ' + (isSuccess ? 'is-success' : 'is-error');
+      toast.style.display = 'flex';
+      setTimeout(() => {
+        toast.style.display = 'none';
+      }, 4000);
+    }
+
+    function closeModals() {
+      document.getElementById('modal-approve').style.display = 'none';
+      document.getElementById('modal-reject').style.display = 'none';
+      activeSwapId = null;
+    }
+
+    function openApproveModal(id, code, reqName, partName) {
+      activeSwapId = id;
+      document.getElementById('approve-summary').innerHTML = `Setujui pertukaran shift personil <strong>${escapeHtml(reqName)}</strong> dengan <strong>${escapeHtml(partName)}</strong> (Kode: <code>${escapeHtml(code)}</code>)? Jadwal pada roster akan tertukar secara otomatis.`;
+      document.getElementById('approve-note').value = '';
+      document.getElementById('modal-approve').style.display = 'flex';
+    }
+
+    function openRejectModal(id, code, reqName, partName) {
+      activeSwapId = id;
+      document.getElementById('reject-summary').innerHTML = `Tolak pertukaran shift personil <strong>${escapeHtml(reqName)}</strong> dengan <strong>${escapeHtml(partName)}</strong> (Kode: <code>${escapeHtml(code)}</code>).`;
+      document.getElementById('reject-note').value = '';
+      document.getElementById('modal-reject').style.display = 'flex';
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    document.getElementById('btn-confirm-approve').addEventListener('click', async () => {
+      if (!activeSwapId) return;
+      const note = document.getElementById('approve-note').value.trim();
+      const btn = document.getElementById('btn-confirm-approve');
+      btn.disabled = true;
+      btn.textContent = 'Memproses...';
+
+      try {
+        const resp = await fetch(`/api/employee/shift-swap/danru/${activeSwapId}/approve`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken
+          },
+          body: JSON.stringify({ note })
+        });
+        const data = await resp.json();
+        if (data.ok) {
+          showToast(data.message || 'Tukar jaga berhasil disetujui oleh Danru!', true);
+          closeModals();
+          loadDanruData();
+        } else {
+          showToast(data.message || 'Gagal menyetujui tukar jaga.', false);
+        }
+      } catch (err) {
+        showToast('Terjadi kesalahan jaringan: ' + err.message, false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Ya, Setujui Tukar Shift';
+      }
+    });
+
+    document.getElementById('btn-confirm-reject').addEventListener('click', async () => {
+      if (!activeSwapId) return;
+      const note = document.getElementById('reject-note').value.trim();
+      if (!note) {
+        alert('Alasan penolakan wajib diisi.');
+        return;
+      }
+      const btn = document.getElementById('btn-confirm-reject');
+      btn.disabled = true;
+      btn.textContent = 'Memproses...';
+
+      try {
+        const resp = await fetch(`/api/employee/shift-swap/danru/${activeSwapId}/reject`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken
+          },
+          body: JSON.stringify({ note })
+        });
+        const data = await resp.json();
+        if (data.ok) {
+          showToast(data.message || 'Permohonan tukar jaga telah ditolak.', true);
+          closeModals();
+          loadDanruData();
+        } else {
+          showToast(data.message || 'Gagal menolak tukar jaga.', false);
+        }
+      } catch (err) {
+        showToast('Terjadi kesalahan jaringan: ' + err.message, false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Tolak Permohonan';
+      }
+    });
+
+    async function loadDanruData() {
+      const status = document.getElementById('danru-filter-status').value;
+      const tbody = document.getElementById('danru-table-body');
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:32px; color:var(--muted);">Memuat data permohonan...</td></tr>`;
+
+      try {
+        const url = `/api/employee/shift-swap/danru/list?status=${encodeURIComponent(status)}`;
+        const resp = await fetch(url);
+        const json = await resp.json();
+        if (json.ok && Array.isArray(json.data)) {
+          renderTable(json.data);
+        } else {
+          tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:32px; color:var(--muted);">Gagal memuat data: ${escapeHtml(json.message || 'Error')}</td></tr>`;
+        }
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:32px; color:var(--muted);">Terjadi kesalahan koneksi.</td></tr>`;
+      }
+    }
+
+    function renderTable(items) {
+      const tbody = document.getElementById('danru-table-body');
+      if (!items || items.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:36px; color:var(--muted);">Tidak ada permohonan tukar jaga pada status ini.</td></tr>`;
+        return;
+      }
+
+      let pendingCount = 0;
+      let approvedCount = 0;
+      let rejectedCount = 0;
+
+      const rows = items.map((item, idx) => {
+        if (['PENDING_APPROVAL', 'PENDING_PARTNER'].includes(item.status)) pendingCount++;
+        else if (['APPROVED', 'APPLIED'].includes(item.status)) approvedCount++;
+        else if (['REJECTED', 'CANCELLED'].includes(item.status)) rejectedCount++;
+
+        let badgeHtml = '';
+        let actionHtml = '';
+
+        if (['PENDING_APPROVAL', 'PENDING_PARTNER'].includes(item.status)) {
+          badgeHtml = '<span class="status-badge status-badge--pending">Menunggu Danru</span>';
+          actionHtml = `
+            <div style="display:inline-flex; gap:8px;">
+              <button type="button" class="btn-danru btn-danru--approve" onclick="openApproveModal(${item.id}, '${escapeHtml(item.request_number)}', '${escapeHtml(item.requester_name)}', '${escapeHtml(item.counterpart_name)}')">Setujui</button>
+              <button type="button" class="btn-danru btn-danru--reject" onclick="openRejectModal(${item.id}, '${escapeHtml(item.request_number)}', '${escapeHtml(item.requester_name)}', '${escapeHtml(item.counterpart_name)}')">Tolak</button>
+            </div>
+          `;
+        } else if (['APPROVED', 'APPLIED'].includes(item.status)) {
+          badgeHtml = '<span class="status-badge status-badge--approved">Disetujui</span>';
+          actionHtml = '<span style="font-size:12px; color:var(--muted);">Selesai</span>';
+        } else if (['REJECTED', 'CANCELLED'].includes(item.status)) {
+          badgeHtml = '<span class="status-badge status-badge--rejected">Ditolak</span>';
+          actionHtml = '<span style="font-size:12px; color:var(--muted);">Selesai</span>';
+        } else {
+          badgeHtml = `<span class="status-badge">${escapeHtml(item.status)}</span>`;
+          actionHtml = '<span style="font-size:12px; color:var(--muted);">-</span>';
+        }
+
+        const noteHtml = item.decision_note ? `<div style="font-size:11.5px; color:var(--muted); margin-top:4px;"><em>Catatan: ${escapeHtml(item.decision_note)}</em></div>` : '';
+
+        return `
+          <tr data-row-id="${item.id}" data-status="${escapeHtml(item.status)}" data-text="${escapeHtml(item.requester_name).toLowerCase()} ${escapeHtml(item.counterpart_name).toLowerCase()} ${escapeHtml(item.request_number).toLowerCase()}">
+            <td>
+              <strong>${idx + 1}</strong><br />
+              <code style="font-size:11px; color:var(--muted);">${escapeHtml(item.request_number)}</code>
+            </td>
+            <td>
+              <strong>${escapeHtml(item.requester_name)}</strong><br />
+              <span style="font-size:12px; color:var(--muted);">${escapeHtml(item.requester_date)} (${escapeHtml(item.requester_shift_name)})</span>
+            </td>
+            <td>
+              <strong>${escapeHtml(item.counterpart_name)}</strong><br />
+              <span style="font-size:12px; color:var(--muted);">${escapeHtml(item.counterpart_date)} (${escapeHtml(item.counterpart_shift_name)})</span>
+            </td>
+            <td>
+              <span style="font-size:13px;">${escapeHtml(item.reason)}</span>
+              ${noteHtml}
+            </td>
+            <td>${badgeHtml}</td>
+            <td style="text-align:right; white-space:nowrap;">${actionHtml}</td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.innerHTML = rows;
+      filterTableBySearch();
+    }
+
+    function filterTableBySearch() {
+      const q = document.getElementById('danru-search').value.toLowerCase().trim();
+      const rows = document.querySelectorAll('#danru-table-body tr[data-text]');
+      rows.forEach(r => {
+        const text = r.getAttribute('data-text') || '';
+        if (!q || text.includes(q)) {
+          r.style.display = '';
+        } else {
+          r.style.display = 'none';
+        }
+      });
+    }
+
+    document.getElementById('danru-filter-status').addEventListener('change', loadDanruData);
+    document.getElementById('danru-search').addEventListener('input', filterTableBySearch);
+    document.getElementById('btn-refresh-danru').addEventListener('click', loadDanruData);
+  </script>
+</body>
+</html>

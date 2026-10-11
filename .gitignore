@@ -79,3 +79,4 @@ android-capacitor/
 presensi-*.db
 .localhttps/
 .tmp-*/
+powershell.cmd

@@ -10,7 +10,7 @@ from .registry import APPROVAL_TYPE_REGISTRY
 class SupervisorApprovalInbox:
     """Read-only, sanitized Supervisor task projection for approved inbox types."""
 
-    _ALLOWED_TYPES = frozenset({"leave_absence", "duty_coverage_planned"})
+    _ALLOWED_TYPES = frozenset({"leave_absence", "duty_coverage_planned", "shift_swap"})
     _ALLOWED_ROUTING_STATUSES = frozenset({"ACTIVE", "BLOCKED"})
     _MAX_LIMIT = 100
     _MAX_OFFSET = 1_000

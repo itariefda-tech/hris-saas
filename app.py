@@ -2039,8 +2039,10 @@ def create_app() -> Flask:
     app.register_blueprint(timesheet_period_approval_bp())
     app.register_blueprint(mobile_api_bp())
     from organization import organization_bp
+    from services.shift_swap_blueprint import shift_swap_bp
 
     app.register_blueprint(organization_bp())
+    app.register_blueprint(shift_swap_bp(sys.modules[__name__]))
     _init_db()
     # Admin recovery is Owner initiated; startup must not issue undisclosed credentials.
     _ensure_demo_trial_tenant_from_env()
@@ -3866,6 +3868,26 @@ def create_app() -> Flask:
             _employee_dashboard_v2_attendance_report_payload(user)
             if request.args.get("report") == "1" else None
         )
+        danru_approval = {"enabled": False, "pending_count": 0, "url": "/dashboard/employee/shift-swap/danru"}
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if tenant_id and user:
+            from services import shift_swap_service
+            d_conn = _db_connect()
+            try:
+                assignment = _get_active_assignment(user.id)
+                site_id = int(assignment.get("site_id") or 0) if assignment else None
+                if shift_swap_service.is_danru_user(d_conn, tenant_id, user.id, site_id=site_id):
+                    delegation_on = shift_swap_service.get_delegation_setting(d_conn, tenant_id, site_id) if site_id else True
+                    if delegation_on:
+                        pending_items = shift_swap_service.list_requests(
+                            d_conn, tenant_id, status="PENDING_APPROVAL", for_danru_user_id=user.id, limit=50
+                        )
+                        danru_approval = {"enabled": True, "pending_count": len(pending_items), "url": "/dashboard/employee/shift-swap/danru"}
+            except Exception:
+                current_app.logger.exception("Error checking Danru approval in legacy dashboard")
+            finally:
+                d_conn.close()
+        context["danru_approval"] = danru_approval
         return render_template("dashboard/employee.html", **context)
 
     @app.route("/dashboard/pegawai-enterprise", methods=["GET"])
@@ -60880,6 +60902,43 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
         facilities.extend(hrd_facilities)
 
     facility_keys = {item.get("key") for item in facilities if item.get("enabled")}
+
+    # Check Danru delegation and role
+    danru_approval = {"enabled": False, "pending_count": 0, "url": "/dashboard/employee/shift-swap/danru"}
+    if tenant_id and user:
+        from services import shift_swap_service
+        d_conn = _db_connect()
+        try:
+            is_danru = shift_swap_service.is_danru_user(d_conn, tenant_id, user.id, site_id=site_id)
+            if is_danru:
+                delegation_on = shift_swap_service.get_delegation_setting(d_conn, tenant_id, site_id) if site_id else True
+                if delegation_on:
+                    pending_items = shift_swap_service.list_requests(
+                        d_conn,
+                        tenant_id,
+                        status="PENDING_APPROVAL",
+                        for_danru_user_id=user.id,
+                        limit=50,
+                    )
+                    danru_approval = {
+                        "enabled": True,
+                        "pending_count": len(pending_items),
+                        "url": "/dashboard/employee/shift-swap/danru",
+                    }
+        except Exception:
+            current_app.logger.exception("Error checking Danru approval in dashboard payload")
+        finally:
+            d_conn.close()
+
+    if danru_approval.get("enabled"):
+        facilities.append({
+            "key": "danru_shift_swap",
+            "label": "Approval Tukar Jaga",
+            "href": "/dashboard/employee/shift-swap/danru",
+            "enabled": True,
+            "badge": danru_approval.get("pending_count") or 0,
+        })
+
     nav = {
         "patrol": bool(capabilities.get("patrol_ops") or "emergency_command" in facility_keys),
         "attendance": True,
@@ -60927,6 +60986,7 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
         "kpi_small": kpi_small,
         "facilities": facilities,
         "is_outsource": is_outsource,
+        "danru_approval": danru_approval,
         "actions": {
             "dashboard": "/api/employee/dashboard-v2",
             "attendance_today": "/api/attendance/today",
@@ -60941,6 +61001,9 @@ def _employee_dashboard_v2_payload(user: User, page_key: str = "home", preferred
             "profile_photo": "/api/user/profile_photo",
             "payroll_my": "/api/payroll/my",
             "chat_list": "/api/chat/list",
+            "shift_swap_submit": "/api/employee/shift-swap/submit",
+            "shift_swap_colleagues": "/api/employee/shift-swap/colleagues",
+            "shift_swap_my": "/api/employee/shift-swap/my-requests",
         },
     }
 
@@ -99412,6 +99475,28 @@ def admin_bp() -> Blueprint:
                 )
             finally:
                 conn.close()
+        shift_swap_delegation_enabled = True
+        shift_swap_kpis = {"total": 0, "pending": 0, "approved": 0, "rejected": 0, "takeovers": 0}
+        shift_swap_items: list[dict] = []
+        if selected_site:
+            from services import shift_swap_service
+            s_conn = _db_connect()
+            try:
+                s_tenant_id = _resolve_tenant_id_for_user(user)
+                s_site_id = int(selected_site["id"])
+                shift_swap_delegation_enabled = shift_swap_service.get_delegation_setting(
+                    s_conn, s_tenant_id, s_site_id
+                )
+                shift_swap_kpis = shift_swap_service.get_kpis(
+                    s_conn, s_tenant_id, site_id=s_site_id
+                )
+                shift_swap_items = shift_swap_service.list_requests(
+                    s_conn, s_tenant_id, site_id=s_site_id, limit=100
+                )
+            except Exception:
+                current_app.logger.exception("Failed loading shift swap approval items")
+            finally:
+                s_conn.close()
         return render_template(
             "dashboard/admin_approvals.html",
             user=user,
@@ -99424,6 +99509,9 @@ def admin_bp() -> Blueprint:
             movement_approval_items=movement_approval_items,
             workflow_analytics=workflow_analytics,
             can_export_workflow=can_export_workflow,
+            shift_swap_delegation_enabled=shift_swap_delegation_enabled,
+            shift_swap_kpis=shift_swap_kpis,
+            shift_swap_items=shift_swap_items,
         )
 
     def _workflow_analytics_request(permission_keys: list[str] | None = None):

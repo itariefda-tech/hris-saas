@@ -162,6 +162,122 @@
     gap: 6px;
     flex-wrap: wrap;
   }
+
+  /* Canonical AGENTS.md Section 7 KPI styles */
+  .project-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  @media (max-width: 1080px) {
+    .project-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 600px) {
+    .project-kpis { grid-template-columns: 1fr; }
+  }
+
+  .project-kpi {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 110px;
+    padding: 18px 20px;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+    border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+    box-shadow: 0 4px 16px rgba(0,0,0,0.04);
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  html[data-theme="light"] .project-kpi {
+    background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    box-shadow: 0 3px 12px rgba(148,163,184,0.1), 0 1px 2px rgba(148,163,184,0.05);
+  }
+  .project-kpi:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+  }
+  .project-kpi::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+  }
+  .project-kpi--blue::before { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+  .project-kpi--green::before { background: linear-gradient(90deg, #10b981, #34d399); }
+  .project-kpi--amber::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .project-kpi--purple::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+
+  .project-kpi > span:first-child {
+    font-size: 11px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  .project-kpi > strong {
+    font-size: 26px;
+    font-weight: 850;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .project-kpi > span:last-child,
+  .project-kpi > a:last-child {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  /* Modern iOS-style toggle switch */
+  .toggle-switch-wrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .switch-input {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+    margin: 0;
+  }
+  .switch-input input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+  .switch-slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-color: color-mix(in srgb, var(--panel) 70%, var(--border));
+    border: 1px solid var(--border);
+    transition: 0.25s ease;
+    border-radius: 24px;
+  }
+  .switch-slider:before {
+    position: absolute;
+    content: "";
+    height: 18px;
+    width: 18px;
+    left: 2px;
+    bottom: 2px;
+    background-color: #fff;
+    transition: 0.25s ease;
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+  }
+  .switch-input input:checked + .switch-slider {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    border-color: #2563eb;
+  }
+  .switch-input input:checked + .switch-slider:before {
+    transform: translateX(20px);
+  }
 </style>
 {% endblock %}
 
@@ -228,6 +344,15 @@
           <span>Workflow Analytics</span>
         </button>
         {% endif %}
+        <button class="tab-btn live-report-child-tab" data-tab="shift-swap" type="button" role="tab" aria-selected="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span>Tukar Jaga</span>
+          {% if shift_swap_kpis and shift_swap_kpis.pending > 0 %}
+          <span class="badge pending" id="shift-swap-tab-badge">{{ shift_swap_kpis.pending }}</span>
+          {% else %}
+          <span class="badge pending" id="shift-swap-tab-badge" style="display:none;">0</span>
+          {% endif %}
+        </button>
       </div>
     </div>
 
@@ -441,6 +566,111 @@
         {% endif %}
       </div>
 
+      <!-- Shift Swap (Tukar Jaga) Tab -->
+      <div class="tab-panel" id="tab-shift-swap">
+        {% if not selected_site %}
+        <div class="card site-placeholder attendance-hero-empty"><p class="muted" style="margin:0; font-size:14px;">Pilih Project untuk melihat Manual Approval Tukar Jaga.</p></div>
+        {% else %}
+
+        <!-- 1. DELEGATION MANDATE CONTROL BAR -->
+        <div class="card" style="padding:16px 20px; border-radius:16px; margin-bottom:16px; border:1px solid var(--border); background:var(--panel);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <div style="width:40px; height:40px; border-radius:12px; background:linear-gradient(135deg, #2563eb, #1d4ed8); display:flex; align-items:center; justify-content:center; color:#fff; flex-shrink:0;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+              </div>
+              <div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <strong style="font-size:15px;">Delegasi Mandat ke Danru (Komandan Regu)</strong>
+                  <span id="shiftSwapDelegationBadge" class="badge {{ 'success' if shift_swap_delegation_enabled else 'secondary' }}">
+                    {{ 'Mandat Aktif di Danru (Fallback Admin Siaga)' if shift_swap_delegation_enabled else 'Mandat Penuh Superadmin' }}
+                  </span>
+                </div>
+                <div class="muted small" style="margin-top:2px;">
+                  Jika aktif, Danru pada project ini berwenang menyetujui langsung. Superadmin tetap dapat melakukan approval fallback kapan saja.
+                </div>
+              </div>
+            </div>
+            
+            <div class="toggle-switch-wrapper">
+              <label class="switch-input" title="Toggle Delegasi Danru">
+                <input type="checkbox" id="danruDelegationToggle" {{ 'checked' if shift_swap_delegation_enabled else '' }} data-site-id="{{ selected_site.id }}" />
+                <span class="switch-slider"></span>
+              </label>
+              <span id="danruDelegationLabel" style="font-size:13px; font-weight:700;">
+                {{ 'DELEGASI ON' if shift_swap_delegation_enabled else 'DELEGASI OFF' }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. EXECUTIVE 4-COLUMN KPIS (AGENTS.md Section 7 Standard) -->
+        <div class="project-kpis" id="shiftSwapKpis">
+          <article class="project-kpi project-kpi--blue">
+            <span>Total Permohonan</span>
+            <strong id="kpiSwapTotal">{{ shift_swap_kpis.total or 0 }}</strong>
+            <span>Akumulasi Pengajuan</span>
+          </article>
+          <article class="project-kpi project-kpi--amber">
+            <span>Menunggu Tindakan</span>
+            <strong id="kpiSwapPending">{{ shift_swap_kpis.pending or 0 }}</strong>
+            <span>Perlu Keputusan</span>
+          </article>
+          <article class="project-kpi project-kpi--green">
+            <span>Selesai Disetujui</span>
+            <strong id="kpiSwapApproved">{{ shift_swap_kpis.approved or 0 }}</strong>
+            <span>Jadwal Ter-swap</span>
+          </article>
+          <article class="project-kpi project-kpi--purple">
+            <span>Fallback Takeover</span>
+            <strong id="kpiSwapTakeovers">{{ shift_swap_kpis.takeovers or 0 }}</strong>
+            <span>Eksekusi oleh Admin</span>
+          </article>
+        </div>
+
+        <!-- 3. FILTER TOOLBAR -->
+        <div class="approval-tab-toolbar">
+          <div class="tabs approval-status-tabs" style="margin:0;">
+            <button class="tab-btn shift-swap-status-filter active" data-swap-status="" type="button">Semua</button>
+            <button class="tab-btn shift-swap-status-filter" data-swap-status="pending_approval" type="button">Pending</button>
+            <button class="tab-btn shift-swap-status-filter" data-swap-status="approved" type="button">Disetujui</button>
+            <button class="tab-btn shift-swap-status-filter" data-swap-status="rejected" type="button">Ditolak</button>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <input type="search" id="shiftSwapSearch" class="input" placeholder="Cari nama pegawai / NIP..." style="height:36px; border-radius:10px; font-size:12.5px; width:220px;" />
+            <button class="btn secondary" id="btnRefreshShiftSwap" type="button" style="height:36px; border-radius:10px; padding:0 12px;" title="Muat ulang">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="shiftSwapAlert" class="alert info" style="display:none; margin-bottom:14px;" data-floating-feedback></div>
+
+        <!-- 4. DATA TABLE -->
+        <div class="attendance-table-wrap table-wrap">
+          <table class="table approval-table" aria-label="Shift swap approval inbox">
+            <thead>
+              <tr>
+                <th style="min-width:140px;">No. Request</th>
+                <th style="min-width:200px;">Pemohon &amp; Shift Awal</th>
+                <th style="min-width:200px;">Rekan &amp; Shift Tujuan</th>
+                <th style="min-width:180px;">Alasan</th>
+                <th style="min-width:130px;">Status Mandat</th>
+                <th class="approval-th-right" style="min-width:140px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="shiftSwapRows">
+              <tr>
+                <td colspan="6" class="muted" style="text-align:center; padding:32px;">
+                  <span class="spinner" aria-hidden="true"></span> Memuat data tukar jaga...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      </div>
+
     </div>
   </div>
 </div>
@@ -616,6 +846,8 @@
       loadAttendanceData();
     } else if (targetTab === 'leave') {
       loadLeaveData();
+    } else if (targetTab === 'shift-swap') {
+      loadShiftSwapData();
     }
   }
 
@@ -1467,8 +1699,12 @@
 
     const endpoint = type === 'attendance'
       ? (action === 'reject' ? '/api/attendance/reject' : '/api/attendance/approve')
+      : type === 'shift_swap'
+      ? (action === 'reject' ? `/api/admin/approvals/shift-swap/${id}/reject` : `/api/admin/approvals/shift-swap/${id}/approve`)
       : (action === 'reject' ? '/api/leave/reject' : '/api/leave/approve');
-    const payload = { id: parseInt(id, 10), request_kind: kind, action, note: note || null };
+    const payload = type === 'shift_swap'
+      ? { note: note || null, reason_code: 'REJECTED_BY_ADMIN' }
+      : { id: parseInt(id, 10), request_kind: kind, action, note: note || null };
 
     const btnApprove = document.getElementById('btnApprovalApprove');
     const btnReject = document.getElementById('btnApprovalReject');
@@ -1497,6 +1733,8 @@
           loadAttendanceData(currentAttendanceStatus);
         } else if (activeTab === 'leave') {
           loadLeaveData();
+        } else if (activeTab === 'shift-swap') {
+          loadShiftSwapData();
         }
       } else {
         alert(response.message || 'Gagal memproses approval');
@@ -1509,10 +1747,257 @@
     });
   }
 
+  // =========================================================================
+  // 4. SHIFT SWAP (TUKAR JAGA) DATA & INTERACTION
+  // =========================================================================
+  let shiftSwapDataCache = [];
+  let currentShiftSwapStatus = '';
+
+  function loadShiftSwapData() {
+    if (!projectSiteId) return;
+    const tbody = document.getElementById('shiftSwapRows');
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center; padding:32px;"><span class="spinner" aria-hidden="true"></span> Memuat data tukar jaga...</td></tr>`;
+    }
+    const statusParam = currentShiftSwapStatus ? `&status=${encodeURIComponent(currentShiftSwapStatus)}` : '';
+    fetch(`/api/admin/approvals/shift-swap/list?site_id=${encodeURIComponent(projectSiteId)}${statusParam}`)
+      .then(r => r.json())
+      .then(res => {
+        if (!res.ok) {
+          if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center; padding:32px;">Gagal memuat data tukar jaga: ${escapeHtml(res.message || 'Error')}</td></tr>`;
+          return;
+        }
+        shiftSwapDataCache = res.data || [];
+
+        const kpis = res.kpis || {};
+        const kTotal = document.getElementById('kpiSwapTotal');
+        const kPending = document.getElementById('kpiSwapPending');
+        const kApproved = document.getElementById('kpiSwapApproved');
+        const kTakeovers = document.getElementById('kpiSwapTakeovers');
+        const tabBadge = document.getElementById('shift-swap-tab-badge');
+
+        if (kTotal) kTotal.textContent = kpis.total || 0;
+        if (kPending) kPending.textContent = kpis.pending || 0;
+        if (kApproved) kApproved.textContent = kpis.approved || 0;
+        if (kTakeovers) kTakeovers.textContent = kpis.takeovers || 0;
+
+        if (tabBadge) {
+          const p = kpis.pending || 0;
+          tabBadge.textContent = p;
+          tabBadge.style.display = p > 0 ? '' : 'none';
+        }
+
+        const delToggle = document.getElementById('danruDelegationToggle');
+        const delBadge = document.getElementById('shiftSwapDelegationBadge');
+        const delLabel = document.getElementById('danruDelegationLabel');
+        if (delToggle && typeof res.delegation_enabled === 'boolean') {
+          delToggle.checked = res.delegation_enabled;
+          if (delBadge) {
+            delBadge.className = `badge ${res.delegation_enabled ? 'success' : 'secondary'}`;
+            delBadge.textContent = res.delegation_enabled ? 'Mandat Aktif di Danru (Fallback Admin Siaga)' : 'Mandat Penuh Superadmin';
+          }
+          if (delLabel) {
+            delLabel.textContent = res.delegation_enabled ? 'DELEGASI ON' : 'DELEGASI OFF';
+          }
+        }
+
+        renderShiftSwapRows(shiftSwapDataCache);
+      })
+      .catch(() => {
+        if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center; padding:32px;">Gagal memuat data tukar jaga.</td></tr>`;
+      });
+  }
+
+  function renderShiftSwapRows(items) {
+    const tbody = document.getElementById('shiftSwapRows');
+    if (!tbody) return;
+    if (!items || items.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="muted" style="text-align:center; padding:32px;">Tidak ada permohonan tukar jaga.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = items.map(item => {
+      const isPending = (item.status === 'PENDING_APPROVAL' || item.status === 'PENDING_PARTNER');
+      const actionButtons = isPending
+        ? `<div style="display:flex; justify-content:flex-end; gap:6px;">
+             <button class="btn primary small btn-swap-approve" data-id="${item.id}" type="button" style="height:32px; border-radius:8px; font-weight:700;">Setujui</button>
+             <button class="btn danger small btn-swap-reject" data-id="${item.id}" type="button" style="height:32px; border-radius:8px; font-weight:700;">Tolak</button>
+           </div>`
+        : `<span class="muted small">${escapeHtml(item.status_label || item.status)}</span>`;
+
+      return `
+        <tr>
+          <td>
+            <strong>${escapeHtml(item.request_number)}</strong>
+            <div class="muted small">${escapeHtml(item.created_at || '-')}</div>
+          </td>
+          <td>
+            <div style="font-weight:700;">${escapeHtml(item.requester_name || '-')}</div>
+            <div class="muted small">NIP: ${escapeHtml(item.requester_nip || '-')}</div>
+            <div style="margin-top:4px; font-size:12px; color:var(--text); font-weight:600;">
+              📅 ${escapeHtml(item.requester_date)} · ⏰ ${escapeHtml(item.requester_shift_name || '-')} (${escapeHtml(item.requester_shift_time)})
+            </div>
+          </td>
+          <td>
+            <div style="font-weight:700;">${escapeHtml(item.counterpart_name || '-')}</div>
+            <div class="muted small">NIP: ${escapeHtml(item.counterpart_nip || '-')}</div>
+            <div style="margin-top:4px; font-size:12px; color:var(--text); font-weight:600;">
+              📅 ${escapeHtml(item.counterpart_date)} · ⏰ ${escapeHtml(item.counterpart_shift_name || '-')} (${escapeHtml(item.counterpart_shift_time)})
+            </div>
+          </td>
+          <td style="max-width:240px;">
+            <div style="font-size:12.5px;">${escapeHtml(item.reason || '-')}</div>
+            ${item.decision_note ? `<div class="muted small" style="margin-top:4px;">Catatan: ${escapeHtml(item.decision_note)}</div>` : ''}
+          </td>
+          <td>
+            <span class="badge ${escapeHtml(item.status_class || 'secondary')}">${escapeHtml(item.status_label || item.status)}</span>
+            ${item.decision_actor_role ? `<div class="muted small" style="margin-top:3px;">Oleh: ${escapeHtml(item.decision_user_name || item.decision_actor_role)}</div>` : ''}
+          </td>
+          <td class="approval-cell-right">
+            ${actionButtons}
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    tbody.querySelectorAll('.btn-swap-approve').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.id;
+        const item = shiftSwapDataCache.find(x => String(x.id) === String(id));
+        if (item) openShiftSwapModal(item, 'approve');
+      });
+    });
+
+    tbody.querySelectorAll('.btn-swap-reject').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.id;
+        const item = shiftSwapDataCache.find(x => String(x.id) === String(id));
+        if (item) openShiftSwapModal(item, 'reject');
+      });
+    });
+  }
+
+  function openShiftSwapModal(item, action) {
+    const modal = document.getElementById('approvalModal');
+    if (!modal) return;
+    modal.dataset.type = 'shift_swap';
+    modal.dataset.id = item.id;
+    modal.dataset.approvalKind = 'shift_swap';
+
+    const titleEl = document.getElementById('approvalTitle');
+    if (titleEl) {
+      titleEl.textContent = action === 'approve'
+        ? 'Konfirmasi Persetujuan Tukar Jaga (Fallback Takeover)'
+        : 'Konfirmasi Penolakan Tukar Jaga';
+    }
+
+    const detailCard = document.getElementById('approvalDetailCard');
+    if (detailCard) {
+      detailCard.innerHTML = `
+        <div style="font-weight:700; font-size:14px; color:var(--text);">${escapeHtml(item.request_number)}</div>
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-top:6px;">
+          <div style="padding:8px 10px; border-radius:8px; background:color-mix(in srgb, var(--panel) 60%, var(--border));">
+            <span class="muted small">Pemohon:</span>
+            <div style="font-weight:700; margin-top:2px;">${escapeHtml(item.requester_name)}</div>
+            <div style="font-size:12px; color:var(--muted);">${escapeHtml(item.requester_date)} · ${escapeHtml(item.requester_shift_name)}</div>
+          </div>
+          <div style="padding:8px 10px; border-radius:8px; background:color-mix(in srgb, var(--panel) 60%, var(--border));">
+            <span class="muted small">Rekan:</span>
+            <div style="font-weight:700; margin-top:2px;">${escapeHtml(item.counterpart_name)}</div>
+            <div style="font-size:12px; color:var(--muted);">${escapeHtml(item.counterpart_date)} · ${escapeHtml(item.counterpart_shift_name)}</div>
+          </div>
+        </div>
+        <div style="margin-top:6px; font-size:12.5px;"><strong>Alasan:</strong> ${escapeHtml(item.reason)}</div>
+        ${action === 'approve' ? '<div class="alert info" style="margin-top:8px; font-size:12px; padding:8px 12px;">Persetujuan ini akan otomatis menukar shift kedua pegawai pada tanggal bersangkutan.</div>' : ''}
+      `;
+    }
+
+    const noteInput = document.getElementById('approvalNote');
+    if (noteInput) noteInput.value = '';
+
+    const btnApprove = document.getElementById('btnApprovalApprove');
+    const btnReject = document.getElementById('btnApprovalReject');
+    if (btnApprove) btnApprove.style.display = action === 'approve' ? '' : 'none';
+    if (btnReject) btnReject.style.display = action === 'reject' ? '' : 'none';
+
+    modal.setAttribute('aria-hidden', 'false');
+    modal.classList.add('show');
+  }
+
+  function setupShiftSwapEvents() {
+    const toggle = document.getElementById('danruDelegationToggle');
+    toggle?.addEventListener('change', () => {
+      const siteId = toggle.dataset.siteId;
+      const isChecked = toggle.checked;
+      toggle.disabled = true;
+
+      fetch('/api/admin/approvals/shift-swap/delegation', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+        },
+        body: JSON.stringify({ site_id: parseInt(siteId, 10), enabled: isChecked })
+      })
+      .then(r => r.json())
+      .then(res => {
+        toggle.disabled = false;
+        if (res.ok) {
+          const badge = document.getElementById('shiftSwapDelegationBadge');
+          const label = document.getElementById('danruDelegationLabel');
+          if (badge) {
+            badge.className = `badge ${res.enabled ? 'success' : 'secondary'}`;
+            badge.textContent = res.enabled ? 'Mandat Aktif di Danru (Fallback Admin Siaga)' : 'Mandat Penuh Superadmin';
+          }
+          if (label) {
+            label.textContent = res.enabled ? 'DELEGASI ON' : 'DELEGASI OFF';
+          }
+          loadShiftSwapData();
+        } else {
+          toggle.checked = !isChecked;
+          alert(res.message || 'Gagal mengubah pengaturan delegasi');
+        }
+      })
+      .catch(() => {
+        toggle.disabled = false;
+        toggle.checked = !isChecked;
+        alert('Terjadi kesalahan jaringan.');
+      });
+    });
+
+    document.querySelectorAll('.shift-swap-status-filter').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.shift-swap-status-filter').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentShiftSwapStatus = btn.dataset.swapStatus || '';
+        loadShiftSwapData();
+      });
+    });
+
+    const searchInput = document.getElementById('shiftSwapSearch');
+    searchInput?.addEventListener('input', () => {
+      const q = (searchInput.value || '').trim().toLowerCase();
+      if (!q) {
+        renderShiftSwapRows(shiftSwapDataCache);
+        return;
+      }
+      const filtered = shiftSwapDataCache.filter(item => {
+        const text = `${item.request_number} ${item.requester_name} ${item.requester_nip} ${item.counterpart_name} ${item.counterpart_nip} ${item.reason}`.toLowerCase();
+        return text.includes(q);
+      });
+      renderShiftSwapRows(filtered);
+    });
+
+    document.getElementById('btnRefreshShiftSwap')?.addEventListener('click', () => {
+      loadShiftSwapData();
+    });
+  }
+
   // Setup event listeners
   setupAttendanceBulkEvents();
   setupLeaveBulkEvents();
   setupMovementBulkEvents();
+  setupShiftSwapEvents();
 
   // Initial load
   const requestedTab = new URLSearchParams(window.location.search).get('tab') || 'attendance';

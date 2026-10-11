@@ -513,6 +513,59 @@
           {% endfor %}
         </div>
       </section>
+
+      <!-- Section Tukar Jaga (Shift Swap) -->
+      <section class="permission-form-panel" id="tukar-jaga" data-v2-shift-swap-panel style="border-top: 2px solid color-mix(in srgb, var(--accent) 30%, transparent); margin-top: 24px; padding-top: 20px;">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Operational Duty Swap</span>
+            <h2>Ajukan Tukar Jaga</h2>
+          </div>
+        </div>
+        <form id="form-inline-shift-swap" style="display:flex; flex-direction:column; gap:14px;">
+          <div class="form-grid">
+            <label style="display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:700;">
+              <span style="font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted);">Jadwal Dinas Anda</span>
+              <select class="input" id="inline-swap-roster" required style="height:40px;">
+                <option value="">-- Memuat Jadwal Dinas... --</option>
+              </select>
+            </label>
+            <label style="display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:700;">
+              <span style="font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted);">Rekan Pengganti (Site yang Sama)</span>
+              <select class="input" id="inline-swap-colleague" required style="height:40px;">
+                <option value="">-- Pilih Jadwal Dahulu --</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-grid">
+            <label style="display:flex; flex-direction:column; gap:6px; font-size:12px; font-weight:700;">
+              <span style="font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted);">Tanggal Dinas Pengganti</span>
+              <input class="input" type="date" id="inline-swap-counterpart-date" required style="height:40px;" />
+            </label>
+          </div>
+          <textarea class="input" id="inline-swap-reason" rows="3" placeholder="Alasan pertukaran shift..." required></textarea>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div id="inline-swap-status" class="inline-status" role="status"></div>
+            <button class="primary-action" type="submit" id="btn-inline-submit-swap">Kirim Pengajuan Tukar Jaga</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="permission-history-panel" aria-label="Riwayat tukar jaga pribadi">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Swap Log</span>
+            <h2>Riwayat Tukar Jaga</h2>
+          </div>
+          <button class="small-action" type="button" id="btn-refresh-swap-history">Muat Ulang</button>
+        </div>
+        <div class="permission-history-list" id="inline-swap-history-list">
+          <div class="permission-empty">
+            <span class="attendance-menu-icon attendance-menu-icon--permission" aria-hidden="true"></span>
+            <strong>Memuat riwayat tukar jaga...</strong>
+          </div>
+        </div>
+      </section>
       {% endif %}
 
       {% if v2_page.key == "attendance_report" %}
@@ -1752,5 +1805,155 @@
   <script defer src="{{ url_for('static', filename='js/employee_v2_navigation.js', v='phase51-prefetch-no-swap-20260604') }}"></script>
   <script defer src="{{ url_for('static', filename='js/employee_v2_cache_debug.js', v='phase49-one-pool-20260604') }}"></script>
   <script defer src="{{ url_for('static', filename='js/settings_sync.js') }}?v={{ boot_id|default('') }}"></script>
+  {% if v2_page.key == "attendance_permission" %}
+  <script>
+    (function initShiftSwap() {
+      const rosterSelect = document.getElementById('inline-swap-roster');
+      const colleagueSelect = document.getElementById('inline-swap-colleague');
+      const dateInput = document.getElementById('inline-swap-counterpart-date');
+      const form = document.getElementById('form-inline-shift-swap');
+      const statusDiv = document.getElementById('inline-swap-status');
+      const submitBtn = document.getElementById('btn-inline-submit-swap');
+      const historyList = document.getElementById('inline-swap-history-list');
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+      if (!rosterSelect) return;
+
+      async function loadRosters() {
+        try {
+          const resp = await fetch('/api/employee/shift-swap/my-rosters');
+          const json = await resp.json();
+          if (json.ok && Array.isArray(json.data) && json.data.length > 0) {
+            rosterSelect.innerHTML = '<option value="">-- Pilih Tanggal & Shift Anda --</option>' +
+              json.data.map(r => `<option value="${r.date}">${r.date} — ${r.shift_name} (${r.time})</option>`).join('');
+          } else {
+            rosterSelect.innerHTML = '<option value="">Tidak ada jadwal dinas mendatang</option>';
+          }
+        } catch (e) {
+          rosterSelect.innerHTML = '<option value="">Gagal memuat jadwal</option>';
+        }
+      }
+
+      async function loadColleagues(targetDate) {
+        if (!targetDate) {
+          colleagueSelect.innerHTML = '<option value="">-- Pilih Jadwal Dahulu --</option>';
+          return;
+        }
+        colleagueSelect.innerHTML = '<option value="">-- Memuat Rekan Site... --</option>';
+        try {
+          const resp = await fetch('/api/employee/shift-swap/colleagues?date=' + encodeURIComponent(targetDate));
+          const json = await resp.json();
+          if (json.ok && Array.isArray(json.data) && json.data.length > 0) {
+            colleagueSelect.innerHTML = '<option value="">-- Pilih Rekan Pengganti --</option>' +
+              json.data.map(c => `<option value="${c.id}">${c.name} (${c.shift_info})</option>`).join('');
+          } else {
+            colleagueSelect.innerHTML = '<option value="">Tidak ada rekan di site ini</option>';
+          }
+        } catch (e) {
+          colleagueSelect.innerHTML = '<option value="">Gagal memuat rekan</option>';
+        }
+      }
+
+      async function loadHistory() {
+        if (!historyList) return;
+        try {
+          const resp = await fetch('/api/employee/shift-swap/my-requests');
+          const json = await resp.json();
+          if (json.ok && Array.isArray(json.data) && json.data.length > 0) {
+            historyList.innerHTML = json.data.map(item => {
+              let badge = '<span class="status-badge status-badge--pending">Menunggu</span>';
+              if (['APPROVED', 'APPLIED'].includes(item.status)) badge = '<span class="status-badge status-badge--approved">Disetujui</span>';
+              else if (['REJECTED', 'CANCELLED'].includes(item.status)) badge = '<span class="status-badge status-badge--rejected">Ditolak</span>';
+
+              const noteHtml = item.decision_note ? `<small style="display:block; margin-top:2px;">Catatan: ${item.decision_note}</small>` : '';
+              return `
+                <article class="permission-history-item" style="display:flex; flex-direction:column; gap:6px; padding:12px 14px; border-radius:12px; background:var(--panel); border:1px solid var(--border); margin-bottom:8px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong>${item.requester_name || 'Pemohon'} &harr; ${item.counterpart_name || 'Rekan'}</strong>
+                    ${badge}
+                  </div>
+                  <span style="font-size:12.5px; color:var(--muted);">${item.first_duty_date || item.requester_date} &harr; ${item.second_duty_date || item.counterpart_date}</span>
+                  <p style="margin:2px 0; font-size:13px;">${item.reason_note || item.reason}</p>
+                  ${noteHtml}
+                </article>
+              `;
+            }).join('');
+          } else {
+            historyList.innerHTML = `
+              <div class="permission-empty">
+                <span class="attendance-menu-icon attendance-menu-icon--permission" aria-hidden="true"></span>
+                <strong>Belum ada riwayat tukar jaga</strong>
+                <p>Pengajuan pertukaran jadwal akan dicatat di sini.</p>
+              </div>
+            `;
+          }
+        } catch (e) {
+          historyList.innerHTML = '<div class="permission-empty"><strong>Gagal memuat riwayat</strong></div>';
+        }
+      }
+
+      rosterSelect.addEventListener('change', () => {
+        const d = rosterSelect.value;
+        dateInput.value = d;
+        loadColleagues(d);
+      });
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const rosterDate = rosterSelect.value;
+        const colleagueId = colleagueSelect.value;
+        const counterpartDate = dateInput.value;
+        const reason = document.getElementById('inline-swap-reason').value.trim();
+
+        if (!rosterDate || !colleagueId || !reason) {
+          alert('Mohon lengkapi seluruh formulir pengajuan.');
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Mengirim...';
+        statusDiv.style.display = 'block';
+        statusDiv.textContent = 'Mengirim pengajuan tukar jaga...';
+
+        try {
+          const resp = await fetch('/api/employee/shift-swap/submit', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': csrfToken
+            },
+            body: JSON.stringify({
+              requester_date: rosterDate,
+              counterpart_employee_id: parseInt(colleagueId),
+              counterpart_date: counterpartDate,
+              reason: reason
+            })
+          });
+          const json = await resp.json();
+          if (json.ok) {
+            statusDiv.textContent = 'Berhasil! ' + (json.message || 'Pengajuan tukar jaga terkirim.');
+            form.reset();
+            loadHistory();
+            setTimeout(() => {
+              statusDiv.style.display = 'none';
+            }, 3000);
+          } else {
+            statusDiv.textContent = 'Gagal: ' + (json.message || 'Error');
+          }
+        } catch (err) {
+          statusDiv.textContent = 'Kesalahan koneksi: ' + err.message;
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Kirim Pengajuan Tukar Jaga';
+        }
+      });
+
+      document.getElementById('btn-refresh-swap-history')?.addEventListener('click', loadHistory);
+
+      loadRosters();
+      loadHistory();
+    })();
+  </script>
+  {% endif %}
 </body>
 </html>

@@ -86,9 +86,26 @@
     </div>
     {% endif %}
 
+    {% if danru_approval and danru_approval.enabled %}
+    <div style="margin: 8px 16px;">
+      <a href="{{ danru_approval.url }}" class="btn primary" style="width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 12px; text-decoration: none; box-sizing: border-box; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff;">
+        <span style="display: flex; align-items: center; gap: 8px;">
+          <span style="font-size: 16px;">&#9733;</span>
+          <strong style="font-size: 14px;">Otorisasi Tukar Jaga (Danru)</strong>
+        </span>
+        {% if danru_approval.pending_count > 0 %}
+        <span class="badge warning" style="background:#ef4444; color:#fff; border-radius:999px; padding:3px 10px; font-size:12px; font-weight:800;">{{ danru_approval.pending_count }} Antrean</span>
+        {% else %}
+        <span class="badge" style="background:rgba(255,255,255,0.2); color:#fff; border-radius:999px; padding:3px 10px; font-size:12px; font-weight:700;">0 Antrean</span>
+        {% endif %}
+      </a>
+    </div>
+    {% endif %}
+
     {% include "dashboard/_employee_legacy_services.html" %}
     <nav class="legacy-shortcuts" aria-label="Layanan dashboard">
       <button class="btn secondary" type="button" data-legacy-section="leave-card">Izin dan cuti</button>
+      <button class="btn secondary" type="button" onclick="openShiftSwapModalLegacy()">Tukar Jaga</button>
       <button class="btn secondary" type="button" data-legacy-section="legacySchedule">Jadwal kerja</button>
       <button class="btn secondary" type="button" data-legacy-section="legacyAttendanceReport">Laporan presensi</button>
     </nav>
@@ -1487,5 +1504,150 @@
     })();
   </script>
   {% include "components/floating_notifications.html" %}
+
+  <!-- Legacy Modal Ajukan Tukar Jaga -->
+  <dialog id="modal-employee-shift-swap-legacy" style="border:none; border-radius:18px; padding:24px; max-width:480px; width:92%; background:var(--panel, #1e293b); color:var(--text, #f8fafc); box-shadow:0 20px 48px rgba(0,0,0,0.4); border:1px solid var(--border, #334155);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <div>
+        <h3 style="margin:0; font-size:17px; font-weight:800;">Ajukan Tukar Jaga</h3>
+        <p style="margin:2px 0 0; font-size:12.5px; color:var(--muted, #94a3b8);">Pilih tanggal dinas dan rekan pengganti dari site yang sama.</p>
+      </div>
+      <button type="button" style="background:none; border:none; color:var(--muted); font-size:20px; cursor:pointer;" onclick="document.getElementById('modal-employee-shift-swap-legacy').close()">&times;</button>
+    </div>
+    <form id="form-employee-shift-swap-legacy" style="display:flex; flex-direction:column; gap:14px;">
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <label style="font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted, #94a3b8);">Jadwal Dinas Anda</label>
+        <select id="swap-legacy-roster" style="height:40px; border-radius:10px; border:1.5px solid var(--border, #334155); background:var(--bg, #0f172a); color:var(--text, #f8fafc); font-size:13.5px; padding:0 12px;" required>
+          <option value="">-- Memuat Jadwal Dinas... --</option>
+        </select>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <label style="font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted, #94a3b8);">Rekan Pengganti (Site yang Sama)</label>
+        <select id="swap-legacy-colleague" style="height:40px; border-radius:10px; border:1.5px solid var(--border, #334155); background:var(--bg, #0f172a); color:var(--text, #f8fafc); font-size:13.5px; padding:0 12px;" required>
+          <option value="">-- Pilih Jadwal Dahulu --</option>
+        </select>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <label style="font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted, #94a3b8);">Tanggal Dinas Pengganti</label>
+        <input type="date" id="swap-legacy-counterpart-date" style="height:40px; border-radius:10px; border:1.5px solid var(--border, #334155); background:var(--bg, #0f172a); color:var(--text, #f8fafc); font-size:13.5px; padding:0 12px;" required />
+      </div>
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <label style="font-size:11px; font-weight:750; text-transform:uppercase; letter-spacing:0.05em; color:var(--muted, #94a3b8);">Alasan Tukar Jaga</label>
+        <textarea id="swap-legacy-reason" rows="3" placeholder="Misal: Urusan keluarga mendesak..." style="border-radius:10px; border:1.5px solid var(--border, #334155); background:var(--bg, #0f172a); color:var(--text, #f8fafc); font-size:13.5px; padding:10px 12px; resize:vertical;" required></textarea>
+      </div>
+      <div id="swap-legacy-status" style="font-size:13px; font-weight:700; display:none;" role="status"></div>
+      <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
+        <button type="button" class="btn" style="height:40px; padding:0 16px; border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--text); cursor:pointer;" onclick="document.getElementById('modal-employee-shift-swap-legacy').close()">Batal</button>
+        <button type="submit" id="btn-submit-swap-legacy" class="btn primary" style="height:40px; padding:0 18px; border-radius:10px; background:linear-gradient(135deg, #2563eb, #1d4ed8); color:#fff; font-weight:750; cursor:pointer;">Kirim Pengajuan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    async function openShiftSwapModalLegacy() {
+      const modal = document.getElementById('modal-employee-shift-swap-legacy');
+      if (!modal) return;
+      modal.showModal();
+      const rosterSelect = document.getElementById('swap-legacy-roster');
+      const colleagueSelect = document.getElementById('swap-legacy-colleague');
+      const dateInput = document.getElementById('swap-legacy-counterpart-date');
+      rosterSelect.innerHTML = '<option value="">-- Memuat Jadwal Dinas... --</option>';
+      colleagueSelect.innerHTML = '<option value="">-- Pilih Jadwal Dahulu --</option>';
+
+      try {
+        const resp = await fetch('/api/employee/shift-swap/my-rosters');
+        const json = await resp.json();
+        if (json.ok && Array.isArray(json.data) && json.data.length > 0) {
+          rosterSelect.innerHTML = '<option value="">-- Pilih Tanggal & Shift Anda --</option>' +
+            json.data.map(r => `<option value="${r.date}">${r.date} — ${r.shift_name} (${r.time})</option>`).join('');
+        } else {
+          rosterSelect.innerHTML = '<option value="">Tidak ada jadwal dinas mendatang</option>';
+        }
+      } catch (e) {
+        rosterSelect.innerHTML = '<option value="">Gagal memuat jadwal</option>';
+      }
+
+      rosterSelect.onchange = async () => {
+        const chosenDate = rosterSelect.value;
+        dateInput.value = chosenDate;
+        if (!chosenDate) {
+          colleagueSelect.innerHTML = '<option value="">-- Pilih Jadwal Dahulu --</option>';
+          return;
+        }
+        colleagueSelect.innerHTML = '<option value="">-- Memuat Rekan Site... --</option>';
+        try {
+          const resp = await fetch('/api/employee/shift-swap/colleagues?date=' + encodeURIComponent(chosenDate));
+          const json = await resp.json();
+          if (json.ok && Array.isArray(json.data) && json.data.length > 0) {
+            colleagueSelect.innerHTML = '<option value="">-- Pilih Rekan Pengganti --</option>' +
+              json.data.map(c => `<option value="${c.id}">${c.name} (${c.shift_info})</option>`).join('');
+          } else {
+            colleagueSelect.innerHTML = '<option value="">Tidak ada rekan di site ini</option>';
+          }
+        } catch (e) {
+          colleagueSelect.innerHTML = '<option value="">Gagal memuat rekan</option>';
+        }
+      };
+    }
+
+    document.getElementById('form-employee-shift-swap-legacy')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const rosterDate = document.getElementById('swap-legacy-roster').value;
+      const colleagueId = document.getElementById('swap-legacy-colleague').value;
+      const counterpartDate = document.getElementById('swap-legacy-counterpart-date').value;
+      const reason = document.getElementById('swap-legacy-reason').value.trim();
+      const statusDiv = document.getElementById('swap-legacy-status');
+      const submitBtn = document.getElementById('btn-submit-swap-legacy');
+      const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token }}';
+
+      if (!rosterDate || !colleagueId || !reason) {
+        alert('Mohon lengkapi seluruh formulir pengajuan.');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Mengirim...';
+      statusDiv.style.display = 'block';
+      statusDiv.style.color = 'var(--muted)';
+      statusDiv.textContent = 'Mengirim pengajuan tukar jaga...';
+
+      try {
+        const resp = await fetch('/api/employee/shift-swap/submit', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken
+          },
+          body: JSON.stringify({
+            requester_date: rosterDate,
+            counterpart_employee_id: parseInt(colleagueId),
+            counterpart_date: counterpartDate,
+            reason: reason
+          })
+        });
+        const json = await resp.json();
+        if (json.ok) {
+          statusDiv.style.color = '#10b981';
+          statusDiv.textContent = 'Berhasil! ' + (json.message || 'Pengajuan tukar jaga berhasil dikirim.');
+          setTimeout(() => {
+            document.getElementById('modal-employee-shift-swap-legacy').close();
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Kirim Pengajuan';
+            statusDiv.style.display = 'none';
+          }, 1500);
+        } else {
+          statusDiv.style.color = '#ef4444';
+          statusDiv.textContent = 'Gagal: ' + (json.message || 'Error');
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Kirim Pengajuan';
+        }
+      } catch (err) {
+        statusDiv.style.color = '#ef4444';
+        statusDiv.textContent = 'Terjadi kesalahan koneksi: ' + err.message;
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Kirim Pengajuan';
+      }
+    });
+  </script>
 </body>
 </html>
