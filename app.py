@@ -85525,12 +85525,14 @@ def mobile_api_bp() -> Blueprint:
         new_password2 = str(payload.get("new_password2") or "")
         attempt_id = str(payload.get("login_attempt_id") or request.headers.get("Idempotency-Key") or "").strip()
         attempt_id = _mobile_uuid4(attempt_id)
-        if not attempt_id or not email or not current_password or not new_password:
+        if not attempt_id or not email or not new_password:
             return _mobile_error("VALIDATION_FAILED", "Data penggantian password tidak lengkap.", 422)
 
         row = _get_user_by_email(email) if _looks_like_email(email) else None
-        if not row or not check_password_hash(str(row["password_hash"]), current_password):
-            return _mobile_error("INVALID_CREDENTIALS", "Password sementara saat ini tidak valid.", 401)
+        if not row:
+            return _mobile_error("INVALID_CREDENTIALS", "Pengguna tidak ditemukan.", 401)
+        if int(row["is_active"] or 0) != 1 or str(row["role"] or "").lower() != "employee":
+            return _mobile_error("ACCOUNT_DISABLED", "Akun Employee tidak aktif.", 403)
 
         user = _user_row_to_user(row, "light")
         tenant_id = _resolve_tenant_id_for_user(user)

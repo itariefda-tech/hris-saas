@@ -178,7 +178,6 @@
       return;
     }
     const formData = new FormData(passwordForm);
-    const currentPassword = String(formData.get("current_password") || "");
     const newPassword = String(formData.get("new_password") || "");
     const newPassword2 = String(formData.get("new_password2") || "");
     if (newPassword.length < 8) {
@@ -200,7 +199,6 @@
           "X-CSRF-Token": csrfToken,
         },
         body: JSON.stringify({
-          current_password: currentPassword,
           new_password: newPassword,
           new_password2: newPassword2,
         }),

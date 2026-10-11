@@ -87,21 +87,18 @@
             <span class="onboarding-number" aria-hidden="true">2</span>
             <div>
               <h2 id="passwordStepTitle">Ganti password</h2>
-              <p class="onboarding-muted">Gunakan password sementara saat ini, lalu buat password pribadi.</p>
+              <p class="onboarding-muted">Buat password baru untuk akun Anda.</p>
               <span class="onboarding-status" data-password-status>{{ "Siap dilanjutkan" if onboarding.photo_complete else "Menunggu foto" }}</span>
             </div>
           </div>
           <form class="onboarding-form" data-password-form autocomplete="off">
-            <label>Password sementara
-              <input type="password" name="current_password" required autocomplete="current-password" />
-            </label>
             <label>Password baru
               <input type="password" name="new_password" required minlength="8" autocomplete="new-password" aria-describedby="passwordHint" />
             </label>
             <label>Ulangi password baru
               <input type="password" name="new_password2" required minlength="8" autocomplete="new-password" />
             </label>
-            <p class="onboarding-muted" id="passwordHint">Minimal 8 karakter dan harus berbeda dari password sementara.</p>
+            <p class="onboarding-muted" id="passwordHint">Minimal 8 karakter dan konfirmasi password harus sama.</p>
             <button class="btn" type="submit" data-password-submit{% if not onboarding.photo_complete %} disabled{% endif %}>Selesaikan aktivasi</button>
           </form>
         </section>

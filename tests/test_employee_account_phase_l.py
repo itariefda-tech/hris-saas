@@ -186,20 +186,19 @@ def test_phase_l_full_api_gate_photo_password_session_rotation_and_logout(employ
     finally:
         conn.close()
 
-    wrong_current = client.post(
+    too_short = client.post(
         "/account/setup/password",
         json={
-            "current_password": "wrong-password",
-            "new_password": "FinalSecret987!",
-            "new_password2": "FinalSecret987!",
+            "new_password": "short",
+            "new_password2": "short",
         },
         headers={"X-CSRF-Token": csrf_token},
     )
-    assert wrong_current.status_code == 422
+    assert too_short.status_code == 422
+    assert "minimal 8 karakter" in too_short.get_json()["message"].lower()
     mismatch = client.post(
         "/account/setup/password",
         json={
-            "current_password": provisioned["temporary_password"],
             "new_password": "FinalSecret987!",
             "new_password2": "DifferentSecret987!",
         },
@@ -210,7 +209,6 @@ def test_phase_l_full_api_gate_photo_password_session_rotation_and_logout(employ
     complete = client.post(
         "/account/setup/password",
         json={
-            "current_password": provisioned["temporary_password"],
             "new_password": "FinalSecret987!",
             "new_password2": "FinalSecret987!",
         },
@@ -432,7 +430,6 @@ def test_phase_l_browser_desktop_mobile_upload_reload_and_completion(
         assert page.get_by_text("Sudah tersimpan", exact=True).is_visible()
         assert page.get_by_role("button", name="Selesaikan aktivasi").is_enabled()
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), viewport_name
-        page.locator('[name="current_password"]').fill(provisioned["temporary_password"])
         page.locator('[name="new_password"]').fill("BrowserFinal987!")
         page.locator('[name="new_password2"]').fill("BrowserFinal987!")
         with page.expect_response("**/account/setup/password") as password_response:

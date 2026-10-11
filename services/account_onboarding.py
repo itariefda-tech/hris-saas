@@ -247,7 +247,7 @@ class AccountOnboardingService:
         self,
         actor: Any,
         *,
-        current_password: str,
+        current_password: str = "",
         new_password: str,
         new_password2: str,
     ) -> dict:
@@ -262,10 +262,10 @@ class AccountOnboardingService:
             "SELECT password_hash FROM users WHERE id=? AND tenant_id=? AND role='employee' AND is_active=1",
             (normalized.user_id, normalized.tenant_id),
         ).fetchone()
-        if not row or not self.password_checker(str(row["password_hash"] or ""), str(current_password or "")):
-            raise EmployeeValidationError("Password sementara saat ini salah.")
+        if not row:
+            raise EmployeeValidationError("Akun pengguna tidak ditemukan.")
         if self.password_checker(str(row["password_hash"] or ""), new_password):
-            raise EmployeeValidationError("Password baru harus berbeda dari password sementara.")
+            raise EmployeeValidationError("Password baru harus berbeda dari password sebelumnya.")
         now = self._now_text()
         self.conn.execute(
             "UPDATE users SET password_hash=?,must_change_password=0,updated_at=? WHERE id=?",
