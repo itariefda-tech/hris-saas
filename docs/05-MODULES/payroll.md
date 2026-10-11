@@ -146,6 +146,13 @@ di bawah navigasi utama Payroll, di luar komponen filter Project bersama. Panel 
 hanya memuat header, pilihan Project, dan badge Project aktif; aturan ini berlaku
 untuk seluruh subhalaman Payroll global. Semua Project meminta pemilihan satu Project.
 
+Filter Payroll dan Attendance memakai markup shared serta aturan compact bersama
+di `static/css/dashboard.css`, dengan Attendance sebagai acuan: padding header
+11px 18px, body 13px 18px, dropdown 40px dan badge Project aktif yang sama.
+CSS panel/form Payroll tidak boleh menimpa geometri atau background/arrow dropdown
+filter tersebut. Pada mobile, wrapper dropdown mengikuti tinggi kontrol, bukan
+flex-basis desktop. Label/keterangan modul tetap kontekstual.
+
 Operator memilih bulan/tahun setup secara eksplisit, lalu jabatan dengan tarif
 Lookup bulan yang sama. REPORT!D3 dan Timesheet!N6/AB6 memuat periode berbeda;
 Lookup tidak membuktikan tahun efektif. UI menampilkan catatan sumber dan tidak

@@ -221,6 +221,43 @@ def test_global_project_filter_browser_cross_navigation_retention(tmp_path, monk
                 page.wait_for_url("**/dashboard/admin/payroll?site_id=50300")
                 assert page.locator("#payrollProjectSelect").input_value() == "50300"
 
+                # Shared markup must also have shared computed geometry and controls.
+                def filter_styles():
+                    return page.locator('.project-scope-card').evaluate('''card => {
+                        const result = {};
+                        const fields = {
+                            '.project-scope-header': ['padding', 'gap', 'borderBottomWidth'],
+                            '.project-scope-body': ['padding', 'display'],
+                            '.project-scope-form': ['display', 'gap', 'flexDirection', 'alignItems'],
+                            '.project-scope-select': ['height', 'padding', 'borderRadius', 'borderWidth', 'backgroundColor', 'backgroundImage', 'appearance', 'fontSize'],
+                            '.project-scope-badge': ['padding', 'borderRadius', 'backgroundColor', 'fontSize', 'fontWeight'],
+                        };
+                        for (const [selector, properties] of Object.entries(fields)) {
+                            const style = getComputedStyle(card.querySelector(selector));
+                            result[selector] = Object.fromEntries(properties.map(key => [key, style[key]]));
+                        }
+                        result.cardGap = getComputedStyle(card).rowGap;
+                        return result;
+                    }''')
+
+                for width in (1440, 390):
+                    page.set_viewport_size({'width': width, 'height': 900})
+                    for theme in ('light', 'dark'):
+                        page.goto(f"http://127.0.0.1:{server.server_port}/dashboard/admin/attendance?site_id=50300")
+                        page.evaluate('theme => document.documentElement.dataset.theme = theme', theme)
+                        expected = filter_styles()
+                        page.goto(f"http://127.0.0.1:{server.server_port}/dashboard/admin/payroll?site_id=50300")
+                        page.evaluate('theme => document.documentElement.dataset.theme = theme', theme)
+                        assert filter_styles() == expected, (width, theme, filter_styles(), expected)
+                        assert page.locator('.project-scope-header').evaluate('el => getComputedStyle(el).padding') == '11px 18px'
+                        assert page.locator('.project-scope-body').evaluate('el => getComputedStyle(el).padding') == '13px 18px'
+                        assert page.locator('.project-scope-body').bounding_box()['height'] < 130
+                        assert page.locator('.project-scope-card #payrollSetupScopeAlert').count() == 0
+                        assert page.locator('#payrollSetupScopeAlert').is_visible()
+                        assert page.locator('.project-scope-card').evaluate('el => el.scrollWidth <= el.clientWidth')
+                        page.locator('.project-scope-card').screenshot(path=str(tmp_path / f'payroll-filter-{theme}-{width}.png'))
+                page.set_viewport_size({'width': 1440, 'height': 900})
+
                 # Step 5: Navigate to Work Schedule (Matriks Roster)
                 page.goto(f"http://127.0.0.1:{server.server_port}/dashboard/admin/rosters?site_id=50300")
                 assert page.locator("#roster-daily-project-filter").input_value() == "50300"

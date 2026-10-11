@@ -5471,6 +5471,42 @@ html[data-theme="light"] .rotation-setup-shift-kind { background:rgba(226,232,24
 .project-scope-badge strong {
   color: var(--text);
 }
+/* Attendance is the compact reference for these two shared-filter consumers.
+   Scope specificity protects the component from each workspace's panel styles. */
+:is(#attendanceWorkspace, #payrollWorkspace) .project-scope-header {
+  padding: 11px 18px;
+}
+:is(#attendanceWorkspace, #payrollWorkspace) .project-scope-body {
+  display: block;
+  padding: 13px 18px;
+}
+:is(#attendanceWorkspace, #payrollWorkspace) .project-scope-select-wrap {
+  display: block;
+  width: 100%;
+}
+:is(#attendanceWorkspace, #payrollWorkspace) .project-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--panel) 75%, var(--border));
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--muted);
+}
+:is(#attendanceWorkspace, #payrollWorkspace) .project-scope-badge strong {
+  font-weight: 800;
+}
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace) .project-scope-badge {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #64748b;
+}
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace) .project-scope-badge strong {
+  color: #0f172a;
+}
 @media (max-width: 768px) {
   .project-scope-form {
     flex-direction: column;
@@ -5481,6 +5517,14 @@ html[data-theme="light"] .rotation-setup-shift-kind { background:rgba(226,232,24
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
+  }
+  :is(#attendanceWorkspace, #payrollWorkspace) .project-scope-select-wrap {
+    /* In a column form, the desktop flex-basis would become 280px of height. */
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  :is(#attendanceWorkspace, #payrollWorkspace) .project-scope-form {
+    align-items: stretch;
   }
 }
 
