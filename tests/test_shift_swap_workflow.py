@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 import sqlite3
-import pytest
 
 import app as presensi
 from services import shift_swap_service

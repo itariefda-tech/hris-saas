@@ -3,7 +3,22 @@ from __future__ import annotations
 from datetime import datetime
 import sqlite3
 
-import pytest
+try:
+    import pytest
+except ImportError:
+    class _PytestFallback:
+        @staticmethod
+        def raises(expected_exception):
+            class _Context:
+                def __enter__(self):
+                    return self
+                def __exit__(self, exc_type, exc_val, exc_tb):
+                    if exc_type is None or not issubclass(exc_type, expected_exception):
+                        raise AssertionError(f"Expected {expected_exception}, but got {exc_type}")
+                    self.value = exc_val
+                    return True
+            return _Context()
+    pytest = _PytestFallback()
 
 import app as presensi
 
