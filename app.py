@@ -3826,11 +3826,37 @@ def create_app() -> Flask:
         flash("API key direvoke.")
         return redirect(url_for("tenant_api_keys_console"))
 
+    def _resolve_danru_approval_context(user):
+        danru_approval = {"enabled": False, "pending_count": 0, "url": "/dashboard/employee/shift-swap/danru"}
+        if not user:
+            return danru_approval
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if tenant_id:
+            from services import shift_swap_service
+            d_conn = _db_connect()
+            try:
+                assignment = _get_active_assignment(user.id)
+                site_id = int(assignment.get("site_id") or 0) if assignment else None
+                if shift_swap_service.is_danru_user(d_conn, tenant_id, user.id, site_id=site_id):
+                    delegation_on = shift_swap_service.get_delegation_setting(d_conn, tenant_id, site_id) if site_id else True
+                    if delegation_on:
+                        pending_items = shift_swap_service.list_requests(
+                            d_conn, tenant_id, status="PENDING_APPROVAL", for_danru_user_id=user.id, limit=50
+                        )
+                        danru_approval = {"enabled": True, "pending_count": len(pending_items), "url": "/dashboard/employee/shift-swap/danru"}
+            except Exception:
+                current_app.logger.exception("Error checking Danru approval in dashboard context")
+            finally:
+                d_conn.close()
+        return danru_approval
+
     @app.route("/dashboard/pegawai", methods=["GET"])
     def dashboard_employee():
         user = _current_user()
         _require_role(user, EMPLOYEE_ROLES)
         context = _employee_dashboard_context(user)
+        danru_approval = _resolve_danru_approval_context(user)
+        context["danru_approval"] = danru_approval
         if (request.args.get("v") or "").strip() == "2":
             context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user, "preview")
             context["is_dashboard_v2_preview"] = True
@@ -3868,26 +3894,6 @@ def create_app() -> Flask:
             _employee_dashboard_v2_attendance_report_payload(user)
             if request.args.get("report") == "1" else None
         )
-        danru_approval = {"enabled": False, "pending_count": 0, "url": "/dashboard/employee/shift-swap/danru"}
-        tenant_id = _resolve_tenant_id_for_user(user)
-        if tenant_id and user:
-            from services import shift_swap_service
-            d_conn = _db_connect()
-            try:
-                assignment = _get_active_assignment(user.id)
-                site_id = int(assignment.get("site_id") or 0) if assignment else None
-                if shift_swap_service.is_danru_user(d_conn, tenant_id, user.id, site_id=site_id):
-                    delegation_on = shift_swap_service.get_delegation_setting(d_conn, tenant_id, site_id) if site_id else True
-                    if delegation_on:
-                        pending_items = shift_swap_service.list_requests(
-                            d_conn, tenant_id, status="PENDING_APPROVAL", for_danru_user_id=user.id, limit=50
-                        )
-                        danru_approval = {"enabled": True, "pending_count": len(pending_items), "url": "/dashboard/employee/shift-swap/danru"}
-            except Exception:
-                current_app.logger.exception("Error checking Danru approval in legacy dashboard")
-            finally:
-                d_conn.close()
-        context["danru_approval"] = danru_approval
         return render_template("dashboard/employee.html", **context)
 
     @app.route("/dashboard/pegawai-enterprise", methods=["GET"])
@@ -3897,6 +3903,7 @@ def create_app() -> Flask:
         if not _employee_dashboard_enterprise_enabled(user):
             return redirect(url_for("dashboard_employee"))
         context = _employee_dashboard_context(user)
+        context["danru_approval"] = _resolve_danru_approval_context(user)
         context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user, "home")
         context["is_dashboard_v2_preview"] = False
         return render_template(
@@ -3909,6 +3916,7 @@ def create_app() -> Flask:
         user = _current_user()
         _require_role(user, EMPLOYEE_ROLES)
         context = _employee_dashboard_context(user)
+        context["danru_approval"] = _resolve_danru_approval_context(user)
         context["dashboard_v2_payload"] = _employee_dashboard_v2_payload(user, "preview")
         context["is_dashboard_v2_preview"] = True
         return render_template("dashboard/employee_v2.html", **context)
@@ -57190,6 +57198,8 @@ def _init_db() -> None:
         _ensure_employee_capability_schema(conn)
         _ensure_client_identity_indexes(conn)
         _ensure_platform_owner_from_env(conn)
+        from services.shift_swap_service import ensure_schema as ensure_shift_swap_schema
+        ensure_shift_swap_schema(conn)
 
         if ENABLE_SEED_DATA:
             _seed_users(conn)

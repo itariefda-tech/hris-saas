@@ -317,3 +317,68 @@ def test_superadmin_fallback_takeover_and_rejection(duty_coverage_app):
     assert swap_row["status"] in ("REJECTED", "CANCELLED")
     assert "tidak memungkinkan" in swap_row["decision_note"]
     conn.close()
+
+
+def test_danru_dashboard_banner_visibility_and_toggle(duty_coverage_app):
+    application, db_path, contexts, tenant_id, _ = duty_coverage_app
+    context = contexts[tenant_id]
+    data = _setup_shift_swap_scenario(db_path, context)
+    csrf_hdr = {"X-CSRF-Token": "duty-coverage-csrf"}
+
+    # 1. Create a pending swap request for Danru's site
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    shift_swap_service.create_swap_request(
+        conn,
+        tenant_id=tenant_id,
+        requester_user_id=data["requester_user_id"],
+        requester_date=data["target_date"],
+        counterpart_employee_id=data["partner_employee_id"],
+        counterpart_date=data["target_date"],
+        reason="Uji Danru banner visibility",
+    )
+    conn.commit()
+    conn.close()
+
+    # 2. Log in as Danru and check dashboards
+    with application.test_client() as client:
+        _login(client, context, role="employee", user_id=data["danru_user_id"], email=data["danru_email"])
+
+        # Legacy dashboard /dashboard/pegawai
+        resp_legacy = client.get("/dashboard/pegawai")
+        assert resp_legacy.status_code == 200
+        assert b"Approval Tukar Jaga" in resp_legacy.data
+        assert b"/dashboard/employee/shift-swap/danru" in resp_legacy.data
+        assert b"1 Antrean" in resp_legacy.data
+
+        # V2 dashboard /dashboard/pegawai-v2
+        resp_v2 = client.get("/dashboard/pegawai-v2")
+        assert resp_v2.status_code == 200
+        assert b"Approval Tukar Jaga" in resp_v2.data
+        assert b"/dashboard/employee/shift-swap/danru" in resp_v2.data
+
+        # Alias URL /dashboard/employee/shift-swap/danru-approvals
+        resp_alias = client.get("/dashboard/employee/shift-swap/danru-approvals")
+        assert resp_alias.status_code == 200
+
+    # 3. Disable delegation for the site as Admin
+    with application.test_client() as admin_client:
+        _login(admin_client, context)
+        toggle_resp = admin_client.post(
+            "/api/admin/approvals/shift-swap/delegation",
+            json={"site_id": data["site_id"], "enabled": False},
+            headers=csrf_hdr,
+        )
+        assert toggle_resp.status_code == 200
+
+    # 4. Danru logs in again: banner should now be hidden!
+    with application.test_client() as client:
+        _login(client, context, role="employee", user_id=data["danru_user_id"], email=data["danru_email"])
+
+        resp_legacy_off = client.get("/dashboard/pegawai")
+        assert resp_legacy_off.status_code == 200
+        assert b"Approval Tukar Jaga" not in resp_legacy_off.data
+
+        resp_v2_off = client.get("/dashboard/pegawai-v2")
+        assert resp_v2_off.status_code == 200
+        assert b"Approval Tukar Jaga" not in resp_v2_off.data

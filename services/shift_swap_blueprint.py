@@ -166,6 +166,7 @@ def shift_swap_bp(app_module) -> Blueprint:
     # -------------------------------------------------------------------------
 
     @bp.route("/dashboard/employee/shift-swap/danru", methods=["GET"])
+    @bp.route("/dashboard/employee/shift-swap/danru-approvals", methods=["GET"])
     def danru_workspace():
         user = _user()
         if not user:
