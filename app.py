@@ -29745,14 +29745,24 @@ def _update_user_basic(
 def _update_user_password(user_id: int, password: str, must_change_password: int) -> None:
     conn = _db_connect()
     try:
+        now_ts = _now_ts()
         conn.execute(
             """
             UPDATE users
             SET password_hash = ?, must_change_password = ?, updated_at = ?
             WHERE id = ?
             """,
-            (_generate_password_hash(password), must_change_password, _now_ts(), user_id),
+            (_generate_password_hash(password), must_change_password, now_ts, user_id),
         )
+        if must_change_password and _table_exists(conn, "employee_account_provisionings"):
+            conn.execute(
+                """
+                UPDATE employee_account_provisionings
+                SET status = 'SETUP_PENDING', updated_at = ?
+                WHERE user_id = ? AND status = 'READY'
+                """,
+                (now_ts, user_id),
+            )
     finally:
         conn.commit()
         conn.close()

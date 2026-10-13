@@ -265,3 +265,106 @@ def test_mobile_forgot_password_delivery(mobile_onboarding_db, monkeypatch):
     )
     assert forgot_resp.status_code == 200, forgot_resp.get_json()
 
+
+def test_mobile_onboarding_password_reset_by_admin_succeeds_when_provisioning_was_ready(mobile_onboarding_db):
+    app = mobile_onboarding_db["app"]
+    client = app.test_client()
+    headers = {
+        "X-Mobile-Platform": "android",
+        "X-Mobile-App-Version": "1.0.0",
+        "X-Mobile-Build": "100",
+        "X-Mobile-API-Version": "1",
+    }
+    email = mobile_onboarding_db["email"]
+    temp_pass = mobile_onboarding_db["temp_password"]
+
+    # 1. Complete onboarding first time
+    jpeg = _synthetic_jpeg()
+    photo_resp = client.post(
+        "/api/v1/mobile/auth/onboarding/photo",
+        data={
+            "email": email,
+            "password": temp_pass,
+            "capture_source": "camera",
+            "photo": (io.BytesIO(jpeg), "selfie.jpg", "image/jpeg"),
+        },
+        content_type="multipart/form-data",
+        headers=headers,
+    )
+    assert photo_resp.status_code == 200
+
+    new_pass1 = "PermanentPass123!"
+    pass_resp = client.post(
+        "/api/v1/mobile/auth/onboarding/password",
+        json={
+            "email": email,
+            "new_password": new_pass1,
+            "new_password2": new_pass1,
+            "login_attempt_id": "c0000000-0000-4000-8000-000000000010",
+            "device": {"installation_id": "inst-1234567890123456", "label": "Pixel 8", "os_version": "14"},
+        },
+        headers=headers,
+    )
+    assert pass_resp.status_code == 201
+
+    # Verify database state is READY
+    conn = sqlite3.connect(presensi.DB_PATH)
+    conn.row_factory = sqlite3.Row
+    p_row = conn.execute("SELECT * FROM employee_account_provisionings WHERE user_id=?", (mobile_onboarding_db["provisioning"]["user_id"],)).fetchone()
+    assert p_row["status"] == "READY"
+
+    # 2. Admin resets password to a temporary password via _update_user_password (e.g. from admin settings)
+    admin_temp_pass = "AdminTempPass999!"
+    presensi._update_user_password(mobile_onboarding_db["provisioning"]["user_id"], admin_temp_pass, 1)
+    conn.close()
+
+    # 3. Employee attempts mobile login with admin temporary password
+    login_resp = client.post(
+        "/api/v1/mobile/auth/login",
+        json={
+            "email": email,
+            "password": admin_temp_pass,
+            "login_attempt_id": "c0000000-0000-4000-8000-000000000011",
+            "device": {"installation_id": "inst-1234567890123456", "label": "Pixel 8", "os_version": "14"},
+        },
+        headers=headers,
+    )
+    assert login_resp.status_code == 403
+    body = login_resp.get_json()
+    assert body["code"] == "ONBOARDING_REQUIRED"
+    assert "onboarding" in body
+    onboarding = body["onboarding"]
+    assert onboarding["photo_complete"] is True
+    assert onboarding["password_complete"] is False
+
+    # 4. Employee sets a new permanent password on onboarding gate
+    new_permanent_pass = "BrandNewPermanentPass888!"
+    pass_resp2 = client.post(
+        "/api/v1/mobile/auth/onboarding/password",
+        json={
+            "email": email,
+            "new_password": new_permanent_pass,
+            "new_password2": new_permanent_pass,
+            "login_attempt_id": "c0000000-0000-4000-8000-000000000012",
+            "device": {"installation_id": "inst-1234567890123456", "label": "Pixel 8", "os_version": "14"},
+        },
+        headers=headers,
+    )
+    assert pass_resp2.status_code == 201, pass_resp2.get_json()
+    data2 = pass_resp2.get_json()["data"]
+    access_token2 = data2["access_token"]
+    assert access_token2.startswith("ma_")
+
+    # 5. Access /me succeeds
+    me_resp = client.get(
+        "/api/v1/mobile/me",
+        headers={
+            **headers,
+            "Authorization": f"Bearer {access_token2}",
+            "X-Mobile-Device-Session-ID": data2["device_session_id"],
+        },
+    )
+    assert me_resp.status_code == 200
+    assert me_resp.get_json()["data"]["email"] == email
+
+

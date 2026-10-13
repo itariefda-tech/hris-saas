@@ -100,7 +100,67 @@ class AccountOnboardingService:
             """,
             (user_id,),
         ).fetchone()
-        return dict(row) if row else None
+        if row:
+            return dict(row)
+
+        user_row = self.conn.execute(
+            """
+            SELECT u.id AS user_id, u.email, u.name, u.role, u.is_active AS user_is_active,
+                   u.must_change_password, u.selfie_path, u.tenant_id AS user_tenant_id
+            FROM users u
+            WHERE u.id=? AND u.role='employee' AND u.is_active=1
+            """,
+            (user_id,),
+        ).fetchone()
+        if not user_row or not user_row["user_tenant_id"]:
+            return None
+
+        emp_rows = self.conn.execute(
+            """
+            SELECT e.id AS employee_id, e.is_active AS employee_is_active,
+                   e.deleted_at AS employee_deleted_at, e.tenant_id AS employee_tenant_id
+            FROM employees e
+            WHERE e.tenant_id=? AND e.deleted_at IS NULL
+              AND (e.id=? OR lower(trim(e.email))=lower(trim(?)))
+            ORDER BY (CASE WHEN e.id=? THEN 0 ELSE 1 END)
+            LIMIT 2
+            """,
+            (user_row["user_tenant_id"], user_id, user_row["email"], user_id),
+        ).fetchall()
+        if len(emp_rows) != 1:
+            return None
+
+        emp = emp_rows[0]
+        now = self._now_text()
+        initial_status = "SETUP_PENDING" if user_row["must_change_password"] else "READY"
+        self.conn.execute(
+            """
+            INSERT INTO employee_account_provisionings (
+                tenant_id, employee_id, user_id, status, credential_version,
+                credential_issued_at, created_by_user_id, updated_by_user_id,
+                created_at, updated_at
+            ) VALUES (?,?,?,?,1,?,?,?,?,?)
+            """,
+            (
+                user_row["user_tenant_id"], emp["employee_id"], user_id, initial_status,
+                now, user_id, user_id, now, now,
+            ),
+        )
+        new_row = self.conn.execute(
+            """
+            SELECT p.*,u.email,u.name,u.role,u.is_active AS user_is_active,
+                   u.must_change_password,u.selfie_path,u.tenant_id AS user_tenant_id,
+                   e.is_active AS employee_is_active,e.deleted_at AS employee_deleted_at,
+                   e.tenant_id AS employee_tenant_id
+            FROM employee_account_provisionings p
+            JOIN users u ON u.id=p.user_id
+            JOIN employees e ON e.id=p.employee_id
+            WHERE p.user_id=?
+            LIMIT 1
+            """,
+            (user_id,),
+        ).fetchone()
+        return dict(new_row) if new_row else None
 
     @staticmethod
     def _parse_expiry(value: Any) -> datetime | None:
@@ -131,13 +191,16 @@ class AccountOnboardingService:
         password_complete = int(row.get("must_change_password") or 0) == 0
         status = str(row.get("status") or "").upper()
         consistent_ready = status == "READY" and photo_complete and password_complete and identity_valid
-        access_state = "READY" if consistent_ready else status
         if not identity_valid:
             access_state = "INVALID_IDENTITY"
         elif status == "SETUP_PENDING" and expired:
             access_state = "EXPIRED"
-        elif status == "READY" and not consistent_ready:
-            access_state = "INCONSISTENT"
+        elif status in {"SETUP_PENDING", "READY"} and not consistent_ready:
+            access_state = "SETUP_PENDING"
+        elif consistent_ready:
+            access_state = "READY"
+        else:
+            access_state = status
         return {
             "provisioning_id": int(row["id"]),
             "tenant_id": int(row["tenant_id"]),
@@ -187,7 +250,9 @@ class AccountOnboardingService:
             raise EmployeeServiceForbidden("Password sementara sudah kedaluwarsa. Hubungi admin untuk membuat kode baru.")
         if state["access_state"] == "INVALID_IDENTITY":
             raise EmployeeServiceForbidden("Identity Employee tidak lagi valid untuk onboarding.")
-        if state["status"] != "SETUP_PENDING":
+        if state["status"] not in {"SETUP_PENDING", "READY"} or (state["status"] == "READY" and state.get("ready")):
+            if state.get("ready"):
+                raise EmployeeValidationError("Onboarding sudah selesai.")
             raise EmployeeValidationError("Onboarding tidak lagi berada pada status Setup pending.")
         return normalized, state
 
@@ -292,7 +357,7 @@ class AccountOnboardingService:
             """
             UPDATE employee_account_provisionings
             SET status='READY',updated_by_user_id=?,updated_at=?
-            WHERE id=? AND status='SETUP_PENDING'
+            WHERE id=? AND status IN ('SETUP_PENDING', 'READY')
             """,
             (normalized.user_id, now, state["provisioning_id"]),
         )
