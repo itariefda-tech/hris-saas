@@ -205,6 +205,30 @@ matriks atau daftar hasil. Tanggal Mulai pada form menjadi input authoring mandi
 Bulan matriks tidak membatasi tanggal tersebut. Preview/Apply tetap memakai
 validasi dan writer canonical. Hasil Apply membuka halaman Matriks Roster pada
 Project/periode hasil.
+
+**Lanjutkan Roster** tersedia dari Matriks, Tabel, dan Add Roster untuk Project
+terpilih. Semua tombol menuju satu flow authoring di Add Roster → Roster Group.
+Operator memilih regu pada pola aktif yang tersimpan, menentukan tanggal (maksimal
+31 hari), melakukan Preview Kelanjutan, kemudian Apply Preview. Default tanggal
+adalah periode gaji berikutnya berdasarkan `sites.payroll_cutoff_scheme`; periode
+16 September–15 Oktober menghasilkan default 16 Oktober–15 November. Tanggal
+authoring tetap dapat diubah secara independen.
+
+Kelanjutan memakai generator Rotation existing: posisi siklus dihitung dari
+`template.effective_from`, tanggal target, dan `crew.phase_offset_days`, bukan
+dari tanggal awal batch baru. Preview menampilkan posisi pola sehari sebelum
+tanggal mulai dan posisi awal kelanjutan per regu, termasuk nomor hari dalam
+Shift berulang. Contoh Pagi hari ke-1 diteruskan menjadi Pagi hari ke-2.
+Perubahan insidental pada roster tidak menggeser siklus tersimpan. Roster Harian
+tanpa pola Group tidak digunakan untuk menebak siklus.
+
+Request kelanjutan mengikat `continuation_site_id` ke pola Project canonical dan
+mewajibkan pilihan regu. Preview/batch/checksum, validasi Assignment/Membership,
+tenant/Client scope, dan writer `employee_rosters` existing tetap digunakan.
+Roster yang sudah ada, termasuk locked, dipertahankan; Apply merevalidasi sumber,
+bersifat atomik dan idempotent. Setelah Apply, matriks membuka periode yang
+mencakup tanggal awal hasil. Tidak ada schema, Shift, Crew, atau pola baru yang
+dibuat oleh flow kelanjutan.
 Pada entrypoint Project Workspace, Project sudah dikunci oleh context URL canonical
 `sites.id`; form Roster Harian tidak meminta pemilihan Site/Project kedua dan langsung
 memuat Employee Assignment serta Shift yang berada dalam Project tersebut.

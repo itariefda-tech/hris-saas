@@ -1,0 +1,33 @@
+<section class="card rotation-card roster-continuation" aria-labelledby="rosterContinueTitle">
+  <div class="section-head"><div><h3 id="rosterContinueTitle">Lanjutkan Roster</h3>
+    <p>Gunakan pola dan posisi regu yang sudah tersimpan. Tanggal mulai tidak mengulang siklus dari awal.</p>
+  </div></div>
+  <p class="muted">Tanggal awal diisi dari periode berikutnya pada Project ini dan dapat disesuaikan. Preview wajib sebelum diterapkan; roster yang sudah ada tetap dipertahankan.</p>
+  {% for pattern in continuation_templates %}
+  {% set crews = rotation.existing_active_crews|selectattr('template_id', 'equalto', pattern.id)|list %}
+  {% if crews %}
+  {% set saved = rotation.selected_batch.request if rotation.selected_batch and rotation.selected_batch.request.template_id == pattern.id else none %}
+  <form method="post" action="{{ url_for('admin.roster_rotation_preview') }}" class="roster-continuation-form" data-roster-continuation-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="continuation" value="1" />
+    <input type="hidden" name="template_id" value="{{ pattern.id }}" />
+    <input type="hidden" name="site_id" value="{{ filters.site_id }}" />
+    <input type="hidden" name="month" value="{{ matrix_month_key }}" />
+    <h4>{{ pattern.name }} · v{{ pattern.version }}</h4>
+    <p class="muted">Siklus {{ pattern.cycle_length_days }} hari · tanggal acuan {{ pattern.effective_from|ddmmyyyy }} · {{ pattern.work_mode_name or 'Work Mode pola' }}</p>
+    <fieldset class="roster-continuation-crews"><legend>Pilih regu</legend>
+      {% for crew in crews %}<label><input type="checkbox" name="crew_ids" value="{{ crew.id }}"{% if not saved or crew.id in saved.crew_ids %} checked{% endif %} /> {{ crew.name }}</label>{% endfor %}
+    </fieldset>
+    <div class="project-filter">
+      <div class="form-row"><label for="continue-from-{{ pattern.id }}">Tanggal Mulai</label><input class="input" type="date" id="continue-from-{{ pattern.id }}" name="date_from" value="{{ saved.date_from if saved else continuation_date_from }}" min="{{ pattern.effective_from }}" required /></div>
+      <div class="form-row"><label for="continue-to-{{ pattern.id }}">Tanggal Selesai</label><input class="input" type="date" id="continue-to-{{ pattern.id }}" name="date_to" value="{{ saved.date_to if saved else continuation_date_to }}" min="{{ pattern.effective_from }}"{% if pattern.effective_to %} max="{{ pattern.effective_to }}"{% endif %} required /></div>
+      <button class="btn primary" type="submit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg>Preview Kelanjutan</button>
+    </div>
+    <p class="muted">Maksimal 31 hari per preview. Keanggotaan dan Assignment harus berlaku pada tanggal hasil.</p>
+  </form>
+  {% endif %}
+  {% else %}
+  <p class="alert info" role="status">Belum ada pola Group aktif pada Project ini. Pilih Project yang memiliki pola dan regu tersimpan.</p>
+  {% endfor %}
+  {% if continuation_templates and not rotation.existing_active_crews %}<p class="alert info" role="status">Belum ada regu aktif yang dapat dilanjutkan pada Project ini.</p>{% endif %}
+</section>

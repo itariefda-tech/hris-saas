@@ -68338,6 +68338,11 @@ def _shift_rotation_request(payload: dict, actor: User | None) -> dict:
         }
     )
     policy_id = int((payload or {}).get("work_mode_policy_id") or 0) or None
+    continuation_site_id = None
+    if (payload or {}).get("continuation") == "1":
+        continuation_site_id = _shift_rotation_positive_int(payload.get("site_id"), "Project")
+        if not crew_ids:
+            raise ValueError("Pilih minimal satu regu untuk melanjutkan roster.")
     return {
         "tenant_id": tenant_id,
         "client_scope_id": _shift_rotation_actor_client_scope(actor),
@@ -68347,6 +68352,7 @@ def _shift_rotation_request(payload: dict, actor: User | None) -> dict:
         "date_to": date_keys[-1],
         "work_mode_policy_id": policy_id,
         "notes": _clean_company_profile_text((payload or {}).get("notes"), 500) or None,
+        **({"continuation_site_id": continuation_site_id} if continuation_site_id else {}),
     }
 
 
@@ -68362,6 +68368,8 @@ def _shift_rotation_collect_source_with_conn(
     ).fetchone()
     if not template or int(template["tenant_id"] or 0) != tenant_id:
         raise ValueError("Template Rotation tidak ditemukan atau di luar tenant.")
+    if request_payload.get("continuation_site_id") and int(template["site_id"] or 0) != request_payload["continuation_site_id"]:
+        raise ValueError("Pola kelanjutan roster tidak berada pada Project terpilih.")
     client_scope_id = int(request_payload.get("client_scope_id") or 0) or None
     if client_scope_id is not None and int(template["client_id"] or 0) != client_scope_id:
         raise ValueError("Template Rotation berada di luar Client scope actor.")
@@ -68639,6 +68647,27 @@ def _shift_rotation_plan(request_payload: dict, source_state: dict) -> dict:
     policy = source_state["work_mode_policy"]
     anchor = datetime.strptime(template["effective_from"], "%Y-%m-%d").date()
 
+    def cycle_position(index):
+        # Day number within a repeated shift segment; also handle a segment
+        # spanning the cycle boundary without resetting its day number.
+        length = len(days)
+        offset = 0
+        while offset < length - 1 and days[(index - offset - 1) % length] == days[index]:
+            offset += 1
+        shift_day = index + 1 if offset == length - 1 else offset + 1
+        return f"{shifts[days[index]]['name']} · hari ke-{shift_day} (siklus {index + 1}/{length})"
+
+    continuation = []
+    if request_payload.get("continuation_site_id"):
+        for crew in crews.values():
+            index = ((date.fromisoformat(date_keys[0]) - anchor).days + int(crew["phase_offset_days"])) % len(days)
+            continuation.append({
+                "crew_name": crew["name"],
+                "previous_date": (date.fromisoformat(date_keys[0]) - timedelta(days=1)).isoformat(),
+                "previous_position": cycle_position((index - 1) % len(days)),
+                "next_date": date_keys[0], "next_position": cycle_position(index),
+            })
+
     memberships_by_key: dict[tuple[int, str], list[dict]] = {}
     for membership in source_state["memberships"]:
         crew = crews.get(int(membership["crew_id"]))
@@ -68751,6 +68780,7 @@ def _shift_rotation_plan(request_payload: dict, source_state: dict) -> dict:
             "client_id": int(crew["client_id"]),
             "site_id": int(crew["site_id"]),
             "cycle_index": cycle_index,
+            "cycle_position": cycle_position(cycle_index),
             "shift_id": shift_id,
             "shift_name": shift["name"],
             "payload": payload,
@@ -68790,6 +68820,7 @@ def _shift_rotation_plan(request_payload: dict, source_state: dict) -> dict:
         "request": request_payload,
         "summary": summary,
         "rows": rows,
+        "continuation": continuation,
     }
 
 
@@ -69218,6 +69249,8 @@ def _shift_rotation_preview_from_form(form: dict, actor: User) -> dict:
             "date_to": form.get("date_to"),
             "work_mode_policy_id": form.get("work_mode_policy_id"),
             "notes": form.get("notes"),
+            "continuation": form.get("continuation"),
+            "site_id": form.get("site_id"),
         },
         actor,
     )
@@ -90419,6 +90452,13 @@ def admin_bp() -> Blueprint:
             signatures=all_signatures,
         )
 
+        continuation_start = (date.fromisoformat(matrix_date_to) + timedelta(days=1)).isoformat()
+        continuation_period = _roster_matrix_period(matrix_site, legacy_period_start=continuation_start)
+        continuation_templates = [
+            template for template in (rotation_context or {}).get("active_templates", [])
+            if site_id and int(template.get("site_id") or 0) == site_id
+        ]
+
         return render_template(
             "dashboard/admin_rosters.html",
             user=user,
@@ -90437,6 +90477,10 @@ def admin_bp() -> Blueprint:
             ),
             roster_workspace_url=roster_workspace_url,
             roster_page=roster_page,
+            roster_continuation=request.args.get("rotation_view") == "continue",
+            continuation_templates=continuation_templates,
+            continuation_date_from=continuation_period["date_from"],
+            continuation_date_to=continuation_period["date_to"],
             show_roster_authoring=roster_page == "add",
             show_roster_matrix=roster_page == "matrix",
             show_roster_table=roster_page == "table",
@@ -91489,10 +91533,11 @@ def admin_bp() -> Blueprint:
             return redirect(
                 _roster_workspace_return_url(user,
                     roster_tab="rotation",
-                    rotation_view="generate",
+                    rotation_view="continue" if request.form.get("continuation") == "1" else "generate",
+                    roster_page="add",
                     batch_key=result["batch_key"],
                     site_id=(request.form.get("site_id") or "").strip(),
-                    month=(_normalize_date_input(request.form.get("date_from")) or request.form.get("month") or "")[:7],
+                    month=request.form.get("month") if request.form.get("continuation") == "1" else (_normalize_date_input(request.form.get("date_from")) or request.form.get("month") or "")[:7],
                 )
             )
         except ValueError as err:
@@ -91500,9 +91545,10 @@ def admin_bp() -> Blueprint:
         return redirect(
             _roster_workspace_return_url(user,
                 roster_tab="rotation",
-                rotation_view="generate",
+                rotation_view="continue" if request.form.get("continuation") == "1" else "generate",
+                roster_page="add",
                 site_id=(request.form.get("site_id") or "").strip(),
-                month=(_normalize_date_input(request.form.get("date_from")) or request.form.get("month") or "")[:7],
+                month=request.form.get("month") if request.form.get("continuation") == "1" else (_normalize_date_input(request.form.get("date_from")) or request.form.get("month") or "")[:7],
             )
         )
 
@@ -91512,7 +91558,14 @@ def admin_bp() -> Blueprint:
         _require_hr_or_client_admin(user)
         batch_key = (request.form.get("batch_key") or "").strip()
         month_key = (request.form.get("month") or _today_key()[:7]).strip()
+        continuation_batch = None
         try:
+            batch = _shift_rotation_get_batch(batch_key, user)
+            if batch and batch["request"].get("continuation_site_id"):
+                continuation_batch = batch
+                scoped_site = request.form.get("project_site_id") or request.form.get("site_id")
+                if scoped_site and str(scoped_site) != str(batch["request"]["continuation_site_id"]):
+                    raise ValueError("Batch kelanjutan berada di luar Project terpilih.")
             result = _shift_rotation_apply_batch(
                 batch_key,
                 (request.form.get("source_checksum") or "").strip(),
@@ -91520,6 +91573,12 @@ def admin_bp() -> Blueprint:
             )
             replay_label = " (idempotent replay)" if result.get("idempotent_replay") else ""
             flash(f"Rotation & Crew diterapkan: {result['processed']} roster{replay_label}.")
+            if continuation_batch:
+                return redirect(_roster_workspace_return_url(
+                    user, roster_page="matrix", roster_tab="rotation",
+                    site_id=continuation_batch["request"]["continuation_site_id"],
+                    matrix_date=continuation_batch["request"]["date_from"],
+                ))
             if user and user.role == "client_admin":
                 return redirect(_roster_workspace_return_url(user,
                     roster_tab="rotation",
@@ -91536,7 +91595,9 @@ def admin_bp() -> Blueprint:
         return redirect(
             _roster_workspace_return_url(user,
                 roster_tab="rotation",
-                rotation_view="generate",
+                rotation_view="continue" if continuation_batch else "generate",
+                roster_page="add",
+                site_id=continuation_batch["request"]["continuation_site_id"] if continuation_batch else request.form.get("site_id") or "",
                 batch_key=batch_key,
             )
         )

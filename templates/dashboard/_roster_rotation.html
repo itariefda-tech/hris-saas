@@ -9,6 +9,9 @@
     Schema Rotation &amp; Crew belum siap. Jalankan migration ledger RCR-1 sebelum memakai UI ini.
   </div>
   {% else %}
+  {% if roster_continuation %}
+  {% include "dashboard/_roster_continue.html" %}
+  {% else %}
   {% include "dashboard/_roster_group_setup.html" %}
   <section class="rotation-existing-setup"{% if not rotation.existing_crews %} hidden{% endif %}>
   <div class="rotation-layout rotation-crews-layout" id="rotationExistingContent">
@@ -153,6 +156,7 @@
     </div>
   </div>
 
+  {% endif %}
   {% if rotation.selected_batch %}
     {% set batch = rotation.selected_batch %}{% set preview = batch.preview %}
     <section class="card rotation-card" data-rotation-preview data-batch-key="{{ batch.batch_key }}">
@@ -160,6 +164,12 @@
       <div class="rotation-summary-grid" aria-live="polite">
         <div><strong>{{ preview.summary.candidate_count }}</strong><span>Candidate</span></div><div><strong>{{ preview.summary.would_create }}</strong><span>Akan dibuat</span></div><div><strong>{{ preview.summary.unchanged + preview.summary.existing_preserved + preview.summary.locked_preserved }}</strong><span>Dipertahankan</span></div><div><strong>{{ preview.summary.error }}</strong><span>Error</span></div>
       </div>
+      {% if preview.continuation %}
+      <p class="muted">Kelanjutan mengikuti pola tersimpan. Perubahan roster insidental tidak menggeser siklus regu.</p>
+      <div class="table-wrap"><table class="table" aria-label="Kelanjutan posisi siklus"><thead><tr><th>Regu</th><th>Posisi pola sebelumnya</th><th>Posisi pola awal kelanjutan</th></tr></thead><tbody>
+        {% for item in preview.continuation %}<tr><td>{{ item.crew_name }}</td><td>{{ item.previous_date|ddmmyyyy }}<br>{{ item.previous_position }}</td><td>{{ item.next_date|ddmmyyyy }}<br>{{ item.next_position }}</td></tr>{% endfor %}
+      </tbody></table></div>
+      {% endif %}
       <div class="table-wrap"><table class="table table-wide" aria-label="Persisted preview Rotation dan Crew"><thead><tr><th>Employee</th><th>Crew</th><th>Tanggal</th><th>Shift</th><th>Hasil</th></tr></thead><tbody>{% for row in preview.rows[:300] %}<tr><td><strong>{{ row.employee_name }}</strong></td><td>{{ row.crew_name or '-' }}</td><td>{{ row.roster_date|ddmmyyyy }}</td><td>{{ row.shift_name or '-' }}</td><td><span class="badge {% if row.action == 'would_create' %}success{% elif row.action == 'error' %}rejected{% else %}secondary{% endif %}">{{ row.action }}</span><br><span class="muted">{{ row.message }}</span></td></tr>{% else %}<tr><td colspan="5" class="muted">Tidak ada candidate pada preview.</td></tr>{% endfor %}</tbody></table></div>
       {% if preview.rows|length > 300 %}<p class="muted">Menampilkan 300 dari {{ preview.rows|length }} hasil.</p>{% endif %}
       {% if batch.status == 'dry_run_completed' %}

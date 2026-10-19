@@ -133,6 +133,11 @@
     shell.querySelectorAll("form").forEach(function (form) {
       if (form.hasAttribute("data-roster-group-setup")) return;
       form.addEventListener("submit", function (event) {
+        if (form.hasAttribute("data-roster-continuation-form") && !form.querySelector('input[name="crew_ids"]:checked')) {
+          event.preventDefault();
+          window.alert("Pilih minimal satu regu untuk melanjutkan roster.");
+          return;
+        }
         var message = form.dataset.confirm;
         if (message && !window.confirm(message)) {
           event.preventDefault();

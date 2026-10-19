@@ -1,0 +1,28 @@
+.roster-continuation-actions { display: flex; margin: 0 0 16px; flex-wrap: wrap; }
+.roster-continuation-actions .btn { flex: 0 1 auto; }
+.roster-continuation {
+  border-radius: 16px;
+  padding: 18px 20px;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
+  box-shadow: 0 4px 16px rgba(0,0,0,.04);
+}
+html[data-theme="light"] .roster-continuation {
+  background: linear-gradient(145deg, #ffffff, #f8fafc);
+  border-color: rgba(226,232,240,.95);
+  box-shadow: 0 3px 12px rgba(148,163,184,.1), 0 1px 2px rgba(148,163,184,.05);
+}
+.roster-continuation-form + .roster-continuation-form { margin-top: 20px; border-top: 1px solid var(--border); }
+.roster-continuation-crews { display: flex; flex-wrap: wrap; gap: 16px; border: 0; padding: 0; margin: 16px 0; }
+.roster-continuation-crews legend { margin-bottom: 8px; font-weight: 750; }
+.roster-continuation-crews label { display: flex; align-items: center; gap: 6px; }
+.roster-continuation .project-filter { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; padding: 16px 20px; border-radius: 16px; border: 1px solid var(--border); background: var(--panel); }
+.roster-continuation .form-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.roster-continuation .form-row label { font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.roster-continuation .input { height: 40px; border-radius: 10px; border: 1.5px solid var(--border); font-size: 13.5px; box-sizing: border-box; }
+.roster-continuation .input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); outline: none; }
+.roster-continuation .btn.primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 20px; border-radius: 10px; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; font-weight: 750; }
+@media (max-width: 600px) {
+  .roster-continuation .project-filter > * { width: 100%; }
+  .roster-continuation { padding: 16px; }
+}
