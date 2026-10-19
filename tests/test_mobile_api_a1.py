@@ -205,6 +205,41 @@ def test_profile_photo_empty_and_corrupt_states(mobile_api_a1, tmp_path, monkeyp
     assert "bad.jpg" not in unavailable.get_data(as_text=True)
 
 
+def test_update_profile_photo_endpoint(mobile_api_a1, tmp_path, monkeypatch):
+    import io
+    from PIL import Image
+
+    root = tmp_path / "uploads"
+    (root / "profiles").mkdir(parents=True)
+    monkeypatch.setenv("PRESENSI_UPLOAD_ROOT", str(root))
+
+    client = mobile_api_a1["app"].test_client()
+    tokens = _login(client, mobile_api_a1["users"][0]).get_json()["data"]
+    endpoint = "/api/v1/mobile/me/profile-photo"
+
+    # Test without photo
+    no_file = client.post(endpoint, headers=_auth_headers(tokens), data={})
+    assert no_file.status_code == 400
+    assert no_file.get_json()["code"] == "PHOTO_REQUIRED"
+
+    # Test with valid photo
+    buffer = io.BytesIO()
+    Image.new("RGB", (100, 100), "green").save(buffer, format="JPEG")
+    buffer.seek(0)
+    data = {"photo": (buffer, "new_selfie.jpg", "image/jpeg")}
+    success = client.post(endpoint, headers=_auth_headers(tokens), data=data, content_type="multipart/form-data")
+    assert success.status_code == 200
+    res_body = success.get_json()
+    assert res_body["ok"] is True
+    assert res_body["data"]["available"] is True
+    assert res_body["data"]["mime_type"] == "image/jpeg"
+
+    # Verify GET returns the updated photo
+    get_res = client.get(endpoint, headers=_auth_headers(tokens))
+    assert get_res.status_code == 200
+    assert get_res.get_json()["data"]["available"] is True
+
+
 def test_a1_migration_is_additive_repeatable_and_stores_no_plaintext_tokens(mobile_api_a1):
     conn = sqlite3.connect(mobile_api_a1["path"])
     try:

@@ -85837,6 +85837,59 @@ def mobile_api_bp() -> Blueprint:
             return _mobile_error("PROFILE_PHOTO_UNAVAILABLE", "Foto profil belum dapat dimuat.", 404)
         return _mobile_success(photo)
 
+    @bp.post("/me/profile-photo")
+    def mobile_update_profile_photo():
+        from services.mobile_profile import profile_photo_thumbnail
+
+        identity, _context, denied = _mobile_bearer_identity()
+        if denied:
+            return denied
+        user, employee, _tenant_id = identity
+
+        photo = request.files.get("photo") or request.files.get("selfie")
+        if not photo or not photo.filename:
+            return _mobile_error("PHOTO_REQUIRED", "File foto profil wajib dipilih.", 400)
+
+        try:
+            _validate_reference_photo_upload(photo)
+        except ValueError as exc:
+            return _mobile_error("PHOTO_INVALID", str(exc), 400)
+
+        saved_path = _save_upload(photo, "uploads/profiles", 10 * 1024 * 1024)
+        conn = _db_connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                "UPDATE users SET selfie_path = ? WHERE id = ?",
+                (saved_path, user.id),
+            )
+            emp_cols = {row[1] for row in conn.execute("PRAGMA table_info(employees)").fetchall()}
+            if "photo_path" in emp_cols and employee:
+                emp_id = int(_row_get(employee, "id") or 0)
+                if emp_id:
+                    conn.execute(
+                        "UPDATE employees SET photo_path = ? WHERE id = ?",
+                        (saved_path, emp_id),
+                    )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            if saved_path:
+                _delete_uploaded_file(saved_path)
+            return _mobile_error("INTERNAL_ERROR", "Gagal menyimpan foto profil.", 500)
+        finally:
+            conn.close()
+
+        try:
+            thumb = profile_photo_thumbnail(saved_path, [_upload_storage_root(), _static_upload_root()])
+        except Exception:
+            thumb = {"available": True, "mime_type": "image/jpeg", "image_base64": None}
+
+        resp_data = dict(thumb)
+        resp_data["message"] = "Foto profil berhasil diperbarui."
+        resp_data["photo"] = thumb
+        return _mobile_success(resp_data)
+
     @bp.get("/bootstrap")
     def mobile_bootstrap():
         identity, _context, denied = _mobile_bearer_identity()

@@ -20,11 +20,13 @@ def profile_photo_thumbnail(stored_path: str | None, upload_roots: list[str]) ->
     relative = Path(normalized[8:])
     if relative.is_absolute() or ".." in relative.parts or ":" in str(relative):
         raise ValueError("Profile photo unavailable")
+    file_found = False
     for storage_root in upload_roots:
         root = Path(storage_root).resolve()
         candidate = (root / relative).resolve()
         if not candidate.is_relative_to(root) or not candidate.is_file():
             continue
+        file_found = True
         try:
             with candidate.open("rb") as source:
                 raw = source.read(10 * 1024 * 1024 + 1)
@@ -50,4 +52,6 @@ def profile_photo_thumbnail(stored_path: str | None, upload_roots: list[str]) ->
                     "image_base64": base64.b64encode(thumbnail).decode("ascii")}
         except (OSError, UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
             raise ValueError("Profile photo unavailable") from exc
+    if not file_found:
+        return {"available": False, "mime_type": None, "image_base64": None}
     raise ValueError("Profile photo unavailable")
