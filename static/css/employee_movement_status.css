@@ -37,12 +37,145 @@ html[data-theme="dark"] {
   width: 100%;
 }
 
-.movement-project-filter-card {
+/* Eliminate outer card borders, backgrounds, and padding from legacy hr-binder container across all scopes and themes */
+.employee-movement-shell .movement-parent-binder,
+.employee-movement-shell .card.hr-binder,
+.employee-movement-shell .hr-binder.card,
+.employee-movement-shell .hr-binder,
+html[data-theme="light"] .employee-movement-shell .hr-binder,
+html[data-theme="light"] .employee-movement-shell .hr-binder.card,
+html[data-theme="light"] .employee-movement-shell .card.hr-binder,
+html[data-theme="light"] .employee-movement-shell .movement-parent-binder,
+main.content .employee-movement-shell .movement-parent-binder,
+main.content .employee-movement-shell .card.hr-binder {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.employee-movement-shell > .movement-parent-panel,
+html[data-theme="light"] .employee-movement-shell > .movement-parent-panel {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Executive Project Scope Filter Header & Icon Standard (Visual Match with Work Rules / Work Time) */
+.exec-card__header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  flex-wrap: wrap !important;
+  padding: 14px 22px !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  border-radius: 15px 15px 0 0 !important;
+  box-sizing: border-box !important;
+}
+
+.exec-card__header--blue {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
+}
+
+html[data-theme="light"] .exec-card__header--blue {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
+}
+
+.exec-card__title-wrap {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+}
+
+.exec-card__icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 12px !important;
+  flex-shrink: 0 !important;
+}
+
+.exec-card__icon--blue {
+  background: rgba(37, 99, 235, 0.2) !important;
+  color: #3b82f6 !important;
+  border: 1px solid rgba(37, 99, 235, 0.35) !important;
+}
+
+html[data-theme="light"] .exec-card__icon--blue {
+  background: #dbeafe !important;
+  color: #1d4ed8 !important;
+  border-color: #93c5fd !important;
+}
+
+.exec-card__title {
+  margin: 0 !important;
+  font-size: 15.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.01em !important;
+  color: var(--text) !important;
+}
+
+html[data-theme="light"] .exec-card__title {
+  color: #0f172a !important;
+}
+
+.exec-card__subtitle {
+  margin: 3px 0 0 !important;
+  font-size: 12.5px !important;
+  line-height: 1.45 !important;
+  color: var(--muted) !important;
+}
+
+html[data-theme="light"] .exec-card__subtitle {
+  color: #64748b !important;
+}
+
+/* Executive Pill Badges */
+.exec-badge-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+  font-size: 11.5px !important;
+  font-weight: 750 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+}
+
+.exec-badge-pill--blue {
+  background: rgba(37, 99, 235, 0.15) !important;
+  color: #3b82f6 !important;
+  border: 1px solid rgba(37, 99, 235, 0.35) !important;
+}
+
+html[data-theme="light"] .exec-badge-pill--blue {
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  border-color: #bfdbfe !important;
+}
+
+.movement-project-filter-card,
+.work-rules-project-filter-panel {
   margin-bottom: 0 !important;
-  border-radius: 16px;
-  background: var(--mov-bg-surface);
-  border: 1px solid var(--mov-border);
-  box-shadow: var(--mov-card-shadow);
+  border-radius: 16px !important;
+  background: var(--mov-bg-surface) !important;
+  border: 1px solid var(--mov-border) !important;
+  box-shadow: var(--mov-card-shadow) !important;
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.work-rules-project-filter-panel .exec-card__body,
+.movement-project-filter-card .exec-card__body {
+  padding: 16px 20px !important;
 }
 
 /* ==========================================================================
@@ -364,127 +497,193 @@ html[data-theme="dark"] .movement-nav-btn--rehire:hover {
   display: none !important;
 }
 
-/* Thematic Decorative Header Box */
+/* ==========================================================================
+   CANONICAL THEMED EXECUTIVE CARD HEADER BAR (.tso-card-head & .movement-panel-head)
+   Exact visual match with Work Time Workspace (.tso-card-head) & AGENTS.md Section 7
+   Negative margins stretch edge-to-edge across the top of the card
+   ========================================================================== */
+.tso-card-head,
 .movement-panel-head {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 18px 22px;
-  border-radius: 16px;
-  background: var(--mov-bg-surface);
-  border: 1px solid var(--mov-border);
-  box-shadow: var(--mov-card-shadow);
+  display: flex !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  margin: -20px -22px 18px -22px !important;
+  padding: 14px 22px !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  border-radius: 15px 15px 0 0 !important;
+  box-sizing: border-box !important;
   position: relative;
   overflow: hidden;
 }
 
-.movement-panel-head::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  width: 4px;
+/* Preserve top project filter scope card header */
+.work-rules-project-filter-panel .exec-card__header,
+.movement-project-filter-card .exec-card__header {
+  margin: 0 !important;
+  border-radius: 15px 15px 0 0 !important;
 }
 
-.movement-panel-head--blue::before { background: linear-gradient(180deg, #3b82f6, #1d4ed8); }
-.movement-panel-head--indigo::before { background: linear-gradient(180deg, #6366f1, #4338ca); }
-.movement-panel-head--amber::before { background: linear-gradient(180deg, #f59e0b, #b45309); }
-.movement-panel-head--rose::before { background: linear-gradient(180deg, #f43f5e, #be123c); }
-.movement-panel-head--emerald::before { background: linear-gradient(180deg, #10b981, #047857); }
-
-.movement-panel-head__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  flex-shrink: 0;
+.tso-card-head > :first-child,
+.movement-panel-head > :first-child {
+  min-width: 0;
 }
 
-.movement-panel-head--blue .movement-panel-head__icon {
-  background: #eff6ff;
-  color: #2563eb;
-  border: 1px solid #bfdbfe;
-}
-.movement-panel-head--indigo .movement-panel-head__icon {
-  background: #eef2ff;
-  color: #4f46e5;
-  border: 1px solid #c7d2fe;
-}
-.movement-panel-head--amber .movement-panel-head__icon {
-  background: #fffbeb;
-  color: #d97706;
-  border: 1px solid #fde68a;
-}
-.movement-panel-head--rose .movement-panel-head__icon {
-  background: #fff1f2;
-  color: #e11d48;
-  border: 1px solid #fecdd3;
-}
-.movement-panel-head--emerald .movement-panel-head__icon {
-  background: #ecfdf5;
-  color: #059669;
-  border: 1px solid #a7f3d0;
-}
-
-html[data-theme="dark"] .movement-panel-head--blue .movement-panel-head__icon {
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
-  border-color: rgba(59, 130, 246, 0.3);
-}
-html[data-theme="dark"] .movement-panel-head--indigo .movement-panel-head__icon {
-  background: rgba(99, 102, 241, 0.15);
-  color: #818cf8;
-  border-color: rgba(99, 102, 241, 0.3);
-}
-html[data-theme="dark"] .movement-panel-head--amber .movement-panel-head__icon {
-  background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
-  border-color: rgba(245, 158, 11, 0.3);
-}
-html[data-theme="dark"] .movement-panel-head--rose .movement-panel-head__icon {
-  background: rgba(225, 29, 72, 0.15);
-  color: #fb7185;
-  border-color: rgba(225, 29, 72, 0.3);
-}
-html[data-theme="dark"] .movement-panel-head--emerald .movement-panel-head__icon {
-  background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
-  border-color: rgba(16, 185, 129, 0.3);
-}
-
+.tso-card-head h3,
 .movement-panel-head h3 {
-  margin: 0;
-  color: var(--text);
-  font-size: 16.5px;
-  font-weight: 850;
-  letter-spacing: -0.01em;
+  margin: 0 !important;
+  font-size: 15.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.01em !important;
+  color: var(--text) !important;
+  line-height: 1.25 !important;
 }
 
-.movement-panel-head p {
-  margin: 3px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.45;
+html[data-theme="light"] .tso-card-head h3,
+html[data-theme="light"] .movement-panel-head h3 {
+  color: #0f172a !important;
+}
+
+.tso-card-head .muted,
+.movement-panel-head .muted,
+.tso-card-head p.muted,
+.movement-panel-head p.muted {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--muted) !important;
+  line-height: 1.45 !important;
+  margin: 2px 0 0 0 !important;
+}
+
+html[data-theme="light"] .tso-card-head .muted,
+html[data-theme="light"] .movement-panel-head .muted,
+html[data-theme="light"] .tso-card-head p.muted,
+html[data-theme="light"] .movement-panel-head p.muted {
+  color: #64748b !important;
+}
+
+.tso-card-head .tso-actions,
+.movement-panel-head .tso-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+  flex: 0 0 auto !important;
+}
+
+/* ── 5-Color Themed Header Variants (Work Time Palette Standard) ── */
+.tso-card-head--blue,
+.movement-panel-head--blue {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
+}
+
+html[data-theme="light"] .tso-card-head--blue,
+html[data-theme="light"] .movement-panel-head--blue {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
+}
+
+.tso-card-head--indigo,
+.movement-panel-head--indigo {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.18) 0%, rgba(67, 56, 202, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(99, 102, 241, 0.28) !important;
+}
+
+html[data-theme="light"] .tso-card-head--indigo,
+html[data-theme="light"] .movement-panel-head--indigo {
+  background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%) !important;
+  border-bottom: 1.5px solid #c7d2fe !important;
+}
+
+.tso-card-head--amber,
+.movement-panel-head--amber {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(217, 119, 6, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(245, 158, 11, 0.28) !important;
+}
+
+html[data-theme="light"] .tso-card-head--amber,
+html[data-theme="light"] .movement-panel-head--amber {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+  border-bottom: 1.5px solid #fde68a !important;
+}
+
+.tso-card-head--rose,
+.movement-panel-head--rose {
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.18) 0%, rgba(190, 18, 60, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(244, 63, 94, 0.28) !important;
+}
+
+html[data-theme="light"] .tso-card-head--rose,
+html[data-theme="light"] .movement-panel-head--rose {
+  background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%) !important;
+  border-bottom: 1.5px solid #fecdd3 !important;
+}
+
+.tso-card-head--emerald,
+.movement-panel-head--emerald {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(5, 150, 105, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(16, 185, 129, 0.28) !important;
+}
+
+html[data-theme="light"] .tso-card-head--emerald,
+html[data-theme="light"] .movement-panel-head--emerald {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%) !important;
+  border-bottom: 1.5px solid #a7f3d0 !important;
 }
 
 /* ==========================================================================
-   4. Panels & Cards Styling
+   4. Panels & Cards Styling (Strict 20px 22px Desktop Padding & 16px Radius)
    ========================================================================== */
-.movement-form-card {
+.movement-card,
+.movement-form-card,
+.employee-movement-shell .exec-card,
+.employee-movement-shell .tso-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--mov-border);
-  border-radius: 16px;
-  background: var(--mov-bg-surface);
-  box-shadow: var(--mov-card-shadow);
-  overflow: hidden;
+  border-radius: 16px !important;
+  background: var(--mov-bg-surface) !important;
+  border: 1px solid var(--mov-border) !important;
+  box-shadow: var(--mov-card-shadow) !important;
+  padding: 20px 22px !important;
+  box-sizing: border-box;
+}
+
+html[data-theme="light"] .movement-card,
+html[data-theme="light"] .movement-form-card,
+html[data-theme="light"] .employee-movement-shell .exec-card,
+html[data-theme="light"] .employee-movement-shell .tso-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border: 1px solid rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02) !important;
+}
+
+/* Invisible wrapper for Create Movement to avoid nested cards */
+#movement-parent-panel-create.movement-card,
+#movement-parent-panel-create.exec-card,
+#movement-parent-panel-create.tso-card {
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.exec-card__body {
+  padding: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box;
+  width: 100%;
 }
 
 .movement-form-card .movement-modal-header {
-  border-bottom: 1px solid var(--mov-border);
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28);
+}
+
+html[data-theme="light"] .movement-form-card .movement-modal-header {
+  border-bottom: 1.5px solid #bfdbfe !important;
 }
 
 .movement-form-card .movement-modal-footer {
@@ -557,6 +756,42 @@ html[data-theme="dark"] .movement-panel-head--emerald .movement-panel-head__icon
   outline: none;
 }
 
+.employee-movement-shell [hidden],
+.movement-modal-body .form-row[hidden],
+.movement-filter-form .form-row[hidden],
+.resignation-form-grid .form-row[hidden],
+.reprimand-form-grid .form-row[hidden] {
+  display: none !important;
+}
+
+html[data-theme="light"] .movement-modal-body .input,
+html[data-theme="light"] .movement-filter-form .input,
+html[data-theme="light"] .resignation-form-grid .input,
+html[data-theme="light"] .reprimand-form-grid .input,
+html[data-theme="light"] .reprimand-filter .input,
+html[data-theme="light"] .movement-reason-notes-grid textarea,
+html[data-theme="light"] .employee-movement-shell select.input,
+html[data-theme="light"] .employee-movement-shell input.input,
+html[data-theme="light"] .employee-movement-shell textarea {
+  background: #ffffff !important;
+  border: 1.5px solid #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .movement-modal-body .input:disabled,
+html[data-theme="light"] .movement-filter-form .input:disabled,
+html[data-theme="light"] .resignation-form-grid .input:disabled,
+html[data-theme="light"] .reprimand-form-grid .input:disabled,
+html[data-theme="light"] .employee-movement-shell .input:disabled,
+html[data-theme="light"] .employee-movement-shell select:disabled,
+html[data-theme="light"] .employee-movement-shell input:disabled,
+html[data-theme="light"] .employee-movement-shell textarea:disabled {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #94a3b8 !important;
+}
+
+
 /* Reason & Notes Grid (MUST MATCH EXACT TEST ASSERTIONS) */
 .movement-reason-notes-grid {
   display: grid;
@@ -590,11 +825,25 @@ html[data-theme="dark"] .movement-panel-head--emerald .movement-panel-head__icon
   }
 }
 
-/* Toolbars & Filters */
-.movement-toolbar {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+/* Toolbars & Filters (Executive Filter Toolbar Standard per AGENTS.md Section 7.3) */
+.movement-toolbar,
+.proj-op-filter-bar {
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 16px !important;
+  flex-wrap: wrap !important;
+  padding: 14px 18px !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--mov-border) !important;
+  background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+  margin-bottom: 16px !important;
+  box-sizing: border-box;
+}
+
+html[data-theme="light"] .movement-toolbar,
+html[data-theme="light"] .proj-op-filter-bar {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
 }
 
 .movement-filter-form {
@@ -602,11 +851,11 @@ html[data-theme="dark"] .movement-panel-head--emerald .movement-panel-head__icon
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px 16px;
   align-items: flex-end;
-  padding: 18px 20px;
-  border-radius: 16px;
-  border: 1px solid var(--mov-border);
-  background: var(--mov-bg-surface);
-  box-shadow: var(--mov-card-shadow);
+  width: 100%;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 .movement-filter-actions {
@@ -644,18 +893,26 @@ html[data-theme="dark"] .movement-panel-head--emerald .movement-panel-head__icon
 
 .movement-list-panel {
   min-width: 0;
-  border: 1px solid var(--mov-border);
-  border-radius: 16px;
-  background: var(--mov-bg-surface);
-  box-shadow: var(--mov-card-shadow);
-  overflow: hidden;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible;
 }
 
 /* Table Wrappers & Tables */
-.movement-table-wrap {
+.movement-table-wrap,
+.project-table-wrap {
   overflow-x: auto;
   border-radius: 14px;
-  background: transparent;
+  border: 1px solid var(--mov-border);
+  background: var(--mov-bg-surface);
+}
+
+html[data-theme="light"] .movement-table-wrap,
+html[data-theme="light"] .project-table-wrap {
+  background: #ffffff;
+  border-color: rgba(226, 232, 240, 0.95);
 }
 
 .movement-table-wrap table {
@@ -762,16 +1019,31 @@ html[data-theme="dark"] .movement-panel-head--emerald .movement-panel-head__icon
 }
 
 .reprimand-form,
-.reprimand-register,
+.reprimand-register {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--mov-border);
+  border-radius: 14px;
+  background: var(--mov-bg-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+html[data-theme="light"] .reprimand-form,
+html[data-theme="light"] .reprimand-register {
+  background: #ffffff;
+  border-color: rgba(226, 232, 240, 0.95);
+}
+
 .resignation-form {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px;
-  border: 1px solid var(--mov-border);
-  border-radius: 16px;
-  background: var(--mov-bg-surface);
-  box-shadow: var(--mov-card-shadow);
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 
 .reprimand-form-head {
@@ -806,13 +1078,20 @@ html[data-theme="dark"] .movement-panel-head--emerald .movement-panel-head__icon
 }
 
 .reprimand-filter {
-  display: grid;
-  grid-template-columns: minmax(150px, 1fr) minmax(130px, .7fr) auto;
-  gap: 10px;
-  align-items: center;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--panel) 85%, var(--border));
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+  padding: 12px 14px !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--mov-border) !important;
+  background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+  margin-bottom: 14px !important;
+}
+
+html[data-theme="light"] .reprimand-filter {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
 }
 
 .resignation-form-grid {
@@ -1184,3 +1463,42 @@ html[data-theme="dark"] .movement-panel-head--emerald .movement-panel-head__icon
     flex-shrink: 0;
   }
 }
+
+@media (max-width: 600px) {
+  .movement-card,
+  .movement-form-card,
+  .employee-movement-shell .exec-card,
+  .employee-movement-shell .tso-card {
+    padding: 14px 14px !important;
+  }
+  .tso-card-head,
+  .movement-panel-head {
+    margin: -14px -14px 14px -14px !important;
+    padding: 12px 14px !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .tso-card-head .tso-actions,
+  .movement-panel-head .tso-actions {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    justify-content: flex-start !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .movement-card,
+  .movement-form-card,
+  .employee-movement-shell .exec-card,
+  .employee-movement-shell .tso-card {
+    padding: 12px 12px !important;
+  }
+  .tso-card-head,
+  .movement-panel-head {
+    margin: -12px -12px 12px -12px !important;
+    padding: 10px 12px !important;
+    border-radius: 13px 13px 0 0 !important;
+  }
+}
+
