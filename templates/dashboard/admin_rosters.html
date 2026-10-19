@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/roster_workspace.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/project_matrix.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/roster_continuation.css') }}?v={{ boot_id|default('') }}" />
+{% if roster_continuation %}<script defer src="{{ url_for('static', filename='js/roster_continuation_bulk.js') }}?v={{ boot_id|default('') }}"></script>{% endif %}
 {% if not project_context and roster_page == 'table' %}
 <style>
   {% for column_key, column_label in roster_list_columns %}

@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: shift-work-mode
 owner: scheduling
-last_verified: 2026-10-08
+last_verified: 2026-10-19
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/completed-roadmaps/workforce-saas-core/79-shift-workmode-payroll-roadmap.md
@@ -20,6 +20,11 @@ code_references:
   - migrations/20260829_shift_scheduled_change_v1.sql
   - tests/test_shift_scheduled_change_v1.py
   - tests/test_roster_group_setup.py
+  - tests/test_roster_continuation.py
+  - tests/test_shift_rotation_routes_rcr3a.py
+  - templates/dashboard/_roster_continue.html
+  - static/css/roster_continuation.css
+  - static/js/roster_continuation_bulk.js
   - tests/test_daily_roster_shift_contract.py
   - tests/test_daily_roster_bulk_mode.py
   - tests/test_bulk_operations_workspace_batch3.py
@@ -229,6 +234,17 @@ Roster yang sudah ada, termasuk locked, dipertahankan; Apply merevalidasi sumber
 bersifat atomik dan idempotent. Setelah Apply, matriks membuka periode yang
 mencakup tanggal awal hasil. Tidak ada schema, Shift, Crew, atau pola baru yang
 dibuat oleh flow kelanjutan.
+
+Jika satu Project memiliki dua atau lebih pola Rotation aktif dengan Crew aktif,
+operator dapat membuat **Preview Semua Siklus** memakai regu yang dicentang pada
+setiap pola. Semua pola harus memakai rentang tanggal yang sama. Preview memblokir
+Employee/tanggal yang muncul pada lebih dari satu pola; Apply hanya tersedia jika
+semua pola lolos validasi. **Terapkan Semua Siklus** memvalidasi ulang seluruh
+checksum dan menerapkan semua batch dalam satu transaksi SQLite. Batch anggota
+preview bulk tidak dapat diterapkan terpisah melalui Apply Rotation biasa.
+Seluruh hasil tetap ditulis ke `employee_rosters`; tidak ada owner jadwal kedua
+atau schema tambahan.
+
 Pada entrypoint Project Workspace, Project sudah dikunci oleh context URL canonical
 `sites.id`; form Roster Harian tidak meminta pemilihan Site/Project kedua dan langsung
 memuat Employee Assignment serta Shift yang berada dalam Project tersebut.

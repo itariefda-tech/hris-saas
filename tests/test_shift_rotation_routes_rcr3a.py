@@ -22,6 +22,8 @@ RCR3A_ENDPOINTS = {
     "admin.roster_rotation_membership_delete",
     "admin.roster_rotation_preview",
     "admin.roster_rotation_apply",
+    "admin.roster_rotation_bulk_preview",
+    "admin.roster_rotation_bulk_apply",
 }
 
 

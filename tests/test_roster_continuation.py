@@ -1,7 +1,9 @@
 """Continuation uses canonical rotation batches on disposable SQLite fixtures."""
+import json
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from werkzeug.datastructures import MultiDict
 
 import app as presensi
 from tests.test_shift_employee_canonical_r1b import r1b_db
@@ -42,6 +44,68 @@ def _setup():
 def _rows():
     with presensi._db_connect() as conn:
         return [dict(row) for row in conn.execute("SELECT * FROM employee_rosters ORDER BY roster_date")]
+
+
+def _add_second_cycle(*, shared_employee=False):
+    actor = _actor_a()
+    now = presensi._now_ts()
+    with presensi._db_connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO assignments (
+                id, tenant_id, employee_id, employee_user_id, client_id, site_id,
+                shift_id, start_date, status, created_at
+            ) VALUES (91601, 91000, 91301, 91401, 91100, 91200,
+                      91500, '2026-07-01', 'ACTIVE', ?)
+            """,
+            (now,),
+        )
+    template = presensi._create_shift_rotation_template(
+        tenant_id=91000, client_id=91100, site_id=91200, name="Pola 2-3-2",
+        code="CONTINUE-7", cycle_length_days=7, default_work_mode_policy_id=1,
+        effective_from="2026-09-16", actor=actor,
+    )
+    presensi._set_shift_rotation_template_days(
+        template, [91500, 91500, 91501, 91501, 91501, 90500, 90500], actor
+    )
+    presensi._activate_shift_rotation_template(template, actor)
+    crew = presensi._create_shift_crew(
+        tenant_id=91000, client_id=91100, site_id=91200, template_id=template,
+        name="Regu Pola 7 Hari", code="CONTINUE-B", phase_offset_days=1,
+        effective_from="2026-09-16", actor=actor,
+    )
+    presensi._add_shift_crew_membership(
+        crew_id=crew,
+        employee_id=91301,
+        assignment_id=91601,
+        role="member",
+        effective_from="2026-09-16",
+        effective_to=None,
+        actor=actor,
+    )
+    if shared_employee:
+        with presensi._db_connect() as conn:
+            conn.execute(
+                "UPDATE shift_crew_memberships SET employee_id=91300, assignment_id=91600 WHERE crew_id=?",
+                (crew,),
+            )
+    return template, crew
+
+
+def _bulk_payload(*, shared_employee=False):
+    first = _setup()
+    second_template, second_crew = _add_second_cycle(shared_employee=shared_employee)
+    cycles = [
+        {
+            "template_id": first["template_id"], "crew_ids": first["crew_ids"],
+            "date_from": first["date_from"], "date_to": first["date_to"],
+        },
+        {
+            "template_id": second_template, "crew_ids": [second_crew],
+            "date_from": first["date_from"], "date_to": first["date_to"],
+        },
+    ]
+    return {"site_id": first["site_id"], "cycles": cycles}
 
 
 def test_continuation_keeps_phase_across_periods_and_replay(r1b_db):
@@ -134,6 +198,7 @@ def test_links_preview_apply_and_reload_use_next_payroll_period(r1b_db):
         response = client.get("/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=continue&site_id=91200&month=2026-10")
         html = response.get_data(as_text=True)
         assert response.status_code == 200
+        assert "Preview Semua Siklus" not in html
         assert 'value="2026-10-16"' in html and 'value="2026-11-15"' in html
         assert 'data-roster-group-setup' not in html
         form = dict(payload, csrf_token="csrf-rcr3a", month="2026-10", return_roster_page="add")
@@ -153,6 +218,132 @@ def test_links_preview_apply_and_reload_use_next_payroll_period(r1b_db):
         assert "month=2026-11" in applied.headers["Location"]
         assert client.get(applied.headers["Location"]).status_code == 200
         assert len(_rows()) == 31
+
+
+def test_multiple_cycles_preview_and_apply_as_one_atomic_bulk(r1b_db):
+    payload = _bulk_payload()
+    preview = presensi._shift_rotation_create_bulk_dry_run(payload, _actor_a())
+    assert preview["status"] == "dry_run_completed"
+    assert len(preview["batches"]) == 2
+    assert preview["summary"]["candidate_count"] == 62
+    assert preview["summary"]["would_create"] == 62
+    assert _rows() == []
+    six_day = preview["batches"][0]["preview"]
+    seven_day = preview["batches"][1]["preview"]
+    assert six_day["continuation"][0]["next_position"].startswith("R1B Day · hari ke-2")
+    assert seven_day["continuation"][0]["next_position"].startswith("R1B Alt · hari ke-2")
+    with pytest.raises(ValueError, match="hanya boleh diterapkan bersama"):
+        presensi._shift_rotation_apply_batch(
+            preview["batches"][0]["batch_key"],
+            preview["batches"][0]["source_checksum"],
+            _actor_a(),
+        )
+    assert _rows() == []
+
+    result = presensi._shift_rotation_apply_bulk_batches(
+        [item["batch_key"] for item in preview["batches"]],
+        [item["source_checksum"] for item in preview["batches"]],
+        _actor_a(),
+        site_id=91200,
+    )
+    assert result["processed"] == 62
+    assert len(_rows()) == 62
+    first_by_employee = {
+        employee_id: next(row for row in _rows() if row["employee_id"] == employee_id)
+        for employee_id in (91300, 91301)
+    }
+    assert first_by_employee[91300]["shift_id"] == 91500
+    assert first_by_employee[91301]["shift_id"] == 91501
+    replay = presensi._shift_rotation_apply_bulk_batches(
+        [item["batch_key"] for item in preview["batches"]],
+        [item["source_checksum"] for item in preview["batches"]],
+        _actor_a(),
+        site_id=91200,
+    )
+    assert replay["idempotent_replay"] is True
+    assert replay["processed"] == 62
+    assert len(_rows()) == 62
+
+
+def test_bulk_cycles_block_duplicate_employee_dates(r1b_db):
+    payload = _bulk_payload(shared_employee=True)
+    preview = presensi._shift_rotation_create_bulk_dry_run(payload, _actor_a())
+    assert preview["status"] == "blocked"
+    assert preview["summary"]["error"] == 31
+    assert preview["bulk_validation_errors"][0]["employee_name"] == "Alice"
+    assert _rows() == []
+    with pytest.raises(ValueError, match="tidak siap"):
+        presensi._shift_rotation_apply_bulk_batches(
+            [item["batch_key"] for item in preview["batches"]],
+            [item["source_checksum"] for item in preview["batches"]],
+            _actor_a(),
+            site_id=91200,
+        )
+    assert _rows() == []
+
+
+def test_bulk_apply_rejects_stale_source_before_writing_any_cycle(r1b_db):
+    payload = _bulk_payload()
+    preview = presensi._shift_rotation_create_bulk_dry_run(payload, _actor_a())
+    second_crew = presensi._shift_rotation_get_batch(
+        preview["batches"][1]["batch_key"], _actor_a()
+    )["request"]["crew_ids"][0]
+    with presensi._db_connect() as conn:
+        conn.execute(
+            "UPDATE shift_crew_memberships SET effective_to='2026-10-20' WHERE crew_id=?",
+            (second_crew,),
+        )
+    with pytest.raises(ValueError, match="salah satu siklus berubah"):
+        presensi._shift_rotation_apply_bulk_batches(
+            [item["batch_key"] for item in preview["batches"]],
+            [item["source_checksum"] for item in preview["batches"]],
+            _actor_a(),
+            site_id=91200,
+        )
+    assert _rows() == []
+
+
+def test_bulk_continuation_route_shows_all_preview_and_applies_all(r1b_db):
+    payload = _bulk_payload()
+    _enable_http_actor()
+    flask_app = _flask_app()
+    with flask_app.test_client() as client:
+        _login(client)
+        continuation_page = client.get(
+            "/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=continue&site_id=91200&month=2026-10"
+        )
+        assert continuation_page.status_code == 200
+        html = continuation_page.get_data(as_text=True)
+        assert "Preview Semua Siklus" in html
+        assert html.count('data-roster-continuation-form') == 2
+        response = client.post(
+            "/dashboard/admin/rosters/rotations/preview-bulk",
+            data={
+                "csrf_token": "csrf-rcr3a", "site_id": "91200", "month": "2026-10",
+                "cycles_json": json.dumps(payload["cycles"]),
+            },
+        )
+        location = response.headers["Location"]
+        assert response.status_code == 302
+        assert "bulk_batch_keys=" in location
+        html = client.get(location).get_data(as_text=True)
+        assert "Preview Semua Siklus" in html
+        assert "Terapkan Semua Siklus" in html
+        keys = parse_qs(urlparse(location).query)["bulk_batch_keys"][0].split(",")
+        batches = [presensi._shift_rotation_get_batch(key, _actor_a()) for key in keys]
+        form_items = [
+            ("csrf_token", "csrf-rcr3a"), ("site_id", "91200"), ("month", "2026-10"),
+            *[("batch_key", item["batch_key"]) for item in batches],
+            *[("source_checksum", item["source_checksum"]) for item in batches],
+        ]
+        applied = client.post(
+            "/dashboard/admin/rosters/rotations/apply-bulk",
+            data=MultiDict(form_items),
+        )
+        assert applied.status_code == 302
+        assert "month=2026-11" in applied.headers["Location"]
+        assert client.get(applied.headers["Location"]).status_code == 200
+        assert len(_rows()) == 62
 
 
 @pytest.mark.skipif(sync_playwright is None, reason="Playwright unavailable")
@@ -200,6 +391,48 @@ def test_browser_continuation_preview_apply_mobile_and_themes(r1b_db, tmp_path):
             page.reload(wait_until="networkidle")
             assert len(_rows()) == 31
             assert not errors
+            browser.close()
+    finally:
+        server.stop()
+
+
+@pytest.mark.skipif(sync_playwright is None, reason="Playwright unavailable")
+def test_browser_bulk_continuation_preview_and_apply_all_cycles(r1b_db):
+    _bulk_payload()
+    _enable_http_actor()
+    presensi._create_user(name="Continuation HR", email="continue.bulk@test.local", role="hr_superadmin",
+                          password="secret123", tenant_id=91000, tier="enterprise")
+    server = _ServerThread(_flask_app(), _free_port())
+    server.start()
+    base = f"http://127.0.0.1:{server.server.server_port}"
+    try:
+        with sync_playwright() as pw:
+            browser = _launch_chromium(pw)
+            context = browser.new_context(base_url=base, viewport={"width":1440,"height":950})
+            buffer_roster_documents(context)
+            _login_browser_context(context, base, "continue.bulk@test.local")
+            page = context.new_page()
+            page_errors = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
+            page.goto(
+                "/dashboard/admin/rosters/add?roster_tab=rotation&rotation_view=continue&site_id=91200&month=2026-10",
+                wait_until="networkidle",
+            )
+            bulk_button = page.get_by_role("button", name="Preview Semua Siklus")
+            assert bulk_button.is_visible()
+            for width in (1440, 390):
+                page.set_viewport_size({"width": width, "height": 950})
+                rect = bulk_button.bounding_box()
+                assert rect["x"] >= 0 and rect["x"] + rect["width"] <= width
+            bulk_button.click()
+            page.wait_for_url("**bulk_batch_keys=*", wait_until="networkidle")
+            apply_all = page.get_by_role("button", name="Terapkan Semua Siklus")
+            assert apply_all.is_visible()
+            page.on("dialog", lambda dialog: dialog.accept())
+            apply_all.click()
+            page.wait_for_url("**month=2026-11*", wait_until="networkidle")
+            assert len(_rows()) == 62
+            assert not page_errors
             browser.close()
     finally:
         server.stop()

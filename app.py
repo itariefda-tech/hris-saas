@@ -13253,6 +13253,8 @@ CLIENT_ADMIN_ROTATION_ENDPOINTS = {
     "admin.roster_rotation_membership_delete",
     "admin.roster_rotation_preview",
     "admin.roster_rotation_apply",
+    "admin.roster_rotation_bulk_preview",
+    "admin.roster_rotation_bulk_apply",
     "admin.roster_scheduled_change_preview",
     "admin.roster_scheduled_change_approve",
     "admin.roster_scheduled_change_apply",
@@ -15250,6 +15252,8 @@ def _permission_for_admin_endpoint(endpoint: str | None) -> str | None:
         "admin.roster_rotation_membership_delete": "manage_schedule",
         "admin.roster_rotation_preview": "manage_schedule",
         "admin.roster_rotation_apply": "manage_schedule",
+        "admin.roster_rotation_bulk_preview": "manage_schedule",
+        "admin.roster_rotation_bulk_apply": "manage_schedule",
         "admin.roster_scheduled_change_preview": "manage_schedule",
         "admin.roster_scheduled_change_approve": "manage_schedule",
         "admin.roster_scheduled_change_apply": "manage_schedule",
@@ -18142,6 +18146,8 @@ def _admin_endpoint_menu_key(endpoint: str | None) -> str | None:
         "admin.roster_rotation_membership_delete": "rosters",
         "admin.roster_rotation_preview": "rosters",
         "admin.roster_rotation_apply": "rosters",
+        "admin.roster_rotation_bulk_preview": "rosters",
+        "admin.roster_rotation_bulk_apply": "rosters",
         "admin.roster_scheduled_change_preview": "rosters",
         "admin.roster_scheduled_change_approve": "rosters",
         "admin.roster_scheduled_change_apply": "rosters",
@@ -68833,6 +68839,186 @@ def _shift_rotation_preview_with_conn(conn: sqlite3.Connection, request_payload:
     return preview
 
 
+def _shift_rotation_bulk_conflicts(previews: list[dict]) -> list[dict]:
+    candidates: dict[tuple[int, str], list[dict]] = {}
+    for preview in previews:
+        template = (preview.get("source_state") or {}).get("template") or {}
+        pattern_name = str(template.get("name") or f"Pola #{template.get('id') or '-'}")
+        for row in preview.get("rows") or []:
+            employee_id = int(row.get("employee_id") or 0)
+            roster_date = str(row.get("roster_date") or "")
+            if not employee_id or not roster_date:
+                continue
+            candidates.setdefault((employee_id, roster_date), []).append(
+                {
+                    "employee_name": row.get("employee_name") or f"Employee #{employee_id}",
+                    "pattern_name": pattern_name,
+                }
+            )
+    conflicts = []
+    for (employee_id, roster_date), sources in sorted(candidates.items()):
+        pattern_names = list(dict.fromkeys(item["pattern_name"] for item in sources))
+        if len(pattern_names) < 2:
+            continue
+        conflicts.append(
+            {
+                "employee_id": employee_id,
+                "employee_name": sources[0]["employee_name"],
+                "roster_date": roster_date,
+                "pattern_names": pattern_names,
+                "message": (
+                    f"{sources[0]['employee_name']} memiliki lebih dari satu pola "
+                    f"pada {roster_date}: {', '.join(pattern_names)}."
+                ),
+            }
+        )
+    return conflicts
+
+
+def _shift_rotation_bulk_summary(previews: list[dict], conflicts: list[dict] | None = None) -> dict:
+    keys = (
+        "candidate_count",
+        "would_create",
+        "unchanged",
+        "existing_preserved",
+        "locked_preserved",
+        "error",
+    )
+    summary = {
+        key: sum(int((item.get("summary") or {}).get(key) or 0) for item in previews)
+        for key in keys
+    }
+    summary["error"] += len(conflicts or [])
+    return summary
+
+
+def _shift_rotation_create_bulk_dry_run(payload: dict, actor: User | None) -> dict:
+    raw_cycles = (payload or {}).get("cycles")
+    if not isinstance(raw_cycles, list) or len(raw_cycles) < 2:
+        raise ValueError("Pilih minimal dua siklus untuk Preview Semua Siklus.")
+    if len(raw_cycles) > 50:
+        raise ValueError("Preview Semua Siklus maksimal 50 pola sekali proses.")
+    site_id = _shift_rotation_positive_int((payload or {}).get("site_id"), "Project")
+    requests = []
+    template_ids = set()
+    common_period = None
+    for raw in raw_cycles:
+        if not isinstance(raw, dict):
+            raise ValueError("Pilihan siklus bulk tidak valid.")
+        template_id = _shift_rotation_positive_int(raw.get("template_id"), "Template Rotation")
+        if template_id in template_ids:
+            raise ValueError("Template Rotation tidak boleh dipilih lebih dari sekali.")
+        template_ids.add(template_id)
+        request_payload = _shift_rotation_request(
+            {
+                "template_id": template_id,
+                "crew_ids": raw.get("crew_ids") or [],
+                "date_from": raw.get("date_from"),
+                "date_to": raw.get("date_to"),
+                "continuation": "1",
+                "site_id": site_id,
+            },
+            actor,
+        )
+        period = (request_payload["date_from"], request_payload["date_to"])
+        if common_period is not None and period != common_period:
+            raise ValueError("Tanggal mulai dan selesai harus sama untuk semua siklus bulk.")
+        common_period = period
+        requests.append(request_payload)
+
+    conn = _db_connect()
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        _ensure_shift_r1g_bulk_schema(conn)
+        if "operation_type" not in _table_columns(conn, "shift_r1g_bulk_batches"):
+            raise ValueError("Schema batch Rotation RCR-1 belum lengkap.")
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        previews = [_shift_rotation_preview_with_conn(conn, item) for item in requests]
+        total_candidates = sum(int(item["summary"].get("candidate_count") or 0) for item in previews)
+        if total_candidates > 3100:
+            raise ValueError("Preview Semua Siklus melebihi 3.100 kombinasi Employee/tanggal.")
+        conflicts = _shift_rotation_bulk_conflicts(previews)
+        group_blocked = bool(conflicts) or any(
+            item.get("status") != "dry_run_completed" for item in previews
+        )
+        bulk_group_key = f"rcr2-bulk-{secrets.token_hex(12)}"
+        now = _now_ts()
+        batches = []
+        for index, (request_payload, preview) in enumerate(zip(requests, previews)):
+            batch_key = f"rcr2-{secrets.token_hex(12)}"
+            if group_blocked:
+                preview["status"] = "blocked"
+            preview["batch_key"] = batch_key
+            preview["bulk_group_key"] = bulk_group_key
+            preview["bulk_group_index"] = index
+            preview["bulk_group_size"] = len(requests)
+            preview["bulk_validation_errors"] = conflicts
+            conn.execute(
+                """
+                INSERT INTO shift_r1g_bulk_batches (
+                    batch_key, tenant_id, actor_user_id, operation_type, status,
+                    request_json, preview_json, source_checksum, created_at, updated_at
+                ) VALUES (?, ?, ?, 'rotation_generate', ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    batch_key,
+                    request_payload["tenant_id"],
+                    actor.id if actor else None,
+                    preview["status"],
+                    json.dumps(request_payload, ensure_ascii=True, sort_keys=True),
+                    json.dumps(preview, ensure_ascii=True, sort_keys=True),
+                    preview["source_checksum"],
+                    now,
+                    now,
+                ),
+            )
+            batches.append(
+                {
+                    "batch_key": batch_key,
+                    "source_checksum": preview["source_checksum"],
+                    "request": request_payload,
+                    "preview": preview,
+                    "status": preview["status"],
+                }
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    summary = _shift_rotation_bulk_summary(previews, conflicts)
+    for batch in batches:
+        _log_audit_event(
+            entity_type="shift_rotation_batch",
+            entity_id=None,
+            action="DRY_RUN",
+            actor=actor,
+            summary="Preview bulk kelanjutan Rotation & Crew dibuat tanpa menulis roster.",
+            details={
+                "tenant_id": batch["request"]["tenant_id"],
+                "site_id": site_id,
+                "batch_key": batch["batch_key"],
+                "bulk_group_key": bulk_group_key,
+                "bulk_group_size": len(batches),
+                "source_checksum": batch["source_checksum"],
+                "summary": batch["preview"]["summary"],
+            },
+        )
+    return {
+        "status": "blocked" if group_blocked else "dry_run_completed",
+        "bulk_group_key": bulk_group_key,
+        "site_id": site_id,
+        "date_from": common_period[0],
+        "date_to": common_period[1],
+        "batches": batches,
+        "summary": summary,
+        "bulk_validation_errors": conflicts,
+    }
+
+
 def _shift_rotation_create_dry_run(payload: dict, actor: User | None) -> dict:
     request_payload = _shift_rotation_request(payload, actor)
     conn = _db_connect()
@@ -69079,6 +69265,8 @@ def _shift_rotation_apply_batch(
     batch = _shift_rotation_get_batch(batch_key, actor)
     if not batch:
         raise ValueError("Batch dry-run Rotation tidak ditemukan.")
+    if batch.get("preview", {}).get("bulk_group_key"):
+        raise ValueError("Batch ini bagian dari Preview Semua Siklus dan hanya boleh diterapkan bersama.")
     if batch["status"] == "applied" and batch.get("result"):
         return {**batch["result"], "idempotent_replay": True}
     if batch["status"] != "dry_run_completed":
@@ -69157,6 +69345,199 @@ def _shift_rotation_apply_batch(
         details={"tenant_id": batch["tenant_id"], **result},
     )
     return result
+
+
+def _shift_rotation_apply_bulk_batches(
+    batch_keys: list[str],
+    expected_source_checksums: list[str],
+    actor: User | None,
+    *,
+    site_id: object = None,
+) -> dict:
+    keys = [str(value or "").strip() for value in (batch_keys or [])]
+    checksums = [str(value or "").strip() for value in (expected_source_checksums or [])]
+    if len(keys) < 2 or len(keys) > 50 or len(set(keys)) != len(keys):
+        raise ValueError("Pilih seluruh preview siklus bulk yang masih berlaku.")
+    if len(checksums) != len(keys) or any(not value for value in checksums):
+        raise ValueError("Checksum semua siklus wajib dikirim bersama preview.")
+    tenant_id = int(_resolve_tenant_id_for_user(actor) or 0) or None
+    if not tenant_id:
+        raise ValueError("Tenant actor Rotation preview tidak ditemukan.")
+    requested_site_id = _shift_rotation_positive_int(site_id, "Project", required=False)
+    checksum_by_key = dict(zip(keys, checksums))
+    batches = [_shift_rotation_get_batch(key, actor) for key in keys]
+    if any(item is None for item in batches):
+        raise ValueError("Satu atau lebih preview siklus tidak ditemukan atau di luar akses Anda.")
+    batches = list(batches)
+    first_preview = batches[0]["preview"]
+    group_key = first_preview.get("bulk_group_key")
+    expected_size = int(first_preview.get("bulk_group_size") or 0)
+    if not group_key or expected_size != len(batches):
+        raise ValueError("Apply bulk wajib mencakup seluruh siklus dari satu preview.")
+    if any(
+        item["preview"].get("bulk_group_key") != group_key
+        or int(item["preview"].get("bulk_group_size") or 0) != expected_size
+        or item["source_checksum"] != checksum_by_key.get(item["batch_key"])
+        for item in batches
+    ):
+        raise ValueError("Preview bulk tidak lengkap atau checksum tidak cocok.")
+    ordered_batches = sorted(
+        batches,
+        key=lambda item: int(item["preview"].get("bulk_group_index") or 0),
+    )
+    if [int(item["preview"].get("bulk_group_index") or 0) for item in ordered_batches] != list(
+        range(expected_size)
+    ):
+        raise ValueError("Urutan atau anggota Preview Semua Siklus tidak lengkap.")
+    common_scope = {
+        (
+            int(item["request"].get("continuation_site_id") or 0),
+            item["request"].get("date_from"),
+            item["request"].get("date_to"),
+        )
+        for item in ordered_batches
+    }
+    if len(common_scope) != 1:
+        raise ValueError("Seluruh siklus harus berasal dari Project dan periode yang sama.")
+    bulk_site_id = next(iter(common_scope))[0]
+    if requested_site_id and requested_site_id != bulk_site_id:
+        raise ValueError("Preview bulk berada di luar Project terpilih.")
+
+    conn = _db_connect()
+    created_by_batch: list[tuple[dict, list[int]]] = []
+    try:
+        _shift_rotation_require_schema_with_conn(conn)
+        conn.commit()
+        conn.execute("BEGIN IMMEDIATE")
+        placeholders = ",".join("?" for _ in keys)
+        rows = conn.execute(
+            f"""
+            SELECT * FROM shift_r1g_bulk_batches
+            WHERE tenant_id = ? AND operation_type = 'rotation_generate'
+              AND batch_key IN ({placeholders})
+            """,
+            (tenant_id, *keys),
+        ).fetchall()
+        row_by_key = {str(row["batch_key"]): dict(row) for row in rows}
+        if set(row_by_key) != set(keys):
+            raise ValueError("Satu atau lebih batch hilang saat Apply Semua Siklus.")
+        ordered_rows = [row_by_key[item["batch_key"]] for item in ordered_batches]
+        for row in ordered_rows:
+            if row["source_checksum"] != checksum_by_key.get(row["batch_key"]):
+                raise ValueError("Checksum dry-run Rotation tidak cocok.")
+            stored_preview = json.loads(row["preview_json"])
+            if stored_preview.get("bulk_group_key") != group_key:
+                raise ValueError("Anggota Preview Semua Siklus berubah.")
+
+        statuses = [row["status"] for row in ordered_rows]
+        if all(status == "applied" and row.get("result_json") for status, row in zip(statuses, ordered_rows)):
+            replay_results = [json.loads(row["result_json"]) for row in ordered_rows]
+            conn.commit()
+            return {
+                "bulk_group_key": group_key,
+                "batch_keys": [item["batch_key"] for item in ordered_batches],
+                "processed": sum(int(item.get("processed") or 0) for item in replay_results),
+                "summary": _shift_rotation_bulk_summary(
+                    [{"summary": item.get("summary") or {}} for item in replay_results]
+                ),
+                "batches": replay_results,
+                "idempotent_replay": True,
+            }
+        if any(status == "applied" for status in statuses):
+            raise ValueError("Status Preview Semua Siklus tidak konsisten. Buat preview baru sebelum apply.")
+        if any(status != "dry_run_completed" for status in statuses):
+            raise ValueError("Salah satu siklus blocked atau tidak siap di-apply.")
+
+        current_previews = []
+        for row in ordered_rows:
+            request_payload = json.loads(row["request_json"])
+            current = _shift_rotation_preview_with_conn(conn, request_payload)
+            if current["source_checksum"] != row["source_checksum"]:
+                raise ValueError("Source salah satu siklus berubah setelah preview. Buat preview semua siklus baru.")
+            if current["status"] != "dry_run_completed":
+                raise ValueError("Salah satu siklus menjadi blocked saat apply. Buat preview semua siklus baru.")
+            current_previews.append(current)
+        if sum(int(item["summary"].get("candidate_count") or 0) for item in current_previews) > 3100:
+            raise ValueError("Preview Semua Siklus melebihi 3.100 kombinasi Employee/tanggal.")
+        conflicts = _shift_rotation_bulk_conflicts(current_previews)
+        if conflicts:
+            raise ValueError(conflicts[0]["message"] + " Perbaiki keanggotaan regu lalu buat preview baru.")
+
+        now = _now_ts()
+        for row, current in zip(ordered_rows, current_previews):
+            roster_ids = []
+            for preview_row in current["rows"]:
+                if preview_row["action"] != "would_create":
+                    continue
+                roster_payload = dict(preview_row["payload"])
+                roster_payload["source"] = "rotation_template"
+                roster_payload["source_reference"] = row["batch_key"]
+                roster_ids.append(
+                    _insert_shift_rotation_roster_with_conn(conn, roster_payload, actor)
+                )
+            result = {
+                "batch_key": row["batch_key"],
+                "processed": len(roster_ids),
+                "roster_ids": roster_ids,
+                "summary": current["summary"],
+                "source_checksum": current["source_checksum"],
+                "idempotent_replay": False,
+            }
+            conn.execute(
+                """
+                UPDATE shift_r1g_bulk_batches
+                SET status = 'applied', result_json = ?, applied_at = ?, updated_at = ?
+                WHERE batch_key = ? AND tenant_id = ?
+                """,
+                (
+                    json.dumps(result, ensure_ascii=True, sort_keys=True),
+                    now,
+                    now,
+                    row["batch_key"],
+                    tenant_id,
+                ),
+            )
+            created_by_batch.append((result, roster_ids))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    for result, roster_ids in created_by_batch:
+        _log_shift_rotation_roster_create_audits(
+            roster_ids,
+            actor=actor,
+            tenant_id=tenant_id,
+            batch_key=result["batch_key"],
+        )
+        _log_audit_event(
+            entity_type="shift_rotation_batch",
+            entity_id=None,
+            action="APPLY",
+            actor=actor,
+            summary="Satu siklus Rotation & Crew diterapkan bersama Preview Semua Siklus secara atomic.",
+            details={
+                "tenant_id": tenant_id,
+                "site_id": bulk_site_id,
+                "batch_key": result["batch_key"],
+                "bulk_group_key": group_key,
+                "bulk_group_size": len(ordered_batches),
+                **result,
+            },
+        )
+    batch_results = [item[0] for item in created_by_batch]
+    return {
+        "bulk_group_key": group_key,
+        "batch_keys": [item["batch_key"] for item in ordered_batches],
+        "processed": sum(int(item.get("processed") or 0) for item in batch_results),
+        "summary": _shift_rotation_bulk_summary(
+            [{"summary": item.get("summary") or {}} for item in batch_results]
+        ),
+        "batches": batch_results,
+        "idempotent_replay": False,
+    }
 
 
 def _shift_rotation_positive_int(value: object, label: str, *, required: bool = True) -> int | None:
@@ -69256,10 +69637,22 @@ def _shift_rotation_preview_from_form(form: dict, actor: User) -> dict:
     )
 
 
+def _shift_rotation_bulk_preview_from_form(form: dict, actor: User) -> dict:
+    try:
+        cycles = json.loads(str(form.get("cycles_json") or ""))
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("Daftar siklus bulk tidak valid. Silakan muat ulang halaman.") from exc
+    return _shift_rotation_create_bulk_dry_run(
+        {"site_id": form.get("site_id"), "cycles": cycles},
+        actor,
+    )
+
+
 def _shift_rotation_ui_context(
     actor: User | None,
     *,
     batch_key: str | None = None,
+    bulk_batch_keys: str | list[str] | None = None,
     change_key: str | None = None,
 ) -> dict:
     tenant_id = int(_resolve_tenant_id_for_user(actor) or 0) or None
@@ -69274,6 +69667,12 @@ def _shift_rotation_ui_context(
         "assignment_options": [],
         "batches": [],
         "selected_batch": None,
+        "selected_bulk_batches": [],
+        "selected_bulk_summary": {},
+        "selected_bulk_status": None,
+        "selected_bulk_processed": 0,
+        "selected_bulk_validation_errors": [],
+        "selected_bulk_batch_error": None,
         "scheduled_change_schema_ready": False,
         "scheduled_changes": [],
         "selected_scheduled_change": None,
@@ -69486,6 +69885,71 @@ def _shift_rotation_ui_context(
     finally:
         conn.close()
     context["selected_batch"] = _shift_rotation_get_batch(batch_key or "", actor)
+    raw_bulk_keys = bulk_batch_keys or []
+    if isinstance(raw_bulk_keys, str):
+        raw_bulk_keys = raw_bulk_keys.split(",")
+    requested_bulk_keys = list(dict.fromkeys(
+        str(value or "").strip() for value in raw_bulk_keys if str(value or "").strip()
+    ))
+    if requested_bulk_keys:
+        if len(requested_bulk_keys) < 2 or len(requested_bulk_keys) > 50:
+            context["selected_bulk_batch_error"] = "Daftar preview bulk tidak valid atau sudah kedaluwarsa."
+        else:
+            selected_bulk_batches = [
+                _shift_rotation_get_batch(key, actor) for key in requested_bulk_keys
+            ]
+            if any(item is None for item in selected_bulk_batches):
+                context["selected_bulk_batch_error"] = "Satu atau lebih preview siklus tidak ditemukan atau di luar akses Anda."
+            else:
+                selected_bulk_batches = list(selected_bulk_batches)
+                first_preview = selected_bulk_batches[0]["preview"]
+                group_key = first_preview.get("bulk_group_key")
+                expected_size = int(first_preview.get("bulk_group_size") or 0)
+                ordered = sorted(
+                    selected_bulk_batches,
+                    key=lambda item: int(item["preview"].get("bulk_group_index") or 0),
+                )
+                group_indices = [
+                    int(item["preview"].get("bulk_group_index") or 0)
+                    for item in ordered
+                ]
+                periods = {
+                    (
+                        item["request"].get("continuation_site_id"),
+                        item["request"].get("date_from"),
+                        item["request"].get("date_to"),
+                    )
+                    for item in ordered
+                }
+                if (
+                    not group_key
+                    or expected_size != len(ordered)
+                    or any(item["preview"].get("bulk_group_key") != group_key for item in ordered)
+                    or group_indices != list(range(expected_size))
+                    or len(periods) != 1
+                ):
+                    context["selected_bulk_batch_error"] = "Preview bulk tidak lengkap atau berasal dari siklus yang berbeda."
+                else:
+                    context["selected_bulk_batches"] = ordered
+                    context["selected_bulk_validation_errors"] = list(
+                        first_preview.get("bulk_validation_errors") or []
+                    )
+                    previews = [item["preview"] for item in ordered]
+                    context["selected_bulk_summary"] = _shift_rotation_bulk_summary(
+                        previews,
+                        context["selected_bulk_validation_errors"],
+                    )
+                    statuses = [item.get("status") for item in ordered]
+                    if all(status == "applied" for status in statuses):
+                        context["selected_bulk_status"] = "applied"
+                    elif all(status == "dry_run_completed" for status in statuses):
+                        context["selected_bulk_status"] = "dry_run_completed"
+                    else:
+                        context["selected_bulk_status"] = "blocked"
+                    context["selected_bulk_processed"] = sum(
+                        int((item.get("result") or {}).get("processed") or 0)
+                        for item in ordered
+                    )
     context["selected_scheduled_change"] = _shift_scheduled_change_get(
         change_key or "", actor
     )
@@ -90224,6 +90688,7 @@ def admin_bp() -> Blueprint:
             _shift_rotation_ui_context(
                 user,
                 batch_key=request.args.get("batch_key") or "",
+                bulk_batch_keys=request.args.get("bulk_batch_keys") or "",
                 change_key=request.args.get("change_key") or "",
             )
             if roster_tab in {"daily", "rotation"}
@@ -90458,6 +90923,14 @@ def admin_bp() -> Blueprint:
             template for template in (rotation_context or {}).get("active_templates", [])
             if site_id and int(template.get("site_id") or 0) == site_id
         ]
+        continuation_templates_with_crews = [
+            template
+            for template in continuation_templates
+            if any(
+                int(crew.get("template_id") or 0) == int(template.get("id") or 0)
+                for crew in (rotation_context or {}).get("existing_active_crews", [])
+            )
+        ]
 
         return render_template(
             "dashboard/admin_rosters.html",
@@ -90479,6 +90952,7 @@ def admin_bp() -> Blueprint:
             roster_page=roster_page,
             roster_continuation=request.args.get("rotation_view") == "continue",
             continuation_templates=continuation_templates,
+            continuation_templates_with_crews=continuation_templates_with_crews,
             continuation_date_from=continuation_period["date_from"],
             continuation_date_to=continuation_period["date_to"],
             show_roster_authoring=roster_page == "add",
@@ -91552,6 +92026,50 @@ def admin_bp() -> Blueprint:
             )
         )
 
+    @bp.route("/rosters/rotations/preview-bulk", methods=["POST"])
+    def roster_rotation_bulk_preview():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        site_id = (request.form.get("site_id") or "").strip()
+        month = (request.form.get("month") or "").strip()
+        try:
+            result = _shift_rotation_bulk_preview_from_form(request.form, user)
+            summary = result["summary"]
+            if result["status"] == "blocked":
+                flash(
+                    "Preview semua siklus terkendala: "
+                    f"{summary['error']} error. Periksa konflik pola, Crew, Membership, dan Assignment."
+                )
+            else:
+                flash(
+                    "Preview semua siklus selesai: "
+                    f"{len(result['batches'])} siklus, {summary['would_create']} roster akan dibuat."
+                )
+            batch_keys = ",".join(item["batch_key"] for item in result["batches"])
+            return redirect(
+                _roster_workspace_return_url(
+                    user,
+                    roster_tab="rotation",
+                    rotation_view="continue",
+                    roster_page="add",
+                    site_id=result["site_id"],
+                    month=result["date_from"][:7],
+                    bulk_batch_keys=batch_keys,
+                )
+            )
+        except ValueError as err:
+            flash(str(err))
+        return redirect(
+            _roster_workspace_return_url(
+                user,
+                roster_tab="rotation",
+                rotation_view="continue",
+                roster_page="add",
+                site_id=site_id,
+                month=month,
+            )
+        )
+
     @bp.route("/rosters/rotations/apply", methods=["POST"])
     def roster_rotation_apply():
         user = _current_user()
@@ -91566,6 +92084,8 @@ def admin_bp() -> Blueprint:
                 scoped_site = request.form.get("project_site_id") or request.form.get("site_id")
                 if scoped_site and str(scoped_site) != str(batch["request"]["continuation_site_id"]):
                     raise ValueError("Batch kelanjutan berada di luar Project terpilih.")
+                if batch.get("preview", {}).get("bulk_group_key"):
+                    raise ValueError("Preview ini bagian dari semua siklus. Gunakan tombol Terapkan Semua Siklus.")
             result = _shift_rotation_apply_batch(
                 batch_key,
                 (request.form.get("source_checksum") or "").strip(),
@@ -91598,7 +92118,65 @@ def admin_bp() -> Blueprint:
                 rotation_view="continue" if continuation_batch else "generate",
                 roster_page="add",
                 site_id=continuation_batch["request"]["continuation_site_id"] if continuation_batch else request.form.get("site_id") or "",
-                batch_key=batch_key,
+                batch_key=(
+                    ""
+                    if continuation_batch and continuation_batch.get("preview", {}).get("bulk_group_key")
+                    else batch_key
+                ),
+            )
+        )
+
+    @bp.route("/rosters/rotations/apply-bulk", methods=["POST"])
+    def roster_rotation_bulk_apply():
+        user = _current_user()
+        _require_hr_or_client_admin(user)
+        batch_keys = request.form.getlist("batch_key")
+        source_checksums = request.form.getlist("source_checksum")
+        site_id = (request.form.get("site_id") or "").strip()
+        month = (request.form.get("month") or _today_key()[:7]).strip()
+        batch_keys = [str(value or "").strip() for value in batch_keys if str(value or "").strip()]
+        first_batch = _shift_rotation_get_batch(batch_keys[0], user) if batch_keys else None
+        try:
+            result = _shift_rotation_apply_bulk_batches(
+                batch_keys,
+                source_checksums,
+                user,
+                site_id=site_id,
+            )
+            replay_label = " (idempotent replay)" if result.get("idempotent_replay") else ""
+            flash(
+                f"Semua siklus diterapkan: {result['processed']} roster{replay_label}."
+            )
+            continuation_site_id = (
+                first_batch["request"].get("continuation_site_id")
+                if first_batch else site_id
+            )
+            matrix_date = (
+                first_batch["request"].get("date_from")
+                if first_batch else None
+            )
+            return redirect(
+                _roster_workspace_return_url(
+                    user,
+                    roster_page="matrix",
+                    roster_tab="rotation",
+                    site_id=continuation_site_id or site_id,
+                    matrix_date=matrix_date,
+                )
+            )
+        except ValueError as err:
+            flash(str(err))
+        return redirect(
+            _roster_workspace_return_url(
+                user,
+                roster_page="add",
+                roster_tab="rotation",
+                rotation_view="continue",
+                site_id=site_id or (
+                    first_batch["request"].get("continuation_site_id") if first_batch else ""
+                ),
+                month=month,
+                bulk_batch_keys=",".join(batch_keys),
             )
         )
 

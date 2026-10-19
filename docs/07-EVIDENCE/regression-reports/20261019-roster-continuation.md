@@ -1,3 +1,12 @@
+---
+title: Roster Group continuation verification
+document_type: evidence
+status: HISTORICAL
+module: shift-work-mode
+last_verified: 2026-10-19
+verified_against_commit: worktree
+---
+
 # Roster Group continuation — local verification
 
 Classification: EVIDENCE. Date: 2026-10-19.
@@ -46,3 +55,29 @@ PMR Bitung's actual persisted template, crew phase, and membership validity rema
 operator UAT checks. Priority P2: review the 15 October → 16 October transition per
 regu before applying any production continuation. Production activation remains a
 separately authorized operation.
+
+## Follow-on: all-cycle continuation preview and apply
+
+Date: 2026-10-19. When a Site has multiple active Rotation patterns with active
+Crews, Add Roster now offers **Preview Semua Siklus**. It uses the checked Crews
+from every visible pattern and requires a common date range. Each pattern keeps
+its existing preview/checksum batch, while the combined Apply revalidates all
+sources and writes every batch in one transaction. Employee/date overlap between
+patterns blocks the combined preview; individual Apply is rejected for batches
+created as part of a bulk preview. `employee_rosters` remains the only schedule
+authority and no schema migration was added.
+
+Follow-on verification used disposable SQLite fixtures and a unique OS temporary
+pytest directory:
+
+- Continuation, Rotation permissions/routes, Rotation preview, downstream
+  Attendance/Timesheet/Payroll, payroll-period matrix, roster navigation, and Roster
+  Group suites: **51 PASS, 0 FAIL, 0 SKIP**. Browser tests exercised single and bulk
+  Preview/Apply, desktop/mobile button bounds, reload, atomic stale-source rejection,
+  replay, and duplicate Employee/date blocking.
+- `python -m py_compile app.py tests/test_roster_continuation.py tests/test_shift_rotation_routes_rcr3a.py`,
+  `node --check static/js/roster_continuation_bulk.js`, and `git diff --check`
+  passed.
+
+This is local evidence only. No promotion, VPS login, production roster generation,
+or deployment was performed for the bulk-cycle follow-on.
