@@ -127,77 +127,90 @@ html[data-theme="light"] .recruitment-kpis article {
   color: var(--muted);
 }
 
-/* ── Executive Card Panel (.recruitment-list-card) ── */
+/* ── Executive Card Panel (.recruitment-list-card, .tso-card) ── */
 .recruitment-list-card.exec-card,
-.recruitment-list-card {
+.recruitment-list-card,
+.recruitment-workspace-shell .card.tso-card {
   position: relative;
   border-radius: var(--recruitment-radius, 16px);
   background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  padding: 20px 22px !important;
   overflow: hidden;
   box-sizing: border-box;
   margin: 0;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 html[data-theme="light"] .recruitment-list-card.exec-card,
-html[data-theme="light"] .recruitment-list-card {
-  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
-  border-color: rgba(226, 232, 240, 0.95);
-  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05);
+html[data-theme="light"] .recruitment-list-card,
+html[data-theme="light"] .recruitment-workspace-shell .card.tso-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
 }
 
-/* Header Ribbon */
+/* Canonical Header Ribbon (.tso-card-head, .recruitment-list-header) */
+.tso-card-head,
 .recruitment-list-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 18px 22px;
-  background: linear-gradient(180deg, rgba(37, 99, 235, 0.08) 0%, rgba(37, 99, 235, 0.02) 100%);
-  border-bottom: 1px solid rgba(37, 99, 235, 0.15);
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  flex-wrap: wrap !important;
+  margin: -20px -22px 18px -22px !important;
+  padding: 14px 22px !important;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
+  border-radius: 15px 15px 0 0 !important;
+  box-sizing: border-box !important;
 }
 
+html[data-theme="light"] .tso-card-head,
 html[data-theme="light"] .recruitment-list-header {
-  background: linear-gradient(180deg, #eff6ff 0%, #f8fafc 100%);
-  border-bottom-color: #dbeafe;
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
 }
 
-.recruitment-list-header .header-title-wrap {
+.tso-card-head h3,
+.recruitment-list-header h3,
+.recruitment-list-header h2 {
+  margin: 0 !important;
+  font-size: 15.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+  color: var(--text) !important;
+  letter-spacing: -0.01em !important;
+}
+
+html[data-theme="light"] .tso-card-head h3,
+html[data-theme="light"] .recruitment-list-header h3,
+html[data-theme="light"] .recruitment-list-header h2 {
+  color: #0f172a !important;
+}
+
+.tso-card-head .muted,
+.recruitment-list-header .muted,
+.recruitment-list-header p {
+  margin: 3px 0 0 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.45 !important;
+  color: var(--muted) !important;
+}
+
+html[data-theme="light"] .tso-card-head .muted,
+html[data-theme="light"] .recruitment-list-header .muted,
+html[data-theme="light"] .recruitment-list-header p {
+  color: #64748b !important;
+}
+
+.tso-card-head .tso-actions,
+.recruitment-list-header .tso-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
-}
-
-.recruitment-list-header .header-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
-  color: #ffffff;
-  flex-shrink: 0;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
-}
-
-.recruitment-list-header h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 850;
-  line-height: 1.25;
-  color: var(--text);
-  letter-spacing: -0.01em;
-}
-
-.recruitment-list-header p {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1.45;
-  color: var(--muted);
+  gap: 10px;
 }
 
 /* ── Filter Toolbar (.recruitment-filters) ── */
@@ -206,14 +219,17 @@ html[data-theme="light"] .recruitment-list-header {
   align-items: flex-end;
   gap: 14px;
   flex-wrap: wrap;
-  padding: 16px 22px;
-  background: color-mix(in srgb, var(--panel) 96%, var(--border));
-  border-bottom: 1px solid var(--border);
+  padding: 16px 20px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  margin-bottom: 16px;
+  box-sizing: border-box;
 }
 
 html[data-theme="light"] .recruitment-filters {
   background: #f8fafc;
-  border-bottom-color: rgba(226, 232, 240, 0.95);
+  border-color: rgba(226, 232, 240, 0.95);
 }
 
 .recruitment-filters .form-row,
@@ -316,8 +332,18 @@ html[data-theme="dark"] .recruitment-filters .btn.secondary {
 .recruitment-list-card .table-wrap {
   width: 100%;
   overflow-x: auto;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  box-sizing: border-box;
   padding: 0;
-  margin: 0;
+  margin: 0 0 16px 0;
+}
+
+html[data-theme="light"] .recruitment-table-wrap,
+html[data-theme="light"] .recruitment-list-card .table-wrap {
+  background: #ffffff;
+  border-color: rgba(226, 232, 240, 0.95);
 }
 
 .recruitment-table {
@@ -727,5 +753,31 @@ html[data-theme="dark"] .detail-grid article {
   }
   .detail-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .recruitment-list-card.exec-card,
+  .recruitment-list-card,
+  .recruitment-workspace-shell .card.tso-card {
+    padding: 14px 14px !important;
+  }
+  .tso-card-head,
+  .recruitment-list-header {
+    margin: -14px -14px 14px -14px !important;
+    padding: 12px 14px !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .recruitment-list-card.exec-card,
+  .recruitment-list-card,
+  .recruitment-workspace-shell .card.tso-card {
+    padding: 12px 12px !important;
+  }
+  .tso-card-head,
+  .recruitment-list-header {
+    margin: -12px -12px 12px -12px !important;
+    padding: 10px 12px !important;
   }
 }

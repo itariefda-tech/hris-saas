@@ -34,30 +34,22 @@
   </div>
 
   <!-- Executive List Card -->
-  <div class="card recruitment-list-card exec-card">
-    <header class="recruitment-list-header">
-      <div class="header-title-wrap">
-        <div class="header-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-            <circle cx="9" cy="7" r="4"/>
-            <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
-            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-          </svg>
-        </div>
-        <div>
-          <h2>Kandidat Security Officer</h2>
-          <p>Penerimaan membuat satu Employee Draft; tidak membuat akun, Assignment, atau Employee aktif.</p>
-        </div>
+  <div class="card recruitment-list-card exec-card tso-card">
+    <header class="tso-card-head tso-card-head--blue recruitment-list-header">
+      <div>
+        <h3>Kandidat Security Officer</h3>
+        <div class="muted">Penerimaan membuat satu Employee Draft; tidak membuat akun, Assignment, atau Employee aktif.</div>
       </div>
-      <a class="btn secondary" href="{{ url_for('recruitment_apply') }}" target="_blank" rel="noopener">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
-          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-          <polyline points="15 3 21 3 21 9"/>
-          <line x1="10" y1="14" x2="21" y2="3"/>
-        </svg>
-        Buka Form Publik
-      </a>
+      <div class="tso-actions">
+        <a class="btn secondary" href="{{ url_for('recruitment_apply') }}" target="_blank" rel="noopener">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+            <polyline points="15 3 21 3 21 9"/>
+            <line x1="10" y1="14" x2="21" y2="3"/>
+          </svg>
+          Buka Form Publik
+        </a>
+      </div>
     </header>
 
     <form class="recruitment-filters" method="get" action="{{ url_for('admin.recruitment_applications') }}">

@@ -19,24 +19,18 @@
   {% endif %}
   <div class="pkwt-note" data-pkwt-note aria-live="polite"></div>
   <section class="pkwt-panel" data-pkwt-panel="workspace">
-    <article class="card exec-card pkwt-card{% if project_context %} card{% endif %}">
+    <article class="card exec-card pkwt-card tso-card{% if project_context %} card{% endif %}">
       {% if project_context %}
       <header class="project-panel-heading">
         <div><span class="project-panel-eyebrow">Contract Authoring</span><h3>Buat Draft PKWT</h3><p>Siapkan kontrak untuk Employee dengan Assignment aktif pada Project ini.</p></div>
         <span class="project-scope-chip">{{ project_context.site_name }}</span>
       </header>
       {% else %}
-      <header class="exec-card__header exec-card__header--amber">
-        <div class="exec-card__title-wrap">
-          <div class="exec-card__icon exec-card__icon--amber" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
-          </div>
-          <div>
-            <h3 class="exec-card__title">Buat draft PKWT</h3>
-            <p class="exec-card__subtitle">Siapkan kontrak kerja waktu tertentu untuk Employee dengan Assignment aktif.</p>
-          </div>
+      <header class="tso-card-head tso-card-head--amber exec-card__header exec-card__header--amber">
+        <div>
+          <h3 class="exec-card__title">Buat draft PKWT</h3>
+          <div class="muted exec-card__subtitle">Siapkan kontrak kerja waktu tertentu untuk Employee dengan Assignment aktif.</div>
         </div>
-        <span class="exec-badge-pill exec-badge-pill--amber">Contract Authoring</span>
       </header>
       {% endif %}
       <div class="exec-card__body">
@@ -50,23 +44,17 @@
     </article>
   </section>
   <section class="pkwt-panel" data-pkwt-panel="list">
-    <article class="card exec-card pkwt-card{% if project_context %} card project-table-card{% endif %}">
+    <article class="card exec-card pkwt-card tso-card{% if project_context %} card project-table-card{% endif %}">
       {% if project_context %}
       <header class="project-panel-heading project-panel-heading--list">
         <div><span class="project-panel-eyebrow">Contract Register</span><h3>Daftar PKWT</h3><p>Kontrak Employee yang terikat pada Assignment Project ini.</p></div>
       </header>
       {% else %}
-      <header class="exec-card__header exec-card__header--blue">
-        <div class="exec-card__title-wrap">
-          <div class="exec-card__icon exec-card__icon--blue" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-          </div>
-          <div>
-            <h3 class="exec-card__title">Daftar PKWT</h3>
-            <p class="exec-card__subtitle">Register kontrak kerja, masa berlaku, sisa hari, dan status keputusan.</p>
-          </div>
+      <header class="tso-card-head tso-card-head--purple exec-card__header exec-card__header--purple">
+        <div>
+          <h3 class="exec-card__title">Daftar PKWT</h3>
+          <div class="muted exec-card__subtitle">Register kontrak kerja, masa berlaku, sisa hari, dan status keputusan.</div>
         </div>
-        <span class="exec-badge-pill exec-badge-pill--blue">Contract Register</span>
       </header>
       {% endif %}
       <div class="exec-card__body">

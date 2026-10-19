@@ -17,6 +17,49 @@
   box-sizing: border-box;
 }
 
+/* Eliminate outer card borders, backgrounds, and padding from legacy hr-binder container across all scopes and themes */
+.card.hr-binder,
+.hr-binder.card,
+.hr-binder,
+.hr-settings-shell .hr-binder,
+.assignment-workspace-shell .hr-binder,
+.pkwt-workspace-shell .hr-binder,
+.project-workforce-workspace .hr-binder,
+html[data-theme="light"] .hr-binder,
+html[data-theme="light"] .hr-binder.card,
+html[data-theme="light"] .card.hr-binder,
+html[data-theme="light"] main.content .hr-settings-shell .hr-binder,
+html[data-theme="light"] main.content .hr-settings-shell .hr-binder.card,
+main.content .hr-settings-shell .hr-binder,
+main.content .hr-settings-shell .hr-binder.card {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.hr-binder-panel,
+.hr-settings-shell .hr-binder-panel,
+.assignment-workspace-shell .hr-binder-panel,
+.pkwt-workspace-shell .hr-binder-panel,
+html[data-theme="light"] .hr-binder-panel,
+html[data-theme="light"] main.content .hr-settings-shell .hr-binder-panel,
+main.content .hr-settings-shell .hr-binder-panel {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+/* Hide legacy child tabs when marked hidden */
+.hr-settings-shell .hr-management-child-tabs[hidden],
+.hr-management-child-tabs[hidden],
+[data-pkwt-root] .hr-management-child-tabs[hidden] {
+  display: none !important;
+}
+
 /* ── 1. Floating Cockpit Navigation ── */
 .assignment-cockpit-nav,
 .pkwt-cockpit-nav,
@@ -131,10 +174,13 @@ html[data-theme="light"] .hr-binder-tabs .tab-btn.hr-binder-tab:not(.active) .hr
   color: #475569 !important;
 }
 
-/* ── 2. Executive Card Surfaces & Headers (.exec-card) ── */
+/* ── 2. Executive Card Surfaces & Headers (.exec-card, .tso-card) ── */
 .assignment-card.exec-card,
 .pkwt-card.exec-card,
 .card.exec-card,
+.tso-card,
+.assignment-card,
+.pkwt-card,
 .assignment-workspace > .card,
 .pkwt-panel > .pkwt-card {
   position: relative;
@@ -142,6 +188,7 @@ html[data-theme="light"] .hr-binder-tabs .tab-btn.hr-binder-tab:not(.active) .hr
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   border-radius: 16px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  padding: 20px 22px !important;
   overflow: hidden;
   transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
   margin: 0 0 16px 0;
@@ -151,6 +198,9 @@ html[data-theme="light"] .hr-binder-tabs .tab-btn.hr-binder-tab:not(.active) .hr
 html[data-theme="light"] .assignment-card.exec-card,
 html[data-theme="light"] .pkwt-card.exec-card,
 html[data-theme="light"] .card.exec-card,
+html[data-theme="light"] .tso-card,
+html[data-theme="light"] .assignment-card,
+html[data-theme="light"] .pkwt-card,
 html[data-theme="light"] .assignment-workspace > .card,
 html[data-theme="light"] .pkwt-panel > .pkwt-card {
   background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
@@ -158,140 +208,112 @@ html[data-theme="light"] .pkwt-panel > .pkwt-card {
   box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
 }
 
-/* Executive Card Headers */
+/* Executive Card Headers (.tso-card-head, .exec-card__header) */
+.tso-card-head,
 .exec-card__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 14px 20px;
-  margin: 0;
-  border-bottom: 1.5px solid var(--border);
-  box-sizing: border-box;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  flex-wrap: wrap !important;
+  margin: -20px -22px 18px -22px !important;
+  padding: 14px 22px !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  border-radius: 15px 15px 0 0 !important;
+  box-sizing: border-box !important;
 }
 
+.tso-card-head--blue,
 .exec-card__header--blue {
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.16) 0%, rgba(99, 102, 241, 0.2) 100%);
-  border-bottom-color: rgba(37, 99, 235, 0.25);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
 }
 
+html[data-theme="light"] .tso-card-head--blue,
 html[data-theme="light"] .exec-card__header--blue {
   background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
-  border-bottom-color: #bfdbfe !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
 }
 
+.tso-card-head--green,
 .exec-card__header--green {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.16) 0%, rgba(5, 150, 105, 0.2) 100%);
-  border-bottom-color: rgba(16, 185, 129, 0.25);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(5, 150, 105, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(16, 185, 129, 0.28) !important;
 }
 
+html[data-theme="light"] .tso-card-head--green,
 html[data-theme="light"] .exec-card__header--green {
   background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%) !important;
-  border-bottom-color: #a7f3d0 !important;
+  border-bottom: 1.5px solid #a7f3d0 !important;
 }
 
+.tso-card-head--amber,
 .exec-card__header--amber {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, rgba(217, 119, 6, 0.2) 100%);
-  border-bottom-color: rgba(245, 158, 11, 0.25);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(217, 119, 6, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(245, 158, 11, 0.28) !important;
 }
 
+html[data-theme="light"] .tso-card-head--amber,
 html[data-theme="light"] .exec-card__header--amber {
   background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
-  border-bottom-color: #fde68a !important;
+  border-bottom: 1.5px solid #fde68a !important;
 }
 
+.tso-card-head--purple,
 .exec-card__header--purple {
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.16) 0%, rgba(109, 40, 217, 0.2) 100%);
-  border-bottom-color: rgba(139, 92, 246, 0.25);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.18) 0%, rgba(109, 40, 217, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(139, 92, 246, 0.28) !important;
 }
 
+html[data-theme="light"] .tso-card-head--purple,
 html[data-theme="light"] .exec-card__header--purple {
   background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%) !important;
-  border-bottom-color: #ddd6fe !important;
+  border-bottom: 1.5px solid #ddd6fe !important;
 }
 
-.exec-card__title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.exec-card__icon {
+.tso-card-head .tso-actions,
+.exec-card__header .tso-actions {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  flex-shrink: 0;
+  gap: 10px;
 }
 
-.exec-card__icon--blue {
-  background: rgba(37, 99, 235, 0.2);
-  color: #3b82f6;
-  border: 1px solid rgba(37, 99, 235, 0.35);
-}
-
-html[data-theme="light"] .exec-card__icon--blue {
-  background: #dbeafe !important;
-  color: #1d4ed8 !important;
-  border-color: #93c5fd !important;
-}
-
-.exec-card__icon--green {
-  background: rgba(16, 185, 129, 0.2);
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.35);
-}
-
-html[data-theme="light"] .exec-card__icon--green {
-  background: #d1fae5 !important;
-  color: #059669 !important;
-  border-color: #6ee7b7 !important;
-}
-
-.exec-card__icon--amber {
-  background: rgba(245, 158, 11, 0.2);
-  color: #f59e0b;
-  border: 1px solid rgba(245, 158, 11, 0.35);
-}
-
-html[data-theme="light"] .exec-card__icon--amber {
-  background: #fef3c7 !important;
-  color: #d97706 !important;
-  border-color: #fcd34d !important;
-}
-
-.exec-card__icon--purple {
-  background: rgba(139, 92, 246, 0.2);
-  color: #8b5cf6;
-  border: 1px solid rgba(139, 92, 246, 0.35);
-}
-
-html[data-theme="light"] .exec-card__icon--purple {
-  background: #ede9fe !important;
-  color: #6d28d9 !important;
-  border-color: #c4b5fd !important;
-}
-
+.tso-card-head h3,
+.exec-card__header h3,
 .exec-card__title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 800;
-  color: var(--text);
-  letter-spacing: -0.01em;
+  margin: 0 !important;
+  font-size: 15.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+  color: var(--text) !important;
+  letter-spacing: -0.01em !important;
 }
 
+html[data-theme="light"] .tso-card-head h3,
+html[data-theme="light"] .exec-card__header h3,
+html[data-theme="light"] .exec-card__title {
+  color: #0f172a !important;
+}
+
+.tso-card-head .muted,
+.exec-card__header .muted,
 .exec-card__subtitle {
-  margin: 2px 0 0 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
+  margin: 3px 0 0 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.45 !important;
+  color: var(--muted) !important;
+}
+
+html[data-theme="light"] .tso-card-head .muted,
+html[data-theme="light"] .exec-card__header .muted,
+html[data-theme="light"] .exec-card__subtitle {
+  color: #64748b !important;
 }
 
 .exec-card__body {
-  padding: 20px;
+  padding: 0 !important;
 }
 
 /* ── 3. Executive Badge Pills ── */
@@ -919,6 +941,42 @@ html[data-theme="light"] .pkwt-detail-grid > div {
 @media (max-width: 900px) {
   .pkwt-detail-grid {
     grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .assignment-card.exec-card,
+  .pkwt-card.exec-card,
+  .card.exec-card,
+  .tso-card,
+  .assignment-card,
+  .pkwt-card,
+  .assignment-workspace > .card,
+  .pkwt-panel > .pkwt-card {
+    padding: 14px 14px !important;
+  }
+  .tso-card-head,
+  .exec-card__header {
+    margin: -14px -14px 14px -14px !important;
+    padding: 12px 14px !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .assignment-card.exec-card,
+  .pkwt-card.exec-card,
+  .card.exec-card,
+  .tso-card,
+  .assignment-card,
+  .pkwt-card,
+  .assignment-workspace > .card,
+  .pkwt-panel > .pkwt-card {
+    padding: 12px 12px !important;
+  }
+  .tso-card-head,
+  .exec-card__header {
+    margin: -12px -12px 12px -12px !important;
+    padding: 10px 12px !important;
   }
 }
 
