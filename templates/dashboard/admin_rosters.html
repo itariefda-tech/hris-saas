@@ -11,11 +11,11 @@
 ] %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/roster_continuation.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/roster_copy_modal.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/policy_scope.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/roster_workspace.css') }}?v={{ boot_id|default('') }}" />
 <link rel="stylesheet" href="{{ url_for('static', filename='css/project_matrix.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/roster_continuation.css') }}?v={{ boot_id|default('') }}" />
 {% if not project_context and roster_page == 'table' %}
 <style>
   {% for column_key, column_label in roster_list_columns %}
@@ -1462,13 +1462,13 @@
      <a class="btn secondary" href="{{ roster_workspace_url(roster_page='matrix', site_id=filters.site_id or '', month=matrix_month_key if show_roster_results else '', roster_tab='rotation' if user.role == 'client_admin' else roster_tab) }}"{% if roster_page == 'matrix' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Matriks Roster</a>
      <a class="btn secondary" href="{{ roster_workspace_url(roster_page='table', site_id=filters.site_id or '', month=matrix_month_key if show_roster_results else '', roster_tab='rotation' if user.role == 'client_admin' else roster_tab) }}"{% if roster_page == 'table' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16v14H4z"/><path d="M4 10h16M9 5v14M15 5v14"/></svg>Tabel Roster</a>
      <a class="btn secondary" href="{{ roster_workspace_url(roster_page='add', site_id=filters.site_id or '', roster_tab='rotation' if user.role == 'client_admin' else roster_tab) }}"{% if roster_page == 'add' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>Add Roster</a>
+     {% if filters.site_id %}
+     <div class="roster-continuation-nav-actions">
+       {% if roster_page == 'add' and roster_continuation %}<a class="btn secondary roster-continuation-new-group" href="{{ roster_workspace_url(roster_page='add', roster_tab='rotation', site_id=filters.site_id) }}">Buat Roster Group Baru</a>{% endif %}
+       <a class="btn secondary roster-continuation-trigger" data-roster-continue-link aria-label="Lanjutkan Roster" title="Lanjutkan Roster" href="{{ roster_workspace_url(roster_page='add', roster_tab='rotation', rotation_view='continue', site_id=filters.site_id, month=matrix_month_key) }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg></a>
+     </div>
+     {% endif %}
    </nav>
-   {% if filters.site_id %}
-   <div class="btn-row roster-continuation-actions">
-     <a class="btn secondary" data-roster-continue-link href="{{ roster_workspace_url(roster_page='add', roster_tab='rotation', rotation_view='continue', site_id=filters.site_id, month=matrix_month_key) }}">Lanjutkan Roster</a>
-     {% if roster_continuation %}<a class="btn secondary" href="{{ roster_workspace_url(roster_page='add', roster_tab='rotation', site_id=filters.site_id) }}">Buat Roster Group Baru</a>{% endif %}
-   </div>
-   {% endif %}
 {% if not project_context %}
    <section class="project-kpis roster-kpis" aria-label="Ringkasan Metrik Work Schedule">
      <div class="project-kpi roster-kpi roster-kpi-card--blue">

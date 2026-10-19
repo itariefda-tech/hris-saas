@@ -1,5 +1,65 @@
-.roster-continuation-actions { display: flex; margin: 0 0 16px; flex-wrap: wrap; }
-.roster-continuation-actions .btn { flex: 0 1 auto; }
+.roster-cockpit-nav .roster-continuation-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.roster-shell .roster-cockpit-nav a.roster-continuation-trigger {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 38px !important;
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 50% !important;
+  background: var(--panel) !important;
+  color: var(--text) !important;
+  box-shadow: 0 2px 8px rgba(0,0,0,.08) !important;
+}
+.roster-shell .roster-cockpit-nav a.roster-continuation-trigger svg { width: 18px; height: 18px; }
+html[data-theme="light"] .roster-shell .roster-cockpit-nav a.roster-continuation-trigger {
+  background: #fff !important;
+  border-color: #cbd5e1 !important;
+  color: #2563eb !important;
+  box-shadow: 0 2px 8px rgba(148,163,184,.1) !important;
+}
+.roster-shell .roster-cockpit-nav a.roster-continuation-trigger:hover {
+  transform: scale(1.05) !important;
+  border-color: #2563eb !important;
+  box-shadow: 0 4px 12px rgba(37,99,235,.25) !important;
+}
+.roster-shell .roster-cockpit-nav a.roster-continuation-trigger:focus-visible,
+.roster-shell .roster-cockpit-nav a.roster-continuation-new-group:focus-visible {
+  outline: 3px solid color-mix(in srgb,var(--accent) 45%,transparent) !important;
+  outline-offset: 2px !important;
+}
+.roster-shell .roster-cockpit-nav a.roster-continuation-new-group {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 16px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 10px !important;
+  background: color-mix(in srgb,var(--panel) 80%,var(--border)) !important;
+  color: var(--text) !important;
+  font-size: 13px !important;
+}
+html[data-theme="light"] .roster-shell .roster-cockpit-nav a.roster-continuation-new-group {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+.roster-shell .roster-cockpit-nav a.roster-continuation-new-group:hover {
+  border-color: #2563eb !important;
+  color: #2563eb !important;
+}
 .roster-continuation {
   border-radius: 16px;
   padding: 18px 20px;
