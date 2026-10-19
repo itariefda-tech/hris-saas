@@ -77,19 +77,16 @@
     </div>
   </div>
 
-  <section class="card employee-capability-panel employee-capability-scope-panel exec-card" aria-label="Pengaturan scope capability" tabindex="0">
-    <header class="exec-card__header exec-card__header--purple">
-      <div class="exec-card__title-wrap">
-        <div class="exec-card__icon exec-card__icon--purple">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0 2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        </div>
-        <div>
-          <h3 class="exec-card__title">Scope &amp; Masa Berlaku</h3>
-          <p class="exec-card__subtitle">Pilih tingkat penerapan pengaturan fasilitas: Tenant, Jabatan, atau Employee.</p>
-        </div>
+  <section class="card employee-capability-panel employee-capability-scope-panel exec-card tso-card" aria-label="Pengaturan scope capability" tabindex="0">
+    <div class="tso-card-head tso-card-head--purple">
+      <div>
+        <h3>Scope &amp; Masa Berlaku</h3>
+        <div class="muted">Pilih tingkat penerapan pengaturan fasilitas: Tenant, Jabatan, atau Employee.</div>
       </div>
-      <span class="capability-revision" data-capability-revision>Belum dimuat</span>
-    </header>
+      <div class="tso-actions">
+        <span class="capability-revision" data-capability-revision>Belum dimuat</span>
+      </div>
+    </div>
     <div class="exec-card__body">
     <div class="capability-form-grid capability-scope-grid">
       <div class="form-row capability-scope-type">
@@ -135,19 +132,16 @@
     </div>
   </section>
 
-  <section class="card employee-capability-panel exec-card" aria-labelledby="capability-list-heading">
-    <header class="exec-card__header exec-card__header--purple">
-      <div class="exec-card__title-wrap">
-        <div class="exec-card__icon exec-card__icon--purple">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-        </div>
-        <div>
-          <h3 class="exec-card__title" id="capability-list-heading">Fasilitas yang dapat diatur</h3>
-          <p class="exec-card__subtitle">Aktifkan atau nonaktifkan fitur untuk scope yang dipilih.</p>
-        </div>
+  <section class="card employee-capability-panel exec-card tso-card" aria-labelledby="capability-list-heading">
+    <div class="tso-card-head tso-card-head--purple">
+      <div>
+        <h3 id="capability-list-heading">Fasilitas yang dapat diatur</h3>
+        <div class="muted">Aktifkan atau nonaktifkan fitur untuk scope yang dipilih.</div>
       </div>
-      <span class="capability-count" data-capability-count>{{ capability_catalog|length }} fasilitas</span>
-    </header>
+      <div class="tso-actions">
+        <span class="capability-count" data-capability-count>{{ capability_catalog|length }} fasilitas</span>
+      </div>
+    </div>
     <div class="exec-card__body">
 
     <div class="capability-groups" data-capability-groups>
@@ -183,19 +177,16 @@
     </div>
     </div>
   </section>
-  <section class="card employee-capability-panel employee-capability-history-panel exec-card" aria-labelledby="capability-history-heading">
-    <header class="exec-card__header exec-card__header--purple">
-      <div class="exec-card__title-wrap">
-        <div class="exec-card__icon exec-card__icon--purple">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-        </div>
-        <div>
-          <h3 class="exec-card__title" id="capability-history-heading">Log simpan perubahan</h3>
-          <p class="exec-card__subtitle">Set baru menggantikan set sebelumnya pada scope yang sama; gunakan daftar ini untuk melihat set yang masih berlaku.</p>
-        </div>
+  <section class="card employee-capability-panel employee-capability-history-panel exec-card tso-card" aria-labelledby="capability-history-heading">
+    <div class="tso-card-head tso-card-head--purple">
+      <div>
+        <h3 id="capability-history-heading">Log simpan perubahan</h3>
+        <div class="muted">Set baru menggantikan set sebelumnya pada scope yang sama; gunakan daftar ini untuk melihat set yang masih berlaku.</div>
       </div>
-      <span class="capability-count" data-capability-history-count>Belum dimuat</span>
-    </header>
+      <div class="tso-actions">
+        <span class="capability-count" data-capability-history-count>Belum dimuat</span>
+      </div>
+    </div>
     <div class="exec-card__body">
     <div class="capability-history-wrap">
       <table class="capability-history-table" aria-label="Riwayat perubahan Employee Capability">

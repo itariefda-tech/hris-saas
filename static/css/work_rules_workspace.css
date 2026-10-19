@@ -349,9 +349,10 @@ html[data-theme="light"] .work-rules-kpi-sub {
   color: #64748b !important;
 }
 
-/* ── Executive Card Surfaces & Headers (.exec-card) ── */
+/* ── Executive Card Surfaces & Headers (.tso-card, .exec-card) ── */
 .exec-card,
 .card.exec-card,
+.tso-card,
 .work-rules-shell .card,
 .work-rules-section,
 .break-management-workspace .card,
@@ -366,12 +367,16 @@ html[data-theme="light"] .work-rules-kpi-sub {
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   border-radius: 16px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  padding: 20px 22px;
   overflow: hidden;
   transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
   margin: 0 !important;
   box-sizing: border-box;
 }
 
+html[data-theme="light"] .exec-card,
+html[data-theme="light"] .card.exec-card,
+html[data-theme="light"] .tso-card,
 html[data-theme="light"] .work-rules-shell .card,
 html[data-theme="light"] .work-rules-section,
 html[data-theme="light"] .break-management-workspace .card,
@@ -402,57 +407,131 @@ html[data-theme="light"] .employee-capability-panel:hover {
   box-shadow: 0 6px 22px rgba(148, 163, 184, 0.14) !important;
 }
 
-/* Executive Card Headers */
+/* Ensure top project filter scope card keeps its dedicated container padding */
+.work-rules-project-filter-panel {
+  padding: 0 !important;
+}
+
+/* ==========================================================================
+   CANONICAL THEMED EXECUTIVE CARD HEADER BAR (.tso-card-head)
+   Exact visual match with Work Time Workspace (.tso-card-head)
+   Negative margins stretch edge-to-edge across the top of the card
+   ========================================================================== */
+.tso-card-head,
 .exec-card__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 14px 22px;
-  margin: 0;
-  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28);
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%);
-  border-radius: 16px 16px 0 0;
-  box-sizing: border-box;
+  display: flex !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  margin: -20px -22px 18px -22px !important;
+  padding: 14px 22px !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  border-radius: 15px 15px 0 0 !important;
+  box-sizing: border-box !important;
 }
 
+/* Preserve legacy project scope filter header inside top panel */
+.work-rules-project-filter-panel .exec-card__header,
+.project-scope-card .exec-card__header {
+  margin: 0 !important;
+  border-radius: 15px 15px 0 0 !important;
+}
+
+html[data-theme="light"] .tso-card-head,
+html[data-theme="light"] .exec-card__header {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
+}
+
+.tso-card-head > :first-child {
+  min-width: 0;
+}
+
+.tso-card-head h3,
+.exec-card__title {
+  margin: 0 !important;
+  font-size: 15.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.01em !important;
+  color: var(--text) !important;
+}
+
+html[data-theme="light"] .tso-card-head h3,
+html[data-theme="light"] .exec-card__title {
+  color: #0f172a !important;
+}
+
+.tso-card-head .muted,
+.exec-card__subtitle {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--muted) !important;
+  line-height: 1.45 !important;
+  margin: 2px 0 0 0 !important;
+}
+
+html[data-theme="light"] .tso-card-head .muted,
+html[data-theme="light"] .exec-card__subtitle {
+  color: #64748b !important;
+}
+
+.tso-card-head .tso-actions,
+.exec-card__header .tso-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+  flex: 0 0 auto !important;
+}
+
+/* ── 4-Color Themed Header Variants (Work Time Palette) ── */
+.tso-card-head--blue,
 .exec-card__header--blue {
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%);
-  border-bottom-color: rgba(37, 99, 235, 0.28);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
 }
 
-html[data-theme="light"] .exec-card__header,
+html[data-theme="light"] .tso-card-head--blue,
 html[data-theme="light"] .exec-card__header--blue {
   background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
   border-bottom: 1.5px solid #bfdbfe !important;
 }
 
+.tso-card-head--green,
 .exec-card__header--green {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(5, 150, 105, 0.25) 100%);
-  border-bottom-color: rgba(16, 185, 129, 0.28);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.18) 0%, rgba(5, 150, 105, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(16, 185, 129, 0.28) !important;
 }
 
+html[data-theme="light"] .tso-card-head--green,
 html[data-theme="light"] .exec-card__header--green {
   background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%) !important;
   border-bottom: 1.5px solid #a7f3d0 !important;
 }
 
-.exec-card__header--amber {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(217, 119, 6, 0.25) 100%);
-  border-bottom-color: rgba(245, 158, 11, 0.28);
+.tso-card-head--amber,
+.exec-card__header--amber,
+.card-header-actions.break-list-header {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(217, 119, 6, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(245, 158, 11, 0.28) !important;
 }
 
-html[data-theme="light"] .exec-card__header--amber {
+html[data-theme="light"] .tso-card-head--amber,
+html[data-theme="light"] .exec-card__header--amber,
+html[data-theme="light"] .card-header-actions.break-list-header {
   background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
   border-bottom: 1.5px solid #fde68a !important;
 }
 
+.tso-card-head--purple,
 .exec-card__header--purple {
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.18) 0%, rgba(109, 40, 217, 0.25) 100%);
-  border-bottom-color: rgba(139, 92, 246, 0.28);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.18) 0%, rgba(109, 40, 217, 0.25) 100%) !important;
+  border-bottom: 1.5px solid rgba(139, 92, 246, 0.28) !important;
 }
 
+html[data-theme="light"] .tso-card-head--purple,
 html[data-theme="light"] .exec-card__header--purple {
   background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%) !important;
   border-bottom: 1.5px solid #ddd6fe !important;
@@ -640,8 +719,14 @@ html[data-theme="light"] .exec-badge-pill--purple {
 }
 
 .exec-card__body {
-  padding: 20px 22px;
+  padding: 0 !important;
+  margin: 0 !important;
   box-sizing: border-box;
+}
+
+.work-rules-project-filter-panel .exec-card__body,
+.project-scope-card .exec-card__body {
+  padding: 16px 20px !important;
 }
 
 /* ── Uniform Executive Input Controls & Labels ── */
@@ -1082,4 +1167,59 @@ html[data-theme="light"] .policy-section-jump a {
 html[data-theme="light"] .policy-section-jump a:hover {
   background: #e2e8f0;
   color: #0f172a;
+}
+
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS (Matching Work Time Workspace)
+   ========================================================================== */
+@media (max-width: 600px) {
+  .exec-card,
+  .card.exec-card,
+  .tso-card,
+  .work-rules-shell .card,
+  .work-rules-section,
+  .break-management-workspace .card,
+  .holiday-calendar-workspace .card,
+  .employee-capability-panel,
+  .policy-preview,
+  #attendance-policy,
+  #leave-policy-section {
+    padding: 14px 14px !important;
+  }
+  .tso-card-head,
+  .exec-card__header {
+    margin: -14px -14px 14px -14px !important;
+    padding: 12px 14px !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .tso-card-head .tso-actions,
+  .exec-card__header .tso-actions {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    justify-content: flex-start !important;
+  }
+}
+
+@media (max-width: 390px) {
+  .exec-card,
+  .card.exec-card,
+  .tso-card,
+  .work-rules-shell .card,
+  .work-rules-section,
+  .break-management-workspace .card,
+  .holiday-calendar-workspace .card,
+  .employee-capability-panel,
+  .policy-preview,
+  #attendance-policy,
+  #leave-policy-section {
+    padding: 12px 12px !important;
+  }
+  .tso-card-head,
+  .exec-card__header {
+    margin: -12px -12px 12px -12px !important;
+    padding: 10px 12px !important;
+    border-radius: 13px 13px 0 0 !important;
+  }
 }
