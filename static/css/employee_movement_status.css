@@ -584,8 +584,8 @@ html[data-theme="light"] .movement-panel-head--emerald {
    ========================================================================== */
 .movement-card,
 .movement-form-card,
-.employee-movement-shell .exec-card,
-.employee-movement-shell .tso-card {
+.employee-movement-shell .exec-card:not(.movement-project-filter-card):not(.project-scope-card),
+.employee-movement-shell .tso-card:not(.movement-project-filter-card):not(.project-scope-card) {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -599,11 +599,38 @@ html[data-theme="light"] .movement-panel-head--emerald {
 
 html[data-theme="light"] .movement-card,
 html[data-theme="light"] .movement-form-card,
-html[data-theme="light"] .employee-movement-shell .exec-card,
-html[data-theme="light"] .employee-movement-shell .tso-card {
+html[data-theme="light"] .employee-movement-shell .exec-card:not(.movement-project-filter-card):not(.project-scope-card),
+html[data-theme="light"] .employee-movement-shell .tso-card:not(.movement-project-filter-card):not(.project-scope-card) {
   background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
   border: 1px solid rgba(226, 232, 240, 0.95) !important;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02) !important;
+}
+
+/* Standalone Project Scope Filter - zero outer padding so header & body are flush (matches Live Report) */
+.employee-movement-shell .movement-project-filter-card,
+.employee-movement-shell .project-scope-card,
+.movement-project-filter-card {
+  padding: 0 !important;
+  padding-block: 0 !important;
+  overflow: hidden !important;
+  margin-bottom: 0 !important;
+  border-radius: 16px !important;
+  border: 1px solid var(--mov-border) !important;
+  background: var(--mov-bg-surface) !important;
+  box-shadow: var(--mov-card-shadow) !important;
+}
+
+html[data-theme="light"] .employee-movement-shell .movement-project-filter-card,
+html[data-theme="light"] .employee-movement-shell .project-scope-card,
+html[data-theme="light"] .movement-project-filter-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%) !important;
+  border: 1px solid rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 3px 12px rgba(148, 163, 184, 0.08), 0 1px 2px rgba(148, 163, 184, 0.05) !important;
+}
+
+.employee-movement-shell .movement-project-filter-card .exec-card__body,
+.movement-project-filter-card .exec-card__body {
+  padding: 16px 20px !important;
 }
 
 /* Invisible wrapper for Create Movement to avoid nested cards */
