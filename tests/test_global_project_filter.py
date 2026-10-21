@@ -85,6 +85,9 @@ def test_unified_project_filter_macro_renders_on_attendance_and_payroll(tmp_path
         assert 'id="roster-daily-project-filter" name="site_id"' in html_rosters
         assert 'data-roster-project-filter' in html_rosters
         assert 'data-roster-workspace-filter' in html_rosters
+        # Matches Attendance Live Report: no visible "Project" label before dropdown
+        assert '<label class="label" for="roster-daily-project-filter">Project</label>' not in html_rosters
+        assert '<label class="sr-only" for="roster-daily-project-filter">Project</label>' in html_rosters
 
         # 6. Work Schedule Add Roster
         res_rosters_add = client.get("/dashboard/admin/rosters/add?site_id=50300")
@@ -105,6 +108,16 @@ def test_unified_project_filter_macro_renders_on_attendance_and_payroll(tmp_path
         assert 'id="work-rules-project-filter" name="site_id"' in html_rules
         assert 'data-project-filter' in html_rules
         assert html_rules.index('work-rules-project-filter-panel') < html_rules.index('aria-label="Work Rules Workspace Tabs"') < html_rules.index('work-rules-content-panels')
+        # Matches Attendance Live Report: no visible "Project" label before dropdown
+        assert '<label class="label" for="work-rules-project-filter">Project</label>' not in html_rules
+        assert '<label class="sr-only" for="work-rules-project-filter">Project</label>' in html_rules
+
+        # 7b. Work Rules (Employee Capability tab)
+        res_caps = client.get("/dashboard/admin/employee-capabilities?site_id=50300")
+        if res_caps.status_code == 200:
+            html_caps = res_caps.get_data(as_text=True)
+            assert '<label class="label" for="capability-site-id">Project</label>' not in html_caps
+            assert '<label class="sr-only" for="capability-site-id">Project</label>' in html_caps
 
         # 8. Work Time (Timesheet) — Hierarchy: Top Filter -> Standalone Tabs -> Content Panels
         res_time = client.get("/dashboard/admin/timesheets?site_id=50300")
@@ -116,6 +129,9 @@ def test_unified_project_filter_macro_renders_on_attendance_and_payroll(tmp_path
         assert 'id="work-time-project-filter" name="site_id"' in html_time
         assert 'data-work-time-project-filter' in html_time
         assert html_time.index('work-time-scope-card') < html_time.index('aria-label="Work Time Workspace Tabs"') < html_time.index('tso-shell')
+        # Matches Attendance Live Report: no visible "Project" label before dropdown
+        assert '<label class="label" for="work-time-project-filter">Project</label>' not in html_time
+        assert '<label class="sr-only" for="work-time-project-filter">Project</label>' in html_time
 
         # 9. Communication — Hierarchy: Top Filter -> Standalone Tabs -> Content Panels
         res_comm = client.get("/dashboard/admin/communication?communication_site_id=50300")

@@ -302,8 +302,6 @@
       select_aria_label="Pilih Project",
       empty_label="Pilih Project (Semua)",
       empty_value="",
-      show_label=true,
-      label_text="Project",
       badge_html='<div class="exec-badge-pill exec-badge-pill--blue"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Work Rules Scope</div>',
       hidden_inputs=[{'name': 'tab', 'value': policy_tab}] + ([{'name': 'shift_tab', 'value': shift_child_tab}] if policy_tab == 'shift' else [{'name': 'policy_child_tab', 'value': 'list' if policy_child_tab == 'leave-policy' else policy_child_tab}]),
       show_active_badge=(project_prefill_site_id is not none),
