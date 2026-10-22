@@ -86980,7 +86980,9 @@ def _build_attendance_matrix(
 
     assignments, rosters = _project_matrix_inputs(site, start_str, end_str)
     plan = build_roster_matrix(rosters, assignments, month_key=period_key,
-                              date_from=start_str, date_to=end_str)
+                              date_from=start_str, date_to=end_str,
+                              site_id=int(site["id"]) if site and site.get("id") else None,
+                              client_id=int(site["client_id"]) if site and site.get("client_id") else None)
     plan_cells = {cell["roster_id"]: cell for row in plan["rows"] for cell in row["cells"].values()}
     conn = _db_connect()
     try:
@@ -90875,6 +90877,8 @@ def admin_bp() -> Blueprint:
                 shift_options=shift_options,
                 project_name=daily_project.get("name") if daily_project else None,
                 signatures=daily_signatures,
+                site_id=int(daily_project["id"]) if daily_project and daily_project.get("id") else None,
+                client_id=int(daily_project["client_id"]) if daily_project and daily_project.get("client_id") else None,
             )
             if daily_project
             else None
@@ -90889,6 +90893,8 @@ def admin_bp() -> Blueprint:
                 shift_options=shift_options,
                 project_name=rotation_project.get("name") if rotation_project else None,
                 signatures=rotation_signatures,
+                site_id=int(rotation_project["id"]) if rotation_project and rotation_project.get("id") else None,
+                client_id=int(rotation_project["client_id"]) if rotation_project and rotation_project.get("client_id") else None,
             )
             if roster_tab == "rotation" and rotation_project
             else None
@@ -90915,6 +90921,8 @@ def admin_bp() -> Blueprint:
                 else (next((s.get("name") for s in sites if s.get("id") == site_id), None) if site_id else None)
             ),
             signatures=all_signatures,
+            site_id=int(site_id) if site_id else (int(matrix_site["id"]) if matrix_site and matrix_site.get("id") else None),
+            client_id=int(matrix_site["client_id"]) if matrix_site and matrix_site.get("client_id") else (int(client_scope) if client_scope else None),
         )
 
         continuation_start = (date.fromisoformat(matrix_date_to) + timedelta(days=1)).isoformat()
@@ -91092,6 +91100,8 @@ def admin_bp() -> Blueprint:
             shift_options=_list_shifts(tenant_id, include_global=True, active_only=True),
             project_name=site.get("name"),
             signatures=_get_roster_operational_signatures(site_id, month_key, tenant_id=tenant_id),
+            site_id=int(site_id) if site_id else None,
+            client_id=int(site["client_id"]) if site and site.get("client_id") else None,
         )
         if not matrix.get("rows"):
             return Response("Belum ada data matriks untuk Project dan periode ini.", status=404, mimetype="text/plain")

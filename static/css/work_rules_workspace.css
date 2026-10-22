@@ -436,6 +436,7 @@ html[data-theme="light"] .employee-capability-panel:hover {
 .work-rules-project-filter-panel .exec-card__header,
 .project-scope-card .exec-card__header {
   margin: 0 !important;
+  padding: 11px 18px !important;
   border-radius: 15px 15px 0 0 !important;
 }
 
@@ -726,11 +727,11 @@ html[data-theme="light"] .exec-badge-pill--purple {
 
 .work-rules-project-filter-panel .exec-card__body,
 .project-scope-card .exec-card__body {
-  padding: 16px 20px !important;
+  padding: 13px 18px !important;
 }
 
 /* ── Uniform Executive Input Controls & Labels ── */
-.work-rules-shell .input,
+.work-rules-shell .input:not(.project-scope-select),
 .break-management-workspace .input,
 .holiday-calendar-workspace .input,
 .employee-capability-shell .input,

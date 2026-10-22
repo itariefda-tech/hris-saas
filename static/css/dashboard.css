@@ -5420,112 +5420,260 @@ html[data-theme="light"] .rotation-setup-shift-kind { background:rgba(226,232,24
 /* UNIVERSAL EXECUTIVE PROJECT SCOPE FILTER COMPONENT                        */
 /* ========================================================================= */
 .project-scope-card,
-.roster-scope-card {
-  margin-bottom: 20px;
+.roster-scope-card,
+.attendance-scope-card,
+.work-time-scope-card,
+.work-rules-project-filter-panel {
+  position: relative;
+  margin-bottom: 12px !important;
+  border-radius: 16px !important;
   padding: 0 !important;
   padding-block: 0 !important;
-  box-sizing: border-box;
+  box-sizing: border-box !important;
 }
-.project-scope-form {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-.project-scope-select-wrap {
-  min-width: 260px;
-  max-width: 440px;
-  flex: 1 1 280px;
-  margin: 0;
-}
-.project-scope-select {
-  width: 100%;
-  height: 40px;
-  border-radius: 10px;
-  border: 1.5px solid var(--border);
-  font-size: 13.5px;
-  padding: 0 14px;
-  background-color: var(--panel);
-  color: var(--text);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.project-scope-select:focus {
-  outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
-}
-.project-scope-badge {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--panel) 80%, var(--border));
-  font-size: 13px;
-}
-.project-scope-badge span {
-  color: var(--muted);
-  font-weight: 650;
-}
-.project-scope-badge strong {
-  color: var(--text);
-}
-/* Attendance is the compact reference for shared-filter consumers.
-   Scope specificity protects the component from each workspace's panel styles. */
-:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel) .project-scope-header {
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  flex-wrap: wrap !important;
   padding: 11px 18px !important;
+  margin: 0 !important;
+  border-bottom: 1.5px solid rgba(37, 99, 235, 0.28) !important;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%) !important;
+  border-radius: 15px 15px 0 0 !important;
+  box-sizing: border-box !important;
 }
-:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel) .project-scope-body {
+
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-header {
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+  border-bottom: 1.5px solid #bfdbfe !important;
+}
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-header .exec-card__title-wrap {
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+}
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-header .exec-card__icon,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-header .exec-card__icon--blue {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 11px !important;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  border: none !important;
+  flex-shrink: 0 !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+}
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-header .exec-card__title {
+  margin: 0 !important;
+  font-size: 16px !important;
+  font-weight: 850 !important;
+  line-height: 1.25 !important;
+  color: var(--text) !important;
+  letter-spacing: -0.01em !important;
+  font-family: inherit !important;
+}
+
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-header .exec-card__title {
+  color: #0f172a !important;
+}
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-header .exec-card__subtitle {
+  margin: 4px 0 0 !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  line-height: 1.45 !important;
+  color: var(--muted) !important;
+  font-family: inherit !important;
+}
+
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-header .exec-card__subtitle {
+  color: #64748b !important;
+}
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .exec-badge-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 6px 12px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  white-space: nowrap !important;
+  box-sizing: border-box !important;
+}
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-body {
   display: block !important;
   padding: 13px 18px !important;
+  background: var(--panel) !important;
+  box-sizing: border-box !important;
 }
-:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel) .project-scope-select-wrap {
-  display: block;
-  width: 100%;
+
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-body {
+  background: #ffffff !important;
 }
-:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel) .project-scope-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--panel) 75%, var(--border));
-  border: 1px solid var(--border);
-  font-size: 12.5px;
-  font-weight: 650;
-  color: var(--muted);
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-form,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .work-rules-project-filter-grid {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 16px !important;
+  margin: 0 !important;
+  width: 100% !important;
 }
-:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel) .project-scope-badge strong {
-  font-weight: 800;
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-select-wrap,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .roster-scope-select-wrap,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .attendance-scope-select-wrap,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .work-rules-project-filter-grid .form-row {
+  display: block !important;
+  min-width: 260px !important;
+  max-width: 480px !important;
+  flex: 1 1 280px !important;
+  margin: 0 !important;
+  width: auto !important;
 }
-html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel) .project-scope-badge {
-  background: #f8fafc;
-  border-color: #e2e8f0;
-  color: #64748b;
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-select,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) select.project-scope-select,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) select.attendance-scope-select,
+.project-scope-select,
+.attendance-scope-select {
+  width: 100% !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  border-radius: 11px !important;
+  border: 1.5px solid var(--border) !important;
+  background-color: var(--panel) !important;
+  color: var(--text) !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+  font-weight: 650 !important;
+  padding: 0 14px !important;
+  box-sizing: border-box !important;
+  cursor: pointer !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
 }
-html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel) .project-scope-badge strong {
-  color: #0f172a;
+
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-select,
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) select.project-scope-select,
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) select.attendance-scope-select,
+html[data-theme="light"] .project-scope-select,
+html[data-theme="light"] .attendance-scope-select {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-select:focus,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) select.project-scope-select:focus,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) select.attendance-scope-select:focus,
+.project-scope-select:focus,
+.attendance-scope-select:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2) !important;
+  outline: none !important;
+}
+
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-select:focus,
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) select.project-scope-select:focus,
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) select.attendance-scope-select:focus,
+html[data-theme="light"] .project-scope-select:focus,
+html[data-theme="light"] .attendance-scope-select:focus {
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
+}
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-badge,
+.project-scope-badge,
+.attendance-scope-badge,
+.roster-scope-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 8px 14px !important;
+  border-radius: 11px !important;
+  background: color-mix(in srgb, var(--panel) 75%, var(--border)) !important;
+  border: 1px solid var(--border) !important;
+  font-family: inherit !important;
+  font-size: 12.5px !important;
+  font-weight: 650 !important;
+  color: var(--muted) !important;
+  width: auto !important;
+  box-sizing: border-box !important;
+}
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-badge span,
+.project-scope-badge span,
+.attendance-scope-badge span,
+.roster-scope-badge span {
+  color: var(--muted) !important;
+  font-weight: 650 !important;
+}
+
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-badge strong,
+.project-scope-badge strong,
+.attendance-scope-badge strong,
+.roster-scope-badge strong {
+  font-weight: 800 !important;
+  color: var(--text) !important;
+}
+
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-badge,
+html[data-theme="light"] .project-scope-badge,
+html[data-theme="light"] .attendance-scope-badge,
+html[data-theme="light"] .roster-scope-badge {
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #64748b !important;
+}
+
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-badge span,
+html[data-theme="light"] .project-scope-badge span,
+html[data-theme="light"] .attendance-scope-badge span,
+html[data-theme="light"] .roster-scope-badge span {
+  color: #64748b !important;
+}
+
+html[data-theme="light"] :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-badge strong,
+html[data-theme="light"] .project-scope-badge strong,
+html[data-theme="light"] .attendance-scope-badge strong,
+html[data-theme="light"] .roster-scope-badge strong {
+  color: #0f172a !important;
+}
+
 @media (max-width: 768px) {
-  .project-scope-form {
-    flex-direction: column;
-    align-items: stretch;
+  .project-scope-form,
+  .work-rules-project-filter-grid,
+  :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-form,
+  :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .work-rules-project-filter-grid {
+    flex-direction: column !important;
+    align-items: stretch !important;
   }
   .project-scope-select-wrap,
-  .project-scope-badge {
-    width: 100%;
-    max-width: 100%;
-    box-sizing: border-box;
+  .project-scope-badge,
+  :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-select-wrap,
+  :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-badge {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
   }
   .project-scope-select-wrap,
-  :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel) .project-scope-select-wrap {
-    /* In a column form, the desktop flex-basis would become 280px of height. */
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-  :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel) .project-scope-form {
-    align-items: stretch;
+  :is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .work-rules-shell, .work-time-shell, .work-rules-project-filter-panel, .project-scope-card) .project-scope-select-wrap {
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
   }
 }
 

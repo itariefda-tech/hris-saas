@@ -173,6 +173,8 @@ def build_roster_matrix(
     shift_options: list[dict[str, Any]] | None = None,
     project_name: str | None = None,
     signatures: dict[str, Any] | None = None,
+    site_id: int | None = None,
+    client_id: int | None = None,
 ) -> dict[str, Any]:
     """Build a monthly calendar matrix for horizontal roster rendering."""
     # 1. Parse month and determine calendar bounds
@@ -416,16 +418,89 @@ def build_roster_matrix(
     }
 
     # Find project / site id if any
-    matrix_site_id = next((r.get("site_id") for r in rosters if r.get("site_id")), None)
+    matrix_site_id = site_id
+    if not matrix_site_id:
+        matrix_site_id = next((r.get("site_id") for r in rosters if r.get("site_id")), None)
     if not matrix_site_id and assignments:
         matrix_site_id = next((a.get("site_id") for a in assignments if a.get("site_id")), None)
+    try:
+        matrix_site_id = int(matrix_site_id) if matrix_site_id is not None else None
+    except (ValueError, TypeError):
+        matrix_site_id = None
+
+    matrix_client_id = client_id
+    if not matrix_client_id:
+        matrix_client_id = next((r.get("client_id") for r in rosters if r.get("client_id")), None)
+    if not matrix_client_id and assignments:
+        matrix_client_id = next((a.get("client_id") for a in assignments if a.get("client_id")), None)
+    try:
+        matrix_client_id = int(matrix_client_id) if matrix_client_id is not None else None
+    except (ValueError, TypeError):
+        matrix_client_id = None
+
+    matrix_employee_ids: set[int] = set()
+    for a in (assignments or []):
+        emp_id = a.get("employee_id")
+        if emp_id:
+            try:
+                matrix_employee_ids.add(int(emp_id))
+            except (ValueError, TypeError):
+                pass
+    for r in rosters:
+        emp_id = r.get("employee_id")
+        if emp_id:
+            try:
+                matrix_employee_ids.add(int(emp_id))
+            except (ValueError, TypeError):
+                pass
 
     if shift_options:
         for sh in shift_options:
-            # Filter shift options to those relevant to this site or global
-            sh_site_id = sh.get("site_id")
-            if matrix_site_id and sh_site_id and sh_site_id != matrix_site_id:
-                continue
+            sh_scope_type = str(sh.get("scope_type") or "").upper()
+            sh_site_id = sh.get("site_id") or sh.get("scope_site_id")
+            try:
+                sh_site_id = int(sh_site_id) if sh_site_id is not None else None
+            except (ValueError, TypeError):
+                sh_site_id = None
+
+            sh_emp_id = sh.get("employee_id")
+            try:
+                sh_emp_id = int(sh_emp_id) if sh_emp_id is not None else None
+            except (ValueError, TypeError):
+                sh_emp_id = None
+
+            sh_client_id = sh.get("client_id") or sh.get("scope_client_id")
+            try:
+                sh_client_id = int(sh_client_id) if sh_client_id is not None else None
+            except (ValueError, TypeError):
+                sh_client_id = None
+
+            # Filter shift options to those relevant to this project / site
+            if matrix_site_id is not None:
+                # 1. EMPLOYEE-scoped shift: must belong to an employee active in this project/matrix
+                if sh_scope_type == "EMPLOYEE" or sh_emp_id is not None:
+                    if sh_emp_id is not None and sh_emp_id not in matrix_employee_ids:
+                        continue
+                    if sh_site_id is not None and sh_site_id != matrix_site_id:
+                        continue
+
+                # 2. SITE-scoped shift: must belong to this specific site
+                elif sh_scope_type == "SITE":
+                    if sh_site_id is not None and sh_site_id != matrix_site_id:
+                        continue
+                    if sh_site_id is None:
+                        continue
+
+                # 3. CLIENT-scoped shift: must match matrix client
+                elif sh_scope_type == "CLIENT":
+                    if matrix_client_id is not None and sh_client_id is not None and sh_client_id != matrix_client_id:
+                        continue
+                    if sh_site_id is not None and sh_site_id != matrix_site_id:
+                        continue
+
+                # 4. Any other shift with an explicit site_id:
+                elif sh_site_id is not None and sh_site_id != matrix_site_id:
+                    continue
             is_off = bool(sh.get("is_off_day"))
             sh_name = sh.get("name") or "Shift"
             sh_code = _normalize_shift_code(sh.get("code"), sh_name, is_off)

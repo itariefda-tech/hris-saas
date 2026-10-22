@@ -253,6 +253,10 @@ html[data-theme="light"] .work-rules-project-filter-panel {
   gap: 16px;
   flex-wrap: wrap;
   padding: 14px 22px;
+}
+.work-time-scope-card .exec-card__header,
+.work-rules-project-filter-panel .exec-card__header {
+  padding: 11px 18px !important;
   margin: 0;
   border-bottom: 1.5px solid rgba(37, 99, 235, 0.28);
   background: linear-gradient(135deg, rgba(37, 99, 235, 0.18) 0%, rgba(99, 102, 241, 0.25) 100%);
@@ -451,9 +455,15 @@ html[data-theme="light"] .exec-badge-pill--purple {
   border-color: #ddd6fe !important;
 }
 
-.exec-card__body,
-.project-scope-body {
+.exec-card__body {
   padding: 18px 22px;
+  box-sizing: border-box;
+}
+
+.work-time-scope-card .exec-card__body,
+.work-rules-project-filter-panel .exec-card__body,
+.project-scope-body {
+  padding: 13px 18px !important;
   box-sizing: border-box;
 }
 
@@ -462,16 +472,17 @@ html[data-theme="light"] .exec-badge-pill--purple {
 .project-scope-form {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   flex-wrap: wrap;
   margin: 0;
 }
 
 .work-rules-project-filter-grid .form-row,
 .project-scope-select-wrap {
-  min-width: 0;
-  width: min(440px, 100%);
-  flex: 1 1 auto;
+  min-width: 260px;
+  max-width: 480px;
+  width: auto;
+  flex: 1 1 280px;
 }
 
 .project-scope-badge {
@@ -479,18 +490,27 @@ html[data-theme="light"] .exec-badge-pill--purple {
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  border-radius: 10px;
+  border-radius: 11px;
   font-size: 12.5px;
   font-weight: 650;
   background: color-mix(in srgb, var(--panel) 75%, var(--border));
   border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.project-scope-badge strong {
+  font-weight: 800;
   color: var(--text);
 }
 
 html[data-theme="light"] .project-scope-badge {
-  background: #f1f5f9 !important;
-  border-color: #cbd5e1 !important;
-  color: #1e293b !important;
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #64748b !important;
+}
+
+html[data-theme="light"] .project-scope-badge strong {
+  color: #0f172a !important;
 }
 
 /* ==========================================================================
@@ -768,8 +788,7 @@ html[data-theme="light"] .work-rules-project-filter-grid .label {
 .project-filter .form-row .input,
 .tso-toolbar .input,
 .wtex-toolbar .input,
-.work-rules-project-filter-grid .input,
-.project-scope-form .input,
+.work-rules-project-filter-grid .input:not(.project-scope-select),
 select[data-tso-status-filter] {
   height: 40px !important;
   min-height: 40px !important;
@@ -788,8 +807,7 @@ html[data-theme="light"] .tso-field .input,
 html[data-theme="light"] .project-filter .form-row .input,
 html[data-theme="light"] .tso-toolbar .input,
 html[data-theme="light"] .wtex-toolbar .input,
-html[data-theme="light"] .work-rules-project-filter-grid .input,
-html[data-theme="light"] .project-scope-form .input,
+html[data-theme="light"] .work-rules-project-filter-grid .input:not(.project-scope-select),
 html[data-theme="light"] select[data-tso-status-filter] {
   background: #ffffff !important;
   border-color: #cbd5e1 !important;
@@ -800,8 +818,7 @@ html[data-theme="light"] select[data-tso-status-filter] {
 .project-filter .form-row .input:focus,
 .tso-toolbar .input:focus,
 .wtex-toolbar .input:focus,
-.work-rules-project-filter-grid .input:focus,
-.project-scope-form .input:focus,
+.work-rules-project-filter-grid .input:not(.project-scope-select):focus,
 select[data-tso-status-filter]:focus {
   border-color: #2563eb !important;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;

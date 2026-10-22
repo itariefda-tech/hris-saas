@@ -41,16 +41,17 @@
 .work-rules-project-filter-grid {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
   width: 100%;
 }
 .work-rules-project-filter-grid .form-row {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 0;
+  min-width: 260px;
   max-width: 480px;
-  width: 100%;
+  flex: 1 1 280px;
+  width: auto;
   margin: 0;
 }
 .work-rules-project-filter-grid .form-row .label {

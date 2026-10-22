@@ -258,3 +258,79 @@ def test_roster_matrix_shift_setup_save_api(r1b_db):
         update_data = res_update.get_json()
         assert update_data["ok"] is True
         assert update_data["shifts"][0]["action"] == "updated"
+
+
+def test_build_roster_matrix_filters_shifts_by_project_and_employee_scope():
+    assignments = [
+        {"assignment_id": 101, "employee_id": 21, "employee_name": "Agus Security", "job_title": "Security", "site_id": 13},
+        {"assignment_id": 102, "employee_id": 22, "employee_name": "Bambang Danru", "job_title": "Danru", "site_id": 13},
+    ]
+    rosters = [
+        {"id": 1, "employee_id": 21, "roster_date": "2026-10-01", "shift_code": "SP", "shift_name": "Shift Pagi", "is_off_day": 0, "status": "scheduled", "site_id": 13},
+        {"id": 2, "employee_id": 22, "roster_date": "2026-10-01", "shift_code": "O", "shift_name": "Libur Kerja", "is_off_day": 1, "status": "scheduled", "site_id": 13},
+    ]
+    shift_options = [
+        # Shift Pagi for Site 13
+        {"id": 1, "name": "Shift Pagi", "code": "SP", "scope_type": "SITE", "site_id": 13, "is_off_day": 0, "start_time": "07:00", "end_time": "15:00"},
+        # Shift Malam for Site 13
+        {"id": 2, "name": "Shift Malam", "code": "SM", "scope_type": "SITE", "site_id": 13, "is_off_day": 0, "start_time": "15:00", "end_time": "23:00"},
+        # Shift Consultant: EMPLOYEE scope for employee 10 from Head Office (site 1)
+        {"id": 19, "name": "Shift Consultant", "code": "SC", "scope_type": "EMPLOYEE", "employee_id": 10, "site_id": None, "scope_site_id": 1, "is_off_day": 0, "start_time": "11:45", "end_time": "18:00"},
+        # Shift Reguler for Head Office (site 1)
+        {"id": 16, "name": "Pagi Reguler", "code": "PR", "scope_type": "SITE", "site_id": 1, "is_off_day": 0, "start_time": "07:00", "end_time": "18:00"},
+        # Libur for Site 13
+        {"id": 20, "name": "Libur Kerja", "code": "OFF", "scope_type": "SITE", "site_id": 13, "is_off_day": 1, "start_time": "00:00", "end_time": "00:00"},
+    ]
+
+    matrix = build_roster_matrix(
+        rosters,
+        assignments,
+        month_key="2026-10",
+        shift_options=shift_options,
+        site_id=13,
+    )
+
+    legend_names = [item["name"] for item in matrix["legend"]]
+    legend_codes = [item["code"] for item in matrix["legend"]]
+
+    # Shift Consultant (Head Office employee 10) and Pagi Reguler (Site 1) MUST NOT be present
+    assert "Shift Consultant" not in legend_names
+    assert "SC" not in legend_codes
+    assert "Pagi Reguler" not in legend_names
+    assert "PR" not in legend_codes
+
+    # Site 13 shifts MUST be present
+    assert "Shift Pagi" in legend_names
+    assert "Shift Malam" in legend_names
+    assert "SP" in legend_codes
+    assert "SM" in legend_codes
+    assert "O" in legend_codes
+
+    # Header shift strip must only contain Site 13 shifts
+    assert "SC" not in matrix["header_shift_strip"]
+    assert "PR" not in matrix["header_shift_strip"]
+    assert "SP" in matrix["header_shift_strip"]
+    assert "SM" in matrix["header_shift_strip"]
+    assert "OFF" in matrix["header_shift_strip"]
+
+
+def test_roster_matrix_shift_legend_ui_compact_and_single_row_badge():
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+
+    # 1. Template table check
+    table_tmpl = (root / "templates/dashboard/_roster_matrix_table.html").read_text(encoding="utf-8")
+    assert 'class="matrix-legend-table"' in table_tmpl
+    assert 'class="matrix-shift-badge {{ item.badge_class }}"' in table_tmpl
+
+    # 2. admin_rosters.html CSS check
+    admin_rosters_css = (root / "templates/dashboard/admin_rosters.html").read_text(encoding="utf-8")
+    assert ".matrix-legend-table .matrix-shift-badge" in admin_rosters_css
+    assert "white-space: nowrap !important;" in admin_rosters_css
+    assert "word-break: keep-all !important;" in admin_rosters_css
+    assert "padding: 3.5px 8px;" in admin_rosters_css
+
+    # 3. roster_workspace.css check
+    workspace_css = (root / "static/css/roster_workspace.css").read_text(encoding="utf-8")
+    assert ".matrix-legend-table .matrix-shift-badge" in workspace_css
+    assert "white-space: nowrap !important;" in workspace_css
