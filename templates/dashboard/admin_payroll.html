@@ -68,8 +68,8 @@
 {% include "dashboard/_payroll_design.html" %}
 <section id="gmiSetup" aria-labelledby="gmiTabSetup" {% if payroll_active_tab != 'gmiSetup' %}hidden{% endif %}>
 <p class="payroll-workspace-note">Profil dan hasil Payroll existing mengikuti employee, periode, dan Project terpilih. Skema cutoff pada panel ini tetap merupakan default tenant bersama, bukan setup khusus Project.</p>
-<div class="card payroll-cycle-cutoff-card exec-card">
-  <header class="card-header-actions exec-card__header exec-card__header--purple" style="justify-content:space-between;align-items:center;">
+<div class="card payroll-cycle-cutoff-card">
+  <header class="card-header exec-card__header exec-card__header--purple" style="justify-content:space-between;align-items:center;">
     <div class="exec-card__title-wrap">
       <div class="exec-card__icon exec-card__icon--purple">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -302,8 +302,7 @@
     <span class="exec-badge-pill exec-badge-pill--green">Records &amp; Slips</span>
   </header>
   <div class="card-body exec-card__body">
-    <div class="card-header-actions">
-      <div class="header-actions">
+    <div class="header-actions">
         <div class="field-group"><label for="periodSelect">Periode Records</label>
         <select id="periodSelect" class="input">
           <option value="">Select Period</option>
@@ -331,7 +330,6 @@
         </select>
         </div>
         <button class="btn primary" id="btnLoadPayroll">Load Payroll</button>
-      </div>
     </div>
     <!-- Payroll Table -->
     <div id="payrollTable" class="table-section">
@@ -670,9 +668,15 @@ html[data-theme="light"] .payroll-workspace .btn.secondary {background:#f1f5f9;b
 .payroll-advanced-box {
   grid-column: 1 / -1;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel);
-  padding: 0.9rem;
+  border-radius: 12px;
+  background: transparent;
+  padding: 14px 18px;
+  box-sizing: border-box;
+}
+
+html[data-theme="light"] .payroll-advanced-box {
+  background: transparent;
+  border-color: rgba(226, 232, 240, 0.95);
 }
 
 .payroll-advanced-box summary {

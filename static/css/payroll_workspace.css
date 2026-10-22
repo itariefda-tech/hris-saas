@@ -108,7 +108,6 @@ html[data-theme="light"] .payroll-workspace .payroll-setup-card {
 .payroll-workspace .exec-card__header,
 .payroll-workspace .pd-header,
 .payroll-workspace .card-header.payroll-setup-header,
-.payroll-workspace .card-header-actions:first-child,
 .payroll-workspace .payroll-guide-header,
 .payroll-workspace .gmi-panel-header {
   display: flex;
@@ -127,7 +126,6 @@ html[data-theme="light"] .payroll-workspace .payroll-setup-card {
 html[data-theme="light"] .payroll-workspace .exec-card__header,
 html[data-theme="light"] .payroll-workspace .pd-header,
 html[data-theme="light"] .payroll-workspace .card-header.payroll-setup-header,
-html[data-theme="light"] .payroll-workspace .card-header-actions:first-child,
 html[data-theme="light"] .payroll-workspace .payroll-guide-header,
 html[data-theme="light"] .payroll-workspace .gmi-panel-header {
   background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
@@ -177,13 +175,11 @@ html[data-theme="light"] .payroll-workspace .gmi-panel-header {
 
 /* 4. Accent Purple (Cutoff / Calendar / Architecture) */
 .payroll-workspace .exec-card__header--purple,
-.payroll-workspace .payroll-cycle-cutoff-card > .card-header-actions:first-child,
 .payroll-workspace .payroll-guide-header--purple {
   border-bottom: 1.5px solid rgba(139, 92, 246, 0.35);
   background: linear-gradient(135deg, rgba(139, 92, 246, 0.22) 0%, rgba(124, 58, 237, 0.28) 100%);
 }
 html[data-theme="light"] .payroll-workspace .exec-card__header--purple,
-html[data-theme="light"] .payroll-workspace .payroll-cycle-cutoff-card > .card-header-actions:first-child,
 html[data-theme="light"] .payroll-workspace .payroll-guide-header--purple {
   background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);
   border-bottom-color: #e9d5ff;
@@ -594,24 +590,24 @@ html[data-theme="light"] .payroll-workspace .header-actions {
 
 /* ── Executive Sub-Cards (.pd-sub-card) ── */
 .payroll-workspace .pd-sub-card {
-  border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
-  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: transparent;
+  box-shadow: none;
   overflow: hidden;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: border-color 0.2s ease;
   margin: 0;
   box-sizing: border-box;
 }
 
 html[data-theme="light"] .payroll-workspace .pd-sub-card {
-  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+  background: transparent;
   border-color: rgba(226, 232, 240, 0.95);
-  box-shadow: 0 2px 8px rgba(148, 163, 184, 0.08);
+  box-shadow: none;
 }
 
 .payroll-workspace .pd-sub-card:hover {
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+  box-shadow: none;
 }
 
 .payroll-workspace .pd-sub-card__header {
@@ -620,46 +616,34 @@ html[data-theme="light"] .payroll-workspace .pd-sub-card {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding: 14px 20px;
-  border-bottom: 1.5px solid var(--border);
-  background: color-mix(in srgb, var(--panel) 85%, var(--border));
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 70%, var(--border));
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 13.5px;
   box-sizing: border-box;
 }
 
-.payroll-workspace .pd-sub-card__header--blue {
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12) 0%, rgba(99, 102, 241, 0.18) 100%);
-  border-bottom-color: rgba(37, 99, 235, 0.25);
-}
-html[data-theme="light"] .payroll-workspace .pd-sub-card__header--blue {
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  border-bottom-color: #bfdbfe;
+html[data-theme="light"] .payroll-workspace .pd-sub-card__header {
+  background: #f8fafc;
+  border-bottom-color: #e2e8f0;
 }
 
-.payroll-workspace .pd-sub-card__header--green {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(5, 150, 105, 0.18) 100%);
-  border-bottom-color: rgba(16, 185, 129, 0.25);
-}
-html[data-theme="light"] .payroll-workspace .pd-sub-card__header--green {
-  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
-  border-bottom-color: #a7f3d0;
-}
-
-.payroll-workspace .pd-sub-card__header--amber {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(217, 119, 6, 0.18) 100%);
-  border-bottom-color: rgba(245, 158, 11, 0.25);
-}
-html[data-theme="light"] .payroll-workspace .pd-sub-card__header--amber {
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-  border-bottom-color: #fde68a;
-}
-
+.payroll-workspace .pd-sub-card__header--blue,
+.payroll-workspace .pd-sub-card__header--green,
+.payroll-workspace .pd-sub-card__header--amber,
 .payroll-workspace .pd-sub-card__header--purple {
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.12) 0%, rgba(124, 58, 237, 0.18) 100%);
-  border-bottom-color: rgba(139, 92, 246, 0.25);
+  background: color-mix(in srgb, var(--panel) 70%, var(--border));
+  border-bottom-color: var(--border);
 }
+
+html[data-theme="light"] .payroll-workspace .pd-sub-card__header--blue,
+html[data-theme="light"] .payroll-workspace .pd-sub-card__header--green,
+html[data-theme="light"] .payroll-workspace .pd-sub-card__header--amber,
 html[data-theme="light"] .payroll-workspace .pd-sub-card__header--purple {
-  background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);
-  border-bottom-color: #e9d5ff;
+  background: #f8fafc;
+  border-bottom-color: #e2e8f0;
 }
 
 .payroll-workspace .pd-sub-card__title {
@@ -1473,4 +1457,20 @@ html[data-theme="light"] #payrollDetailModal .modal-footer {
   #gmiTabs button.btn[data-gmi-tab] {
     justify-content: flex-start;
   }
+}
+
+/* De-nest filter actions inside .payroll-output-card (stand alone seamless toolbar) */
+.payroll-workspace .payroll-output-card .header-actions {
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 0 16px 0 !important;
+  border-bottom: 1px solid var(--border) !important;
+  margin-bottom: 16px !important;
+}
+
+html[data-theme="light"] .payroll-workspace .payroll-output-card .header-actions {
+  background: transparent !important;
+  border-color: rgba(226, 232, 240, 0.95) !important;
 }
