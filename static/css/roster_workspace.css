@@ -43,9 +43,9 @@
   margin-bottom: 0 !important;
 }
 
-#rosterWorkspace > section,
-.roster-workspace > section,
-.roster-shell > section {
+#rosterWorkspace > section:not(.project-scope-card):not(.roster-scope-card):not(.work-rules-project-filter-panel),
+.roster-workspace > section:not(.project-scope-card):not(.roster-scope-card):not(.work-rules-project-filter-panel),
+.roster-shell > section:not(.project-scope-card):not(.roster-scope-card):not(.work-rules-project-filter-panel) {
   display: flex;
   flex-direction: column;
   gap: var(--roster-panel-gap, 16px);
@@ -73,18 +73,30 @@
    ========================================================================== */
 .exec-card.roster-scope-card,
 .card.work-rules-project-filter-panel,
-.work-rules-project-filter-panel {
+.work-rules-project-filter-panel,
+.project-scope-card {
   position: relative;
+  display: block !important;
+  gap: 0 !important;
   background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   border-radius: 16px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   overflow: hidden;
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
-  margin: 0;
+  margin: 0 !important;
   box-sizing: border-box;
   padding: 0 !important;
   padding-block: 0 !important;
+}
+
+.roster-shell > .project-scope-card,
+.roster-shell > .roster-scope-card,
+.roster-shell > .work-rules-project-filter-panel {
+  display: block !important;
+  gap: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
 }
 
 html[data-theme="light"] .exec-card.roster-scope-card,
@@ -158,33 +170,55 @@ html[data-theme="light"] .exec-card__icon--blue {
 }
 
 .roster-scope-card .exec-card__header,
-.work-rules-project-filter-panel .exec-card__header {
+.work-rules-project-filter-panel .exec-card__header,
+.project-scope-card .exec-card__header {
+  margin: 0 !important;
   padding: 11px 18px !important;
+  border-radius: 15px 15px 0 0 !important;
 }
 
 .roster-scope-card .exec-card__header .exec-card__icon,
-.roster-scope-card .exec-card__header .exec-card__icon--blue {
+.roster-scope-card .exec-card__header .exec-card__icon--blue,
+.project-scope-card .exec-card__header .exec-card__icon,
+.project-scope-card .exec-card__header .exec-card__icon--blue {
+  width: 38px !important;
+  height: 38px !important;
   border-radius: 11px !important;
   background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
   color: #ffffff !important;
   border: none !important;
 }
 
-.roster-scope-card .exec-card__title {
+.roster-scope-card .exec-card__title,
+.project-scope-card .exec-card__title {
   font-size: 16px !important;
   font-weight: 850 !important;
   letter-spacing: -0.01em !important;
+  color: var(--text) !important;
 }
 
-.roster-scope-card .exec-card__subtitle {
+.roster-scope-card .exec-card__subtitle,
+.project-scope-card .exec-card__subtitle {
   margin: 4px 0 0 0 !important;
   font-size: 12.5px !important;
   font-weight: 500 !important;
+  color: var(--muted) !important;
 }
 
 .work-rules-project-filter-panel .exec-card__body,
-.roster-scope-card .exec-card__body {
+.roster-scope-card .exec-card__body,
+.project-scope-card .exec-card__body,
+.project-scope-card .project-scope-body {
   padding: 13px 18px !important;
+  margin: 0 !important;
+}
+
+.roster-scope-card .exec-badge-pill,
+.project-scope-card .exec-badge-pill {
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  padding: 6px 12px !important;
+  letter-spacing: 0.06em !important;
 }
 
 .roster-scope-form,
