@@ -43,9 +43,9 @@
   margin-bottom: 0 !important;
 }
 
-#rosterWorkspace > section:not(.project-scope-card):not(.roster-scope-card):not(.work-rules-project-filter-panel),
-.roster-workspace > section:not(.project-scope-card):not(.roster-scope-card):not(.work-rules-project-filter-panel),
-.roster-shell > section:not(.project-scope-card):not(.roster-scope-card):not(.work-rules-project-filter-panel) {
+#rosterWorkspace > section:not(.project-scope-card):not(.roster-scope-card):not(.work-rules-project-filter-panel):not(.project-kpis):not(.roster-kpis):not(.card),
+.roster-workspace > section:not(.project-scope-card):not(.roster-scope-card):not(.work-rules-project-filter-panel):not(.project-kpis):not(.roster-kpis):not(.card),
+.roster-shell > section:not(.project-scope-card):not(.roster-scope-card):not(.work-rules-project-filter-panel):not(.project-kpis):not(.roster-kpis):not(.card) {
   display: flex;
   flex-direction: column;
   gap: var(--roster-panel-gap, 16px);
@@ -452,13 +452,17 @@ nav.roster-top-nav a.btn[aria-current="page"] svg {
    Standardized to AGENTS.md Section 7
    ========================================================================== */
 .roster-kpi-grid,
-.project-kpis.roster-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin: 0;
-  width: 100%;
-  box-sizing: border-box;
+.project-kpis.roster-kpis,
+.project-kpis,
+.roster-kpis,
+.roster-shell > .project-kpis,
+.roster-shell > .roster-kpis {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  margin: 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
 }
 
 .roster-kpi-card,
@@ -543,15 +547,23 @@ html[data-theme="light"] .project-kpi.roster-kpi {
 
 @media (max-width: 1080px) {
   .roster-kpi-grid,
-  .project-kpis.roster-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .project-kpis.roster-kpis,
+  .project-kpis,
+  .roster-kpis,
+  .roster-shell > .project-kpis,
+  .roster-shell > .roster-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
 
 @media (max-width: 600px) {
   .roster-kpi-grid,
-  .project-kpis.roster-kpis {
-    grid-template-columns: 1fr;
+  .project-kpis.roster-kpis,
+  .project-kpis,
+  .roster-kpis,
+  .roster-shell > .project-kpis,
+  .roster-shell > .roster-kpis {
+    grid-template-columns: 1fr !important;
   }
 }
 

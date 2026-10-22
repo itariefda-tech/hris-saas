@@ -5417,6 +5417,35 @@ html[data-theme="light"] .rotation-setup-shift-kind { background:rgba(226,232,24
 }
 
 /* ========================================================================= */
+/* CANONICAL EXECUTIVE 4-COLUMN KPI GRID & SCOPE FILTER                      */
+/* ========================================================================= */
+.roster-kpi-grid,
+.roster-kpis,
+.project-kpis {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  margin: 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+@media (max-width: 1080px) {
+  .roster-kpi-grid,
+  .roster-kpis,
+  .project-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .roster-kpi-grid,
+  .roster-kpis,
+  .project-kpis {
+    grid-template-columns: 1fr !important;
+  }
+}
+
 /* UNIVERSAL EXECUTIVE PROJECT SCOPE FILTER COMPONENT                        */
 /* ========================================================================= */
 .project-scope-card,
