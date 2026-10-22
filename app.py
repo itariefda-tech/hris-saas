@@ -90967,6 +90967,17 @@ def admin_bp() -> Blueprint:
             show_roster_matrix=roster_page == "matrix",
             show_roster_table=roster_page == "table",
             show_roster_results=roster_page in {"matrix", "table"},
+            side_filter_panel=build_side_filter_panel_context(
+                title="Filter Roster",
+                values={
+                    "employee_user_id": employee_user_id or "",
+                    "list_date": list_date_key or "",
+                    "list_date_to": list_date_to_key or "",
+                    "list_month": request.args.get("list_month") or "",
+                },
+                filter_keys=("employee_user_id", "list_date", "list_date_to", "list_month"),
+                route_name="ui.side-filter-panel.v1.roster-table",
+            ),
             matrix_order_storage_key=f"roster-matrix-order:v1:{tenant_id}:{user.id}:{site_id}",
             matrix_peer_available=_matrix_peer_available(user, "admin.attendance"),
             roster_tab=roster_tab,

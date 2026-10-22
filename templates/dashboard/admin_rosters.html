@@ -388,6 +388,433 @@
   .roster-lock-action.is-warning { color:var(--warning); }
   .roster-lock-action.is-unlocked { color:var(--muted); }
   .roster-lock-modal-card { width:min(760px, calc(100vw - 32px)); }
+  /* Roster Toolbar & Actions Header matching Employee Directory standard */
+  .roster-toolbar { display: flex; flex-direction: column; gap: 10px; padding: 14px 20px 8px; margin: 0; }
+  .roster-toolbar-controls { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-left: auto; width: 100%; }
+  .roster-straight-scroll-controls { display: inline-flex; align-items: center; gap: 6px; }
+
+  .roster-icon-btn {
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 10px !important;
+    border: 1.5px solid var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 80%, var(--border)) !important;
+    color: var(--text) !important;
+    position: relative !important;
+    cursor: pointer !important;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    text-decoration: none !important;
+    box-sizing: border-box !important;
+  }
+  .roster-icon-btn:hover,
+  .roster-icon-btn:focus-visible {
+    border-color: var(--accent) !important;
+    background: color-mix(in srgb, var(--panel) 90%, var(--accent) 10%) !important;
+    transform: translateY(-1px) !important;
+    box-shadow: 0 4px 12px rgba(37,99,235,0.2) !important;
+    outline: none !important;
+    color: var(--accent) !important;
+  }
+  .roster-icon-btn:disabled {
+    opacity: 0.45 !important;
+    cursor: not-allowed !important;
+    transform: none !important;
+    box-shadow: none !important;
+    pointer-events: none;
+  }
+  .roster-icon-btn svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    flex-shrink: 0;
+  }
+
+  /* Quick search */
+  .roster-search-form { display: flex; align-items: center; gap: 6px; }
+  .roster-search-input {
+    min-width: 200px;
+    height: 38px;
+    min-height: 38px;
+    padding: 7px 12px;
+    font-size: 13px;
+    border-radius: 10px;
+    border: 1.5px solid var(--border);
+    background: color-mix(in srgb, var(--panel) 90%, transparent);
+    color: var(--text);
+    transition: border-color 0.15s, box-shadow 0.15s;
+    box-sizing: border-box;
+  }
+  .roster-search-input:focus {
+    border-color: var(--accent);
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+
+  /* Filter Shell & Trigger Badge */
+  .roster-filter-shell { position: relative; }
+  .roster-filter-count {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 18px;
+    border: 2px solid var(--panel);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .roster-filter-count[hidden] { display: none; }
+  .roster-filter-trigger.has-active-filters {
+    border-color: rgba(56,189,248,.58) !important;
+    background: rgba(56,189,248,.12) !important;
+  }
+
+  /* Filter Panel Flyout */
+  .roster-filter-panel {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    width: min(300px, calc(100vw - 32px));
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
+    border-radius: 16px;
+    background: var(--panel);
+    box-shadow: 0 4px 6px rgba(0,0,0,0.04), 0 10px 30px rgba(0,0,0,0.14), 0 24px 56px rgba(0,0,0,0.12);
+    transform-origin: top right;
+    animation: efp-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .roster-filter-panel[hidden] { display: none; }
+  @keyframes efp-in {
+    from { opacity: 0; transform: scale(0.94) translateX(6px); }
+    to   { opacity: 1; transform: scale(1) translateX(0); }
+  }
+
+  /* Filter Panel Header */
+  .roster-filter-panel .employee-filter-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px 12px;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--panel) 92%, var(--accent) 8%) 0%, color-mix(in srgb, var(--panel) 98%, var(--accent) 2%) 100%);
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, var(--accent) 12%);
+  }
+  .roster-filter-panel .employee-filter-panel-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+  }
+  .roster-filter-panel .employee-filter-panel-title svg {
+    width: 16px; height: 16px;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .roster-filter-panel .employee-filter-panel-header-main {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 10px;
+  }
+  .roster-filter-panel .employee-filter-panel-header-actions { display: flex; align-items: center; gap: 6px; }
+  .roster-filter-panel .employee-filter-panel-reset, .roster-filter-panel .roster-filter-reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--muted);
+    background: transparent;
+    cursor: pointer;
+    text-decoration: none;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .roster-filter-panel .employee-filter-panel-reset:hover,
+  .roster-filter-panel .employee-filter-panel-reset:focus-visible,
+  .roster-filter-panel .roster-filter-reset:hover,
+  .roster-filter-panel .roster-filter-reset:focus-visible {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+    outline: none;
+  }
+  .roster-filter-panel .employee-filter-panel-reset svg, .roster-filter-panel .roster-filter-reset svg { width: 14px; height: 14px; stroke: currentColor; }
+  .roster-filter-panel .employee-filter-panel-apply {
+    height: 30px;
+    min-height: 30px;
+    padding: 5px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: box-shadow 0.15s;
+  }
+  .roster-filter-panel .employee-filter-panel-apply:hover,
+  .roster-filter-panel .employee-filter-panel-apply:focus-visible {
+    box-shadow: 0 3px 10px rgba(37,99,235,.35);
+    outline: none;
+  }
+  .roster-filter-panel .employee-filter-panel-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 900;
+    line-height: 1;
+    box-shadow: 0 2px 6px rgba(37,99,235,0.4);
+  }
+  .roster-filter-panel .employee-filter-panel-badge[hidden] { display: none; }
+  .roster-filter-panel .employee-filter-panel-close {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px;
+    border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+    cursor: pointer; transition: background 0.15s, color 0.15s; font: inherit;
+  }
+  .roster-filter-panel .employee-filter-panel-close:hover,
+  .roster-filter-panel .employee-filter-panel-close:focus-visible {
+    background: color-mix(in srgb, var(--border) 60%, transparent); color: var(--text); outline: none;
+  }
+  .roster-filter-panel .employee-filter-panel-close svg { width: 15px; height: 15px; stroke: currentColor; flex-shrink: 0; }
+
+  /* Filter Panel Body */
+  .roster-filter-panel .employee-filter-panel-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 14px 16px;
+    overflow-y: auto;
+    max-height: min(480px, 60vh);
+    overscroll-behavior: contain;
+  }
+  .roster-filter-panel .employee-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 9px 2px;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
+    background: transparent;
+    position: relative;
+  }
+  .roster-filter-panel .employee-filter-field:first-child { padding-top: 2px; }
+  .roster-filter-panel .employee-filter-field:last-child { padding-bottom: 2px; border-bottom: 0; }
+  .roster-filter-panel .employee-filter-field::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2.5px;
+    border-radius: 999px;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .roster-filter-panel .employee-filter-field:focus-within::before,
+  .roster-filter-panel .employee-filter-field.has-value::before { opacity: 1; }
+  .roster-filter-panel .employee-filter-field--employee::before { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
+  .roster-filter-panel .employee-filter-field--date::before { background: linear-gradient(90deg, #10b981, #34d399); }
+  .roster-filter-panel .employee-filter-field--dateto::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .roster-filter-panel .employee-filter-field--month::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+  .roster-filter-panel .employee-filter-field__label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    line-height: 1;
+  }
+  .roster-filter-panel .employee-filter-field__label svg { width: 12px; height: 12px; stroke: currentColor; flex-shrink: 0; opacity: 0.75; }
+  .roster-filter-panel .employee-filter-field__label .efp-active-dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 2px rgba(16,185,129,0.22);
+    margin-left: auto;
+    opacity: 0;
+    transition: opacity 0.15s;
+    flex-shrink: 0;
+  }
+  .roster-filter-panel .employee-filter-field.has-value .efp-active-dot { opacity: 1; }
+  .roster-filter-panel .employee-filter-field .input {
+    height: 36px; min-height: 36px;
+    padding: 6px 10px;
+    font-size: 13px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: color-mix(in srgb, var(--panel) 90%, transparent);
+    color: var(--text);
+  }
+  .roster-filter-panel .employee-filter-field .input:focus { border-color: var(--accent); outline: none; }
+
+  /* Active Filter Summary Chips (below toolbar) */
+  .roster-active-filter-summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    margin-top: 4px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--border) 60%, var(--accent) 15%);
+    background: color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
+    box-sizing: border-box;
+  }
+  .roster-active-filter-summary[hidden] { display: none; }
+  .roster-active-filter-summary .employee-active-filter-label {
+    flex: 0 0 auto;
+    display: flex; align-items: center; gap: 6px;
+    color: var(--muted); font-size: 11px; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap;
+  }
+  .roster-active-filter-summary .employee-active-filter-label svg { width: 12px; height: 12px; stroke: currentColor; flex-shrink: 0; }
+  .roster-active-filter-summary .employee-active-filter-chips {
+    display: flex; align-items: center; gap: 6px;
+    flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none;
+  }
+  .roster-active-filter-summary .employee-active-filter-chips::-webkit-scrollbar { display: none; }
+  .roster-active-filter-summary .employee-active-filter-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    flex: 0 0 auto; height: 26px; padding: 4px 9px;
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+    color: var(--text); font-size: 12px; font-weight: 700; line-height: 1.2; text-decoration: none;
+    transition: background 0.12s, border-color 0.12s, transform 0.1s;
+  }
+  .roster-active-filter-summary .employee-active-filter-chip:hover,
+  .roster-active-filter-summary .employee-active-filter-chip:focus-visible {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+    transform: translateY(-1px); outline: none;
+  }
+  .roster-active-filter-summary .employee-active-filter-chip strong { color: var(--accent); font-size: 13px; line-height: 1; }
+  .roster-active-filter-summary .employee-active-filter-reset {
+    flex: 0 0 auto;
+    display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 4px 10px;
+    border-radius: 999px; border: 1px solid rgba(239,68,68,0.28); background: rgba(239,68,68,0.08);
+    color: #ef4444; font-size: 12px; font-weight: 800; text-decoration: none;
+    transition: background 0.12s, border-color 0.12s; white-space: nowrap;
+  }
+  .roster-active-filter-summary .employee-active-filter-reset:hover,
+  .roster-active-filter-summary .employee-active-filter-reset:focus-visible {
+    background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.5); outline: none;
+  }
+
+  /* Bulk toolbar */
+  .roster-bulk-toolbar {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .roster-bulk-count {
+    display: inline-flex;
+    align-items: center;
+    height: 38px;
+    min-height: 38px;
+    padding: 0 12px;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    background: rgba(56,189,248,.10);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 750;
+    white-space: nowrap;
+    box-sizing: border-box;
+  }
+  .roster-bulk-count[hidden] { display: none !important; }
+  .roster-selection-menu-wrap { position: relative; display: inline-flex; }
+  .roster-selection-menu-wrap[hidden] { display: none !important; }
+  .roster-selection-menu {
+    position: absolute;
+    top: calc(100% + 7px);
+    right: 0;
+    z-index: 70;
+    display: grid;
+    min-width: 200px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: 0 16px 36px rgba(0,0,0,.28);
+    padding: 4px;
+    gap: 2px;
+  }
+  .roster-selection-menu[hidden] { display: none !important; }
+  .roster-selection-menu button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 36px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  .roster-selection-menu button:hover,
+  .roster-selection-menu button:focus-visible {
+    background: rgba(56,189,248,.12);
+    outline: none;
+  }
+  .roster-selection-menu button.danger,
+  .roster-selection-menu button[data-roster-delete-selected] {
+    color: #ef4444;
+  }
+  .roster-selection-menu button.danger:hover {
+    background: rgba(239, 68, 68, 0.12);
+  }
+
+  @media (max-width: 768px) {
+    .roster-toolbar { padding: 12px 14px 6px; }
+    .roster-toolbar-controls { width: 100%; justify-content: flex-start; }
+    .roster-search-form { flex: 1 1 100%; width: 100%; }
+    .roster-search-input { width: 100%; min-width: 0; flex: 1 1 auto; }
+    .roster-filter-shell { position: static; }
+    .roster-filter-panel { right: 10px; left: 10px; width: auto; max-width: calc(100vw - 20px); }
+  }
+
   .roster-holiday-form-grid .btn-row > .btn,
   .roster-tool-card > .btn-row > .btn { flex:0 0 auto; width:auto; min-width:140px; }
   .roster-tools-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin:0; }
@@ -1776,95 +2203,236 @@
       <div>
         <h3>Daftar Hasil Roster</h3>
       </div>
-      <div class="roster-daily-actions">
+      <div class="roster-head-info">
         <span class="roster-list-count">{{ list_rosters|length }} roster</span>
-        <div class="roster-column-manager" data-roster-column-manager>
-          <button class="btn secondary roster-action-btn" type="button" data-roster-columns-toggle aria-expanded="false" aria-controls="rosterColumnManagerPanel" aria-label="Kelola kolom Daftar Roster" title="Kelola kolom Daftar Roster">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16M16 4v16"/></svg>
-            <span class="sr-only">Kelola kolom</span>
+      </div>
+    </header>
+
+    <div class="roster-toolbar employee-toolbar employee-toolbar--actions" data-roster-toolbar>
+      <div class="roster-toolbar-controls employee-toolbar-controls">
+        <div class="roster-straight-scroll-controls employee-straight-scroll-controls" data-roster-scroll-controls>
+          <button type="button" class="btn secondary roster-icon-btn employee-icon-btn" data-roster-scroll-btn="left" aria-label="Geser ke kiri" title="Geser ke kiri">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
           </button>
-          <div class="roster-column-manager__panel" id="rosterColumnManagerPanel" data-roster-columns-panel role="group" aria-label="Kolom Daftar Roster" hidden>
+          <button type="button" class="btn secondary roster-icon-btn employee-icon-btn" data-roster-scroll-btn="right" aria-label="Geser ke kanan" title="Geser ke kanan">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </button>
+        </div>
+
+        <a class="btn secondary roster-icon-btn employee-icon-btn" href="{{ request.full_path.rstrip('?') }}" data-roster-list-refresh aria-label="Refresh daftar roster" title="Refresh">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.19"/>
+          </svg>
+        </a>
+
+        {% set roster_active_filters = namespace(count=0) %}
+        {% if filters.employee_user_id %}{% set roster_active_filters.count = roster_active_filters.count + 1 %}{% endif %}
+        {% if list_date_key %}{% set roster_active_filters.count = roster_active_filters.count + 1 %}{% endif %}
+        {% if list_date_to_key %}{% set roster_active_filters.count = roster_active_filters.count + 1 %}{% endif %}
+        {% if roster_tab != 'daily' and request.args.get('list_month') %}{% set roster_active_filters.count = roster_active_filters.count + 1 %}{% endif %}
+
+        <div class="roster-filter-shell employee-filter-shell" data-roster-filter>
+          <button class="btn secondary roster-filter-trigger roster-icon-btn employee-icon-btn{% if roster_active_filters.count %} has-active-filters{% endif %}" type="button" data-roster-filter-toggle aria-expanded="false" aria-controls="roster-filter-panel" aria-label="Buka filter{% if roster_active_filters.count %}, {{ roster_active_filters.count }} filter aktif{% endif %}" title="Filter">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+            </svg>
+            <span class="roster-filter-count employee-filter-count" data-roster-filter-count aria-label="{{ roster_active_filters.count }} filter dipilih"{% if not roster_active_filters.count %} hidden{% endif %}>{{ roster_active_filters.count }}</span>
+          </button>
+          <form class="roster-filter-panel employee-filter-panel" id="roster-filter-panel" method="get" action="{{ roster_workspace_url() }}" aria-label="Filter roster" hidden data-roster-filter-panel>
+            <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
+            <input type="hidden" name="month" value="{{ matrix_month_key }}" />
+            <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
+
+            <div class="employee-filter-panel-header">
+              <div class="employee-filter-panel-header-main">
+                <span class="employee-filter-panel-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                  Filter Roster
+                  <span class="employee-filter-panel-badge" data-rfp-badge{% if not roster_active_filters.count %} hidden{% endif %}>{{ roster_active_filters.count }}</span>
+                </span>
+                <div class="employee-filter-panel-header-actions">
+                  <a class="btn secondary roster-filter-reset" href="{{ roster_workspace_url(roster_tab=roster_tab, month=matrix_month_key, list_month=list_month_key, site_id=filters.site_id or '', employee_user_id='', list_date='', list_date_to='') }}" data-roster-filter-reset aria-label="Reset filter" title="Reset filter">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><polyline points="3 3 3 9 9 9"></polyline></svg>
+                  </a>
+                  <button class="employee-filter-panel-apply" type="submit">Apply</button>
+                </div>
+              </div>
+              <button type="button" class="employee-filter-panel-close" data-roster-filter-close aria-label="Tutup filter panel">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+              </button>
+            </div>
+
+            <div class="employee-filter-panel-body">
+              {% if roster_tab != 'daily' %}
+              <div class="employee-filter-field employee-filter-field--month{% if request.args.get('list_month') %} has-value{% endif %}">
+                <span class="employee-filter-field__label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                  Bulan Daftar Roster
+                  <span class="efp-active-dot" aria-hidden="true"></span>
+                </span>
+                <input class="input" id="list-month-local" type="month" name="list_month" value="{{ list_month_key }}" data-rfp-control />
+              </div>
+              {% endif %}
+
+              <div class="employee-filter-field employee-filter-field--employee{% if filters.employee_user_id %} has-value{% endif %}">
+                <span class="employee-filter-field__label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                  Employee
+                  <span class="efp-active-dot" aria-hidden="true"></span>
+                </span>
+                <select class="input" id="roster-employee-filter" name="employee_user_id" data-rfp-control>
+                  <option value="">Semua employee</option>
+                  {% for item in assignments %}
+                  <option value="{{ item.employee_user_id }}" {% if filters.employee_user_id == item.employee_user_id %}selected{% endif %}>{{ item.employee_name or item.employee_email }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="employee-filter-field employee-filter-field--date{% if list_date_key %} has-value{% endif %}">
+                <span class="employee-filter-field__label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                  Tanggal
+                  <span class="efp-active-dot" aria-hidden="true"></span>
+                </span>
+                <input class="input" id="roster-list-date-filter" type="date" name="list_date" value="{{ list_date_key or '' }}" min="{{ list_date_from }}" max="{{ list_date_to }}" data-rfp-control />
+              </div>
+
+              <div class="employee-filter-field employee-filter-field--dateto{% if list_date_to_key %} has-value{% endif %}">
+                <span class="employee-filter-field__label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                  Sampai Tanggal
+                  <span class="efp-active-dot" aria-hidden="true"></span>
+                </span>
+                <input class="input" id="roster-list-date-to-filter" type="date" name="list_date_to" value="{{ list_date_to_key or '' }}" min="{{ list_date_from }}" max="{{ list_date_to }}" data-rfp-control />
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="roster-column-manager employee-column-selector" data-roster-column-manager>
+          <button class="btn secondary roster-icon-btn employee-icon-btn" type="button" data-roster-columns-toggle aria-expanded="false" aria-controls="rosterColumnManagerPanel" aria-label="Kelola kolom Daftar Roster" title="Kelola kolom (Manage Columns)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7"></rect>
+              <rect x="14" y="3" width="7" height="7"></rect>
+              <rect x="14" y="14" width="7" height="7"></rect>
+              <rect x="3" y="14" width="7" height="7"></rect>
+            </svg>
+          </button>
+          <div class="roster-column-manager__panel employee-column-selector-panel" id="rosterColumnManagerPanel" data-roster-columns-panel role="group" aria-label="Kolom Daftar Roster" hidden>
             <strong>Kelola Kolom</strong>
             <div class="roster-column-manager__options">
               {% for column_key, column_label in roster_list_columns %}
-              <label><input type="checkbox" value="{{ column_key }}" data-roster-column-option checked />{{ column_label }}</label>
+              <label class="employee-column-option"><input type="checkbox" value="{{ column_key }}" data-roster-column-option checked /><span>{{ column_label }}</span></label>
               {% endfor %}
             </div>
             <button class="btn secondary" type="button" data-roster-columns-show-all>Tampilkan semua</button>
           </div>
         </div>
-        <button class="btn secondary roster-action-btn" type="button" data-modal-open="scheduledChangeModal" aria-label="Perubahan Terjadwal" title="Perubahan Terjadwal" aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16l-4-4m0 0l4-4m-4 4h18M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
-          <span class="sr-only">Perubahan Terjadwal</span>
-        </button>
-        <button class="btn secondary roster-action-btn" type="button" data-modal-open="rotationHistoryModal" aria-label="Log History" title="Log History / Riwayat Rotasi" aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>
-          <span class="sr-only">Log History</span>
-        </button>
-        <button class="btn secondary roster-bulk-toggle" type="button" data-roster-select-toggle aria-pressed="false" aria-describedby="rosterBulkStatus" aria-label="Pilih Banyak Roster (Bulk)" title="{{ 'Aktifkan pilihan bulk roster' if (filters.site_id and list_rosters) else ('Tidak ada roster untuk dipilih' if filters.site_id else 'Terapkan filter Site untuk mengaktifkan pilihan bulk') }}" {% if not filters.site_id or not list_rosters %}disabled{% endif %}>
-          <svg data-roster-bulk-icon="off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" stroke="#10b981" stroke-width="2" fill="rgba(16, 185, 129, 0.15)"></rect><polyline points="7.5 12 10.5 15.5 16.5 8.5" stroke="#10b981" style="stroke: #10b981 !important;" stroke-width="2.5"></polyline></svg>
-          <svg data-roster-bulk-icon="on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><rect x="3" y="3" width="18" height="18" rx="4" stroke="#ef4444" stroke-width="2" fill="rgba(239, 68, 68, 0.15)"></rect><line x1="8" y1="8" x2="16" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line><line x1="16" y1="8" x2="8" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line></svg>
-          <span class="sr-only" data-roster-select-toggle-label>Bulk</span>
-        </button>
-        <button class="btn secondary roster-action-btn" type="button" data-modal-open="rosterImportModal" aria-label="Import" title="Import Roster">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <span class="sr-only">Import</span>
-        </button>
-        {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
-        <button class="btn secondary roster-action-btn" type="button" data-modal-open="dutyCoverageModal" aria-label="Penggantian" title="Penggantian (Duty Coverage)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m19 8 3 3-3 3"/><path d="M22 11h-6"/></svg>
-          <span class="sr-only">Penggantian</span>
-        </button>
-        {% endif %}
-        <button class="badge roster-publication-trigger {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span class="sr-only">Status Publikasi Roster</span></button>
-      </div>
-    </header>
-    <div class="roster-selection-toolbar" data-daily-roster-selection>
-      <span class="muted" id="rosterBulkStatus" data-roster-selection-count role="status" aria-live="polite">{{ 'Bulk nonaktif · aktifkan toggle untuk memilih roster.' if filters.site_id else 'Pilih bulan dan Site terlebih dulu untuk aksi Bulk' }}</span>
-      <div class="roster-selection-buttons">
-        <div class="roster-selection-menu-wrap" hidden>
-          <button class="btn secondary" type="button" data-roster-selection-menu-toggle aria-label="Buka aksi untuk roster terpilih" title="Pilih minimal satu roster" aria-expanded="false" aria-controls="rosterSelectionMenu" disabled>⋮</button>
-          <div id="rosterSelectionMenu" class="roster-selection-menu" role="menu" aria-label="Aksi roster terpilih" hidden>
-            <button class="btn secondary" type="button" role="menuitem" data-roster-copy-selected title="Salin roster metode Harian terpilih ke periode lain"{% if roster_tab != 'daily' %} hidden disabled{% endif %}>Salin</button>
-            <button class="btn secondary" type="button" role="menuitem" data-roster-edit-work-mode-selected title="Ubah Work Mode roster terpilih yang belum Final atau dipakai Attendance">Edit Work Mode</button>
-            <button class="btn secondary" type="button" role="menuitem" data-roster-lock-selected title="Lock roster eligible; roster lain akan dilewati">Lock Roster</button>
-            <button class="btn danger" type="button" role="menuitem" data-roster-delete-selected title="Hapus roster eligible; roster Final atau terpakai akan dilewati">Hapus</button>
+
+        <div class="roster-search-form employee-search-form" role="search" aria-label="Cari daftar roster">
+          <input class="input roster-search-input employee-search-input" type="search" placeholder="NIP / Nama / Shift..." data-roster-quick-search aria-label="Cari daftar roster" />
+          <button class="btn secondary roster-icon-btn employee-icon-btn" type="button" data-roster-search-btn aria-label="Cari roster" title="Cari roster">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="roster-action-buttons employee-export-actions" aria-label="Aksi Roster">
+          <button class="btn secondary roster-icon-btn employee-icon-btn roster-action-btn" type="button" data-modal-open="scheduledChangeModal" aria-label="Perubahan Terjadwal" title="Perubahan Terjadwal" aria-haspopup="dialog">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16l-4-4m0 0l4-4m-4 4h18M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+            <span class="sr-only">Perubahan Terjadwal</span>
+          </button>
+          <button class="btn secondary roster-icon-btn employee-icon-btn roster-action-btn" type="button" data-modal-open="rotationHistoryModal" aria-label="Log History" title="Log History / Riwayat Rotasi" aria-haspopup="dialog">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>
+            <span class="sr-only">Log History</span>
+          </button>
+          <button class="btn secondary roster-icon-btn employee-icon-btn roster-action-btn" type="button" data-modal-open="rosterImportModal" aria-label="Import" title="Import Roster">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span class="sr-only">Import</span>
+          </button>
+          {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
+          <button class="btn secondary roster-icon-btn employee-icon-btn roster-action-btn" type="button" data-modal-open="dutyCoverageModal" aria-label="Penggantian" title="Penggantian (Duty Coverage)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m19 8 3 3-3 3"/><path d="M22 11h-6"/></svg>
+            <span class="sr-only">Penggantian</span>
+          </button>
+          {% endif %}
+          <button class="badge roster-publication-trigger roster-icon-btn employee-icon-btn {% if roster_publication_attention %}is-attention{% else %}is-ready{% endif %}" type="button" data-modal-open="rosterPublicationInfoModal" aria-label="Lihat status publikasi roster" title="Status publikasi roster">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <span class="sr-only">Status Publikasi Roster</span>
+          </button>
+        </div>
+
+        <div class="roster-bulk-toolbar employee-bulk-toolbar" data-roster-bulk-toolbar aria-label="Aksi kolektif Roster">
+          <button class="btn secondary roster-icon-btn employee-icon-btn roster-bulk-toggle" type="button" data-roster-select-toggle aria-pressed="false" aria-describedby="rosterBulkStatus" aria-label="Pilih Banyak Roster (Bulk)" title="{{ 'Aktifkan pilihan bulk roster' if (filters.site_id and list_rosters) else ('Tidak ada roster untuk dipilih' if filters.site_id else 'Terapkan filter Site untuk mengaktifkan pilihan bulk') }}" {% if not filters.site_id or not list_rosters %}disabled{% endif %}>
+            <svg data-roster-bulk-icon="off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="4" stroke="#10b981" stroke-width="2" fill="rgba(16, 185, 129, 0.15)"></rect>
+              <polyline points="7.5 12 10.5 15.5 16.5 8.5" stroke="#10b981" style="stroke: #10b981 !important;" stroke-width="2.5"></polyline>
+            </svg>
+            <svg data-roster-bulk-icon="on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <rect x="3" y="3" width="18" height="18" rx="4" stroke="#ef4444" stroke-width="2" fill="rgba(239, 68, 68, 0.15)"></rect>
+              <line x1="8" y1="8" x2="16" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line>
+              <line x1="16" y1="8" x2="8" y2="16" stroke="#ef4444" style="stroke: #ef4444 !important;" stroke-width="2.5"></line>
+            </svg>
+            <span class="sr-only" data-roster-select-toggle-label>Bulk</span>
+          </button>
+          <span class="roster-bulk-count employee-bulk-count" id="rosterBulkStatus" data-roster-selection-count hidden aria-live="polite">0 dipilih</span>
+          <div class="roster-selection-menu-wrap employee-bulk-menu-shell" hidden>
+            <button class="btn secondary roster-icon-btn employee-icon-btn employee-action-trigger" type="button" data-roster-selection-menu-toggle aria-label="Buka aksi untuk roster terpilih" title="Pilih minimal satu roster" aria-expanded="false" aria-controls="rosterSelectionMenu" disabled>
+              <span class="employee-action-icon" aria-hidden="true">⋮</span>
+            </button>
+            <div id="rosterSelectionMenu" class="roster-selection-menu employee-bulk-menu" role="menu" aria-label="Aksi roster terpilih" hidden>
+              <button class="btn secondary" type="button" role="menuitem" data-roster-copy-selected title="Salin roster metode Harian terpilih ke periode lain"{% if roster_tab != 'daily' %} hidden disabled{% endif %}>Salin</button>
+              <button class="btn secondary" type="button" role="menuitem" data-roster-edit-work-mode-selected title="Ubah Work Mode roster terpilih yang belum Final atau dipakai Attendance">Edit Work Mode</button>
+              <button class="btn secondary" type="button" role="menuitem" data-roster-lock-selected title="Lock roster eligible; roster lain akan dilewati">Lock Roster</button>
+              <button class="btn danger" type="button" role="menuitem" data-roster-delete-selected title="Hapus roster eligible; roster Final atau terpakai akan dilewati">Hapus</button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
-    <form class="roster-filter-grid roster-holiday-form-grid roster-list-filter-grid{% if roster_tab != 'daily' %} roster-list-filter-grid--month{% endif %}" method="get" action="{{ roster_workspace_url() }}">
-      <input type="hidden" name="roster_tab" value="{{ roster_tab }}" />
-      <input type="hidden" name="month" value="{{ matrix_month_key }}" />
-      {% if roster_tab != 'daily' %}
-      <div class="form-row"><label class="label" for="list-month-local">Bulan Daftar Roster</label><input class="input" id="list-month-local" type="month" name="list_month" value="{{ list_month_key }}" required onchange="this.form.submit()" /></div>
-      {% endif %}
-      <input type="hidden" name="site_id" value="{{ filters.site_id or '' }}" />
-      <div class="form-row">
-        <label class="label" for="roster-employee-filter">Employee</label>
-        <select class="input" id="roster-employee-filter" name="employee_user_id" onchange="this.form.submit()">
-          <option value="">Semua employee</option>
-          {% for item in assignments %}
-          <option value="{{ item.employee_user_id }}" {% if filters.employee_user_id == item.employee_user_id %}selected{% endif %}>{{ item.employee_name or item.employee_email }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="form-row">
-        <label class="label" for="roster-list-date-filter">Tanggal</label>
-        <input class="input" id="roster-list-date-filter" type="date" name="list_date" value="{{ list_date_key or '' }}" min="{{ list_date_from }}" max="{{ list_date_to }}" onchange="this.form.submit()" />
-      </div>
-      <div class="form-row">
-        <label class="label" for="roster-list-date-to-filter">Sampai Tanggal</label>
-        <input class="input" id="roster-list-date-to-filter" type="date" name="list_date_to" value="{{ list_date_to_key or '' }}" min="{{ list_date_from }}" max="{{ list_date_to }}" onchange="this.form.submit()" />
-      </div>
-      <div class="btn-row">
-        <button class="btn primary" type="submit">Filter</button>
-        <a class="btn secondary roster-filter-reset" href="{{ roster_workspace_url(roster_tab=roster_tab, month=matrix_month_key, list_month=list_month_key, site_id=filters.site_id or '', employee_user_id='', list_date='', list_date_to='') }}" aria-label="Reset filter" title="Reset filter">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v5h5"/><path d="M5.4 9a7.5 7.5 0 1 1-.1 6.1"/></svg>
-          <span class="sr-only">Reset filter</span>
+
+      <div class="roster-active-filter-summary employee-active-filter-summary" data-roster-active-filter-summary{% if not roster_active_filters.count %} hidden{% endif %} aria-label="Ringkasan filter aktif">
+        <span class="employee-active-filter-label">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+          Filter:
+        </span>
+        <div class="employee-active-filter-chips" data-roster-active-filter-chips>
+          {% if roster_tab != 'daily' and request.args.get('list_month') %}
+          <a class="employee-active-filter-chip" href="{{ roster_workspace_url(roster_tab=roster_tab, month=matrix_month_key, list_month='', site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '', list_date=list_date_key or '', list_date_to=list_date_to_key or '') }}" title="Hapus filter Bulan">
+            <span>Bulan: {{ request.args.get('list_month') }}</span>
+            <strong aria-hidden="true">×</strong>
+          </a>
+          {% endif %}
+          {% if filters.employee_user_id %}
+            {% set emp_match = assignments|selectattr('employee_user_id', 'equalto', filters.employee_user_id)|first %}
+            <a class="employee-active-filter-chip" href="{{ roster_workspace_url(roster_tab=roster_tab, month=matrix_month_key, list_month=list_month_key, site_id=filters.site_id or '', employee_user_id='', list_date=list_date_key or '', list_date_to=list_date_to_key or '') }}" title="Hapus filter Employee">
+              <span>Employee: {{ emp_match.employee_name or emp_match.employee_email if emp_match else filters.employee_user_id }}</span>
+              <strong aria-hidden="true">×</strong>
+            </a>
+          {% endif %}
+          {% if list_date_key %}
+            <a class="employee-active-filter-chip" href="{{ roster_workspace_url(roster_tab=roster_tab, month=matrix_month_key, list_month=list_month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '', list_date='', list_date_to=list_date_to_key or '') }}" title="Hapus filter Tanggal">
+              <span>Tanggal: {{ list_date_key|ddmmyyyy if list_date_key else '' }}</span>
+              <strong aria-hidden="true">×</strong>
+            </a>
+          {% endif %}
+          {% if list_date_to_key %}
+            <a class="employee-active-filter-chip" href="{{ roster_workspace_url(roster_tab=roster_tab, month=matrix_month_key, list_month=list_month_key, site_id=filters.site_id or '', employee_user_id=filters.employee_user_id or '', list_date=list_date_key or '', list_date_to='') }}" title="Hapus filter Sampai Tanggal">
+              <span>Sampai: {{ list_date_to_key|ddmmyyyy if list_date_to_key else '' }}</span>
+              <strong aria-hidden="true">×</strong>
+            </a>
+          {% endif %}
+        </div>
+        <a class="employee-active-filter-reset roster-filter-reset" href="{{ roster_workspace_url(roster_tab=roster_tab, month=matrix_month_key, list_month=list_month_key, site_id=filters.site_id or '', employee_user_id='', list_date='', list_date_to='') }}" title="Reset semua filter">
+          Reset Semua
         </a>
       </div>
-    </form>
+    </div>
      <form method="post" action="{{ url_for('admin.rosters_selected_action') }}" data-roster-selected-action-form hidden>
        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
        <input type="hidden" name="return_roster_tab" value="{{ roster_tab }}" />
@@ -2523,23 +3091,17 @@
       const tbody = table.querySelector('tbody');
       if (!tbody) return;
 
-      const dataRows = Array.from(tbody.querySelectorAll('tr')).filter(tr => tr.querySelector('[data-roster-select-row]'));
-      if (dataRows.length <= pageSize) {
-        pager.hidden = true;
-        dataRows.forEach(row => { row.style.display = ''; });
-        return;
-      }
-
-      pager.hidden = false;
-      let currentPage = 1;
-      const totalPages = Math.ceil(dataRows.length / pageSize);
+      const allDataRows = Array.from(tbody.querySelectorAll('tr')).filter(tr => tr.querySelector('[data-roster-select-row]'));
+      let dataRows = allDataRows;
 
       const infoEl = pager.querySelector('[data-roster-pagination-info]');
       const numbersEl = pager.querySelector('[data-roster-page-numbers]');
       const prevBtn = pager.querySelector('[data-roster-page="prev"]');
       const nextBtn = pager.querySelector('[data-roster-page="next"]');
+      let currentPage = 1;
 
       const renderPage = (targetPage) => {
+        const totalPages = Math.ceil(dataRows.length / pageSize) || 1;
         if (targetPage < 1) targetPage = 1;
         if (targetPage > totalPages) targetPage = totalPages;
         currentPage = targetPage;
@@ -2547,13 +3109,18 @@
         const start = (currentPage - 1) * pageSize;
         const end = Math.min(start + pageSize, dataRows.length);
 
+        allDataRows.forEach(row => { row.style.display = 'none'; });
         dataRows.forEach((row, idx) => {
           row.style.display = idx >= start && idx < end ? '' : 'none';
         });
         tableWrap.dispatchEvent(new Event('roster:pagechange'));
 
+        pager.hidden = dataRows.length <= pageSize;
+
         if (infoEl) {
-          infoEl.textContent = `Menampilkan ${start + 1}–${end} dari ${dataRows.length} roster`;
+          infoEl.textContent = dataRows.length
+            ? `Menampilkan ${start + 1}–${end} dari ${dataRows.length} roster`
+            : 'Tidak ada roster yang cocok';
         }
 
         if (prevBtn) {
@@ -2596,22 +3163,17 @@
             }
           } else {
             numbersEl.appendChild(createPageBtn(1));
-
             if (currentPage > 3) {
               numbersEl.appendChild(createEllipsis());
             }
-
             const rangeStart = Math.max(2, currentPage - 1);
             const rangeEnd = Math.min(totalPages - 1, currentPage + 1);
-
             for (let i = rangeStart; i <= rangeEnd; i++) {
               numbersEl.appendChild(createPageBtn(i));
             }
-
             if (currentPage < totalPages - 2) {
               numbersEl.appendChild(createEllipsis());
             }
-
             numbersEl.appendChild(createPageBtn(totalPages));
           }
         }
@@ -2628,6 +3190,7 @@
 
       if (nextBtn) {
         nextBtn.addEventListener('click', () => {
+          const totalPages = Math.ceil(dataRows.length / pageSize) || 1;
           if (currentPage < totalPages) {
             renderPage(currentPage + 1);
             tableWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -2635,8 +3198,98 @@
         });
       }
 
+      // Instant Quick Search
+      const searchInput = document.querySelector('[data-roster-quick-search]');
+      if (searchInput) {
+        let searchTimer = null;
+        const applySearch = () => {
+          const query = searchInput.value.trim().toLowerCase();
+          if (!query) {
+            dataRows = allDataRows;
+          } else {
+            dataRows = allDataRows.filter(row => row.textContent.toLowerCase().includes(query));
+          }
+          renderPage(1);
+        };
+        searchInput.addEventListener('input', () => {
+          clearTimeout(searchTimer);
+          searchTimer = setTimeout(applySearch, 150);
+        });
+      }
+
       renderPage(1);
     });
+  })();
+
+  // Straight / Table scroll controls
+  document.querySelectorAll('[data-roster-scroll-btn="left"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelector('.roster-list-table')?.scrollBy({ left: -320, behavior: 'smooth' });
+    });
+  });
+  document.querySelectorAll('[data-roster-scroll-btn="right"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelector('.roster-list-table')?.scrollBy({ left: 320, behavior: 'smooth' });
+    });
+  });
+
+  // Filter Flyout Panel
+  (function initRosterFilterPanel() {
+    const filterRoot = document.querySelector('[data-roster-filter]');
+    if (!filterRoot) return;
+    const toggle = filterRoot.querySelector('[data-roster-filter-toggle]');
+    const panel = filterRoot.querySelector('[data-roster-filter-panel]');
+    if (!toggle || !panel) return;
+    const countBadge = toggle.querySelector('[data-roster-filter-count]');
+    const efpBadge = panel.querySelector('[data-rfp-badge]');
+    const controls = Array.from(panel.querySelectorAll('[data-rfp-control]'));
+
+    const closeFilter = () => {
+      panel.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+    };
+    const openFilter = () => {
+      panel.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+    };
+    toggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (panel.hidden) openFilter(); else closeFilter();
+    });
+    panel.querySelector('[data-roster-filter-close]')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      closeFilter();
+      toggle.focus();
+    });
+    document.addEventListener('click', (e) => {
+      if (!panel.hidden && !filterRoot.contains(e.target)) {
+        closeFilter();
+      }
+    });
+
+    const syncControls = () => {
+      let activeCount = 0;
+      controls.forEach(ctrl => {
+        const hasVal = Boolean(String(ctrl.value || '').trim());
+        if (hasVal) activeCount++;
+        const field = ctrl.closest('.employee-filter-field');
+        if (field) field.classList.toggle('has-value', hasVal);
+      });
+      toggle.classList.toggle('has-active-filters', activeCount > 0);
+      if (countBadge) {
+        countBadge.hidden = activeCount === 0;
+        countBadge.textContent = String(activeCount);
+      }
+      if (efpBadge) {
+        efpBadge.hidden = activeCount === 0;
+        efpBadge.textContent = String(activeCount);
+      }
+    };
+    controls.forEach(ctrl => {
+      ctrl.addEventListener('change', syncControls);
+      ctrl.addEventListener('input', syncControls);
+    });
+    syncControls();
   })();
   (function () {
     const toggle = document.querySelector('[data-roster-select-toggle]');
@@ -2679,6 +3332,7 @@
       toggle.title = selecting ? 'Batal pilih' : (toggle.disabled ? 'Terapkan filter Site untuk mengaktifkan pilihan bulk' : 'Pilih banyak (Bulk select)');
       toggle.setAttribute('aria-label', selecting ? 'Batal pilih' : 'Pilih banyak');
       menuWrap.hidden = !selecting;
+      if (counter) counter.hidden = !selecting;
       heading.hidden = selecting;
       allLabel.hidden = !selecting;
       const currentPageBoxes = pageBoxes();
