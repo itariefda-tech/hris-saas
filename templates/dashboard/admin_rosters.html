@@ -42,8 +42,8 @@
 {% block body %}
 {% from "dashboard/_roster_matrix_table.html" import roster_matrix_table %}
 {% macro roster_table(rosters, table_label) %}
-    <div class="table-wrap roster-list-table" data-roster-paginated-table>
-      <table class="table table-wide" aria-label="{{ table_label }}" data-page-size="15" data-roster-column-table>
+    <div class="table-wrap roster-list-table" data-roster-paginated-table data-view-mode="straight" data-roster-table-scroll tabindex="0" role="region" aria-label="{{ table_label }}">
+      <table class="table table-wide" aria-label="{{ table_label }}" data-page-size="15" data-roster-column-table data-view-mode="straight">
         <thead>
           <tr>
             {% for column_key, column_label in roster_list_columns %}
@@ -70,20 +70,51 @@
           <tr><td colspan="{{ roster_list_columns|length + 1 }}" class="muted" data-roster-empty-cell>Belum ada roster pada filter yang dipilih.</td></tr>
           {% endif %}
           {% for row in rosters %}
-          <tr>
+          {% set wm_val = (row.work_mode or row.work_mode_key or "ONSITE")|upper %}
+          <tr data-roster-row-id="{{ row.id }}">
             <td data-roster-column="date">
               <strong class="roster-list-date{% if row.status == 'cancelled' %} is-cancelled{% endif %}"{% if row.status == 'cancelled' %} title="Roster dibatalkan" aria-label="{{ row.roster_date|ddmmyyyy }} · roster dibatalkan"{% endif %}>{{ row.roster_date|ddmmyyyy }}</strong>
             </td>
             <td data-roster-column="employee">
-              <strong title="{{ row.employee_name or row.employee_email }}">{{ row.employee_name or row.employee_email }}</strong>
+              <strong class="roster-straight-name" title="{{ row.employee_name or row.employee_email }}">{{ row.employee_name or row.employee_email }}</strong>
             </td>
-            <td data-roster-column="job">{{ row.job_title or '-' }}</td>
-            <td data-roster-column="shift"><strong>{{ row.shift_name or '-' }}{% if row.is_off_day %} · Off Day{% endif %}{% if row.holiday_name %} · {{ row.holiday_name }}{% endif %}</strong></td>
-            <td data-roster-column="shift_code_time">{{ row.shift_code or '-' }} | {% if row.is_off_day %}OFF{% elif row.start_time and row.end_time %}{{ row.start_time[:5] }} - {{ row.end_time[:5] }}{% else %}-{% endif %}</td>
-            <td data-roster-column="work_mode"><strong>{% if (row.work_mode or row.work_mode_key) == "CLIENT_VISIT" %}Visit{% elif (row.work_mode or row.work_mode_key) == "REMOTE" %}Remote{% else %}Office{% endif %}</strong></td>
-            <td data-roster-column="status">{{ row.status|title }}</td>
-            <td data-roster-column="lock">{% if row.lock_state == 'published' %}Published{% elif row.lock_state == 'drifted' %}Perlu Lock Ulang{% elif row.locked_at %}Locked{% else %}Belum di-lock{% endif %}</td>
-            <td data-roster-column="source">{% if row.source == 'copy' %}Salin Roster{% elif row.source == 'import' %}Import Roster{% elif row.source == 'rotation_template' %}Roster Group{% elif row.source == 'bulk_employee_shift' %}Bulk Shift{% elif row.source == 'duty_coverage' %}Penggantian{% elif row.source == 'holiday_calendar' %}Holiday Calendar{% else %}Roster Harian{% endif %}</td>
+            <td data-roster-column="job"><span class="roster-job-title">{{ row.job_title or '-' }}</span></td>
+            <td data-roster-column="shift">
+              <strong>{{ row.shift_name or '-' }}{% if row.is_off_day %} · Off Day{% endif %}{% if row.holiday_name %} · {{ row.holiday_name }}{% endif %}</strong>
+            </td>
+            <td data-roster-column="shift_code_time">
+              <span class="roster-shift-code-time">
+                <span class="roster-shift-code">{{ row.shift_code or '-' }}</span>
+                <span class="roster-time-sep">|</span>
+                <span class="roster-shift-hours">{% if row.is_off_day %}OFF{% elif row.start_time and row.end_time %}{{ row.start_time[:5] }} - {{ row.end_time[:5] }}{% else %}-{% endif %}</span>
+              </span>
+            </td>
+            <td data-roster-column="work_mode">
+              <span class="roster-status-badge roster-workmode-badge is-{{ wm_val|lower }}">
+                <strong>{% if wm_val == "CLIENT_VISIT" %}Visit{% elif wm_val == "REMOTE" %}Remote{% else %}Office{% endif %}</strong>
+              </span>
+            </td>
+            <td data-roster-column="status">
+              <span class="roster-status-badge roster-schedule-status-badge is-{{ row.status }}">
+                {{ row.status|title }}
+              </span>
+            </td>
+            <td data-roster-column="lock">
+              {% if row.lock_state == 'published' %}
+              <span class="roster-status-badge roster-lock-badge is-published">Published</span>
+              {% elif row.lock_state == 'drifted' %}
+              <span class="roster-status-badge roster-lock-badge is-drifted">Perlu Lock Ulang</span>
+              {% elif row.locked_at %}
+              <span class="roster-status-badge roster-lock-badge is-locked">Locked</span>
+              {% else %}
+              <span class="roster-status-badge roster-lock-badge is-unlocked">Belum di-lock</span>
+              {% endif %}
+            </td>
+            <td data-roster-column="source">
+              <span class="roster-source-badge">
+                {% if row.source == 'copy' %}Salin Roster{% elif row.source == 'import' %}Import Roster{% elif row.source == 'rotation_template' %}Roster Group{% elif row.source == 'bulk_employee_shift' %}Bulk Shift{% elif row.source == 'duty_coverage' %}Penggantian{% elif row.source == 'holiday_calendar' %}Holiday Calendar{% else %}Roster Harian{% endif %}
+              </span>
+            </td>
             <td data-roster-column="notes" title="{{ row.notes or '' }}">{{ row.notes or '-' }}</td>
             <td data-roster-column="locked_at">{{ row.locked_at or '-' }}</td>
             <td data-roster-column="created_at">{{ row.created_at or '-' }}</td>
@@ -383,20 +414,357 @@
   .roster-month-picker::-webkit-calendar-picker-indicator { cursor:pointer; }
   /* Desktop remains compact; narrow screens keep readable columns through horizontal scrolling. */
   .roster-list-table { max-width:100%; overflow-x:auto; width:100%; min-width:0; overscroll-behavior-inline:contain; }
+  .roster-list-table {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: 0 4px 20px rgba(0,0,0,.15);
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--accent) rgba(148,163,184,.14);
+    -webkit-overflow-scrolling: touch;
+    cursor: grab;
+  }
+  .roster-list-table.is-dragging,
+  .roster-list-table[data-view-mode="straight"].is-dragging {
+    cursor: grabbing !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+    scroll-behavior: auto !important;
+  }
+  .roster-list-table.is-text-selection,
+  .roster-list-table.is-text-selection td,
+  .roster-list-table.is-text-selection th,
+  .roster-list-table.is-text-selection span,
+  .roster-list-table.is-text-selection strong {
+    cursor: text !important;
+    user-select: text !important;
+    -webkit-user-select: text !important;
+  }
+  .roster-list-table button,
+  .roster-list-table a,
+  .roster-list-table select,
+  .roster-list-table input,
+  .roster-list-table label,
+  .roster-list-table .btn {
+    cursor: pointer;
+  }
+  .roster-list-table.is-text-selection button,
+  .roster-list-table.is-text-selection a,
+  .roster-list-table.is-text-selection select,
+  .roster-list-table.is-text-selection input,
+  .roster-list-table.is-text-selection label,
+  .roster-list-table.is-text-selection .btn {
+    cursor: pointer !important;
+  }
+
+  /* Custom Scrollbar for Roster Table */
+  .roster-list-table::-webkit-scrollbar,
+  .roster-list-table[data-view-mode="straight"]::-webkit-scrollbar {
+    height: 12px;
+  }
+  .roster-list-table::-webkit-scrollbar-track,
+  .roster-list-table[data-view-mode="straight"]::-webkit-scrollbar-track {
+    background: rgba(148,163,184,.12);
+    border-radius: 8px;
+    margin: 2px 6px;
+    border: 1px solid rgba(148,163,184,.18);
+  }
+  .roster-list-table::-webkit-scrollbar-thumb,
+  .roster-list-table[data-view-mode="straight"]::-webkit-scrollbar-thumb {
+    background: var(--accent);
+    border-radius: 8px;
+    border: 2px solid var(--panel);
+    min-width: 60px;
+  }
+  .roster-list-table::-webkit-scrollbar-thumb:hover,
+  .roster-list-table[data-view-mode="straight"]::-webkit-scrollbar-thumb:hover {
+    background: #38bdf8;
+  }
+
   .roster-list-table table { width:max-content; min-width:100%; table-layout:auto; }
+  .roster-list-table table { border-collapse:separate; border-spacing:0; }
   .roster-list-table [data-roster-column][hidden] { display:none !important; }
   .roster-list-table th, .roster-list-table td { white-space:nowrap; min-width:110px; }
-  .roster-list-table [data-roster-column="employee"],
-  .roster-list-table [data-roster-column="shift_code_time"] { min-width:190px; max-width:250px; }
+  .roster-list-table [data-roster-column="employee"] { min-width:200px; max-width:260px; }
+  .roster-list-table [data-roster-column="shift_code_time"] { min-width:170px; max-width:230px; }
   .roster-list-table [data-roster-column="notes"] { min-width:180px; max-width:260px; }
   .roster-list-table [data-roster-column="date"] { min-width:126px; }
-  .roster-list-table [data-roster-column="actions"] { position:sticky; right:0; z-index:2; min-width:126px; width:126px; background:var(--panel); }
-  .roster-list-table thead [data-roster-column="actions"] { z-index:3; }
+  .roster-list-table [data-roster-column="actions"] { position:sticky; right:0; z-index:10; min-width:126px; width:126px; background:var(--panel); border-left:2px solid var(--border); box-shadow:-4px 0 12px -2px rgba(0,0,0,.28); padding-inline:8px; text-align:center; }
+  .roster-list-table thead [data-roster-column="actions"] { z-index:15; background:color-mix(in srgb, var(--panel) 90%, #64748b 10%); border-bottom:2px solid var(--border); }
   .roster-list-table tbody td { padding-block:9px; vertical-align:middle; }
   .roster-list-table tbody td:not(:last-child) { overflow:hidden; text-overflow:ellipsis; }
   .roster-list-table tbody td > strong { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+
+  /* Compact Mode Overrides (data-view-mode="compact") */
+  .roster-list-table[data-view-mode="compact"] table {
+    width: 100%;
+    min-width: 1080px;
+    table-layout: fixed;
+  }
+  .roster-list-table[data-view-mode="compact"] th,
+  .roster-list-table[data-view-mode="compact"] td {
+    white-space: normal !important;
+    text-overflow: ellipsis;
+    padding: 8px 12px !important;
+    line-height: inherit !important;
+  }
+  .roster-list-table[data-view-mode="compact"] tbody td:not(:last-child) {
+    overflow: visible;
+  }
+  .roster-list-table[data-view-mode="compact"] tbody td > strong {
+    white-space: normal;
+  }
+
+  /* Straight Mode Overrides (data-view-mode="straight") — Enterprise High-Density Grid */
+  .roster-list-table[data-view-mode="straight"] {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .roster-list-table[data-view-mode="straight"] table {
+    width: max-content;
+    min-width: 100%;
+    table-layout: auto;
+  }
+  .roster-list-table[data-view-mode="straight"] th,
+  .roster-list-table[data-view-mode="straight"] td {
+    white-space: nowrap !important;
+    text-overflow: clip !important;
+    overflow: visible !important;
+    vertical-align: middle;
+    padding: 5px 17px !important;
+    line-height: 1.35 !important;
+    font-size: 13.5px !important;
+  }
+  .roster-list-table thead th {
+    background: rgba(148,163,184,.08);
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--muted);
+    border-bottom: 2px solid var(--border);
+    padding: 7px 17px !important;
+  }
+  .roster-list-table tbody tr {
+    transition: background-color .15s ease;
+    border-bottom: 1px solid var(--border);
+  }
+  .roster-list-table tbody tr:nth-child(even) td {
+    background: color-mix(in srgb, var(--panel, #101a30) 95%, #ffffff 5%);
+  }
+  .roster-list-table tbody tr:hover td {
+    background: color-mix(in srgb, var(--accent, #38bdf8) 12%, var(--panel, #101a30) 88%) !important;
+  }
+
+  /* Left Sticky 1: Tanggal (Width 126px, left 0) */
+  .roster-list-table[data-view-mode="straight"] [data-roster-column="date"] {
+    position: sticky;
+    left: 0;
+    z-index: 10;
+    width: 126px;
+    min-width: 126px;
+    max-width: 126px;
+    background: var(--panel, #101a30) !important;
+  }
+  .roster-list-table[data-view-mode="straight"] thead th[data-roster-column="date"] {
+    position: sticky;
+    left: 0;
+    z-index: 15;
+    background: color-mix(in srgb, var(--panel, #101a30) 90%, #64748b 10%) !important;
+    border-bottom: 2px solid var(--border);
+  }
+
+  /* Left Sticky 2: Nama Employee (Width ~220px, left 126px) */
+  .roster-list-table[data-view-mode="straight"] [data-roster-column="employee"] {
+    position: sticky;
+    left: 126px;
+    z-index: 10;
+    background: var(--panel, #101a30) !important;
+    border-right: 2px solid var(--border);
+    box-shadow: 4px 0 12px -2px rgba(0,0,0,.28);
+  }
+  .roster-list-table[data-view-mode="straight"] thead th[data-roster-column="employee"] {
+    position: sticky;
+    left: 126px;
+    z-index: 15;
+    background: color-mix(in srgb, var(--panel, #101a30) 90%, #64748b 10%) !important;
+    border-bottom: 2px solid var(--border);
+    border-right: 2px solid var(--border);
+    box-shadow: 4px 0 12px -2px rgba(0,0,0,.28);
+  }
+  html[data-roster-hidden-columns~="date"] .roster-list-table[data-view-mode="straight"] [data-roster-column="employee"] {
+    left: 0 !important;
+  }
+
+  /* Solid Zebra & Hover on Sticky Columns */
+  .roster-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td[data-roster-column="date"],
+  .roster-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td[data-roster-column="employee"],
+  .roster-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td[data-roster-column="actions"] {
+    background: color-mix(in srgb, var(--panel, #101a30) 95%, #ffffff 5%) !important;
+  }
+  .roster-list-table[data-view-mode="straight"] tbody tr:hover td[data-roster-column="date"],
+  .roster-list-table[data-view-mode="straight"] tbody tr:hover td[data-roster-column="employee"],
+  .roster-list-table[data-view-mode="straight"] tbody tr:hover td[data-roster-column="actions"] {
+    background: color-mix(in srgb, var(--accent, #38bdf8) 14%, var(--panel, #101a30) 86%) !important;
+  }
+
+  /* Theme adaptations for Light Mode */
+  html[data-theme="light"] .roster-list-table {
+    background: #ffffff;
+    box-shadow: 0 4px 16px rgba(15,23,42,.06);
+  }
+  html[data-theme="light"] .roster-list-table thead th {
+    background: #f1f5f9;
+    color: var(--ink);
+  }
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] [data-roster-column="date"],
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] [data-roster-column="employee"],
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] [data-roster-column="actions"] {
+    background: #ffffff !important;
+  }
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] thead th[data-roster-column="date"],
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] thead th[data-roster-column="employee"],
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] thead th[data-roster-column="actions"] {
+    background: #f1f5f9 !important;
+  }
+  html[data-theme="light"] .roster-list-table tbody tr:nth-child(even) td,
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td[data-roster-column="date"],
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td[data-roster-column="employee"],
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] tbody tr:nth-child(even) td[data-roster-column="actions"] {
+    background: #f8fafc !important;
+  }
+  html[data-theme="light"] .roster-list-table tbody tr:hover td,
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] tbody tr:hover td[data-roster-column="date"],
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] tbody tr:hover td[data-roster-column="employee"],
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] tbody tr:hover td[data-roster-column="actions"] {
+    background: #edf4fe !important;
+  }
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] [data-roster-column="employee"] {
+    box-shadow: 4px 0 10px -2px rgba(15,23,42,.08);
+  }
+  html[data-theme="light"] .roster-list-table[data-view-mode="straight"] [data-roster-column="actions"] {
+    box-shadow: -4px 0 10px -2px rgba(15,23,42,.08);
+  }
+
+  /* Roster Badges and Details */
+  .roster-list-date {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text);
+  }
   .roster-list-date.is-cancelled { color:var(--warning); text-decoration:line-through; }
-  .roster-list-table [data-roster-column="actions"] { padding-inline:8px; text-align:center; }
+  .roster-straight-name { font-weight: 750; color: var(--text); }
+  .roster-job-title { color: var(--muted); font-size: 13px; }
+  .roster-shift-code-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+  }
+  .roster-shift-code { font-weight: 750; color: var(--text); }
+  .roster-time-sep { color: var(--border); }
+  .roster-shift-hours { color: var(--muted); font-weight: 600; }
+  .roster-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 750;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+  .roster-status-badge.is-scheduled { background: rgba(34, 197, 94, 0.16); color: #16a34a; }
+  .roster-status-badge.is-cancelled { background: rgba(239, 68, 68, 0.14); color: #ef4444; }
+  .roster-status-badge.is-onsite { background: rgba(37, 99, 235, 0.14); color: #2563eb; }
+  .roster-status-badge.is-client_visit { background: rgba(16, 185, 129, 0.14); color: #059669; }
+  .roster-status-badge.is-remote { background: rgba(139, 92, 246, 0.14); color: #7c3aed; }
+  .roster-status-badge.is-published { background: rgba(16, 185, 129, 0.16); color: #10b981; }
+  .roster-status-badge.is-locked { background: rgba(139, 92, 246, 0.16); color: #8b5cf6; }
+  .roster-status-badge.is-drifted { background: rgba(245, 158, 11, 0.16); color: #d97706; }
+  .roster-status-badge.is-unlocked { background: rgba(148, 163, 184, 0.16); color: var(--muted); }
+  .roster-source-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(148, 163, 184, 0.10);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+
+  /* View Toggle Styling */
+  .roster-view-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-height: 38px;
+    height: 38px;
+    padding: 3px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--panel) 80%, var(--border));
+    border: 1.5px solid var(--border);
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.12);
+    box-sizing: border-box;
+  }
+  .roster-view-toggle button {
+    width: 34px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .roster-view-toggle button svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    transition: transform 0.2s ease;
+  }
+  .roster-view-toggle button:hover {
+    color: var(--text);
+    background: color-mix(in srgb, var(--panel) 50%, var(--border));
+  }
+  .roster-view-toggle button[aria-pressed="true"] {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(37,99,235,0.4), inset 0 1px 0 rgba(255,255,255,0.25);
+    transform: scale(1.02);
+  }
+  .roster-view-toggle button[aria-pressed="true"]:hover {
+    background: linear-gradient(135deg, #1d4ed8, #1e40af);
+  }
+  html[data-theme="light"] .roster-view-toggle {
+    background: #f1f5f9;
+    border-color: rgba(226, 232, 240, 0.95);
+    box-shadow: inset 0 1px 2px rgba(148,163,184,0.15);
+  }
+  html[data-theme="light"] .roster-view-toggle button {
+    color: #64748b;
+  }
+  html[data-theme="light"] .roster-view-toggle button:hover {
+    color: #0f172a;
+    background: rgba(255,255,255,0.85);
+  }
+  html[data-theme="light"] .roster-view-toggle button[aria-pressed="true"] {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(37,99,235,0.35);
+  }
   .roster-row-actions { display:flex; align-items:center; justify-content:center; gap:6px; }
   .roster-row-actions form { margin:0; display:contents; }
   .roster-action-btn.btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 32px; width:32px; min-width:32px; height:32px; padding:0; border-radius:8px; }
@@ -2247,6 +2615,22 @@
           </button>
         </div>
 
+        <div class="roster-view-toggle employee-view-toggle" data-roster-grid-view role="group" aria-label="Mode tampilan tabel Roster">
+          <button type="button" data-roster-grid-mode="compact" aria-pressed="false" aria-label="Ringkas" title="Mode Ringkas (Compact)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="6" rx="2"></rect>
+              <rect x="3" y="14" width="18" height="6" rx="2"></rect>
+            </svg>
+          </button>
+          <button type="button" data-roster-grid-mode="straight" aria-pressed="true" aria-label="Satu baris" title="Mode Satu Baris (Straight Grid)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
         <a class="btn secondary roster-icon-btn employee-icon-btn" href="{{ request.full_path.rstrip('?') }}" data-roster-list-refresh aria-label="Refresh daftar roster" title="Refresh">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.19"/>
@@ -3260,6 +3644,150 @@
 
       renderPage(1);
     });
+  })();
+
+  // Roster View Mode & Drag-to-Scroll (Enterprise Grid Pattern)
+  (function initRosterViewAndDragScroll() {
+    const rosterViewToggle = document.querySelector('[data-roster-grid-view]');
+    const rosterTableWrap = document.querySelector('.roster-list-table[data-roster-paginated-table]');
+    const rosterTable = rosterTableWrap?.querySelector('table[data-roster-column-table]');
+    const scrollControls = document.querySelector('[data-roster-scroll-controls]');
+    const storageKey = 'hris.rosterList.ViewMode.v1';
+
+    if (rosterTableWrap) {
+      const viewButtons = rosterViewToggle ? Array.from(rosterViewToggle.querySelectorAll('[data-roster-grid-mode]')) : [];
+      const supportedModes = new Set(viewButtons.map(btn => btn.dataset.rosterViewMode));
+
+      const readViewMode = () => {
+        try {
+          const stored = localStorage.getItem(storageKey);
+          return supportedModes.has(stored) ? stored : 'straight';
+        } catch (e) {
+          return 'straight';
+        }
+      };
+
+      const applyViewMode = (mode, persist = true) => {
+        const nextMode = supportedModes.has(mode) ? mode : 'straight';
+        rosterTableWrap.dataset.viewMode = nextMode;
+        if (rosterTable) rosterTable.dataset.viewMode = nextMode;
+        rosterTableWrap.scrollLeft = 0;
+        viewButtons.forEach(btn => {
+          btn.setAttribute('aria-pressed', btn.dataset.rosterViewMode === nextMode ? 'true' : 'false');
+        });
+        if (scrollControls) {
+          scrollControls.hidden = (nextMode !== 'straight');
+        }
+        if (persist) {
+          try {
+            localStorage.setItem(storageKey, nextMode);
+          } catch (e) {}
+        }
+      };
+
+      viewButtons.forEach(btn => {
+        btn.addEventListener('click', () => applyViewMode(btn.dataset.rosterViewMode));
+      });
+
+      applyViewMode(readViewMode(), false);
+
+      function initTableDragScroll(container) {
+        if (!container || container.dataset.dragScrollInit) return;
+        container.dataset.dragScrollInit = 'true';
+
+        let isDown = false;
+        let startX = 0;
+        let scrollStart = 0;
+        let hasDragged = false;
+        let lastX = 0;
+
+        const isInteractive = (target) => {
+          return Boolean(
+            target.closest('button, a, input, select, textarea, label, [role="button"], [role="menuitem"], .roster-row-actions')
+          );
+        };
+
+        const isModifierActive = (e) => Boolean(e.shiftKey || e.ctrlKey || e.altKey);
+
+        const updateSelectionMode = (active) => {
+          container.classList.toggle('is-text-selection', active);
+        };
+
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt') {
+            updateSelectionMode(true);
+          }
+        });
+
+        window.addEventListener('keyup', (e) => {
+          if (!isModifierActive(e)) {
+            updateSelectionMode(false);
+          }
+        });
+
+        container.addEventListener('mouseenter', (e) => {
+          updateSelectionMode(isModifierActive(e));
+        });
+
+        container.addEventListener('mousemove', (e) => {
+          if (!isDown) {
+            updateSelectionMode(isModifierActive(e));
+          }
+        });
+
+        container.addEventListener('mouseleave', () => {
+          updateSelectionMode(false);
+        });
+
+        container.addEventListener('mousedown', (e) => {
+          if (e.button !== 0) return;
+          if (isModifierActive(e)) return;
+          if (isInteractive(e.target)) return;
+          const canScroll = container.scrollWidth > container.clientWidth || container.dataset.viewMode === 'straight';
+          if (!canScroll) return;
+
+          isDown = true;
+          hasDragged = false;
+          startX = e.pageX;
+          scrollStart = container.scrollLeft;
+          lastX = e.pageX;
+
+          container.classList.add('is-dragging');
+          document.body.classList.add('is-table-dragging');
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          if (!isDown) return;
+          const walk = (e.pageX - startX) * 1.25;
+          if (Math.abs(e.pageX - lastX) > 2 || Math.abs(e.pageX - startX) > 4) {
+            hasDragged = true;
+            e.preventDefault();
+            container.scrollLeft = scrollStart - walk;
+          }
+        }, { passive: false });
+
+        const endDrag = () => {
+          if (!isDown) return;
+          isDown = false;
+          container.classList.remove('is-dragging');
+          document.body.classList.remove('is-table-dragging');
+        };
+
+        window.addEventListener('mouseup', endDrag);
+        window.addEventListener('mouseleave', endDrag);
+        window.addEventListener('blur', endDrag);
+
+        container.addEventListener('click', (e) => {
+          if (hasDragged) {
+            e.preventDefault();
+            e.stopPropagation();
+            hasDragged = false;
+          }
+        }, true);
+      }
+
+      initTableDragScroll(rosterTableWrap);
+    }
   })();
 
   // Straight / Table scroll controls
