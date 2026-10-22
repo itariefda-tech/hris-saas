@@ -2,7 +2,7 @@
 {% set scheduled_change_modal_open = rotation_view == 'scheduled_changes' %}
 {% set history_modal_open = rotation_view == 'history' %}
 {% set rotation_view = 'crews' %}
-<section class="rotation-shell" data-rotation-ui{% if not show_roster_authoring and not (user.role == 'client_admin' and show_roster_results) %} style="display:contents;"{% endif %}>
+<section class="rotation-shell{% if not show_roster_authoring and not (user.role == 'client_admin' and show_roster_results) %} rotation-shell--contents{% endif %}" data-rotation-ui>
   {% if roster_tab == "rotation" and show_roster_authoring %}
   {% if not rotation or not rotation.schema_ready %}
   <div class="alert error" role="alert">
@@ -248,7 +248,7 @@
 
   <div class="modal{% if history_modal_open %} show{% endif %}" id="rotationHistoryModal" aria-hidden="{{ 'false' if history_modal_open else 'true' }}" data-open-on-load="{{ 'true' if history_modal_open else 'false' }}">
     <div class="modal-card modal-large" role="dialog" aria-modal="true" aria-labelledby="rotationHistoryTitle" tabindex="-1">
-      <div class="modal-head"><h3 id="rotationHistoryTitle">Log History</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Log History">×</button></div>
+      <div class="modal-head"><h3 id="rotationHistoryTitle">Riwayat Pembuatan Roster</h3><button class="mini-btn" type="button" data-modal-close aria-label="Tutup Riwayat Pembuatan Roster">×</button></div>
   <section class="card rotation-card">
     <div class="section-head"><div><h3>Riwayat Generate Roster</h3><p>Catatan preview dan penerapan roster group.</p></div></div>
     {% if not rotation or not rotation.schema_ready %}

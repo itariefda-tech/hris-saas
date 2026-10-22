@@ -341,13 +341,13 @@ seluruh baris sudah mengikuti Project filter utama. Kolom pilihan sebelum Aksi m
 berisi Generate Roster serta Hapus; Edit tetap hanya tersedia per Crew. Generate bulk
 mewajibkan Crew aktif dengan snapshot pola yang sama. Hapus bulk bersifat atomik dan
 tetap mengikuti guard zero-use existing.
-Tombol Perubahan Terjadwal dan Log History berada bersama kumpulan aksi pada header
+Tombol Perubahan Terjadwal dan Riwayat Generate Roster berada bersama kumpulan aksi pada header
 Daftar Hasil Roster ketika metode Roster Group aktif,
 berjajar di desktop dan membungkus di layar sempit tanpa label pengantar.
 Generate Roster ditempelkan sebagai aksi pada setiap Crew aktif. Modal tidak meminta
 Crew atau Work Mode ulang: Crew berasal dari baris aksi dan Work Mode mengikuti pola
 tersimpan; operator hanya menentukan batas batch maksimal 31 hari.
-Log History merupakan modal dari header Daftar Hasil Roster, berisi tabel `Riwayat Generate
+Riwayat Generate Roster merupakan modal dari toolbar Daftar Hasil Roster, berisi tabel `Riwayat Generate
 Roster` untuk riwayat Preview/Apply, bukan finalisasi Lock Roster. Identifier batch
 dan checksum tetap internal untuk audit/idempotensi dan tidak ditampilkan sebagai
 kolom pengguna. `rotation_view=history` membuka modal riwayat tersebut;
@@ -676,8 +676,8 @@ serta checkbox `Semua` di kanan untuk seluruh hasil filter lintas halaman.
 Pilihan pada halaman lain dipertahankan ketika berpindah halaman. Kedua checkbox
 menampilkan indikator indeterminate saat sebagian scope-nya dipilih.
 
-Header Daftar Roster memuat jumlah roster, Perubahan Terjadwal, Log History, tombol Import, dan info publication `!`.
-Perubahan Terjadwal dan Log History beserta modalnya tersedia sejak halaman pertama
+Header Daftar Roster memuat jumlah roster, toolbar aksi memuat Perubahan Terjadwal, Riwayat Generate Roster, Coverage Roster, Riwayat Publikasi, tombol Import, dan info publication `!`.
+Perubahan Terjadwal dan Riwayat Generate Roster beserta modalnya tersedia sejak halaman pertama
 dibuka pada metode Harian maupun Group, tanpa harus masuk Roster Group terlebih dahulu.
 Daftar ini menampilkan seluruh sumber roster canonical. Kolom Aksi menampilkan status
 gembok: terbuka untuk roster belum Final, tertutup untuk publication aktif, dan status

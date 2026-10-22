@@ -74,8 +74,8 @@ def test_group_panel_padding_actions_and_reload(r1b_db):
                 assert panel.locator('.roster-list-head').count() == 0
                 page.get_by_role('link', name='Tabel Roster', exact=True).click()
                 page.wait_for_load_state('networkidle')
-                list_header = panel.locator('.roster-list-head').last
-                for label in ('Perubahan Terjadwal', 'Log History'):
+                list_header = panel.locator('.roster-list-panel').last
+                for label in ('Perubahan Terjadwal', 'Riwayat Pembuatan Roster'):
                     assert setup.get_by_role('button', name=label, exact=True).count() == 0
                     button = list_header.get_by_role('button', name=label, exact=True)
                     box = button.bounding_box()

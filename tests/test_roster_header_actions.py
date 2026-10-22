@@ -36,8 +36,8 @@ def test_header_modals_first_entry_reload_and_methods(r1b_db):
                             page.reload(wait_until="networkidle")
                         if "rotation" not in query:
                             assert page.locator("[data-roster-group-setup]").count() == 0
-                        for label in ("Perubahan Terjadwal", "Log History"):
-                            button = page.locator(".roster-list-panel .roster-list-head").get_by_role("button", name=label, exact=True)
+                        for label in ("Perubahan Terjadwal", "Riwayat Pembuatan Roster"):
+                            button = page.locator(".roster-list-panel").get_by_role("button", name=label, exact=True)
                             expect(button).to_be_visible()
                             button.click()
                             dialog = page.get_by_role("dialog", name=label, exact=True)

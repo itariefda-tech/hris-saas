@@ -5736,3 +5736,5 @@ html[data-theme="light"] .roster-scope-badge strong {
     border:1px solid var(--border); border-radius:10px;
   }
 }
+
+.rotation-shell--contents { display: contents; }
