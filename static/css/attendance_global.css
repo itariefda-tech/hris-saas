@@ -14,12 +14,20 @@
 /* Shell Container */
 #attendanceWorkspace.attendance-workspace,
 .attendance-global-shell {
+  --attendance-panel-gap: 24px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--attendance-panel-gap, 24px);
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
+}
+
+/* Unified panel spacing across direct children in Attendance Workspace */
+#attendanceWorkspace > *,
+.attendance-global-shell > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
 }
 
 /* ==========================================================================
@@ -38,7 +46,7 @@ nav.gmi-filter#attendanceTabs,
   border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   background: color-mix(in srgb, var(--panel) 94%, var(--accent) 3%);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
-  margin-bottom: 12px;
+  margin: 0 !important;
   box-sizing: border-box;
 }
 

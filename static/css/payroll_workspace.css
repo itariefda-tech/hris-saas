@@ -53,9 +53,19 @@
 .payroll-workspace .exec-card.payroll-scope-card { margin: 0; }
 .payroll-workspace [hidden] { display: none !important; }
 
+
+.payroll-workspace .pd-panel {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+  padding: 0 !important;
+}
+
 .payroll-workspace .exec-card,
 .payroll-workspace .payroll-guide-panel,
-.payroll-workspace .pd-panel,
+.payroll-workspace .pd-card,
 .payroll-workspace .gmi-panel,
 .payroll-workspace .payroll-output-card,
 .payroll-workspace .payroll-cycle-cutoff-card,
@@ -74,7 +84,7 @@
 
 html[data-theme="light"] .payroll-workspace .exec-card,
 html[data-theme="light"] .payroll-workspace .payroll-guide-panel,
-html[data-theme="light"] .payroll-workspace .pd-panel,
+html[data-theme="light"] .payroll-workspace .pd-card,
 html[data-theme="light"] .payroll-workspace .gmi-panel,
 html[data-theme="light"] .payroll-workspace .payroll-output-card,
 html[data-theme="light"] .payroll-workspace .payroll-cycle-cutoff-card,
@@ -86,7 +96,7 @@ html[data-theme="light"] .payroll-workspace .payroll-setup-card {
 
 .payroll-workspace .exec-card:hover,
 .payroll-workspace .payroll-guide-panel:hover,
-.payroll-workspace .pd-panel:hover,
+.payroll-workspace .pd-card:hover,
 .payroll-workspace .gmi-panel:hover,
 .payroll-workspace .payroll-output-card:hover,
 .payroll-workspace .payroll-cycle-cutoff-card:hover,

@@ -67,7 +67,7 @@
 {% include "dashboard/_payroll_matrix.html" %}
 {% include "dashboard/_payroll_design.html" %}
 <section id="gmiSetup" aria-labelledby="gmiTabSetup" {% if payroll_active_tab != 'gmiSetup' %}hidden{% endif %}>
-<p class="payroll-workspace-note">Profil dan hasil Payroll existing mengikuti employee, periode, dan Project terpilih. Skema cutoff pada panel ini tetap merupakan default tenant bersama, bukan policy khusus Project.</p>
+<p class="payroll-workspace-note">Profil dan hasil Payroll existing mengikuti employee, periode, dan Project terpilih. Skema cutoff pada panel ini tetap merupakan default tenant bersama, bukan setup khusus Project.</p>
 <div class="card payroll-cycle-cutoff-card exec-card">
   <header class="card-header-actions exec-card__header exec-card__header--purple" style="justify-content:space-between;align-items:center;">
     <div class="exec-card__title-wrap">
@@ -278,6 +278,12 @@
 
 </section>
 <section id="gmiRecords" aria-labelledby="gmiTabRecords" {% if payroll_active_tab != 'gmiRecords' %}hidden{% endif %}>
+<div class="payroll-kpis" id="payrollKpis">
+  <div class="payroll-kpi"><span>Total Net Payroll Existing</span><strong id="payrollKpiNet">Rp 0</strong><span id="payrollKpiCount">0 slip</span></div>
+  <div class="payroll-kpi"><span>Slip dengan tambahan</span><strong id="payrollKpiComplete">0</strong><span>Memiliki allowance, potongan lain, atau komponen tambahan</span></div>
+  <div class="payroll-kpi"><span>BPJS + PPh21 Existing</span><strong id="payrollKpiStatutory">Rp 0</strong><span>Porsi Employee pada snapshot tersimpan</span></div>
+  <div class="payroll-kpi"><span>THR + Overtime</span><strong id="payrollKpiExtra">Rp 0</strong><span>Earning tambahan pada snapshot tersimpan</span></div>
+</div>
 <p class="payroll-workspace-note">Snapshot hasil Payroll existing. Detail menunjukkan sumber saat dihitung; record historis dan approved hanya dapat dibaca. Konfigurasi Setup Payroll tidak masuk daftar ini. Kolom audit lama pada CSV dipertahankan untuk riwayat.</p>
 <div class="card payroll-output-card exec-card">
   <header class="card-header exec-card__header exec-card__header--green">
@@ -326,12 +332,6 @@
         </div>
         <button class="btn primary" id="btnLoadPayroll">Load Payroll</button>
       </div>
-    </div>
-    <div class="payroll-kpis" id="payrollKpis">
-      <div class="payroll-kpi"><span>Total Net Payroll Existing</span><strong id="payrollKpiNet">Rp 0</strong><span id="payrollKpiCount">0 slip</span></div>
-      <div class="payroll-kpi"><span>Slip dengan tambahan</span><strong id="payrollKpiComplete">0</strong><span>Memiliki allowance, potongan lain, atau komponen tambahan</span></div>
-      <div class="payroll-kpi"><span>BPJS + PPh21 Existing</span><strong id="payrollKpiStatutory">Rp 0</strong><span>Porsi Employee pada snapshot tersimpan</span></div>
-      <div class="payroll-kpi"><span>THR + Overtime</span><strong id="payrollKpiExtra">Rp 0</strong><span>Earning tambahan pada snapshot tersimpan</span></div>
     </div>
     <!-- Payroll Table -->
     <div id="payrollTable" class="table-section">
