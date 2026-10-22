@@ -34,12 +34,17 @@ def test_communication_light_theme_and_hierarchy_structure(tmp_path, monkeypatch
         assert "css/communication_workspace.css" in html
         assert "css/work_rules_workspace.css" in html
 
-        # 2. Shared Project Filter
+        # 2. Shared Project Filter (matches Attendance Live Report)
         assert "project-scope-card" in html
         assert "comm-project-filter-panel" in html
+        assert "attendance-scope-card" in html
         assert "Lokasi Operasional / Project Scope" in html
         assert 'id="communication-project-filter"' in html
+        assert 'name="site_id"' in html
         assert "data-communication-project-filter" in html
+        # Matches Attendance Live Report: no visible "Project" label before dropdown
+        assert '<label class="label" for="communication-project-filter">Project</label>' not in html
+        assert '<label class="sr-only" for="communication-project-filter">Project</label>' in html
 
         # 3. Hierarchy Check: Top Filter -> Standalone Tabs -> Content Panels
         idx_filter = html.index("comm-project-filter-panel")

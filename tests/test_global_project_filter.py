@@ -139,10 +139,15 @@ def test_unified_project_filter_macro_renders_on_attendance_and_payroll(tmp_path
         html_comm = res_comm.get_data(as_text=True)
         assert 'project-scope-card' in html_comm
         assert 'comm-project-filter-panel' in html_comm
+        assert 'attendance-scope-card' in html_comm
         assert 'Lokasi Operasional / Project Scope' in html_comm
         assert 'id="communication-project-filter"' in html_comm
+        assert 'name="site_id"' in html_comm
         assert 'data-communication-project-filter' in html_comm
         assert html_comm.index('comm-project-filter-panel') < html_comm.index('aria-label="Communication Sections"') < html_comm.index('comm-main')
+        # Matches Attendance Live Report: no visible "Project" label before dropdown
+        assert '<label class="label" for="communication-project-filter">Project</label>' not in html_comm
+        assert '<label class="sr-only" for="communication-project-filter">Project</label>' in html_comm
 
 
 def test_tab_links_carry_selected_site_across_attendance_subpages(tmp_path, monkeypatch):

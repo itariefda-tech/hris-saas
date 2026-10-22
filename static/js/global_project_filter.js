@@ -20,7 +20,8 @@
     '/dashboard/admin/work-time-review',
     '/dashboard/admin/work-time/reconciliation',
     '/dashboard/admin/work-time-reconciliation',
-    '/dashboard/admin/employees/movement-status'
+    '/dashboard/admin/employees/movement-status',
+    '/dashboard/admin/communication'
   ]);
 
   function getStoredSiteId() {
@@ -67,7 +68,7 @@
 
       // If no query parameter, check any project selector on the page
       const activeSelect = document.querySelector(
-        'form[data-global-project-filter] select[name="site_id"], #attendance-project-filter, #manual-approval-project-filter, #payrollProjectSelect, select[name="site_id"]'
+        'form[data-global-project-filter] select[name="site_id"], #attendance-project-filter, #manual-approval-project-filter, #payrollProjectSelect, #communication-project-filter, select[name="site_id"]'
       );
       if (activeSelect && activeSelect.value && activeSelect.value.trim() !== '') {
         setStoredSiteId(activeSelect.value.trim());

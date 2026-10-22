@@ -5463,9 +5463,11 @@ html[data-theme="light"] .rotation-setup-shift-kind { background:rgba(226,232,24
   box-sizing: border-box !important;
 }
 
-:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .roster-shell, .work-rules-shell, .work-time-shell) > .project-scope-card,
-:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .roster-shell, .work-rules-shell, .work-time-shell) > .roster-scope-card,
-:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .roster-shell, .work-rules-shell, .work-time-shell) > .work-rules-project-filter-panel {
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .roster-shell, .work-rules-shell, .work-time-shell, .comm-shell, .communication-shell) > .project-scope-card,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .roster-shell, .work-rules-shell, .work-time-shell, .comm-shell, .communication-shell) > .roster-scope-card,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .roster-shell, .work-rules-shell, .work-time-shell, .comm-shell, .communication-shell) > .attendance-scope-card,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .roster-shell, .work-rules-shell, .work-time-shell, .comm-shell, .communication-shell) > .comm-scope-card,
+:is(#attendanceWorkspace, #payrollWorkspace, #rosterWorkspace, .roster-shell, .work-rules-shell, .work-time-shell, .comm-shell, .communication-shell) > .work-rules-project-filter-panel {
   display: block !important;
   gap: 0 !important;
   margin-bottom: 0 !important;

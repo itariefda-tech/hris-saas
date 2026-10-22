@@ -10,33 +10,32 @@
 
 {% block body %}
 <div class="comm-shell hr-settings-shell work-rules-shell" data-communication-shell>
-  {# 1. FILTER PROJECT PALING ATAS (SHARED UI SAMA SEPERTI WORK RULES & WORK SCHEDULE) #}
+  {# 1. FILTER PROJECT PALING ATAS (SHARED UI MENGIKUTI ATTENDANCE LIVE REPORT) #}
   {% from "dashboard/components/_project_scope_filter.html" import project_scope_filter %}
   {% set selected_site_id = communication_filters.site_id or request.args.get('communication_site_id') or request.args.get('site_id') %}
   {{ project_scope_filter(
       sites=announcement_site_options or [],
       selected_site=selected_communication_site or selected_site_id,
       title="Lokasi Operasional / Project Scope",
-      subtitle="Pilih Project untuk membatasi pengumuman, ruang percakapan, dan kontrol komunikasi site",
-      card_class="card exec-card comm-project-filter-panel work-rules-project-filter-panel",
+      subtitle="Pilih lokasi project untuk membatasi pengumuman, ruang percakapan, dan kontrol komunikasi",
+      card_class="exec-card attendance-scope-card comm-scope-card comm-project-filter-panel work-rules-project-filter-panel",
       card_aria_label="Filter Project Komunikasi",
       form_action=url_for('admin.communication'),
       form_id="communicationProjectFilterForm",
-      form_class="work-rules-project-filter-grid",
-      form_attrs='data-comm-project-filter-form',
+      form_class="attendance-scope-form attendance-project-filter-grid comm-scope-form comm-project-filter-grid work-rules-project-filter-grid",
+      form_attrs='data-communication-project-filter data-comm-project-filter-form',
       select_id="communication-project-filter",
-      select_name="communication_site_id",
+      select_name="site_id",
       select_attrs='data-communication-project-filter data-project-filter',
       select_aria_label="Pilih Project",
-      empty_label="Pilih Project (Semua)",
+      empty_label="Pilih Project Operasional",
       empty_value="",
-      show_label=true,
-      label_text="Project",
       badge_html='<div class="exec-badge-pill exec-badge-pill--blue"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Communication Scope</div>',
       preserve_request_args=true,
       exclude_args=['communication_site_id', 'site_id'],
-      show_active_badge=true,
-      active_badge_default="Semua Project"
+      show_active_badge=(selected_communication_site is not none or (selected_site_id and selected_site_id != '')),
+      active_badge_default="Semua Project",
+      onchange="this.form.submit()"
   ) }}
 
   {# 2. DIBAWAH FILTER PROJECT: BUTTON TOP NAV BAR (STANDALONE, TIDAK BERGABUNG DENGAN PANEL MANAPUN) #}
