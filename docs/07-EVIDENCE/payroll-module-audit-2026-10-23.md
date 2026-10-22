@@ -6,7 +6,7 @@ module: payroll
 concern: full-module-audit-gmi-uat
 owner: payroll
 last_verified: 2026-10-23
-verified_against_commit: fa6f58d1a6ecd8d5dd1eada4be9c0e92b3cc80a2
+verified_against_commit: 6f31c54a04cb5e3e0234cdeeca2e254b44aafa42
 ---
 
 # Audit Payroll dan gerbang UAT lima Project GMI
@@ -133,6 +133,59 @@ berpotensi membuat UI melaporkan gagal meski draft ada. UI sudah memberi pesan
 untuk sebagian kasus dua transaksi. Tambah idempotensi/receipt dan pengujian
 failure injection sebelum memakai flow ini pada run GMI.
 
+## Audit UI/UX flow Setup Payroll — tambahan 23 Oktober 2026
+
+Bagian ini memeriksa struktur template, handler JavaScript, endpoint dan tes browser
+fixture pada commit `6f31c54a`. Ini **temuan dan rancangan penataan**, belum
+perubahan UI yang terpasang. Penilaian visual langsung pada `npm run dev`/tenant
+GMI dan uji operator mobile tetap perlu dilakukan setelah penataan.
+
+### Alur yang benar untuk operator
+
+`Pilih Project → pilih satu periode efektif 16–15 → isi/tinjau policy Project →
+simpan draft policy → tinjau sumber dan penghasilan Employee bila tersedia →
+periksa kelengkapan dan riwayat versi → lanjut ke Sumber Data untuk authority
+Attendance/Timesheet/Overtime`. Status hasil tetap `DRAFT`; Setup tidak boleh
+memberi jalan pintas ke Generate/Approve GMI. Dengan **Semua Project**, hanya
+register tenant yang dibaca; editor memerlukan satu Project.
+
+### Temuan penataan
+
+| ID / prioritas | Bukti UI → logic | Dampak dan perbaikan yang disarankan |
+|---|---|---|
+| UX-01 / P1 | `pdPolicyPeriod`, `pdReviewPeriod`, dan `pdSetupPeriod` berada pada satu subhalaman (`_payroll_design.html:42,88,113`). Policy/register mulai dari `review_period` atau revisi terakhir, sedangkan form Employee memakai `setup_period`/default source. Tes browser bahkan membuktikan register Mei dapat tampil bersamaan dengan Setup Employee Juli (`test_payroll_design_browser.py:101-103`). | Operator dapat mengira tiga panel membahas periode yang sama. Gunakan satu kontrol konteks Project + periode efektif untuk editor dan setup Employee; bila register perlu menjelajah periode lain, beri mode/filter riwayat yang jelas terpisah dari konteks edit. Tampilkan rentang 16–15 pada header yang selalu terlihat. |
+| UX-02 / P1 | Editor policy menulis `settings` dan `components` lewat `save_policy_draft`; form Employee menulis field yang sama lewat `save` (`payroll_setup_configuration.py:167-260,483-599`). Setelah policy tersimpan, JS hanya memuat ulang register (`payroll_project_policy.js:149-152`); `config` pada form Employee tidak ikut dimuat ulang. | Form Employee masih memegang `expected_version` lama. Percobaan simpan dapat menulis draft Compensation lebih dulu, lalu gagal `SETUP_STALE_VERSION` pada konfigurasi. Satukan state revisi/refresh setelah setiap save, tampilkan versi aktif yang sama, dan minta reload/review sebelum menulis tarif jika revisi berubah. Jangan membuat dua owner settings. |
+| UX-03 / P1 | Panel policy besar dan tabel riwayat muncul sebelum navigasi `pdTabs` serta form Employee (`_payroll_design.html:21-105`). `pdTabs` baru tampil jika private rate source berhasil dimuat (`payroll_setup_configuration.js:156`). | Tiga tanggung jawab utama tampak sebagai satu halaman panjang, sedangkan akses ke review Employee tersembunyi oleh ketersediaan extract. Jadikan tiga binder tab di dalam Setup: **Policy Project**, **Penghasilan Employee**, **Review & Riwayat**. Tab Policy dan Review tersedia tanpa extract tarif; hanya Penghasilan Employee yang menunjukkan state source belum tersedia. |
+| UX-04 / P1 | Perubahan Project menavigasi ulang halaman (`payroll_workspace.js:723-727`); perubahan bulan policy menjalankan `load()` yang mengganti nilai form (`payroll_project_policy.js:94-121`). Tidak ada pemeriksaan edit yang belum disimpan. | Input panjang BPJS/komponen dapat hilang diam-diam. Tandai form dirty dan beri konfirmasi sebelum pindah Project/periode atau reset. Setelah save tampilkan Project, rentang tanggal, versi, dan status draft yang benar-benar tersimpan. |
+| UX-05 / P1 | Policy GET gagal dengan reason teknis pada `pdPolicyMessage` (`payroll_project_policy.js:117-119`). Ini relevan karena schema VPS belum terpasang (PAY-02). Form tarif memiliki pesan migration pada `pdStorageNote`, tetapi editor policy tidak punya state/aksi operasional yang setara. | Bedakan gagal memuat, storage/migration belum tersedia, tidak berizin, konflik revisi, dan source tarif yang absen. Sediakan retry GET dan tautan ke register/checklist bila berlaku; jangan menampilkan form kosong seolah belum ada policy. |
+| UX-06 / P2 | KPI Setup statis menampilkan `16–15`, `Employee`, dan `Setup` (`_payroll_design.html:9-15`) sebelum Project/period/status dimuat. `CANONICAL` ditampilkan sebagai “Sumber resmi / approved” pada dua form (`payroll_project_policy.js:76`, `payroll_setup_configuration.js:122`) walau revisinya `DRAFT`. | Ringkasan dapat dianggap status riil dan kata approved menyiratkan persetujuan. Ganti KPI dengan Project, rentang/periode, versi/status draft, dan hitungan blocker dari response; label treatment sebagai “sumber yang diusulkan” sampai approval tersedia. |
+| UX-07 / P2 | Form Employee mempunyai alasan revisi generik yang sudah terisi (`_payroll_design.html:176`), sedangkan Policy meminta alasan eksplisit. Tombol `Periksa Setup` dan `Simpan versi setup` berada di akhir form lintas tab (`_payroll_design.html:176-183`). | Alasan audit dapat tersimpan tanpa keputusan operator yang spesifik; aksi save terasa jauh dari field yang diedit. Minta alasan baru saat menulis revisi Employee, letakkan CTA di panel Review yang merangkum perubahan dan konsekuensi dua transaksi, serta tampilkan recovery jika tarif sudah tersimpan tetapi konfigurasi gagal. |
+
+### Susunan panel target untuk batch UI berikutnya
+
+1. **Header konteks tetap:** Project canonical dari filter bersama, satu bulan
+   periode, rentang efektif 16–15, versi draft aktif dan state penyimpanan. Jangan
+   membuat selector Site/Branch lain di dalam Setup.
+2. **Binder Policy Project:** aturan Project (Schedule, Corp Rate, Daily, lembur
+   eksternal), lalu kelompok parameter pajak/BPJS dan treatment komponen sebagai
+   bagian bertahap. Setiap status observed/open disertai bukti; simpan revisi draft
+   dan tampilkan hasil/pesan konflik di dekat aksi.
+3. **Binder Penghasilan Employee:** Assignment periode → pilih Employee → periksa
+   source Lookup → atur rate individual Compensation → lihat ringkasan Attendance
+   sebagai referensi → simpan draft. Bila extract tidak ada, tampilkan state kosong
+   dan aksi penyediaan sumber hanya di binder ini; Policy dan Riwayat tetap berjalan.
+4. **Binder Review & Riwayat:** tampilkan versi policy yang baru disimpan, hitungan
+   open, rate link, sumber yang belum final dan batas `DRAFT`; daftar versi/period
+   historis memakai filter yang dilabeli khusus riwayat. Tautkan ke parent tab
+   **Sumber Data** untuk pemeriksaan authority, tanpa tombol Generate GMI.
+
+Urutan ini mempertahankan tabel revisi Setup, Compensation sebagai owner tarif,
+filter Project bersama dan API yang ada. Implementasi perlu memastikan satu state
+periode/versi antar binder, termasuk dirty-state, stale-version retry, reload,
+keyboard navigation, mobile table overflow dan teks awal server-rendered. Tidak
+ada perubahan formula, tarif, approval, atau database yang tersirat dari rancangan
+ini.
+
 ## Matriks kelima Project untuk UAT form lokal
 
 | Project | `sites.id` | Policy Mei 2026 | Keputusan berikutnya |
@@ -157,6 +210,10 @@ failure injection sebelum memakai flow ini pada run GMI.
    live database, backup dan postflight; pemasangan schema live adalah keputusan
    operasi tersendiri. Deployment dokumentasi/kode tanpa migration tidak menutup
    PAY-02.
+5. **Sebelum UAT Setup end-to-end:** rapikan binder dan state bersama menurut
+   UX-01–UX-05. Ini pekerjaan UI/API state dalam scope Payroll, aman dikerjakan
+   pada fixture lokal; regresi browser harus membuktikan pindah Project/periode,
+   kehilangan koneksi, konflik versi, reload, dan source tarif yang belum tersedia.
 
 ## Batas audit
 

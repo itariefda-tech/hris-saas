@@ -80,6 +80,10 @@ UAT form policy pada database lokal dapat dilanjutkan; Generate/Approve GMI
 menunggu penyelarasan cutoff Site vs tenant (PAY-01). Lima draft Mei masih open.
 UAT online form policy juga menunggu migration schema live yang terpisah dari
 `deploy.sh` (PAY-02). Audit ini tidak menaikkan status Batch 2/3 atau Formula Gate.
+Tambahan audit UI/UX pada laporan yang sama mencatat UX-01–UX-07: satu konteks
+Project/periode/versi, pemisahan binder Policy Project → Penghasilan Employee →
+Review & Riwayat, serta penanganan unsaved edit, konflik revisi dan error storage.
+Ini rancangan batch UI berikutnya; panel runtime belum ditata ulang.
 
 - [x] **Batch 1 / Phase 1:** inspect canonical Payroll/time ownership and current runtime.
 - [x] **Batch 1 / Phase 2:** record the MATCH / PARTIAL / GAP / CONFLICT / NOT APPLICABLE map in the dated evidence.
