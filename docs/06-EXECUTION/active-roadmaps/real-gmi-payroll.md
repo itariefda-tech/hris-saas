@@ -75,6 +75,12 @@ claims, not a persisted or independently reconciled employee cohort.
 
 ### Progress checklist
 
+**Audit lintas modul 23 Oktober 2026:** [temuan dan gerbang UAT](../../07-EVIDENCE/payroll-module-audit-2026-10-23.md).
+UAT form policy pada database lokal dapat dilanjutkan; Generate/Approve GMI
+menunggu penyelarasan cutoff Site vs tenant (PAY-01). Lima draft Mei masih open.
+UAT online form policy juga menunggu migration schema live yang terpisah dari
+`deploy.sh` (PAY-02). Audit ini tidak menaikkan status Batch 2/3 atau Formula Gate.
+
 - [x] **Batch 1 / Phase 1:** inspect canonical Payroll/time ownership and current runtime.
 - [x] **Batch 1 / Phase 2:** record the MATCH / PARTIAL / GAP / CONFLICT / NOT APPLICABLE map in the dated evidence.
 - [x] **Batch 1 / Phase 3:** record the bounded adaptation, initial change surface, and policy/data gates.
