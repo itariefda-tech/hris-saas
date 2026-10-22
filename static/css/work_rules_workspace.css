@@ -440,6 +440,45 @@ html[data-theme="light"] .employee-capability-panel:hover {
   border-radius: 15px 15px 0 0 !important;
 }
 
+.work-rules-project-filter-panel .exec-card__header .exec-card__icon,
+.project-scope-card .exec-card__header .exec-card__icon {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 11px !important;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  border: none !important;
+}
+
+.work-rules-project-filter-panel .exec-card__header .exec-card__title,
+.project-scope-card .exec-card__header .exec-card__title {
+  font-size: 16px !important;
+  font-weight: 850 !important;
+  letter-spacing: -0.01em !important;
+  color: var(--text) !important;
+}
+
+.work-rules-project-filter-panel .exec-card__header .exec-card__subtitle,
+.project-scope-card .exec-card__header .exec-card__subtitle {
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  margin: 4px 0 0 0 !important;
+  color: var(--muted) !important;
+}
+
+.work-rules-project-filter-panel .exec-badge-pill,
+.project-scope-card .exec-badge-pill {
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  padding: 6px 12px !important;
+  letter-spacing: 0.06em !important;
+}
+
+.work-rules-shell > .project-scope-card,
+.work-rules-shell > .work-rules-project-filter-panel {
+  margin-bottom: 0 !important;
+}
+
 html[data-theme="light"] .tso-card-head,
 html[data-theme="light"] .exec-card__header {
   background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;

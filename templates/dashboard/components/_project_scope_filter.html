@@ -82,21 +82,21 @@
         </select>
       </div>
       {% if show_active_badge and (selected_site or active_badge_default) %}
-      {% set resolved_site_name = none %}
+      {% set ns = namespace(resolved_site_name=none) %}
       {% if selected_site is mapping and selected_site.get('name') %}
-        {% set resolved_site_name = selected_site.get('name') %}
+        {% set ns.resolved_site_name = selected_site.get('name') %}
       {% elif selected_site.name is defined %}
-        {% set resolved_site_name = selected_site.name %}
+        {% set ns.resolved_site_name = selected_site.name %}
       {% elif sel_id %}
         {% for site in sites %}
           {% if (site.id if site.id is defined else site.get('id'))|string == sel_id|string %}
-            {% set resolved_site_name = site.name if site.name is defined else site.get('name') %}
+            {% set ns.resolved_site_name = site.name if site.name is defined else site.get('name') %}
           {% endif %}
         {% endfor %}
       {% endif %}
       <div class="project-scope-badge attendance-scope-badge payroll-scope-badge roster-scope-badge">
         <span>Project Aktif:</span>
-        <strong>{{ resolved_site_name or (selected_site.get('name') if selected_site is mapping else (selected_site.name if selected_site.name is defined else (selected_site if selected_site else active_badge_default))) }}</strong>
+        <strong>{{ ns.resolved_site_name or (active_badge_default if (sel_id is none or sel_id == '') else ("Project #" ~ sel_id if sel_id else (active_badge_default or "Semua Project"))) }}</strong>
       </div>
       {% endif %}
       <noscript><button class="btn primary" type="submit">Tampilkan</button></noscript>

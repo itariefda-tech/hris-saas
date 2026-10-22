@@ -233,8 +233,7 @@
   .roster-context-field--month { display:none; }
   .roster-method-toggle { display:flex; gap:8px; align-items:center; margin:0; }
   
-  .work-rules-project-filter-grid { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; }
-  .work-rules-project-filter-grid .form-row { width:min(430px,100%); min-width:0; }
+
   .roster-method-panel { margin:0; padding:0; border-radius:16px; border:1px solid var(--border); background:var(--panel); overflow:hidden; }
   .roster-method-panel .hr-binder-tabs { padding:0; margin:0; }
   .roster-method-panel .hr-binder-tab { cursor:pointer; }
@@ -1501,6 +1500,8 @@
          ([{'name': 'roster_mode', 'value': 'bulk'}] if (roster_tab == 'daily' and daily_roster_mode == 'bulk') else [])
        ),
        show_active_badge=(daily_project is not none or filters.site_id),
+       active_badge_default="Semua Project",
+       empty_value="",
        onchange="this.form.submit()"
    ) }}
 {% endif %}
