@@ -63,14 +63,11 @@
     </button>
   </nav>
 </div>
-{% if payroll_selected_project and not payroll_project_setup_available %}
-<p class="payroll-workspace-note" id="payrollSetupScopeAlert" role="status">Project {{ payroll_selected_project.name }} belum siap disetup. Setup Payroll saat ini hanya disiapkan untuk PT. PRIMA MAKMUR BITUNG.</p>
-{% endif %}
 {% include "dashboard/_payroll_start.html" %}
 {% include "dashboard/_payroll_matrix.html" %}
 {% include "dashboard/_payroll_design.html" %}
 <section id="gmiSetup" aria-labelledby="gmiTabSetup" {% if payroll_active_tab != 'gmiSetup' %}hidden{% endif %}>
-<p class="payroll-workspace-note">Pengaturan ini dipakai engine Payroll existing. Setup Payroll PT. PRIMA MAKMUR BITUNG menyiapkan tarif Project dan belum menggantikan pengaturan operasional ini.</p>
+<p class="payroll-workspace-note">Profil dan hasil Payroll existing mengikuti employee, periode, dan Project terpilih. Skema cutoff pada panel ini tetap merupakan default tenant bersama, bukan policy khusus Project.</p>
 <div class="card payroll-cycle-cutoff-card exec-card">
   <header class="card-header-actions exec-card__header exec-card__header--purple" style="justify-content:space-between;align-items:center;">
     <div class="exec-card__title-wrap">

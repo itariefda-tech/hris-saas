@@ -80,3 +80,4 @@ presensi-*.db
 .localhttps/
 .tmp-*/
 powershell.cmd
+.pytest-*/

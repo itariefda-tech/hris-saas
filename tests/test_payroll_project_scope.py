@@ -98,6 +98,25 @@ def test_employee_selector_and_profile_follow_dated_assignment_not_current_place
     assert request_scope(projects, 'payroll_profile', profile+'&site_id=50311').status_code == 403
 
 
+def test_project_employee_period_uses_selected_site_cutoff(projects, monkeypatch):
+    conn = p._db_connect()
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300")
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MONTH_END' WHERE id=50311")
+    conn.commit(); conn.close()
+    # Tenant default intentionally disagrees with the first selected Site.
+    monkeypatch.setattr(p, '_payroll_cycle_cutoff_config',
+                        lambda tenant_id: {'payroll_schedule':'MONTH_END'})
+
+    mid_month = request_scope(projects, 'payroll_project_employees',
+        '/api/payroll/project-employees?site_id=50300&period=2026-07').get_json()['meta']
+    month_end = request_scope(projects, 'payroll_project_employees',
+        '/api/payroll/project-employees?site_id=50311&period=2026-07').get_json()['meta']
+    assert (mid_month['period_start'], mid_month['period_end'], mid_month['payroll_schedule']) == (
+        '2026-06-16', '2026-07-15', 'MID_MONTH')
+    assert (month_end['period_start'], month_end['period_end'], month_end['payroll_schedule']) == (
+        '2026-07-01', '2026-07-31', 'MONTH_END')
+
+
 def test_scoped_generate_keeps_official_authority_and_historical_site(projects):
     historical_placement()
     payload = {'employee_email':'stage5@test.local', 'period':'2026-07', 'salary_base':6000000}
@@ -223,10 +242,11 @@ def test_global_project_browser_unprepared_setup_sources_records_and_reload(proj
         assert page.locator('#payrollProjectSelect').input_value() == '50300'
         assert page.locator('.payroll-scope-card').is_visible()
         notice = page.locator('#payrollSetupScopeAlert')
-        assert notice.is_visible()
+        assert notice.is_visible() == (tab == 'gmiDesign')
         assert page.locator('.payroll-scope-card #payrollSetupScopeAlert, .payroll-scope-card .alert').count() == 0
-        assert notice.evaluate("el => el.parentElement.id") == 'payrollWorkspace'
-        assert notice.bounding_box()['y'] >= page.locator('#gmiTabs').bounding_box()['y'] + page.locator('#gmiTabs').bounding_box()['height']
+        assert notice.evaluate("el => Boolean(el.closest('#gmiDesign'))")
+        if tab == 'gmiDesign':
+            assert notice.bounding_box()['y'] >= page.locator('#gmiTabs').bounding_box()['y'] + page.locator('#gmiTabs').bounding_box()['height']
         assert notice.evaluate("el => getComputedStyle(el).borderTopWidth") == '0px'
         assert notice.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgba(0, 0, 0, 0)'
     page.locator('#btnTogglePayrollSetup').click()

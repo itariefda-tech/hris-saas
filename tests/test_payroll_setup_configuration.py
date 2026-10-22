@@ -6,7 +6,7 @@ import pytest
 import app as p
 from services.approval_routing import ensure_schema
 from services.payroll_compensation import CompensationService, install_schema as install_compensation
-from services.payroll_setup_configuration import SetupConfigurationService, SetupConfigurationError, install_schema, OTHER_CODES, program_defaults
+from services.payroll_setup_configuration import SetupConfigurationService, SetupConfigurationError, install_schema, OTHER_CODES, program_defaults, empty_policy_components
 from tests.test_payroll_setup import payroll, pmr_setup  # noqa: F401
 
 
@@ -28,9 +28,9 @@ def configured_setup(pmr_setup):
     conn.execute('INSERT INTO employees ('+','.join(original)+') VALUES ('+','.join('?' for _ in original)+')',list(original.values()))
     assignment=dict(conn.execute('SELECT * FROM assignments WHERE employee_id=50500').fetchone())
     account=dict(conn.execute('SELECT * FROM users WHERE id=?',(assignment['employee_user_id'],)).fetchone())
-    account.update(id=59901,email='employee50501@test.local',name='Second fixture employee')
+    account.update(id=conn.execute('SELECT COALESCE(MAX(id), 0) + 1 FROM users').fetchone()[0],email='employee50501@test.local',name='Second fixture employee')
     conn.execute('INSERT INTO users ('+','.join(account)+') VALUES ('+','.join('?' for _ in account)+')',list(account.values()))
-    assignment.update(id=conn.execute('SELECT MAX(id)+1 FROM assignments').fetchone()[0],employee_id=50501,employee_user_id=59901,position_id=pid2)
+    assignment.update(id=conn.execute('SELECT MAX(id)+1 FROM assignments').fetchone()[0],employee_id=50501,employee_user_id=account['id'],position_id=pid2)
     conn.execute('INSERT INTO assignments ('+','.join(assignment)+') VALUES ('+','.join('?' for _ in assignment)+')',list(assignment.values()));conn.commit()
     yield fixture,source,conn,int(pid),int(pid2),other_site
     conn.close()
@@ -61,6 +61,87 @@ def api(fixture,method='GET',body=None,key='',site=50300,period='2026-07'):
     with application.test_request_context(f'/api/payroll/setup/configuration?site_id={site}&period={period}',method=method,json=body,headers={'Idempotency-Key':key}):
         p.session['user']={'tenant_id':actor.tenant_id}
         return application.make_response(application.view_functions['payroll_project_configuration']())
+
+
+def review_api(fixture,period='2026-07',site=50300):
+    application,actor,_,_=fixture
+    with application.test_request_context(f'/api/payroll/setup/review-drafts?period={period}&site_id={site}'):
+        p.session['user']={'tenant_id':actor.tenant_id}
+        return application.make_response(application.view_functions['payroll_setup_review_drafts']())
+
+
+def policy_payload(expected=0):
+    return dict(period='2026-07', expected_version=expected,
+        settings=dict(pay_date='',tax_period='2026-07',bpjs_period='2026-07',rounding='UNRESOLVED',
+                      absence_method='UNRESOLVED',tax_method='UNRESOLVED',tax_rule_reference='',bpjs_rule_reference='',
+                      bpjs_programs=program_defaults()),
+        project_policy=dict(project_schedule_days='21',project_schedule_status='OBSERVED_PATTERN',
+            corp_rate_formula='BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE',corp_rate_status='OBSERVED_PATTERN',
+            daily_treatment='UNRESOLVED',daily_status='UNRESOLVED',
+            external_overtime_treatment='UNRESOLVED',external_overtime_status='UNRESOLVED',
+            source_reference='Synthetic workbook, Project Matrix row 4'),
+        components=empty_policy_components(),reason='Review observed Project policy.')
+
+
+def policy_api(fixture,method='GET',body=None,key='',site=50300):
+    application,actor,_,_=fixture
+    with application.test_request_context(f'/api/payroll/setup/policy?site_id={site}&period=2026-07',method=method,json=body,headers={'Idempotency-Key':key}):
+        p.session['user']={'tenant_id':actor.tenant_id}
+        return application.make_response(application.view_functions['payroll_project_policy']())
+
+
+def test_project_policy_form_revision_is_independent_of_rate_source_and_preserves_links(configured_setup):
+    fixture,source,conn,pid,_,_=configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+    conn.commit()
+    initial=policy_payload()
+    initial['settings']['bpjs_programs'][0].update(employer_rate_percent='1.74',employee_rate_percent='0',
+        wage_basis='EMPLOYEE_MEMBERSHIP_WAGE',minimum_base='0',cap_mode='NONE',risk_class='synthetic-risk',
+        rule_reference='Synthetic applicable rule')
+    initial['components'][0]['reference']='Synthetic Project period evidence'
+    first=policy_api(fixture,'POST',initial,'policy-form-001')
+    assert first.status_code==200,first.get_json()
+    saved=first.get_json()['data']['saved']
+    assert saved['version_no']==1 and saved['state']=='DRAFT' and saved['rate_setups']==[]
+    assert saved['settings']['project_policy']['corp_rate_status']=='OBSERVED_PATTERN'
+    assert saved['settings']['bpjs_programs'][0]['employer_rate_percent']=='1.74'
+    assert saved['components'][0]['reference']=='Synthetic Project period evidence'
+    assert policy_api(fixture,'POST',initial,'policy-form-001').get_json()['data']['saved']['id']==saved['id']
+    assert policy_api(fixture,'POST',policy_payload(),'policy-form-002').status_code==409
+    rate=rate_draft(fixture,source,conn,pid)
+    setup=SetupConfigurationService(conn,50100,50300,source)
+    linked=setup.save(fixture[1].id,config_payload(source,pid,rate['revision_id'],expected=1),'policy-rate-001')
+    assert linked['settings']['project_policy']==saved['settings']['project_policy']
+    updated=policy_payload(expected=2)
+    updated['settings']['bpjs_programs']=saved['settings']['bpjs_programs']
+    updated['components']=saved['components']
+    updated['project_policy']['project_schedule_status']='USER_CONFIRMED'
+    revised=policy_api(fixture,'POST',updated,'policy-form-003')
+    assert revised.status_code==200,revised.get_json()
+    final=revised.get_json()['data']['saved']
+    assert final['version_no']==3 and len(final['rate_setups'])==1
+    assert conn.execute('SELECT COUNT(*) FROM payroll_setup_configuration_rate_links WHERE configuration_revision_id=?',(final['id'],)).fetchone()[0]==1
+    assert policy_api(fixture).get_json()['data']['saved']['id']==final['id']
+    assert not conn.execute('PRAGMA foreign_key_check').fetchall()
+
+
+def test_project_policy_rejects_unverified_confirmation_and_non_midmonth(configured_setup,monkeypatch):
+    fixture,_,conn,_,_,other_site=configured_setup
+    assert policy_api(fixture).status_code==409
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+    conn.commit()
+    assert policy_api(fixture,'POST',policy_payload(),'policy-other-site-001',site=other_site).status_code==409
+    with monkeypatch.context() as denied:
+        denied.setattr(p,'_tenant_user_has_permission',lambda actor,key:key=='view_payroll')
+        assert policy_api(fixture,'POST',policy_payload(),'policy-permission-001').status_code==403
+    payload=policy_payload()
+    payload['project_policy']['corp_rate_status']='USER_CONFIRMED'
+    payload['project_policy']['source_reference']=''
+    assert policy_api(fixture,'POST',payload,'policy-invalid-001').status_code==422
+    payload=policy_payload()
+    payload['settings']['bpjs_programs'][0]['employer_rate_percent']='101'
+    assert policy_api(fixture,'POST',payload,'policy-invalid-002').status_code==422
+    assert conn.execute('SELECT COUNT(*) FROM payroll_setup_configuration_revisions').fetchone()[0]==0
 
 
 def test_period_recommendations_are_scoped_and_saved_settings_take_precedence(configured_setup):
@@ -120,6 +201,72 @@ def test_idempotency_stale_version_immutable_and_multiple_role_merge(configured_
     with pytest.raises(sqlite3.IntegrityError,match='immutable'):conn.execute("UPDATE payroll_setup_configuration_revisions SET reason='override'")
     conn.rollback()
     assert conn.execute('SELECT COUNT(*) FROM payroll_setup_configuration_revisions').fetchone()[0]==2
+
+
+def test_unresolved_site_period_review_draft_is_empty_idempotent_and_non_operational(configured_setup):
+    fixture,source,conn,_,_,other_site=configured_setup
+    actor=fixture[1].id
+    service=SetupConfigurationService(conn,50100,50300,source)
+    before={t:list(conn.execute(f'SELECT * FROM {t}')) for t in ('payroll','payroll_employee_profiles','attendance_events','attendance_calculations','timesheets','overtime_period_locks')}
+    created=service.create_unresolved_review_draft(actor,'2026-07','unresolved-review-001','Review period; policy values await owner verification.')
+    assert created['version_no']==1 and created['state']=='DRAFT'
+    assert created['settings']['effective_from']=='2026-06-16' and created['settings']['effective_to']=='2026-07-15'
+    assert created['settings']['pay_date']=='' and created['settings']['rounding']=='UNRESOLVED'
+    assert created['rate_setups']==[] and created['source_current'] is True
+    assert service.create_unresolved_review_draft(actor,'2026-07','unresolved-review-001','Review period; policy values await owner verification.')==created
+    assert conn.execute('SELECT COUNT(*) FROM payroll_setup_configuration_revisions').fetchone()[0]==1
+    for table,rows in before.items(): assert list(conn.execute(f'SELECT * FROM {table}'))==rows
+    assert not conn.execute('PRAGMA foreign_key_check').fetchall()
+    assert conn.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+
+
+def test_unresolved_site_period_review_draft_rejects_cross_tenant_actor_and_key_reuse(configured_setup):
+    fixture,source,conn,_,_,_=configured_setup
+    service=SetupConfigurationService(conn,50100,50300,source)
+    with pytest.raises(SetupConfigurationError,match='ACTOR_SCOPE_DENIED'):
+        service.create_unresolved_review_draft(999999,'2026-07','unresolved-review-002','review')
+    service.create_unresolved_review_draft(fixture[1].id,'2026-07','unresolved-review-003','review')
+    with pytest.raises(SetupConfigurationError,match='REQUEST_KEY_REUSED'):
+        service.create_unresolved_review_draft(fixture[1].id,'2026-07','unresolved-review-003','different reason')
+    assert conn.execute('SELECT COUNT(*) FROM payroll_setup_configuration_revisions').fetchone()[0]==1
+
+
+def test_review_draft_projection_is_read_only_sanitized_and_tenant_scoped(configured_setup):
+    fixture,source,conn,_,_,other_site=configured_setup
+    actor=fixture[1].id
+    SetupConfigurationService(conn,50100,50300,source).create_unresolved_review_draft(
+        actor,'2026-07','review-projection-001','Owner review pending.')
+    before=conn.total_changes
+    rows=SetupConfigurationService.list_review_drafts(conn,50100,'2026-07')
+    assert len(rows)==1
+    row=rows[0]
+    assert row['site_id']==50300 and row['site_name']
+    assert SetupConfigurationService.list_review_drafts(conn,50100,'2026-07',site_id=other_site)==[]
+    assert row['effective_from']=='2026-06-16' and row['effective_to']=='2026-07-15'
+    assert row['state']=='DRAFT' and row['component_counts']=={'unresolved':17,'canonical':2,'reference':1}
+    assert row['rate_setup_count']==0 and row['employee_link_count']==0
+    assert all(program['status']=='OPEN' for program in row['bpjs_programs'])
+    assert 'source_fingerprint' not in row and 'values' not in row
+    assert SetupConfigurationService.list_review_drafts(conn,999999,'2026-07')==[]
+    assert conn.total_changes==before
+
+
+def test_review_draft_api_is_read_only_guarded_and_lists_saved_policy(configured_setup,monkeypatch):
+    fixture,source,conn,_,_,other_site=configured_setup
+    SetupConfigurationService(conn,50100,50300,source).create_unresolved_review_draft(
+        fixture[1].id,'2026-07','review-api-001','Owner review pending.')
+    before=conn.total_changes
+    response=review_api(fixture)
+    assert response.status_code==200,response.get_json()
+    assert response.headers['Cache-Control']=='no-store'
+    assert response.get_json()['data']['drafts'][0]['site_id']==50300
+    assert response.get_json()['data']['site_id']==50300
+    assert conn.total_changes==before
+    other_site_response=review_api(fixture,site=other_site)
+    assert other_site_response.status_code==200 and other_site_response.get_json()['data']['drafts']==[]
+    assert review_api(fixture,'2026-13').status_code==422
+    monkeypatch.setattr(p,'_tenant_user_has_permission',lambda actor,key:False)
+    assert review_api(fixture).status_code==403
 
 
 @pytest.mark.parametrize('issue',['foreign-position','foreign-revision','source','missing-component','disable-tax','disable-overtime','unknown-setting','effective-date','rate-participation','actor','rate-negative','bpjs-percent','bpjs-cap','bpjs-duplicate','bpjs-float'])

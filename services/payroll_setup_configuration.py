@@ -13,7 +13,7 @@ from decimal import Decimal
 
 from services.payroll_components import proposed_gmi_components
 from services.payroll_compensation import CompensationService
-from services.payroll_setup import COMPONENTS, normalized_project_name, SOURCE_PROJECT
+from services.payroll_setup import COMPONENTS
 
 VERSION = 'payroll.project-configuration.v1'
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261005_payroll_setup_employee_configuration.sql'
@@ -26,6 +26,39 @@ SETTINGS = {'effective_from', 'effective_to', 'pay_date', 'tax_period', 'bpjs_pe
 PROGRAMS = ('JKK','JKM','JHT','JP','HEALTH')
 PROGRAM_FIELDS = {'program','employer_rate_percent','employee_rate_percent','wage_basis',
                   'minimum_base','cap_mode','maximum_base','risk_class','rule_reference'}
+PROJECT_POLICY_FIELDS = {'project_schedule_days', 'project_schedule_status', 'corp_rate_formula',
+                         'corp_rate_status', 'daily_treatment', 'daily_status',
+                         'external_overtime_treatment', 'external_overtime_status', 'source_reference'}
+POLICY_STATUSES = {'UNRESOLVED', 'OBSERVED_PATTERN', 'USER_CONFIRMED'}
+
+
+def project_policy_defaults():
+    return dict(project_schedule_days='', project_schedule_status='UNRESOLVED',
+                corp_rate_formula='UNRESOLVED', corp_rate_status='UNRESOLVED',
+                daily_treatment='UNRESOLVED', daily_status='UNRESOLVED',
+                external_overtime_treatment='UNRESOLVED', external_overtime_status='UNRESOLVED',
+                source_reference='')
+
+
+def empty_policy_settings(period):
+    start, end = period_dates(period)
+    return dict(effective_from=start, effective_to=end, pay_date='', tax_period=period,
+                bpjs_period=period, rounding='UNRESOLVED', absence_method='UNRESOLVED',
+                tax_method='UNRESOLVED', tax_rule_reference='', bpjs_rule_reference='',
+                bpjs_programs=program_defaults(), project_policy=project_policy_defaults())
+
+
+def empty_policy_components():
+    components = []
+    for code in sorted(OTHER_CODES):
+        if code in ('ACTUAL_OT', 'UNPAID_ABSENCE'):
+            mode, reference = 'CANONICAL', 'Approved/locked operational source; treatment pending review.'
+        elif code == 'WORKBOOK_TOTALS':
+            mode, reference = 'REFERENCE', 'Workbook total is reference evidence only.'
+        else:
+            mode, reference = 'UNRESOLVED', 'Awaiting owner verification.'
+        components.append(dict(code=code, mode=mode, reference=reference))
+    return components
 
 
 def program_defaults():
@@ -106,8 +139,8 @@ class SetupConfigurationService:
                    for name in ('payroll_setup_configuration_revisions', 'payroll_setup_configuration_rate_links', 'payroll_setup_configuration_employee_links', 'payroll_compensation_revisions'))
 
     def _scope(self):
-        site = self.conn.execute('SELECT name FROM sites WHERE id=? AND tenant_id=?', (self.site_id, self.tenant_id)).fetchone()
-        if not site or normalized_project_name(site['name']) != SOURCE_PROJECT:
+        site = self.conn.execute('SELECT id FROM sites WHERE id=? AND tenant_id=?', (self.site_id, self.tenant_id)).fetchone()
+        if not site:
             raise SetupConfigurationError('SETUP_SCOPE_DENIED', 404)
         if self.source['tenant_id'] != self.tenant_id or self.source['site_id'] != self.site_id:
             raise SetupConfigurationError('SETUP_SOURCE_SCOPE_DENIED', 404)
@@ -119,6 +152,181 @@ class SetupConfigurationService:
             WHERE tenant_id=? AND site_id=? AND period=? ORDER BY version_no DESC LIMIT 1''',
             (self.tenant_id, self.site_id, period)).fetchone()
         return self._read(row) if row else None
+
+    def policy_contract(self, period):
+        self._scope()
+        saved = self.latest(period)
+        settings = saved['settings'] if saved else empty_policy_settings(period)
+        return dict(period=period, saved=saved, settings=settings,
+                    project_policy={**project_policy_defaults(), **settings.get('project_policy', {})},
+                    components=saved['components'] if saved else empty_policy_components(),
+                    component_catalogue=[asdict(CATALOGUE[c]) for c in sorted(OTHER_CODES)],
+                    storage_available=self.available(), state='DRAFT',
+                    can_calculate_payroll=False)
+
+    def save_policy_draft(self, actor_id, payload, request_key):
+        """Append an effective Project policy draft without fabricating employee rates."""
+        self._scope()
+        if not self.available(): raise SetupConfigurationError('SETUP_MIGRATION_REQUIRED', 503)
+        if self.conn.in_transaction: raise SetupConfigurationError('SETUP_TRANSACTION_OPEN', 409)
+        if not self.conn.execute('SELECT 1 FROM users WHERE id=? AND tenant_id=?', (actor_id, self.tenant_id)).fetchone():
+            raise SetupConfigurationError('SETUP_ACTOR_SCOPE_DENIED', 403)
+        if not isinstance(payload, dict) or set(payload) != {'period', 'expected_version', 'settings', 'project_policy', 'components', 'reason'}:
+            raise SetupConfigurationError('SETUP_INVALID_PAYLOAD')
+        period = payload['period']
+        start, end = period_dates(period)
+        if type(payload['expected_version']) is not int or payload['expected_version'] < 0:
+            raise SetupConfigurationError('SETUP_INVALID_VERSION')
+        if not re.fullmatch(r'[A-Za-z0-9._:-]{8,200}', str(request_key)):
+            raise SetupConfigurationError('SETUP_REQUEST_KEY_REQUIRED')
+        reason = payload['reason']
+        if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 1000:
+            raise SetupConfigurationError('SETUP_REASON_REQUIRED')
+        policy = payload['project_policy']
+        if not isinstance(policy, dict) or set(policy) != PROJECT_POLICY_FIELDS or any(not isinstance(v, str) or len(v) > 500 for v in policy.values()):
+            raise SetupConfigurationError('SETUP_INVALID_PROJECT_POLICY')
+        for key in ('project_schedule_status', 'corp_rate_status', 'daily_status', 'external_overtime_status'):
+            if policy[key] not in POLICY_STATUSES: raise SetupConfigurationError('SETUP_INVALID_PROJECT_POLICY')
+        if policy['corp_rate_formula'] not in ('UNRESOLVED', 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE') or policy['daily_treatment'] not in ('UNRESOLVED', 'ATTENDANCE_DUTY_BASED') or policy['external_overtime_treatment'] not in ('UNRESOLVED', 'SEPARATE_EARNING'):
+            raise SetupConfigurationError('SETUP_INVALID_PROJECT_POLICY')
+        days = policy['project_schedule_days']
+        if days and (not days.isascii() or not days.isdecimal() or not 1 <= int(days) <= 366):
+            raise SetupConfigurationError('SETUP_INVALID_PROJECT_SCHEDULE')
+        for value_key, status_key in (('project_schedule_days','project_schedule_status'), ('corp_rate_formula','corp_rate_status'), ('daily_treatment','daily_status'), ('external_overtime_treatment','external_overtime_status')):
+            if policy[status_key] != 'UNRESOLVED' and not policy[value_key] or policy[status_key] != 'UNRESOLVED' and policy[value_key] == 'UNRESOLVED':
+                raise SetupConfigurationError('SETUP_POLICY_STATUS_MISMATCH')
+            if policy[status_key] == 'USER_CONFIRMED' and not policy['source_reference'].strip():
+                raise SetupConfigurationError('SETUP_CONFIRMATION_REFERENCE_REQUIRED')
+        incoming = payload['settings']
+        editable = {'pay_date','tax_period','bpjs_period','rounding','absence_method','tax_method','tax_rule_reference','bpjs_rule_reference','bpjs_programs'}
+        if not isinstance(incoming,dict) or set(incoming) != editable or any(not isinstance(v,str) or len(v)>500 for k,v in incoming.items() if k!='bpjs_programs'):
+            raise SetupConfigurationError('SETUP_INVALID_SETTINGS')
+        programs = incoming['bpjs_programs']
+        if not isinstance(programs,list) or len(programs)!=len(PROGRAMS) or {p.get('program') for p in programs if isinstance(p,dict)} != set(PROGRAMS):
+            raise SetupConfigurationError('SETUP_BPJS_PROGRAMS_INCOMPLETE')
+        from services.payroll_setup import setup_decimal
+        for program in programs:
+            if set(program)!=PROGRAM_FIELDS or any(not isinstance(v,str) or len(v)>500 for v in program.values()):
+                raise SetupConfigurationError('SETUP_INVALID_BPJS_PROGRAM')
+            for key in ('employer_rate_percent','employee_rate_percent','minimum_base','maximum_base'):
+                if program[key]: setup_decimal(program[key],maximum='100' if 'percent' in key else '1000000000000')
+            if program['wage_basis'] not in ('UNRESOLVED','EMPLOYEE_MEMBERSHIP_WAGE','COMPONENT_RULE') or program['cap_mode'] not in ('UNRESOLVED','NONE','AMOUNT'):
+                raise SetupConfigurationError('SETUP_INVALID_BPJS_PROGRAM')
+            if program['cap_mode']=='AMOUNT' and not program['maximum_base'] or program['cap_mode']!='AMOUNT' and program['maximum_base']:
+                raise SetupConfigurationError('SETUP_INVALID_BPJS_CAP')
+            if program['minimum_base'] and program['maximum_base'] and Decimal(program['minimum_base'])>Decimal(program['maximum_base']):
+                raise SetupConfigurationError('SETUP_INVALID_BPJS_CAP')
+        for key in ('tax_period','bpjs_period'): period_dates(incoming[key])
+        if incoming['pay_date']:
+            try:
+                if date.fromisoformat(incoming['pay_date']).isoformat() != incoming['pay_date']: raise ValueError()
+            except ValueError as exc: raise SetupConfigurationError('SETUP_INVALID_PAY_DATE') from exc
+        for key, allowed in (('rounding', {'UNRESOLVED','HALF_UP_IDR'}), ('absence_method', {'UNRESOLVED','BASE_FIX_OT_DIVISOR'}), ('tax_method', {'UNRESOLVED','GROSS','NET','GROSS_UP'})):
+            if incoming[key] not in allowed: raise SetupConfigurationError('SETUP_INVALID_SETTINGS')
+        components = payload['components']
+        if not isinstance(components,list) or len(components)!=len(OTHER_CODES):
+            raise SetupConfigurationError('SETUP_COMPONENTS_INCOMPLETE')
+        seen = set()
+        for row in components:
+            if not isinstance(row,dict) or set(row)!={'code','mode','reference'} or row['code'] not in OTHER_CODES or row['code'] in seen:
+                raise SetupConfigurationError('SETUP_INVALID_COMPONENT')
+            seen.add(row['code'])
+            if not isinstance(row['reference'],str) or len(row['reference'])>500:
+                raise SetupConfigurationError('SETUP_INVALID_COMPONENT')
+            modes = {'CANONICAL','UNRESOLVED'} if row['code'] in STATUTORY_CODES else {'CANONICAL','UNRESOLVED','INACTIVE'}
+            if row['code'] in ('ACTUAL_OT','UNPAID_ABSENCE'): modes={'CANONICAL'}
+            if row['code']=='WORKBOOK_TOTALS': modes={'REFERENCE'}
+            if row['mode'] not in modes: raise SetupConfigurationError('SETUP_INVALID_COMPONENT_TREATMENT')
+        normalized = {'period':period,'expected_version':payload['expected_version'], 'settings':incoming,
+                      'project_policy':policy, 'components':sorted(components,key=lambda row:row['code']), 'reason':reason.strip()}
+        key_hash = hashlib.sha256(request_key.encode()).hexdigest()
+        payload_hash = digest({'actor_id':actor_id,'site_id':self.site_id,'payload':normalized})
+        self.conn.execute('BEGIN IMMEDIATE')
+        try:
+            receipt = self.conn.execute('SELECT * FROM payroll_setup_configuration_revisions WHERE tenant_id=? AND request_key_hash=?', (self.tenant_id,key_hash)).fetchone()
+            if receipt:
+                if receipt['payload_hash'] != payload_hash: raise SetupConfigurationError('SETUP_REQUEST_KEY_REUSED',409)
+                result = self._read(receipt); self.conn.rollback(); return result
+            latest = self.latest(period)
+            if (latest['version_no'] if latest else 0) != payload['expected_version']:
+                raise SetupConfigurationError('SETUP_STALE_VERSION',409)
+            settings = {**(latest['settings'] if latest else empty_policy_settings(period)), **incoming,
+                        'effective_from':start, 'effective_to':end, 'project_policy':policy}
+            rate_setups = [{k:v for k,v in slot.items() if k not in ('compensation_status','compensation_state_revision','values','source_current')}
+                           for slot in latest['rate_setups']] if latest else []
+            fingerprint = latest['source_fingerprint'] if latest else f'policy:{self.tenant_id}:{self.site_id}:{period}'
+            cur = self.conn.execute('''INSERT INTO payroll_setup_configuration_revisions
+                (tenant_id,site_id,period,version_no,previous_revision_id,source_fingerprint,settings_json,
+                 components_json,rate_setups_json,reason,created_by_user_id,created_at,request_key_hash,payload_hash)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                (self.tenant_id,self.site_id,period,payload['expected_version']+1,latest['id'] if latest else None,
+                 fingerprint,dump(settings),dump(normalized['components']),
+                 dump(rate_setups),reason.strip(),actor_id,datetime.now(timezone.utc).isoformat(),key_hash,payload_hash))
+            for slot in rate_setups:
+                if slot.get('employee_id'):
+                    self.conn.execute('INSERT INTO payroll_setup_configuration_employee_links VALUES (?,?,?,?,?,?)',
+                                      (cur.lastrowid,self.tenant_id,slot['employee_id'],slot['rate_key'],slot['position_id'],slot['compensation_revision_id']))
+                else:
+                    self.conn.execute('INSERT INTO payroll_setup_configuration_rate_links VALUES (?,?,?,?,?)',
+                                      (cur.lastrowid,self.tenant_id,slot['rate_key'],slot['position_id'],slot['compensation_revision_id']))
+            result = self._read(self.conn.execute('SELECT * FROM payroll_setup_configuration_revisions WHERE id=?',(cur.lastrowid,)).fetchone())
+            self.conn.commit(); return result
+        except Exception:
+            self.conn.rollback(); raise
+
+    @staticmethod
+    def list_review_drafts(conn, tenant_id, period, site_id=None):
+        """Read only policy review projections, optionally scoped to one canonical Site."""
+        period_dates(period)
+        conn.row_factory = sqlite3.Row
+        site_filter = ' AND r.site_id=?' if site_id is not None else ''
+        params = (int(tenant_id), period, int(site_id)) if site_id is not None else (int(tenant_id), period)
+        rows = conn.execute('''SELECT r.*,s.name AS site_name FROM payroll_setup_configuration_revisions r
+            JOIN sites s ON s.id=r.site_id AND s.tenant_id=r.tenant_id
+            WHERE r.tenant_id=? AND r.period=?''' + site_filter + '''
+              AND r.version_no=(SELECT MAX(latest.version_no) FROM payroll_setup_configuration_revisions latest
+                  WHERE latest.tenant_id=r.tenant_id AND latest.site_id=r.site_id AND latest.period=r.period)
+            ORDER BY s.name,s.id''', params).fetchall()
+        result = []
+        for row in rows:
+            service = SetupConfigurationService(conn, tenant_id, row['site_id'],
+                {'tenant_id': int(tenant_id), 'site_id': row['site_id'], 'fingerprint': row['source_fingerprint']})
+            saved = service._read(row)
+            settings = saved['settings']
+            components = [{
+                'code': component['code'],
+                'name': CATALOGUE[component['code']].name,
+                'mode': component['mode'],
+                'reference': component['reference'],
+            } for component in saved['components']]
+            programs = []
+            for program in settings['bpjs_programs']:
+                fields = ('employer_rate_percent','employee_rate_percent','wage_basis','minimum_base','cap_mode','rule_reference')
+                unresolved = any(program[key] in ('', 'UNRESOLVED') for key in fields)
+                if program['program'] == 'JKK' and not program['risk_class']:
+                    unresolved = True
+                programs.append({'program': program['program'], 'status': 'OPEN' if unresolved else 'REVIEW'})
+            result.append({
+                'id': saved['id'], 'site_id': row['site_id'], 'site_name': row['site_name'],
+                'period': period, 'effective_from': settings['effective_from'], 'effective_to': settings['effective_to'],
+                'version_no': saved['version_no'], 'state': saved['state'],
+                'rate_setup_count': len(saved['rate_setups']),
+                'employee_link_count': conn.execute('''SELECT COUNT(*) FROM payroll_setup_configuration_employee_links
+                    WHERE tenant_id=? AND configuration_revision_id=?''', (int(tenant_id), saved['id'])).fetchone()[0],
+                'settings': {key: settings[key] for key in ('pay_date','rounding','absence_method','tax_method','tax_rule_reference','bpjs_rule_reference')},
+                'project_policy': {**project_policy_defaults(), **settings.get('project_policy', {})},
+                'project_policy_open_count': sum(
+                    not settings.get('project_policy', {}).get(key) or
+                    settings.get('project_policy', {}).get(key) != 'USER_CONFIRMED'
+                    for key in ('project_schedule_status','corp_rate_status','daily_status','external_overtime_status')),
+                'bpjs_programs': programs, 'components': components,
+                'component_counts': {
+                    'unresolved': sum(component['mode'] == 'UNRESOLVED' for component in components),
+                    'canonical': sum(component['mode'] == 'CANONICAL' for component in components),
+                    'reference': sum(component['mode'] == 'REFERENCE' for component in components),
+                },
+            })
+        return result
 
     def _read(self, row):
         data = {key: row[key] for key in ('id', 'version_no', 'state', 'period', 'reason', 'source_fingerprint', 'created_at')}
@@ -186,6 +394,14 @@ class SetupConfigurationService:
         pending = []
         if not data['source_current']: pending.append('Sumber Excel berubah; tinjau dan simpan versi baru.')
         settings = data['settings']
+        project_policy = {**project_policy_defaults(), **settings.get('project_policy', {})}
+        for value_key, status_key, label in (
+            ('project_schedule_days', 'project_schedule_status', 'Project Schedule'),
+            ('corp_rate_formula', 'corp_rate_status', 'formula Corp Rate'),
+            ('daily_treatment', 'daily_status', 'treatment Daily'),
+            ('external_overtime_treatment', 'external_overtime_status', 'treatment lembur eksternal')):
+            if not project_policy[value_key] or project_policy[value_key] == 'UNRESOLVED' or project_policy[status_key] != 'USER_CONFIRMED':
+                pending.append('Verifikasi policy ' + label + ' untuk Project dan periode ini.')
         for key, label in (('pay_date','tanggal pembayaran'), ('rounding','pembulatan'), ('absence_method','perlakuan absen'),
                            ('tax_method','metode PPh21'), ('tax_rule_reference','referensi aturan PPh21'), ('bpjs_rule_reference','referensi aturan BPJS')):
             if settings[key] in ('', 'UNRESOLVED'): pending.append('Lengkapi ' + label + '.')
@@ -208,6 +424,61 @@ class SetupConfigurationService:
                         'Attendance Calculation final, Timesheet approved/locked dan Overtime approved/locked perlu ditinjau.',
                         'Validasi statutory per employee dan payroll run belum selesai.'])
         return pending
+
+    def create_unresolved_review_draft(self, actor_id, period, request_key, reason):
+        """Create a Site/period review shell without inventing rates or employee links."""
+        self._scope()
+        if not self.conn.execute('SELECT 1 FROM users WHERE id=? AND tenant_id=?', (actor_id,self.tenant_id)).fetchone():
+            raise SetupConfigurationError('SETUP_ACTOR_SCOPE_DENIED',403)
+        if not self.available(): raise SetupConfigurationError('SETUP_MIGRATION_REQUIRED',503)
+        if self.conn.in_transaction: raise SetupConfigurationError('SETUP_TRANSACTION_OPEN',409)
+        start,end=period_dates(period)
+        fingerprint=self.source.get('fingerprint')
+        if not isinstance(fingerprint,str) or not fingerprint.strip() or len(fingerprint)>200:
+            raise SetupConfigurationError('SETUP_SOURCE_FINGERPRINT_REQUIRED')
+        if not re.fullmatch(r'[A-Za-z0-9._:-]{8,200}',str(request_key)):
+            raise SetupConfigurationError('SETUP_REQUEST_KEY_REQUIRED')
+        if not isinstance(reason,str) or not 1<=len(reason.strip())<=1000:
+            raise SetupConfigurationError('SETUP_REASON_REQUIRED')
+
+        settings=dict(effective_from=start,effective_to=end,pay_date='',tax_period=period,bpjs_period=period,
+            rounding='UNRESOLVED',absence_method='UNRESOLVED',tax_method='UNRESOLVED',
+            tax_rule_reference='',bpjs_rule_reference='',bpjs_programs=program_defaults())
+        components=[]
+        for code in sorted(OTHER_CODES):
+            if code in ('ACTUAL_OT','UNPAID_ABSENCE'):
+                mode='CANONICAL'; reference='Use approved/locked operational time source; policy treatment remains under review.'
+            elif code=='WORKBOOK_TOTALS':
+                mode='REFERENCE'; reference='Workbook total is reference evidence only; do not use as Payroll input.'
+            else:
+                mode='UNRESOLVED'; reference='Awaiting owner verification.'
+            components.append(dict(code=code,mode=mode,reference=reference))
+
+        normalized=dict(period=period,source_fingerprint=fingerprint,settings=settings,
+            components=components,rate_setups=[],reason=reason.strip())
+        key_hash=hashlib.sha256(request_key.encode()).hexdigest()
+        payload_hash=digest({'actor_id':actor_id,'site_id':self.site_id,'payload':normalized})
+        self.conn.execute('BEGIN IMMEDIATE')
+        try:
+            receipt=self.conn.execute('SELECT * FROM payroll_setup_configuration_revisions WHERE tenant_id=? AND request_key_hash=?',
+                (self.tenant_id,key_hash)).fetchone()
+            if receipt:
+                if receipt['payload_hash']!=payload_hash: raise SetupConfigurationError('SETUP_REQUEST_KEY_REUSED',409)
+                result=self._read(receipt); self.conn.rollback(); return result
+            latest=self.latest(period)
+            version=(latest['version_no'] if latest else 0)+1
+            now=datetime.now(timezone.utc).isoformat()
+            cur=self.conn.execute('''INSERT INTO payroll_setup_configuration_revisions
+                (tenant_id,site_id,period,version_no,previous_revision_id,source_fingerprint,settings_json,
+                 components_json,rate_setups_json,reason,created_by_user_id,created_at,request_key_hash,payload_hash)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                (self.tenant_id,self.site_id,period,version,latest['id'] if latest else None,fingerprint,
+                 dump(settings),dump(components),dump([]),reason.strip(),actor_id,now,key_hash,payload_hash))
+            row=self.conn.execute('SELECT * FROM payroll_setup_configuration_revisions WHERE id=?',(cur.lastrowid,)).fetchone()
+            self.conn.commit()
+            return self._read(row)
+        except Exception:
+            self.conn.rollback(); raise
 
     def save(self, actor_id, payload, request_key):
         self._scope()
@@ -322,6 +593,8 @@ class SetupConfigurationService:
             if not individual and any(not r.get('employee_id') and r['position_id']==slot['position_id'] for r in rate_setups):
                 raise SetupConfigurationError('SETUP_POSITION_MAPPING_DUPLICATE',409)
             rate_setups.append(normalized['rate_setup']); rate_setups.sort(key=lambda r:(r.get('employee_id') or 0,r['rate_key']))
+            if latest and 'project_policy' in latest['settings']:
+                settings = {**settings, 'project_policy': latest['settings']['project_policy']}
             cur = self.conn.execute('''INSERT INTO payroll_setup_configuration_revisions
               (tenant_id,site_id,period,version_no,previous_revision_id,source_fingerprint,settings_json,components_json,rate_setups_json,reason,created_by_user_id,created_at,request_key_hash,payload_hash)
               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', (self.tenant_id,self.site_id,payload['period'],payload['expected_version']+1,latest['id'] if latest else None,

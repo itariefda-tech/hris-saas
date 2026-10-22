@@ -1,4 +1,4 @@
-"""Payroll setup from an explicitly bound, private PT. PRIMA MAKMUR BITUNG workbook extract.
+"""Payroll setup from explicitly bound, private per-tenant/Site workbook extracts.
 
 Setup validates configuration only. It never authorizes a payroll calculation.
 """
@@ -94,8 +94,8 @@ def extract_workbook(path, *, tenant_id, site_id):
 
 
 def load_source(directory, *, tenant_id, site_id, project_name=None):
-    if project_name is not None and normalized_project_name(project_name) != SOURCE_PROJECT:
-        return None
+    # The selected Site identity is sites.id scoped by tenant. Project labels in
+    # source workbooks are provenance and may differ from the canonical Site name.
     path = Path(directory) / str(int(tenant_id)) / f'{int(site_id)}.json'
     try:
         source = json.loads(path.read_text(encoding='utf-8'))
@@ -103,7 +103,8 @@ def load_source(directory, *, tenant_id, site_id, project_name=None):
         return None
     if (not isinstance(source, dict) or source.get('version') != VERSION or source.get('tenant_id') != tenant_id
             or source.get('site_id') != site_id
-            or source.get('source_project') not in (SOURCE_PROJECT, WORKBOOK_PROJECT_ALIAS)):
+            or not isinstance(source.get('source_project'), str)
+            or not source['source_project'].strip()):
         return None
     if (not isinstance(source.get('rates'), list) or not source['rates']
             or not isinstance(source.get('filename'), str)
@@ -146,8 +147,8 @@ def load_source(directory, *, tenant_id, site_id, project_name=None):
                 return None
     except (KeyError, TypeError, ValueError):
         return None
-    # Preserve existing private extracts while presenting the canonical Site name.
-    source['source_project'] = SOURCE_PROJECT
+    # Keep the original source label for provenance. The API separately returns
+    # the canonical Site name from the tenant-scoped Site record.
     return source
 
 

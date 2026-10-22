@@ -9762,7 +9762,7 @@ def create_app() -> Flask:
         source = load_source(directory, tenant_id=tenant_id, site_id=project["id"], project_name=project["name"])
         if not source:
             response = jsonify(ok=False, code="PAYROLL_SETUP_NOT_READY",
-                               reason=f"Project {project['name']} belum siap disetup. Setup Payroll saat ini hanya disiapkan untuk PT. PRIMA MAKMUR BITUNG.")
+                               reason=f"Project {project['name']} belum memiliki sumber Setup Payroll private untuk tenant dan Site ini.")
             response.status_code = 409
         else:
             try:
@@ -9840,6 +9840,105 @@ def create_app() -> Flask:
             conn.rollback()
             conn.close()
 
+    @app.route("/api/payroll/setup/policy", methods=["GET", "POST"])
+    def payroll_project_policy():
+        """Versioned Project/period policy draft; never approves a Payroll run."""
+        from services.payroll_setup_configuration import SetupConfigurationService, SetupConfigurationError
+
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        writing = request.method == "POST"
+        denied = _require_payroll_route_guard(
+            user, allowed_roles=ADMIN_ROLES, module_key=MODULE_PAYROLL,
+            permission_keys="manage_payroll" if writing else "view_payroll")
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id or not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, None):
+            return _payroll_required_response()
+        project = _payroll_selected_project(user, request.args.get("site_id"))
+        if not project:
+            return jsonify(ok=False, reason="SETUP_PROJECT_REQUIRED"), 422
+        if project.get("payroll_cutoff_scheme") != "MID_MONTH":
+            return jsonify(ok=False, reason="SETUP_MID_MONTH_PROJECT_REQUIRED"), 409
+        if writing and not request.is_json:
+            return jsonify(ok=False, reason="SETUP_JSON_REQUIRED"), 400
+        body = request.get_json(silent=True) if writing else None
+        period = body.get("period") if isinstance(body, dict) else request.args.get("period")
+        conn = _db_connect()
+        try:
+            row = conn.execute('''SELECT source_fingerprint FROM payroll_setup_configuration_revisions
+                WHERE tenant_id=? AND site_id=? AND period=? ORDER BY version_no DESC LIMIT 1''',
+                (tenant_id, project["id"], period)).fetchone()
+            fingerprint = row[0] if row else f'policy:{tenant_id}:{project["id"]}:{period}'
+            service = SetupConfigurationService(conn, tenant_id, project["id"],
+                {"tenant_id":tenant_id, "site_id":project["id"], "fingerprint":fingerprint})
+            if writing:
+                service.save_policy_draft(int(user.id), body, request.headers.get("Idempotency-Key", ""))
+            else:
+                conn.execute("PRAGMA query_only=ON")
+                conn.execute("BEGIN")
+            data = service.policy_contract(period)
+            data["project"] = {"id":project["id"], "name":project["name"]}
+            data["can_save"] = bool(service.available() and _tenant_user_has_permission(user, "manage_payroll"))
+            response = jsonify(ok=True, data=data)
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        except SetupConfigurationError as exc:
+            return jsonify(ok=False, reason=exc.code), exc.http_status
+        except (TypeError, ValueError, KeyError):
+            return jsonify(ok=False, reason="SETUP_INVALID_PAYLOAD"), 422
+        except sqlite3.IntegrityError:
+            return jsonify(ok=False, reason="SETUP_INTEGRITY_CONFLICT"), 409
+        except sqlite3.OperationalError:
+            return jsonify(ok=False, reason="SETUP_STORAGE_UNAVAILABLE"), 503
+        finally:
+            conn.rollback()
+            conn.close()
+
+    @app.get("/api/payroll/setup/review-drafts")
+    def payroll_setup_review_drafts():
+        """Read-only tenant Payroll policy draft register for owner review."""
+        from services.payroll_setup_configuration import SetupConfigurationError, SetupConfigurationService
+
+        user = _current_user()
+        if not user:
+            return _json_forbidden()
+        denied = _require_payroll_route_guard(
+            user, allowed_roles=ADMIN_ROLES, module_key=MODULE_PAYROLL, permission_keys="view_payroll")
+        if denied:
+            return denied
+        tenant_id = _resolve_tenant_id_for_user(user)
+        if not tenant_id or not _is_pro(user):
+            return _json_forbidden()
+        if not _payroll_enabled(user, None):
+            return _payroll_required_response()
+        period = request.args.get("period", "")
+        selected_site = _payroll_selected_project(user, request.args.get("site_id"))
+        conn = _db_connect()
+        try:
+            conn.execute("PRAGMA query_only=ON")
+            conn.execute("BEGIN")
+            rows = SetupConfigurationService.list_review_drafts(
+                conn, tenant_id, period, site_id=selected_site["id"] if selected_site else None)
+            response = jsonify(ok=True, data={
+                "period": period,
+                "site_id": selected_site["id"] if selected_site else None,
+                "drafts": rows,
+            })
+            response.headers["Cache-Control"] = "no-store"
+            return response
+        except SetupConfigurationError as exc:
+            return jsonify(ok=False, reason=exc.code), exc.http_status
+        except sqlite3.OperationalError:
+            return jsonify(ok=False, reason="SETUP_STORAGE_UNAVAILABLE"), 503
+        finally:
+            conn.rollback()
+            conn.close()
+
     @app.route("/api/payroll/design-preview", methods=["GET", "POST"])
     def payroll_design_preview():
         """Read-only draft simulation; cannot generate an official Payroll record."""
@@ -9904,7 +10003,7 @@ def create_app() -> Flask:
         site = _payroll_selected_project(user, request.args.get("site_id"))
         if not site:
             return jsonify(ok=False, message="Pilih Project terlebih dahulu."), 400
-        period = _payroll_project_period(user, request.args.get("period"))
+        period = _payroll_project_period(user, request.args.get("period"), selected_site=site)
         conn = _db_connect()
         try:
             rows = project_employees(conn, tenant_id=_resolve_tenant_id_for_user(user), site_id=site["id"],
@@ -75030,12 +75129,14 @@ def _payroll_selected_project(user: User, raw_site_id: object) -> dict | None:
     return dict(site)
 
 
-def _payroll_project_period(user: User, raw_period: object) -> dict:
+def _payroll_project_period(user: User, raw_period: object, *, selected_site: dict | None = None) -> dict:
     period = _normalize_period_input(raw_period)
     if raw_period and not period:
         abort(400)
     config = _payroll_cycle_cutoff_config(_resolve_tenant_id_for_user(user))
-    return _payroll_period_info(period or _today_key()[:7], config["payroll_schedule"])
+    schedule = (selected_site.get("payroll_cutoff_scheme")
+                if selected_site is not None else config["payroll_schedule"])
+    return _payroll_period_info(period or _today_key()[:7], schedule)
 
 
 def _payroll_require_project_employee(user: User, site: dict, employee_email: str,
@@ -75043,7 +75144,7 @@ def _payroll_require_project_employee(user: User, site: dict, employee_email: st
     from services.payroll_scope import employee_in_project
 
     period = (_resolve_pay_cycle(employee_email, _normalize_period_input(raw_period))
-              if exclusive else _payroll_project_period(user, raw_period))
+              if exclusive else _payroll_project_period(user, raw_period, selected_site=site))
     conn = _db_connect()
     try:
         allowed = employee_in_project(conn, tenant_id=_resolve_tenant_id_for_user(user),
@@ -99790,6 +99891,21 @@ def admin_bp() -> Blueprint:
         setup_directory = current_app.config.get("PAYROLL_SETUP_SOURCE_DIR", os.path.join(current_app.root_path, "instance", "private", "payroll-setup"))
         setup_available = bool(selected_project and tenant_id and load_source(
             setup_directory, tenant_id=tenant_id, site_id=selected_project["id"], project_name=selected_project["name"]))
+        review_period = _normalize_period_input(request.args.get("review_period"))
+        if not review_period and tenant_id:
+            conn = _db_connect()
+            try:
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payroll_setup_configuration_revisions'").fetchone():
+                    latest = conn.execute(
+                        "SELECT period FROM payroll_setup_configuration_revisions WHERE tenant_id=?"
+                        + (" AND site_id=?" if selected_project else "")
+                        + " ORDER BY period DESC LIMIT 1",
+                        (tenant_id, selected_project["id"]) if selected_project else (tenant_id,),
+                    ).fetchone()
+                    review_period = latest[0] if latest else None
+            finally:
+                conn.close()
+        review_period = review_period or _today_key()[:7]
         active_tab = request.args.get("payroll_tab")
         if active_tab not in {"gmiStart", "gmiDesign", "gmiReadiness", "gmiRecords", "gmiSetup"}:
             active_tab = "gmiStart"
@@ -99799,6 +99915,7 @@ def admin_bp() -> Blueprint:
             payroll_matrix_sites=payroll_sites,
             payroll_selected_project=selected_project,
             payroll_project_setup_available=setup_available,
+            payroll_review_period=review_period,
             payroll_active_tab=active_tab,
             payroll_matrix_positions=_assignment_structure_positions(user, tenant_id=tenant_id),
             payroll_enabled=_payroll_enabled(user),

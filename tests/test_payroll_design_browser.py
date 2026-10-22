@@ -3,7 +3,8 @@ import os
 from pathlib import Path
 import app as p
 from tests.test_payroll_setup import payroll, pmr_setup  # noqa: F401
-from tests.test_payroll_setup_configuration import configured_setup  # noqa: F401
+from tests.test_payroll_setup_configuration import configured_setup
+from services.payroll_setup_configuration import SetupConfigurationService
 from tests.test_payroll_workspace_browser import workspace_browser  # noqa: F401
 
 
@@ -17,7 +18,7 @@ def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configur
     assert page.locator('#pdTaxMethod').input_value()=='GROSS'
     page.locator('#pdTabConfig').click()
     assert 'Gross follows' in page.locator('#pdRecommendation').inner_text()
-    assert page.locator('#gmiTabDesign').inner_text()=='Setup Payroll'
+    assert 'Setup Payroll' in page.locator('#gmiTabDesign').inner_text()
     page.locator('#pdEmployee').select_option('50500');page.locator('#pdPosition').select_option('07:SO');page.locator('#pdTabComponents').click()
     assert page.locator('[data-component="BASE"]').input_value()==''
     page.locator('#pdUseReference').click()
@@ -89,6 +90,61 @@ def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configur
     assert page.locator('#pdForm').is_hidden() and page.locator('#payrollSetupScopeAlert').is_visible()
 
 
+def test_site_period_policy_review_drafts_render_in_setup_payroll(configured_setup,workspace_browser):
+    fixture,source,conn,_,_,other_site=configured_setup
+    SetupConfigurationService(conn,fixture[1].tenant_id,50300,source).create_unresolved_review_draft(
+        fixture[1].id,'2026-05','review-ui-browser-001','Policy values await owner verification.')
+    other_source={**source,'site_id':other_site,'fingerprint':'other-site-source-v1'}
+    SetupConfigurationService(conn,fixture[1].tenant_id,other_site,other_source).create_unresolved_review_draft(
+        fixture[1].id,'2026-05','review-ui-browser-002','Other Site awaits owner verification.')
+    page,_,_,_=workspace_browser
+    page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
+    assert page.locator('#pdReviewPeriod').input_value()=='2026-05'
+    with page.expect_response(lambda r:'/api/payroll/setup/review-drafts?' in r.url) as response:
+        page.locator('#pdReviewReload').click()
+    assert response.value.status==200,response.value.text()
+    page.wait_for_function("document.querySelector('#pdReviewStatus').textContent.includes('1 draft policy ditemukan')")
+    assert '2026-04-16 — 2026-05-15' in page.locator('#pdReviewDraftRows').inner_text()
+    assert '17 komponen belum ditetapkan' in page.locator('#pdReviewDraftRows').inner_text()
+    assert '0 rate setup · 0 employee link' in page.locator('#pdReviewDraftRows').inner_text()
+    assert 'Other Project' not in page.locator('#pdReviewDraftRows').inner_text()
+    page.locator('#pdReviewDraftRows summary').click()
+    assert 'BPJS JKK: parameter masih terbuka' in page.locator('#pdReviewDraftRows').inner_text()
+    assert 'tidak digunakan untuk menghitung Payroll' in page.locator('#pdPolicyReview').inner_text()
+    with page.expect_navigation(wait_until='networkidle'):
+        page.locator('#payrollProjectSelect').select_option(str(other_site))
+    page.wait_for_function("document.querySelector('#pdReviewStatus').textContent.includes('1 draft policy ditemukan')")
+    assert 'Other Project' in page.locator('#pdReviewDraftRows').inner_text()
+    assert 'PT. PRIMA MAKMUR BITUNG' not in page.locator('#pdReviewDraftRows').inner_text()
+
+
+def test_project_period_policy_form_saves_draft_and_reload(configured_setup,workspace_browser):
+    fixture,_,conn,_,_,_=configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+    conn.commit()
+    page,_,_,_=workspace_browser
+    page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&review_period=2026-07',wait_until='networkidle')
+    page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+    assert 'PT. PRIMA MAKMUR BITUNG' in page.locator('#pdPolicyProject').inner_text()
+    assert '2026-06-16 — 2026-07-15' in page.locator('#pdPolicyEffective').inner_text()
+    page.locator('#pdPolicySchedule').fill('21')
+    page.locator('#pdPolicyScheduleStatus').select_option('OBSERVED_PATTERN')
+    page.locator('#pdPolicyCorp').select_option('BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE')
+    page.locator('#pdPolicyCorpStatus').select_option('OBSERVED_PATTERN')
+    page.locator('#pdPolicySource').fill('Synthetic workbook Project Matrix row 4')
+    page.locator('#pdPolicyReason').fill('Review observed pattern in disposable fixture.')
+    with page.expect_response(lambda response:'/api/payroll/setup/policy?' in response.url and response.request.method=='POST') as saved:
+        page.locator('#pdPolicySave').click()
+    assert saved.value.status==200,saved.value.text()
+    assert 'v1 · DRAFT' in page.locator('#pdPolicyVersion').inner_text()
+    page.wait_for_function("document.querySelector('#pdReviewStatus').textContent.includes('1 draft policy ditemukan')")
+    page.reload(wait_until='networkidle')
+    page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+    assert page.locator('#pdPolicySchedule').input_value()=='21'
+    assert page.locator('#pdPolicyCorpStatus').input_value()=='OBSERVED_PATTERN'
+    assert 'v1 · DRAFT' in page.locator('#pdPolicyVersion').inner_text()
+
+
 def test_storage_unavailable_disables_server_save_and_load_failure_clears_state(pmr_setup,workspace_browser):
     page,_,_,_=workspace_browser
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
@@ -123,7 +179,7 @@ def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallba
     assert page.locator('#pdScheduledDays').inner_text()=='1'
     assert page.locator('#pdFinalPresentDays').inner_text()=='—'
     page.locator('#pdPosition').select_option('07:SO')
-    assert page.locator('#pdFormulaDivisor').inner_text()=='20'
+    assert page.locator('#pdFormulaDivisor').inner_text()=='—'
     assert page.locator('#pdPresentDays').inner_text()=='1'  # Lookup 20 is a different field.
     page.reload(wait_until='networkidle');page.locator('#pdEmployee').select_option('50500')
     page.wait_for_function("document.querySelector('#pdPresentDays').textContent==='1'")

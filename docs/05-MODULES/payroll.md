@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-10-05
+last_verified: 2026-10-22
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md
@@ -24,6 +24,15 @@ code_references:
   - migrations/20261005_payroll_setup_configuration.sql
   - static/js/payroll_setup_configuration.js
   - tests/test_payroll_setup_configuration.py
+  - services/payroll_gmi_source_mapping.py
+  - tests/test_payroll_gmi_source_mapping.py
+  - services/payroll_gmi_policy.py
+  - migrations/20261022_payroll_gmi_reference_snapshots.sql
+  - tests/test_payroll_gmi_policy.py
+  - services/payroll_setup.py
+  - tests/test_payroll_setup_identity.py
+  - tests/test_payroll_setup.py
+  - templates/dashboard/admin_payroll.html
 ---
 
 # Payroll
@@ -95,11 +104,39 @@ dictionary/reference pack offline pada `scripts/payroll/` dan pengujian sintetis
 production service tidak mengimpor pack tersebut dan component catalog tetap
 PROPOSED. Formula GMI belum dibekukan dan belum siap produksi.
 
-## Setup Payroll PT. PRIMA MAKMUR BITUNG
+### GMI source-column mapping for May UAT
+
+`services/payroll_gmi_source_mapping.py` provides versioned, read-only source
+semantics for the supplied GMI workbook: duplicate REPORT headers are resolved by
+sheet and Excel column position, Papertech `Less Salary` maps to the confirmed
+external-overtime earning code, and Papertech health columns distinguish employer
+contribution from employee deduction. These source labels are provenance only;
+they do not select a canonical Site or enable a Payroll calculation. The helper is
+not connected to the live Payroll writer. The remaining implementation and UAT
+gaps are recorded in the [22 October execution evidence](../07-EVIDENCE/payroll-gmi-prompt-execution-2026-10-22.md).
+
+That checkpoint also adds `services/payroll_gmi_policy.py` for an isolated,
+reference-only PMR Corp Rate calculation, exact-decimal source reconciliation and
+review-required rule catalogue. Its additive snapshot table stores immutable,
+tenant/Site/period-scoped source lineage and policy/input/result snapshots. It is
+not wired to Global Payroll, employee cohort extraction, approval, or the official
+Payroll writer; its results cannot authorize final net or a Payroll run. The owner
+clarified that five sample projects are canonical Sites (`sites.id`) in the Group
+Mitra Indonesia (GMI) tenant. Workbook project labels remain provenance and do not
+identify or create another operational location.
+
+The reference audit classifies PMR Bitung as USER CONFIRMED, PMR Cengkareng and
+Royalindo as OBSERVED PATTERN, Papertech as MIXED / OPEN, and Toro as OPEN / VERIFY.
+Those labels describe audit evidence, not approved policy. The versioned reference
+policy permits the confirmed Corp Rate only for PMR Bitung; the same formula is not
+extrapolated to another Site. Per-Site schedules and rates remain effective-dated
+inputs and must not be inferred from sample context values.
+
+## Setup Payroll GMI per canonical Site
 
 Global Payroll menyediakan tab **Setup Payroll**, menggantikan label Rancangan &
-Simulasi. Konfigurasi awal memakai sheet Lookup dari workbook `PAYROLL 16 - 15.xlsx`
-untuk **PMR BITUNG** saja: tarif per bulan dan jabatan CHIEF/DANRU/SECWAN/SO,
+Simulasi. Sumber yang pertama disiapkan memakai sheet Lookup dari workbook
+`PAYROLL 16 - 15.xlsx` untuk **PMR BITUNG**: tarif per bulan dan jabatan CHIEF/DANRU/SECWAN/SO,
 7 komponen BASE/FIX_OT/POSITION_ALLOWANCE/DAILY_ALLOWANCE/SHIFT_ALLOWANCE/
 TRANSPORT/OTHER, dan Schedule sumber. Nominal bukan preset buatan. Baris personal,
 rekening, NPWP, Attendance, transaksi THR/Kasbon dan net employee tidak diimpor.
@@ -111,11 +148,12 @@ approved compensation berikutnya.
 menolak duplicate bulan/jabatan, dan mempertahankan null pada tarif kosong.
 Hasil private extract ditempatkan pada
 `instance/private/payroll-setup/<tenant_id>/<site_id>.json` yang diabaikan Git,
-atau directory server `PAYROLL_SETUP_SOURCE_DIR`. Binding Site wajib eksplisit
-dan diverifikasi dari canonical Site **PT. PRIMA MAKMUR BITUNG**; `PMR BITUNG`
-hanya alias workbook lama, bukan nama Site tujuan atau lokasi baru. Extract baru
-menyimpan nama canonical; extract lama tetap diterima dengan binding tenant/Site
-yang tepat. Runtime tidak bergantung pada file Downloads atau openpyxl.
+atau directory server `PAYROLL_SETUP_SOURCE_DIR`. Runtime memuat extract berdasarkan
+tenant dan canonical `sites.id`; label proyek workbook dipertahankan sebagai
+provenance dan tidak dibandingkan dengan nama Site. Setiap extract harus dibinding
+eksplisit ke tenant/Site yang benar. `PMR BITUNG` adalah alias pada workbook sumber
+pertama, bukan identitas lokasi kedua. Runtime tidak bergantung pada file Downloads
+atau openpyxl.
 Importer memakai openpyxl hanya untuk ekstraksi lokal.
 
 Saat menyiapkan source pada database tujuan, gunakan importer dengan `--database`
@@ -137,9 +175,9 @@ atau default `instance/private/payroll-setup`). Perubahan nama pada code tidak
 membuat file private tersedia di VPS; provisioning dan deployment tetap terpisah.
 
 `GET /api/payroll/setup?site_id=...` memakai guard Payroll, tenant, Client dan
-canonical Site sebelum memuat source. Nama Site terpilih harus canonical
-**PT. PRIMA MAKMUR BITUNG** (case/whitespace dinormalisasi). File tenant/Site yang tidak cocok tidak
-dipakai. Project tanpa extract mendapat 409 `PAYROLL_SETUP_NOT_READY`, form
+canonical Site sebelum memuat source. File tenant/Site yang tidak cocok tidak
+dipakai; label workbook tidak dapat memilih Site. Project tanpa extract mendapat
+409 `PAYROLL_SETUP_NOT_READY`, form
 disembunyikan dan alert belum siap disetup tampil pada halaman server-rendered
 untuk seluruh parent tab. Informasi kesiapan Project tampil sebagai teks tanpa panel
 di bawah navigasi utama Payroll, di luar komponen filter Project bersama. Panel filter
@@ -201,8 +239,9 @@ Setup sekarang mempunyai Pengaturan, Komponen, BPJS/Pajak/Transaksi, dan Review.
 server per tenant + canonical Site + periode. GET memerlukan `view_payroll`, berjalan
 query-only dan tidak memasang schema. POST terbatas Admin dengan `manage_payroll`,
 Compensation enabled, source private yang cocok, serta migration eksplisit.
-Client dapat membaca dalam scope-nya dan tidak dapat menyimpan. Target selain
-PT. PRIMA MAKMUR BITUNG tetap fail closed.
+Client dapat membaca dalam scope-nya dan tidak dapat menyimpan. Setiap Site tetap
+fail closed sampai mempunyai extract private yang tepat tenant/Site-nya; sumber
+PMR saat ini tidak otomatis menjadi preset untuk empat Site sampel lainnya.
 
 `payroll_setup_configuration_revisions` menyimpan periode, rentang berlaku, tanggal
 bayar terjadwal, masa pajak/bulan iuran, usulan rounding/absence/tax method, parameter
@@ -229,6 +268,16 @@ ditimpa melalui Setup. Configuration tetap `DRAFT`; tidak ada submit/approve,
 policy acceptance, final net, Timesheet approval atau Payroll writer dari endpoint
 ini. Catalogue treatment masih PROPOSED; metadata acceptance dan approval routing
 tetap prerequisite lifecycle Compensation.
+
+`create_unresolved_review_draft` prepares an explicit Site/period review shell when
+owner policy values are still open. It writes an immutable `DRAFT` configuration
+revision with no Compensation rates or Employee links; unresolved formula, tariff,
+tax, BPJS and rounding values remain blank or `UNRESOLVED`. Setup Payroll exposes the
+read-only tenant-scoped `GET /api/payroll/setup/review-drafts?period=YYYY-MM` register
+for review in its Site & Periode panel. The endpoint is Admin-only, requires
+`view_payroll`, and returns the latest revision per Site for the selected period.
+The projection omits source fingerprints, rate values and employee identity; draft
+creation remains a service operation. Neither path can calculate Payroll.
 
 Tujuh tarif mempunyai pilihan aktif/nonaktif dan unit. BASE/FIX_OT/tunjangan jabatan
 tetap MONTHLY; allowance lain dapat menyatakan unit ketika aktif. Nonaktif tidak
@@ -307,6 +356,30 @@ Sumber Data has no independent Site dropdown; its hidden `site_id` comes from th
 server-selected Project and overrides obsolete `gmi_site_id` URL values. Records
 Load/CSV and detail/update/approve use the same selected snapshot `payroll.site_id`;
 a legacy `branch_id` number alone cannot qualify a record for that Project.
+The five parent tabs retain this selected Site. The guide uses Site-neutral steps;
+Setup shows the selected Site name and only its bound private source. A missing
+source is reported inside Setup and cannot borrow another Site's rates. The
+read-only **Riwayat draft policy per Project & Periode** register filters by canonical `site_id`
+when a Site is selected, while **Semua Project** can review the tenant register.
+Its initial period follows an explicit `review_period` URL value or the latest
+saved draft for that Site/tenant; manual period changes survive Project switching.
+Sumber Data, Records, and existing Employee/Profile actions keep their validated
+Site scope. The tenant cutoff panel is explicitly labelled as a shared default.
+**Policy efektif per Project & Periode** in Setup is the editor for an immutable
+`DRAFT` configuration revision for the selected `MID_MONTH` Project and explicit
+16–15 period. `GET/POST /api/payroll/setup/policy?site_id=...` use the existing
+Setup configuration revision owner, optimistic version, idempotency key and
+tenant/Project permission guard. The form is available even when the private
+employee-rate Excel source is absent. It records Project Schedule separately
+from Employee Schedule, Corp Rate/Daily/external-overtime treatment and evidence
+status, scheduled pay date, tax/BPJS period, rounding, absence, statutory
+references, BPJS program parameters and per-component treatment/source.
+Values start `UNRESOLVED`; `OBSERVED_PATTERN` and `USER_CONFIRMED`
+require explicit operator selection and a confirmed item requires a source
+reference. Saving does not write Compensation rates or approve a Payroll run.
+Existing employee rate links and component/BPJS review state are carried to the
+next revision; employee-rate Setup edits in turn retain the Project policy.
+Formula/tariff confirmation and engine cutover remain separate decisions.
 
 `GET /api/payroll/project-employees?site_id=...&period=YYYY-MM` projects the canonical
 Employee cohort from tenant-matched ACTIVE/ENDED Assignment overlapping the existing
@@ -322,7 +395,10 @@ second per-Site run grain. Project/tenant/permission validation runs on the serv
 With **Semua Project**, diagnostics and existing Records/Profile retain the global
 entry behavior; Setup Payroll asks the operator to select one Project. Existing calendar
 and cutoff settings remain tenant-wide and are explicitly labelled **Default Tenant**.
-Saving cutoff returns to the same Project and Setup tab. Per-Project GMI server
+For project-scoped employee cohorts, Payroll resolves earning-period boundaries from
+the selected canonical Site's `payroll_cutoff_scheme`; an unscoped resolver uses the
+tenant default. Tenant cutoff time, review window, and calendar settings remain
+tenant-wide. Saving cutoff returns to the same Project and Setup tab. Per-Project GMI server
 configuration is now an explicitly installed draft above. Project Workspace can later reuse this
 contract through the same `site_id` entry point; it does not own a second location.
 Unscoped browser drafts from the earlier UI remain in their original storage keys;

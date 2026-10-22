@@ -84,7 +84,7 @@
       const valid = saved?.version === contract.version && saved.site_id === contract.project.site_id && saved.draft?.source_fingerprint === contract.source.fingerprint && /^\d{4}-\d{2}$/.test(saved.draft.period) && contract.rates.some(row => row.key === saved.draft.rate_key && row.month === Number(saved.draft.period.slice(5))) && Array.isArray(saved.draft.components);
       if (valid) {form.elements.period.value = saved.draft.period; positions(); form.elements.rate_key.value = saved.draft.rate_key; renderRate(saved.draft.components);}
       form.hidden = false; root.querySelector('#pdTabs').hidden = false; tab('pdConfig');
-      message.textContent = valid ? 'Setup dari browser dimuat. Periksa ulang setelah perubahan.' : 'Data tarif PT. PRIMA MAKMUR BITUNG tersedia. Pilih periode dan jabatan untuk mulai setup.';
+      message.textContent = valid ? 'Setup lokal untuk Project terpilih dimuat. Periksa ulang setelah perubahan.' : `Sumber khusus ${contract.project.name} tersedia. Pilih periode dan jabatan untuk mulai setup.`;
     } catch (error) {if (error.name !== 'AbortError') {message.textContent = error.message; results.replaceChildren();}}
   }
   form.addEventListener('input', invalidate);

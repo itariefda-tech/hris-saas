@@ -67,7 +67,7 @@ def test_setup_reads_exact_bound_source_without_operational_mutation(pmr_setup):
               ('payroll', 'payroll_employee_profiles', 'timesheets', 'overtime_period_locks', 'assignments')}
     response = request_setup(fixture)
     assert response.status_code == 200 and response.headers['Cache-Control'] == 'no-store'
-    assert response.get_json()['data']['source']['source_project'] == 'PT. PRIMA MAKMUR BITUNG'
+    assert response.get_json()['data']['source']['source_project'] == 'PMR BITUNG'
     assert response.get_json()['data']['project']['name'] == 'PT. PRIMA MAKMUR BITUNG'
     assert response.get_json()['data']['rates'] == source['rates']
     assert response.get_json()['data']['rates'][0]['components'][-1]['value'] is None
@@ -85,7 +85,7 @@ def test_setup_reads_exact_bound_source_without_operational_mutation(pmr_setup):
 def test_unprepared_project_no_project_permission_and_tenant_guards(pmr_setup, monkeypatch):
     fixture, _, directory, other_site_id = pmr_setup
     assert request_setup(fixture, str(other_site_id)).status_code == 409
-    assert 'belum siap disetup' in request_setup(fixture, str(other_site_id)).get_json()['reason']
+    assert 'belum memiliki sumber Setup Payroll private' in request_setup(fixture, str(other_site_id)).get_json()['reason']
     assert request_setup(fixture, '').status_code == 422
     assert load_source(directory, tenant_id=50999, site_id=50300) is None
     monkeypatch.setattr(p, '_tenant_user_has_permission', lambda *a: False)

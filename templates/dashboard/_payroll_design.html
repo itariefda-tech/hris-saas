@@ -1,15 +1,69 @@
 <section id="gmiDesign" class="pd-panel exec-card" {% if payroll_active_tab != 'gmiDesign' %}hidden{% endif %} aria-labelledby="gmiTabDesign"
  data-endpoint="{{ url_for('payroll_project_setup', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
  data-configuration-endpoint="{{ url_for('payroll_project_configuration', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
+ data-policy-endpoint="{{ url_for('payroll_project_policy', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
+ data-review-endpoint="{{ url_for('payroll_setup_review_drafts') }}"
  data-attendance-endpoint="{{ url_for('attendance_employee_summary', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
  data-storage-key="payroll-setup-v1:{{ user.tenant_id }}:{{ user.id }}:site:{{ payroll_selected_project.id if payroll_selected_project else 'all' }}">
   <header class="pd-header exec-card__header exec-card__header--blue">
-    <div><h3 class="exec-card__title">Setup Payroll</h3><p class="exec-card__subtitle">Siapkan penghasilan employee dan sumber operasional PT. PRIMA MAKMUR BITUNG. Excel menjadi acuan rumus dan referensi tarif yang belum tersedia.</p></div>
+    <div><h3 class="exec-card__title">Setup Payroll</h3><p class="exec-card__subtitle">Siapkan policy dan penghasilan employee khusus Project terpilih.</p></div>
     <span class="exec-badge-pill exec-badge-pill--blue">Konfigurasi Project</span>
   </header>
   <div class="exec-card__body pd-body">
+    {% if payroll_selected_project and not payroll_project_setup_available %}
+    <p class="payroll-workspace-note" id="payrollSetupScopeAlert" role="status">Project {{ payroll_selected_project.name }} belum memiliki sumber tarif Excel private. Form policy Project tetap tersedia.</p>
+    {% endif %}
+    <div class="pd-sub-card" id="pdProjectPolicyCard">
+      <header class="pd-sub-card__header pd-sub-card__header--blue"><div><h4 class="pd-sub-card__title">Policy efektif per Project &amp; Periode</h4><p class="pd-sub-card__subtitle">Simpan versi draft untuk Project terpilih. Formula dan tarif observed/open memerlukan verifikasi sebelum persetujuan atau Payroll run.</p></div></header>
+      <div class="pd-sub-card__body">
+        <p id="pdPolicyMessage" class="field-hint" role="status" aria-live="polite">Pilih Project untuk memuat policy.</p>
+        <form id="pdProjectPolicyForm" hidden>
+          <div class="pd-form-grid pd-grid-3">
+            <div class="form-row"><span class="label">Project</span><strong id="pdPolicyProject">—</strong></div>
+            <div class="form-row"><label class="label" for="pdPolicyPeriod">Bulan periode</label><input class="input" id="pdPolicyPeriod" name="period" type="month" min="1900-01" max="9998-12" value="{{ payroll_review_period }}" required></div>
+            <div class="form-row"><span class="label">Tanggal efektif</span><strong id="pdPolicyEffective">—</strong><small class="field-hint">Cutoff 16 bulan sebelumnya–15 bulan periode.</small></div>
+            <div class="form-row"><label class="label" for="pdPolicySchedule">Project Schedule (hari)</label><input class="input" id="pdPolicySchedule" name="project_schedule_days" type="number" min="1" max="366" step="1"><small class="field-hint">Pembagi Corp Rate; berbeda dari Employee Schedule di roster.</small></div>
+            <div class="form-row"><label class="label" for="pdPolicyScheduleStatus">Status Project Schedule</label><select class="input" id="pdPolicyScheduleStatus" name="project_schedule_status"><option value="UNRESOLVED">Open / belum diverifikasi</option><option value="OBSERVED_PATTERN">Observed dari Excel</option><option value="USER_CONFIRMED">Dikonfirmasi owner</option></select></div>
+            <div class="form-row"><label class="label" for="pdPolicyCorp">Formula Corp Rate</label><select class="input" id="pdPolicyCorp" name="corp_rate_formula"><option value="UNRESOLVED">Open / belum ditetapkan</option><option value="BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE">(Gaji pokok + FIX OT) ÷ Project Schedule</option></select></div>
+            <div class="form-row"><label class="label" for="pdPolicyCorpStatus">Status formula</label><select class="input" id="pdPolicyCorpStatus" name="corp_rate_status"><option value="UNRESOLVED">Open / belum diverifikasi</option><option value="OBSERVED_PATTERN">Observed dari Excel</option><option value="USER_CONFIRMED">Dikonfirmasi owner</option></select></div>
+            <div class="form-row"><label class="label" for="pdPolicyDaily">Treatment Daily</label><select class="input" id="pdPolicyDaily" name="daily_treatment"><option value="UNRESOLVED">Open / belum ditetapkan</option><option value="ATTENDANCE_DUTY_BASED">Berdasarkan duty/kehadiran tervalidasi</option></select></div>
+            <div class="form-row"><label class="label" for="pdPolicyDailyStatus">Status Daily</label><select class="input" id="pdPolicyDailyStatus" name="daily_status"><option value="UNRESOLVED">Open / belum diverifikasi</option><option value="OBSERVED_PATTERN">Observed dari Excel</option><option value="USER_CONFIRMED">Dikonfirmasi owner</option></select></div>
+            <div class="form-row"><label class="label" for="pdPolicyExternalOt">Lembur eksternal</label><select class="input" id="pdPolicyExternalOt" name="external_overtime_treatment"><option value="UNRESOLVED">Open / belum ditetapkan</option><option value="SEPARATE_EARNING">Komponen earning terpisah</option></select></div>
+            <div class="form-row"><label class="label" for="pdPolicyExternalOtStatus">Status lembur eksternal</label><select class="input" id="pdPolicyExternalOtStatus" name="external_overtime_status"><option value="UNRESOLVED">Open / belum diverifikasi</option><option value="OBSERVED_PATTERN">Observed dari Excel</option><option value="USER_CONFIRMED">Dikonfirmasi owner</option></select></div>
+            <div class="form-row"><label class="label" for="pdPolicyPayDate">Tanggal bayar terjadwal</label><input class="input" id="pdPolicyPayDate" name="pay_date" type="date"><small class="field-hint">Tanggal 30 adalah rencana; Februari/libur perlu keputusan kalender.</small></div>
+            <div class="form-row"><label class="label" for="pdPolicyTaxPeriod">Masa pajak</label><input class="input" id="pdPolicyTaxPeriod" name="tax_period" type="month" required></div>
+            <div class="form-row"><label class="label" for="pdPolicyBpjsPeriod">Bulan iuran BPJS</label><input class="input" id="pdPolicyBpjsPeriod" name="bpjs_period" type="month" required></div>
+            <div class="form-row"><label class="label" for="pdPolicyRounding">Pembulatan non-statutory</label><select class="input" id="pdPolicyRounding" name="rounding"><option value="UNRESOLVED">Open</option><option value="HALF_UP_IDR">Half-up ke rupiah penuh</option></select></div>
+            <div class="form-row"><label class="label" for="pdPolicyAbsence">Perlakuan absen</label><select class="input" id="pdPolicyAbsence" name="absence_method"><option value="UNRESOLVED">Open</option><option value="BASE_FIX_OT_DIVISOR">(Pokok + FIX OT) ÷ pembagi</option></select></div>
+            <div class="form-row"><label class="label" for="pdPolicyTaxMethod">Metode PPh21</label><select class="input" id="pdPolicyTaxMethod" name="tax_method"><option value="UNRESOLVED">Open</option><option value="GROSS">Gross</option><option value="NET">Net</option><option value="GROSS_UP">Gross-up</option></select></div>
+            <div class="form-row"><label class="label" for="pdPolicyTaxRule">Referensi aturan PPh21</label><input class="input" id="pdPolicyTaxRule" name="tax_rule_reference" maxlength="500"></div>
+            <div class="form-row"><label class="label" for="pdPolicyBpjsRule">Referensi aturan BPJS</label><input class="input" id="pdPolicyBpjsRule" name="bpjs_rule_reference" maxlength="500"></div>
+          </div>
+          <details class="pd-sub-card" style="margin-top:16px;"><summary class="pd-sub-card__header pd-sub-card__header--amber">Parameter program BPJS per periode</summary><div class="pd-sub-card__body"><p class="field-hint">Tarif, basis, cap dan kelas risiko harus berasal dari aturan applicable. Kosong berarti open; jangan salin nominal historis Excel sebagai tarif.</p><div class="pd-table-wrap" tabindex="0" aria-label="Parameter BPJS policy Project"><table><thead><tr><th>Program</th><th>Rate perusahaan %</th><th>Rate employee %</th><th>Basis upah</th><th>Batas bawah IDR</th><th>Cap</th><th>Batas atas IDR</th><th>Kelas risiko</th><th>Referensi aturan</th></tr></thead><tbody id="pdPolicyBpjsPrograms"></tbody></table></div></div></details>
+          <details class="pd-sub-card" style="margin-top:16px;"><summary class="pd-sub-card__header pd-sub-card__header--purple">Treatment komponen dan sumber operasional</summary><div class="pd-sub-card__body"><p class="field-hint">Tentukan penggunaan dan referensi tiap komponen. Lembur/absen tetap berasal dari sumber operasional approved; total Excel hanya bukti referensi.</p><div class="pd-table-wrap" tabindex="0" aria-label="Komponen policy Project"><table><thead><tr><th>Komponen</th><th>Kategori / owner</th><th>Penggunaan</th><th>Referensi periode</th><th>Locator Excel</th></tr></thead><tbody id="pdPolicyComponents"></tbody></table></div></div></details>
+          <div class="form-row"><label class="label" for="pdPolicySource">Bukti sumber / keputusan owner</label><input class="input" id="pdPolicySource" name="source_reference" maxlength="500" placeholder="Workbook, sheet, kolom, baris atau referensi keputusan"><small class="field-hint">Wajib untuk status dikonfirmasi; jangan masukkan data personal employee.</small></div>
+          <div class="form-row"><label class="label" for="pdPolicyReason">Alasan revisi <span class="required-mark">*</span></label><input class="input" id="pdPolicyReason" name="reason" maxlength="1000" required></div>
+          <div class="pd-toolbar"><button class="btn primary" type="submit" id="pdPolicySave">Simpan versi draft policy</button><span id="pdPolicyVersion" class="field-hint">Belum tersimpan</span></div>
+        </form>
+      </div>
+    </div>
+    <div class="pd-sub-card" id="pdPolicyReview">
+      <header class="pd-sub-card__header pd-sub-card__header--purple">
+        <div><h4 class="pd-sub-card__title">Riwayat draft policy per Project &amp; Periode</h4><p class="pd-sub-card__subtitle">Tinjau versi efektif yang sudah tersimpan. Nilai berstatus open tetap menunggu verifikasi dan tidak digunakan untuk menghitung Payroll.</p></div>
+      </header>
+      <div class="pd-sub-card__body">
+        <div class="pd-toolbar" style="align-items:flex-end;">
+          <div class="form-row"><label class="label" for="pdReviewPeriod">Bulan periode</label><input class="input" id="pdReviewPeriod" type="month" min="1900-01" max="9998-12" value="{{ payroll_review_period }}"></div>
+          <button type="button" class="btn secondary" id="pdReviewReload">Muat ulang draft review</button>
+        </div>
+        <p id="pdReviewStatus" class="field-hint" role="status" aria-live="polite">Memuat draft policy...</p>
+        <div class="pd-table-wrap" tabindex="0" aria-label="Draft policy Payroll per Project dan periode">
+          <table><thead><tr><th>Project</th><th>Periode efektif</th><th>Versi</th><th>Policy terbuka</th><th>Rate / Employee</th><th>Rincian review</th></tr></thead><tbody id="pdReviewDraftRows"><tr><td colspan="6">Memuat…</td></tr></tbody></table>
+        </div>
+      </div>
+    </div>
     <div class="pd-kpis">
-      <div class="pd-kpi"><span>Project setup</span><strong>PT. PRIMA MAKMUR BITUNG</strong><span>Project lain belum siap disetup</span></div>
+      <div class="pd-kpi"><span>Project setup</span><strong id="pdProjectKpi">Project terpilih</strong><span id="pdProjectKpiHint">Pilih Project pada filter di atas</span></div>
       <div class="pd-kpi"><span>Skema periode</span><strong>16–15</strong><span>Periode setup yang dipilih</span></div>
       <div class="pd-kpi"><span>Owner penghasilan</span><strong>Employee</strong><span>Versi Compensation tersimpan</span></div>
       <div class="pd-kpi"><span>Status</span><strong>Setup</strong><span>Lengkapi sebelum payroll run</span></div>
@@ -103,4 +157,5 @@
     <p class="field-hint" id="pdStorageNote">Konfigurasi disimpan per versi di server. Penghasilan individual menjadi draft Compensation; persetujuan, validasi statutory dan sumber waktu tetap diperlukan sebelum payroll run.</p>
   </div>
 </section>
-<script src="{{ url_for('static', filename='js/payroll_setup_configuration.js', v='20261008-attendance-divisor') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_setup_configuration.js', v='20261022-site-scope-review') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261022-project-policy') }}" defer></script>

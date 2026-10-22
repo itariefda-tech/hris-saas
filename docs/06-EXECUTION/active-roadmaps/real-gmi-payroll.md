@@ -5,7 +5,7 @@ status: ACTIVE
 module: payroll
 concern: real-gmi-payroll
 owner: payroll
-last_verified: 2026-10-05
+last_verified: 2026-10-22
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -24,6 +24,21 @@ code_references:
   - static/js/payroll_workspace.js
   - templates/dashboard/_payroll_start.html
   - tests/test_payroll_workspace_browser.py
+  - services/payroll_gmi_source_mapping.py
+  - tests/test_payroll_gmi_source_mapping.py
+  - services/payroll_gmi_policy.py
+  - migrations/20261022_payroll_gmi_reference_snapshots.sql
+  - tests/test_payroll_gmi_policy.py
+  - services/payroll_setup.py
+  - services/payroll_setup_configuration.py
+  - static/js/payroll_project_policy.js
+  - static/js/payroll_setup_configuration.js
+  - templates/dashboard/_payroll_design.html
+  - tests/test_payroll_setup_configuration.py
+  - tests/test_payroll_design_browser.py
+  - tests/test_payroll_setup_identity.py
+  - tests/test_payroll_setup.py
+  - templates/dashboard/admin_payroll.html
 ---
 
 # REAL GMI PAYROLL — EXECUTION ROADMAP
@@ -41,6 +56,80 @@ pekerjaan sumber lembur; Project Workspace memiliki tampilan operasional per Sit
 Keduanya menjadi dependency yang dirujuk sesuai kebutuhan, bukan roadmap Payroll
 kedua. Tidak perlu menyelesaikan seluruh pengembangan kedua modul untuk setiap
 perubahan Payroll.
+
+## GMI-first May UAT execution overlay — 22 October 2026
+
+This is the current execution overlay for the supplied GMI-first prompt. It is
+organized into three implementation batches and remains inside this canonical
+roadmap; it does not replace the existing six-stage / 15-phase lifecycle, reset
+completed work, or change accepted authority and policy gates. The source period is
+16 April–15 May 2026 (labelled May). The audit reference describes five source
+projects, 86 source rows and 84 active UAT rows; these are reference-workbook
+claims, not a persisted or independently reconciled employee cohort.
+
+| Batch | Work and exit evidence | Status | Planned change surface |
+|---|---|---|---|
+| **1 — Inspect, gap map, plan** | Compare current runtime, canonical docs and the supplied workbook/blueprint; classify MATCH / PARTIAL / GAP / CONFLICT / NOT APPLICABLE; identify evidence, adaptation, file list and gates. | **CHECKPOINT RECORDED** in [execution evidence](../../07-EVIDENCE/payroll-gmi-prompt-execution-2026-10-22.md). Source-column mapping has a read-only contract and four focused tests. | `services/payroll_gmi_source_mapping.py`, its tests, this roadmap, Payroll canonical doc, and the dated evidence record. |
+| **2 — Configurable source policy and calculation snapshot** | Reuse Compensation, canonical `sites.id`, Setup and approved time. Add effective-dated, Project-scoped policy for confirmed/observed source meanings; preserve source row/column/header and policy version in immutable snapshots; reconcile engine/source values without changing the source workbook. Keep unknown rules in review status. | **PARTIAL DOMAIN CHECKPOINT — 22 OCT 2026.** The five samples are canonical Projects within GMI. Private May extracts and local `REVIEW_REQUIRED` reference snapshots were prepared. The effective Project/period policy **draft editor is implemented and browser-verified** in Setup Payroll; it does not require a private employee-rate source. Per-Project policy evidence/acceptance, binding to the calculation reference service, and source-to-engine reconciliation remain open. See [policy form checkpoint](../../07-EVIDENCE/payroll-gmi-project-policy-form-checkpoint-2026-10-22.md). | Existing Setup/Compensation remain canonical owners; every source file must bind explicitly to its tenant/Project (`sites.id`). |
+| **3 — Exceptions, review, immutable lock, reports, UAT handoff** | Keep excluded rows and anomalies as auditable exceptions; prevent duplicate external overtime; provide scoped review, immutable lock and adjustment-run correction path; add minimal register, project totals, statutory separation and exception report. Run targeted syntax/import/route/template and regression checks; prepare manual UAT steps. | **NOT STARTED.** | Provisional: Payroll routes, service/UI/report surfaces and focused tests; reuse the canonical Payroll writer and permission guards. No Project Workspace WIP or separate payroll owner. |
+
+### Progress checklist
+
+- [x] **Batch 1 / Phase 1:** inspect canonical Payroll/time ownership and current runtime.
+- [x] **Batch 1 / Phase 2:** record the MATCH / PARTIAL / GAP / CONFLICT / NOT APPLICABLE map in the dated evidence.
+- [x] **Batch 1 / Phase 3:** record the bounded adaptation, initial change surface, and policy/data gates.
+- [~] **Batch 2 / Phase 1:** Setup source loading and Compensation configuration accept explicit tenant + canonical Site + effective period without requiring the Site name to equal a workbook label. Owner confirms the five samples are Sites in tenant GMI. Private source extracts for all five Sites are prepared under `instance/private/gmi-payroll-extracts-20261022/` (Git-ignored). Local tenant 2 now has five immutable Setup review shells for Site IDs 6–10, each `DRAFT` for 16 Apr–15 May 2026, linked to the matching private extract fingerprint, with no rates or Employee links. Formula/tariff/policy acceptance remains open. All five local Sites use `MID_MONTH`; project-scoped Payroll employee periods now resolve from the selected Site's `payroll_cutoff_scheme`, with tenant default retained for unscoped resolution.
+- [~] **Batch 2 / Phase 2:** reference rules are versioned; PMR Bitung Corp Rate uses Project Schedule and keeps Employee Schedule separate. Audit statuses for PMR Cengkareng, Royalindo, Papertech and Toro remain observed/mixed/open; the confirmed PMR formula is guarded from extrapolation. Setup Payroll now provides a per-Project/16–15 period effective policy draft form for all five MID_MONTH samples, backed by immutable Setup revisions without needing an employee rate extract. Schedule/formula/Daily/external-overtime statuses and source evidence are explicit; the draft does not approve formulas, rates or a Payroll run. Binding verified policy revisions to the reference calculation service and reconciliation remains open.
+- [~] **Batch 2 / Phase 3:** immutable reference snapshot schema preserves Site/period/policy version/source locator/inputs/results/reconciliation and blocks update/delete. Five local GMI snapshots now contain the May source rows and locators, each `REVIEW_REQUIRED`, with no calculation or final net. Employee-to-engine matching and end-to-end engine reconciliation remain open.
+- Local draft setup verification: five `DRAFT` revisions exist for canonical Sites 6–10 and explicit period 2026-04-16–2026-05-15. Each has an empty rate setup; no employee or Compensation links were inserted. A local pre-write SQLite backup was created. Database integrity and foreign keys passed, and Payroll, Timesheet, Attendance, and Compensation row counts were unchanged. The read-only tenant-scoped review register is now visible in Payroll → Setup Payroll → Draft Policy per Site & Periode; formula and tariff decisions remain open.
+- [x] **Five-tab Project context cleanup:** Global Payroll guide and Setup labels no longer assume PMR Bitung. A selected Project filters the draft review register, source availability and Setup context; source-unavailable status is shown only in Setup. Readiness, Records and existing Employee/Profile paths continue to use validated `sites.id`. The tenant cutoff panel remains clearly shared. The effective policy draft editor is now in Setup; observed/open formulas and rates remain unapproved.
+- [x] **Project/periode policy editor — engineering checkpoint:** API and Setup UI append immutable `DRAFT` revisions per selected Project and explicit `MID_MONTH` period, independent of the private employee-rate source. The form covers Project Schedule, Corp Rate, Daily, external overtime, pay/tax/BPJS periods, BPJS program parameters, component treatment and source references. Existing employee-rate links survive a policy revision. Browser save/reload and scoped API checks passed; see [evidence](../../07-EVIDENCE/payroll-gmi-project-policy-form-checkpoint-2026-10-22.md).
+- [ ] **Five-Project policy review — next operational checkpoint:** For each sampled Project and the May 2026 period, compare the private extract and audit workbook with the form, enter only supported values and source references, and keep unverified formula/tariff/statutory items `OBSERVED_PATTERN` or `UNRESOLVED`. Record which Project/field/effective period still needs owner verification. No policy value was entered into the operational local database by the form implementation checkpoint.
+- [ ] **Policy-to-calculation binding and reconciliation:** After the five Project records are reviewed, bind verified policy revision IDs to reference snapshots, reconcile employee/source rows and differences, and retain `REVIEW_REQUIRED` for unresolved cases. Do not enable final net or Payroll run from draft policy.
+- [ ] **Batch 3 / Phase 1:** implement exception handling, scoped review, immutable lock and adjustment-run correction.
+- [ ] **Batch 3 / Phase 2:** add minimal scoped register, project summaries, statutory split, overtime split and exception report; run focused verification.
+- [ ] **Batch 3 / Phase 3:** prepare manual UAT handoff for the stated May source period; owner acceptance remains an external checkpoint.
+
+### Inputs saved in the repository
+
+- [Supplied GMI implementation blueprint](../blueprint_finalisasi_modul_payroll_engine_hris_saas.md).
+- [GMI project audit reference workbook](../../08-REFERENCE/attendance-payroll/sources/Payroll_5_Project_Audit_Codex_Reference.xlsx).
+- [Untouched legacy Payroll source workbook](../../08-REFERENCE/attendance-payroll/sources/sumber_legacy_payroll_16-15_original.xlsx).
+- [Gap map and implementation checkpoint](../../07-EVIDENCE/payroll-gmi-prompt-execution-2026-10-22.md).
+- [Project/period policy form checkpoint and resume steps](../../07-EVIDENCE/payroll-gmi-project-policy-form-checkpoint-2026-10-22.md).
+
+### Source-policy distinctions and gates
+
+- **USER CONFIRMED:** PMR Bitung Corp Rate includes FIX OT in the numerator and
+  uses Project Schedule as divisor; Papertech Less Salary is an external-overtime
+  earning; Papertech health Deduction 1 is employer and Deduction 2 is employee.
+- **OBSERVED PATTERN:** other project rates, absence/regular-OT arithmetic and
+  component assignments remain provisional until project/effective-date
+  reconciliation. Employee Schedule is checked against roster and does not replace
+  Project Schedule by inference.
+- The reference audit classifies PMR Bitung as USER CONFIRMED, PMR Cengkareng and
+  Royalindo as OBSERVED PATTERN, Papertech as MIXED / OPEN, and Toro as OPEN / VERIFY.
+  These are audit statuses, not policy approvals. PMR Corp Rate cannot be applied
+  to another Site until separately verified.
+- **OPEN / UAT REQUIRED:** Papertech Daily proration, PPh21, tax base/PTKP/TER,
+  statutory rates, rounding and kit/gear obligation balances. These cannot produce
+  approved policy or final net until the responsible owner signs off.
+- Owner confirms the five sampled projects are canonical Sites in the GMI tenant.
+  Each request/source remains scoped by tenant + `sites.id`; workbook labels are
+  provenance only and never select a Site or create a second location identity.
+- Preserve the two excluded Papertech source rows in the untouched source and keep
+  their exclusion reason in private/auditable UAT data. Do not copy employee-level
+  payroll values or identifiers into repository documentation or fixtures.
+- Use disposable development fixtures for automated checks. No source workbook
+  edit, production DB write, deployment, payment publication, or policy activation
+  is authorized by this overlay.
+
+Batch 2/3 development may proceed locally with synthetic fixtures while actual
+source reconciliation, statutory acceptance, operator UAT and production activation
+remain separate gates. Crosswalk: Batch 1 closes source/gap planning; Batch 2 spans
+existing setup and formula/reconciliation work; Batch 3 spans run lifecycle through
+reports and the Phase O UAT handoff. Do not claim the legacy 1/15 full-exit progress
+has advanced until the relevant existing phase exit criteria are met.
 
 ### Ringkasan posisi sekarang untuk owner
 
@@ -411,7 +500,7 @@ desain parsial dan foundation audit tidak menaikkan angka penyelesaian implement
 - [x] Review roadmap dan izin implementasi Batch 1 oleh pengguna pada 2026-09-26.
 - [-] Formula Freeze: menunggu authority, policy, dan reconciliation gate.
 
-Legenda: `[ ]` pending; `[x]` completed dengan evidence; `[-]` blocked/waiting policy.
+Legenda: `[ ]` pending; `[~]` partial/in progress; `[x]` completed dengan evidence; `[-]` blocked/waiting policy.
 Status ACTIVE berarti concern aktif, bukan izin menjalankan seluruh roadmap.
 Task awal penyusunan roadmap hanya mengubah dokumentasi. Pada 2026-09-26 pengguna
 mengizinkan Batch 1: safety implementation A, source checkpoint B dan design checkpoint
@@ -964,15 +1053,18 @@ benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpe
 
 ## NEXT EXECUTABLE BATCH
 
-Aktivasi schema dan sumber privat sudah diizinkan dan diterapkan pada VPS.
-Checkpoint berikutnya setelah koreksi employee diuji dan dirilis adalah **manual UAT operator**:
-buka Setup Payroll untuk Site 7/periode 2026-09, pilih masing-masing employee,
-periksa penghasilan dan tunjangan jabatan yang berlaku, simpan DRAFT lalu
-reload untuk memeriksa persistence dan versi. Konfigurasi individual belum lengkap
-sampai seluruh peserta ditinjau dan disimpan melalui session operator; tarif Position
-lama tidak menjadi nominal otomatis seluruh employee.
-Periksa juga alert belum siap pada Project lain. UAT ini tidak memberi approval tarif
-atau mengaktifkan kalkulasi final. [Bukti aktivasi](../../07-EVIDENCE/payroll-pmr-uat-storage-2026-10-05.md).
+Lanjutkan **Batch 2 secara lokal**: desain policy/snapshot contract per tenant dan
+canonical Site, reuse Compensation Setup serta Payroll readiness, lalu tambahkan
+focused disposable fixtures untuk tiga aturan yang sudah dikonfirmasi dan satu
+aturan observed. Sumber Mei tidak diimpor ke DB operasional dan tidak boleh menjadi
+authority Attendance/Timesheet. Catat open Daily/statutory/rounding cases sebagai
+review-required. Setelah Batch 2 terhubung, Batch 3 membangun exceptions/review/lock/
+reports dan menyiapkan UAT manual berdasarkan period 16 April–15 Mei 2026.
+
+UAT operator Setup PMR periode 2026-09 yang tercatat di bawah tetap merupakan
+checkpoint terdahulu dan dapat dilakukan terpisah; UAT tersebut tidak memenuhi
+rekonsiliasi lima proyek pada overlay ini. Hasil setup/approval atau deployment
+sebelumnya tidak membuka Formula Gate dan tidak mengizinkan payroll run aktual.
 
 Preflight operasional 5 Oktober menemukan 25 profil PTKP belum terisi,
 20 profil Finance unverified dan 5 profil belum ada. Tidak ada

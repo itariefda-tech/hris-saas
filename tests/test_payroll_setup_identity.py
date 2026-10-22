@@ -6,6 +6,10 @@ import pytest
 
 from scripts.payroll import import_pmr_setup as importer
 from services.payroll_setup import COMPONENTS, SOURCE_PROJECT, VERSION, load_source, resolve_setup_site
+from services.payroll_setup_configuration import SetupConfigurationService
+from tests.test_payroll_batch1_safety import payroll  # noqa: F401
+from tests.test_payroll_setup import pmr_setup  # noqa: F401
+import app as p
 
 
 def destination(path):
@@ -52,7 +56,7 @@ def test_importer_uses_destination_id_without_mutating_database(tmp_path, monkey
     assert not (tmp_path / 'absent.db').exists()
 
 
-@pytest.mark.parametrize('source_name', ['PMR BITUNG', SOURCE_PROJECT])
+@pytest.mark.parametrize('source_name', ['PMR BITUNG', SOURCE_PROJECT, 'Royalindo'])
 def test_loader_supports_existing_alias_but_requires_destination_scope(tmp_path, source_name):
     target = tmp_path / '9' / '47.json'
     target.parent.mkdir()
@@ -63,10 +67,22 @@ def test_loader_supports_existing_alias_but_requires_destination_scope(tmp_path,
                           for code, name, col in COMPONENTS])])
     target.write_text(json.dumps(source), encoding='utf-8')
     loaded = load_source(tmp_path, tenant_id=9, site_id=47, project_name=SOURCE_PROJECT)
-    assert loaded['source_project'] == SOURCE_PROJECT
-    assert load_source(tmp_path, tenant_id=9, site_id=47, project_name='Other Project') is None
+    assert loaded['source_project'] == source_name
+    # A source label does not override tenant + canonical Site identity.
+    assert load_source(tmp_path, tenant_id=9, site_id=47, project_name='Other Project')['site_id'] == 47
     assert load_source(tmp_path, tenant_id=10, site_id=47, project_name=SOURCE_PROJECT) is None
     assert load_source(tmp_path, tenant_id=9, site_id=7, project_name=SOURCE_PROJECT) is None
     source['source_project'] = ['invalid']
     target.write_text(json.dumps(source), encoding='utf-8')
     assert load_source(tmp_path, tenant_id=9, site_id=47, project_name=SOURCE_PROJECT) is None
+
+
+def test_setup_configuration_scope_uses_tenant_and_site_not_site_name(pmr_setup):
+    fixture, source, _, _ = pmr_setup
+    conn = p._db_connect()
+    try:
+        conn.execute("UPDATE sites SET name='GMI Sample Site A' WHERE id=?", (source['site_id'],))
+        service = SetupConfigurationService(conn, source['tenant_id'], source['site_id'], source)
+        service._scope()
+    finally:
+        conn.close()
