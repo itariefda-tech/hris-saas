@@ -554,31 +554,29 @@
 }
 
 /* Same surfaces, accents and responsive grid as Project Workspace. */
-.payroll-guide-panel, .payroll-workspace .card {
+.payroll-workspace .card {
   border:1px solid color-mix(in srgb, var(--accent) 15%, var(--border));
   background:color-mix(in srgb, var(--panel) 92%, var(--accent) 4%);
   border-radius:16px; box-shadow:0 4px 16px rgba(0,0,0,.04);
   margin: 0;
 }
-.payroll-guide-panel {padding:20px;}
-.payroll-guide-panel h3 {margin:0 0 8px;}
-.payroll-guide-panel p, .payroll-workspace-note {color:var(--muted);line-height:1.6;}
+.payroll-workspace-note {color:var(--muted);line-height:1.6;}
 .payroll-guide-steps {list-style:none;padding:0;margin:16px 0 0;display:grid;gap:12px;}
-.payroll-guide-steps li {display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px;border:1px solid var(--border);border-radius:12px;}
+.payroll-guide-steps li {display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 18px;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,var(--panel) 60%,var(--border));box-shadow:none;}
 .payroll-guide-steps li>div:first-child {flex:1;min-width:0;}
 .payroll-guide-steps p {margin:6px 0 0;}
 .payroll-guide-steps .btn-row {flex-wrap:wrap;}
 .payroll-kpis {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0;}
-.payroll-kpi {position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-height:110px;padding:18px 20px;border-radius:16px;border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border));background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%);box-shadow:0 4px 16px rgba(0,0,0,.04);transition:transform .2s,box-shadow .2s;}
+.payroll-kpi {position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-height:94px;padding:12px 16px;border-radius:16px;border:1px solid color-mix(in srgb,var(--accent) 15%,var(--border));background:color-mix(in srgb,var(--panel) 92%,var(--accent) 4%);box-shadow:0 4px 16px rgba(0,0,0,.04);transition:transform .2s,box-shadow .2s;}
 .payroll-kpi::before {content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#3b82f6,#60a5fa);}
 .payroll-kpi:nth-child(2)::before {background:linear-gradient(90deg,#10b981,#34d399);}
 .payroll-kpi:nth-child(3)::before {background:linear-gradient(90deg,#f59e0b,#fbbf24);}
 .payroll-kpi:nth-child(4)::before {background:linear-gradient(90deg,#8b5cf6,#a78bfa);}
 .payroll-kpi>span:first-child {font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);}
-.payroll-kpi>strong {font-size:26px;font-weight:850;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text);overflow-wrap:anywhere;}
+.payroll-kpi>strong {font-size:18px;font-weight:850;line-height:1.25;font-variant-numeric:tabular-nums;color:var(--text);overflow-wrap:anywhere;margin:4px 0;}
 .payroll-kpi>span:last-child {font-size:12px;font-weight:600;color:var(--muted);}
 .payroll-kpi:hover {transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.08);}
-html[data-theme="light"] .payroll-guide-panel, html[data-theme="light"] .payroll-workspace .card, html[data-theme="light"] .payroll-kpi {background:linear-gradient(145deg,#fff,#f8fafc);border:1px solid rgba(226,232,240,.95);box-shadow:0 3px 12px rgba(148,163,184,.1),0 1px 2px rgba(148,163,184,.05);}
+html[data-theme="light"] .payroll-workspace .card, html[data-theme="light"] .payroll-kpi {background:linear-gradient(145deg,#fff,#f8fafc);border:1px solid rgba(226,232,240,.95);box-shadow:0 3px 12px rgba(148,163,184,.1),0 1px 2px rgba(148,163,184,.05);}
 .payroll-workspace .btn.primary {background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;}
 .payroll-workspace .btn.primary:hover {background:#1d4ed8;box-shadow:0 4px 12px rgba(37,99,235,.25);}
 .payroll-workspace .btn.secondary {background:color-mix(in srgb,var(--panel) 80%,var(--border));color:var(--text);}

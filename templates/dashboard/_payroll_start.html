@@ -1,72 +1,61 @@
-<section id="gmiStart" aria-labelledby="gmiTabStart" {% if payroll_active_tab != 'gmiStart' %}hidden{% endif %}>
-  <!-- Panel 1: Panduan Alur Kerja Payroll (Header Accent Blue) -->
-  <div class="payroll-guide-panel exec-card">
-    <header class="exec-card__header exec-card__header--blue">
-      <div class="exec-card__title-wrap">
-        <div class="exec-card__icon exec-card__icon--blue">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"/>
-            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
-          </svg>
-        </div>
-        <div>
-          <h3 class="exec-card__title">Panduan Alur Kerja Payroll</h3>
-          <p class="exec-card__subtitle">Ikuti alur Payroll untuk Project terpilih, periksa kesiapan sumber HRIS, dan kelola Payroll existing</p>
-        </div>
+<section class="gmi-panel exec-card" id="gmiStart" aria-labelledby="gmiTabStart" {% if payroll_active_tab != 'gmiStart' %}hidden{% endif %}>
+  <header class="gmi-panel-header exec-card__header exec-card__header--blue">
+    <div class="exec-card__title-wrap">
+      <div class="exec-card__icon exec-card__icon--blue">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>
+        </svg>
       </div>
-      <span class="exec-badge-pill exec-badge-pill--blue">Workflow Guide</span>
-    </header>
-    <div class="exec-card__body">
-      <p class="muted" style="margin-top:0;">Pilih Project pada filter di atas. Setiap langkah membawa Project terpilih sebagai konteks; sumber setup hanya ditampilkan jika tersedia untuk Project tersebut.</p>
-      <ol class="payroll-guide-steps">
-        <li class="payroll-guide-step-card">
-          <div>
-            <strong>1. Setup Payroll Project terpilih</strong>
-            <p>Pilih Project, periode dan employee. Tinjau hanya sumber yang terikat ke Project itu; jika sumber belum tersedia, halaman menampilkan status belum siap tanpa memakai sumber Project lain.</p>
-          </div>
-          <button class="btn primary" type="button" data-payroll-open-tab="gmiDesign">Buka Setup Payroll</button>
-        </li>
-        <li class="payroll-guide-step-card">
-          <div>
-            <strong>2. Periksa kesiapan sumber upstream HRIS</strong>
-            <p>Atur rentang tanggal pada Sumber Data untuk Project terpilih, lalu Periksa. Lihat sumber untuk membuka workspace yang perlu dilengkapi (Roster, Attendance, Timesheet, BPJS, Bank). Pemeriksaan ini membaca data HRIS dan tidak menghitung gaji GMI.</p>
-          </div>
-          <button class="btn secondary" type="button" data-payroll-open-tab="gmiReadiness">Buka Sumber Data</button>
-        </li>
-        <li class="payroll-guide-step-card">
-          <div>
-            <strong>3. Kelola hasil Payroll existing</strong>
-            <p>Untuk alur operasional existing: siapkan profil gaji pokok, pastikan Timesheet dan Overtime selesai direview serta periode terkunci, lalu Generate. Pada Records, muat periode, tinjau komponen, simpan penyesuaian draft jika perlu dan Approve sesuai hak akses.</p>
-          </div>
-          <div class="btn-row">
-            <button class="btn secondary" type="button" data-payroll-open-tab="gmiSetup">Profil &amp; Generate Existing</button>
-            <button class="btn secondary" type="button" data-payroll-open-tab="gmiRecords">Buka Records Existing</button>
-          </div>
-        </li>
-      </ol>
+      <div>
+        <h3 id="gmiTabStart" class="exec-card__title">Panduan Alur Kerja Payroll</h3>
+        <p class="exec-card__subtitle">Ikuti alur Payroll untuk Project terpilih, periksa kesiapan sumber HRIS, dan kelola Payroll existing</p>
+      </div>
     </div>
-  </div>
+    <span class="exec-badge-pill exec-badge-pill--blue">Workflow Guide</span>
+  </header>
 
-  <!-- Panel 2: Arsitektur & Arah Lanjutan GMI (Header Accent Purple) -->
-  <div class="payroll-guide-panel exec-card">
-    <header class="exec-card__header exec-card__header--purple">
-      <div class="exec-card__title-wrap">
-        <div class="exec-card__icon exec-card__icon--purple">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <polygon points="12 2 2 7 12 12 22 7 12 2"/>
-            <polyline points="2 17 12 22 22 17"/>
-            <polyline points="2 12 12 17 22 12"/>
-          </svg>
-        </div>
+  <div class="exec-card__body">
+    <p class="muted" style="margin-top:0;">Pilih Project pada filter di atas. Setiap langkah membawa Project terpilih sebagai konteks; sumber setup hanya ditampilkan jika tersedia untuk Project tersebut.</p>
+    
+    <ol class="payroll-guide-steps">
+      <li class="payroll-guide-step-card">
         <div>
-          <h3 class="exec-card__title">Arsitektur &amp; Arah Lanjutan Modul GMI</h3>
-          <p class="exec-card__subtitle">Tahapan Setup Payroll hingga validasi statutory dan aktivasi operasional</p>
+          <strong>1. Setup Payroll Project terpilih</strong>
+          <p>Pilih Project, periode dan employee. Tinjau hanya sumber yang terikat ke Project itu; jika sumber belum tersedia, halaman menampilkan status belum siap tanpa memakai sumber Project lain.</p>
         </div>
+        <button class="btn primary" type="button" data-payroll-open-tab="gmiDesign">Buka Setup Payroll</button>
+      </li>
+      <li class="payroll-guide-step-card">
+        <div>
+          <strong>2. Periksa kesiapan sumber upstream HRIS</strong>
+          <p>Atur rentang tanggal pada Sumber Data untuk Project terpilih, lalu Periksa. Lihat sumber untuk membuka workspace yang perlu dilengkapi (Roster, Attendance, Timesheet, BPJS, Bank). Pemeriksaan ini membaca data HRIS dan tidak menghitung gaji GMI.</p>
+        </div>
+        <button class="btn secondary" type="button" data-payroll-open-tab="gmiReadiness">Buka Sumber Data</button>
+      </li>
+      <li class="payroll-guide-step-card">
+        <div>
+          <strong>3. Kelola hasil Payroll existing</strong>
+          <p>Untuk alur operasional existing: siapkan profil gaji pokok, pastikan Timesheet dan Overtime selesai direview serta periode terkunci, lalu Generate. Pada Records, muat periode, tinjau komponen, simpan penyesuaian draft jika perlu dan Approve sesuai hak akses.</p>
+        </div>
+        <div class="btn-row">
+          <button class="btn secondary" type="button" data-payroll-open-tab="gmiSetup">Profil &amp; Generate Existing</button>
+          <button class="btn secondary" type="button" data-payroll-open-tab="gmiRecords">Buka Records Existing</button>
+        </div>
+      </li>
+    </ol>
+
+    <div class="payroll-guide-divider" style="margin:24px 0 18px;border-top:1px solid var(--border);"></div>
+
+    <div class="payroll-roadmap-section">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;flex-wrap:wrap;">
+        <div>
+          <h4 style="margin:0;font-size:14px;font-weight:750;color:var(--text);">Arsitektur &amp; Arah Lanjutan Modul GMI</h4>
+          <p class="muted" style="margin:4px 0 0;font-size:12px;">Tahapan Setup Payroll hingga validasi statutory dan aktivasi operasional</p>
+        </div>
+        <span class="exec-badge-pill exec-badge-pill--purple">Roadmap Blueprint</span>
       </div>
-      <span class="exec-badge-pill exec-badge-pill--purple">Roadmap Blueprint</span>
-    </header>
-    <div class="exec-card__body">
-      <p style="margin-top:0;">Tahapan pembangunan modul Payroll terintegrasi secara bertahap untuk memastikan keakuratan dan kepatuhan regulasi:</p>
+      <p style="margin-top:0;font-size:13px;color:var(--muted);line-height:1.5;">Tahapan pembangunan modul Payroll terintegrasi secara bertahap untuk memastikan keakuratan dan kepatuhan regulasi:</p>
       <div class="payroll-roadmap-grid">
         <div class="payroll-roadmap-item is-active">
           <span class="payroll-roadmap-step">Tahap 1</span>
@@ -94,7 +83,7 @@
           <span class="payroll-roadmap-badge" style="background:rgba(100,116,139,0.15);color:#64748b;">Aktivasi Final</span>
         </div>
       </div>
-      <p class="muted" style="margin-bottom:0;line-height:1.6;">
+      <p class="muted" style="margin-bottom:0;line-height:1.6;font-size:12.5px;">
         <strong>Alur Sumber Data:</strong> Employee &amp; Assignment &rarr; Roster &amp; Attendance &rarr; Timesheet approved/locked + Overtime approved &rarr; Payroll. Tarif setup memerlukan tanggal berlaku dan persetujuan; BPJS/PPh21 serta payroll run dilengkapi pada tahap berikutnya.
       </p>
     </div>

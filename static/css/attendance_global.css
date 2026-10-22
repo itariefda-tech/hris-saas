@@ -14,10 +14,10 @@
 /* Shell Container */
 #attendanceWorkspace.attendance-workspace,
 .attendance-global-shell {
-  --attendance-panel-gap: 24px;
+  --attendance-panel-gap: 16px;
   display: flex;
   flex-direction: column;
-  gap: var(--attendance-panel-gap, 24px);
+  gap: var(--attendance-panel-gap, 16px);
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
@@ -335,7 +335,7 @@ html[data-theme="light"] .attendance-nav-meta {
   transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
   min-width: 0;
   box-sizing: border-box;
-  margin-bottom: 12px;
+  margin: 0;
 }
 
 html[data-theme="light"] #attendanceWorkspace .exec-card,
@@ -583,7 +583,7 @@ html[data-theme="light"] .exec-card__body {
    3. OPERATIONAL SCOPE / PROJECT SELECTOR CARD
    ========================================================================== */
 .attendance-scope-card {
-  margin-bottom: 12px;
+  margin: 0;
   padding: 0 !important;
   padding-block: 0 !important;
   box-sizing: border-box;
@@ -672,7 +672,7 @@ html[data-theme="light"] .attendance-scope-badge strong {
   border: 1.5px dashed var(--border);
   background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 94%, transparent), var(--panel));
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.03);
-  margin-bottom: 12px;
+  margin: 0;
 }
 
 html[data-theme="light"] #attendanceWorkspace .attendance-hero-empty,
@@ -786,7 +786,7 @@ html[data-theme="light"] .attendance-hero-pillar__text {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
-  margin-bottom: 12px;
+  margin: 0;
 }
 
 #attendanceWorkspace .attendance-kpi-card,
