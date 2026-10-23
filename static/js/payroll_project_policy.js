@@ -8,6 +8,7 @@
   const version = root.querySelector('#pdPolicyVersion');
   const siteId = document.getElementById('payrollWorkspace')?.dataset.siteId;
   if (!siteId) { status.textContent = 'Pilih satu Project pada filter di atas.'; return; }
+  form.elements.period.value = root.querySelector('#pdContextPeriod')?.value || form.elements.period.value;
   const policyFields = ['project_schedule_days','project_schedule_status','corp_rate_formula','corp_rate_status',
     'daily_treatment','daily_status','external_overtime_treatment','external_overtime_status','source_reference'];
   const settingsFields = ['pay_date','tax_period','bpjs_period','rounding','absence_method','tax_method',
@@ -17,6 +18,9 @@
   let current = null;
   let generation = 0;
   let saving = false;
+  let isDirty = false;
+  let lastLoadedPeriod = '';
+
   const url = () => { const value = new URL(root.dataset.policyEndpoint, location.origin); value.searchParams.set('period', form.elements.period.value); return value; };
   const show = (message, error = false) => { status.textContent = message; status.setAttribute('role', error ? 'alert' : 'status'); };
   const bounds = period => {
@@ -32,6 +36,21 @@
     return node;
   };
   const option = (value, label) => element('option', label, {value});
+
+  function updateKpis(data, periodStr) {
+    const kpiPeriod = root.querySelector('#pdKpiPeriod');
+    const kpiRange = root.querySelector('#pdKpiRange');
+    const kpiStatus = root.querySelector('#pdKpiStatus');
+    const kpiStatusHint = root.querySelector('#pdKpiStatusHint');
+    if (kpiPeriod) kpiPeriod.textContent = (data?.project?.payroll_cutoff_scheme || 'MONTH_END') === 'MID_MONTH' ? '16–15' : '1–Akhir';
+    if (kpiRange) kpiRange.textContent = bounds(periodStr);
+    const openPolicy = Object.entries(data?.project_policy || {}).filter(([key,value])=>key.endsWith('_status')&&value==='UNRESOLVED').length;
+    const openComponents = (data?.components || []).filter(row=>row.mode==='UNRESOLVED').length;
+    const openBpjs = (data?.settings?.bpjs_programs || []).filter(row=>row.status==='OPEN').length;
+    if (kpiStatus) kpiStatus.textContent = data?.saved ? `v${data.saved.version_no} · DRAFT` : 'Belum disimpan';
+    if (kpiStatusHint) kpiStatusHint.textContent = `${openPolicy} policy · ${openComponents} komponen · ${openBpjs} BPJS terbuka`;
+  }
+
   function renderPrograms(programs) {
     const body = root.querySelector('#pdPolicyBpjsPrograms'); body.replaceChildren();
     programs.forEach(program => {
@@ -73,7 +92,7 @@
       if (item.code === 'WORKBOOK_TOTALS') mode.append(option('REFERENCE','Referensi saja'));
       else {
         if (!fixed) mode.append(option('UNRESOLVED','Open'));
-        mode.append(option('CANONICAL','Sumber resmi / approved'));
+        mode.append(option('CANONICAL','Sumber diusulkan / canonical'));
         if (!fixed && !statutory) mode.append(option('INACTIVE','Tidak dipakai periode ini'));
       }
       mode.value = prior.mode; mode.disabled = fixed;
@@ -100,9 +119,14 @@
     try {
       const response = await fetch(url(), {headers:{Accept:'application/json'}, cache:'no-store'});
       const body = await response.json();
-      if (!response.ok || !body.ok) throw new Error(body.reason || 'Policy tidak dapat dimuat.');
+      if (!response.ok || !body.ok) {
+        const errReason = body.reason || 'Policy tidak dapat dimuat.';
+        throw new Error(errReason);
+      }
       if (seq !== generation) return;
       current = body.data;
+      lastLoadedPeriod = period;
+      isDirty = false;
       root.querySelector('#pdPolicyProject').textContent = current.project.name;
       root.querySelector('#pdPolicyEffective').textContent = bounds(period);
       for (const key of policyFields) form.elements[key].value = current.project_policy[key] || '';
@@ -113,12 +137,37 @@
       form.querySelector('#pdPolicySave').disabled = !current.can_save;
       version.textContent = current.saved ? `Versi v${current.saved.version_no} · DRAFT` : 'Belum tersimpan';
       form.hidden = false;
+      updateKpis(current, period);
       show(current.saved ? 'Draft policy tersimpan. Tinjau status dan bukti sebelum merevisi.' : 'Belum ada draft policy untuk periode ini. Isi nilai yang sudah diketahui; sisanya biarkan Open.');
     } catch (error) {
-      if (seq === generation) { current = null; show(`Gagal memuat policy: ${error.message}`, true); }
+      if (seq === generation) {
+        current = null;
+        let msg = error.message;
+        if (msg.includes('SETUP_STORAGE_UNAVAILABLE') || msg.includes('no such table')) {
+          msg = 'Penyimpanan setup policy belum terpasang di database server (migrasi schema diperlukan).';
+        } else if (msg.includes('403') || msg.includes('forbidden')) {
+          msg = 'Akses ditolak: role Anda tidak memiliki izin untuk mengelola setup policy Project ini.';
+        }
+        show(`Gagal memuat policy: ${msg}`, true);
+      }
     }
   }
-  form.elements.period.addEventListener('change', load);
+
+  window.addEventListener('payroll-context-period-change',event=>{
+    const period=event.detail?.period;if(!period)return;
+    if(isDirty&&lastLoadedPeriod&&lastLoadedPeriod!==period&&!window.confirm('Perubahan policy belum disimpan. Ganti periode dan buang perubahan?')){
+      root.querySelector('#pdContextPeriod').value=lastLoadedPeriod;
+      window.dispatchEvent(new CustomEvent('payroll-context-period-reverted',{detail:{period:lastLoadedPeriod}}));return;
+    }
+    form.elements.period.value=period;load();
+  });
+
+  form.addEventListener('input', () => { isDirty = true; });
+  form.addEventListener('change', () => { isDirty = true; });
+  document.getElementById('payrollProjectSelect')?.addEventListener('change', event => {
+    if (isDirty && !window.confirm('Perubahan policy Project belum disimpan. Ganti Project dan buang perubahan?')) {event.preventDefault();event.stopImmediatePropagation();}
+  },true);
+
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (saving || !current?.can_save) return;
@@ -144,13 +193,20 @@
       if (!response.ok || !body.ok) throw new Error(body.reason || 'Draft policy gagal disimpan.');
       if (form.elements.period.value !== period) return;
       current = body.data;
+      isDirty = false;
       version.textContent = `Versi v${current.saved.version_no} · DRAFT`;
       form.elements.reason.value = '';
+      updateKpis(current, period);
       show('Versi draft policy tersimpan. Status observed/open tetap memerlukan verifikasi dan belum mengaktifkan Payroll run.');
-      const reviewPeriod = root.querySelector('#pdReviewPeriod');
-      reviewPeriod.value = period;
-      root.querySelector('#pdReviewReload').click();
-    } catch (error) { show(`Gagal menyimpan policy: ${error.message}`, true); }
+      root.querySelector('#pdReviewReload')?.click();
+      window.dispatchEvent(new CustomEvent('payroll-policy-saved', { detail: { period, version: current.saved.version_no } }));
+    } catch (error) {
+      let msg = error.message;
+      if (msg.includes('SETUP_STALE_VERSION')) {
+        msg = 'Konflik versi: konfigurasi telah diperbarui oleh operator lain. Muat ulang setup sebelum menyimpan.';
+      }
+      show(`Gagal menyimpan policy: ${msg}`, true);
+    }
     finally { saving = false; form.querySelector('#pdPolicySave').disabled = !current?.can_save; }
   });
   load();

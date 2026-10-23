@@ -58,8 +58,10 @@ def test_ds9_legacy_payroll_is_preview_or_read_only_only(tmp_path, monkeypatch):
     historical = presensi._get_payroll_by_id(payroll_id)
     assert historical["is_historical_legacy"] is True
     assert historical["read_only"] is True
-    with pytest.raises(ValueError, match="legacy_payroll_write_retired"):
+    before = presensi._get_payroll_by_id(payroll_id)
+    with pytest.raises(ValueError, match="canonical_payroll_authority_required"):
         presensi._update_payroll_adjustments(payroll_id, 0, 0)
+    assert presensi._get_payroll_by_id(payroll_id) == before
 
 
 def test_ds9_controls_are_gone_and_contract_is_documented(tmp_path, monkeypatch):
@@ -82,8 +84,10 @@ def test_ds9_controls_are_gone_and_contract_is_documented(tmp_path, monkeypatch)
         }
 
     form = {"csrf_token": "ds9-csrf"}
-    assert client.post("/dashboard/admin/settings/payroll-v2/toggle", data=form).status_code == 410
-    assert client.post("/dashboard/admin/settings/payroll-v2/default-policy", data=form).status_code == 410
+    for route in (
+        "toggle", "default-policy", "pilot-runbook", "sync-schedules",
+    ):
+        assert client.post(f"/dashboard/admin/settings/payroll-v2/{route}", data=form).status_code == 410
 
     report = presensi._legacy_retirement_report()
     assert report["contract_version"] == presensi.RETIREMENT_CONTRACT_VERSION

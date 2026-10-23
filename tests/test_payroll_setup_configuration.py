@@ -90,6 +90,21 @@ def policy_api(fixture,method='GET',body=None,key='',site=50300):
         return application.make_response(application.view_functions['payroll_project_policy']())
 
 
+@pytest.mark.parametrize('method', ['GET', 'POST'])
+def test_policy_api_reports_missing_live_storage_as_actionable_503(configured_setup, method):
+    fixture, _source, conn, *_ = configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300")
+    conn.execute('DROP TABLE payroll_setup_configuration_rate_links')
+    conn.execute('DROP TABLE payroll_setup_configuration_employee_links')
+    conn.execute('DROP TABLE payroll_setup_configuration_revisions')
+    conn.commit()
+
+    response = policy_api(fixture, method=method, body=policy_payload() if method == 'POST' else None)
+    assert response.status_code == 503
+    assert response.get_json()['reason'] == 'SETUP_STORAGE_UNAVAILABLE'
+    assert 'belum terpasang' in response.get_json()['message']
+
+
 def test_project_policy_form_revision_is_independent_of_rate_source_and_preserves_links(configured_setup):
     fixture,source,conn,pid,_,_=configured_setup
     conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")

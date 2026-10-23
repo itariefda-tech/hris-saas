@@ -5,6 +5,7 @@ import pytest
 from werkzeug.exceptions import HTTPException
 
 import app as p
+_REAL_RESOLVE_PAY_CYCLE = p._resolve_pay_cycle
 from services.payroll_design import design_contract
 from tests.test_payroll_batch1_safety import payroll  # noqa: F401
 from tests.test_payroll_workspace_browser import workspace_browser  # noqa: F401
@@ -128,6 +129,33 @@ def test_scoped_generate_keeps_official_authority_and_historical_site(projects):
     assert record['site_id'] == 50300
     assert record['official_calculation_source'] == 'approved_timesheet_and_overtime'
     assert record['breakdown']['overtime']['amount'] == pytest.approx(225000)
+
+
+def test_generate_keeps_draft_success_when_secondary_profile_sync_fails(projects, monkeypatch, caplog):
+    payload = {'employee_email':'stage5@test.local', 'period':'2026-07', 'salary_base':6000000}
+    def fail_profile_sync(*_args, **_kwargs):
+        raise RuntimeError('synthetic profile storage failure')
+    monkeypatch.setattr(p, '_upsert_payroll_profile_for_employee', fail_profile_sync)
+
+    first = request_scope(projects, 'payroll_generate', '/api/payroll/generate?site_id=50300',
+        method='POST', payload=payload)
+    assert first.status_code == 200, first.get_data(as_text=True)
+    first_record = first.get_json()['data']
+    assert first_record['status'] == 'draft'
+    assert f"payroll_id={first_record['id']}" in caplog.text
+    assert 'stage5@test.local' not in caplog.text
+
+    # Retrying Generate upserts the same employee/period draft instead of duplicating it.
+    second = request_scope(projects, 'payroll_generate', '/api/payroll/generate?site_id=50300',
+        method='POST', payload=payload)
+    assert second.status_code == 200, second.get_data(as_text=True)
+    assert second.get_json()['data']['id'] == first_record['id']
+    conn = p._db_connect()
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM payroll WHERE employee_email=? AND period=?",
+            ('stage5@test.local', '2026-07')).fetchone()[0] == 1
+    finally:
+        conn.close()
 
 
 def test_scoped_generate_rejects_mixed_site_source_period_without_rewriting_snapshot(projects):
@@ -302,3 +330,197 @@ def test_global_project_browser_unprepared_setup_sources_records_and_reload(proj
     assert static_page.locator('#gmiSetup').is_visible() and static_page.locator('#gmiStart').is_hidden()
     assert static_page.locator('#gmiTabSetup').get_attribute('aria-selected') == 'true'
     no_js.close()
+
+
+def test_payroll_generate_uses_selected_site_cutoff_end_to_end(projects, monkeypatch):
+    """PAY-01 regression: Tenant default MONTH_END + selected Site MID_MONTH.
+    Validates that scoped resolver, authority, and generate use Site MID_MONTH
+    boundaries while unscoped resolution retains tenant MONTH_END.
+    """
+    application, actor, _, _ = projects
+    # Exercise the real resolver, independent of other test monkeypatches.
+    monkeypatch.setattr(p, "_resolve_pay_cycle", _REAL_RESOLVE_PAY_CYCLE)
+
+    conn = p._db_connect()
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300")
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MONTH_END' WHERE id=50311")
+    # Ensure employee 50500 has assignment on site 50300 spanning April-May 2026
+    conn.execute("""UPDATE assignments
+                    SET start_date='2026-01-01', end_date=NULL, status='ACTIVE', site_id=50300
+                    WHERE employee_id=50500""")
+    conn.commit()
+    conn.close()
+
+    # Tenant default is MONTH_END
+    monkeypatch.setattr(
+        p,
+        "_payroll_cycle_cutoff_config",
+        lambda tenant_id: {
+            "payroll_schedule": "MONTH_END",
+            "cutoff_day": 0,
+            "cutoff_time": "23:59",
+            "review_days": 0,
+        },
+    )
+
+    # 1. Unscoped resolver must use tenant default (MONTH_END: 2026-05-01 to 2026-05-31)
+    unscoped_cycle = p._resolve_pay_cycle("stage5@test.local", "2026-05")
+    assert unscoped_cycle["payroll_schedule"] == "MONTH_END"
+    assert unscoped_cycle["period_start"] == "2026-05-01"
+    assert unscoped_cycle["period_end"] == "2026-05-31"
+
+    # 2. Scoped resolver with site 50300 must use site MID_MONTH (2026-04-16 to 2026-05-15)
+    scoped_cycle = p._resolve_pay_cycle("stage5@test.local", "2026-05", site_id=50300)
+    assert scoped_cycle["payroll_schedule"] == "MID_MONTH"
+    assert scoped_cycle["period_start"] == "2026-04-16"
+    assert scoped_cycle["period_end"] == "2026-05-15"
+    assert scoped_cycle["site_id"] == 50300
+
+    # 3. Scoped resolver with site 50311 must use site MONTH_END (2026-05-01 to 2026-05-31)
+    month_cycle = p._resolve_pay_cycle("stage5@test.local", "2026-05", site_id=50311)
+    assert month_cycle["payroll_schedule"] == "MONTH_END"
+    assert month_cycle["period_start"] == "2026-05-01"
+    assert month_cycle["period_end"] == "2026-05-31"
+
+    # 4. Fixture canonical approved & locked Timesheet plus Overtime lock for 16-15.
+    import json
+    now = p._now_ts()
+    conn = p._db_connect()
+    p._ensure_timesheet_schema(conn)
+    p._ensure_overtime_schema(conn)
+    timesheet_key = "canonical-test:50500:2026-04-16:2026-05-15"
+    conn.execute(
+        """
+        INSERT INTO timesheets (
+            timesheet_key, timesheet_version, contract_version, tenant_id,
+            employee_id, employee_user_id, employee_email, client_id, site_id,
+            period_start, period_end, status, attendance_calculation_version,
+            summary_json, source_calculation_ids_json, is_active,
+            submitted_at, approved_at, locked_at, created_at, updated_at
+        ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, '[]', 1,
+                  ?, ?, ?, ?, ?)
+        """,
+        (
+            timesheet_key,
+            p.TIMESHEET_VERSION,
+            50100,
+            50500,
+            50400,
+            "stage5@test.local",
+            50200,
+            50300,
+            "2026-04-16",
+            "2026-05-15",
+            p.ATTENDANCE_CALCULATION_VERSION,
+            json.dumps({
+                "attendance_days": 21,
+                "present_days": 21,
+                "scheduled_work_days": 21,
+                "absent_days": 0,
+                "late_days": 0,
+                "under_minimum_work_days": 0,
+                "off_days": 4,
+                "net_work_minutes": 10080,
+            }),
+            now,
+            now,
+            now,
+            now,
+            now,
+        ),
+    )
+    timesheet_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
+    conn.execute(
+        """
+        INSERT INTO overtime_period_locks (
+            timesheet_id, tenant_id, employee_id, period_start, period_end,
+            lock_version, status, is_active, reason, locked_at, created_at
+        ) VALUES (?, ?, ?, ?, ?, 1, 'locked', 1, 'Payroll cut-off.', ?, ?)
+        """,
+        (timesheet_id, 50100, 50500, "2026-04-16", "2026-05-15", now, now),
+    )
+    conn.commit()
+    conn.close()
+
+    # 5. _canonical_payroll_authority with site_id=50300 must find the MID_MONTH timesheet
+    authority = p._canonical_payroll_authority(
+        50500, "stage5@test.local", "2026-05", actor=actor, site_id=50300
+    )
+    assert authority["timesheet_id"] == timesheet_id
+    assert authority["period_start"] == "2026-04-16"
+    assert authority["period_end"] == "2026-05-15"
+
+    # The same date window on a different Site must not authorize this Project run.
+    conn = p._db_connect()
+    conn.execute("UPDATE timesheets SET site_id=50311 WHERE id=?", (timesheet_id,))
+    conn.commit()
+    conn.close()
+    with pytest.raises(ValueError, match="approved_timesheet_required_for_payroll"):
+        p._canonical_payroll_authority(
+            50500, "stage5@test.local", "2026-05", actor=actor, site_id=50300
+        )
+    conn = p._db_connect()
+    conn.execute("UPDATE timesheets SET site_id=50300 WHERE id=?", (timesheet_id,))
+    conn.commit()
+    conn.close()
+
+    # Without site_id, _canonical_payroll_authority looks for MONTH_END (May 1-31) and fails
+    with pytest.raises(ValueError, match="approved_timesheet_required_for_payroll"):
+        p._canonical_payroll_authority(
+            50500, "stage5@test.local", "2026-05", actor=actor
+        )
+
+    # 6. Generate with site_id=50300 creates MID_MONTH payroll record
+    payload = {
+        "employee_email": "stage5@test.local",
+        "period": "2026-05",
+        "salary_base": 5500000,
+    }
+    response = request_scope(
+        projects,
+        "payroll_generate",
+        "/api/payroll/generate?site_id=50300",
+        method="POST",
+        payload=payload,
+    )
+    assert response.status_code == 200, response.get_data(as_text=True)
+    record = response.get_json()["data"]
+    assert record["site_id"] == 50300
+    assert record["payroll_schedule"] == "MID_MONTH"
+    assert record["period_start"] == "2026-04-16"
+    assert record["period_end"] == "2026-05-15"
+
+
+def test_pay_cycle_rejects_missing_or_foreign_project_instead_of_tenant_fallback(projects, monkeypatch):
+    monkeypatch.setattr(p, "_resolve_pay_cycle", _REAL_RESOLVE_PAY_CYCLE)
+    conn = p._db_connect()
+    conn.execute("INSERT INTO tenants (id,name,slug,organization_type,status,created_at) VALUES (50999,'Foreign','foreign-cutoff','outsourcing_workforce','active',?)", (p._now_ts(),))
+    conn.execute("INSERT INTO sites (id,tenant_id,client_id,name,payroll_cutoff_scheme) VALUES (50999,50999,50200,'Foreign','MONTH_END')")
+    conn.commit()
+    conn.close()
+
+    with pytest.raises(ValueError, match="payroll_site_not_found"):
+        p._resolve_pay_cycle("stage5@test.local", "2026-05", site_id=987654321)
+    with pytest.raises(ValueError, match="payroll_site_tenant_mismatch"):
+        p._resolve_pay_cycle("stage5@test.local", "2026-05", site_id=50999)
+
+
+def test_exclusive_project_generate_rejects_overlapping_cross_site_assignment(projects, monkeypatch):
+    application, actor, _, _ = projects
+    conn = p._db_connect()
+    conn.execute("UPDATE assignments SET site_id=50300, start_date='2026-01-01', end_date=NULL, status='ACTIVE' WHERE id=50700")
+    conn.execute("""INSERT INTO assignments
+        (id,tenant_id,employee_user_id,employee_id,client_id,site_id,start_date,end_date,status,created_at)
+        VALUES (50702,50100,50400,50500,50200,50311,'2026-04-16','2026-05-15','ACTIVE',?)""",
+        (p._now_ts(),))
+    conn.commit()
+    conn.close()
+    selected_site = p._payroll_selected_project(actor, 50300)
+    monkeypatch.setattr(p, '_resolve_pay_cycle', lambda *args, **kwargs: {
+        'period_start':'2026-04-16', 'period_end':'2026-05-15'
+    })
+    with pytest.raises(HTTPException) as error:
+        p._payroll_require_project_employee(
+            actor, selected_site, "stage5@test.local", "2026-05", exclusive=True
+        )
+    assert error.value.code == 403

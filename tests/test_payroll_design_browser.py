@@ -8,11 +8,28 @@ from services.payroll_setup_configuration import SetupConfigurationService
 from tests.test_payroll_workspace_browser import workspace_browser  # noqa: F401
 
 
+def test_payroll_draft_source_labels_never_claim_approval():
+    root = Path(p.__file__).resolve().parent
+    for name in ('payroll_project_policy.js', 'payroll_setup_configuration.js'):
+        source = (root / 'static/js' / name).read_text(encoding='utf-8')
+        assert 'Sumber resmi / approved' not in source
+        assert 'Sumber diusulkan / canonical' in source
+
+
 def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configured_setup,workspace_browser):
     fixture,source,conn,pid,pid2,other=configured_setup
     page,_,_,_=workspace_browser
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300',wait_until='networkidle')
     assert page.locator('#pdSetupPeriod').input_value()=='2026-07'
+    assert page.locator('#pdContextPeriod').input_value()=='2026-07'
+    assert page.locator('#pdKpiPeriod').inner_text()=='16–15'
+    assert 'Belum ada konfigurasi tersimpan' in page.locator('#pdMessage').inner_text()
+    assert page.locator('#pdStatus').get_attribute('data-state')=='info'
+    assert page.locator('#pdRetry').is_hidden()
+    assert page.locator('[data-pd-binder-tab="policy"]').get_attribute('aria-selected')=='true'
+    page.locator('[data-pd-binder-tab="review"]').click()
+    assert page.locator('#pdPolicyReview').is_visible()
+    page.locator('[data-pd-binder-tab="employee"]').click()
     assert page.locator('#pdRounding').input_value()=='HALF_UP_IDR'
     page.locator('#pdTabSources').click()
     assert page.locator('#pdTaxMethod').input_value()=='GROSS'
@@ -28,6 +45,8 @@ def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configur
     assert source['rates'][0]['components'][-1]['value'] is None
     assert page.locator('#pdCanonicalPosition').input_value()==str(pid)
     page.locator('[data-component="BASE"]').fill('3600000')
+    page.locator('#pdTabResult').click()
+    page.locator('#pdReason').fill('Review employee compensation in disposable fixture.')
     posted=[]
     page.on('request',lambda request:posted.append(request.url) if request.method=='POST' and '/api/payroll/' in request.url else None)
     with page.expect_response(lambda r:'/api/payroll/setup/configuration?' in r.url and r.request.method=='POST') as saved:
@@ -37,7 +56,10 @@ def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configur
     assert saved.value.json()['data']['saved']['state']=='DRAFT'
     assert '/api/payroll/compensation' in posted[0] and '/api/payroll/setup/configuration?' in posted[1]
     assert 'versi 1' in page.locator('#pdResults').inner_text().lower()
-    page.reload(wait_until='networkidle');page.locator('#pdEmployee').select_option('50500');page.locator('#pdTabComponents').click()
+    page.reload(wait_until='networkidle')
+    assert 'Konfigurasi Setup versi 1 berhasil dimuat' in page.locator('#pdMessage').inner_text()
+    assert page.locator('#pdStatus').get_attribute('data-state')=='success' and page.locator('#pdRetry').is_hidden()
+    page.locator('[data-pd-binder-tab="employee"]').click();page.locator('#pdEmployee').select_option('50500');page.locator('#pdTabComponents').click()
     assert page.locator('[data-component="BASE"]').input_value()=='3600000'
     assert page.locator('#pdCanonicalPosition').input_value()==str(pid)
     assert 'DRAFT' in page.locator('#pdCompensationStatus').inner_text()
@@ -45,12 +67,15 @@ def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configur
     page.locator('#pdTabConfig').click();page.locator('#pdEmployee').select_option('50501');page.locator('#pdPosition').select_option('07:DANRU');page.locator('#pdTabComponents').click();page.locator('#pdUseReference').click()
     assert page.locator('#pdCanonicalPosition').input_value()==str(pid2)
     page.locator('[data-component="BASE"]').fill('4100000')
+    page.locator('#pdTabResult').click();page.locator('#pdReason').fill('Review second employee compensation in disposable fixture.')
     with page.expect_response(lambda r:'/api/payroll/setup/configuration?' in r.url and r.request.method=='POST') as second:
         page.locator('#pdSave').click()
     assert second.value.status==200 and second.value.json()['data']['saved']['version_no']==2
     page.locator('#pdTabConfig').click();page.locator('#pdEmployee').select_option('50500');page.locator('#pdTabComponents').click()
     assert page.locator('[data-component="BASE"]').input_value()=='3600000'
     page.locator('[data-component="BASE"]').fill('3700000')
+    page.locator('#pdTabResult').click()
+    page.locator('#pdReason').fill('Retry employee compensation version in disposable fixture.')
     def reject_configuration(route):
         if route.request.method=='POST':route.fulfill(status=503,json={'ok':False,'reason':'temporary configuration failure'})
         else:route.continue_()
@@ -64,8 +89,9 @@ def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configur
         page.locator('#pdSave').click()
     assert retried.value.status==200,retried.value.text()
     assert conn.execute('SELECT COUNT(*) FROM payroll_compensation_revisions').fetchone()[0]==drafts
-    page.reload(wait_until='networkidle');page.locator('#pdEmployee').select_option('50500');page.locator('#pdTabComponents').click()
+    page.reload(wait_until='networkidle');page.locator('[data-pd-binder-tab="employee"]').click();page.locator('#pdEmployee').select_option('50500');page.locator('#pdTabComponents').click()
     assert page.locator('[data-component="BASE"]').input_value()=='3700000'
+    page.locator('#pdTabResult').click();page.locator('#pdReason').fill('Check employee setup in disposable fixture.')
     with page.expect_response(lambda r:'/api/payroll/setup?' in r.url and r.request.method=='POST') as checked:
         page.locator('#pdCalculate').click()
     assert checked.value.status==200 and checked.value.json()['data']['final_net_pay'] is None
@@ -86,6 +112,7 @@ def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configur
                 if screenshots:page.screenshot(path=str(Path(screenshots)/f'configuration-{panel}-{theme}-{width}.png'),full_page=True)
     assert 'simulasi' not in page.locator('#gmiDesign').inner_text().lower()
     assert 'contoh' not in page.locator('#gmiDesign').inner_text().lower()
+    page.once('dialog',lambda dialog:dialog.accept())
     with page.expect_navigation(wait_until='networkidle'):page.locator('#payrollProjectSelect').select_option(str(other))
     assert page.locator('#pdForm').is_hidden() and page.locator('#payrollSetupScopeAlert').is_visible()
 
@@ -98,8 +125,9 @@ def test_site_period_policy_review_drafts_render_in_setup_payroll(configured_set
     SetupConfigurationService(conn,fixture[1].tenant_id,other_site,other_source).create_unresolved_review_draft(
         fixture[1].id,'2026-05','review-ui-browser-002','Other Site awaits owner verification.')
     page,_,_,_=workspace_browser
-    page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
-    assert page.locator('#pdReviewPeriod').input_value()=='2026-05'
+    page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-05',wait_until='networkidle')
+    assert page.locator('#pdContextPeriod').input_value()=='2026-05'
+    page.locator('[data-pd-binder-tab="review"]').click()
     with page.expect_response(lambda r:'/api/payroll/setup/review-drafts?' in r.url) as response:
         page.locator('#pdReviewReload').click()
     assert response.value.status==200,response.value.text()
@@ -124,6 +152,10 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
     conn.commit()
     page,_,_,_=workspace_browser
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&review_period=2026-07',wait_until='networkidle')
+    page.locator('[data-pd-binder-tab="employee"]').click()
+    page.locator('#pdEmployee').select_option('50500');page.locator('#pdPosition').select_option('07:SO');page.locator('#pdTabComponents').click();page.locator('#pdUseReference').click()
+    page.locator('[data-component="BASE"]').fill('3210000')
+    page.locator('[data-pd-binder-tab="policy"]').click()
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
     assert 'PT. PRIMA MAKMUR BITUNG' in page.locator('#pdPolicyProject').inner_text()
     assert '2026-06-16 — 2026-07-15' in page.locator('#pdPolicyEffective').inner_text()
@@ -137,6 +169,9 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
         page.locator('#pdPolicySave').click()
     assert saved.value.status==200,saved.value.text()
     assert 'v1 · DRAFT' in page.locator('#pdPolicyVersion').inner_text()
+    page.locator('[data-pd-binder-tab="employee"]').click();page.locator('#pdTabComponents').click()
+    assert page.locator('[data-component="BASE"]').input_value()=='3210000'
+    page.locator('[data-pd-binder-tab="policy"]').click()
     page.wait_for_function("document.querySelector('#pdReviewStatus').textContent.includes('1 draft policy ditemukan')")
     page.reload(wait_until='networkidle')
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
@@ -148,17 +183,24 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
 def test_storage_unavailable_disables_server_save_and_load_failure_clears_state(pmr_setup,workspace_browser):
     page,_,_,_=workspace_browser
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07',wait_until='networkidle')
+    page.locator('[data-pd-binder-tab="employee"]').click()
     page.locator('#pdPosition').select_option('07:SO')
     assert page.locator('#pdSave').is_disabled()
     assert 'Migrasi' in page.locator('#pdStorageNote').inner_text()
     page.route('**/api/payroll/setup/configuration?*',lambda route:route.fulfill(status=503,json={'ok':False,'reason':'configuration unavailable'}))
-    page.locator('#pdSetupPeriod').fill('2026-08')
-    page.wait_for_function("document.querySelector('#pdMessage').textContent.includes('tidak dapat dimuat')")
+    page.once('dialog', lambda dialog: dialog.accept())
+    with page.expect_event('dialog') as period_dialog:
+        page.locator('#pdContextPeriod').fill('2026-08')
+    assert 'belum disimpan' in period_dialog.value.message
+    page.wait_for_function("document.querySelector('#pdMessage').textContent.includes('belum berhasil dimuat')")
+    assert page.locator('#pdStatus').get_attribute('data-state')=='error'
+    assert page.locator('#pdRetry').is_visible()
     assert page.locator('#pdSave').is_disabled()
-    assert page.locator('#pdPosition').input_value()==''
+    assert page.locator('#pdPosition').input_value()=='07:SO'
+    assert page.locator('#pdContextPeriod').input_value()=='2026-07'
     page.unroute('**/api/payroll/setup/configuration?*')
     page.locator('#pdRetry').click();page.locator('#pdForm').wait_for()
-    assert page.locator('#pdSetupPeriod').input_value()=='2026-07'
+    assert page.locator('#pdContextPeriod').input_value()=='2026-07'
 
 
 def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallback(configured_setup,workspace_browser):
@@ -172,6 +214,7 @@ def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallba
     c.execute('INSERT INTO employee_rosters ('+','.join(roster)+') VALUES ('+','.join('?' for _ in roster)+')',list(roster.values()));c.commit()
     page,_,_,_=workspace_browser
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300',wait_until='networkidle')
+    page.locator('[data-pd-binder-tab="employee"]').click()
     with page.expect_response(lambda r:'/api/attendance/employee-summary?' in r.url) as read:
         page.locator('#pdEmployee').select_option('50500')
     assert read.value.status==200 and read.value.json()['data']['employee_id']==50500
@@ -181,7 +224,7 @@ def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallba
     page.locator('#pdPosition').select_option('07:SO')
     assert page.locator('#pdFormulaDivisor').inner_text()=='—'
     assert page.locator('#pdPresentDays').inner_text()=='1'  # Lookup 20 is a different field.
-    page.reload(wait_until='networkidle');page.locator('#pdEmployee').select_option('50500')
+    page.reload(wait_until='networkidle');page.locator('[data-pd-binder-tab="employee"]').click();page.locator('#pdEmployee').select_option('50500')
     page.wait_for_function("document.querySelector('#pdPresentDays').textContent==='1'")
     page.locator('#pdEmployee').select_option('50501')
     page.wait_for_function("document.querySelector('#pdPresentDays').textContent==='0'")
@@ -209,7 +252,9 @@ def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallba
     page.wait_for_function("document.querySelector('#pdPresentDays').textContent==='0'")
     page.evaluate('async () => {window.releaseOldAttendance();await new Promise(resolve=>setTimeout(resolve,50));window.restoreAttendanceFetch();}')
     assert page.locator('#pdPresentDays').inner_text()=='0'
-    page.locator('#pdSetupPeriod').fill('2026-08')
+    page.once('dialog', lambda dialog: dialog.accept())
+    with page.expect_event('dialog') as period_dialog:
+        page.locator('#pdContextPeriod').fill('2026-08')
     page.wait_for_function("document.querySelector('#pdEffectiveTo').value==='2026-08-15'")
     page.wait_for_function("document.querySelector('#pdPresentDays').textContent==='0'")
     for width in (1440,390):
