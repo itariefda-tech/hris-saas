@@ -1181,3 +1181,36 @@ def test_project_attendance_filters_and_corrections_projection(project_workspace
         assert type_checkout.status_code == 200
         assert b"Belum ada Attendance event" in type_checkout.data
 
+
+
+def test_project_scheduling_roster_and_patrol_ui_contracts(project_workspace_db):
+    flask_app = presensi.create_app()
+    flask_app.config.update(TESTING=True)
+
+    with flask_app.test_client() as client:
+        _login(client)
+
+        # 1. Roster workspace renders parent binder tab and project-workspace section
+        roster_resp = client.get("/dashboard/admin/projects/901/scheduling")
+        assert roster_resp.status_code == 200
+        assert b'class="project-workspace project-roster-workspace"' in roster_resp.data
+        # Ensure roster_workspace.css does not clobber project-parent-tab globally
+        with open("static/css/roster_workspace.css", "rb") as css_f:
+            css_data = css_f.read()
+        assert b".roster-method-panel .tab-btn.hr-binder-tab" in css_data
+        assert b"\n.tab-btn.hr-binder-tab {" not in css_data
+
+        # 2. Patrol workspace renders with correct breadcrumb, no negative margin binder-frame, and filtered queries
+        patrol_resp = client.get("/dashboard/admin/projects/901/patrol?from=2026-09-07&to=2026-09-07&category=incident")
+        assert patrol_resp.status_code == 200
+        # Breadcrumb shows Patroli, not Workforce
+        assert b"<span>/</span><span>Patroli</span>" in patrol_resp.data
+        assert b"<span>/</span><span>Workforce</span>" not in patrol_resp.data
+        # Uses clean .project-patrol-workspace without .project-binder-frame clipping
+        assert b'class="project-patrol-workspace"' in patrol_resp.data
+        assert b'class="project-binder-frame project-patrol-workspace"' not in patrol_resp.data
+        # KPI cards present
+        assert b"Total Kejadian" in patrol_resp.data
+        assert b"Selesai / Teratasi" in patrol_resp.data
+        assert b"Dalam Penanganan" in patrol_resp.data
+        assert b"Insiden Kritis" in patrol_resp.data
