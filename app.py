@@ -9567,7 +9567,9 @@ def create_app() -> Flask:
         if not _payroll_employee_access_allowed(user, employee_email):
             return _json_forbidden()
 
-        selected_project = _payroll_selected_project(user, request.args.get("site_id"))
+        selected_project = _payroll_selected_project(
+            user, (data.get("site_id") if isinstance(data, dict) else None) or request.args.get("site_id")
+        )
 
         try:
             salary_base = float(salary_base)
@@ -9609,12 +9611,19 @@ def create_app() -> Flask:
                 actor=user,
                 project_site_id=selected_project["id"] if selected_project else None,
             )
-            _upsert_payroll_profile_for_employee(
-                employee_email,
-                salary_base=salary_base,
-                potongan_telat_rate=potongan_telat_rate,
-                potongan_absen_rate=potongan_absen_rate,
-            )
+            try:
+                _upsert_payroll_profile_for_employee(
+                    employee_email,
+                    salary_base=salary_base,
+                    potongan_telat_rate=potongan_telat_rate,
+                    potongan_absen_rate=potongan_absen_rate,
+                )
+            except Exception as profile_err:
+                app.logger.warning(
+                    "Profile sync non-fatal warning after payroll generate for payroll_id=%s: %s",
+                    payroll_id,
+                    profile_err,
+                )
             payroll_record = _get_payroll_by_employee_period(employee_email, period)
             if payroll_record:
                 _log_audit_event(
@@ -9882,11 +9891,16 @@ def create_app() -> Flask:
                 conn.execute("PRAGMA query_only=ON")
                 conn.execute("BEGIN")
             data = service.policy_contract(period)
-            data["project"] = {"id":project["id"], "name":project["name"]}
+            data["project"] = {"id":project["id"], "name":project["name"],
+                "payroll_cutoff_scheme": project.get("payroll_cutoff_scheme") or "MONTH_END"}
             data["can_save"] = bool(service.available() and _tenant_user_has_permission(user, "manage_payroll"))
             response = jsonify(ok=True, data=data)
             response.headers["Cache-Control"] = "no-store"
             return response
+        except sqlite3.OperationalError as exc:
+            if "no such table" in str(exc).lower():
+                return jsonify(ok=False, reason="SETUP_STORAGE_UNAVAILABLE", message="Tabel payroll_setup_configuration_revisions belum terpasang di database."), 503
+            raise
         except SetupConfigurationError as exc:
             return jsonify(ok=False, reason=exc.code), exc.http_status
         except (TypeError, ValueError, KeyError):
@@ -45647,6 +45661,7 @@ def _approved_timesheet_for_period(
     period_start: str,
     period_end: str,
     actor: User | None = None,
+    project_site_id: int | None = None,
 ) -> dict | None:
     start_key = _normalize_date_input(period_start)
     end_key = _normalize_date_input(period_end)
@@ -45655,20 +45670,25 @@ def _approved_timesheet_for_period(
     conn = _db_connect()
     try:
         _ensure_timesheet_schema(conn)
+        site_clause = " AND site_id = ?" if project_site_id is not None else ""
+        params: tuple[object, ...] = (employee_id, start_key, end_key)
+        if project_site_id is not None:
+            params += (int(project_site_id),)
         row = conn.execute(
-            """
+            f"""
             SELECT *
             FROM timesheets
             WHERE employee_id = ?
               AND period_start = ?
               AND period_end = ?
+              {site_clause}
               AND status = 'approved'
               AND is_active = 1
               AND locked_at IS NOT NULL
             ORDER BY timesheet_version DESC, id DESC
             LIMIT 1
             """,
-            (employee_id, start_key, end_key),
+            params,
         ).fetchone()
         if not row:
             return None
@@ -74639,13 +74659,14 @@ def _canonical_payroll_authority(
     period: str,
     *,
     actor: User | None = None,
+    site_id: int | None = None,
 ) -> dict:
     """Resolve the immutable DS-3/DS-4 authority required by DS-5 Payroll."""
     canonical_employee_id = int(employee_id or 0)
     if not canonical_employee_id:
         raise ValueError("payroll_employee_not_found")
     email_key = str(employee_email or "").strip().lower()
-    pay_cycle = _resolve_pay_cycle(email_key, period)
+    pay_cycle = _resolve_pay_cycle(email_key, period, site_id=site_id)
     if pay_cycle.get("cutoff_status") == "OPEN":
         raise ValueError("payroll_attendance_cutoff_not_reached")
     timesheet = _approved_timesheet_for_period(
@@ -74653,6 +74674,7 @@ def _canonical_payroll_authority(
         period_start=pay_cycle["period_start"],
         period_end=pay_cycle["period_end"],
         actor=actor,
+        project_site_id=site_id,
     )
     if not timesheet or not timesheet.get("locked_at"):
         raise ValueError("approved_timesheet_required_for_payroll")
@@ -74746,9 +74768,10 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
                        potongan_telat_rate: float = 50000,
                        potongan_absen_rate: float = 100000,
                        advanced_config: dict | None = None,
-                       canonical_authority: dict | None = None) -> dict:
+                       canonical_authority: dict | None = None,
+                       site_id: int | None = None) -> dict:
     """Calculate payroll for an employee through the shared payroll engine."""
-    pay_cycle = _resolve_pay_cycle(employee_email, period)
+    pay_cycle = _resolve_pay_cycle(employee_email, period, site_id=site_id)
     payroll_scheme = _normalize_payroll_scheme(pay_cycle.get("payroll_scheme"))
     attendance_summary = _calculate_attendance_summary_by_cycle(
         employee_email,
@@ -74893,8 +74916,8 @@ def _calculate_payroll(employee_email: str, period: str, salary_base: float,
     return payroll_data
 
 
-def _resolve_payroll_policy_for_employee(employee_email: str, period: str) -> dict:
-    return _resolve_pay_cycle(employee_email, period).get("policy") or DEFAULT_ATTENDANCE_POLICY.copy()
+def _resolve_payroll_policy_for_employee(employee_email: str, period: str, *, site_id: int | None = None) -> dict:
+    return _resolve_pay_cycle(employee_email, period, site_id=site_id).get("policy") or DEFAULT_ATTENDANCE_POLICY.copy()
 
 
 def _payroll_cycle_cutoff_config(tenant_id: int | None) -> dict:
@@ -74992,7 +75015,7 @@ def _payroll_cycle_with_cutoff(cycle: dict, config: dict, *, now: datetime | Non
     }
 
 
-def _resolve_pay_cycle(employee_email: str, period: str) -> dict:
+def _resolve_pay_cycle(employee_email: str, period: str, *, site_id: int | None = None) -> dict:
     """Resolve the policy-backed payroll cycle for an employee and period."""
     period_key = _normalize_period_input(period)
     if not period_key:
@@ -75002,6 +75025,21 @@ def _resolve_pay_cycle(employee_email: str, period: str) -> dict:
     employee_row = _employee_by_email(email_key, only_active=False)
     cycle_config = _payroll_cycle_cutoff_config(int(_row_get(employee_row, "tenant_id") or 0) or None)
     configured_schedule = cycle_config["payroll_schedule"]
+
+    canonical_site_id = int(site_id) if site_id is not None and str(site_id).isdigit() else None
+    effective_schedule = configured_schedule
+    site_row = _get_site_by_id(canonical_site_id) if canonical_site_id else None
+    site_dict = dict(site_row) if site_row else None
+    if canonical_site_id is not None:
+        if not site_dict:
+            raise ValueError("payroll_site_not_found")
+        employee_tenant_id = int(_row_get(employee_row, "tenant_id") or 0)
+        site_tenant_id = int(site_dict.get("tenant_id") or 0)
+        if not employee_tenant_id or site_tenant_id != employee_tenant_id:
+            raise ValueError("payroll_site_tenant_mismatch")
+    if site_dict and site_dict.get("payroll_cutoff_scheme"):
+        effective_schedule = _normalize_payroll_schedule(site_dict.get("payroll_cutoff_scheme"))
+
     month_start, month_end = _month_bounds(period_key)
     mid_info = _payroll_period_info(period_key, PAYROLL_SCHEDULE_MID_MONTH)
     mid_start = datetime.fromisoformat(mid_info["period_start"]).date()
@@ -75016,19 +75054,14 @@ def _resolve_pay_cycle(employee_email: str, period: str) -> dict:
     for date_key in candidate_dates:
         assignment = _assignment_for_employee_date(email_key, date_key)
         if assignment:
-            initial_policy = _resolve_attendance_policy(
-                assignment.get("site_id"),
-                assignment.get("client_id"),
-                _canonical_employee_shift_id(
-                    int(assignment.get("employee_user_id") or 0) or None,
-                    date_key,
-                ),
-                date_key,
-            )
-            cycle = _payroll_cycle_with_cutoff(_payroll_period_info(period_key, configured_schedule), cycle_config)
+            if canonical_site_id is not None and int(assignment.get("site_id") or 0) != canonical_site_id:
+                continue
+            target_site_id = canonical_site_id if canonical_site_id is not None else assignment.get("site_id")
+            target_client_id = assignment.get("client_id") or (site_dict.get("client_id") if site_dict else None)
+            cycle = _payroll_cycle_with_cutoff(_payroll_period_info(period_key, effective_schedule), cycle_config)
             policy = _resolve_attendance_policy(
-                assignment.get("site_id"),
-                assignment.get("client_id"),
+                target_site_id,
+                target_client_id,
                 _canonical_employee_shift_id(
                     int(assignment.get("employee_user_id") or 0) or None,
                     cycle["pay_date"],
@@ -75041,8 +75074,8 @@ def _resolve_pay_cycle(employee_email: str, period: str) -> dict:
                     "payroll_scheme": _normalize_payroll_scheme(policy.get("payroll_scheme")),
                     "policy": policy,
                     "policy_id": policy.get("policy_id"),
-                    "site_id": assignment.get("site_id"),
-                    "client_id": assignment.get("client_id"),
+                    "site_id": target_site_id,
+                    "client_id": target_client_id,
                     "shift_id": _canonical_employee_shift_id(
                         int(assignment.get("employee_user_id") or 0) or None,
                         cycle["pay_date"],
@@ -75051,18 +75084,19 @@ def _resolve_pay_cycle(employee_email: str, period: str) -> dict:
                 }
             )
             return cycle
-    client_id, site_id = _enterprise_scope_for_employee_email(email_key)
-    initial_policy = _resolve_attendance_policy(site_id, client_id, None, month_end.strftime("%Y-%m-%d"))
-    cycle = _payroll_cycle_with_cutoff(_payroll_period_info(period_key, configured_schedule), cycle_config)
-    policy = _resolve_attendance_policy(site_id, client_id, None, cycle["pay_date"])
+    client_id, fallback_site_id = _enterprise_scope_for_employee_email(email_key)
+    target_site_id = canonical_site_id if canonical_site_id is not None else fallback_site_id
+    target_client_id = (site_dict.get("client_id") if site_dict else None) or client_id
+    cycle = _payroll_cycle_with_cutoff(_payroll_period_info(period_key, effective_schedule), cycle_config)
+    policy = _resolve_attendance_policy(target_site_id, target_client_id, None, cycle["pay_date"])
     cycle.update(
         {
             "period": period_key,
             "payroll_scheme": _normalize_payroll_scheme(policy.get("payroll_scheme")),
             "policy": policy,
             "policy_id": policy.get("policy_id"),
-            "site_id": site_id,
-            "client_id": client_id,
+            "site_id": target_site_id,
+            "client_id": target_client_id,
             "shift_id": None,
             "cutoff_config": cycle_config,
         }
@@ -75143,7 +75177,7 @@ def _payroll_require_project_employee(user: User, site: dict, employee_email: st
                                       raw_period: object, *, exclusive: bool = False) -> None:
     from services.payroll_scope import employee_in_project
 
-    period = (_resolve_pay_cycle(employee_email, _normalize_period_input(raw_period))
+    period = (_resolve_pay_cycle(employee_email, _normalize_period_input(raw_period), site_id=site.get("id"))
               if exclusive else _payroll_project_period(user, raw_period, selected_site=site))
     conn = _db_connect()
     try:
@@ -75158,8 +75192,10 @@ def _payroll_require_project_employee(user: User, site: dict, employee_email: st
 
 
 def _payroll_require_project_record(user: User, record: dict) -> None:
-    site = _payroll_selected_project(user, request.args.get("site_id"))
-    if site and int(record.get("site_id") or 0) != int(site["id"]):
+    raw_site_id = request.args.get("site_id") or (request.is_json and request.get_json(silent=True) and request.get_json(silent=True).get("site_id"))
+    site = _payroll_selected_project(user, raw_site_id)
+    record_site = int(record.get("site_id") or record.get("branch_id") or 0)
+    if site and record_site != int(site["id"]):
         abort(403)
 
 
@@ -75242,7 +75278,7 @@ def _create_payroll_record(
         # Calculate payroll
         canonical_authority = (
             _canonical_payroll_authority(
-                int(employee["id"]), employee_email, period, actor=actor
+                int(employee["id"]), employee_email, period, actor=actor, site_id=project_site_id
             )
             if require_canonical
             else None
@@ -75255,6 +75291,7 @@ def _create_payroll_record(
             potongan_absen_rate=potongan_absen_rate,
             advanced_config=advanced_config,
             canonical_authority=canonical_authority,
+            site_id=project_site_id,
         )
 
         if existing:
@@ -100734,129 +100771,24 @@ def admin_bp() -> Blueprint:
         user = _current_user()
         _require_hr_superadmin(user)
         return "Payroll V2 control retired; canonical Payroll is mandatory.", 410
-        tenant_id = _resolve_tenant_id_for_user(user)
-        if not tenant_id:
-            flash("Tenant tidak ditemukan untuk Payroll V2.")
-            return redirect(url_for("admin.settings", tab="opr_readiness"))
-        env_override = os.getenv("SHIFT_WORKMODE_PAYROLL_V2", "").strip()
-        if env_override:
-            flash("Payroll V2 dikunci oleh env SHIFT_WORKMODE_PAYROLL_V2; ubah env untuk rollback global.")
-            return redirect(url_for("admin.settings", tab="opr_readiness"))
-        enabled_values = request.form.getlist(TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2)
-        enabled = "1" in enabled_values
-        before = _shift_workmode_payroll_v2_enabled(tenant_id)
-        readiness = _payroll_v2_cutover_readiness(tenant_id)
-        if enabled and not before and not readiness.get("ready"):
-            blockers = readiness.get("blockers") or ["Pre-cutover checklist belum ready."]
-            flash("Payroll V2 belum bisa diaktifkan: " + "; ".join(blockers[:3]))
-            return redirect(url_for("admin.settings", tab="opr_readiness"))
-        _set_shift_workmode_payroll_v2_enabled(tenant_id, enabled)
-        _log_audit_event(
-            entity_type="tenant_setting",
-            entity_id=tenant_id,
-            action="UPDATE",
-            actor=user,
-            summary="Payroll V2 cutover toggle diperbarui.",
-            details={
-                "tenant_id": tenant_id,
-                "before": before,
-                "after": enabled,
-                "setting": TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2,
-                "official_source": "work_plan" if enabled else "attendance_summary_by_cycle",
-                "rollback": f"Set {TENANT_SETTING_ENABLE_SHIFT_WORKMODE_PAYROLL_V2}=0",
-                "readiness_status": readiness.get("status"),
-                "readiness_counts": readiness.get("counts"),
-                "readiness_blockers": readiness.get("blockers"),
-                "readiness_warnings": readiness.get("warnings"),
-            },
-        )
-        flash("Payroll V2 aktif: payroll resmi memakai work plan." if enabled else "Payroll V2 rollback: payroll resmi kembali baseline.")
-        return redirect(url_for("admin.settings", tab="opr_readiness"))
 
     @bp.route("/settings/payroll-v2/default-policy", methods=["POST"])
     def settings_payroll_v2_default_policy():
         user = _current_user()
         _require_hr_superadmin(user)
         return "Payroll V2 default policy retired; canonical Payroll is mandatory.", 410
-        tenant_id = _resolve_tenant_id_for_user(user)
-        if not tenant_id:
-            flash("Tenant tidak ditemukan untuk Payroll V2 default policy.")
-            return redirect(url_for("admin.settings", tab="opr_readiness"))
-        env_policy = os.getenv("PAYROLL_V2_DEFAULT_POLICY", "").strip()
-        if env_policy:
-            flash("Payroll V2 default policy dikunci oleh env PAYROLL_V2_DEFAULT_POLICY.")
-            return redirect(url_for("admin.settings", tab="opr_readiness"))
-        before = _payroll_v2_default_policy_mode(tenant_id)
-        after = _normalize_payroll_v2_default_policy(request.form.get(TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY))
-        _set_payroll_v2_default_policy_mode(tenant_id, after)
-        _log_audit_event(
-            entity_type="tenant_setting",
-            entity_id=tenant_id,
-            action="UPDATE_PAYROLL_V2_DEFAULT_POLICY",
-            actor=user,
-            summary="Payroll V2 default policy diperbarui.",
-            details={
-                "tenant_id": tenant_id,
-                "before": before,
-                "after": after,
-                "setting": TENANT_SETTING_PAYROLL_V2_DEFAULT_POLICY,
-            },
-        )
-        flash("Payroll V2 default policy diperbarui.")
-        return redirect(url_for("admin.settings", tab="opr_readiness"))
 
     @bp.route("/settings/payroll-v2/pilot-runbook", methods=["POST"])
     def settings_payroll_v2_pilot_runbook():
         user = _current_user()
         _require_hr_superadmin(user)
         return "Payroll V2 pilot runbook retired.", 410
-        tenant_id = _resolve_tenant_id_for_user(user)
-        if not tenant_id:
-            flash("Tenant tidak ditemukan untuk pilot runbook.")
-            return redirect(url_for("admin.settings", tab="opr_readiness"))
-        period = _normalize_period_input(request.form.get("period")) or _today_key()[:7]
-        checklist = {
-            "attendance": request.form.get("smoke_attendance") == "1",
-            "roster": request.form.get("smoke_roster") == "1",
-            "payroll": request.form.get("smoke_payroll") == "1",
-            "export": request.form.get("smoke_export") == "1",
-            "employee_v2": request.form.get("smoke_employee_v2") == "1",
-            "rollback": request.form.get("smoke_rollback") == "1",
-            "note": request.form.get("note"),
-        }
-        result = _record_payroll_v2_pilot_runbook(
-            tenant_id=tenant_id,
-            actor=user,
-            period=period,
-            checklist=checklist,
-        )
-        flash(f"Pilot runbook Payroll V2 tersimpan: {result['status']}.")
-        return redirect(url_for("admin.settings", tab="opr_readiness"))
 
     @bp.route("/settings/payroll-v2/sync-schedules", methods=["POST"])
     def settings_payroll_v2_sync_schedules():
         user = _current_user()
         _require_hr_superadmin(user)
         return "Payroll V2 schedule sync retired; Employee Roster is canonical.", 410
-        tenant_id = _resolve_tenant_id_for_user(user)
-        if not tenant_id:
-            flash("Tenant tidak ditemukan untuk sync schedule.")
-            return redirect(url_for("admin.settings", tab="opr_readiness"))
-        period, date_from, date_to = _roster_month_bounds(request.form.get("period"))
-        site_raw = (request.form.get("site_id") or "").strip()
-        site_id = int(site_raw) if site_raw.isdigit() else None
-        dry_run = request.form.get("dry_run") == "1"
-        result = _sync_employee_schedules_to_rosters(
-            tenant_id=tenant_id,
-            date_from=date_from,
-            date_to=date_to,
-            actor=user,
-            site_id=site_id,
-            dry_run=dry_run,
-        )
-        action = "Dry-run" if dry_run else "Sync"
-        flash(f"{action} schedule ke roster {period}: {result['created_or_updated']} dari {result['processed']} diproses.")
-        return redirect(url_for("admin.settings", tab="opr_readiness"))
 
     @bp.route("/settings/shift-workmode/shifts/create", methods=["POST"])
     def settings_shift_master_create():

@@ -53,6 +53,63 @@
 .payroll-workspace .exec-card.payroll-scope-card { margin: 0; }
 .payroll-workspace [hidden] { display: none !important; }
 
+/* Setup Payroll status: persistent context, with retry shown only after load errors. */
+.payroll-workspace .pd-status {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 92%, var(--accent) 8%);
+  color: var(--text);
+}
+.payroll-workspace .pd-status__marker {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3b82f6;
+  box-shadow: 0 0 0 4px color-mix(in srgb, #3b82f6 16%, transparent);
+}
+.payroll-workspace .pd-status__content { min-width: 0; }
+.payroll-workspace .pd-status__eyebrow {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .06em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.payroll-workspace .pd-status #pdMessage {
+  margin: 2px 0 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.payroll-workspace .pd-status[data-state="success"] {
+  border-color: color-mix(in srgb, #10b981 32%, var(--border));
+  background: color-mix(in srgb, var(--panel) 92%, #10b981 8%);
+}
+.payroll-workspace .pd-status[data-state="success"] .pd-status__marker {
+  background: #10b981;
+  box-shadow: 0 0 0 4px color-mix(in srgb, #10b981 16%, transparent);
+}
+.payroll-workspace .pd-status[data-state="error"] {
+  border-color: color-mix(in srgb, #ef4444 38%, var(--border));
+  background: color-mix(in srgb, var(--panel) 92%, #ef4444 8%);
+}
+.payroll-workspace .pd-status[data-state="error"] .pd-status__marker {
+  background: #ef4444;
+  box-shadow: 0 0 0 4px color-mix(in srgb, #ef4444 16%, transparent);
+}
+.payroll-workspace .pd-status__retry { white-space: nowrap; }
+@media (max-width: 600px) {
+  .payroll-workspace .pd-status { grid-template-columns: 10px minmax(0, 1fr); }
+  .payroll-workspace .pd-status__retry { grid-column: 2; justify-self: start; }
+}
+
 
 .payroll-workspace .pd-panel {
   background: transparent !important;
