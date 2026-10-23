@@ -438,54 +438,6 @@
     border: 2px solid var(--panel);
     box-shadow: 0 2px 6px rgba(0,0,0,0.25);
   }
-  .employee-view-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    min-height: 38px;
-    height: 38px;
-    padding: 3px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--panel) 80%, var(--border));
-    border: 1.5px solid var(--border);
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.12);
-    box-sizing: border-box;
-  }
-  .employee-view-toggle button {
-    width: 34px;
-    height: 30px;
-    min-height: 30px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: 0;
-    border-radius: 9px;
-    background: transparent;
-    color: var(--muted);
-    font: inherit;
-    cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  .employee-view-toggle button svg {
-    width: 16px;
-    height: 16px;
-    stroke: currentColor;
-    transition: transform 0.2s ease;
-  }
-  .employee-view-toggle button:hover {
-    color: var(--text);
-    background: color-mix(in srgb, var(--panel) 50%, var(--border));
-  }
-  .employee-view-toggle button[aria-pressed="true"] {
-    background: linear-gradient(135deg, #2563eb, #1d4ed8);
-    color: #ffffff;
-    box-shadow: 0 2px 8px rgba(37,99,235,0.4), inset 0 1px 0 rgba(255,255,255,0.25);
-    transform: scale(1.02);
-  }
-  .employee-view-toggle button[aria-pressed="true"]:hover {
-    background: linear-gradient(135deg, #1d4ed8, #1e40af);
-  }
   .employee-month-overview {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -654,31 +606,12 @@
   }
   .employee-table-wrap table { min-width: 1080px; }
 
-  /* Default View: Mode Satu Baris ("straight") — High-Density Enterprise Data Grid */
-  .employee-list-table .employee-view-compact { display: none; }
+  /* Mode Satu Baris ("straight") — High-Density Enterprise Data Grid (DEFAULT) */
   .employee-list-table .employee-view-straight { display: table-cell; }
   .employee-list-table .employee-view-straight[hidden] { display: none !important; }
-
-  /* Compact Mode Overrides (Only active when explicitly toggled to data-view-mode="compact") */
-  .employee-list-table[data-view-mode="compact"] .employee-view-straight { display: none !important; }
-  .employee-list-table[data-view-mode="compact"] .employee-view-compact { display: table-cell !important; }
-  .employee-list-table[data-view-mode="compact"] .employee-view-compact[hidden] { display: none !important; }
-  .employee-list-table[data-view-mode="compact"] {
-    width: 100%;
-    min-width: 1080px;
-    table-layout: fixed;
-  }
-  .employee-list-table[data-view-mode="compact"] th,
-  .employee-list-table[data-view-mode="compact"] td {
-    white-space: normal !important;
-    text-overflow: ellipsis;
-    overflow: hidden;
-    padding: 8px 12px !important;
-    line-height: inherit !important;
-  }
-  .employee-list-table[data-view-mode="compact"] .employee-view-compact[data-column-key="nip"] { width: calc(12% - 2ch); white-space: nowrap !important; }
-  .employee-list-table[data-view-mode="compact"] .employee-view-compact[data-column-key="name"] { width: 24%; }
-  .employee-list-table[data-view-mode="compact"] .employee-view-compact[data-column-key="department-position"] { width: calc(21% - 2ch); }
+  .employee-list-table [data-column-key="nip"] { width: calc(12% - 2ch); }
+  .employee-list-table [data-column-key="name"] { width: 24%; }
+  .employee-list-table [data-column-key="department-position"] { width: calc(21% - 2ch); }
   .employee-list-table [data-column-key="assignment"] { width: calc(10% + 6ch); }
   .employee-list-table [data-column-key="status"] { width: calc(8% - 2ch); }
   .employee-list-table [data-column-key="account-state"] { width: 15%; }
@@ -708,10 +641,6 @@
     border-radius: 10px;
     background: var(--panel);
     box-shadow: 0 4px 20px rgba(0,0,0,.15);
-  }
-  .employee-table-wrap[data-view-mode="compact"] {
-    overflow-x: auto;
-    overflow-y: visible;
   }
   .employee-table-wrap table,
   .employee-table-wrap[data-view-mode="straight"] table { min-width: 1080px; }
@@ -747,7 +676,6 @@
     border-collapse: separate;
     border-spacing: 0;
   }
-  .employee-list-table[data-view-mode="straight"] .employee-view-compact { display: none !important; }
   .employee-list-table[data-view-mode="straight"] .employee-view-straight { display: table-cell; }
   .employee-list-table[data-view-mode="straight"] .employee-view-straight[hidden] { display: none !important; }
 
@@ -1154,23 +1082,6 @@
   html[data-theme="light"] .employee-icon-btn .employee-filter-count {
     border-color: #ffffff;
   }
-  html[data-theme="light"] .employee-view-toggle {
-    background: #f1f5f9;
-    border-color: rgba(226, 232, 240, 0.95);
-    box-shadow: inset 0 1px 2px rgba(148,163,184,0.15);
-  }
-  html[data-theme="light"] .employee-view-toggle button {
-    color: #64748b;
-  }
-  html[data-theme="light"] .employee-view-toggle button:hover {
-    color: #0f172a;
-    background: rgba(255,255,255,0.85);
-  }
-  html[data-theme="light"] .employee-view-toggle button[aria-pressed="true"] {
-    background: linear-gradient(135deg, #2563eb, #1d4ed8);
-    color: #ffffff;
-    box-shadow: 0 2px 8px rgba(37,99,235,0.35);
-  }
   html[data-theme="light"] .employee-month-kpi {
     background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
     border-color: rgba(226, 232, 240, 0.95);
@@ -1481,21 +1392,6 @@
               </div><!-- /.employee-filter-panel-body -->
             </form>
           </div>
-          <div class="employee-view-toggle" data-employee-view-toggle role="group" aria-label="Mode tampilan daftar Employee">
-            <button type="button" data-employee-view-mode="compact" aria-pressed="false" aria-label="Ringkas" title="Mode Ringkas (2 Baris)">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="6" rx="2"></rect>
-                <rect x="3" y="14" width="18" height="6" rx="2"></rect>
-              </svg>
-            </button>
-            <button type="button" data-employee-view-mode="straight" aria-pressed="true" aria-label="Satu Baris" title="Mode 1 Baris (Scroll Horizontal)">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="3" y1="6" x2="21" y2="6"></line>
-                <line x1="3" y1="12" x2="21" y2="12"></line>
-                <line x1="3" y1="18" x2="21" y2="18"></line>
-              </svg>
-            </button>
-          </div>
           <div class="employee-column-selector" data-component="ColumnSelector" data-column-selector>
             <button class="btn secondary employee-column-trigger employee-icon-btn" type="button" data-column-selector-toggle aria-expanded="false" aria-controls="employee-column-selector-panel" aria-label="Manage Columns" title="Kelola kolom (Manage Columns)">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1593,11 +1489,6 @@
         <table class="table employee-list-table" data-column-selector-table data-view-mode="straight">
           <thead>
             <tr>
-              {# Compact Mode Headers #}
-              <th class="employee-view-compact" data-column-key="nip">NIP / Tgl gabung</th>
-              <th class="employee-view-compact" data-column-key="name">Nama employee / email</th>
-              <th class="employee-view-compact" data-column-key="department-position">Department / Jabatan</th>
-
               {# Straight Mode (1 Baris) Headers #}
               <th class="employee-view-straight col-freeze-no" data-field-key="row-number">No</th>
               <th class="employee-view-straight col-freeze-name" data-column-key="name" data-field-key="employee-name">Nama Employee</th>
@@ -1634,30 +1525,6 @@
             {% set employee_department_id = employee.directory_department_id or employee.department_id %}
             {% set employee_position_id = employee.directory_position_id or employee.position_id %}
             <tr data-employee-bulk-row data-employee-id="{{ employee.id }}" data-employee-number="{{ employee.directory_employee_number or employee.employee_number or employee.nik or '-' }}" data-employee-name="{{ employee_name }}" data-inline-placement-row data-inline-placement-endpoint="{{ url_for('admin.employees_inline_placement_update', employee_id=employee.id) }}" data-activation-readiness-endpoint="{{ url_for('admin.employees_activation_readiness', employee_id=employee.id) }}" data-activation-endpoint="{{ url_for('admin.employees_activate', employee_id=employee.id) }}">
-              {# Compact Mode Cells #}
-              <td class="employee-view-compact" data-column-key="nip">
-                <div>{{ employee.directory_employee_number or employee.employee_number or employee.nik or "-" }}</div>
-                <div class="muted">{{ (employee.directory_join_date or employee.join_date or employee.hire_date)|ddmmyyyy or "-" }}</div>
-              </td>
-              <td class="employee-view-compact" data-column-key="name">
-                <div>{{ employee_name }}</div>
-                <div class="muted">{{ employee.directory_work_email or employee.work_email or employee.email or employee.directory_phone or "-" }}</div>
-              </td>
-              <td class="employee-view-compact" data-column-key="department-position">
-                <div class="employee-structure-value" data-inline-placement-controls="compact">
-                  <span class="employee-inline-placement-display" data-inline-placement-display="department">{{ employee.directory_department_name or employee.department_name or employee.department or employee_department_id or "-" }}</span>
-                  <select class="input employee-inline-placement-select" data-inline-placement-department aria-label="Department {{ employee_name }}" hidden>
-                    <option value="">Pilih Department</option>
-                    {% for department in departments %}<option value="{{ department.id }}" {% if employee_department_id and employee_department_id|int == department.id|int %}selected{% endif %}>{{ department.name }}</option>{% endfor %}
-                  </select>
-                  <span class="muted employee-inline-placement-display" data-inline-placement-display="position">{{ employee.directory_position_name or employee.position_name or employee.position or employee_position_id or "-" }}</span>
-                  <select class="input employee-inline-placement-select" data-inline-placement-position aria-label="Jabatan {{ employee_name }}" hidden>
-                    <option value="">Pilih Jabatan</option>
-                    {% for position in positions %}<option value="{{ position.id }}" data-department-id="{{ position.department_id or '' }}" {% if employee_position_id and employee_position_id|int == position.id|int %}selected{% endif %}>{{ position.name }}</option>{% endfor %}
-                  </select>
-                </div>
-              </td>
-
               {# Straight Mode (1 Baris) Cells #}
               <td class="employee-view-straight col-freeze-no" data-field-key="row-number">
                 <span class="employee-straight-idx" title="No. Urut">{{ (pagination.page - 1) * pagination.per_page + loop.index if pagination and pagination.per_page else loop.index }}</span>
@@ -2300,58 +2167,27 @@
       });
     }
 
-    const employeeViewToggle = document.querySelector('[data-employee-view-toggle]');
     const employeeViewTable = document.querySelector('[data-column-selector-table]');
     const employeeTableScroll = document.querySelector('[data-employee-table-scroll]');
     const employeeListRoot = document.querySelector('[data-employee-bulk-root]');
-    if (employeeViewToggle && employeeViewTable && employeeListRoot) {
-      const storageKey = 'hris.employeeList.ViewMode.v1';
-      const viewButtons = Array.from(employeeViewToggle.querySelectorAll('[data-employee-view-mode]'));
-      const supportedModes = new Set(viewButtons.map((button) => button.dataset.employeeViewMode));
-      const readViewMode = () => {
-        try {
-          const storedMode = localStorage.getItem(storageKey);
-          return supportedModes.has(storedMode) ? storedMode : 'straight';
-        } catch (error) {
-          return 'straight';
-        }
-      };
-      const applyViewMode = (mode, persist = true) => {
-        const nextMode = supportedModes.has(mode) ? mode : 'straight';
-        employeeViewTable.dataset.viewMode = nextMode;
-        employeeTableScroll.dataset.viewMode = nextMode;
-        employeeTableScroll.scrollLeft = 0;
-        employeeListRoot.dataset.employeeListView = nextMode;
-        viewButtons.forEach((button) => {
-          button.setAttribute('aria-pressed', button.dataset.employeeViewMode === nextMode ? 'true' : 'false');
-        });
-        document.querySelectorAll('[data-straight-scroll-controls]').forEach((ctrl) => {
-          ctrl.hidden = nextMode !== 'straight';
-        });
-        if (persist) {
-          try {
-            localStorage.setItem(storageKey, nextMode);
-          } catch (error) {
-            // The selected mode still applies for the current page when storage is unavailable.
-          }
-        }
-        document.dispatchEvent(new CustomEvent('employee-list-view-change', { detail: { mode: nextMode } }));
-      };
-      viewButtons.forEach((button) => {
-        button.addEventListener('click', () => applyViewMode(button.dataset.employeeViewMode));
+    if (employeeTableScroll) {
+      if (employeeViewTable) employeeViewTable.dataset.viewMode = 'straight';
+      employeeTableScroll.dataset.viewMode = 'straight';
+      if (employeeListRoot) employeeListRoot.dataset.employeeListView = 'straight';
+      document.querySelectorAll('[data-straight-scroll-controls]').forEach((ctrl) => {
+        ctrl.hidden = false;
       });
-      applyViewMode(readViewMode(), false);
-      employeeTableScroll?.addEventListener('scroll', () => {
+      employeeTableScroll.addEventListener('scroll', () => {
         closeActionMenus();
       }, { passive: true });
       document.querySelectorAll('[data-straight-scroll-btn="left"]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          employeeTableScroll?.scrollBy({ left: -320, behavior: 'smooth' });
+          employeeTableScroll.scrollBy({ left: -320, behavior: 'smooth' });
         });
       });
       document.querySelectorAll('[data-straight-scroll-btn="right"]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          employeeTableScroll?.scrollBy({ left: 320, behavior: 'smooth' });
+          employeeTableScroll.scrollBy({ left: 320, behavior: 'smooth' });
         });
       });
 
@@ -2550,6 +2386,7 @@
     let activeRow = null;
 
     const closeActionMenus = (exceptRow = null) => {
+      window.closeEmployeeActionMenus = closeActionMenus;
       if (activeFloatingMenu) {
         activeFloatingMenu.hidden = true;
         activeFloatingMenu.classList.remove('is-floating');

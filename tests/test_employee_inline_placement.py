@@ -73,14 +73,16 @@ def test_employee_list_groups_department_above_position_and_separates_assignment
 
     assert '("department-position", "Department / Jabatan")' in template
     assert '("assignment", "Assignment")' in template
-    assert '<th class="employee-view-compact" data-column-key="department-position">Department / Jabatan</th>' in template
+    assert '<th class="employee-view-straight" data-column-key="department-position" data-field-key="department">Department</th>' in template
+    assert '<th class="employee-view-straight" data-column-key="department-position" data-field-key="position">Jabatan</th>' in template
     assert '<th data-column-key="assignment">Assignment</th>' in template
 
-    structure_cell = template.split('<td class="employee-view-compact" data-column-key="department-position">', 1)[1].split("</td>", 1)[0]
-    assert structure_cell.index('data-inline-placement-display="department"') < structure_cell.index(
-        'data-inline-placement-display="position"'
-    )
-    assert "employee-assignment-value" not in structure_cell
+    dept_cell = template.split('<td class="employee-view-straight" data-column-key="department-position" data-field-key="department">', 1)[1].split("</td>", 1)[0]
+    pos_cell = template.split('<td class="employee-view-straight" data-column-key="department-position" data-field-key="position">', 1)[1].split("</td>", 1)[0]
+    assert 'data-inline-placement-display="department"' in dept_cell
+    assert 'data-inline-placement-display="position"' in pos_cell
+    assert "employee-assignment-value" not in dept_cell
+    assert "employee-assignment-value" not in pos_cell
 
     assignment_cell = template.split('<td data-column-key="assignment">', 1)[1].split("</td>", 1)[0]
     assert "employee-assignment-value" in assignment_cell
@@ -88,18 +90,18 @@ def test_employee_list_groups_department_above_position_and_separates_assignment
     assert "font-family: inherit; font-size: 13px; line-height: 1.4;" in template
 
 
-def test_employee_list_declares_compact_and_single_row_view_contracts():
+def test_employee_list_declares_single_row_view_contract():
     root = Path(presensi.__file__).resolve().parent
     template = (root / "templates/dashboard/admin_employees.html").read_text(encoding="utf-8")
     script = (root / "static/js/employee_inline_placement.js").read_text(encoding="utf-8")
 
-    assert 'data-employee-view-mode="compact"' in template
-    assert 'aria-label="Ringkas"' in template
-    assert 'data-employee-view-mode="straight"' in template
-    assert 'aria-label="Satu Baris"' in template
-    assert "hris.employeeList.ViewMode.v1" in template
-    assert 'data-view-mode="compact"' in template
+    assert 'data-employee-view-toggle' not in template
+    assert 'data-employee-view-mode' not in template
+    assert 'data-view-mode="compact"' not in template
+    assert 'data-inline-placement-controls="compact"' not in template
+    assert 'data-inline-placement-controls="straight"' in template
     for field_key in (
+        "row-number",
         "employee-number",
         "join-date",
         "employee-name",
@@ -108,8 +110,6 @@ def test_employee_list_declares_compact_and_single_row_view_contracts():
         "position",
     ):
         assert f'data-field-key="{field_key}"' in template
-    assert 'data-inline-placement-controls="compact"' in template
-    assert 'data-inline-placement-controls="straight"' in template
     assert 'data-employee-table-scroll data-view-mode="straight" tabindex="0" role="region"' in template
     assert '.employee-table-wrap[data-view-mode="straight"] {' in template
     assert 'scrollbar-gutter: stable;' in template
@@ -121,10 +121,7 @@ def test_employee_list_declares_compact_and_single_row_view_contracts():
     assert 'position: sticky;' in template
     assert 'right: 0;' in template
     assert 'left: 0;' in template
-    assert 'employeeTableScroll.dataset.viewMode = nextMode;' in template
-    assert 'employeeTableScroll.scrollLeft = 0;' in template
-    assert 'root.dataset.employeeListView === "straight"' in script
-    assert 'document.addEventListener("employee-list-view-change"' in script
+    assert "employeeTableScroll.dataset.viewMode = 'straight';" in template
 
 
 def test_employee_bulk_header_and_row_checkboxes_share_the_compact_size():
@@ -265,9 +262,9 @@ def test_inline_placement_browser_auto_saves_department_then_position(
         page.goto(f"{base_url}/dashboard/admin/employees", wait_until="networkidle")
         row = page.locator("[data-inline-placement-row]").filter(has_text="Bulk Draft")
         row.locator("[data-employee-action-toggle]").click()
-        row.get_by_role("menuitem", name="Editabel posisi").click()
-        department = row.locator('[data-inline-placement-controls="compact"] [data-inline-placement-department]')
-        position = row.locator('[data-inline-placement-controls="compact"] [data-inline-placement-position]')
+        page.locator("[data-employee-action-menu]:visible").get_by_role("menuitem", name="Editabel posisi").click()
+        department = row.locator('[data-inline-placement-controls="straight"] [data-inline-placement-department]')
+        position = row.locator('[data-inline-placement-controls="straight"] [data-inline-placement-position]')
         assert department.is_visible()
         assert position.is_visible()
         department.select_option("9011")
@@ -275,13 +272,13 @@ def test_inline_placement_browser_auto_saves_department_then_position(
         position.select_option("9012")
         row.locator("[data-inline-placement-status].is-success").wait_for()
         row.locator("[data-employee-action-toggle]").click()
-        assert row.get_by_role("menuitem", name="Aktifkan Kesiapan").is_visible()
+        assert page.locator("[data-employee-action-menu]:visible").get_by_role("menuitem", name="Aktifkan Kesiapan").is_visible()
         page.reload(wait_until="networkidle")
         refreshed = page.locator("[data-inline-placement-row]").filter(has_text="Bulk Draft")
-        assert refreshed.locator('[data-inline-placement-controls="compact"] [data-inline-placement-display="department"]').inner_text() == "Operations"
-        assert refreshed.locator('[data-inline-placement-controls="compact"] [data-inline-placement-display="position"]').inner_text() == "Operator"
+        assert refreshed.locator('[data-inline-placement-controls="straight"] [data-inline-placement-display="department"]').inner_text() == "Operations"
+        assert refreshed.locator('[data-inline-placement-controls="straight"] [data-inline-placement-display="position"]').inner_text() == "Operator"
         refreshed.locator("[data-employee-action-toggle]").click()
-        assert refreshed.get_by_role("menuitem", name="Aktifkan Kesiapan").is_visible()
+        assert page.locator("[data-employee-action-menu]:visible").get_by_role("menuitem", name="Aktifkan Kesiapan").is_visible()
         context.close()
         browser.close()
 
@@ -304,7 +301,6 @@ def test_employee_list_view_toggle_persists_and_keeps_straight_editor_available(
         page.goto(f"{base_url}/dashboard/admin/employees", wait_until="networkidle")
 
         table = page.locator("[data-column-selector-table]")
-        compact_header = table.locator('th.employee-view-compact[data-column-key="nip"]')
         straight_no_header = table.locator('th.employee-view-straight[data-field-key="row-number"]')
         straight_name_header = table.locator('th.employee-view-straight[data-field-key="employee-name"]')
         straight_nip_header = table.locator('th.employee-view-straight[data-field-key="employee-number"]')
@@ -313,21 +309,13 @@ def test_employee_list_view_toggle_persists_and_keeps_straight_editor_available(
 
         assert table.get_attribute("data-view-mode") == "straight"
         assert straight_no_header.is_visible()
-        assert compact_header.is_hidden()
-
-        page.get_by_role("button", name="Ringkas", exact=True).click()
-        assert table.get_attribute("data-view-mode") == "compact"
-        assert compact_header.is_visible()
-        assert straight_no_header.is_hidden()
-
-        page.get_by_role("button", name="Satu Baris", exact=True).click()
-        assert table.get_attribute("data-view-mode") == "straight"
-        assert compact_header.is_hidden()
-        assert straight_no_header.is_visible()
         assert straight_name_header.is_visible()
         assert straight_nip_header.is_visible()
         assert table.locator('th[data-field-key="join-date"]').is_visible()
         assert table.locator('th[data-field-key="work-email"]').is_visible()
+
+        # View toggle button has been removed
+        assert not page.locator("[data-employee-view-toggle]").is_visible()
 
         # Verify column ordering: No -> Employee -> NIP
         headers_order = table.locator('thead tr th.employee-view-straight:visible').evaluate_all(
@@ -349,7 +337,6 @@ def test_employee_list_view_toggle_persists_and_keeps_straight_editor_available(
         assert first_email_cell.evaluate("element => getComputedStyle(element).fontSize") == "13.5px"
         assert first_nip_cell.evaluate("element => getComputedStyle(element).fontSize") == "13.5px"
         assert first_name_cell.evaluate("element => getComputedStyle(element).fontSize") == "13.5px"
-        assert page.evaluate("localStorage.getItem('hris.employeeList.ViewMode.v1')") == "straight"
 
         # Verify desktop viewport (1366px standard width): table wrap has slider and window doesn't overflow
         action_box = action_header.bounding_box()
@@ -370,14 +357,12 @@ def test_employee_list_view_toggle_persists_and_keeps_straight_editor_available(
         page.locator("[data-employee-action-menu]:visible").get_by_role("menuitem", name="Editabel posisi").click()
         assert draft_row.locator('[data-inline-placement-controls="straight"] [data-inline-placement-department]').is_visible()
         assert draft_row.locator('[data-inline-placement-controls="straight"] [data-inline-placement-position]').is_visible()
-        assert draft_row.locator('[data-inline-placement-controls="compact"] [data-inline-placement-department]').is_hidden()
 
         page.reload(wait_until="networkidle")
         table = page.locator("[data-column-selector-table]")
         assert table.get_attribute("data-view-mode") == "straight"
-        assert page.get_by_role("button", name="Satu Baris", exact=True).get_attribute("aria-pressed") == "true"
         page.set_viewport_size({"width": 390, "height": 844})
-        assert page.locator("[data-employee-view-toggle]").is_visible()
+        assert not page.locator("[data-employee-view-toggle]").is_visible()
         assert page.locator("#employee-list-table").evaluate(
             "element => element.scrollWidth > element.clientWidth && getComputedStyle(element).overflowX === 'auto'"
         )
