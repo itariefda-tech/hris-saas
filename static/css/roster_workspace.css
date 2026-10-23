@@ -29,9 +29,9 @@
 }
 
 /* Unified panel spacing across direct children and section children */
-#rosterWorkspace > *,
-.roster-workspace > *,
-.roster-shell > *,
+#rosterWorkspace > *:not(.project-binder-frame),
+.roster-workspace > *:not(.project-binder-frame),
+.roster-shell > *:not(.project-binder-frame),
 .roster-shell > section,
 .roster-shell > nav,
 .roster-shell > div,
@@ -41,6 +41,16 @@
 .roster-shell > section > * {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
+}
+
+/* In Project Workspace, project-binder-frame must seamlessly attach to the active tab folder */
+.project-workspace .project-binder-frame,
+.project-workspace .roster-shell.project-binder-frame,
+.project-workspace #rosterWorkspace.project-binder-frame,
+#rosterWorkspace.project-binder-frame {
+  margin-top: -17.5px !important;
+  position: relative !important;
+  z-index: 2 !important;
 }
 
 #rosterWorkspace > section:not(.project-scope-card):not(.roster-scope-card):not(.work-rules-project-filter-panel):not(.project-kpis):not(.roster-kpis):not(.card),

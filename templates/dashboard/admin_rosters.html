@@ -2159,8 +2159,8 @@
 </style>
 
 {% if project_context %}<section class="project-workspace project-roster-workspace">{% include "dashboard/projects/_operational_header.html" %}{% endif %}
-<div id="rosterWorkspace" class="hr-settings-shell roster-workspace{% if roster_tab == 'rotation' %} roster-group-workspace{% endif %}">
-<div class="roster-shell{% if project_context %} project-binder-frame{% endif %}" data-roster-ui data-roster-page="{{ roster_page }}" data-project-site-id="{{ project_context.site_id if project_context else '' }}">
+{% if not project_context %}<div id="rosterWorkspace" class="hr-settings-shell roster-workspace{% if roster_tab == 'rotation' %} roster-group-workspace{% endif %}">
+{% endif %}<div class="roster-shell{% if project_context %} project-binder-frame{% endif %}" {% if project_context %}id="rosterWorkspace" {% endif %}data-roster-ui data-roster-page="{{ roster_page }}" data-project-site-id="{{ project_context.site_id if project_context else '' }}">
 
    {% if roster_tab in ["daily", "rotation"] %}
   {% set roster_publication_attention = not active_roster_publication or not active_roster_publication.consistency.ok %}
@@ -3288,8 +3288,8 @@
   {% endif %}
 
 </div>
-</div>
-{% if project_context %}</section>{% endif %}
+{% if not project_context %}</div>
+{% endif %}{% if project_context %}</section>{% endif %}
 {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
 <div class="modal" id="dutyCoverageModal" aria-hidden="true" data-open-on-load="{{ 'true' if duty_coverage_modal_open else 'false' }}">
   <div class="modal-card roster-duty-coverage-modal" role="dialog" aria-modal="true" aria-labelledby="dutyCoverageModalTitle" tabindex="-1">

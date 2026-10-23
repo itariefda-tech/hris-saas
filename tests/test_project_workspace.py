@@ -1190,15 +1190,19 @@ def test_project_scheduling_roster_and_patrol_ui_contracts(project_workspace_db)
     with flask_app.test_client() as client:
         _login(client)
 
-        # 1. Roster workspace renders parent binder tab and project-workspace section
+        # 1. Roster workspace renders parent binder tab and project-workspace section seamlessly attached to frame
         roster_resp = client.get("/dashboard/admin/projects/901/scheduling")
         assert roster_resp.status_code == 200
         assert b'class="project-workspace project-roster-workspace"' in roster_resp.data
-        # Ensure roster_workspace.css does not clobber project-parent-tab globally
+        assert b'class="roster-shell project-binder-frame" id="rosterWorkspace"' in roster_resp.data
+        assert b'class="hr-settings-shell roster-workspace"' not in roster_resp.data
+        # Ensure roster_workspace.css attaches project-binder-frame seamlessly and does not clobber tabs globally
         with open("static/css/roster_workspace.css", "rb") as css_f:
             css_data = css_f.read()
         assert b".roster-method-panel .tab-btn.hr-binder-tab" in css_data
         assert b"\n.tab-btn.hr-binder-tab {" not in css_data
+        assert b"#rosterWorkspace > *:not(.project-binder-frame)" in css_data
+        assert b".project-workspace #rosterWorkspace.project-binder-frame" in css_data
 
         # 2. Patrol workspace renders with correct breadcrumb, no negative margin binder-frame, and filtered queries
         patrol_resp = client.get("/dashboard/admin/projects/901/patrol?from=2026-09-07&to=2026-09-07&category=incident")
