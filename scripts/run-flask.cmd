@@ -1,7 +1,18 @@
 @echo off
 setlocal
 cd /d "%~dp0.."
+
+if exist ".env" (
+  for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+    if /I "%%A"=="FLASK_DEV_PORT" if not defined FLASK_DEV_PORT set "FLASK_DEV_PORT=%%B"
+    if /I "%%A"=="HRIS_SESSION_COOKIE_NAME" if not defined HRIS_SESSION_COOKIE_NAME set "HRIS_SESSION_COOKIE_NAME=%%B"
+    if /I "%%A"=="EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED" if not defined EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED set "EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=%%B"
+    if /I "%%A"=="DUTY_COVERAGE_ENABLED" if not defined DUTY_COVERAGE_ENABLED set "DUTY_COVERAGE_ENABLED=%%B"
+  )
+)
+
 if not defined HRIS_SESSION_COOKIE_NAME set "HRIS_SESSION_COOKIE_NAME=session"
+if not defined FLASK_DEV_PORT set "FLASK_DEV_PORT=5080"
 
 set "FLASK_PY="
 
@@ -26,6 +37,5 @@ if not defined FLASK_SECRET (
   )
 )
 
-if not defined FLASK_DEV_PORT set "FLASK_DEV_PORT=5080"
 echo Starting Flask directly on http://127.0.0.1:%FLASK_DEV_PORT% (no BrowserSync).
 "%FLASK_PY%" -m flask --app app:create_app --debug run --host 127.0.0.1 --port %FLASK_DEV_PORT%

@@ -3,7 +3,13 @@ const assert = require('node:assert/strict');
 const http = require('http');
 const path = require('path');
 const {spawn} = require('child_process');
-const {requireFreePorts} = require('../scripts/dev-port-check');
+const {
+  requireFreePorts,
+  resolveDevPorts,
+  getSlotPorts,
+  getPreferredSlot,
+  resolveSessionCookieName,
+} = require('../scripts/dev-port-check');
 
 test('repository browser and Flask ports are distinct', () => {
   const config = require('../bs-config');
@@ -58,5 +64,47 @@ test('BrowserSync proxies the configured backend, not port 5000', async () => {
   } finally {
     bs.exit();
     await new Promise(resolve => backend.close(resolve));
+  }
+});
+
+test('slot derivation and cookie name isolation across repos and worktrees', () => {
+  assert.equal(getPreferredSlot('hris-saas-antigravity'), 0);
+  assert.equal(getPreferredSlot('hris-saas-1'), 1);
+  assert.equal(getPreferredSlot('hris-saas-2'), 2);
+  assert.equal(getPreferredSlot('my-worktree_3'), 3);
+  assert.equal(getPreferredSlot('other-repo'), 0);
+
+  assert.deepEqual(getSlotPorts(0), { flaskPort: 5080, browserSyncPort: 3080, browserSyncUiPort: 3081 });
+  assert.deepEqual(getSlotPorts(1), { flaskPort: 5081, browserSyncPort: 3082, browserSyncUiPort: 3083 });
+  assert.deepEqual(getSlotPorts(2), { flaskPort: 5082, browserSyncPort: 3084, browserSyncUiPort: 3085 });
+
+  assert.equal(resolveSessionCookieName('hris-saas-1'), 'hris_saas_1_dev_session');
+  assert.equal(resolveSessionCookieName('hris-saas-antigravity'), 'hris_antigravity_dev_session');
+  assert.equal(resolveSessionCookieName('hris-worktree-a'), 'hris_hris_worktree_a_dev_session');
+  assert.equal(resolveSessionCookieName('hris-saas-1', 'custom_cookie'), 'custom_cookie');
+});
+
+test('resolveDevPorts automatically finds free slot when preferred slot is occupied', async () => {
+  const dummyServer = http.createServer((req, res) => res.end('occupied'));
+  // Listen on slot 0 flask port (5080)
+  await new Promise((resolve, reject) => {
+    dummyServer.once('error', reject);
+    dummyServer.listen(5080, '127.0.0.1', resolve);
+  }).catch(() => {
+    // If 5080 is already occupied externally (e.g. by another running instance), that's fine too
+  });
+
+  try {
+    const result = await resolveDevPorts({
+      repoRoot: path.resolve(__dirname, 'fixtures/hris-saas-antigravity'),
+      flaskOnly: false,
+    });
+    // Since 5080 is occupied, it should auto-allocate slot 1 or higher, not fail!
+    assert.notEqual(result.flaskPort, 5080);
+    assert.equal(result.autoAllocated, true);
+    assert.equal(result.isExplicit, false);
+    assert.equal(result.cookieName, 'hris_antigravity_dev_session');
+  } finally {
+    await new Promise(resolve => dummyServer.close(() => resolve())).catch(() => {});
   }
 });

@@ -1,22 +1,34 @@
 const { spawn } = require("child_process");
 const path = require("path");
-const { requireFreePorts } = require("./dev-port-check");
+const { resolveDevPorts } = require("./dev-port-check");
 
 const isWindows = process.platform === "win32";
 const command = isWindows ? path.join("scripts", "run-dev.cmd") : "sh";
 const args = isWindows ? [] : [path.join("scripts", "run-dev.sh")];
 
 async function start() {
-  const flaskPort = Number(process.env.FLASK_DEV_PORT || 5080);
-  const browserSyncPort = Number(process.env.BROWSERSYNC_DEV_PORT || 3080);
-  const browserSyncUiPort = Number(process.env.BROWSERSYNC_UI_PORT || 3081);
-  await requireFreePorts([flaskPort, browserSyncPort, browserSyncUiPort]);
-  console.log(`Repo: ${path.resolve(__dirname, "..")}`);
-  console.log(`Browser: http://localhost:${browserSyncPort} | Flask: http://127.0.0.1:${flaskPort} | BrowserSync UI: http://localhost:${browserSyncUiPort}`);
+  const repoRoot = path.resolve(__dirname, "..");
+  const devEnv = await resolveDevPorts({ repoRoot, flaskOnly: false });
+
+  process.env.FLASK_DEV_PORT = String(devEnv.flaskPort);
+  process.env.BROWSERSYNC_DEV_PORT = String(devEnv.browserSyncPort);
+  process.env.BROWSERSYNC_UI_PORT = String(devEnv.browserSyncUiPort);
+  process.env.HRIS_SESSION_COOKIE_NAME = devEnv.cookieName;
+
+  if (devEnv.autoAllocated) {
+    console.log(`[Multi-Instance] Port default slot ${devEnv.preferredSlot} (Flask: ${5080 + devEnv.preferredSlot}) sedang dipakai oleh repo/proses lain.`);
+    console.log(`[Multi-Instance] Otomatis menggunakan slot port bebas ${devEnv.slot} (Flask: ${devEnv.flaskPort}, BrowserSync: ${devEnv.browserSyncPort}, UI: ${devEnv.browserSyncUiPort}).`);
+  }
+
+  console.log(`Repo: ${repoRoot}`);
+  console.log(`Browser: http://localhost:${devEnv.browserSyncPort} | Flask: http://127.0.0.1:${devEnv.flaskPort} | BrowserSync UI: http://localhost:${devEnv.browserSyncUiPort}`);
+  console.log(`Session cookie: ${devEnv.cookieName}`);
+
   const child = spawn(command, args, {
-    cwd: path.resolve(__dirname, ".."),
+    cwd: repoRoot,
     stdio: "inherit",
     shell: isWindows,
+    env: process.env,
   });
 
   child.on("exit", (code, signal) => {

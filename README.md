@@ -48,25 +48,18 @@ Run Flask locally:
 python app.py
 ```
 
-Direct `python app.py` retains port `5000`. For this checkout, prefer `npm run dev`:
-BrowserSync opens **http://localhost:3082**, proxies Flask on **127.0.0.1:5081**,
-and uses port `3083` for its management UI. The separate `hris-saas-antigravity`
-checkout keeps BrowserSync on `3080`, Flask on `5080`, and its management UI on
-`3081`, so both `npm run dev` processes can run together. The launcher prints its
-absolute repo directory and refuses occupied ports rather than attaching to another
-running repo. Run from `D:\Github\hris-saas-1` on Windows.
+Direct `python app.py` retains port `5000`. For local multi-repo development, prefer `npm run dev`:
+The launcher automatically resolves distinct ports and an isolated session cookie per repository/worktree:
+- **hris-saas-antigravity**: preferred Slot 0 (Flask `5080`, BrowserSync `3080`, UI `3081`, cookie `hris_antigravity_dev_session`)
+- **hris-saas-1**: preferred Slot 1 (Flask `5081`, BrowserSync `3082`, UI `3083`, cookie `hris_saas_1_dev_session`)
+- **Additional checkouts/worktrees**: automatically mapped to Slot N (Flask `5080 + N`, BrowserSync `3080 + 2N`, UI `3081 + 2N`).
 
-`npm run dev:flask` defaults to Flask port `5081`; `FLASK_DEV_HOST` and
-`FLASK_DEV_PORT` can override the Flask bind settings (the Windows combined launcher
-binds to loopback). BrowserSync follows `FLASK_DEV_PORT` when explicitly set;
-`BROWSERSYNC_DEV_PORT` and `BROWSERSYNC_UI_PORT` can override its two ports.
-Without local npm dependencies, the combined launcher falls back to Flask only at
-`5081`; install dependencies with `npm ci` to use `3082`. All shell launchers anchor
-their working directory to this repository. Port separation does not isolate browser
-cookies by itself. This checkout's `npm run dev` and `npm run dev:flask` use the
-distinct `hris_saas_1_dev_session` cookie name, so it can keep a separate login from
-the `session` cookie used by `hris-saas-antigravity` in the same browser profile.
-Restart this checkout's server once for the cookie setting to take effect.
+If a slot's ports are already occupied by another running repo or terminal, the launcher automatically selects the next available free port slot so both servers run concurrently from their respective working directories without port collisions.
+
+Overrides via `.env` or shell environment:
+`FLASK_DEV_PORT`, `BROWSERSYNC_DEV_PORT`, `BROWSERSYNC_UI_PORT`, and `HRIS_SESSION_COOKIE_NAME` can explicitly override any default. When `FLASK_DEV_PORT` is explicitly requested, it is enforced strictly and rejects occupied ports.
+
+`npm run dev:flask` starts Flask directly without BrowserSync using the same automatic multi-instance port and cookie isolation. All launchers anchor their working directory and database to their repository root.
 
 Run tests and documentation governance:
 

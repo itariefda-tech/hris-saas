@@ -37,6 +37,34 @@ fi
 if [ -f ".env" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
+      FLASK_DEV_PORT=*)
+        if [ -z "${FLASK_DEV_PORT:-}" ]; then
+          FLASK_DEV_PORT=${line#FLASK_DEV_PORT=}
+          FLASK_DEV_PORT=$(printf '%s' "$FLASK_DEV_PORT" | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^['\"]//;s/['\"]$//")
+          export FLASK_DEV_PORT
+        fi
+        ;;
+      BROWSERSYNC_DEV_PORT=*)
+        if [ -z "${BROWSERSYNC_DEV_PORT:-}" ]; then
+          BROWSERSYNC_DEV_PORT=${line#BROWSERSYNC_DEV_PORT=}
+          BROWSERSYNC_DEV_PORT=$(printf '%s' "$BROWSERSYNC_DEV_PORT" | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^['\"]//;s/['\"]$//")
+          export BROWSERSYNC_DEV_PORT
+        fi
+        ;;
+      BROWSERSYNC_UI_PORT=*)
+        if [ -z "${BROWSERSYNC_UI_PORT:-}" ]; then
+          BROWSERSYNC_UI_PORT=${line#BROWSERSYNC_UI_PORT=}
+          BROWSERSYNC_UI_PORT=$(printf '%s' "$BROWSERSYNC_UI_PORT" | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^['\"]//;s/['\"]$//")
+          export BROWSERSYNC_UI_PORT
+        fi
+        ;;
+      HRIS_SESSION_COOKIE_NAME=*)
+        if [ -z "${HRIS_SESSION_COOKIE_NAME:-}" ]; then
+          HRIS_SESSION_COOKIE_NAME=${line#HRIS_SESSION_COOKIE_NAME=}
+          HRIS_SESSION_COOKIE_NAME=$(printf '%s' "$HRIS_SESSION_COOKIE_NAME" | sed "s/^[[:space:]]*//;s/[[:space:]]*$//;s/^['\"]//;s/['\"]$//")
+          export HRIS_SESSION_COOKIE_NAME
+        fi
+        ;;
       EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=*)
         if [ -z "${EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED:-}" ]; then
           EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=${line#EMPLOYEE_IMPORT_XLSX_CREATE_ONLY_ENABLED=}
