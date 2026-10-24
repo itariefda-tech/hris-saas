@@ -317,11 +317,16 @@
       const breakdown = payrollBreakdown(record);
       return sum + Number(breakdown.thr?.amount || 0) + Number(breakdown.overtime?.amount || 0);
     }, 0);
-    document.getElementById('payrollKpiNet').textContent = payrollMoney(totalNet);
-    document.getElementById('payrollKpiCount').textContent = `${rows.length} slip`;
-    document.getElementById('payrollKpiComplete').textContent = String(complete);
-    document.getElementById('payrollKpiStatutory').textContent = payrollMoney(statutory);
-    document.getElementById('payrollKpiExtra').textContent = payrollMoney(extra);
+    const kpiNet = document.getElementById('payrollKpiNet');
+    if (kpiNet) kpiNet.textContent = payrollMoney(totalNet);
+    const kpiCount = document.getElementById('payrollKpiCount');
+    if (kpiCount) kpiCount.textContent = `${rows.length} slip`;
+    const kpiComplete = document.getElementById('payrollKpiComplete');
+    if (kpiComplete) kpiComplete.textContent = String(complete);
+    const kpiStatutory = document.getElementById('payrollKpiStatutory');
+    if (kpiStatutory) kpiStatutory.textContent = payrollMoney(statutory);
+    const kpiExtra = document.getElementById('payrollKpiExtra');
+    if (kpiExtra) kpiExtra.textContent = payrollMoney(extra);
   }
 
   function renderPayrollTable(data) {
