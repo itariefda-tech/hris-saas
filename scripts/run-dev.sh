@@ -67,6 +67,7 @@ fi
 
 FLASK_BIND_HOST="${FLASK_DEV_HOST:-0.0.0.0}"
 FLASK_BIND_PORT="${FLASK_DEV_PORT:-5080}"
+export HRIS_SESSION_COOKIE_NAME="${HRIS_SESSION_COOKIE_NAME:-session}"
 
 if [ -x "node_modules/.bin/concurrently" ] && [ -x "node_modules/.bin/wait-on" ] && [ -x "node_modules/.bin/browser-sync" ]; then
   exec node_modules/.bin/concurrently \

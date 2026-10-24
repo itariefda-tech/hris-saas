@@ -7,8 +7,8 @@ const {requireFreePorts} = require('../scripts/dev-port-check');
 
 test('repository browser and Flask ports are distinct', () => {
   const config = require('../bs-config');
-  assert.equal(config.port, 3080);
-  assert.equal(config.ui.port, 3081);
+  assert.equal(config.port, Number(process.env.BROWSERSYNC_DEV_PORT || 3080));
+  assert.equal(config.ui.port, Number(process.env.BROWSERSYNC_UI_PORT || 3081));
   assert.equal(config.proxy, `http://127.0.0.1:${process.env.FLASK_DEV_PORT || 5080}`);
 });
 

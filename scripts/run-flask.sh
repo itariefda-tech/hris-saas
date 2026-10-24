@@ -67,5 +67,6 @@ fi
 
 FLASK_BIND_HOST="${FLASK_DEV_HOST:-0.0.0.0}"
 FLASK_BIND_PORT="${FLASK_DEV_PORT:-5080}"
+export HRIS_SESSION_COOKIE_NAME="${HRIS_SESSION_COOKIE_NAME:-session}"
 echo "Starting Flask on ${FLASK_BIND_HOST}:${FLASK_BIND_PORT} (LAN access enabled)."
 exec "$FLASK_PY" -m flask --app app:create_app --debug run --host "$FLASK_BIND_HOST" --port "$FLASK_BIND_PORT"

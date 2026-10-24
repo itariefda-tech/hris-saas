@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0.."
+if not defined HRIS_SESSION_COOKIE_NAME set "HRIS_SESSION_COOKIE_NAME=session"
 
 set "FLASK_PY="
 

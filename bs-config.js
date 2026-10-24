@@ -25,8 +25,8 @@ module.exports = {
     "static/**/*.css",
     "static/**/*.js"
   ],
-  port: 3080,
-  ui: { port: 3081 },
+  port: Number(process.env.BROWSERSYNC_DEV_PORT || 3080),
+  ui: { port: Number(process.env.BROWSERSYNC_UI_PORT || 3081) },
   open: "local",
   browser: findBrowser(),
   notify: false,
