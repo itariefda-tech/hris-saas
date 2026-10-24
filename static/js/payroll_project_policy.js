@@ -6,6 +6,7 @@
   const form = root.querySelector('#pdProjectPolicyForm');
   const status = root.querySelector('#pdPolicyMessage');
   const version = root.querySelector('#pdPolicyVersion');
+  const loadLatestButton = root.querySelector('#pdPolicyLoadLatest');
   const siteId = document.getElementById('payrollWorkspace')?.dataset.siteId;
   if (!siteId) { status.textContent = 'Pilih satu Project pada filter di atas.'; return; }
   form.elements.period.value = root.querySelector('#pdContextPeriod')?.value || form.elements.period.value;
@@ -17,6 +18,7 @@
     'cap_mode','maximum_base','risk_class','rule_reference'];
   let current = null;
   let generation = 0;
+  let loading = false;
   let saving = false;
   let isDirty = false;
   let lastLoadedPeriod = '';
@@ -94,6 +96,8 @@
     const seq = ++generation;
     const period = form.elements.period.value;
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) { form.hidden = true; show('Pilih bulan periode yang valid.', true); return; }
+    loading = true;
+    loadLatestButton.disabled = true;
     form.hidden = true;
     show('Memuat policy periode aktif…');
     try {
@@ -127,8 +131,19 @@
         }
         show(`Gagal memuat policy: ${msg}`, true);
       }
+    } finally {
+      if (seq === generation) {
+        loading = false;
+        loadLatestButton.disabled = saving;
+      }
     }
   }
+
+  loadLatestButton.addEventListener('click', () => {
+    if (loading || saving) return;
+    if (isDirty && !window.confirm('Perubahan policy belum disimpan. Muat simpanan terakhir dan buang perubahan?')) return;
+    load();
+  });
 
   window.addEventListener('payroll-context-period-change',event=>{
     const period=event.detail?.period;if(!period)return;
@@ -147,7 +162,7 @@
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (saving || !current?.can_save) return;
+    if (saving || loading || !current?.can_save) return;
     const period = form.elements.period.value;
     const payload = {
       period, expected_version: current.saved?.version_no || 0,
@@ -161,6 +176,7 @@
     const key = crypto.randomUUID();
     saving = true;
     form.querySelector('#pdPolicySave').disabled = true;
+    loadLatestButton.disabled = true;
     show('Menyimpan versi draft policy…');
     try {
       const response = await fetch(url(), {method:'POST', headers:{'Content-Type':'application/json',
@@ -183,7 +199,7 @@
       }
       show(`Gagal menyimpan policy: ${msg}`, true);
     }
-    finally { saving = false; form.querySelector('#pdPolicySave').disabled = !current?.can_save; }
+    finally { saving = false; form.querySelector('#pdPolicySave').disabled = !current?.can_save; loadLatestButton.disabled = loading; }
   });
   load();
 })();

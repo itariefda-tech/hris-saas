@@ -320,6 +320,33 @@ berbeda. Parameter ini masih draft, bukan validasi applicability/member program 
 perhitungan iuran. PPh21 menyimpan metode/ref/masa; Employee Finance/PTKP/YTD dan
 treatment tiap komponen tetap wajib diverifikasi oleh integration berikutnya.
 
+Untuk policy draft PMR Bitung Mei 2026, divisor Project Schedule 21 hanya dipakai
+sesuai workbook sebagai divisor Corp Rate/absence/regular OT. Jangan menurunkannya
+menjadi jadwal kerja atau dasar upah harian Employee. PP 36/2021 Pasal 17 (dengan
+perubahan yang berlaku) menetapkan konversi upah bulanan ke upah sehari sebesar
+1/25 untuk sistem kerja enam hari atau 1/21 untuk lima hari, hanya bila upah memang
+ditetapkan harian. Daily benefit PMR tetap belum berstatus disahkan karena basis
+hak/kategori pekerja dan kalender kerjanya belum dibuktikan; pola allowance Daily
+Papertech dalam workbook tidak berlaku otomatis untuk PMR.
+
+Metadata pembulatan `HALF_UP_IDR` pada draft ini adalah rekomendasi kebijakan
+perusahaan untuk hasil non-statutory: simpan presisi selama langkah antara dan
+bulatkan sekali pada nilai akhir yang ditampilkan/dibayar. Ini bukan aturan
+pembulatan umum yang ditetapkan sumber hukum untuk seluruh payroll. Komponen
+statutory seperti PPh21 tetap mengikuti aturan hitung dan pemotongan pajak yang
+berlaku.
+
+Untuk pegawai tetap, PMK 168/2023 mengatur pemotongan PPh21 bulanan dengan TER dan
+penghitungan masa pajak terakhir secara tahunan sesuai ketentuannya. Metode ekonomi
+`GROSS`/`NET`/`GROSS_UP` menentukan siapa menanggung beban pajak dan tidak dapat
+disimpulkan dari TER; perlu kontrak/kebijakan yang berlaku. Maka draft Mei menyimpan
+referensi hukum namun mempertahankan `tax_method=UNRESOLVED`. Tarif BPJS draft hanya
+diisi untuk parameter yang memiliki dasar program umum; JKK mengikuti kelas risiko,
+JKM perlu memastikan status kepesertaan/JKP yang mengubah besaran terkait, dan
+semua dasar upah tetap perlu dicocokkan dengan kepesertaan serta komponen upah
+setiap pekerja. Lihat evidence bertanggal untuk tarif dan daftar rujukan yang
+digunakan.
+
 User menetapkan target **2026-09 = 16 Agustus–15 September 2026**, dan pada 5 Oktober
 menetapkan tarif Lookup kosong nonaktif untuk periode itu. Private extractor dapat
 menyimpan keputusan scoped memakai `--setup-period 2026-09 --inactive-blank-components`;
@@ -407,7 +434,10 @@ status, scheduled pay date, tax/BPJS period, rounding, absence, statutory
 references, BPJS program parameters and per-component treatment/source.
 Values start `UNRESOLVED`; `OBSERVED_PATTERN` and `USER_CONFIRMED`
 require explicit operator selection and a confirmed item requires a source
-reference. Saving does not write Compensation rates or approve a Payroll run.
+reference. The policy form loads the latest saved revision when opened and
+offers **Load saved** to reload it on demand; unsaved edits require
+confirmation before they are discarded. Saving does not write Compensation rates
+or approve a Payroll run.
 Existing employee rate links and component/BPJS review state are carried to the
 next revision; employee-rate Setup edits in turn retain the Project policy.
 Formula/tariff confirmation and engine cutover remain separate decisions.

@@ -72,7 +72,7 @@
         <details class="pd-sub-card" style="margin-top:16px;"><summary class="pd-sub-card__header pd-sub-card__header--purple">Treatment komponen dan sumber operasional</summary><div class="pd-sub-card__body"><p class="field-hint">Tentukan penggunaan dan referensi tiap komponen. Lembur/absen tetap berasal dari sumber operasional approved; total Excel hanya bukti referensi.</p><div class="pd-table-wrap" tabindex="0" aria-label="Komponen setup Project"><table><thead><tr><th>Komponen</th><th>Kategori / owner</th><th>Penggunaan</th><th>Referensi periode</th><th>Locator Excel</th></tr></thead><tbody id="pdPolicyComponents"></tbody></table></div></div></details>
         <div class="form-row"><label class="label" for="pdPolicySource">Bukti sumber / keputusan owner</label><input class="input" id="pdPolicySource" name="source_reference" maxlength="500" placeholder="Workbook, sheet, kolom, baris atau referensi keputusan"><small class="field-hint">Wajib untuk status dikonfirmasi; jangan masukkan data personal employee.</small></div>
         <div class="form-row"><label class="label" for="pdPolicyReason">Alasan revisi <span class="required-mark">*</span></label><input class="input" id="pdPolicyReason" name="reason" maxlength="1000" required></div>
-        <div class="pd-toolbar"><button class="btn primary" type="submit" id="pdPolicySave">Simpan versi draft setup</button><span id="pdPolicyVersion" class="field-hint">Belum tersimpan</span></div>
+        <div class="pd-toolbar"><button class="btn primary" type="submit" id="pdPolicySave">Save Setup</button><button class="btn secondary" type="button" id="pdPolicyLoadLatest">Load saved</button><span id="pdPolicyVersion" class="field-hint">Belum tersimpan</span></div>
       </form>
     </div>
   </div>
@@ -194,4 +194,4 @@
   </div>
 </section>
 <script src="{{ url_for('static', filename='js/payroll_setup_configuration.js', v='20261023-binder-shared-period') }}" defer></script>
-<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261024-policy-grid5-reference-removed') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261024-policy-load-latest') }}" defer></script>
