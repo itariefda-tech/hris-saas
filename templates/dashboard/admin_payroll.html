@@ -317,6 +317,7 @@
 </div>
 </section>
 <section id="gmiRecords" aria-labelledby="gmiTabRecords" {% if payroll_active_tab != 'gmiRecords' %}hidden{% endif %}>
+  <div id="payrollKpis" class="project-kpis" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;" aria-hidden="true"></div>
   <div class="gmi-panel exec-card payroll-output-card">
     <header class="gmi-panel-header exec-card__header exec-card__header--green">
       <div class="exec-card__title-wrap">
@@ -335,38 +336,128 @@
     </header>
     <div class="exec-card__body">
       <div class="gmi-filter payroll-records-filter">
-        <div class="payroll-records-grid">
-          <div class="form-row">
-            <label class="label" for="periodSelect">Periode Records</label>
-            <select id="periodSelect" class="input">
-              <option value="">Select Period</option>
-            </select>
+        <div class="payroll-records-toolbar">
+          <div class="payroll-records-toolbar__left">
+            <div class="form-row payroll-period-field">
+              <label class="label" for="periodSelect">Periode Records</label>
+              <select id="periodSelect" class="input">
+                <option value="">Select Period</option>
+              </select>
+            </div>
+            <div class="form-row payroll-search-field">
+              <label class="label" for="payrollSearchInput">Cari Employee</label>
+              <div class="payroll-search-input-wrap">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="text" id="payrollSearchInput" class="input" placeholder="Cari nama, email, site..." autocomplete="off" />
+              </div>
+            </div>
+            <div class="form-row payroll-filter-field-wrap">
+              <label class="label">&nbsp;</label>
+              <div class="employee-filter-shell payroll-filter-shell" id="payrollFilterShell" data-payroll-filter>
+                <button class="btn secondary employee-filter-trigger employee-icon-btn payroll-filter-trigger" id="btnTogglePayrollFilter" type="button" aria-expanded="false" aria-controls="payrollFilterPanel" aria-label="Buka filter" title="Filter Payroll">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                  </svg>
+                  <span class="employee-filter-count payroll-filter-count" id="payrollFilterCount" aria-label="filter aktif" hidden>0</span>
+                </button>
+                <div class="employee-filter-panel payroll-filter-panel" id="payrollFilterPanel" role="dialog" aria-label="Filter Payroll Records" hidden>
+                  <div class="employee-filter-panel-header">
+                    <div class="employee-filter-panel-header-main">
+                      <span class="employee-filter-panel-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+                        </svg>
+                        Filter Records
+                        <span class="employee-filter-panel-badge" id="payrollFilterBadge" hidden>0</span>
+                      </span>
+                      <div class="employee-filter-panel-header-actions">
+                        <button class="employee-filter-panel-reset" id="btnResetPayrollFilter" type="button" aria-label="Reset filter" title="Reset filter">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"></path><polyline points="3 3 3 9 9 9"></polyline></svg>
+                        </button>
+                        <button class="employee-filter-panel-apply" id="btnApplyPayrollFilter" type="button">Apply</button>
+                      </div>
+                    </div>
+                    <button type="button" class="employee-filter-panel-close" id="btnClosePayrollFilter" aria-label="Tutup filter panel">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    </button>
+                  </div>
+                  <div class="employee-filter-panel-body">
+                    <div class="employee-filter-field">
+                      <span class="employee-filter-field__label">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                        Status Slip
+                      </span>
+                      <select class="input" id="statusSelect" data-payroll-filter-control>
+                        <option value="">Semua Status</option>
+                        <option value="draft">Draft</option>
+                        <option value="approved">Approved</option>
+                      </select>
+                    </div>
+                    <div class="employee-filter-field">
+                      <span class="employee-filter-field__label">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                        Kelompok Pegawai
+                      </span>
+                      <select class="input" id="workforceScopeSelect" data-payroll-filter-control>
+                        <option value="all">Semua Pegawai</option>
+                        <option value="customer">Penempatan Client</option>
+                        <option value="internal_ho">Internal Head Office</option>
+                      </select>
+                    </div>
+                    {% if not payroll_selected_project %}
+                    <div class="employee-filter-field">
+                      <span class="employee-filter-field__label">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
+                        Client
+                      </span>
+                      <select class="input" id="clientSelect" data-payroll-filter-control>
+                        <option value="">Semua Client</option>
+                      </select>
+                    </div>
+                    {% endif %}
+                    <div class="employee-filter-field">
+                      <span class="employee-filter-field__label">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
+                        Skema Gaji
+                      </span>
+                      <select class="input" id="schemeFilterSelect" data-payroll-filter-control>
+                        <option value="">Semua Skema</option>
+                        <option value="PRORATED_ATTENDANCE">Prorated Attendance</option>
+                        <option value="FULL_MONTHLY_DEDUCTION">Full Monthly Deduction</option>
+                      </select>
+                    </div>
+                    <div class="employee-filter-field">
+                      <span class="employee-filter-field__label">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                        Siklus Cutoff
+                      </span>
+                      <select class="input" id="scheduleFilterSelect" data-payroll-filter-control>
+                        <option value="">Semua Siklus</option>
+                        <option value="MONTH_END">Akhir Bulan (1–Akhir)</option>
+                        <option value="MID_MONTH">Tengah Bulan (16–15)</option>
+                      </select>
+                    </div>
+                    <div class="employee-filter-field">
+                      <span class="employee-filter-field__label">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        Sumber Kalkulasi
+                      </span>
+                      <select class="input" id="sourceFilterSelect" data-payroll-filter-control>
+                        <option value="">Semua Sumber</option>
+                        <option value="approved_timesheet_and_overtime">Canonical Timesheet + Overtime</option>
+                        <option value="work_plan">Work Plan</option>
+                        <option value="legacy">Legacy Baseline</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-          {% if not payroll_selected_project %}
-          <div class="form-row">
-            <label class="label" for="clientSelect">Client</label>
-            <select id="clientSelect" class="input">
-              <option value="">All Clients</option>
-            </select>
-          </div>
-          {% endif %}
-          <div class="form-row">
-            <label class="label" for="workforceScopeSelect">Kelompok pegawai</label>
-            <select id="workforceScopeSelect" class="input">
-              <option value="all">Semua Pegawai</option>
-              <option value="customer">Penempatan Client</option>
-              <option value="internal_ho">Internal Head Office</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label class="label" for="statusSelect">Status</label>
-            <select id="statusSelect" class="input">
-              <option value="">All Status</option>
-              <option value="draft">Draft</option>
-              <option value="approved">Approved</option>
-            </select>
-          </div>
-          <div class="form-row payroll-records-actions">
+          <div class="payroll-records-toolbar__right">
             <button class="btn primary" id="btnLoadPayroll" type="button">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
                 <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
@@ -385,25 +476,30 @@
           </div>
         </div>
       </div>
-      <!-- Payroll Table -->
-      <div id="payrollTable" class="table-wrap gmi-table" tabindex="0" aria-label="Payroll records">
-        <table class="table payroll-summary-table" aria-label="Payroll records">
+      <!-- Payroll Table in 1-Baris Straight Mode -->
+      <div id="payrollTable" class="table-wrap gmi-table payroll-table-wrap" data-view-mode="straight" tabindex="0" aria-label="Payroll records">
+        <table class="table payroll-summary-table employee-list-table" data-view-mode="straight" aria-label="Payroll records">
           <thead>
             <tr>
-              <th>Employee<br><span class="payroll-head-sub">Site</span></th>
-              <th>Periode<br><span class="payroll-head-sub">Pay date</span></th>
-              <th>Attendance Period<br><span class="payroll-head-sub">Schedule</span></th>
-              <th>Scheme<br><span class="payroll-head-sub">Status</span></th>
-              <th>Gross<br><span class="payroll-head-sub">Net Salary</span></th>
-              <th>Earnings<br><span class="payroll-head-sub">Allowance / THR / OT</span></th>
-              <th>Deductions<br><span class="payroll-head-sub">Attendance / Other</span></th>
-              <th>Statutory<br><span class="payroll-head-sub">BPJS / PPh21</span></th>
-              <th>Actions</th>
+              <th class="col-freeze-no">No</th>
+              <th class="col-freeze-name">Employee</th>
+              <th>Site / Penempatan</th>
+              <th>Periode</th>
+              <th>Periode Absensi</th>
+              <th>Skema &amp; Sumber</th>
+              <th class="text-right">Gaji Pokok</th>
+              <th class="text-right">Gross (Kotor)</th>
+              <th class="text-right">Tunjangan &amp; Lembur</th>
+              <th class="text-right">Potongan</th>
+              <th class="text-right">BPJS &amp; PPh21</th>
+              <th class="text-right">Net (Gaji Bersih)</th>
+              <th class="text-center">Status</th>
+              <th class="col-freeze-action">Aksi</th>
             </tr>
           </thead>
           <tbody id="payrollRows">
             <tr>
-              <td colspan="9" class="muted">
+              <td colspan="14" class="muted text-center" style="padding:24px 16px;">
                 <span class="spinner" aria-hidden="true"></span>
                 Select period to load payroll data...
               </td>

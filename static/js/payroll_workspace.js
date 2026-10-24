@@ -233,10 +233,17 @@
       });
   }
 
+  let cachedPayrollRecords = [];
+
   function payrollRecordQuery() {
     const params = new URLSearchParams({period: document.getElementById('periodSelect').value});
     if (payrollSiteId) params.set('site_id', payrollSiteId);
-    for (const [id, key] of [['clientSelect','client_id'], ['workforceScopeSelect','workforce_scope'], ['statusSelect','status']]) {
+    for (const [id, key] of [
+      ['clientSelect','client_id'],
+      ['workforceScopeSelect','workforce_scope'],
+      ['statusSelect','status'],
+      ['scheduleFilterSelect','payroll_schedule']
+    ]) {
       const value = document.getElementById(id)?.value;
       if (value && value !== 'all') params.set(key, value);
     }
@@ -247,7 +254,35 @@
   function invalidateRecords() {
     recordsController?.abort(); ++recordsRequest;
     renderPayrollKpis([]);
-    document.getElementById('payrollRows').innerHTML = '<tr><td colspan="9" class="muted">Filter berubah. Tekan Load Payroll untuk memuat hasil.</td></tr>';
+    document.getElementById('payrollRows').innerHTML = '<tr><td colspan="14" class="muted text-center" style="padding:24px 16px;">Filter berubah. Tekan Load Payroll untuk memuat hasil.</td></tr>';
+  }
+
+  function applyPayrollClientFilters(records) {
+    if (!Array.isArray(records)) return [];
+    const search = (document.getElementById('payrollSearchInput')?.value || '').trim().toLowerCase();
+    const scheme = document.getElementById('schemeFilterSelect')?.value || '';
+    const source = document.getElementById('sourceFilterSelect')?.value || '';
+
+    return records.filter(r => {
+      if (scheme && r.payroll_scheme !== scheme) return false;
+      if (source) {
+        if (source === 'legacy') {
+          if (['approved_timesheet_and_overtime', 'work_plan'].includes(r.official_calculation_source)) return false;
+        } else if (r.official_calculation_source !== source) {
+          return false;
+        }
+      }
+      if (search) {
+        const text = [
+          r.employee_name,
+          r.employee_email,
+          r.site_name,
+          r.period
+        ].filter(Boolean).join(' ').toLowerCase();
+        if (!text.includes(search)) return false;
+      }
+      return true;
+    });
   }
 
   // List and export share exactly the same Records filters.
@@ -259,7 +294,7 @@
     }
 
     const tbody = document.getElementById('payrollRows');
-    tbody.innerHTML = '<tr><td colspan="9" class="muted"><span class="spinner"></span> Loading payroll data...</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="14" class="muted text-center" style="padding:24px 16px;"><span class="spinner"></span> Loading payroll data...</td></tr>';
 
     const params = payrollRecordQuery();
     recordsController?.abort(); recordsController = new AbortController();
@@ -269,15 +304,18 @@
       .then(response => {
         if (request !== recordsRequest) return;
         if (response.ok) {
-          renderPayrollTable(response.data);
+          cachedPayrollRecords = response.data || [];
+          renderPayrollTable(cachedPayrollRecords);
         } else {
-          tbody.innerHTML = '<tr><td colspan="9" class="muted">Failed to load payroll data</td></tr>';
+          cachedPayrollRecords = [];
+          tbody.innerHTML = '<tr><td colspan="14" class="muted text-center" style="padding:24px 16px;">Failed to load payroll data</td></tr>';
           showAlert(response.message || 'Failed to load payroll data', 'error');
         }
       })
       .catch(error => {
         if (request !== recordsRequest || error.name === 'AbortError') return;
-        tbody.innerHTML = '<tr><td colspan="9" class="muted">Error loading payroll data</td></tr>';
+        cachedPayrollRecords = [];
+        tbody.innerHTML = '<tr><td colspan="14" class="muted text-center" style="padding:24px 16px;">Error loading payroll data</td></tr>';
         showAlert('Error loading payroll data', 'error');
       });
   }
@@ -331,125 +369,64 @@
 
   function renderPayrollTable(data) {
     const tbody = document.getElementById('payrollRows');
-    renderPayrollKpis(data || []);
+    const allRecords = Array.isArray(data) ? data : cachedPayrollRecords;
+    renderPayrollKpis(allRecords);
 
-    if (!data || data.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" class="muted">No payroll records found for this period</td></tr>';
+    const filtered = applyPayrollClientFilters(allRecords);
+
+    if (!filtered || filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="14" class="muted text-center" style="padding:24px 16px;">No payroll records found for this period</td></tr>';
       return;
     }
 
-    tbody.innerHTML = data.map(record => {
+    tbody.innerHTML = filtered.map((record, index) => {
       const breakdown = payrollBreakdown(record);
       const deductions = breakdown.deductions || {};
       const attendanceDeduction = Number(deductions.potongan_telat ?? record.potongan_telat ?? 0) + Number(deductions.potongan_absen ?? record.potongan_absen ?? 0);
+      const otherDeduction = Number(record.potongan_lain || 0);
+      const totalDeductions = attendanceDeduction + otherDeduction;
+      const statutoryTotal = Number(breakdown.bpjs?.employee_total || 0) + Number(breakdown.tax?.monthly_tax || 0);
+      const allowancesAndOt = Number(record.tunjangan || 0) + Number(breakdown.thr?.amount || 0) + Number(breakdown.overtime?.amount || 0);
       const status = record.status === 'approved' ? 'approved' : 'draft';
+
       return `
       <tr>
-        <td>
-          <div class="payroll-cell-pair">
-            <div class="payroll-cell-main">
-              <strong>${escapePayrollText(record.employee_name || record.employee_email || '-')}</strong>
-              <span>${escapePayrollText(record.employee_email || '-')}</span>
-            </div>
-            <div class="payroll-cell-sub">
-              <strong>${escapePayrollText(record.site_name || '-')}</strong>
-              <span>Site</span>
-            </div>
+        <td class="col-freeze-no text-center">${index + 1}</td>
+        <td class="col-freeze-name">
+          <div class="payroll-straight-emp" title="${escapePayrollText(record.employee_email || '')}">
+            <strong class="payroll-emp-name">${escapePayrollText(record.employee_name || record.employee_email || '-')}</strong>
+            <span class="payroll-emp-email">${escapePayrollText(record.employee_email || '-')}</span>
           </div>
         </td>
         <td>
-          <div class="payroll-cell-pair">
-            <div class="payroll-cell-main">
-              <strong>${escapePayrollText(record.period || '-')}</strong>
-              <span>Payroll period</span>
-            </div>
-            <div class="payroll-cell-sub">
-              <strong>${escapePayrollText(record.pay_date || '-')}</strong>
-              <span>Pay date</span>
-            </div>
-          </div>
+          <span class="payroll-site-tag">${escapePayrollText(record.site_name || '-')}</span>
+        </td>
+        <td>${escapePayrollText(record.period || '-')}</td>
+        <td>
+          <span class="payroll-period-dates">${escapePayrollText(record.period_start || '')} – ${escapePayrollText(record.period_end || '')}</span>
         </td>
         <td>
-          <div class="payroll-cell-pair">
-            <div class="payroll-cell-main">
-              <strong>${escapePayrollText(record.period_start || '-')} - ${escapePayrollText(record.period_end || '-')}</strong>
-              <span>Attendance period</span>
-            </div>
-            <div class="payroll-cell-sub">
-              <strong>${record.payroll_schedule === 'MID_MONTH' ? 'Tengah Bulan' : 'Akhir Bulan'}</strong>
-              <span>Schedule</span>
-            </div>
+          <div class="payroll-scheme-wrap">
+            <span class="payroll-scheme-name">${record.payroll_scheme === 'FULL_MONTHLY_DEDUCTION' ? 'Full Monthly' : 'Prorated'}</span>
+            <span class="payroll-source-badge" title="Official calculation source">${record.official_calculation_source === 'approved_timesheet_and_overtime' ? 'Canonical Timesheet + Overtime' : record.official_calculation_source === 'work_plan' ? 'Work Plan' : 'Legacy Baseline'}</span>
           </div>
         </td>
-        <td>
-          <div class="payroll-cell-pair">
-            <div class="payroll-cell-main">
-              <strong>${record.payroll_scheme === 'FULL_MONTHLY_DEDUCTION' ? 'Full Monthly' : 'Prorated'}</strong>
-              <span>Payroll scheme</span>
-            </div>
-            <div class="payroll-cell-sub">
-              <strong><span class="payroll-status-pill ${status}">${escapePayrollText(record.status || '-')}</span></strong>
-              <span>${record.read_only ? 'Terkunci / historis' : 'Status'}</span>
-            </div>
-            <div class="payroll-cell-sub">
-              <strong>${record.official_calculation_source === 'approved_timesheet_and_overtime' ? 'Canonical Timesheet + Overtime' : record.official_calculation_source === 'work_plan' ? 'Work Plan' : 'Legacy Baseline'}</strong>
-              <span>Official source</span>
-            </div>
-          </div>
+        <td class="text-right tabular-nums">${payrollMoney(record.base_salary || record.gaji_pokok || 0)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(breakdown.gross ?? record.gross_salary)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(allowancesAndOt)}</td>
+        <td class="text-right tabular-nums ${totalDeductions > 0 ? 'payroll-text-danger' : ''}">${payrollMoney(totalDeductions)}</td>
+        <td class="text-right tabular-nums">${payrollMoney(statutoryTotal)}</td>
+        <td class="text-right tabular-nums payroll-net-cell">
+          <strong>${payrollMoney(breakdown.net ?? record.total_gaji)}</strong>
         </td>
-        <td>
-          <div class="payroll-cell-pair">
-            <div class="payroll-cell-main">
-              <strong>${payrollMoney(breakdown.gross ?? record.gross_salary)}</strong>
-              <span>Gross salary</span>
-            </div>
-            <div class="payroll-cell-sub">
-              <strong class="payroll-money-strong">${payrollMoney(breakdown.net ?? record.total_gaji)}</strong>
-              <span>Net salary</span>
-            </div>
-          </div>
+        <td class="text-center">
+          <span class="payroll-status-pill ${status}">${escapePayrollText(record.status || '-')}</span>
         </td>
-        <td>
-          <div class="payroll-cell-pair">
-            <div class="payroll-cell-main">
-              <strong>${payrollMoney(record.tunjangan || 0)}</strong>
-              <span>Allowance</span>
-            </div>
-            <div class="payroll-cell-sub">
-              <strong>${payrollMoney(Number(breakdown.thr?.amount || 0) + Number(breakdown.overtime?.amount || 0))}</strong>
-              <span>THR + overtime</span>
-            </div>
-          </div>
-        </td>
-        <td>
-          <div class="payroll-cell-pair">
-            <div class="payroll-cell-main">
-              <strong>${payrollMoney(attendanceDeduction)}</strong>
-              <span>Attendance</span>
-            </div>
-            <div class="payroll-cell-sub">
-              <strong>${payrollMoney(record.potongan_lain || 0)}</strong>
-              <span>Other deduction</span>
-            </div>
-          </div>
-        </td>
-        <td>
-          <div class="payroll-cell-pair">
-            <div class="payroll-cell-main">
-              <strong>${payrollMoney(breakdown.bpjs?.employee_total || 0)}</strong>
-              <span>BPJS employee</span>
-            </div>
-            <div class="payroll-cell-sub">
-              <strong>${payrollMoney(breakdown.tax?.monthly_tax || 0)}</strong>
-              <span>PPh21 estimate</span>
-            </div>
-          </div>
-        </td>
-        <td>
-          <button class="btn small primary" onclick="showPayrollDetail(${Number(record.id)})">Detail</button>
+        <td class="col-freeze-action text-right">
+          <button class="btn small secondary payroll-row-action" type="button" onclick="showPayrollDetail(${Number(record.id)})">Detail</button>
         </td>
       </tr>
-    `;
+      `;
     }).join('');
   }
 
@@ -737,9 +714,124 @@
       loadPayrollProfile(''); loadEmployees();
     });
 
+    // Dropdown filter and live search initialization
+    function initPayrollFilterDropdown() {
+      const filterShell = document.getElementById('payrollFilterShell');
+      const filterPanel = document.getElementById('payrollFilterPanel');
+      const filterToggle = document.getElementById('btnTogglePayrollFilter');
+      const filterClose = document.getElementById('btnClosePayrollFilter');
+      const filterReset = document.getElementById('btnResetPayrollFilter');
+      const filterApply = document.getElementById('btnApplyPayrollFilter');
+      const searchInput = document.getElementById('payrollSearchInput');
+
+      if (!filterShell || !filterPanel || !filterToggle) return;
+
+      const filterControls = [
+        document.getElementById('statusSelect'),
+        document.getElementById('workforceScopeSelect'),
+        document.getElementById('clientSelect'),
+        document.getElementById('schemeFilterSelect'),
+        document.getElementById('scheduleFilterSelect'),
+        document.getElementById('sourceFilterSelect')
+      ].filter(Boolean);
+
+      function syncFilterCount() {
+        let count = 0;
+        filterControls.forEach(ctrl => {
+          const val = ctrl.value;
+          const hasVal = Boolean(val && val !== 'all');
+          if (hasVal) count++;
+          const field = ctrl.closest('.employee-filter-field');
+          if (field) field.classList.toggle('has-value', hasVal);
+        });
+
+        const countBadge = document.getElementById('payrollFilterCount');
+        if (countBadge) {
+          countBadge.hidden = count === 0;
+          countBadge.textContent = String(count);
+        }
+        const panelBadge = document.getElementById('payrollFilterBadge');
+        if (panelBadge) {
+          panelBadge.hidden = count === 0;
+          panelBadge.textContent = String(count);
+        }
+        filterToggle.classList.toggle('has-active-filters', count > 0);
+        filterToggle.setAttribute('aria-expanded', filterPanel.hidden ? 'false' : 'true');
+      }
+
+      function openFilter() {
+        filterPanel.hidden = false;
+        syncFilterCount();
+      }
+
+      function closeFilter() {
+        filterPanel.hidden = true;
+        syncFilterCount();
+      }
+
+      filterToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (filterPanel.hidden) openFilter();
+        else closeFilter();
+      });
+
+      filterClose?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeFilter();
+        filterToggle.focus();
+      });
+
+      filterApply?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeFilter();
+        loadPayrollData();
+      });
+
+      filterReset?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        filterControls.forEach(ctrl => {
+          if (ctrl.id === 'workforceScopeSelect') ctrl.value = 'all';
+          else ctrl.value = '';
+        });
+        syncFilterCount();
+        loadPayrollData();
+      });
+
+      document.addEventListener('click', (e) => {
+        if (filterPanel.hidden) return;
+        if (!filterShell.contains(e.target)) {
+          closeFilter();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !filterPanel.hidden) {
+          closeFilter();
+        }
+      });
+
+      filterControls.forEach(ctrl => {
+        ctrl.addEventListener('change', () => {
+          syncFilterCount();
+          if (['schemeFilterSelect', 'sourceFilterSelect'].includes(ctrl.id)) {
+            renderPayrollTable(cachedPayrollRecords);
+          } else {
+            invalidateRecords();
+          }
+        });
+      });
+
+      searchInput?.addEventListener('input', () => {
+        renderPayrollTable(cachedPayrollRecords);
+      });
+
+      syncFilterCount();
+    }
+    initPayrollFilterDropdown();
+
     // Load payroll button
     document.getElementById('btnLoadPayroll').addEventListener('click', loadPayrollData);
-    ['periodSelect', 'clientSelect', 'workforceScopeSelect', 'statusSelect'].forEach(id => {
+    ['periodSelect', 'clientSelect', 'workforceScopeSelect', 'statusSelect', 'scheduleFilterSelect'].forEach(id => {
       document.getElementById(id)?.addEventListener('change', invalidateRecords);
     });
     if (payrollSiteId && document.getElementById('gmiTabRecords').getAttribute('aria-selected') === 'true') loadPayrollData();
