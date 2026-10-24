@@ -4,7 +4,7 @@
 {% set subtitle = "Setup Payroll, sumber data, dan Payroll existing" %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_workspace.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_workspace.css') }}?v={{ boot_id|default('20261024_v3') }}_20261024_v3" />
 {% endblock %}
 
 {% block body %}
@@ -88,7 +88,7 @@
     <span class="exec-badge-pill exec-badge-pill--purple">Review Manual</span>
   </header>
   <div class="exec-card__body">
-    <form method="post" action="{{ url_for('admin.payroll_pay_cycle_cutoff_save') }}" class="gmi-filter payroll-cutoff-filter" data-payroll-cycle-cutoff-form>
+    <form method="post" action="{{ url_for('admin.payroll_pay_cycle_cutoff_save') }}" class="payroll-cutoff-form" data-payroll-cycle-cutoff-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="site_id" value="{{ payroll_selected_project.id if payroll_selected_project else '' }}" />
       <div class="payroll-cutoff-grid">
@@ -161,7 +161,7 @@
     </div>
   </header>
   <div id="generateForm" class="exec-card__body payroll-setup-body">
-    <form id="payrollGenerateForm" class="gmi-filter payroll-generate-filter">
+    <form id="payrollGenerateForm" class="payroll-generate-form">
       <p class="field-hint" style="margin:0 0 10px 0;grid-column:1/-1;">Pilihan Employee mengikuti penempatan pada Project dan periode terpilih. Profil tersimpan per Employee. Simpan Profil &amp; Generate membuat draft dari Timesheet approved/locked dan Overtime approved pada periode terkunci; review hasilnya di Records Existing.</p>
       <div class="payroll-generate-grid">
         <div class="form-row">

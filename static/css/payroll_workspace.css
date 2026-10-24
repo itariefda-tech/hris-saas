@@ -1638,24 +1638,28 @@ html[data-theme="light"] .payroll-workspace #btnExportExcel:hover {
   }
 }
 /* ── Cutoff & Setup Panels Canonical Standard ── */
+.payroll-workspace .payroll-cutoff-form,
+.payroll-workspace .payroll-generate-form,
 .payroll-workspace .payroll-cutoff-filter,
 .payroll-workspace .payroll-generate-filter {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 16px !important;
-  padding: 20px 22px !important;
-  border-radius: 16px !important;
-  border: 1px solid var(--border) !important;
-  background: var(--panel) !important;
-  margin: 0 !important;
-  box-sizing: border-box !important;
+  display: block !important;
   width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  box-sizing: border-box !important;
 }
 
+html[data-theme="light"] .payroll-workspace .payroll-cutoff-form,
+html[data-theme="light"] .payroll-workspace .payroll-generate-form,
 html[data-theme="light"] .payroll-workspace .payroll-cutoff-filter,
 html[data-theme="light"] .payroll-workspace .payroll-generate-filter {
-  background: #ffffff !important;
-  border-color: rgba(226, 232, 240, 0.95) !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 .payroll-workspace .payroll-cutoff-grid,
