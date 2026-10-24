@@ -159,8 +159,10 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
     page.locator('[data-component="BASE"]').fill('3210000')
     page.locator('[data-pd-binder-tab="policy"]').click()
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
-    assert 'PT. PRIMA MAKMUR BITUNG' in page.locator('#pdPolicyProject').inner_text()
-    assert '2026-06-16 — 2026-07-15' in page.locator('#pdPolicyEffective').inner_text()
+    assert page.locator('#pdProjectPolicyForm .pd-form-grid').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 5
+    assert page.locator('#pdProjectPolicyForm').get_by_text('Project', exact=True).count() == 0
+    assert page.locator('#pdProjectPolicyForm').get_by_text('Tanggal efektif', exact=True).count() == 0
+    assert page.locator('#pdPolicySchedule').get_attribute('placeholder')=='21'
     page.locator('#pdPolicySchedule').fill('21')
     page.locator('#pdPolicyScheduleStatus').select_option('OBSERVED_PATTERN')
     page.locator('#pdPolicyCorp').select_option('BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE')

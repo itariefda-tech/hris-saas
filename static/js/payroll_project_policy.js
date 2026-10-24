@@ -23,12 +23,6 @@
 
   const url = () => { const value = new URL(root.dataset.policyEndpoint, location.origin); value.searchParams.set('period', form.elements.period.value); return value; };
   const show = (message, error = false) => { status.textContent = message; status.setAttribute('role', error ? 'alert' : 'status'); };
-  const bounds = period => {
-    const [year, month] = period.split('-').map(Number);
-    const first = new Date(Date.UTC(year, month - 1, 1));
-    const prior = new Date(Date.UTC(year, month - 2, 16));
-    return `${prior.toISOString().slice(0, 10)} — ${first.toISOString().slice(0, 7)}-15`;
-  };
   const element = (tag, label, attrs = {}) => {
     const node = document.createElement(tag);
     if (label != null) node.textContent = label;
@@ -101,7 +95,7 @@
     const period = form.elements.period.value;
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) { form.hidden = true; show('Pilih bulan periode yang valid.', true); return; }
     form.hidden = true;
-    show('Memuat policy Project dan periode…');
+    show('Memuat policy periode aktif…');
     try {
       const response = await fetch(url(), {headers:{Accept:'application/json'}, cache:'no-store'});
       const body = await response.json();
@@ -113,8 +107,6 @@
       current = body.data;
       lastLoadedPeriod = period;
       isDirty = false;
-      root.querySelector('#pdPolicyProject').textContent = current.project.name;
-      root.querySelector('#pdPolicyEffective').textContent = bounds(period);
       for (const key of policyFields) form.elements[key].value = current.project_policy[key] || '';
       for (const key of settingsFields) form.elements[key].value = current.settings[key] || '';
       renderPrograms(current.settings.bpjs_programs);

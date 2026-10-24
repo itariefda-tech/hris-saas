@@ -30,7 +30,7 @@
   <p class="payroll-workspace-note" id="payrollSetupScopeAlert" role="status">Workbook referensi UAT belum tersedia untuk Project ini. Policy Project tetap bisa diinput; setup penghasilan Employee saat ini masih memakai katalog dari workbook.</p>
   {% endif %}
 
-  <!-- 2. PANEL 1: SETUP EFEKTIF PER PROJECT & PERIODE (Independent Exec-Card) -->
+  <!-- 2. PANEL 1: PAYROLL POLICY (Independent Exec-Card) -->
   <div class="card exec-card pd-card" id="pdProjectPolicyCard" data-pd-binder-panel="policy">
     <header class="card-header exec-card__header exec-card__header--blue">
       <div class="exec-card__title-wrap">
@@ -40,20 +40,18 @@
           </svg>
         </div>
         <div>
-          <h3 class="exec-card__title" style="margin:0;">Setup Efektif per Project &amp; Periode</h3>
-          <p class="exec-card__subtitle" style="margin:4px 0 0;">Tentukan parameter dan formula setup untuk Project terpilih. Formula dan tarif observed/open memerlukan verifikasi sebelum persetujuan atau Payroll run.</p>
+          <h3 class="exec-card__title" style="margin:0;">Policy Payroll</h3>
+          <p class="exec-card__subtitle" style="margin:4px 0 0;">Tentukan parameter dan formula untuk periode aktif. Nilai observed/open memerlukan verifikasi sebelum persetujuan atau Payroll run.</p>
         </div>
       </div>
-      <span class="exec-badge-pill exec-badge-pill--blue">Setup Project</span>
+      <span class="exec-badge-pill exec-badge-pill--blue">Policy</span>
     </header>
     <div class="card-body exec-card__body">
-      <p id="pdPolicyMessage" class="field-hint" role="status" aria-live="polite">Pilih Project untuk memuat setup.</p>
+      <p id="pdPolicyMessage" class="field-hint" role="status" aria-live="polite">Memuat policy periode aktif.</p>
       <form id="pdProjectPolicyForm" hidden>
-        <div class="pd-form-grid pd-grid-3">
-          <div class="form-row"><span class="label">Project</span><strong id="pdPolicyProject">—</strong></div>
+        <div class="pd-form-grid pd-grid-5">
           <input id="pdPolicyPeriod" name="period" type="hidden" value="{{ payroll_review_period }}">
-          <div class="form-row"><span class="label">Tanggal efektif</span><strong id="pdPolicyEffective">—</strong><small class="field-hint">Cutoff 16 bulan sebelumnya–15 bulan periode.</small></div>
-          <div class="form-row"><label class="label" for="pdPolicySchedule">Project Schedule (hari)</label><input class="input" id="pdPolicySchedule" name="project_schedule_days" type="number" min="1" max="366" step="1"><small class="field-hint">Pembagi Corp Rate; berbeda dari Employee Schedule di roster.</small></div>
+          <div class="form-row"><label class="label" for="pdPolicySchedule">Project Schedule (hari)</label><input class="input" id="pdPolicySchedule" name="project_schedule_days" type="number" min="1" max="366" step="1" placeholder="21"></div>
           <div class="form-row"><label class="label" for="pdPolicyScheduleStatus">Status Project Schedule</label><select class="input" id="pdPolicyScheduleStatus" name="project_schedule_status"><option value="UNRESOLVED">Open / belum diverifikasi</option><option value="OBSERVED_PATTERN">Observed dari Excel</option><option value="USER_CONFIRMED">Dikonfirmasi owner</option></select></div>
           <div class="form-row"><label class="label" for="pdPolicyCorp">Formula Corp Rate</label><select class="input" id="pdPolicyCorp" name="corp_rate_formula"><option value="UNRESOLVED">Open / belum ditetapkan</option><option value="BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE">(Gaji pokok + FIX OT) ÷ Project Schedule</option></select></div>
           <div class="form-row"><label class="label" for="pdPolicyCorpStatus">Status formula</label><select class="input" id="pdPolicyCorpStatus" name="corp_rate_status"><option value="UNRESOLVED">Open / belum diverifikasi</option><option value="OBSERVED_PATTERN">Observed dari Excel</option><option value="USER_CONFIRMED">Dikonfirmasi owner</option></select></div>
@@ -61,7 +59,7 @@
           <div class="form-row"><label class="label" for="pdPolicyDailyStatus">Status Daily</label><select class="input" id="pdPolicyDailyStatus" name="daily_status"><option value="UNRESOLVED">Open / belum diverifikasi</option><option value="OBSERVED_PATTERN">Observed dari Excel</option><option value="USER_CONFIRMED">Dikonfirmasi owner</option></select></div>
           <div class="form-row"><label class="label" for="pdPolicyExternalOt">Lembur eksternal</label><select class="input" id="pdPolicyExternalOt" name="external_overtime_treatment"><option value="UNRESOLVED">Open / belum ditetapkan</option><option value="SEPARATE_EARNING">Komponen earning terpisah</option></select></div>
           <div class="form-row"><label class="label" for="pdPolicyExternalOtStatus">Status lembur eksternal</label><select class="input" id="pdPolicyExternalOtStatus" name="external_overtime_status"><option value="UNRESOLVED">Open / belum diverifikasi</option><option value="OBSERVED_PATTERN">Observed dari Excel</option><option value="USER_CONFIRMED">Dikonfirmasi owner</option></select></div>
-          <div class="form-row"><label class="label" for="pdPolicyPayDate">Tanggal bayar terjadwal</label><input class="input" id="pdPolicyPayDate" name="pay_date" type="date"><small class="field-hint">Tanggal 30 adalah rencana; Februari/libur perlu keputusan kalender.</small></div>
+          <div class="form-row"><label class="label" for="pdPolicyPayDate">Tanggal bayar terjadwal</label><input class="input" id="pdPolicyPayDate" name="pay_date" type="date"></div>
           <div class="form-row"><label class="label" for="pdPolicyTaxPeriod">Masa pajak</label><input class="input" id="pdPolicyTaxPeriod" name="tax_period" type="month" required></div>
           <div class="form-row"><label class="label" for="pdPolicyBpjsPeriod">Bulan iuran BPJS</label><input class="input" id="pdPolicyBpjsPeriod" name="bpjs_period" type="month" required></div>
           <div class="form-row"><label class="label" for="pdPolicyRounding">Pembulatan non-statutory</label><select class="input" id="pdPolicyRounding" name="rounding"><option value="UNRESOLVED">Open</option><option value="HALF_UP_IDR">Half-up ke rupiah penuh</option></select></div>
@@ -196,4 +194,4 @@
   </div>
 </section>
 <script src="{{ url_for('static', filename='js/payroll_setup_configuration.js', v='20261023-binder-shared-period') }}" defer></script>
-<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261023-binder-shared-period') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261024-policy-grid5-reference-removed') }}" defer></script>

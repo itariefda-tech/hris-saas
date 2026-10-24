@@ -854,6 +854,10 @@ html[data-theme="light"] .payroll-workspace .pd-sub-card__body {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.payroll-workspace .pd-grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 /* ── Form Controls & Row Typography ── */
 .payroll-workspace .form-row {
   align-items: stretch;
@@ -877,6 +881,11 @@ html[data-theme="light"] .payroll-workspace .pd-sub-card__body {
   letter-spacing: 0.05em;
   color: var(--muted);
   line-height: 1.3;
+}
+
+#pdPolicySchedule::placeholder {
+  color: var(--muted);
+  opacity: 0.65;
 }
 
 .payroll-workspace .form-row .required-mark {
@@ -1589,6 +1598,7 @@ html[data-theme="light"] #payrollDetailModal .modal-footer {
   }
   .payroll-workspace .pd-fields,
   .payroll-workspace .pd-grid-4,
+  .payroll-workspace .pd-grid-5,
   .payroll-workspace .pd-grid-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1602,6 +1612,7 @@ html[data-theme="light"] #payrollDetailModal .modal-footer {
   .payroll-workspace .pd-kpis,
   .payroll-workspace .pd-fields,
   .payroll-workspace .pd-grid-4,
+  .payroll-workspace .pd-grid-5,
   .payroll-workspace .pd-grid-3,
   .payroll-workspace .pd-grid-2,
   .payroll-workspace .pd-results,

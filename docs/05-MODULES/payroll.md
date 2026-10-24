@@ -393,10 +393,13 @@ Its initial period follows an explicit `review_period` URL value or the latest
 saved draft for that Site/tenant; manual period changes survive Project switching.
 Sumber Data, Records, and existing Employee/Profile actions keep their validated
 Site scope. The tenant cutoff panel is explicitly labelled as a shared default.
-**Policy efektif per Project & Periode** in Setup is the editor for an immutable
-`DRAFT` configuration revision for the selected `MID_MONTH` Project and explicit
-16–15 period. `GET/POST /api/payroll/setup/policy?site_id=...` use the existing
-Setup configuration revision owner, optimistic version, idempotency key and
+Policy in Setup is the editor for an immutable `DRAFT` configuration revision for
+the selected `MID_MONTH` Site and explicit 16–15 period. The selected Site and
+period are already shown in the shared filter/context, so the editor does not repeat
+the Site name or effective date range. Its policy fields use a five-column desktop
+grid, then two columns at tablet width and one on mobile.
+`GET/POST /api/payroll/setup/policy?site_id=...` use the existing Setup
+configuration revision owner, optimistic version, idempotency key and
 tenant/Project permission guard. The form is available even when the private
 employee-rate Excel source is absent. It records Project Schedule separately
 from Employee Schedule, Corp Rate/Daily/external-overtime treatment and evidence
