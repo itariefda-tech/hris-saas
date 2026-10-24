@@ -37,20 +37,6 @@
   };
   const option = (value, label) => element('option', label, {value});
 
-  function updateKpis(data, periodStr) {
-    const kpiPeriod = root.querySelector('#pdKpiPeriod');
-    const kpiRange = root.querySelector('#pdKpiRange');
-    const kpiStatus = root.querySelector('#pdKpiStatus');
-    const kpiStatusHint = root.querySelector('#pdKpiStatusHint');
-    if (kpiPeriod) kpiPeriod.textContent = (data?.project?.payroll_cutoff_scheme || 'MONTH_END') === 'MID_MONTH' ? '16–15' : '1–Akhir';
-    if (kpiRange) kpiRange.textContent = bounds(periodStr);
-    const openPolicy = Object.entries(data?.project_policy || {}).filter(([key,value])=>key.endsWith('_status')&&value==='UNRESOLVED').length;
-    const openComponents = (data?.components || []).filter(row=>row.mode==='UNRESOLVED').length;
-    const openBpjs = (data?.settings?.bpjs_programs || []).filter(row=>row.status==='OPEN').length;
-    if (kpiStatus) kpiStatus.textContent = data?.saved ? `v${data.saved.version_no} · DRAFT` : 'Belum disimpan';
-    if (kpiStatusHint) kpiStatusHint.textContent = `${openPolicy} policy · ${openComponents} komponen · ${openBpjs} BPJS terbuka`;
-  }
-
   function renderPrograms(programs) {
     const body = root.querySelector('#pdPolicyBpjsPrograms'); body.replaceChildren();
     programs.forEach(program => {
@@ -137,7 +123,6 @@
       form.querySelector('#pdPolicySave').disabled = !current.can_save;
       version.textContent = current.saved ? `Versi v${current.saved.version_no} · DRAFT` : 'Belum tersimpan';
       form.hidden = false;
-      updateKpis(current, period);
       show(current.saved ? 'Draft policy tersimpan. Tinjau status dan bukti sebelum merevisi.' : 'Belum ada draft policy untuk periode ini. Isi nilai yang sudah diketahui; sisanya biarkan Open.');
     } catch (error) {
       if (seq === generation) {
@@ -196,7 +181,6 @@
       isDirty = false;
       version.textContent = `Versi v${current.saved.version_no} · DRAFT`;
       form.elements.reason.value = '';
-      updateKpis(current, period);
       show('Versi draft policy tersimpan. Status observed/open tetap memerlukan verifikasi dan belum mengaktifkan Payroll run.');
       root.querySelector('#pdReviewReload')?.click();
       window.dispatchEvent(new CustomEvent('payroll-policy-saved', { detail: { period, version: current.saved.version_no } }));
