@@ -88845,9 +88845,15 @@ def admin_bp() -> Blueprint:
         if view_name == "patrol":
             conn = _db_connect()
             try:
+                patrol_from = (request.args.get("from") or "").strip() or None
+                patrol_to = (request.args.get("to") or "").strip() or None
+                patrol_category = (request.args.get("category") or "").strip() or None
                 patrol_summary = _patrol_ops_summary_from_db(
                     client_id=context.client_id,
                     site_id=context.site_id,
+                    date_from=patrol_from,
+                    date_to=patrol_to,
+                    category=patrol_category,
                 )
                 checkpoints = []
                 if _table_exists(conn, "patrol_checkpoints"):
@@ -88866,6 +88872,9 @@ def admin_bp() -> Blueprint:
                 events = _patrol_ops_events(
                     client_id=context.client_id,
                     site_id=context.site_id,
+                    date_from=patrol_from,
+                    date_to=patrol_to,
+                    category=patrol_category,
                     limit=50,
                 )
                 payload_events = [_patrol_ops_event_payload(e) for e in events]

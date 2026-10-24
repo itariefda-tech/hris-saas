@@ -66,7 +66,12 @@ if [ -z "${FLASK_SECRET:-}" ]; then
 fi
 
 FLASK_BIND_HOST="${FLASK_DEV_HOST:-0.0.0.0}"
+<<<<<<< HEAD
 FLASK_BIND_PORT="${FLASK_DEV_PORT:-5081}"
 export HRIS_SESSION_COOKIE_NAME="${HRIS_SESSION_COOKIE_NAME:-hris_saas_1_dev_session}"
+=======
+FLASK_BIND_PORT="${FLASK_DEV_PORT:-5080}"
+export HRIS_SESSION_COOKIE_NAME="${HRIS_SESSION_COOKIE_NAME:-session}"
+>>>>>>> dev
 echo "Starting Flask on ${FLASK_BIND_HOST}:${FLASK_BIND_PORT} (LAN access enabled)."
 exec "$FLASK_PY" -m flask --app app:create_app --debug run --host "$FLASK_BIND_HOST" --port "$FLASK_BIND_PORT"

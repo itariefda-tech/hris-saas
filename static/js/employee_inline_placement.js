@@ -18,13 +18,22 @@
     };
   };
 
-  const controls = (row) => ({
-    ...placementControls(row, root.dataset.employeeListView === "straight" ? "straight" : "compact"),
-    status: row?.querySelector("[data-inline-placement-status]"),
-    activation: row?.querySelector("[data-inline-activation-trigger]"),
-    placementOpen: row?.querySelector("[data-inline-placement-open]"),
-    employmentStatus: row?.querySelector("[data-employee-employment-status]"),
-  });
+  const getRowActionMenu = (row) => {
+    if (!row) return null;
+    const employeeId = row.dataset.employeeId;
+    return row.querySelector("[data-employee-action-menu]") || (employeeId ? document.getElementById(`employee-action-menu-${employeeId}`) : null);
+  };
+
+  const controls = (row) => {
+    const menu = getRowActionMenu(row);
+    return {
+      ...placementControls(row, "straight"),
+      status: row?.querySelector("[data-inline-placement-status]"),
+      activation: menu?.querySelector("[data-inline-activation-trigger]") || null,
+      placementOpen: menu?.querySelector("[data-inline-placement-open]") || null,
+      employmentStatus: row?.querySelector("[data-employee-employment-status]"),
+    };
+  };
 
   const selectedLabel = (select) => select?.selectedOptions?.[0]?.textContent?.trim() || "-";
 
@@ -91,11 +100,13 @@
     position.hidden = false;
     row.classList.add("is-inline-placement-editing");
     activeRow = row;
-    const menu = row.querySelector("[data-employee-action-menu]");
+    window.closeEmployeeActionMenus?.();
+    const menu = getRowActionMenu(row) || document.querySelector("[data-employee-action-menu].is-floating");
     const trigger = row.querySelector("[data-employee-action-toggle]");
     if (menu) {
       menu.hidden = true;
       menu.classList.remove("is-floating");
+      if (menu._originalParent) menu._originalParent.appendChild(menu);
     }
     trigger?.setAttribute("aria-expanded", "false");
     department.focus();
@@ -131,18 +142,16 @@
       position.value = positionValue;
       row.dataset.savedDepartmentId = department.value;
       row.dataset.savedPositionId = position.value;
-      ["compact", "straight"].forEach((mode) => {
-        const group = placementControls(row, mode);
-        if (group.department) group.department.value = departmentValue;
-        if (group.position) group.position.value = positionValue;
-        if (group.departmentDisplay) {
-          group.departmentDisplay.textContent = departmentValue ? (data.department_name || selectedLabel(department)) : "-";
-        }
-        if (group.positionDisplay) {
-          group.positionDisplay.textContent = positionValue ? (data.position_name || selectedLabel(position)) : "-";
-        }
-        filterPositions(group.department, group.position);
-      });
+      const group = placementControls(row, "straight");
+      if (group.department) group.department.value = departmentValue;
+      if (group.position) group.position.value = positionValue;
+      if (group.departmentDisplay) {
+        group.departmentDisplay.textContent = departmentValue ? (data.department_name || selectedLabel(department)) : "-";
+      }
+      if (group.positionDisplay) {
+        group.positionDisplay.textContent = positionValue ? (data.position_name || selectedLabel(position)) : "-";
+      }
+      filterPositions(group.department, group.position);
       syncActivationTrigger(row);
       setStatus(
         row,

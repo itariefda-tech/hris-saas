@@ -496,36 +496,21 @@
   .roster-list-table tbody td:not(:last-child) { overflow:hidden; text-overflow:ellipsis; }
   .roster-list-table tbody td > strong { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 
-  /* Compact Mode Overrides (data-view-mode="compact") */
-  .roster-list-table[data-view-mode="compact"] table {
-    width: 100%;
-    min-width: 1080px;
-    table-layout: fixed;
-  }
-  .roster-list-table[data-view-mode="compact"] th,
-  .roster-list-table[data-view-mode="compact"] td {
-    white-space: normal !important;
-    text-overflow: ellipsis;
-    padding: 8px 12px !important;
-    line-height: inherit !important;
-  }
-  .roster-list-table[data-view-mode="compact"] tbody td:not(:last-child) {
-    overflow: visible;
-  }
-  .roster-list-table[data-view-mode="compact"] tbody td > strong {
-    white-space: normal;
-  }
 
-  /* Straight Mode Overrides (data-view-mode="straight") — Enterprise High-Density Grid */
+  /* Straight Mode — Enterprise High-Density Grid */
+  .roster-list-table,
   .roster-list-table[data-view-mode="straight"] {
     overflow-x: auto;
     overflow-y: hidden;
   }
+  .roster-list-table table,
   .roster-list-table[data-view-mode="straight"] table {
     width: max-content;
     min-width: 100%;
     table-layout: auto;
   }
+  .roster-list-table th,
+  .roster-list-table td,
   .roster-list-table[data-view-mode="straight"] th,
   .roster-list-table[data-view-mode="straight"] td {
     white-space: nowrap !important;
@@ -699,72 +684,6 @@
     white-space: nowrap;
   }
 
-  /* View Toggle Styling */
-  .roster-view-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    min-height: 38px;
-    height: 38px;
-    padding: 3px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--panel) 80%, var(--border));
-    border: 1.5px solid var(--border);
-    box-shadow: inset 0 1px 3px rgba(0,0,0,0.12);
-    box-sizing: border-box;
-  }
-  .roster-view-toggle button {
-    width: 34px;
-    height: 30px;
-    min-height: 30px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: 0;
-    border-radius: 9px;
-    background: transparent;
-    color: var(--muted);
-    font: inherit;
-    cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  .roster-view-toggle button svg {
-    width: 16px;
-    height: 16px;
-    stroke: currentColor;
-    transition: transform 0.2s ease;
-  }
-  .roster-view-toggle button:hover {
-    color: var(--text);
-    background: color-mix(in srgb, var(--panel) 50%, var(--border));
-  }
-  .roster-view-toggle button[aria-pressed="true"] {
-    background: linear-gradient(135deg, #2563eb, #1d4ed8);
-    color: #ffffff;
-    box-shadow: 0 2px 8px rgba(37,99,235,0.4), inset 0 1px 0 rgba(255,255,255,0.25);
-    transform: scale(1.02);
-  }
-  .roster-view-toggle button[aria-pressed="true"]:hover {
-    background: linear-gradient(135deg, #1d4ed8, #1e40af);
-  }
-  html[data-theme="light"] .roster-view-toggle {
-    background: #f1f5f9;
-    border-color: rgba(226, 232, 240, 0.95);
-    box-shadow: inset 0 1px 2px rgba(148,163,184,0.15);
-  }
-  html[data-theme="light"] .roster-view-toggle button {
-    color: #64748b;
-  }
-  html[data-theme="light"] .roster-view-toggle button:hover {
-    color: #0f172a;
-    background: rgba(255,255,255,0.85);
-  }
-  html[data-theme="light"] .roster-view-toggle button[aria-pressed="true"] {
-    background: linear-gradient(135deg, #2563eb, #1d4ed8);
-    color: #ffffff;
-    box-shadow: 0 2px 8px rgba(37,99,235,0.35);
-  }
   .roster-row-actions { display:flex; align-items:center; justify-content:center; gap:6px; }
   .roster-row-actions form { margin:0; display:contents; }
   .roster-action-btn.btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 32px; width:32px; min-width:32px; height:32px; padding:0; border-radius:8px; }
@@ -2239,9 +2158,9 @@
 
 </style>
 
-{% if project_context %}{% include "dashboard/projects/_operational_header.html" %}{% endif %}
-<div id="rosterWorkspace" class="hr-settings-shell roster-workspace{% if roster_tab == 'rotation' %} roster-group-workspace{% endif %}{% if project_context %} project-workspace project-roster-workspace{% endif %}">
-<div class="roster-shell{% if project_context %} project-binder-frame{% endif %}" data-roster-ui data-roster-page="{{ roster_page }}" data-project-site-id="{{ project_context.site_id if project_context else '' }}">
+{% if project_context %}<section class="project-workspace project-roster-workspace">{% include "dashboard/projects/_operational_header.html" %}{% endif %}
+{% if not project_context %}<div id="rosterWorkspace" class="hr-settings-shell roster-workspace{% if roster_tab == 'rotation' %} roster-group-workspace{% endif %}">
+{% endif %}<div class="roster-shell{% if project_context %} project-binder-frame{% endif %}" {% if project_context %}id="rosterWorkspace" {% endif %}data-roster-ui data-roster-page="{{ roster_page }}" data-project-site-id="{{ project_context.site_id if project_context else '' }}">
 
    {% if roster_tab in ["daily", "rotation"] %}
   {% set roster_publication_attention = not active_roster_publication or not active_roster_publication.consistency.ok %}
@@ -2615,21 +2534,6 @@
           </button>
         </div>
 
-        <div class="roster-view-toggle employee-view-toggle" data-roster-grid-view role="group" aria-label="Mode tampilan tabel Roster">
-          <button type="button" data-roster-grid-mode="compact" aria-pressed="false" aria-label="Ringkas" title="Mode Ringkas (Compact)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="6" rx="2"></rect>
-              <rect x="3" y="14" width="18" height="6" rx="2"></rect>
-            </svg>
-          </button>
-          <button type="button" data-roster-grid-mode="straight" aria-pressed="true" aria-label="Satu baris" title="Mode Satu Baris (Straight Grid)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="3" y1="6" x2="21" y2="6"></line>
-              <line x1="3" y1="12" x2="21" y2="12"></line>
-              <line x1="3" y1="18" x2="21" y2="18"></line>
-            </svg>
-          </button>
-        </div>
 
         <a class="btn secondary roster-icon-btn employee-icon-btn" href="{{ request.full_path.rstrip('?') }}" data-roster-list-refresh aria-label="Refresh daftar roster" title="Refresh">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -3384,7 +3288,8 @@
   {% endif %}
 
 </div>
-</div>
+{% if not project_context %}</div>
+{% endif %}{% if project_context %}</section>{% endif %}
 {% if duty_coverage_ui.feature.enabled and duty_coverage_ui.permissions.view %}
 <div class="modal" id="dutyCoverageModal" aria-hidden="true" data-open-on-load="{{ 'true' if duty_coverage_modal_open else 'false' }}">
   <div class="modal-card roster-duty-coverage-modal" role="dialog" aria-modal="true" aria-labelledby="dutyCoverageModalTitle" tabindex="-1">
@@ -3646,50 +3551,18 @@
     });
   })();
 
-  // Roster View Mode & Drag-to-Scroll (Enterprise Grid Pattern)
+  // Roster Drag-to-Scroll (Enterprise Grid Pattern)
   (function initRosterViewAndDragScroll() {
-    const rosterViewToggle = document.querySelector('[data-roster-grid-view]');
     const rosterTableWrap = document.querySelector('.roster-list-table[data-roster-paginated-table]');
     const rosterTable = rosterTableWrap?.querySelector('table[data-roster-column-table]');
     const scrollControls = document.querySelector('[data-roster-scroll-controls]');
-    const storageKey = 'hris.rosterList.ViewMode.v1';
 
     if (rosterTableWrap) {
-      const viewButtons = rosterViewToggle ? Array.from(rosterViewToggle.querySelectorAll('[data-roster-grid-mode]')) : [];
-      const supportedModes = new Set(viewButtons.map(btn => btn.dataset.rosterViewMode));
-
-      const readViewMode = () => {
-        try {
-          const stored = localStorage.getItem(storageKey);
-          return supportedModes.has(stored) ? stored : 'straight';
-        } catch (e) {
-          return 'straight';
-        }
-      };
-
-      const applyViewMode = (mode, persist = true) => {
-        const nextMode = supportedModes.has(mode) ? mode : 'straight';
-        rosterTableWrap.dataset.viewMode = nextMode;
-        if (rosterTable) rosterTable.dataset.viewMode = nextMode;
-        rosterTableWrap.scrollLeft = 0;
-        viewButtons.forEach(btn => {
-          btn.setAttribute('aria-pressed', btn.dataset.rosterViewMode === nextMode ? 'true' : 'false');
-        });
-        if (scrollControls) {
-          scrollControls.hidden = (nextMode !== 'straight');
-        }
-        if (persist) {
-          try {
-            localStorage.setItem(storageKey, nextMode);
-          } catch (e) {}
-        }
-      };
-
-      viewButtons.forEach(btn => {
-        btn.addEventListener('click', () => applyViewMode(btn.dataset.rosterViewMode));
-      });
-
-      applyViewMode(readViewMode(), false);
+      rosterTableWrap.dataset.viewMode = 'straight';
+      if (rosterTable) rosterTable.dataset.viewMode = 'straight';
+      if (scrollControls) {
+        scrollControls.hidden = false;
+      }
 
       function initTableDragScroll(container) {
         if (!container || container.dataset.dragScrollInit) return;

@@ -742,13 +742,13 @@
 
     // Setup payroll collapse button
     document.getElementById('btnTogglePayrollSetup').addEventListener('click', () => {
-      const isOpen = !document.getElementById('generateForm').hidden;
-      setPayrollSetupOpen(!isOpen);
+      setPayrollSetupOpen(true);
     });
 
     // Cancel generate button
     document.getElementById('btnCancelGenerate').addEventListener('click', () => {
-      setPayrollSetupOpen(false);
+      document.getElementById('payrollGenerateForm').reset();
+      loadPayrollProfile('');
     });
 
     document.getElementById('employeeEmail').addEventListener('change', (event) => {

@@ -718,6 +718,26 @@ html[data-theme="light"] .payroll-workspace .pd-context-navigation {
 .payroll-workspace .pd-status[data-state="error"] .pd-status__marker { background: #ef4444; }
 .payroll-workspace .pd-status__retry { flex: 0 0 auto; padding: 4px 8px; font-size: 11px; white-space: nowrap; }
 
+@media (max-width: 600px) {
+  .payroll-workspace .pd-period-context {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .payroll-workspace .pd-period-context .form-row {
+    align-items: stretch;
+    flex: 1 1 100%;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .payroll-workspace .pd-period-context .input { flex: 0 1 auto; width: 100%; }
+  .payroll-workspace .pd-period-meta {
+    flex-wrap: wrap;
+    max-width: 100%;
+    margin-left: 0;
+  }
+}
+
 .payroll-workspace .gmi-filter label,
 .payroll-workspace .pd-fields label,
 .payroll-workspace .field-group label {

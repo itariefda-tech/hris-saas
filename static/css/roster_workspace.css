@@ -29,9 +29,9 @@
 }
 
 /* Unified panel spacing across direct children and section children */
-#rosterWorkspace > *,
-.roster-workspace > *,
-.roster-shell > *,
+#rosterWorkspace > *:not(.project-binder-frame),
+.roster-workspace > *:not(.project-binder-frame),
+.roster-shell > *:not(.project-binder-frame),
 .roster-shell > section,
 .roster-shell > nav,
 .roster-shell > div,
@@ -41,6 +41,16 @@
 .roster-shell > section > * {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
+}
+
+/* In Project Workspace, project-binder-frame must seamlessly attach to the active tab folder */
+.project-workspace .project-binder-frame,
+.project-workspace .roster-shell.project-binder-frame,
+.project-workspace #rosterWorkspace.project-binder-frame,
+#rosterWorkspace.project-binder-frame {
+  margin-top: -17.5px !important;
+  position: relative !important;
+  z-index: 2 !important;
 }
 
 #rosterWorkspace > section:not(.project-scope-card):not(.roster-scope-card):not(.work-rules-project-filter-panel):not(.project-kpis):not(.roster-kpis):not(.card),
@@ -1053,7 +1063,8 @@ html[data-theme="light"] .tabs.hr-binder-tabs.roster-method-toggle {
   background: #f8fafc !important;
 }
 
-.tab-btn.hr-binder-tab {
+.roster-method-panel .tab-btn.hr-binder-tab,
+.roster-method-toggle .tab-btn.hr-binder-tab {
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -1068,24 +1079,28 @@ html[data-theme="light"] .tabs.hr-binder-tabs.roster-method-toggle {
   transition: all 0.18s ease;
 }
 
-.tab-btn.hr-binder-tab:hover {
+.roster-method-panel .tab-btn.hr-binder-tab:hover,
+.roster-method-toggle .tab-btn.hr-binder-tab:hover {
   color: var(--text);
   background: color-mix(in srgb, var(--panel) 80%, var(--border));
 }
 
-.tab-btn.hr-binder-tab.active {
+.roster-method-panel .tab-btn.hr-binder-tab.active,
+.roster-method-toggle .tab-btn.hr-binder-tab.active {
   color: #3b82f6 !important;
   border-bottom-color: #3b82f6 !important;
   background: color-mix(in srgb, #3b82f6 8%, var(--panel)) !important;
 }
 
-html[data-theme="light"] .tab-btn.hr-binder-tab.active {
+html[data-theme="light"] .roster-method-panel .tab-btn.hr-binder-tab.active,
+html[data-theme="light"] .roster-method-toggle .tab-btn.hr-binder-tab.active {
   color: #1d4ed8 !important;
   border-bottom-color: #1d4ed8 !important;
   background: #eff6ff !important;
 }
 
-.hr-binder-tab__index {
+.roster-method-panel .hr-binder-tab__index,
+.roster-method-toggle .hr-binder-tab__index {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1098,7 +1113,8 @@ html[data-theme="light"] .tab-btn.hr-binder-tab.active {
   color: var(--muted);
 }
 
-.tab-btn.hr-binder-tab.active .hr-binder-tab__index {
+.roster-method-panel .tab-btn.hr-binder-tab.active .hr-binder-tab__index,
+.roster-method-toggle .tab-btn.hr-binder-tab.active .hr-binder-tab__index {
   background: #2563eb;
   color: #ffffff;
 }
