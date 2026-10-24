@@ -187,7 +187,7 @@
         </div>
       </header>
       <div class="exec-card__body">
-        
+
         {# Subpanel Form Add User #}
         <div class="comm-subpanel card" style="margin-bottom: 0;">
           <div class="comm-subhead comm-subhead--blue">
@@ -457,7 +457,7 @@
             <form method="post" action="{{ url_for('admin.settings_roles_update') }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="role" value="{{ role }}" />
-              
+
               <div class="settings-permissions-grid form-grid" style="grid-template-columns: repeat(3, minmax(220px, 1fr));">
                 {% for key in permission_keys %}
                 <label class="settings-permission-item check">
@@ -516,7 +516,7 @@
       </header>
       <div class="exec-card__body">
         {% if operational_readiness %}
-        
+
         {# Subpanel Company Profile #}
         {% set cp_status = company_profile_readiness or operational_readiness.company_profile or {} %}
         <div class="comm-subpanel card" data-company-profile-readiness style="margin-top:0;">
@@ -670,7 +670,7 @@
         </div>
       </header>
       <div class="exec-card__body">
-        
+
         <div class="comm-subpanel">
           <div class="comm-subhead comm-subhead--blue">
             <div class="comm-subhead__title-wrap">
@@ -826,7 +826,7 @@
         </div>
       </header>
       <div class="exec-card__body">
-        
+
         <div class="comm-subpanel">
           <div class="comm-subhead comm-subhead--purple">
             <div class="comm-subhead__title-wrap">
