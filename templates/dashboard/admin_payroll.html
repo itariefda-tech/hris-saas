@@ -68,8 +68,9 @@
 {% include "dashboard/_payroll_design.html" %}
 <section id="gmiSetup" aria-labelledby="gmiTabSetup" {% if payroll_active_tab != 'gmiSetup' %}hidden{% endif %}>
 <p class="payroll-workspace-note">Profil dan hasil Payroll existing mengikuti employee, periode, dan Project terpilih. Skema cutoff pada panel ini tetap merupakan default tenant bersama, bukan setup khusus Project.</p>
-<div class="card payroll-cycle-cutoff-card">
-  <header class="card-header exec-card__header exec-card__header--purple" style="justify-content:space-between;align-items:center;">
+
+<div class="card payroll-cycle-cutoff-card" style="margin-bottom: 24px;">
+  <header class="gmi-panel-header exec-card__header exec-card__header--purple">
     <div class="exec-card__title-wrap">
       <div class="exec-card__icon exec-card__icon--purple">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -84,48 +85,59 @@
         <p class="exec-card__subtitle" style="margin:4px 0 0;">Berlaku untuk seluruh Project pada tenant ini. Cutoff memindahkan periode ke review sebelum dikunci HR; konfigurasi per Project GMI mengikuti tahap konfigurasi versioned.</p>
       </div>
     </div>
-    <span class="exec-badge-pill exec-badge-pill--purple badge pending">Review manual</span>
+    <span class="exec-badge-pill exec-badge-pill--purple">Review Manual</span>
   </header>
   <div class="exec-card__body">
-    <form method="post" action="{{ url_for('admin.payroll_pay_cycle_cutoff_save') }}" class="form-grid" style="margin-top:14px;grid-template-columns:repeat(2,minmax(260px,1fr));" data-payroll-cycle-cutoff-form>
+    <form method="post" action="{{ url_for('admin.payroll_pay_cycle_cutoff_save') }}" class="gmi-filter payroll-cutoff-filter" data-payroll-cycle-cutoff-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="site_id" value="{{ payroll_selected_project.id if payroll_selected_project else '' }}" />
-      <div class="field-group">
-        <label for="payrollCycleSchedule">Skema Gaji</label>
-        <select class="input" id="payrollCycleSchedule" name="payroll_schedule" required>
-          <option value="MONTH_END" {% if payroll_cycle_cutoff.payroll_schedule == 'MONTH_END' %}selected{% endif %}>Akhir Bulan · periode tanggal 1–akhir bulan</option>
-          <option value="MID_MONTH" {% if payroll_cycle_cutoff.payroll_schedule == 'MID_MONTH' %}selected{% endif %}>Tengah Bulan · periode tanggal 16–15</option>
-        </select>
+      <div class="payroll-cutoff-grid">
+        <div class="form-row">
+          <label class="label" for="payrollCycleSchedule">Skema Gaji</label>
+          <select class="input" id="payrollCycleSchedule" name="payroll_schedule" required>
+            <option value="MONTH_END" {% if payroll_cycle_cutoff.payroll_schedule == 'MONTH_END' %}selected{% endif %}>Akhir Bulan · periode tanggal 1–akhir bulan</option>
+            <option value="MID_MONTH" {% if payroll_cycle_cutoff.payroll_schedule == 'MID_MONTH' %}selected{% endif %}>Tengah Bulan · periode tanggal 16–15</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="label" for="payrollCutoffDay">Tanggal Cutoff Attendance</label>
+          <input class="input" id="payrollCutoffDay" name="cutoff_day" type="number" min="0" max="31" value="{{ payroll_cycle_cutoff.cutoff_day }}" required />
+          <small class="field-hint">Gunakan 0 untuk hari terakhir bulan.</small>
+        </div>
+        <div class="form-row">
+          <label class="label" for="payrollCutoffTime">Jam Cutoff</label>
+          <input class="input" id="payrollCutoffTime" name="cutoff_time" type="time" value="{{ payroll_cycle_cutoff.cutoff_time }}" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="payrollReviewDays">Masa Review / Koreksi (hari)</label>
+          <input class="input" id="payrollReviewDays" name="review_days" type="number" min="0" max="31" value="{{ payroll_cycle_cutoff.review_days }}" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="payrollCycleEffectiveFrom">Berlaku Mulai</label>
+          <input class="input" id="payrollCycleEffectiveFrom" name="effective_from" type="date" value="{{ payroll_cycle_cutoff.effective_from or '' }}" required />
+        </div>
+        <div class="form-row">
+          <label class="label" for="payrollCloseBehavior">Saat Cutoff Tercapai</label>
+          <select class="input" id="payrollCloseBehavior" name="close_behavior" disabled><option>Masuk REVIEW · penutupan final oleh HR</option></select>
+        </div>
+        <div class="btn-row payroll-cutoff-actions" style="grid-column:1/-1;">
+          <button class="btn primary" type="submit">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+              <polyline points="17 21 17 13 7 13 7 21"/>
+              <polyline points="7 3 7 8 15 8"/>
+            </svg>
+            <span>Simpan Skema &amp; Cutoff</span>
+          </button>
+        </div>
       </div>
-      <div class="field-group">
-        <label for="payrollCutoffDay">Tanggal Cutoff Attendance</label>
-        <input class="input" id="payrollCutoffDay" name="cutoff_day" type="number" min="0" max="31" value="{{ payroll_cycle_cutoff.cutoff_day }}" required />
-        <small class="muted">Gunakan 0 untuk hari terakhir bulan.</small>
-      </div>
-      <div class="field-group">
-        <label for="payrollCutoffTime">Jam Cutoff</label>
-        <input class="input" id="payrollCutoffTime" name="cutoff_time" type="time" value="{{ payroll_cycle_cutoff.cutoff_time }}" required />
-      </div>
-      <div class="field-group">
-        <label for="payrollReviewDays">Masa Review / Koreksi (hari)</label>
-        <input class="input" id="payrollReviewDays" name="review_days" type="number" min="0" max="31" value="{{ payroll_cycle_cutoff.review_days }}" required />
-      </div>
-      <div class="field-group">
-        <label for="payrollCycleEffectiveFrom">Berlaku Mulai</label>
-        <input class="input" id="payrollCycleEffectiveFrom" name="effective_from" type="date" value="{{ payroll_cycle_cutoff.effective_from or '' }}" required />
-      </div>
-      <div class="field-group">
-        <label for="payrollCloseBehavior">Saat Cutoff Tercapai</label>
-        <select class="input" id="payrollCloseBehavior" name="close_behavior" disabled><option>Masuk REVIEW · penutupan final oleh HR</option></select>
-      </div>
-      <div class="btn-row" style="grid-column:1/-1;"><button class="btn primary" type="submit">Simpan Skema &amp; Cutoff</button></div>
     </form>
   </div>
 </div>
 
 <!-- Generate Payroll Form -->
-<div class="card payroll-setup-card exec-card is-collapsed" id="payrollSetupCard">
-  <header class="card-header payroll-setup-header exec-card__header exec-card__header--amber">
+<div class="gmi-panel exec-card card payroll-setup-card" id="payrollSetupCard">
+  <header class="gmi-panel-header exec-card__header exec-card__header--amber payroll-setup-header">
     <div class="exec-card__title-wrap">
       <div class="exec-card__icon exec-card__icon--amber">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -142,55 +154,62 @@
     </div>
     <div style="display:flex;align-items:center;gap:12px;">
       <span class="exec-badge-pill exec-badge-pill--amber">Profile Setup</span>
-      <button class="payroll-collapse-btn" id="btnTogglePayrollSetup" type="button" aria-expanded="false" aria-controls="generateForm" aria-label="Toggle setup payroll">
+      <button class="payroll-collapse-btn" id="btnTogglePayrollSetup" type="button" aria-expanded="true" aria-controls="generateForm" aria-label="Toggle setup payroll">
         <span class="icon-burger" aria-hidden="true"><span></span><span></span><span></span></span>
         <span class="icon-minus" aria-hidden="true"></span>
       </button>
     </div>
   </header>
-  <div id="generateForm" class="card-body payroll-setup-body exec-card__body" hidden>
-      <p class="muted" style="margin-top:0;">Pilihan Employee mengikuti penempatan pada Project dan periode terpilih. Profil tersimpan per Employee. Simpan Profil &amp; Generate membuat draft dari Timesheet approved/locked dan Overtime approved pada periode terkunci; review hasilnya di Records Existing.</p>
-      <form id="payrollGenerateForm" class="form-grid">
-        <div class="field-group">
-          <label for="employeeEmail">Employee Email</label>
-          <select id="employeeEmail" class="input" required>
-            <option value="">Select Employee</option>
-          </select>
-          <button type="button" class="btn small secondary" id="btnRetryPayrollProfile">Muat ulang profil</button>
+  <div id="generateForm" class="exec-card__body payroll-setup-body">
+    <form id="payrollGenerateForm" class="gmi-filter payroll-generate-filter">
+      <p class="field-hint" style="margin:0 0 10px 0;grid-column:1/-1;">Pilihan Employee mengikuti penempatan pada Project dan periode terpilih. Profil tersimpan per Employee. Simpan Profil &amp; Generate membuat draft dari Timesheet approved/locked dan Overtime approved pada periode terkunci; review hasilnya di Records Existing.</p>
+      <div class="payroll-generate-grid">
+        <div class="form-row">
+          <label class="label" for="employeeEmail">Employee Email</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="employeeEmail" class="input" style="flex:1;" required>
+              <option value="">Select Employee</option>
+            </select>
+            <button type="button" class="btn secondary" id="btnRetryPayrollProfile" style="height:40px;white-space:nowrap;padding:0 12px;font-size:12.5px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:4px;">
+                <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+              </svg>
+              <span>Muat ulang profil</span>
+            </button>
+          </div>
         </div>
-        <div class="field-group">
-          <label for="period">Pay Cycle Period</label>
+        <div class="form-row">
+          <label class="label" for="period">Pay Cycle Period</label>
           <input type="text" id="period" class="input" placeholder="YYYY-MM" required>
         </div>
-        <div class="field-group">
-          <label for="salaryBase">Base Salary</label>
+        <div class="form-row">
+          <label class="label" for="salaryBase">Base Salary</label>
           <input type="number" id="salaryBase" class="input" placeholder="5000000" min="1" required>
         </div>
-        <div class="field-group">
-          <label for="payrollProfileScheme">Metode Perhitungan Gaji</label>
+        <div class="form-row">
+          <label class="label" for="payrollProfileScheme">Metode Perhitungan Gaji</label>
           <select id="payrollProfileScheme" class="input">
             <option value="">Ikuti konfigurasi sebelumnya</option>
             <option value="PRORATED_ATTENDANCE">Prorated berdasarkan kehadiran</option>
             <option value="FULL_MONTHLY_DEDUCTION">Gaji bulanan penuh dikurangi potongan</option>
           </select>
-          <small class="muted">Disimpan khusus untuk Employee yang dipilih dan menjadi prioritas saat payroll dihitung.</small>
+          <small class="field-hint">Disimpan khusus untuk Employee yang dipilih dan menjadi prioritas saat payroll dihitung.</small>
         </div>
-        <div class="field-group">
-          <label for="potonganTelat">Late Deduction Rate</label>
+        <div class="form-row">
+          <label class="label" for="potonganTelat">Late Deduction Rate</label>
           <input type="number" id="potonganTelat" class="input" placeholder="50000" min="0" value="50000">
         </div>
-        <div class="field-group">
-          <label for="potonganAbsen">Absent Deduction Rate</label>
+        <div class="form-row">
+          <label class="label" for="potonganAbsen">Absent Deduction Rate</label>
           <input type="number" id="potonganAbsen" class="input" placeholder="100000" min="0" value="100000">
         </div>
-        <details class="payroll-advanced-box" open>
-          <summary>
-            <span>Konfigurasi Payroll</span>
-            <small>BPJS, PPh21, THR, overtime</small>
-          </summary>
-          <div class="form-grid payroll-advanced-grid">
-            <div class="field-group">
-              <label for="payrollTaxStatus">Tax Status</label>
+
+        <div class="payroll-form-section">
+          <h4 class="payroll-form-section-title">Konfigurasi Payroll (BPJS, PPh21, THR, Overtime)</h4>
+          <div class="payroll-advanced-grid">
+            <div class="form-row">
+              <label class="label" for="payrollTaxStatus">Tax Status</label>
               <select id="payrollTaxStatus" class="input">
                 <option value="">Belum diset</option>
                 <option value="TK0">TK0</option>
@@ -201,145 +220,181 @@
                 <option value="K3">K3</option>
               </select>
             </div>
-            <div class="field-group">
-              <label for="payrollBpjsEnabled">BPJS</label>
-              <label class="check-inline">
+            <div class="form-row">
+              <label class="label" for="payrollBpjsEnabled">BPJS</label>
+              <label class="check-inline" style="height:40px;display:flex;align-items:center;cursor:pointer;">
                 <input type="checkbox" id="payrollBpjsEnabled">
-                <span>Aktif untuk profile payroll</span>
+                <span style="font-size:13px;font-weight:600;margin-left:6px;">Aktif untuk profile payroll</span>
               </label>
             </div>
-            <div class="field-group">
-              <label>BPJS Component</label>
-              <label class="check-inline">
-                <input type="checkbox" id="payrollBpjsKesehatanEnabled" checked>
-                <span>Kesehatan</span>
-              </label>
-              <label class="check-inline">
-                <input type="checkbox" id="payrollBpjsTkEnabled" checked>
-                <span>Ketenagakerjaan</span>
-              </label>
+            <div class="form-row">
+              <label class="label">BPJS Component</label>
+              <div style="height:40px;display:flex;align-items:center;gap:14px;">
+                <label class="check-inline" style="cursor:pointer;display:inline-flex;align-items:center;">
+                  <input type="checkbox" id="payrollBpjsKesehatanEnabled" checked>
+                  <span style="font-size:13px;font-weight:600;margin-left:6px;">Kesehatan</span>
+                </label>
+                <label class="check-inline" style="cursor:pointer;display:inline-flex;align-items:center;">
+                  <input type="checkbox" id="payrollBpjsTkEnabled" checked>
+                  <span style="font-size:13px;font-weight:600;margin-left:6px;">Ketenagakerjaan</span>
+                </label>
+              </div>
             </div>
-            <div class="field-group">
-              <label for="payrollOvertimeRate">Overtime Rate</label>
+            <div class="form-row">
+              <label class="label" for="payrollOvertimeRate">Overtime Rate</label>
               <input type="number" id="payrollOvertimeRate" class="input" min="0" step="1000" placeholder="Rate per jam">
-              <small class="muted">Tarif profil dipakai sumber Overtime existing. Payroll mengambil hasil lembur approved; jam dan nilai lembur tidak diinput ulang di sini.</small>
+              <small class="field-hint">Tarif profil dipakai sumber Overtime existing.</small>
             </div>
-            <div class="field-group">
-              <label for="payrollThrMultiplier">THR Multiplier</label>
+            <div class="form-row">
+              <label class="label" for="payrollThrMultiplier">THR Multiplier</label>
               <input type="number" id="payrollThrMultiplier" class="input" min="0" step="0.1" value="1">
             </div>
-            <div class="field-group">
-              <label for="payrollIsThrPeriod">THR Period</label>
-              <label class="check-inline">
+            <div class="form-row">
+              <label class="label" for="payrollIsThrPeriod">THR Period</label>
+              <label class="check-inline" style="height:40px;display:flex;align-items:center;cursor:pointer;">
                 <input type="checkbox" id="payrollIsThrPeriod">
-                <span>Masukkan THR periode ini</span>
+                <span style="font-size:13px;font-weight:600;margin-left:6px;">Masukkan THR periode ini</span>
               </label>
             </div>
-            <div class="field-group">
-              <label for="payrollTenureMonths">Tenure Months</label>
+            <div class="form-row">
+              <label class="label" for="payrollTenureMonths">Tenure Months</label>
               <input type="number" id="payrollTenureMonths" class="input" min="0" step="1" placeholder="12">
             </div>
-            <div class="field-group">
-              <label for="payrollThrAmount">THR Override</label>
+            <div class="form-row">
+              <label class="label" for="payrollThrAmount">THR Override</label>
               <input type="number" id="payrollThrAmount" class="input" min="0" step="1000" placeholder="Opsional">
             </div>
-            <div class="field-group">
-              <label for="payrollMonthlyTaxOverride">PPh21 Override</label>
+            <div class="form-row">
+              <label class="label" for="payrollMonthlyTaxOverride">PPh21 Override</label>
               <input type="number" id="payrollMonthlyTaxOverride" class="input" min="0" step="1000" placeholder="Opsional">
             </div>
           </div>
-        </details>
-        <div class="field-group payroll-component-group">
-          <label>Allowance Detail</label>
-          <div class="payroll-component-grid">
-            <input type="number" class="input" min="0" step="1000" placeholder="Jabatan" data-payroll-allowance="jabatan">
-            <input type="number" class="input" min="0" step="1000" placeholder="Transport" data-payroll-allowance="transport">
-            <input type="number" class="input" min="0" step="1000" placeholder="Makan" data-payroll-allowance="makan">
-            <input type="number" class="input" min="0" step="1000" placeholder="Tetap" data-payroll-allowance="tetap">
-            <input type="number" class="input" min="0" step="1000" placeholder="Custom" data-payroll-allowance="custom">
+        </div>
+
+        <div class="payroll-form-section">
+          <h4 class="payroll-form-section-title">Komponen Gaji &amp; Potongan</h4>
+          <div class="form-row payroll-component-group" style="margin-bottom:12px;">
+            <label class="label">Allowance Detail</label>
+            <div class="payroll-component-grid">
+              <input type="number" class="input" min="0" step="1000" placeholder="Jabatan" data-payroll-allowance="jabatan">
+              <input type="number" class="input" min="0" step="1000" placeholder="Transport" data-payroll-allowance="transport">
+              <input type="number" class="input" min="0" step="1000" placeholder="Makan" data-payroll-allowance="makan">
+              <input type="number" class="input" min="0" step="1000" placeholder="Tetap" data-payroll-allowance="tetap">
+              <input type="number" class="input" min="0" step="1000" placeholder="Custom" data-payroll-allowance="custom">
+            </div>
+          </div>
+          <div class="form-row payroll-component-group">
+            <label class="label">Deduction Detail</label>
+            <div class="payroll-component-grid">
+              <input type="number" class="input" min="0" step="1000" placeholder="Loan / cicilan" data-payroll-deduction="loan">
+              <input type="number" class="input" min="0" step="1000" placeholder="Penalty" data-payroll-deduction="penalty">
+              <input type="number" class="input" min="0" step="1000" placeholder="Custom" data-payroll-deduction="custom">
+            </div>
           </div>
         </div>
-        <div class="field-group payroll-component-group">
-          <label>Deduction Detail</label>
-          <div class="payroll-component-grid">
-            <input type="number" class="input" min="0" step="1000" placeholder="Loan / cicilan" data-payroll-deduction="loan">
-            <input type="number" class="input" min="0" step="1000" placeholder="Penalty" data-payroll-deduction="penalty">
-            <input type="number" class="input" min="0" step="1000" placeholder="Custom" data-payroll-deduction="custom">
-          </div>
-        </div>
-        <div class="btn-row">
-          <button type="submit" class="btn primary">Simpan Profil &amp; Generate</button>
-          <button type="button" class="btn secondary" id="btnSavePayrollProfile">Simpan Profil</button>
+
+        <div class="btn-row payroll-generate-actions" style="grid-column:1/-1;">
+          <button type="submit" class="btn primary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+              <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+            </svg>
+            <span>Simpan Profil &amp; Generate</span>
+          </button>
+          <button type="button" class="btn secondary" id="btnSavePayrollProfile">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+              <polyline points="17 21 17 13 7 13 7 21"/>
+              <polyline points="7 3 7 8 15 8"/>
+            </svg>
+            <span>Simpan Profil</span>
+          </button>
           <button type="button" class="btn secondary" id="btnCancelGenerate">Cancel</button>
         </div>
-      </form>
+      </div>
+    </form>
   </div>
 </div>
-
 </section>
 <section id="gmiRecords" aria-labelledby="gmiTabRecords" {% if payroll_active_tab != 'gmiRecords' %}hidden{% endif %}>
-<div class="payroll-kpis" id="payrollKpis">
-  <div class="payroll-kpi"><span>Total Net Payroll Existing</span><strong id="payrollKpiNet">Rp 0</strong><span id="payrollKpiCount">0 slip</span></div>
-  <div class="payroll-kpi"><span>Slip dengan tambahan</span><strong id="payrollKpiComplete">0</strong><span>Memiliki allowance, potongan lain, atau komponen tambahan</span></div>
-  <div class="payroll-kpi"><span>BPJS + PPh21 Existing</span><strong id="payrollKpiStatutory">Rp 0</strong><span>Porsi Employee pada snapshot tersimpan</span></div>
-  <div class="payroll-kpi"><span>THR + Overtime</span><strong id="payrollKpiExtra">Rp 0</strong><span>Earning tambahan pada snapshot tersimpan</span></div>
-</div>
-<p class="payroll-workspace-note">Snapshot hasil Payroll existing. Detail menunjukkan sumber saat dihitung; record historis dan approved hanya dapat dibaca. Konfigurasi Setup Payroll tidak masuk daftar ini. Kolom audit lama pada CSV dipertahankan untuk riwayat.</p>
-<div class="card payroll-output-card exec-card">
-  <header class="card-header exec-card__header exec-card__header--green">
-    <div class="exec-card__title-wrap">
-      <div class="exec-card__icon exec-card__icon--green">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <rect x="2" y="4" width="20" height="16" rx="2"/>
-          <path d="M7 15h0M2 10h20"/>
-        </svg>
-      </div>
-      <div>
-        <h3 class="exec-card__title" style="margin:0;">Payroll Records &amp; Slip Gaji</h3>
-        <p class="exec-card__subtitle" style="margin:4px 0 0;">Daftar slip hasil kalkulasi operasional, riwayat persetujuan, dan rincian komponen gross-to-net</p>
-      </div>
-    </div>
-    <span class="exec-badge-pill exec-badge-pill--green">Records &amp; Slips</span>
-  </header>
-  <div class="card-body exec-card__body">
-    <div class="header-actions">
-        <div class="field-group"><label for="periodSelect">Periode Records</label>
-        <select id="periodSelect" class="input">
-          <option value="">Select Period</option>
-        </select>
+  <div class="payroll-kpis" id="payrollKpis">
+    <div class="payroll-kpi"><span>Total Net Payroll Existing</span><strong id="payrollKpiNet">Rp 0</strong><span id="payrollKpiCount">0 slip</span></div>
+    <div class="payroll-kpi"><span>Slip dengan tambahan</span><strong id="payrollKpiComplete">0</strong><span>Memiliki allowance, potongan lain, atau komponen tambahan</span></div>
+    <div class="payroll-kpi"><span>BPJS + PPh21 Existing</span><strong id="payrollKpiStatutory">Rp 0</strong><span>Porsi Employee pada snapshot tersimpan</span></div>
+    <div class="payroll-kpi"><span>THR + Overtime</span><strong id="payrollKpiExtra">Rp 0</strong><span>Earning tambahan pada snapshot tersimpan</span></div>
+  </div>
+  <p class="payroll-workspace-note">Snapshot hasil Payroll existing. Detail menunjukkan sumber saat dihitung; record historis dan approved hanya dapat dibaca. Konfigurasi Setup Payroll tidak masuk daftar ini. Kolom audit lama pada CSV dipertahankan untuk riwayat.</p>
+
+  <div class="gmi-panel exec-card payroll-output-card">
+    <header class="gmi-panel-header exec-card__header exec-card__header--green">
+      <div class="exec-card__title-wrap">
+        <div class="exec-card__icon exec-card__icon--green">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="16" rx="2"/>
+            <path d="M7 15h0M2 10h20"/>
+          </svg>
         </div>
-        {% if not payroll_selected_project %}
-        <div class="field-group"><label for="clientSelect">Client</label>
-        <select id="clientSelect" class="input">
-          <option value="">All Clients</option>
-        </select>
-        </div>
-        {% endif %}
-        <div class="field-group"><label for="workforceScopeSelect">Kelompok pegawai</label>
-        <select id="workforceScopeSelect" class="input">
-          <option value="all">Semua Pegawai</option>
-          <option value="customer">Penempatan Client</option>
-          <option value="internal_ho">Internal Head Office</option>
-        </select>
-        </div>
-        <div class="field-group"><label for="statusSelect">Status</label>
-        <select id="statusSelect" class="input">
-          <option value="">All Status</option>
-          <option value="draft">Draft</option>
-          <option value="approved">Approved</option>
-        </select>
-        </div>
-        <button class="btn primary" id="btnLoadPayroll">Load Payroll</button>
-    </div>
-    <!-- Payroll Table -->
-    <div id="payrollTable" class="table-section">
-      <div class="table-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <h4 style="margin:0;font-size:15px;font-weight:800;">Payroll Records</h4>
-        <div class="table-actions">
-          <button class="btn small secondary" id="btnExportExcel">Export CSV</button>
+        <div>
+          <h3 class="exec-card__title" style="margin:0;">Payroll Records &amp; Slip Gaji</h3>
+          <p class="exec-card__subtitle" style="margin:4px 0 0;">Daftar slip hasil kalkulasi operasional, riwayat persetujuan, dan rincian komponen gross-to-net</p>
         </div>
       </div>
-      <div class="table-wrap">
+      <span class="exec-badge-pill exec-badge-pill--green">Records &amp; Slips</span>
+    </header>
+    <div class="exec-card__body">
+      <div class="gmi-filter payroll-records-filter">
+        <div class="payroll-records-grid">
+          <div class="form-row">
+            <label class="label" for="periodSelect">Periode Records</label>
+            <select id="periodSelect" class="input">
+              <option value="">Select Period</option>
+            </select>
+          </div>
+          {% if not payroll_selected_project %}
+          <div class="form-row">
+            <label class="label" for="clientSelect">Client</label>
+            <select id="clientSelect" class="input">
+              <option value="">All Clients</option>
+            </select>
+          </div>
+          {% endif %}
+          <div class="form-row">
+            <label class="label" for="workforceScopeSelect">Kelompok pegawai</label>
+            <select id="workforceScopeSelect" class="input">
+              <option value="all">Semua Pegawai</option>
+              <option value="customer">Penempatan Client</option>
+              <option value="internal_ho">Internal Head Office</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="statusSelect">Status</label>
+            <select id="statusSelect" class="input">
+              <option value="">All Status</option>
+              <option value="draft">Draft</option>
+              <option value="approved">Approved</option>
+            </select>
+          </div>
+          <div class="form-row payroll-records-actions">
+            <button class="btn primary" id="btnLoadPayroll" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+                <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+              </svg>
+              <span>Load Payroll</span>
+            </button>
+            <button class="btn secondary" id="btnExportExcel" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- Payroll Table -->
+      <div id="payrollTable" class="table-wrap gmi-table" tabindex="0" aria-label="Payroll records">
         <table class="table payroll-summary-table" aria-label="Payroll records">
           <thead>
             <tr>
@@ -366,8 +421,6 @@
       </div>
     </div>
   </div>
-</div>
-
 </section>
 <!-- Payroll Detail Modal -->
 <div class="modal" id="payrollDetailModal" aria-hidden="true">
