@@ -15,7 +15,37 @@
       grid-template-columns: 1fr !important;
     }
   }
+  html.hide-org-kpis .org-kpis {
+    display: none !important;
+  }
+  html.hide-org-kpis .org-kpi-toggle-btn {
+    opacity: 0.75 !important;
+    border-color: var(--border) !important;
+    background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+  }
+  html.hide-org-kpis .org-kpi-toggle-btn .org-kpi-toggle-btn__badge {
+    background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+    color: var(--muted) !important;
+    box-shadow: none !important;
+  }
+  html.hide-org-kpis .org-kpi-toggle-btn .org-kpi-toggle-btn__status {
+    color: var(--muted) !important;
+    font-weight: 700 !important;
+  }
 </style>
+{% if organization_active in ['clients', 'locations', 'company'] %}
+<script>
+  (function() {
+    try {
+      if (localStorage.getItem('org_kpi_state') === 'off') {
+        document.documentElement.classList.add('hide-org-kpis');
+      } else {
+        document.documentElement.classList.remove('hide-org-kpis');
+      }
+    } catch (e) {}
+  })();
+</script>
+{% endif %}
 <div class="org-top-nav-wrap">
   <nav class="org-top-nav" aria-label="Organization Top Navigation">
     {% set org_tab = namespace(index=1) %}
@@ -50,5 +80,86 @@
       <span class="hr-binder-tab__label">Company Profile</span>
     </a>
     {% endif %}
+
+    {% if organization_active in ['clients', 'locations', 'company'] %}
+    <button type="button"
+            class="org-nav-btn org-kpi-toggle-btn"
+            id="orgKpiToggleBtn"
+            aria-pressed="true"
+            title="Tampilkan / Sembunyikan KPI">
+      <span class="org-kpi-toggle-btn__badge">KPI</span>
+      <span class="org-kpi-toggle-btn__status" id="orgKpiToggleStatus">ON</span>
+    </button>
+    <script>
+      (function() {
+        try {
+          if (localStorage.getItem('org_kpi_state') === 'off' || document.documentElement.classList.contains('hide-org-kpis')) {
+            var b = document.getElementById('orgKpiToggleBtn');
+            var s = document.getElementById('orgKpiToggleStatus');
+            if (b) { b.setAttribute('data-state', 'off'); b.setAttribute('aria-pressed', 'false'); }
+            if (s) { s.textContent = 'OFF'; }
+          }
+        } catch(e) {}
+      })();
+    </script>
+    {% endif %}
   </nav>
 </div>
+{% if organization_active in ['clients', 'locations', 'company'] %}
+<script>
+  (function() {
+    var STORAGE_KEY = 'org_kpi_state';
+    
+    function updateKpiButton(isOff) {
+      var btn = document.getElementById('orgKpiToggleBtn');
+      var statusLabel = document.getElementById('orgKpiToggleStatus');
+      if (btn) {
+        btn.setAttribute('data-state', isOff ? 'off' : 'on');
+        btn.setAttribute('aria-pressed', isOff ? 'false' : 'true');
+      }
+      if (statusLabel) {
+        statusLabel.textContent = isOff ? 'OFF' : 'ON';
+      }
+    }
+
+    function initKpiToggle() {
+      var isOff = false;
+      try {
+        isOff = localStorage.getItem(STORAGE_KEY) === 'off';
+      } catch (e) {}
+
+      if (isOff) {
+        document.documentElement.classList.add('hide-org-kpis');
+      } else {
+        document.documentElement.classList.remove('hide-org-kpis');
+      }
+      updateKpiButton(isOff);
+
+      var btn = document.getElementById('orgKpiToggleBtn');
+      if (btn && !btn.dataset.bound) {
+        btn.dataset.bound = 'true';
+        btn.addEventListener('click', function(e) {
+          e.preventDefault();
+          var currentlyOff = document.documentElement.classList.contains('hide-org-kpis');
+          var nextIsOff = !currentlyOff;
+          
+          if (nextIsOff) {
+            document.documentElement.classList.add('hide-org-kpis');
+            try { localStorage.setItem(STORAGE_KEY, 'off'); } catch (err) {}
+          } else {
+            document.documentElement.classList.remove('hide-org-kpis');
+            try { localStorage.setItem(STORAGE_KEY, 'on'); } catch (err) {}
+          }
+          updateKpiButton(nextIsOff);
+        });
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initKpiToggle);
+    } else {
+      initKpiToggle();
+    }
+  })();
+</script>
+{% endif %}

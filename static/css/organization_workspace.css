@@ -224,6 +224,127 @@ html[data-theme="dark"] .org-nav-btn--company:hover {
   border-color: rgba(255, 255, 255, 0.4) !important;
 }
 
+/* ── Organization KPI Visibility & Toggle ── */
+html.hide-org-kpis .org-kpis {
+  display: none !important;
+}
+
+/* Instant initial state styling when hide-org-kpis is present to prevent splash on navigation */
+html.hide-org-kpis .org-kpi-toggle-btn {
+  opacity: 0.75 !important;
+  border-color: var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+}
+html.hide-org-kpis .org-kpi-toggle-btn .org-kpi-toggle-btn__badge {
+  background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+  color: var(--muted) !important;
+  box-shadow: none !important;
+}
+html.hide-org-kpis .org-kpi-toggle-btn .org-kpi-toggle-btn__status {
+  color: var(--muted) !important;
+  font-weight: 700 !important;
+}
+
+.org-kpi-toggle-btn {
+  margin-left: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  min-height: 28px !important;
+  height: 28px !important;
+  padding: 2px 8px 2px 5px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 75%, var(--border)) !important;
+  color: var(--text) !important;
+  font-size: 11px !important;
+  font-weight: 750 !important;
+  cursor: pointer !important;
+  transition: background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease !important;
+  flex-shrink: 0 !important;
+  user-select: none !important;
+  text-decoration: none !important;
+  box-sizing: border-box !important;
+}
+
+.org-kpi-toggle-btn:hover {
+  transform: translateY(-1px) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05) !important;
+}
+
+.org-kpi-toggle-btn__badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 20px !important;
+  height: 16px !important;
+  padding: 0 4px !important;
+  border-radius: 5px !important;
+  font-size: 8.5px !important;
+  font-weight: 850 !important;
+  letter-spacing: 0.04em !important;
+  line-height: 1 !important;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease !important;
+  box-sizing: border-box !important;
+}
+
+.org-kpi-toggle-btn__status {
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em !important;
+  line-height: 1 !important;
+  transition: color 0.18s ease !important;
+}
+
+/* Active / ON State (Default) */
+.org-kpi-toggle-btn[data-state="on"],
+.org-kpi-toggle-btn:not([data-state="off"]) {
+  border-color: rgba(37, 99, 235, 0.35) !important;
+  background: rgba(37, 99, 235, 0.08) !important;
+}
+.org-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__badge,
+.org-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__badge {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 5px rgba(37, 99, 235, 0.25) !important;
+}
+.org-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__status,
+.org-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__status {
+  color: #1d4ed8 !important;
+}
+
+/* Inactive / OFF State */
+.org-kpi-toggle-btn[data-state="off"] {
+  opacity: 0.75 !important;
+  border-color: var(--border) !important;
+  background: color-mix(in srgb, var(--panel) 40%, var(--border)) !important;
+}
+.org-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__badge {
+  background: color-mix(in srgb, var(--panel) 60%, var(--border)) !important;
+  color: var(--muted) !important;
+  box-shadow: none !important;
+}
+.org-kpi-toggle-btn[data-state="off"] .org-kpi-toggle-btn__status {
+  color: var(--muted) !important;
+  font-weight: 700 !important;
+}
+
+/* Dark Mode Adjustments */
+html[data-theme="dark"] .org-kpi-toggle-btn[data-state="on"],
+html[data-theme="dark"] .org-kpi-toggle-btn:not([data-state="off"]) {
+  border-color: rgba(59, 130, 246, 0.4) !important;
+  background: rgba(59, 130, 246, 0.16) !important;
+}
+html[data-theme="dark"] .org-kpi-toggle-btn[data-state="on"] .org-kpi-toggle-btn__status,
+html[data-theme="dark"] .org-kpi-toggle-btn:not([data-state="off"]) .org-kpi-toggle-btn__status {
+  color: #60a5fa !important;
+}
+html[data-theme="dark"] .org-kpi-toggle-btn[data-state="off"],
+html[data-theme="dark"].hide-org-kpis .org-kpi-toggle-btn {
+  background: color-mix(in srgb, var(--panel) 85%, var(--border)) !important;
+  border-color: color-mix(in srgb, var(--border) 80%, transparent) !important;
+}
+
 /* ── 4-Column Executive KPI Cards (AGENTS.md) ── */
 .org-kpis {
   display: grid !important;

@@ -245,13 +245,13 @@ def test_client_pic_access_migration_consolidates_legacy_site_pic(tmp_path):
     assert mappings == [(201, 10, 101), (201, 10, 102)]
 
 
-def test_company_profile_light_kpis_use_the_shared_gold_cream_palette():
+def test_company_profile_readiness_kpis_use_standard_org_kpis():
     root = Path(presensi.__file__).resolve().parent
     source = (root / "templates" / "organization" / "company" / "index.html").read_text(encoding="utf-8")
 
-    assert 'html[data-theme="light"] .company-profile-kpi-grid .kpi-card' in source
-    assert "rgba(217,161,44,.22)" in source
-    assert "rgba(255,250,235,.98)" in source
+    assert 'class="org-kpis"' in source
+    assert 'class="org-kpi org-kpi--blue"' in source
+    assert "Status Kesiapan Company Profile" not in source
 
 
 def test_client_form_requires_only_client_name_and_client_is_available_for_site(

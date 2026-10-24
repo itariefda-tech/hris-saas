@@ -80,37 +80,8 @@
     color: #dc2626;
     font-weight: 800;
   }
-  .company-profile-kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 16px;
-    align-items: stretch;
-  }
-  .company-profile-kpi-grid .kpi-card {
-    min-width: 0;
-    padding: 16px 18px;
-    border-radius: 14px;
-    border: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-  html[data-theme="light"] .company-profile-kpi-grid .kpi-card {
-    background:
-      linear-gradient(135deg, rgba(20,184,166,.16), rgba(56,189,248,.14) 38%, rgba(217,161,44,.22)),
-      linear-gradient(180deg, rgba(255,255,255,.96), rgba(255,250,235,.98));
-    border-color: rgba(180,128,24,.24);
-  }
   @media (max-width: 720px) {
     .company-profile-form .form-grid {
-      grid-template-columns: minmax(0, 1fr) !important;
-    }
-    .company-profile-kpi-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    }
-  }
-  @media (max-width: 480px) {
-    .company-profile-kpi-grid {
       grid-template-columns: minmax(0, 1fr) !important;
     }
   }
@@ -120,50 +91,35 @@
   {% set organization_active = "company" %}
   {% include "organization/_tabs.html" %}
 
-  {# 1. Card: Profil Readiness & Completion KPIs #}
-  <article class="org-card">
-    <header class="org-card__header org-card__header--amber">
-      <div class="org-card__title-wrap">
-        <span class="org-card__icon org-card__icon--amber">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        </span>
-        <div>
-          <h3 class="org-card__title">Status Kesiapan Company Profile</h3>
-          <p class="org-card__subtitle">Validasi integritas data profil perusahaan untuk kebutuhan legal, payroll, dan site operasional</p>
-        </div>
-      </div>
-      <span class="org-badge org-badge--amber">{{ completion_pct }}% Lengkap</span>
-    </header>
-    <div class="org-card__body">
-      <div class="kpi-grid company-profile-kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-card__meta" style="font-size:11px; font-weight:750; text-transform:uppercase; color:var(--muted);">Completion Rate</div>
-          <div class="kpi-card__value" style="font-size:24px; font-weight:850; color:var(--text); margin:4px 0;">{{ completion_pct }}%</div>
-          <div class="kpi-card__meta" style="font-size:12px; color:var(--muted);">{{ completed_count }}/{{ required_count }} field wajib</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-card__meta" style="font-size:11px; font-weight:750; text-transform:uppercase; color:var(--muted);">Field Kurang</div>
-          <div class="kpi-card__value" style="font-size:24px; font-weight:850; color:var(--text); margin:4px 0;">{{ readiness.missing_fields|length }}</div>
-          <div class="kpi-card__meta" style="font-size:12px; color:var(--muted);">{{ 'Required lengkap' if not readiness.missing_fields else 'Perlu dilengkapi' }}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-card__meta" style="font-size:11px; font-weight:750; text-transform:uppercase; color:var(--muted);">Site Head Office</div>
-          <div class="kpi-card__value" style="font-size:24px; font-weight:850; color:var(--text); margin:4px 0;">{{ 'Ready' if readiness.site_ready else 'Need Sync' }}</div>
-          <div class="kpi-card__meta" style="font-size:12px; color:var(--muted);">{{ (readiness.site or {}).name or 'Belum tersedia' }}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-card__meta" style="font-size:11px; font-weight:750; text-transform:uppercase; color:var(--muted);">Internal HO Policy</div>
-          <div class="kpi-card__value" style="font-size:24px; font-weight:850; color:var(--text); margin:4px 0;">{{ 'Ready' if readiness.internal_ho_ready else ('Need Sync' if readiness.internal_ho_required else 'Optional') }}</div>
-          <div class="kpi-card__meta" style="font-size:12px; color:var(--muted);">{{ 'Gate aktif' if readiness.internal_ho_required else 'Tidak wajib' }}</div>
-        </div>
-      </div>
-      {% if readiness.missing_fields %}
-      <div class="alert info" style="margin-top:12px;">Lengkapi field wajib: {{ readiness.missing_fields|join(', ') }}.</div>
-      {% elif readiness.repairable %}
-      <div class="alert info" style="margin-top:12px;">Profile sudah lengkap. Jalankan sync untuk melengkapi target operasional yang belum siap.</div>
-      {% endif %}
+  {# 1. Executive 4-Column KPI Cards #}
+  <section class="org-kpis" aria-label="Ringkasan Kesiapan Company Profile">
+    <div class="org-kpi org-kpi--blue">
+      <span class="org-kpi__label">Completion Rate</span>
+      <strong class="org-kpi__value">{{ completion_pct }}%</strong>
+      <span class="org-kpi__meta">{{ completed_count }}/{{ required_count }} field wajib</span>
     </div>
-  </article>
+    <div class="org-kpi org-kpi--amber">
+      <span class="org-kpi__label">Field Kurang</span>
+      <strong class="org-kpi__value">{{ readiness.missing_fields|length }}</strong>
+      <span class="org-kpi__meta">{{ 'Required lengkap' if not readiness.missing_fields else 'Perlu dilengkapi' }}</span>
+    </div>
+    <div class="org-kpi org-kpi--green">
+      <span class="org-kpi__label">Site Head Office</span>
+      <strong class="org-kpi__value">{{ 'Ready' if readiness.site_ready else 'Need Sync' }}</strong>
+      <span class="org-kpi__meta">{{ (readiness.site or {}).name or 'Belum tersedia' }}</span>
+    </div>
+    <div class="org-kpi org-kpi--purple">
+      <span class="org-kpi__label">Internal HO Policy</span>
+      <strong class="org-kpi__value">{{ 'Ready' if readiness.internal_ho_ready else ('Need Sync' if readiness.internal_ho_required else 'Optional') }}</strong>
+      <span class="org-kpi__meta">{{ 'Gate aktif' if readiness.internal_ho_required else 'Tidak wajib' }}</span>
+    </div>
+  </section>
+
+  {% if readiness.missing_fields %}
+  <div class="alert info">Lengkapi field wajib: {{ readiness.missing_fields|join(', ') }}.</div>
+  {% elif readiness.repairable %}
+  <div class="alert info">Profile sudah lengkap. Jalankan sync untuk melengkapi target operasional yang belum siap.</div>
+  {% endif %}
 
   {# 2. Form Company Profile #}
   <form method="post" action="{{ action_url }}" class="org-shell company-profile-form">
