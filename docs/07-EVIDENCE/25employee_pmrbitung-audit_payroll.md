@@ -1,6 +1,6 @@
 # Audit payroll PMR Bitung — acuan 2026
 
-Tanggal pemeriksaan: 8 Oktober 2026. Sumber: `docs/PAYROLL_16-15.xlsx`. Analisis lokal baca-saja; workbook, kode aplikasi, dan database operasional tidak diubah. Nama dan nilai payroll disimpan di direktori private yang diabaikan Git; bank, NPWP/NIK, nomor BPJS, dan identifier employee mentah tidak disertakan dalam artefak audit.
+Tanggal pemeriksaan: 8 Oktober 2026. Sumber: `docs/08-REFERENCE/attendance-payroll/sources/sumber_legacy_payroll_16-15_original.xlsx` (salinan sumber yang dipertahankan). Analisis lokal baca-saja; workbook, kode aplikasi, dan database operasional tidak diubah. Nama dan nilai payroll disimpan di direktori private yang diabaikan Git; bank, NPWP/NIK, nomor BPJS, dan identifier employee mentah tidak disertakan dalam artefak audit.
 
 ## Konfirmasi pemilik dan keputusan yang belum terjawab
 

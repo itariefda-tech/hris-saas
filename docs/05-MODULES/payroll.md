@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-10-22
+last_verified: 2026-10-24
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md
@@ -88,6 +88,34 @@ Dependency khusus kompensasi Penggantian tetap mengikuti
 Lima roadmap/kontrak legacy telah dihapus atas permintaan owner; daftar, pengganti,
 dan recovery Git berada pada [catatan pembersihan arsip](../90-ARCHIVE/README.md#payroll-documentation-cleanup-2026-09-27).
 
+## GMI reference baseline v8 — documentation checkpoint, 24 October 2026
+
+The current source/design reference is
+[Payroll v8 Engine Master Finalisasi](../08-REFERENCE/attendance-payroll/sources/Payroll_5_Project_Audit_v8_Engine_Master_Finalisasi.xlsx).
+Read `41_Engine_Master` before its historical audit sheets. The
+[updated blueprint](../06-EXECUTION/blueprint_finalisasi_modul_payroll_engine_hris_saas.md)
+and [active v8 checklist](../06-EXECUTION/active-roadmaps/real-gmi-payroll.md#baseline-v8--posisi-aktif-24-oktober-2026)
+record the target contract and remaining implementation. The sample period is May
+2026 (16 April–15 May); historical rows extend through July. Source reconstruction
+matches six arithmetic relationships on all 86 source rows; 84 remain active UAT
+samples. See [review evidence](../07-EVIDENCE/payroll-v8-baseline-review-2026-10-24.md).
+
+This is a source/design update, not a runtime change. `gmi.source-policy.v1` still
+restricts Corp Rate reference calculation to PMR Bitung and classifies the other
+Projects using the older audit. Policy evidence statuses currently omit a distinct
+design-default class. Employee Setup still requires its private source; the
+form-first authoring path without a workbook remains the next implementation slice.
+Existing Compensation record types and resolver remain authoritative; rate amounts
+must not acquire a second owner in project policy. A baseline default can be an
+explicit template; EMPLOYEE mode does not silently fall back to Position rate.
+
+The v8 proposal's entity/field names are conceptual. In particular, operational
+`project_id` must map to canonical `site_id`; proposed kit/external-item tables are
+not evidence of implemented schema. Source regular/backup OT formulas do not bypass
+ADR-005: production integration must preserve approved/locked upstream authority.
+Workbook FIX/DECIDED labels do not approve application policy, rates, payment, or
+statutory rules. No runtime, schema, operational data or deployment changed here.
+
 ## Active GMI execution concern
 
 Active execution untuk enterprise GMI berada pada
@@ -125,7 +153,7 @@ clarified that five sample projects are canonical Sites (`sites.id`) in the Grou
 Mitra Indonesia (GMI) tenant. Workbook project labels remain provenance and do not
 identify or create another operational location.
 
-The reference audit classifies PMR Bitung as USER CONFIRMED, PMR Cengkareng and
+The older reference audit (still represented by runtime v1) classifies PMR Bitung as USER CONFIRMED, PMR Cengkareng and
 Royalindo as OBSERVED PATTERN, Papertech as MIXED / OPEN, and Toro as OPEN / VERIFY.
 Those labels describe audit evidence, not approved policy. The versioned reference
 policy permits the confirmed Corp Rate only for PMR Bitung; the same formula is not

@@ -5,7 +5,7 @@ status: ACTIVE
 module: payroll
 concern: real-gmi-payroll
 owner: payroll
-last_verified: 2026-10-22
+last_verified: 2026-10-24
 verified_against_commit: worktree
 supersedes: []
 code_references:
@@ -43,6 +43,69 @@ code_references:
 
 # REAL GMI PAYROLL — EXECUTION ROADMAP
 
+## Baseline v8 — posisi aktif 24 Oktober 2026
+
+**Mulai dari bagian ini untuk melanjutkan pekerjaan.** Referensi desain terbaru:
+[Payroll v8 Engine Master Finalisasi](../../08-REFERENCE/attendance-payroll/sources/Payroll_5_Project_Audit_v8_Engine_Master_Finalisasi.xlsx),
+khususnya `41_Engine_Master`, `35_Decision_Queue`, `28_Rate_Lookup_5P`,
+`29_Rekonsiliasi_5P`, dan sheet detail yang dirujuk. [Blueprint terbaru](../blueprint_finalisasi_modul_payroll_engine_hris_saas.md)
+menjelaskan kontrak target; [review v8](../../07-EVIDENCE/payroll-v8-baseline-review-2026-10-24.md)
+mencatat evidence dan drift. Workbook Codex Reference lama menjadi checkpoint sejarah.
+
+**Posisi sekarang: Setup/policy draft tersedia; implementasi aturan v8 belum selesai.**
+Acuan UAT utama tetap **Mei 2026, 16 April–15 Mei**, 86 source rows dan 84 aktif
+(25/9/7/35/8). Workbook memiliki histori sampai Juli; Mei bukan bulan terbaru seluruh
+histori. Pemetaan Project ke canonical `sites.id` telah ditetapkan sebelumnya dan
+tidak menjadi blocker. Record database/extract lama tidak diperiksa ulang atau
+di-refresh pada pembaruan dokumen ini; jangan menganggap sudah berfingerprint v8.
+
+Legenda: `[x]` checkpoint terbukti; `[~]` tersedia sebagian; `[ ]` belum selesai;
+`[-]` gate aktivasi menunggu evidence. Catatan fase lama “1/15” adalah hitungan
+full-exit saat checkpoint terdahulu, bukan persentase progress terkini v8.
+Tidak ada angka kemajuan baru tanpa evaluasi ulang exit criteria seluruh fase.
+
+### Checklist posisi terkini
+
+- [x] **V8-01 — Sumber dan pemahaman:** workbook tersimpan, 41 sheet dibaca untuk inventory/rule/detail; master ENG-01–19 dan dependency DEP-01–04 dipetakan ke blueprint.
+- [x] **V8-02 — Rekonsiliasi aritmetika referensi:** hitung ulang Decimal enam relasi source pada `29_Rekonsiliasi_5P`, masing-masing 86/86 cocok (toleransi analisis Rp0,000001). Ini belum engine-to-source UAT; 2 excluded tetap terpisah dari 84 aktif.
+- [x] **V8-03 — Dokumen diselaraskan:** blueprint, roadmap dan pointer canonical diperbarui; Toro, default Corp Rate lima Project, Daily entitlement, payer/offset, hidden Loan, kit/Wagely dan batas rounding dicatat.
+- [x] **Checkpoint UI existing:** satu panel periode/nav, range badge, KPI redundan dihapus dan status ringkas dipasang. Skrip tidak lagi merujuk KPI; browser fokus 1 PASS pada sesi UI sebelumnya. Perubahan dokumen ini tidak menjalankan ulang browser.
+- [~] **V8-04 — Setup rate/kontrak individual:** Compensation memiliki SITE_POSITION_RATE/EMPLOYEE_RATE/EMPLOYEE_EXCEPTION dengan effective dates dan lifecycle. Form Employee masih bergantung private workbook, mode EMPLOYEE tidak boleh fallback otomatis ke Position. Master default sebagai template eksplisit, input manual tanpa workbook, serta dua Employee berjabatan sama dengan nominal berbeda masih perlu delivery.
+- [~] **V8-05 — Policy Project/periode:** draft editor/revision tersedia; schema status baru membedakan UNRESOLVED/OBSERVED_PATTERN/USER_CONFIRMED. Belum ada klasifikasi keputusan desain v8; jangan mengubah DECIDED DESIGN DEFAULT menjadi USER_CONFIRMED. Pengisian/review lima policy Mei dan penyimpanan fingerprint v8 belum diverifikasi sesi ini.
+- [ ] **V8-06 — Reference engine lima Project:** versi aturan baru menggunakan policy revision dan divisor per Project; Corp Rate/absen/regular OT, Daily entitlement, gross/net normalized, payer offset dan hidden Loan. Runtime v1 masih PMR-only; jangan tandai lintas lima Project sudah implemented.
+- [ ] **V8-07 — Extract/snapshot refresh dan binding:** review private 86 source rows/84 aktif, matching Employee/Assignment bertanggal, mapping role, source fingerprint v8 dan policy revision. Buat revision baru; jangan menimpa snapshot/rate/source historical.
+- [ ] **V8-08 — Source item dan ledger:** approved external OT ber-source key/tanggal/overlap guard; Loan teridentifikasi, obligation kit/direct/payroll/hybrid, Wagely terpisah. Proposal entity workbook belum menjadi schema runtime.
+- [ ] **V8-09 — Reconciliation engine/UI:** per komponen per Project hasil source/engine/delta/reason, employer-cost vs cash reconciliation, laporan exceptions dan excluded terpisah. Target engine-to-source 84 aktif belum MATCH.
+- [ ] **V8-10 — UAT dan run:** verifikasi terarah disposable, manual UAT lima Project, approved compensation/time/policy dan kontrol run/approval/lock/adjustment/payslip sesuai exit gate fase J–O.
+- [-] **Aktivasi payroll nyata:** applicable tax/BPJS/OT rules, enrollment, approvals, final rounding method, time authority dan operational sign-off masih gate. Tax dependency tidak menahan pembangunan core reference engine. Deploy/VPS memerlukan instruksi terpisah.
+
+### Rekomendasi batch berikutnya — P1, lokal
+
+**Kerjakan V8-04 lalu V8-05 sebagai satu batch Setup Compensation dan policy evidence.**
+Owner harus dapat memilih Project dan periode, memilih Employee dari Assignment
+efektif, mengisi BASE/FIX_OT/tunjangan dari kontrak atau mengambil default role secara
+eksplisit, lalu menyimpan draft dan melihatnya lagi setelah reload tanpa workbook.
+Dua Employee dengan jabatan sama boleh memiliki BASE berbeda. Tetap gunakan API,
+permission, immutable revision, optimistic version dan approval Compensation existing.
+Jangan memindahkan nominal ke policy setup atau membuat compensation writer kedua.
+
+Selaraskan metadata policy dengan kelas bukti v8 (source-confirmed, source-reconciled,
+design-default, compliance-unverified) dan reference/version; approval aplikasi adalah
+status lifecycle terpisah. Tentukan perluasan kontrak dengan migration additive bila
+memang diperlukan; jangan memalsukan label USER_CONFIRMED untuk meloloskan guard.
+
+**Alasan prioritas:** data kontrak/form adalah input dasar engine; menulis kalkulator
+lima Project lebih dahulu masih meninggalkan operator bergantung workbook.
+Aman dikerjakan pada kode dan fixture disposable lokal. Pengisian data employee pada
+DB operasional lokal dilakukan sebagai langkah terpisah setelah daftar field/revision
+konkret siap direview; sesi dokumentasi ini tidak mengotorisasinya secara implisit.
+
+Exit batch: form manual create/revise/save/reload, individual rate berbeda pada jabatan
+sama, scope Project/periode benar, no workbook dependency, no silent baseline fallback,
+dirty-state/retry terjaga dan status sumber tidak menyatakan approval. Setelah itu
+V8-06/V8-07 membangun reference calculation dan refreshed reconciliation; V8-08/09
+menyambungkan item/ledger dan laporan; V8-10 adalah handoff UAT.
+
 ## Mulai di sini — peta pemasangan Payroll GMI
 
 **Ini satu roadmap utama pemasangan Payroll GMI.** Untuk mengikuti pekerjaan,
@@ -59,7 +122,7 @@ perubahan Payroll.
 
 ## GMI-first May UAT execution overlay — 22 October 2026
 
-This is the current execution overlay for the supplied GMI-first prompt. It is
+This is the 22 October execution checkpoint. The v8 section above is the current source/design baseline; completed engineering evidence below remains valid only within its recorded scope. It is
 organized into three implementation batches and remains inside this canonical
 roadmap; it does not replace the existing six-stage / 15-phase lifecycle, reset
 completed work, or change accepted authority and policy gates. The source period is
@@ -76,7 +139,7 @@ claims, not a persisted or independently reconciled employee cohort.
 ### Progress checklist
 
 **Audit lintas modul 23 Oktober 2026:** [temuan dan gerbang UAT](../../07-EVIDENCE/payroll-module-audit-2026-10-23.md), dan [remediasi temuan audit](../../07-EVIDENCE/payroll-audit-remediation-2026-10-23.md).
-Status remediasi diperbarui setelah regresi: PAY-01 mengikat Timesheet ke Site terpilih dan menolak Assignment lintas Project pada periode Generate; UX-01–UX-07 telah dituntaskan di Setup Payroll. PAY-02 menyiapkan schema setup/compensation kosong pada database VPS melalui backup, rehearsal, dan postflight integrity check. PAY-05/06 telah diperbaiki dan diverifikasi pada worktree lokal, tetapi perubahan kode belum dipush/dideploy. Rincian serta batas verifikasi ada di [evidence remediasi](../../07-EVIDENCE/payroll-audit-remediation-2026-10-23.md). Kelima policy Mei tetap DRAFT/OPEN; nilai formula, tarif, dan ketentuan statutori masih menunggu verifikasi pemilik.
+Status remediasi diperbarui setelah regresi: PAY-01 mengikat Timesheet ke Site terpilih dan menolak Assignment lintas Project pada periode Generate; UX-01–UX-07 telah dituntaskan di Setup Payroll. PAY-02 menyiapkan schema setup/compensation kosong pada database VPS melalui backup, rehearsal, dan postflight integrity check. PAY-05/06 telah diperbaiki dan diverifikasi pada worktree lokal, tetapi perubahan kode belum dipush/dideploy. Rincian serta batas verifikasi ada di [evidence remediasi](../../07-EVIDENCE/payroll-audit-remediation-2026-10-23.md). Checkpoint database 22–23 Oktober mencatat policy Mei DRAFT/OPEN. Sumber v8 kini menetapkan default rancangan inti; review/persistensi versi policy v8, tarif individual dan ketentuan statutori masih terpisah dari keputusan sumber.
 
 - [x] **PAY-01 (P0) — Cutoff Generate mengikuti Project terpilih:** resolver memakai `sites.payroll_cutoff_scheme` untuk cutoff, Timesheet authority, perhitungan dan snapshot. Generate hanya menerima Timesheet/Overtime lock pada Site dan rentang tanggal yang cocok; Assignment aktif yang overlap lintas Project menolak Generate. Site hilang/beda tenant gagal tertutup, bukan fallback ke default tenant. Regresi dan hasil verifikasi terakhir dicatat di [evidence remediasi](../../07-EVIDENCE/payroll-audit-remediation-2026-10-23.md#pay-01--cutoff-generate-mengikuti-project-terpilih).
 - [x] **PAY-02 (P0 VPS) — Policy storage tersedia:** API mengembalikan 503 yang dapat ditangani saat storage belum terpasang; schema disiapkan pada VPS dengan backup, rehearsal, dan integrity/FK postflight. Perubahan kode respons 503 belum dideploy.
@@ -93,7 +156,7 @@ Status remediasi diperbarui setelah regresi: PAY-01 mengikat Timesheet ke Site t
 - Local draft setup verification: five `DRAFT` revisions exist for canonical Sites 6–10 and explicit period 2026-04-16–2026-05-15. Each has an empty rate setup; no employee or Compensation links were inserted. A local pre-write SQLite backup was created. Database integrity and foreign keys passed, and Payroll, Timesheet, Attendance, and Compensation row counts were unchanged. The read-only tenant-scoped review register is now visible in Payroll → Setup Payroll → Draft Policy per Site & Periode; formula and tariff decisions remain open.
 - [x] **Five-tab Project context cleanup:** Global Payroll guide and Setup labels no longer assume PMR Bitung. A selected Project filters the draft review register, source availability and Setup context; source-unavailable status is shown only in Setup. Readiness, Records and existing Employee/Profile paths continue to use validated `sites.id`. The tenant cutoff panel remains clearly shared. The effective policy draft editor is now in Setup; observed/open formulas and rates remain unapproved.
 - [x] **Project/periode policy editor — engineering checkpoint:** API and Setup UI append immutable `DRAFT` revisions per selected Project and explicit `MID_MONTH` period, independent of the private employee-rate source. The form covers Project Schedule, Corp Rate, Daily, external overtime, pay/tax/BPJS periods, BPJS program parameters, component treatment and source references. Existing employee-rate links survive a policy revision. Browser save/reload and scoped API checks passed; see [evidence](../../07-EVIDENCE/payroll-gmi-project-policy-form-checkpoint-2026-10-22.md).
-- [x] **Setup Payroll UX audit remediation UX-01–UX-07:** binder navigates Policy Project, Employee Setup and Review; one visible Project period synchronizes policy/configuration/review and displays the effective range; dirty edits are protected on period/Project changes and policy save; failed configuration reload preserves local fields and restores the prior period; KPI reads the API cutoff scheme; Employee revision reason is blank and required only for save. The status panel explains that a loaded configuration is setup data, not a Payroll result/approval; retry appears only after a load error. Browser/API regression evidence is in [audit remediation](../../07-EVIDENCE/payroll-audit-remediation-2026-10-23.md).
+- [x] **Setup Payroll UX audit remediation UX-01–UX-07:** binder navigates Policy Project, Employee Setup and Review; one visible Project period synchronizes policy/configuration/review and displays the effective range; dirty edits are protected on period/Project changes and policy save; failed configuration reload preserves local fields and restores the prior period; the effective-range badge reads the Project cutoff scheme; redundant KPI cards were subsequently removed; Employee revision reason is blank and required only for save. The status panel explains that a loaded configuration is setup data, not a Payroll result/approval; retry appears only after a load error. Browser/API regression evidence is in [audit remediation](../../07-EVIDENCE/payroll-audit-remediation-2026-10-23.md).
 - [ ] **Form-first operational Employee Compensation — required before live setup:** decouple Employee rate/component authoring from the private UAT workbook loader. Reuse the canonical Compensation API, authorization, component catalogue, effective dates and approval lifecycle; keep workbook values/source locators as optional reference metadata. Verify that all five Project forms can create/revise drafts without a workbook and that no draft becomes approved or payable implicitly.
 - [ ] **Five-Project policy review — next operational checkpoint:** For each sampled Project and the May 2026 period, compare the private extract and audit workbook with the form, enter only supported values and source references, and keep unverified formula/tariff/statutory items `OBSERVED_PATTERN` or `UNRESOLVED`. Record which Project/field/effective period still needs owner verification. No policy value was entered into the operational local database by the form implementation checkpoint.
 - [ ] **Policy-to-calculation binding and reconciliation:** After the five Project records are reviewed, bind verified policy revision IDs to reference snapshots, reconcile employee/source rows and differences, and retain `REVIEW_REQUIRED` for unresolved cases. Do not enable final net or Payroll run from draft policy.
@@ -104,43 +167,32 @@ Status remediasi diperbarui setelah regresi: PAY-01 mengikat Timesheet ke Site t
 ### Inputs saved in the repository
 
 - [Supplied GMI implementation blueprint](../blueprint_finalisasi_modul_payroll_engine_hris_saas.md).
-- [GMI project audit reference workbook](../../08-REFERENCE/attendance-payroll/sources/Payroll_5_Project_Audit_Codex_Reference.xlsx).
+- [GMI v8 engine master — baseline terbaru](../../08-REFERENCE/attendance-payroll/sources/Payroll_5_Project_Audit_v8_Engine_Master_Finalisasi.xlsx).
+- [GMI project audit reference workbook — checkpoint sebelumnya](../../08-REFERENCE/attendance-payroll/sources/Payroll_5_Project_Audit_Codex_Reference.xlsx).
 - [Untouched legacy Payroll source workbook](../../08-REFERENCE/attendance-payroll/sources/sumber_legacy_payroll_16-15_original.xlsx).
 - [Gap map and implementation checkpoint](../../07-EVIDENCE/payroll-gmi-prompt-execution-2026-10-22.md).
 - [Project/period policy form checkpoint and resume steps](../../07-EVIDENCE/payroll-gmi-project-policy-form-checkpoint-2026-10-22.md).
 
-### Source-policy distinctions and gates
+### Source-policy distinctions and gates — diselaraskan dengan v8
 
-- **USER CONFIRMED:** PMR Bitung Corp Rate includes FIX OT in the numerator and
-  uses Project Schedule as divisor; Papertech Less Salary is an external-overtime
-  earning; Papertech health Deduction 1 is employer and Deduction 2 is employee.
-- **OBSERVED PATTERN:** other project rates, absence/regular-OT arithmetic and
-  component assignments remain provisional until project/effective-date
-  reconciliation. Employee Schedule is checked against roster and does not replace
-  Project Schedule by inference.
-- The reference audit classifies PMR Bitung as USER CONFIRMED, PMR Cengkareng and
-  Royalindo as OBSERVED PATTERN, Papertech as MIXED / OPEN, and Toro as OPEN / VERIFY.
-  These are audit statuses, not policy approvals. PMR Corp Rate cannot be applied
-  to another Site until separately verified.
-- **OPEN / UAT REQUIRED:** Papertech Daily proration, PPh21, tax base/PTKP/TER,
-  statutory rates, rounding and kit/gear obligation balances. These cannot produce
-  approved policy or final net until the responsible owner signs off.
-- Owner confirms the five sampled projects are canonical Sites in the GMI tenant.
-  Each request/source remains scoped by tenant + `sites.id`; workbook labels are
-  provenance only and never select a Site or create a second location identity.
-- Preserve the two excluded Papertech source rows in the untouched source and keep
-  their exclusion reason in private/auditable UAT data. Do not copy employee-level
-  payroll values or identifiers into repository documentation or fixtures.
-- Use disposable development fixtures for automated checks. No source workbook
-  edit, production DB write, deployment, payment publication, or policy activation
-  is authorized by this overlay.
+- `41_Engine_Master!A5:H23` menetapkan ENG-01–19: default Corp Rate lintas lima
+  Project, divisor Project 21/21/21/24/21, komponen terpisah, kontrak individual,
+  Daily prorata sebagai design default, payer/eligibility, kit dan presisi.
+- Status observed/open di workbook referensi lama tidak lagi menahan **rancangan**
+  core lima Project. Kode v1 masih menyimpan status lama dan PMR-only guard; perubahan
+  implementasi harus versioned dan diverifikasi, bukan mengubah approval database.
+- PPh21/statutory, BPJS membership/rates dan final rounding method adalah dependency
+  aktivasi terkait. File asal external OT dan saldo Loan historis bukan blocker untuk
+  membangun core; approval/provenance transaksi tetap wajib sebelum dipakai final.
+- Label Project adalah provenance. Scope operasional selalu tenant + `sites.id`;
+  proposal `project_id` workbook harus dimapping, bukan menghidupkan legacy projects.
+- Dua baris excluded tetap arsip. Private extract/data Employee tidak disalin ke
+  dokumentasi; automated checks memakai data disposable. Sumber tidak diubah agar
+  cocok, formula source bukan attendance authority, dan draft tidak menjadi payable.
 
-Batch 2/3 development may proceed locally with synthetic fixtures while actual
-source reconciliation, statutory acceptance, operator UAT and production activation
-remain separate gates. Crosswalk: Batch 1 closes source/gap planning; Batch 2 spans
-existing setup and formula/reconciliation work; Batch 3 spans run lifecycle through
-reports and the Phase O UAT handoff. Do not claim the legacy 1/15 full-exit progress
-has advanced until the relevant existing phase exit criteria are met.
+Bagian berikut berisi checkpoint bertanggal; interpretasikan klaim “current”,
+“belum dideploy”, “blocked” dan “1/15” terhadap tanggal masing-masing. Untuk tindakan
+sekarang gunakan checklist v8 di awal dan NEXT EXECUTABLE BATCH di bawah.
 
 ### Ringkasan posisi sekarang untuk owner
 
@@ -1064,49 +1116,22 @@ benar-benar implemented/accepted. Centang fase hanya setelah exit criteria terpe
 
 ## NEXT EXECUTABLE BATCH
 
-Lanjutkan **Batch 2 secara lokal**: desain policy/snapshot contract per tenant dan
-canonical Site, reuse Compensation Setup serta Payroll readiness, lalu tambahkan
-focused disposable fixtures untuk tiga aturan yang sudah dikonfirmasi dan satu
-aturan observed. Sumber Mei tidak diimpor ke DB operasional dan tidak boleh menjadi
-authority Attendance/Timesheet. Catat open Daily/statutory/rounding cases sebagai
-review-required. Setelah Batch 2 terhubung, Batch 3 membangun exceptions/review/lock/
-reports dan menyiapkan UAT manual berdasarkan period 16 April–15 Mei 2026.
+**P1 lokal: V8-04 → V8-05**, sebagaimana dirinci pada
+[rekomendasi batch berikutnya](#rekomendasi-batch-berikutnya--p1-lokal).
+Selesaikan form Employee Compensation tanpa workbook, template baseline eksplisit,
+kontrak individual dan evidence-status policy v8 sebelum reference engine lima Project.
 
-UAT operator Setup PMR periode 2026-09 yang tercatat di bawah tetap merupakan
-checkpoint terdahulu dan dapat dilakukan terpisah; UAT tersebut tidak memenuhi
-rekonsiliasi lima proyek pada overlay ini. Hasil setup/approval atau deployment
-sebelumnya tidak membuka Formula Gate dan tidak mengizinkan payroll run aktual.
+Setelah exit Setup terpenuhi, kerjakan **V8-06 → V8-07**: versi policy/snapshot baru,
+reference rules lima Project, refreshed source lineage dan engine-to-source reconciliation
+84 aktif. Uji Daily parsial secara sintetis; jangan menuntut contoh absen Danru baru
+dari sumber untuk mulai development. External OT source audit dan saldo individual
+historis berjalan terpisah; data tanpa approval tidak masuk final payroll.
 
-Preflight operasional 5 Oktober menemukan 25 profil PTKP belum terisi,
-20 profil Finance unverified dan 5 profil belum ada. Tidak ada
-`attendance_calculations`, Timesheet maupun Overtime lock untuk periode ini.
-Review tarif September hanya mencakup tiga Position yang mempunyai Assignment
-efektif; CHIEF ada di Excel tanpa Assignment pada Site/periode. Bukti lengkap:
-[preflight PT. PRIMA MAKMUR BITUNG](../../07-EVIDENCE/payroll-pmr-preflight-2026-10-05.md).
-Prioritas operasional adalah validasi Finance dan penerbitan approved/locked time,
-serta penerimaan treatment komponen/routing sebelum tarif dapat diajukan ke
-Compensation. Jangan menjalankan kalkulasi gaji final dari import event mentah.
-
-**Current, 5 Oktober 2026: konfigurasi server draft PT. PRIMA MAKMUR BITUNG periode
-16 Agustus–15 September 2026 tersedia untuk UAT VPS.** Tarif September dari Lookup, explicit
-inactive blanks, effective interval, scheduled payday 30 September, canonical Position
-mapping, 27 komponen, BPJS per program dan metode PPh21 tersambung ke versi immutable.
-Tarif tetap milik Compensation. Rekomendasi Gross dan half-up hasil akhir earning
-non-statutory diterima sebagai pilihan draft periode ini, dengan sumber tersimpan.
-Project lain tetap belum siap disetup. G1 diagnostic Matrix dan reference P0 tetap
-dependency engineering; draft tidak mengaktifkan Formula Gate.
-
-Setelah UAT: validasi penghasilan individual seluruh peserta periode, accepted catalogue
-treatment/routing dan Compensation approval. Lengkapi applicability/profile BPJS,
-PTKP/TER/YTD, formula/unit/absence eligibility, approved/locked time dan snapshot run.
-Jangan menganggap Attendance import normal sebagai Timesheet approval atau gaji final.
-
-Perbedaan tahun/periode workbook tidak diselesaikan dengan dugaan. Actual effective
-date, applicable statutory, source approvals dan rekonsiliasi harus diterima sebelum
-Formula Gate PASS. Fixture lulus tidak mengaktifkan compensation, payroll payment,
-migration atau deployment. Source nyata tetap private; tests memakai fixture disposable.
-
-Verification checkpoint lokal: [konfigurasi PT. PRIMA MAKMUR BITUNG](../../07-EVIDENCE/payroll-pmr-configuration-2026-10-05.md).
+Gunakan database fixture disposable untuk verification. Default target tetap repo
+lokal `hris-saas-1`; jangan menjalankan VPS/deployment, operational import, approval,
+payment atau policy activation hanya karena workbook memakai label FIX/FINAL.
+Checkpoint PMR September/VPS terdahulu tetap evidence historis, bukan handoff lima
+Project Mei. Belum ada Formula Gate PASS atau engine-to-source UAT dari update dokumen ini.
 
 ## Batch 1 — Source Authority Matrix (checkpoint B)
 
