@@ -49,20 +49,24 @@ python app.py
 ```
 
 Direct `python app.py` retains port `5000`. For this checkout, prefer `npm run dev`:
-BrowserSync opens **http://localhost:3080**, proxies Flask on **127.0.0.1:5080**,
-and uses port `3081` for its management UI. The launcher prints its absolute repo
-directory and refuses occupied ports rather than attaching to another running repo.
-Run from `D:\Github\hris-saas-1` on Windows. Existing processes from other checkouts
-on `3000`/`5000` need not be stopped.
+BrowserSync opens **http://localhost:3082**, proxies Flask on **127.0.0.1:5081**,
+and uses port `3083` for its management UI. The separate `hris-saas-antigravity`
+checkout keeps BrowserSync on `3080`, Flask on `5080`, and its management UI on
+`3081`, so both `npm run dev` processes can run together. The launcher prints its
+absolute repo directory and refuses occupied ports rather than attaching to another
+running repo. Run from `D:\Github\hris-saas-1` on Windows.
 
-`npm run dev:flask` defaults to Flask port `5080`; `FLASK_DEV_HOST` and
+`npm run dev:flask` defaults to Flask port `5081`; `FLASK_DEV_HOST` and
 `FLASK_DEV_PORT` can override the Flask bind settings (the Windows combined launcher
-binds to loopback). BrowserSync follows `FLASK_DEV_PORT` when explicitly set.
+binds to loopback). BrowserSync follows `FLASK_DEV_PORT` when explicitly set;
+`BROWSERSYNC_DEV_PORT` and `BROWSERSYNC_UI_PORT` can override its two ports.
 Without local npm dependencies, the combined launcher falls back to Flask only at
-`5080`; install dependencies with `npm ci` to use `3080`. All shell launchers anchor
+`5081`; install dependencies with `npm ci` to use `3082`. All shell launchers anchor
 their working directory to this repository. Port separation does not isolate browser
-cookies on the same host; use separate browser profiles for simultaneous logins to
-different checkouts.
+cookies by itself. This checkout's `npm run dev` and `npm run dev:flask` use the
+distinct `hris_saas_1_dev_session` cookie name, so it can keep a separate login from
+the `session` cookie used by `hris-saas-antigravity` in the same browser profile.
+Restart this checkout's server once for the cookie setting to take effect.
 
 Run tests and documentation governance:
 

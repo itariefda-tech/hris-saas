@@ -143,6 +143,7 @@ def create_app() -> Flask:
         raise RuntimeError("FLASK_SECRET wajib di-set. Jangan jalankan aplikasi dengan secret default.")
     app.secret_key = secret
     app.config.update(
+        SESSION_COOKIE_NAME=os.environ.get("HRIS_SESSION_COOKIE_NAME", "session"),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "").lower() in {"1", "true", "yes"},

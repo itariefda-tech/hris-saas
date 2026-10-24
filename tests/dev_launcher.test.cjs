@@ -7,9 +7,9 @@ const {requireFreePorts} = require('../scripts/dev-port-check');
 
 test('repository browser and Flask ports are distinct', () => {
   const config = require('../bs-config');
-  assert.equal(config.port, 3080);
-  assert.equal(config.ui.port, 3081);
-  assert.equal(config.proxy, `http://127.0.0.1:${process.env.FLASK_DEV_PORT || 5080}`);
+  assert.equal(config.port, Number(process.env.BROWSERSYNC_DEV_PORT || 3082));
+  assert.equal(config.ui.port, Number(process.env.BROWSERSYNC_UI_PORT || 3083));
+  assert.equal(config.proxy, `http://127.0.0.1:${process.env.FLASK_DEV_PORT || 5081}`);
 });
 
 test('occupied backend fails before starting any application from another cwd', async () => {
@@ -35,7 +35,7 @@ test('occupied backend fails before starting any application from another cwd', 
 });
 
 test('invalid and duplicate ports are rejected', async () => {
-  await assert.rejects(requireFreePorts([5080, 5080]), /berbeda/);
+  await assert.rejects(requireFreePorts([5081, 5081]), /berbeda/);
   await assert.rejects(requireFreePorts([NaN]), /tidak valid/);
 });
 

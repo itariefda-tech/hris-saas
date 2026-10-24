@@ -22,7 +22,9 @@ def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configur
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300',wait_until='networkidle')
     assert page.locator('#pdSetupPeriod').input_value()=='2026-07'
     assert page.locator('#pdContextPeriod').input_value()=='2026-07'
-    assert page.locator('#pdKpiPeriod').inner_text()=='16–15'
+    assert page.locator('#pdKpis').count()==0
+    assert 'Periode efektif 2026-06-16 — 2026-07-15' in page.locator('#pdContextRange').inner_text()
+    assert page.locator('#pdStatusLabel').inner_text()=='Belum disetup'
     assert 'Belum ada konfigurasi tersimpan' in page.locator('#pdMessage').inner_text()
     assert page.locator('#pdStatus').get_attribute('data-state')=='info'
     assert page.locator('#pdRetry').is_hidden()
@@ -105,7 +107,7 @@ def test_server_setup_save_reload_role_mapping_partial_retry_and_mobile(configur
         page.evaluate('theme=>document.documentElement.dataset.theme=theme',theme)
         for width in (1440,390):
             page.set_viewport_size({'width':width,'height':1000})
-            assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth')
+            assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth'), page.evaluate('''() => ({width:innerWidth, scroll:document.documentElement.scrollWidth, offenders:[...document.querySelectorAll("body *")].filter(el=>{const r=el.getBoundingClientRect();return r.right>innerWidth+1 && r.width>0}).slice(0,12).map(el=>({tag:el.tagName,id:el.id,className:typeof el.className==="string"?el.className:"",right:Math.round(el.getBoundingClientRect().right),width:Math.round(el.getBoundingClientRect().width)}))})''')
             for panel in ('pdConfig','pdComponents','pdSources'):
                 page.locator('[data-pd-tab="'+panel+'"]').click()
                 assert all(label.evaluate('el=>getComputedStyle(el).textAlign')=='left' for label in page.locator('#'+panel+' label').all())

@@ -19,14 +19,14 @@ function findBrowser() {
 }
 
 module.exports = {
-  proxy: `http://127.0.0.1:${process.env.FLASK_DEV_PORT || 5080}`,
+  proxy: `http://127.0.0.1:${process.env.FLASK_DEV_PORT || 5081}`,
   files: [
     "templates/**/*.html",
     "static/**/*.css",
     "static/**/*.js"
   ],
-  port: 3080,
-  ui: { port: 3081 },
+  port: Number(process.env.BROWSERSYNC_DEV_PORT || 3082),
+  ui: { port: Number(process.env.BROWSERSYNC_UI_PORT || 3083) },
   open: "local",
   browser: findBrowser(),
   notify: false,

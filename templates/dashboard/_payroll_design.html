@@ -6,23 +6,25 @@
  data-attendance-endpoint="{{ url_for('attendance_employee_summary', **({'site_id': payroll_selected_project.id} if payroll_selected_project else {})) }}"
  data-storage-key="payroll-setup-v1:{{ user.tenant_id }}:{{ user.id }}:site:{{ payroll_selected_project.id if payroll_selected_project else 'all' }}">
 
-  <!-- 1. INDEPENDENT 4-GRID KPI CARDS (Canonical AGENTS.md Standard below navbar top) -->
-  <div class="payroll-kpis pd-kpis" id="pdKpis">
-    <div class="payroll-kpi pd-kpi"><span>Project setup</span><strong id="pdProjectKpi">{{ payroll_selected_project.name if payroll_selected_project else 'Semua Project' }}</strong><span id="pdProjectKpiHint">{% if payroll_selected_project %}Project terpilih{% else %}Pilih Project pada filter di atas{% endif %}</span></div>
-    <div class="payroll-kpi pd-kpi"><span>Skema periode</span><strong id="pdKpiPeriod">16–15</strong><span id="pdKpiRange">Periode setup yang dipilih</span></div>
-    <div class="payroll-kpi pd-kpi"><span>Owner penghasilan</span><strong>Employee</strong><span>Versi Compensation tersimpan</span></div>
-    <div class="payroll-kpi pd-kpi"><span>Status</span><strong id="pdKpiStatus">Setup</strong><span id="pdKpiStatusHint">Lengkapi sebelum payroll run</span></div>
+  <div class="pd-context-navigation">
+    <div class="pd-period-context">
+      <div class="form-row"><label class="label" for="pdContextPeriod">Periode Payroll aktif</label><input class="input" id="pdContextPeriod" type="month" min="1900-01" max="9998-12" value="{{ request.args.get('setup_period') or payroll_review_period }}" required></div>
+      <div class="pd-period-meta">
+        <span id="pdContextRange" class="field-hint pd-period-badge" aria-live="polite">Periode efektif 16–15</span>
+        <div class="pd-status" id="pdStatus" data-state="info" title="Status Setup Payroll">
+          <span class="pd-status__marker" aria-hidden="true"></span>
+          <span class="pd-status__label" id="pdStatusLabel" aria-hidden="true">Memuat</span>
+          <p id="pdMessage" class="pd-status__detail" role="status">{% if payroll_selected_project %}Menyiapkan Setup Payroll untuk Project dan periode terpilih…{% else %}Pilih satu Project pada filter di atas untuk membuka Setup Payroll.{% endif %}</p>
+          <button type="button" class="btn secondary pd-status__retry" id="pdRetry" hidden>Coba muat ulang</button>
+        </div>
+      </div>
+    </div>
+    <nav class="pd-binder-nav" role="tablist" aria-label="Bagian Setup Payroll">
+      <button type="button" class="btn primary" role="tab" aria-selected="true" data-pd-binder-tab="policy">1. Policy Project</button>
+      <button type="button" class="btn secondary" role="tab" aria-selected="false" data-pd-binder-tab="employee">2. Penghasilan Employee</button>
+      <button type="button" class="btn secondary" role="tab" aria-selected="false" data-pd-binder-tab="review">3. Review &amp; Riwayat</button>
+    </nav>
   </div>
-
-  <div class="pd-toolbar" style="align-items:flex-end;">
-    <div class="form-row"><label class="label" for="pdContextPeriod">Project / periode Payroll aktif</label><input class="input" id="pdContextPeriod" type="month" min="1900-01" max="9998-12" value="{{ request.args.get('setup_period') or payroll_review_period }}" required><small class="field-hint">Satu periode untuk policy, penghasilan Employee, dan review draft.</small></div>
-    <span id="pdContextRange" class="field-hint" aria-live="polite">Periode efektif 16–15</span>
-  </div>
-  <nav class="pd-binder-nav pd-toolbar" role="tablist" aria-label="Bagian Setup Payroll" style="margin-bottom:18px;">
-    <button type="button" class="btn primary" role="tab" aria-selected="true" data-pd-binder-tab="policy">1. Policy Project</button>
-    <button type="button" class="btn secondary" role="tab" aria-selected="false" data-pd-binder-tab="employee">2. Penghasilan Employee</button>
-    <button type="button" class="btn secondary" role="tab" aria-selected="false" data-pd-binder-tab="review">3. Review &amp; Riwayat</button>
-  </nav>
 
   {% if payroll_selected_project and not payroll_project_setup_available %}
   <p class="payroll-workspace-note" id="payrollSetupScopeAlert" role="status">Workbook referensi UAT belum tersedia untuk Project ini. Policy Project tetap bisa diinput; setup penghasilan Employee saat ini masih memakai katalog dari workbook.</p>
@@ -104,11 +106,6 @@
     </div>
   </div>
 
-  <div class="pd-status" id="pdStatus" data-state="info" aria-live="polite">
-    <span class="pd-status__marker" aria-hidden="true"></span>
-    <div class="pd-status__content"><span class="pd-status__eyebrow">Status Setup Payroll</span><p id="pdMessage" role="status">{% if payroll_selected_project %}Menyiapkan Setup Payroll untuk Project dan periode terpilih…{% else %}Pilih satu Project pada filter di atas untuk membuka Setup Payroll.{% endif %}</p></div>
-    <button type="button" class="btn secondary pd-status__retry" id="pdRetry" hidden>Coba muat ulang</button>
-  </div>
   <div data-pd-binder-panel="employee" hidden>
   <nav class="pd-toolbar" role="tablist" aria-label="Setup Payroll" id="pdTabs" hidden>
     <button class="btn primary" type="button" id="pdTabConfig" role="tab" aria-controls="pdConfig" data-pd-tab="pdConfig">Pengaturan</button>

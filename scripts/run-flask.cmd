@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0.."
+if not defined HRIS_SESSION_COOKIE_NAME set "HRIS_SESSION_COOKIE_NAME=hris_saas_1_dev_session"
 
 set "FLASK_PY="
 
@@ -36,5 +37,5 @@ if not defined FLASK_SECRET (
 )
 
 if not defined FLASK_DEV_HOST set "FLASK_DEV_HOST=0.0.0.0"
-if not defined FLASK_DEV_PORT set "FLASK_DEV_PORT=5080"
+if not defined FLASK_DEV_PORT set "FLASK_DEV_PORT=5081"
 "%FLASK_PY%" -m flask --app app:create_app --debug run --host %FLASK_DEV_HOST% --port %FLASK_DEV_PORT%
