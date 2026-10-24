@@ -1,1125 +1,1020 @@
 {% extends "dashboard/base.html" %}
 {% set active = "settings" %}
-{% set heading = "HR Settings" %}
-{% set subtitle = "Users, roles, readiness akun bisnis, dan preferensi HR" %}
+{% set heading = "Pengaturan Global & HR" %}
+{% set subtitle = "Users, roles, readiness akun bisnis, kode registrasi, password, dan preferensi HR" %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/communication_workspace.css') }}?v={{ boot_id|default('') }}" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/settings_workspace.css') }}?v={{ boot_id|default('20261024_v2') }}" />
+{% endblock %}
 
 {% block body %}
-<div class="hr-settings-shell">
-<div class="card hr-binder">
-  <div class="hr-binder-head">
-    <div>
-      <div class="hr-binder-eyebrow">HR Control Binder</div>
-      <h3>Pengaturan HR</h3>
-      <p>Kelola akses admin, readiness operasional, kode registrasi, password, dan preferensi akun bisnis dalam satu binder kerja.</p>
-    </div>
-  </div>
-  <nav class="tabs hr-binder-tabs" aria-label="HR Settings Tabs">
-    {% if user.role == "hr_superadmin" %}
-    <a class="tab-btn hr-binder-tab {% if tab == 'users' %}active{% endif %}" href="{{ url_for('admin.settings', tab='users') }}" {% if tab == 'users' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">01</span>
-      <span class="hr-binder-tab__label">Users</span>
-    </a>
-    <a class="tab-btn hr-binder-tab {% if tab == 'roles' %}active{% endif %}" href="{{ url_for('admin.settings', tab='roles') }}" {% if tab == 'roles' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">02</span>
-      <span class="hr-binder-tab__label">Roles</span>
-    </a>
-    <a class="tab-btn hr-binder-tab {% if tab == 'opr_readiness' %}active{% endif %}" href="{{ url_for('admin.settings', tab='opr_readiness') }}" {% if tab == 'opr_readiness' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">03</span>
-      <span class="hr-binder-tab__label">Operational Readiness</span>
-    </a>
-    {% endif %}
-    {% if permissions.get('manage_settings_codes') %}
-    <a class="tab-btn hr-binder-tab {% if tab == 'hr' %}active{% endif %}" href="{{ url_for('admin.settings', tab='hr') }}" {% if tab == 'hr' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">04</span>
-      <span class="hr-binder-tab__label">Kode Reg</span>
-    </a>
-    {% endif %}
-    {% if permissions.get('manage_settings_password') %}
-    <a class="tab-btn hr-binder-tab {% if tab == 'password' %}active{% endif %}" href="{{ url_for('admin.settings', tab='password') }}" {% if tab == 'password' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">05</span>
-      <span class="hr-binder-tab__label">Password</span>
-    </a>
-    {% endif %}
-    {% if theme_tab_enabled %}
-    <a class="tab-btn hr-binder-tab {% if tab == 'theme' %}active{% endif %}" href="{{ url_for('admin.settings', tab='theme') }}" {% if tab == 'theme' %}aria-current="page"{% endif %}>
-      <span class="hr-binder-tab__index">06</span>
-      <span class="hr-binder-tab__label">Tema</span>
-    </a>
-    {% endif %}
-  </nav>
-  <div class="hr-binder-panel">
+<div id="settingsWorkspace" class="settings-workspace comm-workspace-shell hr-settings-shell">
 
-
-  {% if tab == 'users' and user.role == "hr_superadmin" %}
-  <div class="card" style="margin-bottom:12px;">
-    <div style="font-weight:700; margin-bottom:8px;">Add User</div>
-    <form class="settings-user-create-form" method="post" action="{{ url_for('admin.settings_users_create') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <div class="field-group">
-        <label class="label" for="settings-user-create-name">Nama</label>
-        <input class="input" id="settings-user-create-name" type="text" name="name" required />
-      </div>
-      <div class="field-group">
-        <label class="label" for="settings-user-create-email">Email</label>
-        <input class="input" id="settings-user-create-email" type="email" name="email" required />
-      </div>
-      <div class="field-group">
-        <label class="label" for="settings-user-create-role">Role</label>
-        <select class="input" id="settings-user-create-role" name="role" data-role-select>
-          {% for role in role_options %}
-          <option value="{{ role }}">{{ role|replace('_',' ')|title }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="field-group">
-        <label class="label" for="settings-user-create-password">Password Awal</label>
-        <input class="input" id="settings-user-create-password" type="password" name="password" required />
-      </div>
-      <div class="settings-user-create-actions">
-        <button class="btn primary btn-fixed-100" type="submit">Tambah</button>
-      </div>
-    </form>
-  </div>
-
-  <div class="table-wrap">
-    <table class="table settings-user-table" aria-label="User list">
-      <thead>
-        <tr>
-          <th>Nama<br><span class="attendance-head-sub">Email</span></th>
-          <th>Role<br><span class="attendance-head-sub">Client</span></th>
-          <th>Status<br><span class="attendance-head-sub">Dibuat</span></th>
-          <th>Aksi</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% if not users %}
-        <tr><td colspan="4" class="muted">Belum ada user.</td></tr>
-        {% endif %}
-        {% for u in users %}
-        <tr>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ u.name }}</strong>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ u.email }}</strong>
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{{ u.role|replace('_',' ')|title }}</strong>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ u.client_name or "-" }}</strong>
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="attendance-cell-pair">
-              <div class="attendance-cell-main">
-                <strong>{% if u.is_active %}Active{% else %}Disabled{% endif %}</strong>
-              </div>
-              <div class="attendance-cell-sub">
-                <strong>{{ u.created_at|display_datetime or "-" }}</strong>
-                {% if u.must_change_password %}<span>Must change</span>{% endif %}
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="inline">
-              <button class="btn secondary" type="button" data-modal-open="user-edit-modal-{{ u.id }}">Edit</button>
-              <form method="post" action="{{ url_for('admin.settings_users_delete', user_id=u.id) }}" onsubmit="return confirm('Hapus user ini?');">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <button class="btn secondary" type="submit">Hapus</button>
-              </form>
-            </div>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% for u in users %}
-  <div class="modal" id="user-edit-modal-{{ u.id }}" aria-hidden="true">
-    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="user-edit-title-{{ u.id }}">
-      <div class="modal-title" id="user-edit-title-{{ u.id }}">Edit User</div>
-      <div class="stack">
-        <form id="user-edit-form-{{ u.id }}" method="post" action="{{ url_for('admin.settings_users_update', user_id=u.id) }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <div class="form-row">
-            <label class="label" for="user-name-{{ u.id }}">Nama</label>
-            <input class="input" id="user-name-{{ u.id }}" type="text" name="name" value="{{ u.name }}" required />
-          </div>
-          <div class="form-row">
-            <label class="label" for="user-email-{{ u.id }}">Email</label>
-            <input class="input" id="user-email-{{ u.id }}" type="email" name="email" value="{{ u.email }}" required />
-          </div>
-          <div class="form-row">
-            <label class="label" for="user-role-{{ u.id }}">Role</label>
-            <select class="input" id="user-role-{{ u.id }}" name="role" data-role-select>
-              {% for role in role_options %}
-              <option value="{{ role }}" {% if u.role == role %}selected{% endif %}>{{ role|replace('_',' ')|title }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <input type="hidden" name="is_active" value="{{ 1 if u.is_active else 0 }}" />
-          <div class="btn-row">
-            <button class="btn primary" type="submit">Save</button>
-          </div>
-        </form>
-        <form class="btn-row" method="post" action="{{ url_for('admin.settings_users_toggle', user_id=u.id) }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <button class="btn secondary" type="submit">{% if u.is_active %}Disable{% else %}Enable{% endif %}</button>
-        </form>
-        <div class="divider"></div>
-        <form method="post" action="{{ url_for('admin.settings_users_reset_password', user_id=u.id) }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <div class="form-row single">
-            <div class="form-inline">
-              <input class="input" id="user-hr-pass-{{ u.id }}" type="password" name="hr_password" placeholder="Password HR" required />
-              <input class="input" id="user-new-pass-{{ u.id }}" type="password" name="new_password" placeholder="Password baru" required />
-              <input class="input" id="user-new-pass2-{{ u.id }}" type="password" name="new_password2" placeholder="Konfirmasi password" required />
-              <button class="btn secondary" type="submit">Reset Password</button>
-            </div>
-          </div>
-        </form>
-        {% if u.role == 'supervisor' %}
-        <details>
-          <summary>Assign Sites</summary>
-          <form method="post" action="{{ url_for('admin.settings_users_assign_sites', user_id=u.id) }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <div class="stack" style="margin-top:8px;">
-              {% for s in sites %}
-              <label class="inline">
-                <input type="checkbox" name="site_ids" value="{{ s.id }}" {% if supervisor_sites.get(u.id) and s.id in supervisor_sites.get(u.id) %}checked{% endif %} />
-                <span>{{ s.name }}</span>
-              </label>
-              {% endfor %}
-              <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
-            </div>
-          </form>
-        </details>
-        {% endif %}
-        <div class="modal-footer">
-          <button class="btn secondary full" type="button" data-modal-close>Tutup</button>
-        </div>
-      </div>
-    </div>
-  </div>
-  {% endfor %}
-  {% endif %}
-
-  {% if tab == 'roles' and user.role == "hr_superadmin" %}
-  <div class="card">
-    <div class="muted">Atur akses fitur per role.</div>
-    {% for role in role_options %}
-    <form class="card" method="post" action="{{ url_for('admin.settings_roles_update') }}" style="margin-top:12px;{% if role == 'hr_superadmin' %}display:none;{% endif %}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <input type="hidden" name="role" value="{{ role }}" />
-      <div style="font-weight:700; margin-bottom:8px;">{{ role_labels.get(role, role|replace('_',' ')|title) }}</div>
-      <div class="form-grid" style="grid-template-columns: repeat(3, minmax(220px, 1fr));">
-        {% for key in permission_keys %}
-        <label class="check">
-          <input type="checkbox" name="{{ key }}" value="1" {% if role_permissions[role][key] %}checked{% endif %} {% if role == 'hr_superadmin' %}disabled{% endif %} />
-          <span>{{ permission_labels[key] }}</span>
-        </label>
-        {% endfor %}
-      </div>
-      <div class="btn-row">
-        <button class="btn primary btn-fixed-100" type="submit" {% if role == 'hr_superadmin' %}disabled{% endif %}>Simpan</button>
-      </div>
-    </form>
-    {% endfor %}
-  </div>
-  {% endif %}
-
-  {% if tab == 'subscription' and user.role == "hr_superadmin" %}
-  <style>
-    .subscription-shell { display:grid; gap:16px; margin-top:12px; }
-    .subscription-shell > * { min-width:0; }
-    .subscription-hero { display:grid; gap:8px; min-width:0; }
-    .subscription-hero h3 { margin:0; font-size:24px; }
-    .subscription-hero p { margin:0; color:var(--muted); font-size:13px; line-height:1.5; max-width:760px; }
-    .subscription-filter-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; align-items:start; }
-    .subscription-filter-grid > * { min-width:0; }
-    .subscription-filter-grid .form-row { display:grid; gap:6px; min-width:0; }
-    .subscription-filter-grid .label { font-size:12px; line-height:1.35; }
-    .subscription-filter-grid .input { width:100%; min-width:0; }
-    .subscription-filter-actions { display:flex; gap:12px; align-items:end; flex-wrap:wrap; min-width:0; }
-    .subscription-stat-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; }
-    .subscription-stat-card { border:1px solid rgba(255,255,255,.08); border-radius:8px; padding:16px; background:rgba(255,255,255,.02); display:grid; gap:6px; min-height:92px; min-width:0; }
-    .subscription-stat-value { font-size:22px; font-weight:700; }
-    .subscription-client-list { display:grid; gap:16px; }
-    .subscription-client-card { border:1px solid rgba(255,255,255,.08); border-radius:8px; background:rgba(255,255,255,.02); overflow:hidden; }
-    .subscription-client-head { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:16px; border-bottom:1px solid rgba(255,255,255,.08); }
-    .subscription-client-title { display:grid; gap:4px; min-width:0; }
-    .subscription-client-title h4 { margin:0; font-size:18px; }
-    .subscription-client-title .muted { font-size:12px; line-height:1.4; word-break:break-word; }
-    .subscription-client-meta { display:flex; gap:8px; flex-wrap:wrap; align-items:center; min-width:0; }
-    .subscription-badge-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; min-width:0; }
-    .subscription-plan-badge, .subscription-status-badge { display:inline-flex; align-items:center; min-height:28px; border-radius:999px; padding:0 12px; font-size:12px; font-weight:700; }
-    .plan-pro { background:#12344a; color:#9fd8ff; }
-    .plan-pro_plus { background:#4b245f; color:#efc6ff; }
-    .plan-enterprise { background:#173b2a; color:#9ef0bf; }
-    .status-owner-off { background:#5b3a18; color:#ffd9a3; }
-    .status-client-active { background:#173b2a; color:#9ef0bf; }
-    .status-client-inactive { background:#3a223b; color:#f0c0ff; }
-    .subscription-client-body { display:grid; gap:16px; padding:16px; min-width:0; }
-    .subscription-main-grid { display:grid; grid-template-columns:minmax(0, 1.15fr) minmax(300px, .85fr); gap:16px; align-items:start; }
-    .subscription-section-card { border:1px solid rgba(255,255,255,.08); border-radius:8px; padding:16px; background:rgba(255,255,255,.015); display:grid; gap:12px; min-width:0; }
-    .subscription-section-head { display:grid; gap:4px; }
-    .subscription-section-head h5 { margin:0; font-size:16px; }
-    .subscription-section-head p { margin:0; color:var(--muted); font-size:12px; line-height:1.4; }
-    .subscription-config-grid { display:grid; grid-template-columns:minmax(220px, 260px) minmax(0, 1fr); gap:16px; align-items:start; min-width:0; }
-    .subscription-config-grid .form-row { display:grid; gap:6px; min-width:0; }
-    .subscription-config-grid .label { font-size:12px; line-height:1.35; }
-    .subscription-config-grid .input { width:100%; min-width:0; }
-    .subscription-addon-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; min-width:0; }
-    .subscription-addon-card { border:1px solid rgba(255,255,255,.08); border-radius:8px; padding:12px; background:rgba(255,255,255,.02); display:grid; gap:8px; min-height:120px; min-width:0; align-content:start; }
-    .subscription-addon-head { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; flex-wrap:wrap; min-width:0; }
-    .subscription-addon-head .check { display:flex; align-items:flex-start; gap:10px; min-width:0; flex:1 1 180px; }
-    .subscription-addon-head .check span { min-width:0; line-height:1.35; word-break:break-word; }
-    .subscription-addon-card .muted { font-size:11px; line-height:1.4; word-break:break-word; }
-    .subscription-kpi-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
-    .subscription-kpi-card { border:1px solid rgba(255,255,255,.08); border-radius:8px; padding:12px; background:rgba(255,255,255,.02); display:grid; gap:4px; min-width:0; }
-    .subscription-kpi-card strong { font-size:18px; }
-    .subscription-kpi-card .muted { font-size:11px; line-height:1.35; }
-    .subscription-list { display:grid; gap:10px; min-width:0; }
-    .subscription-row { display:grid; grid-template-columns:minmax(140px, 1fr) minmax(100px, .8fr) minmax(140px, .8fr) auto; gap:12px; align-items:center; border:1px solid rgba(255,255,255,.08); border-radius:8px; padding:12px; background:rgba(255,255,255,.02); min-width:0; }
-    .subscription-row--log { grid-template-columns:minmax(140px, .9fr) 88px minmax(0, 1.4fr) minmax(120px, .9fr) 72px; }
-    .subscription-row > * { min-width:0; }
-    .subscription-row-label { font-weight:700; line-height:1.35; word-break:break-word; }
-    .subscription-row-sub { color:var(--muted); font-size:12px; line-height:1.35; word-break:break-word; }
-    .subscription-row--log > :nth-child(3),
-    .subscription-row--log > :nth-child(4) { word-break:break-word; }
-    .subscription-action-grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:16px; padding-top:16px; border-top:1px solid rgba(255,255,255,.08); min-width:0; }
-    .subscription-empty { border:1px dashed rgba(255,255,255,.12); border-radius:8px; padding:24px; display:grid; gap:8px; text-align:center; color:var(--muted); }
-    .subscription-empty span { font-size:12px; line-height:1.45; }
-    .subscription-filter-note { color:var(--muted); font-size:12px; line-height:1.4; }
-    @media (max-width: 1080px) {
-      .subscription-filter-grid,
-      .subscription-stat-grid,
-      .subscription-main-grid,
-      .subscription-config-grid,
-      .subscription-addon-grid,
-      .subscription-action-grid { grid-template-columns:1fr; }
-      .subscription-kpi-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-      .subscription-row,
-      .subscription-row--log { grid-template-columns:1fr; }
-    }
-    @media (max-width: 720px) {
-      .subscription-kpi-grid { grid-template-columns:1fr; }
-      .subscription-client-head,
-      .subscription-client-meta,
-      .subscription-badge-row,
-      .subscription-filter-actions { align-items:flex-start; }
-      .subscription-hero h3 { font-size:20px; }
-      .subscription-section-card,
-      .subscription-stat-card,
-      .subscription-client-head,
-      .subscription-client-body { padding:14px; }
-    }
-  </style>
-  <div class="subscription-shell">
-    <div class="card subscription-hero">
-      <h3>API Access & Subscription</h3>
-      <p>Kelola paket client, status add-on, token integrasi, dan pemakaian API dalam satu alur yang jelas dari atas ke bawah. Semua kontrol ada di atas, lalu output dan action berada tepat di bawahnya.</p>
-      <div class="subscription-filter-note">Status pemakaian API menampilkan ringkasan terbaru per client dan token integrasi yang sedang dikelola.</div>
-    </div>
-
-    <div class="card">
-      <div class="subscription-section-head">
-        <h5>Filter & Control</h5>
-        <p>Gunakan filter ini untuk menyaring client, token, dan plan tanpa harus scroll ke area output terlebih dahulu.</p>
-      </div>
-      <form class="subscription-filter-grid" method="get" action="{{ url_for('admin.settings') }}">
-        <input type="hidden" name="tab" value="subscription" />
-        <div class="form-row" style="margin:0;">
-          <label class="label" for="subscription-search">Search API key / client</label>
-          <input class="input" id="subscription-search" type="text" name="subscription_search" value="{{ subscription_filters.search }}" placeholder="Client, email, label token" />
-        </div>
-        <div class="form-row" style="margin:0;">
-          <label class="label" for="subscription-status">Status</label>
-          <select class="input" id="subscription-status" name="subscription_status">
-            <option value="all" {% if subscription_filters.status == 'all' %}selected{% endif %}>All</option>
-            <option value="active" {% if subscription_filters.status == 'active' %}selected{% endif %}>Active</option>
-            <option value="revoked" {% if subscription_filters.status == 'revoked' %}selected{% endif %}>Revoked</option>
-            <option value="inactive" {% if subscription_filters.status == 'inactive' %}selected{% endif %}>Inactive</option>
-          </select>
-        </div>
-        <div class="form-row" style="margin:0;">
-          <label class="label" for="subscription-plan">Plan</label>
-          <select class="input" id="subscription-plan" name="subscription_plan">
-            <option value="all" {% if subscription_filters.plan == 'all' %}selected{% endif %}>All Plans</option>
-            <option value="pro" {% if subscription_filters.plan == 'pro' %}selected{% endif %}>Pro</option>
-            <option value="pro_plus" {% if subscription_filters.plan == 'pro_plus' %}selected{% endif %}>Pro Plus</option>
-            <option value="enterprise" {% if subscription_filters.plan == 'enterprise' %}selected{% endif %}>Enterprise</option>
-          </select>
-        </div>
-        <div class="subscription-filter-actions">
-          <button class="btn secondary" type="submit">Apply Filter</button>
-          <a class="btn secondary" href="{{ url_for('admin.settings', tab='subscription') }}">Reset</a>
-        </div>
-      </form>
-    </div>
-
-    <div class="subscription-stat-grid">
-      <div class="subscription-stat-card">
-        <div class="muted">Client ditampilkan</div>
-        <div class="subscription-stat-value">{{ subscription_overview.total_clients }}</div>
-        <div class="muted">Sesuai filter aktif</div>
-      </div>
-      <div class="subscription-stat-card">
-        <div class="muted">Client API active</div>
-        <div class="subscription-stat-value">{{ subscription_overview.active_clients }}</div>
-        <div class="muted">Add-on aktif di subscription</div>
-      </div>
-      <div class="subscription-stat-card">
-        <div class="muted">Token active</div>
-        <div class="subscription-stat-value">{{ subscription_overview.active_tokens }}</div>
-        <div class="muted">Siap dipakai integrasi</div>
-      </div>
-      <div class="subscription-stat-card">
-        <div class="muted">Token revoked</div>
-        <div class="subscription-stat-value">{{ subscription_overview.revoked_tokens }}</div>
-        <div class="muted">Sudah tidak valid</div>
-      </div>
-    </div>
-
-    <div class="subscription-client-list">
-      {% if not clients %}
-      <div class="card subscription-empty">
-        <strong>Belum ada data yang cocok</strong>
-        <span>Ubah filter di atas atau tambahkan token/client baru agar data muncul di sini.</span>
-      </div>
+  {# 1. STANDALONE TOP NAV BAR (ACUAN: GLOBAL COMMUNICATION) #}
+  <div class="work-rules-tabs-header comm-tabs-header settings-tabs-header work-rules-top-nav-wrap">
+    <nav class="tabs hr-binder-tabs work-rules-parent-tabs comm-parent-tabs settings-parent-tabs" role="tablist" aria-label="HR Settings Tabs">
+      {% if user.role == "hr_superadmin" %}
+      <a class="tab-btn hr-binder-tab{% if tab == 'users' %} active{% endif %}" href="{{ url_for('admin.settings', tab='users') }}" role="tab" aria-selected="{{ 'true' if tab == 'users' else 'false' }}" data-settings-tab="users">
+        <span class="hr-binder-tab__index">01</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span class="hr-binder-tab__label">Users</span>
+      </a>
+      <a class="tab-btn hr-binder-tab{% if tab == 'roles' %} active{% endif %}" href="{{ url_for('admin.settings', tab='roles') }}" role="tab" aria-selected="{{ 'true' if tab == 'roles' else 'false' }}" data-settings-tab="roles">
+        <span class="hr-binder-tab__index">02</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span class="hr-binder-tab__label">Roles</span>
+      </a>
+      <a class="tab-btn hr-binder-tab{% if tab == 'opr_readiness' %} active{% endif %}" href="{{ url_for('admin.settings', tab='opr_readiness') }}" role="tab" aria-selected="{{ 'true' if tab == 'opr_readiness' else 'false' }}" data-settings-tab="opr_readiness">
+        <span class="hr-binder-tab__index">03</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+        <span class="hr-binder-tab__label">Operational Readiness</span>
+      </a>
       {% endif %}
+      {% if permissions.get('manage_settings_codes') %}
+      <a class="tab-btn hr-binder-tab{% if tab == 'hr' %} active{% endif %}" href="{{ url_for('admin.settings', tab='hr') }}" role="tab" aria-selected="{{ 'true' if tab == 'hr' else 'false' }}" data-settings-tab="hr">
+        <span class="hr-binder-tab__index">04</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+        <span class="hr-binder-tab__label">Kode Reg</span>
+      </a>
+      {% endif %}
+      {% if permissions.get('manage_settings_password') %}
+      <a class="tab-btn hr-binder-tab{% if tab == 'password' %} active{% endif %}" href="{{ url_for('admin.settings', tab='password') }}" role="tab" aria-selected="{{ 'true' if tab == 'password' else 'false' }}" data-settings-tab="password">
+        <span class="hr-binder-tab__index">05</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span class="hr-binder-tab__label">Password</span>
+      </a>
+      {% endif %}
+      {% if theme_tab_enabled %}
+      <a class="tab-btn hr-binder-tab{% if tab == 'theme' %} active{% endif %}" href="{{ url_for('admin.settings', tab='theme') }}" role="tab" aria-selected="{{ 'true' if tab == 'theme' else 'false' }}" data-settings-tab="theme">
+        <span class="hr-binder-tab__index">06</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="hr-binder-tab__label">Tema</span>
+      </a>
+      {% endif %}
+    </nav>
+  </div>
 
-      {% for c in clients %}
-      {% set subscription = client_subscriptions.get(c.id) %}
-      {% set api_access = api_access_summaries.get(c.id) %}
-      {% set generated_token = generated_api_tokens.get(c.id) %}
-      {% set owner_api_enabled = 'api_access' in owner_addons %}
-      {% set active_tokens = api_access.tokens|rejectattr('revoked_at')|list %}
-      {% set revoked_tokens = api_access.tokens|selectattr('revoked_at')|list %}
-      <section class="subscription-client-card">
-        <div class="subscription-client-head">
-          <div class="subscription-client-title">
-            <h4>{{ c.name }}</h4>
-            <div class="muted">{{ c.office_email or "-" }}</div>
+  {# 2. 4-KOLOM EXECUTIVE KPI METRIK STRIP (ACUAN: GLOBAL COMMUNICATION) #}
+  <section class="comm-kpis project-kpis" aria-label="Ringkasan Settings">
+    {% if tab == 'users' %}
+    <article class="comm-kpi project-kpi comm-kpi--blue" aria-label="Total User">
+      <span class="comm-kpi__label">Total User</span>
+      <strong class="comm-kpi__value">{{ users|length }}</strong>
+      <span class="comm-kpi__hint">Akun user terdaftar</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--green" aria-label="User Aktif">
+      <span class="comm-kpi__label">User Aktif</span>
+      <strong class="comm-kpi__value">{{ (users|selectattr('is_active')|list)|length }}</strong>
+      <span class="comm-kpi__hint">Siap login ke sistem</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--purple" aria-label="Superadmin & Admin">
+      <span class="comm-kpi__label">Superadmin &amp; Admin</span>
+      <strong class="comm-kpi__value">{{ (users|selectattr('role', 'in', ['hr_superadmin', 'manager_operational'])|list)|length }}</strong>
+      <span class="comm-kpi__hint">Hak akses manajerial</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--amber" aria-label="Supervisor & Staf">
+      <span class="comm-kpi__label">Supervisor &amp; Staf</span>
+      <strong class="comm-kpi__value">{{ (users|rejectattr('role', 'in', ['hr_superadmin', 'manager_operational'])|list)|length }}</strong>
+      <span class="comm-kpi__hint">Pengawas &amp; staf site</span>
+    </article>
+    {% elif tab == 'roles' %}
+    <article class="comm-kpi project-kpi comm-kpi--purple" aria-label="Total Role">
+      <span class="comm-kpi__label">Total Roles</span>
+      <strong class="comm-kpi__value">{{ role_options|length }}</strong>
+      <span class="comm-kpi__hint">Tingkat peran sistem</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--blue" aria-label="Total Permissions">
+      <span class="comm-kpi__label">Total Permissions</span>
+      <strong class="comm-kpi__value">{{ permission_keys|length }}</strong>
+      <span class="comm-kpi__hint">Fitur yang dapat dibatasi</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--green" aria-label="Superadmin">
+      <span class="comm-kpi__label">Superadmin</span>
+      <strong class="comm-kpi__value">Full Access</strong>
+      <span class="comm-kpi__hint">Akses seluruh modul tanpa batas</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--amber" aria-label="Role Dibatasi">
+      <span class="comm-kpi__label">Role Dibatasi</span>
+      <strong class="comm-kpi__value">{{ role_options|length - 1 }}</strong>
+      <span class="comm-kpi__hint">Hak akses dikontrol granular</span>
+    </article>
+    {% elif tab == 'opr_readiness' %}
+    <article class="comm-kpi project-kpi comm-kpi--{{ 'green' if operational_readiness and operational_readiness.ready else 'amber' }}" aria-label="Gate Kesiapan">
+      <span class="comm-kpi__label">Gate Kesiapan</span>
+      <strong class="comm-kpi__value">{{ 'READY' if operational_readiness and operational_readiness.ready else 'ACTION' }}</strong>
+      <span class="comm-kpi__hint">{{ 'Workflow inti siap dipakai' if operational_readiness and operational_readiness.ready else 'Periksa checklist di bawah' }}</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--blue" aria-label="Company Profile">
+      <span class="comm-kpi__label">Company Profile</span>
+      <strong class="comm-kpi__value">{{ 'COMPLETE' if (company_profile_readiness or {}).completed else 'INCOMPLETE' }}</strong>
+      <span class="comm-kpi__hint">Status profil dan HO target</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--purple" aria-label="Internal HO">
+      <span class="comm-kpi__label">Internal HO</span>
+      <strong class="comm-kpi__value">{{ 'ENABLED' if (internal_ho_scope_status or {}).enabled else 'DISABLED' }}</strong>
+      <span class="comm-kpi__hint">{{ 'Gate aktif' if (internal_ho_scope_status or {}).enabled else 'Dilewati / Optional' }}</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--amber" aria-label="Checklist Item">
+      <span class="comm-kpi__label">Checklist Items</span>
+      <strong class="comm-kpi__value">{{ (operational_readiness['items']|selectattr('ok')|list)|length if operational_readiness else 0 }} / {{ operational_readiness['items']|length if operational_readiness else 0 }}</strong>
+      <span class="comm-kpi__hint">Kriteria operasional lulus</span>
+    </article>
+    {% elif tab == 'hr' %}
+    <article class="comm-kpi project-kpi comm-kpi--blue" aria-label="Total Kode Registrasi">
+      <span class="comm-kpi__label">Total Kode</span>
+      <strong class="comm-kpi__value">{{ registration_codes|length }}</strong>
+      <span class="comm-kpi__hint">Batch kode pendaftaran</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--purple" aria-label="Total Kuota Pendaftar">
+      <span class="comm-kpi__label">Total Kuota</span>
+      <strong class="comm-kpi__value">{{ registration_codes|sum(attribute='registrant_count') }}</strong>
+      <span class="comm-kpi__hint">Pendaftar yang dialokasikan</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--green" aria-label="Kuota Terpakai">
+      <span class="comm-kpi__label">Kuota Terpakai</span>
+      <strong class="comm-kpi__value">{{ registration_codes|sum(attribute='used_count') }}</strong>
+      <span class="comm-kpi__hint">Pegawai terdaftar aktif</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--amber" aria-label="Sisa Kuota">
+      <span class="comm-kpi__label">Sisa Kuota</span>
+      <strong class="comm-kpi__value">{{ registration_codes|sum(attribute='registrant_count') - registration_codes|sum(attribute='used_count') }}</strong>
+      <span class="comm-kpi__hint">Slot pendaftaran tersisa</span>
+    </article>
+    {% else %}
+    <article class="comm-kpi project-kpi comm-kpi--blue" aria-label="Keamanan Akun">
+      <span class="comm-kpi__label">Status Keamanan</span>
+      <strong class="comm-kpi__value">Aktif</strong>
+      <span class="comm-kpi__hint">Enkripsi sesi terproteksi</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--purple" aria-label="Role Aktif">
+      <span class="comm-kpi__label">Role Pengguna</span>
+      <strong class="comm-kpi__value">{{ user.role|replace('_',' ')|title }}</strong>
+      <span class="comm-kpi__hint">Akses level saat ini</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--green" aria-label="Tema Visual">
+      <span class="comm-kpi__label">Tema Sistem</span>
+      <strong class="comm-kpi__value">{{ theme|default('Dark')|title }}</strong>
+      <span class="comm-kpi__hint">Mode visual aktif</span>
+    </article>
+    <article class="comm-kpi project-kpi comm-kpi--amber" aria-label="Audit Akses">
+      <span class="comm-kpi__label">Audit Kredensial</span>
+      <strong class="comm-kpi__value">Valid</strong>
+      <span class="comm-kpi__hint">Sesi otentikasi aman</span>
+    </article>
+    {% endif %}
+  </section>
+
+  {# 3. CONTENT PANELS (HEADER PANEL ACUAN PERSIS: COMMUNICATION SUB MONITOR & HISTORY) #}
+  <div class="comm-main settings-main hr-binder-panel work-rules-content-panels">
+
+    {# ── SUB-HALAMAN 01: USERS ── #}
+    {% if tab == 'users' and user.role == "hr_superadmin" %}
+    <article class="comm-card exec-card" id="settings-panel-users" role="tabpanel" data-settings-panel="users">
+      <header class="exec-card__header exec-card__header--blue">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--blue">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </div>
-          <div class="subscription-client-meta">
-            <span class="subscription-plan-badge plan-{{ (subscription.package or 'PRO')|lower }}">{{ (subscription.package or 'PRO')|replace('_', ' ')|title }}</span>
-            {% if not api_access.owner_enabled %}
-            <span class="subscription-status-badge status-owner-off">Owner Off</span>
-            {% elif api_access.client_enabled %}
-            <span class="subscription-status-badge status-client-active">API Active</span>
-            {% else %}
-            <span class="subscription-status-badge status-client-inactive">API Inactive</span>
-            {% endif %}
+          <div>
+            <h3 class="exec-card__title">Feed, Manajemen &amp; Akses User</h3>
+            <p class="exec-card__subtitle">Kelola penambahan user, penugasan hak akses, pengawasan akun admin dan pengawas lapangan dalam satu card terstruktur.</p>
           </div>
         </div>
-
-        <div class="subscription-client-body">
-          <div class="subscription-main-grid">
-            <div class="subscription-section-card">
-              <div class="subscription-section-head">
-                <h5>Subscription Configuration</h5>
-                <p>Atur package dan add-on per client. Label selalu di atas field agar mudah dibaca dan tidak saling bertabrakan.</p>
+        <div class="exec-badge-pill exec-badge-pill--blue">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+          User Directory
+        </div>
+      </header>
+      <div class="exec-card__body">
+        
+        {# Subpanel Form Add User #}
+        <div class="comm-subpanel card" style="margin-bottom: 0;">
+          <div class="comm-subhead comm-subhead--blue">
+            <div class="comm-subhead__title-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+              <div>
+                <h4 style="font-weight:700;">Add User</h4>
+                <p>Tambah akun baru dengan peran operasional dan password awal yang aman</p>
               </div>
-              <form class="api-subscription-form" method="post" action="{{ url_for('admin.settings_subscription_update') }}" data-api-access-active="{{ '1' if api_access.client_enabled else '0' }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <input type="hidden" name="client_id" value="{{ c.id }}" />
-                <input type="hidden" name="api_log_from" value="{{ api_access_log_filters.date_from }}" />
-                <input type="hidden" name="api_log_to" value="{{ api_access_log_filters.date_to }}" />
-                <input type="hidden" name="subscription_search" value="{{ subscription_filters.search }}" />
-                <input type="hidden" name="subscription_status" value="{{ subscription_filters.status }}" />
-                <input type="hidden" name="subscription_plan" value="{{ subscription_filters.plan }}" />
-                <div class="subscription-config-grid">
-                  <div class="form-row" style="margin:0;">
-                    <label class="label" for="client-package-{{ c.id }}">Package</label>
-                    <select class="input" id="client-package-{{ c.id }}" name="package_type">
-                      {% for package in client_package_options %}
-                      <option value="{{ package }}" {% if subscription and subscription.package == package %}selected{% endif %}>{{ package|title }}</option>
-                      {% endfor %}
-                    </select>
-                  </div>
-                  <div class="subscription-addon-grid">
-                    {% for addon_key, addon_label in client_addon_options.items() %}
-                    {% set is_api_access = addon_key == 'api_access' %}
-                    {% set addon_active = subscription and addon_key in subscription.addons %}
-                    {% set addon_unavailable = is_api_access and not owner_api_enabled %}
-                    {% set addon_custom_blocked = subscription and subscription.package not in ['PRO_PLUS', 'ENTERPRISE'] %}
-                    {% set addon_package_blocked = is_api_access and subscription and subscription.package != 'ENTERPRISE' %}
-                    <div class="subscription-addon-card">
-                      <div class="subscription-addon-head">
-                        <label class="check">
-                          <input type="checkbox" name="addons" value="{{ addon_key }}" data-subscription-addon data-enterprise-only="{{ '1' if is_api_access else '0' }}" data-owner-unavailable="{{ '1' if addon_unavailable else '0' }}" {% if addon_active %}checked{% endif %} {% if addon_unavailable or addon_package_blocked or addon_custom_blocked %}disabled{% endif %} />
-                          <span>{{ addon_label }}</span>
-                        </label>
-                        {% if addon_package_blocked %}
-                        <span class="badge" style="background:#433c15; color:#f2df8f;">Enterprise Only</span>
-                        {% elif addon_custom_blocked %}
-                        <span class="badge" style="background:#203047; color:#b7d6ff;">Pro Plus / Enterprise</span>
-                        {% elif addon_unavailable %}
-                        <span class="badge" style="background:#5b3a18; color:#ffd9a3;">Unavailable</span>
-                        {% elif addon_active %}
-                        <span class="badge" style="background:#173b2a; color:#9ef0bf;">Active</span>
-                        {% else %}
-                        <span class="badge" style="background:#2a2a2a; color:#d0d0d0;">Inactive</span>
-                        {% endif %}
-                      </div>
-                      {% if is_api_access %}
-                      <div class="muted">Membuka endpoint API untuk integrasi eksternal. Token harus dijaga karena kebocoran token membuka akses integrasi.</div>
-                      {% if addon_package_blocked %}
-                      <div class="muted">Upgrade package ke Enterprise untuk menyalakan API access.</div>
-                      {% elif addon_unavailable %}
-                      <div class="muted">Owner/global API access masih off, jadi add-on ini belum tersedia untuk client.</div>
-                      {% else %}
-                      <div class="muted">Aktifkan add-on ini sebelum generate token integrasi.</div>
-                      {% endif %}
-                      {% elif addon_key == 'billing_engine' %}
-                      <div class="muted">Aktifkan engine billing per client enterprise untuk proses invoice dan perhitungan biaya.</div>
-                      {% elif addon_key == 'contract_management' %}
-                      <div class="muted">Kelola kontrak client dan jadwal pembaruan dengan kontrol per akun bisnis.</div>
-                      {% elif addon_key == 'sla_tracking' %}
-                      <div class="muted">Pantau SLA operasional dan status pencapaian layanan per client.</div>
-                      {% endif %}
-                    </div>
-                    {% endfor %}
-                  </div>
-                </div>
-                <div class="btn-row" style="margin-top:16px;">
-                  <button class="btn primary btn-fixed-100" type="submit" data-subscription-save>Simpan</button>
-                </div>
-              </form>
             </div>
+            <span class="exec-badge-pill exec-badge-pill--blue">User Baru</span>
+          </div>
 
-            <div class="subscription-section-card">
-              <div class="subscription-section-head">
-                <h5>Usage Overview</h5>
-                <p>Ringkasan ini mengikuti filter tanggal di bagian atas dan membantu scanning cepat dalam beberapa detik.</p>
+          <form class="settings-user-create-form" method="post" action="{{ url_for('admin.settings_users_create') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <div class="settings-user-create-grid">
+              <div class="form-row field-group">
+                <label class="label" for="settings-user-create-name">Nama Lengkap</label>
+                <input class="input" id="settings-user-create-name" type="text" name="name" placeholder="Nama lengkap user" required />
               </div>
-              <div class="subscription-kpi-grid">
-                <div class="subscription-kpi-card">
-                  <span class="muted">Token aktif</span>
-                  <strong>{{ active_tokens|length }}</strong>
-                </div>
-                <div class="subscription-kpi-card">
-                  <span class="muted">Token revoked</span>
-                  <strong>{{ revoked_tokens|length }}</strong>
-                </div>
-                <div class="subscription-kpi-card">
-                  <span class="muted">Last API call</span>
-                  <strong>{{ api_access.last_call.created_at|display_datetime if api_access.last_call else "-" }}</strong>
-                </div>
-                <div class="subscription-kpi-card">
-                  <span class="muted">Top endpoint</span>
-                  <strong>{{ api_access.top_endpoint.endpoint if api_access.top_endpoint else "-" }}</strong>
-                </div>
+              <div class="form-row field-group">
+                <label class="label" for="settings-user-create-email">Alamat Email</label>
+                <input class="input" id="settings-user-create-email" type="email" name="email" placeholder="email@perusahaan.com" required />
               </div>
-              {% if generated_token %}
-              <div class="alert info">
-                <div style="font-weight:700; margin-bottom:4px;">Token baru: {{ generated_token.label }}</div>
-                <div style="word-break:break-all;">{{ generated_token.token }}</div>
-                <div class="muted" style="margin-top:4px;">Token hanya ditampilkan sekali. Simpan di sistem integrasi client.</div>
-              </div>
-              {% endif %}
-              {% if api_access.warnings %}
-              <div class="alert warning">
-                {% for warning in api_access.warnings %}
-                <div>{{ warning }}</div>
-                {% endfor %}
-              </div>
-              {% endif %}
-              <div class="subscription-list">
-                {% if api_access.recent_logs %}
-                  {% for item in api_access.recent_logs %}
-                  <div class="subscription-row subscription-row--log">
-                    <div>
-                      <div class="subscription-row-label">{{ item.created_at|display_datetime or "-" }}</div>
-                      <div class="subscription-row-sub">Status {{ item.status_code }}</div>
-                    </div>
-                    <div>{{ item.http_method }}</div>
-                    <div>{{ item.endpoint }}</div>
-                    <div>{{ item.token_label or "Session" }}</div>
-                    <div>{{ item.status_code }}</div>
-                  </div>
+              <div class="form-row field-group">
+                <label class="label" for="settings-user-create-role">Role Akses</label>
+                <select class="input" id="settings-user-create-role" name="role" data-role-select>
+                  {% for role in role_options %}
+                  <option value="{{ role }}">{{ role|replace('_',' ')|title }}</option>
                   {% endfor %}
-                {% else %}
-                <div class="subscription-empty">
-                  <strong>Belum ada usage log</strong>
-                  <span>Belum ada request API pada rentang tanggal ini.</span>
-                </div>
-                {% endif %}
+                </select>
+              </div>
+              <div class="form-row field-group">
+                <label class="label" for="settings-user-create-password">Password Awal</label>
+                <input class="input" id="settings-user-create-password" type="password" name="password" placeholder="Password akun" required />
+              </div>
+              <div class="settings-user-create-actions">
+                <button class="btn primary" type="submit">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                  Tambah
+                </button>
               </div>
             </div>
-          </div>
+          </form>
+        </div>
 
-          <div class="subscription-section-card">
-            <div class="subscription-section-head">
-              <h5>Action Area</h5>
-              <p>Generate token baru, revoke token lama, atau arahkan client untuk upgrade subscription bila API access belum eligible.</p>
-            </div>
-            <div class="subscription-action-grid">
-              <div class="subscription-section-card">
-                <div class="subscription-section-head">
-                  <h5>Generate API Key</h5>
-                  <p>Buat token baru untuk integrasi eksternal. Gunakan label yang menggambarkan sistem pemakai token.</p>
-                </div>
-                <form method="post" action="{{ url_for('admin.settings_subscription_api_token_create', client_id=c.id) }}">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                  <input type="hidden" name="api_log_from" value="{{ api_access_log_filters.date_from }}" />
-                  <input type="hidden" name="api_log_to" value="{{ api_access_log_filters.date_to }}" />
-                  <input type="hidden" name="subscription_search" value="{{ subscription_filters.search }}" />
-                  <input type="hidden" name="subscription_status" value="{{ subscription_filters.status }}" />
-                  <input type="hidden" name="subscription_plan" value="{{ subscription_filters.plan }}" />
-                  <div class="form-row" style="margin:0 0 12px 0;">
-                    <label class="label" for="api-token-label-{{ c.id }}">Label token</label>
-                    <input class="input" id="api-token-label-{{ c.id }}" name="label" type="text" maxlength="120" placeholder="ERP Integration" {% if not owner_api_enabled or not api_access.client_enabled %}disabled{% endif %} />
-                  </div>
-                  <div class="btn-row">
-                    <button class="btn secondary" type="submit" data-api-generate {% if not owner_api_enabled or not api_access.client_enabled %}disabled{% endif %}>Generate Token</button>
-                  </div>
-                </form>
-              </div>
-
-              <div class="subscription-section-card">
-                <div class="subscription-section-head">
-                  <h5>Manage Existing Tokens</h5>
-                  <p>Revoke token yang sudah tidak dipakai. Untuk rotate, generate token baru lalu revoke token lama setelah integrasi berpindah.</p>
-                </div>
-                <div class="subscription-list">
-                  {% if api_access.tokens %}
-                    {% for token in api_access.tokens %}
-                    <div class="subscription-row">
-                      <div>
-                        <div class="subscription-row-label">{{ token.label }}</div>
-                        <div class="subscription-row-sub">Last used {{ token.last_used_at|display_datetime or "-" }}</div>
-                      </div>
-                      <div>{{ token.masked_token }}</div>
-                      <div>
-                        {% if token.revoked_at %}
-                        <span class="badge" style="background:#5b2121; color:#ffc0c0;">Revoked</span>
-                        {% else %}
-                        <span class="badge" style="background:#173b2a; color:#9ef0bf;">Active</span>
-                        {% endif %}
-                      </div>
-                      <div>
-                        {% if not token.revoked_at %}
-                        <form method="post" action="{{ url_for('admin.settings_subscription_api_token_revoke', client_id=c.id, token_id=token.id) }}" onsubmit="return confirm('Nonaktifkan token API ini?');">
-                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                          <input type="hidden" name="api_log_from" value="{{ api_access_log_filters.date_from }}" />
-                          <input type="hidden" name="api_log_to" value="{{ api_access_log_filters.date_to }}" />
-                          <input type="hidden" name="subscription_search" value="{{ subscription_filters.search }}" />
-                          <input type="hidden" name="subscription_status" value="{{ subscription_filters.status }}" />
-                          <input type="hidden" name="subscription_plan" value="{{ subscription_filters.plan }}" />
-                          <button class="btn secondary" type="submit" data-api-revoke>Revoke</button>
-                        </form>
-                        {% else %}
-                        <span class="muted">Tidak aktif</span>
-                        {% endif %}
-                      </div>
-                    </div>
-                    {% endfor %}
-                  {% else %}
-                  <div class="subscription-empty">
-                    <strong>Belum ada API key</strong>
-                    <span>Generate token pertama setelah API access aktif pada client dan package berada di Enterprise.</span>
-                  </div>
-                  {% endif %}
-                </div>
+        {# Subpanel User Table #}
+        <div class="comm-subpanel">
+          <div class="comm-subhead comm-subhead--blue">
+            <div class="comm-subhead__title-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <div>
+                <h4>Daftar User &amp; Scope Akses</h4>
+                <p>Status keaktifan dan kontrol kredensial seluruh staf</p>
               </div>
             </div>
+            <span class="exec-badge-pill exec-badge-pill--blue">{{ users|length }} User Terdaftar</span>
           </div>
-        </div>
-      </section>
-      {% endfor %}
-    </div>
-  </div>
-  {% endif %}
 
-  {% if tab == 'addons' and user.role == "hr_superadmin" %}
-  <div class="card" style="margin-top:12px;">
-    <div style="font-weight:700; margin-bottom:8px;">Owner Platform</div>
-    <div class="muted" style="margin-bottom:12px;">Layer suite, add-on, brand display, dan policy attendance sekarang dikelola global dari Owner Platform Setup. Admin settings hanya menampilkan status, bukan membuka credential owner.</div>
-    <div class="alert info">Login dengan akun role platform_owner dari form utama untuk mengubah konfigurasi global. Perubahan yang diterapkan dari Owner Platform akan tersinkron ke desktop dan ponsel yang sedang aktif.</div>
-  </div>
-  {% endif %}
-
-  {% if tab == 'opr_readiness' and user.role == "hr_superadmin" %}
-  <div class="card" style="margin-top:12px;">
-    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
-      <div>
-        <div style="font-weight:700;margin-bottom:6px;">Operational Readiness</div>
-        <div class="muted">
-          {% if operational_readiness %}
-          {{ 'Workflow inti akun bisnis siap dipakai.' if operational_readiness.ready else 'Ada dependency workflow yang perlu dilengkapi.' }}
-          {% else %}
-          Akun bisnis belum terhubung ke scope operasional aktif.
-          {% endif %}
-        </div>
-      </div>
-      {% if operational_readiness %}
-      <div class="inline">
-        {% if operational_readiness.next_action %}
-        <a class="btn secondary" href="{{ operational_readiness.next_action.href }}">{{ operational_readiness.next_action.action_label }}</a>
-        {% endif %}
-        {% if not operational_readiness.ready %}
-        <form method="post" action="{{ url_for('tenant_onboarding_repair') }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <button class="btn primary" type="submit">Repair</button>
-        </form>
-        {% endif %}
-      </div>
-      {% endif %}
-    </div>
-    {% if operational_readiness %}
-    {% set cp_status = company_profile_readiness or operational_readiness.company_profile or {} %}
-    <section class="card" style="margin-top:12px;" data-company-profile-readiness>
-      <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
-        <div>
-          <div style="font-weight:700;margin-bottom:6px;">Company Profile</div>
-          <div class="muted">
-            {% if cp_status.ready %}
-              Company Profile lengkap dan target HO siap.
-            {% elif cp_status.repairable %}
-              Company Profile lengkap, tetapi Site HO atau Internal HO perlu sync.
-            {% else %}
-              Company Profile belum lengkap dan masih memblokir dashboard admin penuh.
-            {% endif %}
-          </div>
-        </div>
-        <div class="inline">
-          <a class="btn secondary" href="{{ url_for('organization.company') }}">{{ 'Review Profile' if cp_status.ready else 'Lengkapi Profile' }}</a>
-        </div>
-      </div>
-      <div class="kpi-grid" style="margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr));">
-        <article class="kpi-card" data-theme="{{ 'teal' if cp_status.completed else 'rose' }}">
-          <div class="kpi-card__label">Profile</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ 'Complete' if cp_status.completed else 'Blocked' }}</div>
-          <div class="kpi-card__meta">{{ (cp_status.missing_fields or [])|length }} missing field</div>
-        </article>
-        <article class="kpi-card" data-theme="{{ 'teal' if cp_status.site_ready else 'amber' }}">
-          <div class="kpi-card__label">Site HO</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if cp_status.site_ready else 'Need Sync' }}</div>
-          <div class="kpi-card__meta">{{ (cp_status.site or {}).name or 'Belum tersedia.' }}</div>
-        </article>
-        <article class="kpi-card" data-theme="{{ 'teal' if cp_status.internal_ho_ready else ('amber' if cp_status.internal_ho_required else 'teal') }}">
-          <div class="kpi-card__label">Internal HO</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if cp_status.internal_ho_ready else ('Need Sync' if cp_status.internal_ho_required else 'Optional') }}</div>
-          <div class="kpi-card__meta">{{ 'Gate aktif' if cp_status.internal_ho_required else 'Tidak wajib untuk akun bisnis ini.' }}</div>
-        </article>
-        <article class="kpi-card" data-theme="{{ 'teal' if cp_status.ready else ('amber' if cp_status.repairable else 'rose') }}">
-          <div class="kpi-card__label">Gate</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ cp_status.status|replace('_',' ')|title }}</div>
-          <div class="kpi-card__meta">{{ 'Operational readiness hijau.' if cp_status.ready else 'Masuk daftar action readiness.' }}</div>
-        </article>
-      </div>
-    </section>
-    {% set ho_status = internal_ho_scope_status or {} %}
-    <section class="card" style="margin-top:12px;" data-internal-ho-readiness>
-      <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
-        <div>
-          <div style="font-weight:700;margin-bottom:6px;">Internal HO Attendance</div>
-          <div class="muted" data-internal-ho-status>
-            {% if ho_status.enabled %}
-              {{ 'Client, site, dan policy Head Office siap.' if ho_status.ready else 'Internal HO aktif, tetapi scope belum lengkap.' }}
-            {% else %}
-              Toggle Internal HO Attendance OFF; gate dilewati dan tidak blocking.
-            {% endif %}
-          </div>
-        </div>
-        <div class="inline">
-          <form method="post" action="{{ url_for('admin.settings_internal_ho_toggle') }}" class="inline">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <input type="hidden" name="enable_internal_ho_attendance" value="0" />
-            <label class="inline" style="gap:8px;">
-              <input type="checkbox" name="enable_internal_ho_attendance" value="1" {% if ho_status.enabled %}checked{% endif %} />
-              <span>Enable</span>
-            </label>
-            <button class="btn secondary" type="submit">Apply</button>
-          </form>
-        </div>
-      </div>
-      <div class="kpi-grid" style="margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr));">
-        <article class="kpi-card" data-theme="{{ 'teal' if ho_status.enabled else 'amber' }}">
-          <div class="kpi-card__label">Toggle</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ 'ON' if ho_status.enabled else 'OFF' }}</div>
-          <div class="kpi-card__meta">{{ 'Gate aktif untuk akun bisnis ini.' if ho_status.enabled else 'Gate dilewati.' }}</div>
-        </article>
-        <article class="kpi-card" data-theme="{{ 'teal' if ho_status.client_ready else 'rose' }}">
-          <div class="kpi-card__label">HO Client</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if ho_status.client_ready else 'Missing' }}</div>
-          <div class="kpi-card__meta">{{ (ho_status.client or {}).name or 'Belum dibuat.' }}</div>
-        </article>
-        <article class="kpi-card" data-theme="{{ 'teal' if ho_status.site_ready else 'rose' }}">
-          <div class="kpi-card__label">HO Site</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if ho_status.site_ready else 'Missing' }}</div>
-          <div class="kpi-card__meta">{{ (ho_status.site or {}).name or 'Belum dibuat.' }}</div>
-        </article>
-        <article class="kpi-card" data-theme="{{ 'teal' if ho_status.policy_ready else 'rose' }}">
-          <div class="kpi-card__label">HO Policy</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if ho_status.policy_ready else 'Missing' }}</div>
-          <div class="kpi-card__meta">{{ 'Policy site Head Office aktif.' if ho_status.policy_ready else 'Belum ada policy HO aktif.' }}</div>
-        </article>
-      </div>
-    </section>
-    <section class="card" style="margin-top:12px;" data-canonical-payroll-authority>
-      <div style="font-weight:700;margin-bottom:6px;">Canonical Payroll Authority</div>
-      <div class="muted">Payroll V2 cutover dan Assignment fallback telah dipensiunkan. Sumber resmi tunggal: approved Timesheet + approved locked Overtime.</div>
-    </section>
-    {% if false %}{# DS-9 archived Payroll V2 controls retained only for historical template traceability. #}
-    {% set payroll_v2 = payroll_v2_cutover or {} %}
-    {% set payroll_readiness = payroll_v2.readiness or {} %}
-    {% set payroll_monitoring = payroll_v2.monitoring or {} %}
-    <section class="card" style="margin-top:12px;" data-payroll-v2-cutover>
-      <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
-        <div>
-          <div style="font-weight:700;margin-bottom:6px;">Payroll V2 Cutover</div>
-          <div class="muted">
-            {% if payroll_v2.enabled %}
-              Payroll resmi memakai Work Plan/Roster. Rollback akun bisnis bisa dilakukan dengan mematikan toggle ini.
-            {% else %}
-              Payroll resmi masih memakai baseline attendance summary; Work Plan tetap tampil sebagai dry-run review.
-            {% endif %}
-            {% if payroll_v2.source == 'env' %}
-              Env override aktif: SHIFT_WORKMODE_PAYROLL_V2.
-            {% endif %}
-          </div>
-        </div>
-        <div class="inline">
-          <form method="post" action="{{ url_for('admin.settings_payroll_v2_toggle') }}" class="inline">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <input type="hidden" name="enable_shift_workmode_payroll_v2" value="0" />
-            <label class="inline" style="gap:8px;">
-              <input type="checkbox" name="enable_shift_workmode_payroll_v2" value="1" {% if payroll_v2.enabled %}checked{% endif %} {% if payroll_v2.source == 'env' %}disabled{% endif %} />
-              <span>Enable V2</span>
-            </label>
-            <button class="btn secondary" type="submit" {% if payroll_v2.source == 'env' %}disabled{% endif %}>Apply</button>
-          </form>
-        </div>
-      </div>
-      <div class="kpi-grid" style="margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr));">
-        <article class="kpi-card" data-theme="{{ 'teal' if payroll_v2.enabled else 'amber' }}">
-          <div class="kpi-card__label">Toggle</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ 'ON' if payroll_v2.enabled else 'OFF' }}</div>
-          <div class="kpi-card__meta">{{ 'Cutover akun bisnis aktif.' if payroll_v2.enabled else 'Dry-run only.' }}</div>
-        </article>
-        <article class="kpi-card" data-theme="{{ 'teal' if payroll_v2.enabled else 'amber' }}">
-          <div class="kpi-card__label">Official Source</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ 'Work Plan' if payroll_v2.enabled else 'Baseline' }}</div>
-          <div class="kpi-card__meta">{{ payroll_v2.official_source_when_enabled if payroll_v2.enabled else payroll_v2.official_source_when_disabled }}</div>
-        </article>
-        <article class="kpi-card" data-theme="{{ 'amber' if payroll_v2.source == 'env' else 'teal' }}">
-          <div class="kpi-card__label">Control Source</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ 'Pengaturan Akun Bisnis' if payroll_v2.source|default('tenant_settings') == 'tenant_settings' else payroll_v2.source|replace('_',' ')|title }}</div>
-          <div class="kpi-card__meta">{{ 'Env override mengunci UI.' if payroll_v2.source == 'env' else 'Rollback per akun bisnis tersedia.' }}</div>
-        </article>
-        <article class="kpi-card" data-theme="teal">
-          <div class="kpi-card__label">Rollback</div>
-          <div class="kpi-card__value" style="font-size:18px;">{{ 'OFF' if payroll_v2.enabled else 'Ready' }}</div>
-          <div class="kpi-card__meta">Set toggle OFF untuk kembali baseline.</div>
-        </article>
-      </div>
-      <div style="margin-top:12px;" data-payroll-v2-cutover-readiness>
-        <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
-          <article class="kpi-card" data-theme="{{ 'teal' if payroll_readiness.ready else 'rose' }}">
-            <div class="kpi-card__label">Pre-Cutover</div>
-            <div class="kpi-card__value" style="font-size:18px;">{{ payroll_readiness.label or 'Unknown' }}</div>
-            <div class="kpi-card__meta">{{ payroll_readiness.period or '-' }} · {{ payroll_readiness.date_from or '-' }} sampai {{ payroll_readiness.date_to or '-' }}</div>
-          </article>
-          <article class="kpi-card" data-theme="{{ 'teal' if (payroll_readiness.counts or {}).missing_default_shift == 0 and (payroll_readiness.counts or {}).missing_default_work_mode == 0 else 'rose' }}">
-            <div class="kpi-card__label">Assignment Fallback</div>
-            <div class="kpi-card__value" style="font-size:18px;">{{ (payroll_readiness.counts or {}).active_assignments or 0 }}</div>
-            <div class="kpi-card__meta">{{ (payroll_readiness.counts or {}).missing_default_shift or 0 }} tanpa shift · {{ (payroll_readiness.counts or {}).missing_default_work_mode or 0 }} tanpa work mode.</div>
-          </article>
-          <article class="kpi-card" data-theme="{{ 'teal' if (payroll_readiness.counts or {}).roster_coverage_percent|default(0) >= 80 else 'amber' }}">
-            <div class="kpi-card__label">Roster Completeness</div>
-            <div class="kpi-card__value" style="font-size:18px;">{{ (payroll_readiness.counts or {}).roster_coverage_percent or 0 }}%</div>
-            <div class="kpi-card__meta">{{ (payroll_readiness.counts or {}).roster_days or 0 }}/{{ (payroll_readiness.counts or {}).expected_days or 0 }} hari roster.</div>
-          </article>
-          <article class="kpi-card" data-theme="{{ 'teal' if (payroll_readiness.counts or {}).assignment_fallback_expected_days == 0 else 'amber' }}">
-            <div class="kpi-card__label">Fallback Days</div>
-            <div class="kpi-card__value" style="font-size:18px;">{{ (payroll_readiness.counts or {}).assignment_fallback_expected_days or 0 }}</div>
-            <div class="kpi-card__meta">Backward compatibility tetap memakai assignment.</div>
-          </article>
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px;">
-          <div>
-            <div style="font-weight:700;margin-bottom:6px;">Pre-Cutover Checklist</div>
-            {% for item in payroll_readiness.checklist or [] %}
-            <div class="muted" style="margin-bottom:6px;">
-              <strong>{{ 'OK' if item.ok else ('Warning' if item.warning_only else 'Action') }}</strong>
-              · {{ item.label }} · {{ item.detail }}
-            </div>
-            {% endfor %}
-          </div>
-          <div>
-            <div style="font-weight:700;margin-bottom:6px;">Production Smoke</div>
-            {% for item in payroll_readiness.production_smoke or [] %}
-            <div class="muted" style="margin-bottom:6px;"><strong>{{ item.label }}</strong> · {{ item.detail }}</div>
-            {% endfor %}
-          </div>
-        </div>
-        {% if payroll_readiness.blockers %}
-        <div class="alert error" style="margin-top:12px;">
-          <strong>Cutover blocker:</strong> {{ payroll_readiness.blockers|join('; ') }}
-        </div>
-        {% endif %}
-        {% if payroll_readiness.warnings %}
-        <div class="alert warning" style="margin-top:12px;">
-          <strong>Cutover warning:</strong> {{ payroll_readiness.warnings|join('; ') }}
-        </div>
-        {% endif %}
-        <div class="muted" style="margin-top:10px;">
-          Rollback akun bisnis: {{ (payroll_readiness.rollback or {}).tenant_off or 'toggle OFF' }} ·
-          rollback env: {{ (payroll_readiness.rollback or {}).env_off or 'unset SHIFT_WORKMODE_PAYROLL_V2' }}.
-        </div>
-        <div style="margin-top:12px;" data-payroll-v2-default-policy>
-          <div style="font-weight:700;margin-bottom:6px;">Default Policy</div>
-          <form method="post" action="{{ url_for('admin.settings_payroll_v2_default_policy') }}" class="inline" style="gap:8px;flex-wrap:wrap;">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <select class="input" name="payroll_v2_default_policy" {% if payroll_v2.default_policy_source == 'env' %}disabled{% endif %}>
-              <option value="opt_in" {% if payroll_v2.default_policy == 'opt_in' %}selected{% endif %}>Akun bisnis opt-in</option>
-              <option value="pilot" {% if payroll_v2.default_policy == 'pilot' %}selected{% endif %}>Pilot akun bisnis</option>
-              <option value="new_tenant_default" {% if payroll_v2.default_policy == 'new_tenant_default' %}selected{% endif %}>Default untuk akun bisnis baru</option>
-              <option value="global_default" {% if payroll_v2.default_policy == 'global_default' %}selected{% endif %}>Global default</option>
-            </select>
-            <button class="btn secondary" type="submit" {% if payroll_v2.default_policy_source == 'env' %}disabled{% endif %}>Apply Policy</button>
-          </form>
-          <div class="muted" style="margin-top:6px;">
-            Current: {{ payroll_v2.default_policy or 'opt_in' }} · source: {{ 'Pengaturan Akun Bisnis' if (payroll_v2.default_policy_source or 'tenant_settings') == 'tenant_settings' else payroll_v2.default_policy_source }}.
-          </div>
-        </div>
-        <div style="margin-top:12px;" data-payroll-v2-backfill-plan>
-          <div style="font-weight:700;margin-bottom:6px;">Backfill Plan</div>
-          <div class="muted" style="margin-bottom:6px;">Priority: {{ (payroll_readiness.backfill or {}).priority or 'low' }}</div>
-          {% for action in (payroll_readiness.backfill or {}).actions or [] %}
-          <div class="muted" style="margin-bottom:4px;">{{ action }}</div>
-          {% endfor %}
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px;">
-          <div data-payroll-v2-pilot-runbook>
-            <div style="font-weight:700;margin-bottom:6px;">Pilot Runbook</div>
-            <form method="post" action="{{ url_for('admin.settings_payroll_v2_pilot_runbook') }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-              <input class="input" type="month" name="period" value="{{ payroll_readiness.period or '' }}" style="margin-bottom:8px;" />
-              {% for key, label in [('attendance','Attendance'),('roster','Roster'),('payroll','Payroll'),('export','Export'),('employee_v2','Employee V2'),('rollback','Rollback')] %}
-              <label class="inline" style="gap:8px;margin-right:10px;margin-bottom:6px;">
-                <input type="checkbox" name="smoke_{{ key }}" value="1" />
-                <span>{{ label }}</span>
-              </label>
-              {% endfor %}
-              <input class="input" name="note" placeholder="Catatan pilot" style="margin:8px 0;" />
-              <button class="btn secondary" type="submit">Record Runbook</button>
-            </form>
-            {% for item in payroll_v2.pilot_runbooks or [] %}
-            <div class="muted" style="margin-top:6px;">{{ item.created_at }} · {{ (item.details or {}).status or item.action }}</div>
-            {% endfor %}
-          </div>
-          <div data-payroll-v2-schedule-sync>
-            <div style="font-weight:700;margin-bottom:6px;">Sync Employee Schedules</div>
-            <form method="post" action="{{ url_for('admin.settings_payroll_v2_sync_schedules') }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-              <input class="input" type="month" name="period" value="{{ payroll_readiness.period or '' }}" style="margin-bottom:8px;" />
-              <select class="input" name="site_id" style="margin-bottom:8px;">
-                <option value="">All sites</option>
-                {% for site in sites %}
-                <option value="{{ site.id }}">{{ site.name }}</option>
-                {% endfor %}
-              </select>
-              <label class="inline" style="gap:8px;margin-bottom:8px;">
-                <input type="checkbox" name="dry_run" value="1" checked />
-                <span>Dry-run only</span>
-              </label>
-              <button class="btn secondary" type="submit">Sync to Rosters</button>
-            </form>
-            <div class="muted" style="margin-top:6px;">Schedule calendar hanya disalin jika shift bisa dipetakan ke master shift atau assignment default.</div>
-          </div>
-        </div>
-        <div style="margin-top:12px;" data-payroll-v2-tenant-monitor>
-          <div style="font-weight:700;margin-bottom:6px;">Monitor Cutover Akun Bisnis</div>
-          {% set monitor_totals = payroll_monitoring.totals or {} %}
-          <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
-            <article class="kpi-card" data-theme="teal">
-              <div class="kpi-card__label">Akun Bisnis</div>
-              <div class="kpi-card__value" style="font-size:18px;">{{ monitor_totals.tenants or 0 }}</div>
-              <div class="kpi-card__meta">{{ monitor_totals.enabled or 0 }} enabled Payroll V2.</div>
-            </article>
-            <article class="kpi-card" data-theme="{{ 'rose' if monitor_totals.blocked else 'teal' }}">
-              <div class="kpi-card__label">Blocked</div>
-              <div class="kpi-card__value" style="font-size:18px;">{{ monitor_totals.blocked or 0 }}</div>
-              <div class="kpi-card__meta">Akun bisnis dengan blocker cutover.</div>
-            </article>
-            <article class="kpi-card" data-theme="{{ 'amber' if monitor_totals.assignment_fallback_expected_days else 'teal' }}">
-              <div class="kpi-card__label">Fallback Days</div>
-              <div class="kpi-card__value" style="font-size:18px;">{{ monitor_totals.assignment_fallback_expected_days or 0 }}</div>
-              <div class="kpi-card__meta">Hari kandidat assignment fallback.</div>
-            </article>
-            <article class="kpi-card" data-theme="{{ 'amber' if monitor_totals.pending_approval_records else 'teal' }}">
-              <div class="kpi-card__label">Pending Review</div>
-              <div class="kpi-card__value" style="font-size:18px;">{{ monitor_totals.pending_approval_records or 0 }}</div>
-              <div class="kpi-card__meta">{{ monitor_totals.critical_diff_records or 0 }} critical diff · {{ monitor_totals.rollback_events or 0 }} rollback events.</div>
-            </article>
-            <article class="kpi-card" data-theme="{{ 'rose' if monitor_totals.alerts else 'teal' }}">
-              <div class="kpi-card__label">Alerts</div>
-              <div class="kpi-card__value" style="font-size:18px;">{{ monitor_totals.alerts or 0 }}</div>
-              <div class="kpi-card__meta">V2 ON dengan fallback/diff/pending.</div>
-            </article>
-          </div>
-          <div class="table-wrap" style="margin-top:10px;">
-            <table class="table">
+          <div class="project-table-wrap table-wrap">
+            <table class="table settings-user-table" aria-label="User list">
               <thead>
                 <tr>
-                  <th>Akun Bisnis</th>
-                  <th>Status</th>
-                  <th>Roster</th>
-                  <th>Fallback</th>
-                  <th>Review</th>
-                  <th>Alerts</th>
-                  <th>Backfill</th>
+                  <th>User &amp; Email</th>
+                  <th>Role &amp; Client Scope</th>
+                  <th>Status Akun</th>
+                  <th style="text-align: right;">Aksi</th>
                 </tr>
               </thead>
               <tbody>
-                {% for row in payroll_monitoring.tenants or [] %}
+                {% if not users %}
+                <tr><td colspan="4" class="muted" style="text-align: center; padding: 32px 16px;">Belum ada user.</td></tr>
+                {% endif %}
+                {% for u in users %}
                 <tr>
-                  <td>{{ row.tenant_name }}</td>
-                  <td>{{ 'ON' if row.enabled else 'OFF' }} · {{ row.status }}</td>
-                  <td>{{ row.roster_coverage_percent }}%</td>
-                  <td>{{ row.assignment_fallback_expected_days }}</td>
-                  <td>{{ row.pending_approval_records }} pending · {{ row.critical_diff_records }} critical</td>
-                  <td>{{ (row.alerts or [])|join('; ') or '-' }}</td>
-                  <td>{{ row.backfill_priority }}</td>
+                  <td>
+                    <div class="settings-user-cell">
+                      <div class="settings-user-avatar">
+                        {{ u.name[:1]|upper if u.name else 'U' }}
+                      </div>
+                      <div class="settings-user-info">
+                        <strong>{{ u.name }}</strong>
+                        <span>{{ u.email }}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="settings-user-info">
+                      {% if u.role == 'hr_superadmin' %}
+                      <span class="exec-badge-pill exec-badge-pill--purple">{{ u.role|replace('_',' ')|title }}</span>
+                      {% elif u.role == 'manager_operational' %}
+                      <span class="exec-badge-pill exec-badge-pill--blue">{{ u.role|replace('_',' ')|title }}</span>
+                      {% elif u.role == 'supervisor' %}
+                      <span class="exec-badge-pill exec-badge-pill--amber">{{ u.role|replace('_',' ')|title }}</span>
+                      {% else %}
+                      <span class="exec-badge-pill exec-badge-pill--slate">{{ u.role|replace('_',' ')|title }}</span>
+                      {% endif %}
+                      <span style="margin-top: 4px;">{{ u.client_name or "-" }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="settings-user-info">
+                      <div>
+                        {% if u.is_active %}
+                        <span class="exec-badge-pill exec-badge-pill--green">Active</span>
+                        {% else %}
+                        <span class="exec-badge-pill exec-badge-pill--rose">Disabled</span>
+                        {% endif %}
+                      </div>
+                      <span style="margin-top: 4px;">{{ u.created_at|display_datetime or "-" }}</span>
+                      {% if u.must_change_password %}
+                      <span class="exec-badge-pill exec-badge-pill--amber" style="margin-top: 2px;">Must change</span>
+                      {% endif %}
+                    </div>
+                  </td>
+                  <td style="text-align: right;">
+                    <div style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px;">
+                      <button class="btn secondary" type="button" data-modal-open="user-edit-modal-{{ u.id }}" title="Edit user">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                        Edit
+                      </button>
+                      <form method="post" action="{{ url_for('admin.settings_users_delete', user_id=u.id) }}" onsubmit="return confirm('Hapus user ini?');" style="margin: 0; display: inline;">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                        <button class="btn danger" type="submit" title="Hapus user">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                          Hapus
+                        </button>
+                      </form>
+                    </div>
+                  </td>
                 </tr>
                 {% endfor %}
-                {% if not payroll_monitoring.tenants %}
-                <tr><td colspan="7" class="muted">Belum ada akun bisnis untuk dimonitor.</td></tr>
-                {% endif %}
               </tbody>
             </table>
           </div>
         </div>
-      </div>
-    </section>
-    {% endif %}
-    <div class="kpi-grid" style="margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr));">
-      {% for item in operational_readiness['items'] %}
-      <article class="kpi-card" data-theme="{{ 'teal' if item.ok else ('amber' if item.warning_only else 'rose') }}">
-        <div class="kpi-card__label">{{ item.label }}</div>
-        <div class="kpi-card__value" style="font-size:18px;">{{ 'OK' if item.ok else ('Warning' if item.warning_only else 'Action') }}</div>
-        <div class="kpi-card__meta">{{ item.detail }}</div>
-      </article>
-      {% endfor %}
-    </div>
-    {% endif %}
-  </div>
-  {% endif %}
 
-  {% if tab == 'hr' and permissions.get('manage_settings_codes') %}
-  <div class="card">
-    <div style="font-weight:700; margin-bottom:8px;">Pemberian Kode Pendaftaran Pegawai</div>
-    <div class="muted" style="margin-bottom:10px;">Format: YYMMGMI-XXXNN (XXX urutan kode bulan ini, NN jumlah pendaftar).</div>
-    <form class="inline" method="post" action="{{ url_for('admin.settings_registration_codes_create') }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <input class="input" type="number" name="registrant_count" min="1" max="20" placeholder="Jumlah pendaftar (1-20)" required />
-      <button class="btn primary" type="submit">Buat Kode</button>
-    </form>
-    <div class="table-wrap" style="margin-top:12px;">
-      <table class="table registration-code-table" aria-label="Kode pendaftaran pegawai">
-        <thead>
-          <tr>
-            <th>Kode<br><span class="attendance-head-sub">Dibuat</span></th>
-            <th>Jumlah<br><span class="attendance-head-sub">Terpakai</span></th>
-            <th>Sisa Kuota<br><span class="attendance-head-sub">Status</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% if not registration_codes %}
-          <tr><td colspan="3" class="muted">Belum ada kode.</td></tr>
+      </div>
+    </article>
+
+    {# Modals for Editing Users #}
+    {% for u in users %}
+    <div class="modal" id="user-edit-modal-{{ u.id }}" aria-hidden="true">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="user-edit-title-{{ u.id }}">
+        <div class="modal-title" id="user-edit-title-{{ u.id }}">Edit User</div>
+        <div style="display: flex; flex-direction: column; gap: 16px;">
+          <form id="user-edit-form-{{ u.id }}" method="post" action="{{ url_for('admin.settings_users_update', user_id=u.id) }}" style="display: flex; flex-direction: column; gap: 14px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <div class="form-row">
+              <label class="label" for="user-name-{{ u.id }}">Nama</label>
+              <input class="input" id="user-name-{{ u.id }}" type="text" name="name" value="{{ u.name }}" required />
+            </div>
+            <div class="form-row">
+              <label class="label" for="user-email-{{ u.id }}">Email</label>
+              <input class="input" id="user-email-{{ u.id }}" type="email" name="email" value="{{ u.email }}" required />
+            </div>
+            <div class="form-row">
+              <label class="label" for="user-role-{{ u.id }}">Role</label>
+              <select class="input" id="user-role-{{ u.id }}" name="role" data-role-select>
+                {% for role in role_options %}
+                <option value="{{ role }}" {% if u.role == role %}selected{% endif %}>{{ role|replace('_',' ')|title }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <input type="hidden" name="is_active" value="{{ 1 if u.is_active else 0 }}" />
+            <div style="display: flex; justify-content: flex-end; margin-top: 4px;">
+              <button class="btn primary" type="submit">Save</button>
+            </div>
+          </form>
+
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--panel) 70%, var(--border)); border: 1px solid var(--border);">
+            <div>
+              <div style="font-size: 13px; font-weight: 750; color: var(--text);">Status Akun User</div>
+              <div style="font-size: 12px; color: var(--muted);">Status: <strong>{% if u.is_active %}Active{% else %}Disabled{% endif %}</strong></div>
+            </div>
+            <form method="post" action="{{ url_for('admin.settings_users_toggle', user_id=u.id) }}" style="margin: 0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button class="btn {% if u.is_active %}danger{% else %}secondary{% endif %}" type="submit">
+                {% if u.is_active %}Disable{% else %}Enable{% endif %}
+              </button>
+            </form>
+          </div>
+
+          <div style="border-top: 1px solid var(--border); padding-top: 14px;">
+            <div style="font-size: 13px; font-weight: 750; color: var(--text); margin-bottom: 8px;">Reset Password</div>
+            <form method="post" action="{{ url_for('admin.settings_users_reset_password', user_id=u.id) }}" style="display: flex; flex-direction: column; gap: 10px;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <div class="form-row">
+                <input class="input" id="user-hr-pass-{{ u.id }}" type="password" name="hr_password" placeholder="Password HR" required />
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <input class="input" id="user-new-pass-{{ u.id }}" type="password" name="new_password" placeholder="Password baru" required />
+                <input class="input" id="user-new-pass2-{{ u.id }}" type="password" name="new_password2" placeholder="Konfirmasi password" required />
+              </div>
+              <div style="display: flex; justify-content: flex-end;">
+                <button class="btn secondary" type="submit">Reset Password</button>
+              </div>
+            </form>
+          </div>
+
+          {% if u.role == 'supervisor' %}
+          <div style="border-top: 1px solid var(--border); padding-top: 14px;">
+            <details style="cursor: pointer;">
+              <summary style="font-size: 13px; font-weight: 750; color: var(--accent);">Assign Sites</summary>
+              <form method="post" action="{{ url_for('admin.settings_users_assign_sites', user_id=u.id) }}" style="margin-top: 12px; display: flex; flex-direction: column; gap: 12px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 180px; overflow-y: auto; padding: 4px;">
+                  {% for s in sites %}
+                  <label class="settings-permission-item">
+                    <input type="checkbox" name="site_ids" value="{{ s.id }}" {% if supervisor_sites.get(u.id) and s.id in supervisor_sites.get(u.id) %}checked{% endif %} />
+                    <span>{{ s.name }}</span>
+                  </label>
+                  {% endfor %}
+                </div>
+                <div style="display: flex; justify-content: flex-end;">
+                  <button class="btn primary" type="submit">Simpan</button>
+                </div>
+              </form>
+            </details>
+          </div>
           {% endif %}
-          {% for code in registration_codes %}
-          <tr>
-            <td>
-              <div class="attendance-cell-pair">
-                <div class="attendance-cell-main">
-                  <strong>{{ code.code }}</strong>
-                </div>
-                <div class="attendance-cell-sub">
-                  <strong>{{ code.created_at|display_datetime or "-" }}</strong>
+
+          <div style="border-top: 1px solid var(--border); padding-top: 12px; display: flex; justify-content: flex-end;">
+            <button class="btn secondary" type="button" data-modal-close>Tutup</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {# ── SUB-HALAMAN 02: ROLES ── #}
+    {% if tab == 'roles' and user.role == "hr_superadmin" %}
+    <article class="comm-card exec-card" id="settings-panel-roles" role="tabpanel" data-settings-panel="roles">
+      <header class="exec-card__header exec-card__header--purple">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--purple">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Matriks Hak Akses &amp; Otoritas Role</h3>
+            <p class="exec-card__subtitle">Atur akses fitur per role secara granular untuk menjaga keamanan dan pemisahan tugas operasional.</p>
+          </div>
+        </div>
+        <div class="exec-badge-pill exec-badge-pill--purple">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Role Authority
+        </div>
+      </header>
+      <div class="exec-card__body">
+        <div class="muted">Atur akses fitur per role.</div>
+
+        <div class="settings-roles-grid" style="margin-top: 6px;">
+          {% for role in role_options %}
+          <div class="comm-subpanel card" style="margin-top: 12px; {% if role == 'hr_superadmin' %}display:none;{% endif %}">
+            <div class="comm-subhead comm-subhead--purple">
+              <div class="comm-subhead__title-wrap">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+                <div>
+                  <h4 style="font-weight:700;">{{ role_labels.get(role, role|replace('_',' ')|title) }}</h4>
+                  <p>Konfigurasi otoritas modul dan hak tindakan sistem</p>
                 </div>
               </div>
-            </td>
-            <td>
-              <div class="attendance-cell-pair">
-                <div class="attendance-cell-main">
-                  <strong>{{ code.registrant_count }}</strong>
-                </div>
-                <div class="attendance-cell-sub">
-                  <strong>{{ code.used_count or 0 }}</strong>
-                </div>
+              <span class="exec-badge-pill exec-badge-pill--purple">{{ role|upper }}</span>
+            </div>
+
+            <form method="post" action="{{ url_for('admin.settings_roles_update') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="role" value="{{ role }}" />
+              
+              <div class="settings-permissions-grid form-grid" style="grid-template-columns: repeat(3, minmax(220px, 1fr));">
+                {% for key in permission_keys %}
+                <label class="settings-permission-item check">
+                  <input type="checkbox" name="{{ key }}" value="1" {% if role_permissions[role][key] %}checked{% endif %} {% if role == 'hr_superadmin' %}disabled{% endif %} />
+                  <span>{{ permission_labels[key] }}</span>
+                </label>
+                {% endfor %}
               </div>
-            </td>
-            <td>
-              <div class="attendance-cell-pair">
-                <div class="attendance-cell-main">
-                  <strong>{{ (code.registrant_count or 0) - (code.used_count or 0) }}</strong>
-                </div>
-                <div class="attendance-cell-sub">
-                  <strong>{% if ((code.registrant_count or 0) - (code.used_count or 0)) > 0 %}Tersedia{% else %}Penuh{% endif %}</strong>
-                </div>
+              <div style="display: flex; justify-content: flex-end; margin-top: 14px;">
+                <button class="btn primary" type="submit" {% if role == 'hr_superadmin' %}disabled{% endif %}>Simpan</button>
               </div>
-            </td>
-          </tr>
+            </form>
+          </div>
           {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
-{% if tab == 'password' and permissions.get('manage_settings_password') %}
-<div class="card" style="margin-top:12px;">
-  <div style="font-weight:700; margin-bottom:8px;">Security</div>
-  <div class="stack">
-    <div class="muted">Ganti password admin secara berkala untuk keamanan akun.</div>
-    <button class="btn primary" type="button" id="btnOpenChangePassword">Ganti Password</button>
+        </div>
+      </div>
+    </article>
+    {% endif %}
+
+    {# ── SUB-HALAMAN 03: OPERATIONAL READINESS ── #}
+    {% if tab == 'opr_readiness' and user.role == "hr_superadmin" %}
+    <article class="comm-card exec-card card" id="settings-panel-readiness" role="tabpanel" data-settings-panel="opr_readiness">
+      <header class="exec-card__header exec-card__header--purple">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--purple">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Operational Readiness</h3>
+            <p class="exec-card__subtitle">
+              {% if operational_readiness %}
+              {{ 'Workflow inti akun bisnis siap dipakai.' if operational_readiness.ready else 'Ada dependency workflow yang perlu dilengkapi.' }}
+              {% else %}
+              Akun bisnis belum terhubung ke scope operasional aktif.
+              {% endif %}
+            </p>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          {% if operational_readiness %}
+            {% if operational_readiness.next_action %}
+            <a class="btn secondary" href="{{ operational_readiness.next_action.href }}">{{ operational_readiness.next_action.action_label }}</a>
+            {% endif %}
+            {% if not operational_readiness.ready %}
+            <form method="post" action="{{ url_for('tenant_onboarding_repair') }}" style="margin: 0;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button class="btn primary" type="submit">Repair</button>
+            </form>
+            {% endif %}
+          {% endif %}
+          <div class="exec-badge-pill exec-badge-pill--purple">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            Audit Log
+          </div>
+        </div>
+      </header>
+      <div class="exec-card__body">
+        {% if operational_readiness %}
+        
+        {# Subpanel Company Profile #}
+        {% set cp_status = company_profile_readiness or operational_readiness.company_profile or {} %}
+        <div class="comm-subpanel card" data-company-profile-readiness style="margin-top:0;">
+          <div class="comm-subhead comm-subhead--blue">
+            <div class="comm-subhead__title-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M3 9h18"/></svg>
+              <div>
+                <h4 style="font-weight:700;">Company Profile</h4>
+                <p>
+                  {% if cp_status.ready %}
+                    Company Profile lengkap dan target HO siap.
+                  {% elif cp_status.repairable %}
+                    Company Profile lengkap, tetapi Site HO atau Internal HO perlu sync.
+                  {% else %}
+                    Company Profile belum lengkap dan masih memblokir dashboard admin penuh.
+                  {% endif %}
+                </p>
+              </div>
+            </div>
+            <div>
+              <a class="btn secondary" href="{{ url_for('organization.company') }}">{{ 'Review Profile' if cp_status.ready else 'Lengkapi Profile' }}</a>
+            </div>
+          </div>
+          <div class="project-kpis kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+            <article class="project-kpi project-kpi--{{ 'green' if cp_status.completed else 'rose' }} kpi-card" data-theme="{{ 'teal' if cp_status.completed else 'rose' }}">
+              <span class="kpi-card__label">Profile</span>
+              <strong class="kpi-card__value" style="font-size:18px;">{{ 'Complete' if cp_status.completed else 'Blocked' }}</strong>
+              <span class="kpi-card__meta">{{ (cp_status.missing_fields or [])|length }} missing field</span>
+            </article>
+            <article class="project-kpi project-kpi--{{ 'green' if cp_status.site_ready else 'amber' }} kpi-card" data-theme="{{ 'teal' if cp_status.site_ready else 'amber' }}">
+              <span class="kpi-card__label">Site HO</span>
+              <strong class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if cp_status.site_ready else 'Need Sync' }}</strong>
+              <span class="kpi-card__meta">{{ (cp_status.site or {}).name or 'Belum tersedia.' }}</span>
+            </article>
+            <article class="project-kpi project-kpi--{{ 'green' if cp_status.internal_ho_ready else ('amber' if cp_status.internal_ho_required else 'teal') }} kpi-card" data-theme="{{ 'teal' if cp_status.internal_ho_ready else ('amber' if cp_status.internal_ho_required else 'teal') }}">
+              <span class="kpi-card__label">Internal HO</span>
+              <strong class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if cp_status.internal_ho_ready else ('Need Sync' if cp_status.internal_ho_required else 'Optional') }}</strong>
+              <span class="kpi-card__meta">{{ 'Gate aktif' if cp_status.internal_ho_required else 'Tidak wajib untuk akun bisnis ini.' }}</span>
+            </article>
+            <article class="project-kpi project-kpi--{{ 'green' if cp_status.ready else ('amber' if cp_status.repairable else 'rose') }} kpi-card" data-theme="{{ 'teal' if cp_status.ready else ('amber' if cp_status.repairable else 'rose') }}">
+              <span class="kpi-card__label">Gate</span>
+              <strong class="kpi-card__value" style="font-size:18px;">{{ cp_status.status|replace('_',' ')|title }}</strong>
+              <span class="kpi-card__meta">{{ 'Operational readiness hijau.' if cp_status.ready else 'Masuk daftar action readiness.' }}</span>
+            </article>
+          </div>
+        </div>
+
+        {# Subpanel Internal HO Attendance #}
+        {% set ho_status = internal_ho_scope_status or {} %}
+        <div class="comm-subpanel card" data-internal-ho-readiness style="margin-top:12px;">
+          <div class="comm-subhead comm-subhead--purple">
+            <div class="comm-subhead__title-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+              <div>
+                <h4 style="font-weight:700;">Internal HO Attendance</h4>
+                <p data-internal-ho-status>
+                  {% if ho_status.enabled %}
+                    Client, site, dan policy Head Office siap.
+                  {% else %}
+                    Toggle Internal HO Attendance OFF; gate dilewati dan tidak blocking.
+                  {% endif %}
+                </p>
+              </div>
+            </div>
+            <div>
+              <form method="post" action="{{ url_for('admin.settings_internal_ho_toggle') }}" style="margin:0; display:inline-flex; align-items:center; gap:8px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <input type="hidden" name="enable_internal_ho_attendance" value="0" />
+                <label class="settings-permission-item" style="padding:4px 10px; margin:0;">
+                  <input type="checkbox" name="enable_internal_ho_attendance" value="1" {% if ho_status.enabled %}checked{% endif %} />
+                  <span>Enable</span>
+                </label>
+                <button class="btn secondary" type="submit">Apply</button>
+              </form>
+            </div>
+          </div>
+          <div class="project-kpis kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+            <article class="project-kpi project-kpi--{{ 'green' if ho_status.enabled else 'amber' }} kpi-card" data-theme="{{ 'teal' if ho_status.enabled else 'amber' }}">
+              <span class="kpi-card__label">Toggle</span>
+              <strong class="kpi-card__value" style="font-size:18px;">{{ 'ON' if ho_status.enabled else 'OFF' }}</strong>
+              <span class="kpi-card__meta">{{ 'Gate aktif untuk akun bisnis ini.' if ho_status.enabled else 'Gate dilewati.' }}</span>
+            </article>
+            <article class="project-kpi project-kpi--{{ 'green' if ho_status.client_ready else 'rose' }} kpi-card" data-theme="{{ 'teal' if ho_status.client_ready else 'rose' }}">
+              <span class="kpi-card__label">HO Client</span>
+              <strong class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if ho_status.client_ready else 'Missing' }}</strong>
+              <span class="kpi-card__meta">{{ (ho_status.client or {}).name or 'Belum dibuat.' }}</span>
+            </article>
+            <article class="project-kpi project-kpi--{{ 'green' if ho_status.site_ready else 'rose' }} kpi-card" data-theme="{{ 'teal' if ho_status.site_ready else 'rose' }}">
+              <span class="kpi-card__label">HO Site</span>
+              <strong class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if ho_status.site_ready else 'Missing' }}</strong>
+              <span class="kpi-card__meta">{{ (ho_status.site or {}).name or 'Belum dibuat.' }}</span>
+            </article>
+            <article class="project-kpi project-kpi--{{ 'green' if ho_status.policy_ready else 'rose' }} kpi-card" data-theme="{{ 'teal' if ho_status.policy_ready else 'rose' }}">
+              <span class="kpi-card__label">HO Policy</span>
+              <strong class="kpi-card__value" style="font-size:18px;">{{ 'Ready' if ho_status.policy_ready else 'Missing' }}</strong>
+              <span class="kpi-card__meta">{{ 'Policy site Head Office aktif.' if ho_status.policy_ready else 'Belum ada policy HO aktif.' }}</span>
+            </article>
+          </div>
+        </div>
+
+        {# Canonical Payroll Authority Notice #}
+        <div class="comm-subpanel card" data-canonical-payroll-authority style="margin-top:12px;">
+          <div style="font-weight:700; margin-bottom:4px; font-size:14px; color:var(--text);">Canonical Payroll Authority</div>
+          <div class="muted">Payroll V2 cutover dan Assignment fallback telah dipensiunkan. Sumber resmi tunggal: approved Timesheet + approved locked Overtime.</div>
+        </div>
+
+        {# Subpanel Checklist Items #}
+        <div class="comm-subpanel" style="margin-top:12px;">
+          <div class="comm-subhead comm-subhead--green">
+            <div class="comm-subhead__title-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              <div>
+                <h4>Rincian Kesiapan Operasional</h4>
+                <p>Status verifikasi komponen akun bisnis</p>
+              </div>
+            </div>
+            <span class="exec-badge-pill exec-badge-pill--green">{{ operational_readiness['items']|length }} Check Items</span>
+          </div>
+
+          <div class="project-kpis kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+            {% for item in operational_readiness['items'] %}
+            <article class="project-kpi project-kpi--{{ 'green' if item.ok else ('amber' if item.warning_only else 'rose') }} kpi-card" data-theme="{{ 'teal' if item.ok else ('amber' if item.warning_only else 'rose') }}">
+              <span class="kpi-card__label">{{ item.label }}</span>
+              <strong class="kpi-card__value" style="font-size:18px;">{{ 'OK' if item.ok else ('Warning' if item.warning_only else 'Action') }}</strong>
+              <span class="kpi-card__meta">{{ item.detail }}</span>
+            </article>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </article>
+    {% endif %}
+
+    {# ── SUB-HALAMAN 04: KODE REG (HR) ── #}
+    {% if tab == 'hr' and permissions.get('manage_settings_codes') %}
+    <article class="comm-card exec-card card" id="settings-panel-hr" role="tabpanel" data-settings-panel="hr">
+      <header class="exec-card__header exec-card__header--blue">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--blue">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Pemberian Kode Pendaftaran Pegawai</h3>
+            <p class="exec-card__subtitle">Format: YYMMGMI-XXXNN (XXX urutan kode bulan ini, NN jumlah pendaftar).</p>
+          </div>
+        </div>
+        <div class="exec-badge-pill exec-badge-pill--blue">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/></svg>
+          Kode Pendaftaran
+        </div>
+      </header>
+      <div class="exec-card__body">
+        
+        <div class="comm-subpanel">
+          <div class="comm-subhead comm-subhead--blue">
+            <div class="comm-subhead__title-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <div>
+                <h4>Buat Kode Baru</h4>
+                <p>Alokasikan slot pendaftaran pegawai baru mandiri</p>
+              </div>
+            </div>
+            <span class="exec-badge-pill exec-badge-pill--blue">Batch Generator</span>
+          </div>
+
+          <form class="inline" method="post" action="{{ url_for('admin.settings_registration_codes_create') }}" style="display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <div class="form-row" style="min-width:280px;">
+              <label class="label" for="regCodeInput">Jumlah Pendaftar</label>
+              <input class="input" id="regCodeInput" type="number" name="registrant_count" min="1" max="20" placeholder="Jumlah pendaftar (1-20)" required />
+            </div>
+            <div>
+              <button class="btn primary" type="submit">Buat Kode</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="comm-subpanel">
+          <div class="comm-subhead comm-subhead--blue">
+            <div class="comm-subhead__title-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <div>
+                <h4>Daftar Kode Aktif</h4>
+                <p>Status penggunaan dan sisa kuota registrasi</p>
+              </div>
+            </div>
+            <span class="exec-badge-pill exec-badge-pill--blue">{{ registration_codes|length }} Kode</span>
+          </div>
+
+          <div class="project-table-wrap table-wrap" style="margin-top:8px;">
+            <table class="table registration-code-table" aria-label="Kode pendaftaran pegawai">
+              <thead>
+                <tr>
+                  <th>Kode<br><span class="attendance-head-sub">Dibuat</span></th>
+                  <th>Jumlah<br><span class="attendance-head-sub">Terpakai</span></th>
+                  <th>Sisa Kuota<br><span class="attendance-head-sub">Status</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {% if not registration_codes %}
+                <tr><td colspan="3" class="muted">Belum ada kode.</td></tr>
+                {% endif %}
+                {% for code in registration_codes %}
+                <tr>
+                  <td>
+                    <div class="attendance-cell-pair">
+                      <div class="attendance-cell-main">
+                        <strong style="font-family:monospace; font-size:13.5px; color:var(--accent);">{{ code.code }}</strong>
+                      </div>
+                      <div class="attendance-cell-sub">
+                        <span>{{ code.created_at|display_datetime or "-" }}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="attendance-cell-pair">
+                      <div class="attendance-cell-main">
+                        <strong>{{ code.registrant_count }} orang</strong>
+                      </div>
+                      <div class="attendance-cell-sub">
+                        <span>{{ code.used_count or 0 }} terpakai</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <div class="attendance-cell-pair">
+                      <div class="attendance-cell-main">
+                        <strong>{{ (code.registrant_count or 0) - (code.used_count or 0) }} slot</strong>
+                      </div>
+                      <div class="attendance-cell-sub">
+                        <span class="exec-badge-pill {% if ((code.registrant_count or 0) - (code.used_count or 0)) > 0 %}exec-badge-pill--green{% else %}exec-badge-pill--slate{% endif %}">
+                          {% if ((code.registrant_count or 0) - (code.used_count or 0)) > 0 %}Tersedia{% else %}Penuh{% endif %}
+                        </span>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </article>
+    {% endif %}
+
+    {# ── SUB-HALAMAN 05: PASSWORD ── #}
+    {% if tab == 'password' and permissions.get('manage_settings_password') %}
+    <article class="comm-card exec-card card" id="settings-panel-password" role="tabpanel" data-settings-panel="password">
+      <header class="exec-card__header exec-card__header--amber">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--amber">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Security</h3>
+            <p class="exec-card__subtitle">Ganti password admin secara berkala untuk keamanan akun.</p>
+          </div>
+        </div>
+        <div class="exec-badge-pill exec-badge-pill--amber">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Account Security
+        </div>
+      </header>
+      <div class="exec-card__body">
+        <div class="comm-subpanel">
+          <div class="comm-subhead comm-subhead--amber">
+            <div class="comm-subhead__title-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <div>
+                <h4 style="font-weight:700;">Ganti Kredensial Password</h4>
+                <p>Perbarui kata sandi akun administratif secara berkala</p>
+              </div>
+            </div>
+            <span class="exec-badge-pill exec-badge-pill--amber">Kredensial</span>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:14px; max-width:620px;">
+            <div class="muted">Ganti password admin secara berkala untuk keamanan akun.</div>
+            <div>
+              <button class="btn primary" type="button" id="btnOpenChangePassword">Ganti Password</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
+    {% endif %}
+
+    {# ── SUB-HALAMAN 06: THEME ── #}
+    {% if tab == 'theme' %}
+    <article class="comm-card exec-card" id="settings-panel-theme" role="tabpanel" data-settings-panel="theme">
+      <header class="exec-card__header exec-card__header--purple">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--purple">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">Preferensi Tema &amp; Tampilan Visual</h3>
+            <p class="exec-card__subtitle">Pilih tema dashboard visual sesuai kenyamanan kerja Anda (Dark Mode / Light Mode / Executive Accent).</p>
+          </div>
+        </div>
+        <div class="exec-badge-pill exec-badge-pill--purple">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>
+          Theme Settings
+        </div>
+      </header>
+      <div class="exec-card__body">
+        
+        <div class="comm-subpanel">
+          <div class="comm-subhead comm-subhead--purple">
+            <div class="comm-subhead__title-wrap">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/></svg>
+              <div>
+                <h4>Pilihan Tema Antarmuka</h4>
+                <p>Konfigurasi visual berlaku instan dan tersimpan ke preferensi sesi Anda</p>
+              </div>
+            </div>
+            <span class="exec-badge-pill exec-badge-pill--purple">Visual Palette</span>
+          </div>
+
+          <form class="stack" method="post" action="{{ url_for('admin.settings_theme_update') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            {% set selected_theme = theme if theme in theme_setting_options else "" %}
+            <div class="form-row admin-theme-row">
+              <label class="label">Tema</label>
+              {% if not theme_setting_options %}
+              <div class="muted">Tema tambahan sedang nonaktif. Aktifkan dari Owner Platform Setup bagian Brand &amp; Display.</div>
+              {% endif %}
+              <div class="settings-theme-grid admin-theme-toggle" role="radiogroup" aria-label="Pilih tema admin">
+                {% for option in theme_setting_options %}
+                <label class="settings-theme-card admin-theme-pill {% if selected_theme == option %}active{% endif %}">
+                  <input
+                    type="radio"
+                    name="theme_preference"
+                    value="{{ option }}"
+                    {% if selected_theme == option %}checked{% endif %}
+                  />
+                  <div class="settings-theme-preview" style="background: {% if option == 'light' %}#ffffff{% elif option == 'silver_line' %}#0f172a{% elif option == 'sage_calm' %}#064e3b{% else %}#090d16{% endif %};">
+                    <div class="settings-theme-preview__header" style="background: {% if option == 'light' %}#f1f5f9{% else %}rgba(255,255,255,0.06){% endif %};">
+                      <div class="settings-theme-preview__dot" style="background: #ef4444;"></div>
+                      <div class="settings-theme-preview__dot" style="background: #f59e0b;"></div>
+                      <div class="settings-theme-preview__dot" style="background: #10b981;"></div>
+                    </div>
+                    <div class="settings-theme-preview__body">
+                      <div class="settings-theme-preview__sidebar" style="background: {% if option == 'light' %}#e2e8f0{% else %}rgba(255,255,255,0.08){% endif %};"></div>
+                      <div class="settings-theme-preview__content" style="background: {% if option == 'light' %}#f8fafc{% else %}rgba(255,255,255,0.04){% endif %};">
+                        <div class="settings-theme-preview__bar" style="background: #2563eb;"></div>
+                        <div class="settings-theme-preview__bar" style="background: {% if option == 'light' %}#cbd5e1{% else %}rgba(255,255,255,0.2){% endif %}; width: 85%;"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="settings-theme-card__label admin-theme-pill__label">
+                    {{ theme_labels.get(option, option|title) }}
+                  </div>
+                </label>
+                {% endfor %}
+                <span class="admin-theme-toggle__glow" aria-hidden="true" style="display:none;"></span>
+              </div>
+            </div>
+            <div style="margin-top: 18px; display: flex; justify-content: flex-start;">
+              <button class="btn primary" type="submit">Simpan</button>
+            </div>
+          </form>
+        </div>
+
+      </div>
+    </article>
+    {% endif %}
+
+    {# ── SUB-HALAMAN 07: SUBSCRIPTION (FALLBACK / ARCHIVED COMPAT) ── #}
+    {% if tab == 'subscription' and user.role == "hr_superadmin" %}
+    <article class="comm-card exec-card subscription-shell" id="settings-panel-subscription" role="tabpanel">
+      <header class="exec-card__header exec-card__header--blue subscription-hero">
+        <div class="exec-card__title-wrap">
+          <div class="exec-card__icon exec-card__icon--blue">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+          </div>
+          <div>
+            <h3 class="exec-card__title">API Access &amp; Subscription</h3>
+            <p class="exec-card__subtitle">Kelola paket client, status add-on, token integrasi, dan pemakaian API dalam satu alur yang jelas.</p>
+          </div>
+        </div>
+        <div class="exec-badge-pill exec-badge-pill--blue">API &amp; Subscription</div>
+      </header>
+      <div class="exec-card__body">
+        <form class="subscription-filter-grid" method="get" action="{{ url_for('admin.settings') }}" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: flex-end;">
+          <input type="hidden" name="tab" value="subscription" />
+          <div class="form-row">
+            <label class="label" for="subscription-search">Search API key / client</label>
+            <input class="input" id="subscription-search" type="text" name="subscription_search" value="{{ subscription_filters.search }}" placeholder="Client, email, label token" />
+          </div>
+          <div class="form-row">
+            <label class="label" for="subscription-status">Status</label>
+            <select class="input" id="subscription-status" name="subscription_status">
+              <option value="all" {% if subscription_filters.status == 'all' %}selected{% endif %}>All</option>
+              <option value="active" {% if subscription_filters.status == 'active' %}selected{% endif %}>Active</option>
+              <option value="revoked" {% if subscription_filters.status == 'revoked' %}selected{% endif %}>Revoked</option>
+              <option value="inactive" {% if subscription_filters.status == 'inactive' %}selected{% endif %}>Inactive</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="label" for="subscription-plan">Plan</label>
+            <select class="input" id="subscription-plan" name="subscription_plan">
+              <option value="all" {% if subscription_filters.plan == 'all' %}selected{% endif %}>All Plans</option>
+              <option value="pro" {% if subscription_filters.plan == 'pro' %}selected{% endif %}>Pro</option>
+              <option value="pro_plus" {% if subscription_filters.plan == 'pro_plus' %}selected{% endif %}>Pro Plus</option>
+              <option value="enterprise" {% if subscription_filters.plan == 'enterprise' %}selected{% endif %}>Enterprise</option>
+            </select>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn secondary" type="submit">Apply Filter</button>
+            <a class="btn secondary" href="{{ url_for('admin.settings', tab='subscription') }}">Reset</a>
+          </div>
+        </form>
+
+        <div class="subscription-client-list" style="margin-top: 16px; display: flex; flex-direction: column; gap: 16px;">
+          {% if not clients %}
+          <div class="comm-empty" style="text-align: center; padding: 32px 16px; border: 1px dashed var(--border); border-radius: 12px;">
+            <strong>Belum ada data client yang cocok</strong>
+            <div class="muted">Ubah filter di atas atau tambahkan client baru.</div>
+          </div>
+          {% endif %}
+
+          {% for c in clients %}
+          {% set subscription = client_subscriptions.get(c.id) %}
+          {% set api_access = api_access_summaries.get(c.id) %}
+          {% set generated_token = generated_api_tokens.get(c.id) %}
+          {% set owner_api_enabled = 'api_access' in owner_addons %}
+          <div class="comm-subpanel card subscription-client-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; margin-bottom: 14px;">
+              <div>
+                <h4 style="margin: 0; font-size: 16px; font-weight: 800; color: var(--text);">{{ c.name }}</h4>
+                <div class="muted" style="font-size: 12px;">{{ c.office_email or "-" }}</div>
+              </div>
+              <div style="display: flex; gap: 8px;">
+                <span class="exec-badge-pill exec-badge-pill--purple">{{ (subscription.package or 'PRO')|replace('_', ' ')|title if subscription else 'Pro' }}</span>
+                {% if not api_access.owner_enabled %}
+                <span class="exec-badge-pill exec-badge-pill--amber">Owner Off</span>
+                {% elif api_access.client_enabled %}
+                <span class="exec-badge-pill exec-badge-pill--green">API Active</span>
+                {% else %}
+                <span class="exec-badge-pill exec-badge-pill--slate">API Inactive</span>
+                {% endif %}
+              </div>
+            </div>
+
+            <form class="api-subscription-form" method="post" action="{{ url_for('admin.settings_subscription_update') }}" data-api-access-active="{{ '1' if api_access and api_access.client_enabled else '0' }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="client_id" value="{{ c.id }}" />
+              <input type="hidden" name="api_log_from" value="{{ api_access_log_filters.date_from }}" />
+              <input type="hidden" name="api_log_to" value="{{ api_access_log_filters.date_to }}" />
+              <input type="hidden" name="subscription_search" value="{{ subscription_filters.search }}" />
+              <input type="hidden" name="subscription_status" value="{{ subscription_filters.status }}" />
+              <input type="hidden" name="subscription_plan" value="{{ subscription_filters.plan }}" />
+              <div style="display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: flex-start;">
+                <div class="form-row">
+                  <label class="label" for="client-package-{{ c.id }}">Package</label>
+                  <select class="input" id="client-package-{{ c.id }}" name="package_type">
+                    {% for package in client_package_options %}
+                    <option value="{{ package }}" {% if subscription and subscription.package == package %}selected{% endif %}>{{ package|title }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+                  {% for addon_key, addon_label in client_addon_options.items() %}
+                  {% set is_api_access = addon_key == 'api_access' %}
+                  {% set addon_active = subscription and addon_key in subscription.addons %}
+                  {% set addon_unavailable = is_api_access and not owner_api_enabled %}
+                  {% set addon_custom_blocked = subscription and subscription.package not in ['PRO_PLUS', 'ENTERPRISE'] %}
+                  {% set addon_package_blocked = is_api_access and subscription and subscription.package != 'ENTERPRISE' %}
+                  <label class="settings-permission-item">
+                    <input type="checkbox" name="addons" value="{{ addon_key }}" data-subscription-addon data-enterprise-only="{{ '1' if is_api_access else '0' }}" data-owner-unavailable="{{ '1' if addon_unavailable else '0' }}" {% if addon_active %}checked{% endif %} {% if addon_unavailable or addon_package_blocked or addon_custom_blocked %}disabled{% endif %} />
+                    <div>
+                      <span>{{ addon_label }}</span>
+                      {% if addon_package_blocked %}
+                      <span class="exec-badge-pill exec-badge-pill--amber" style="margin-left: 4px; font-size: 10px;">Enterprise Only</span>
+                      {% endif %}
+                    </div>
+                  </label>
+                  {% endfor %}
+                </div>
+              </div>
+              <div style="margin-top: 14px; display: flex; justify-content: flex-end;">
+                <button class="btn primary" type="submit" data-subscription-save>Simpan</button>
+              </div>
+            </form>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </article>
+    {% endif %}
+
   </div>
 </div>
-{% endif %}
-{% if tab == 'theme' %}
-<form class="stack" method="post" action="{{ url_for('admin.settings_theme_update') }}" style="margin-top:12px;">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-  {% set selected_theme = theme if theme in theme_setting_options else "" %}
-  <div class="form-row admin-theme-row">
-    <label class="label">Tema</label>
-    <div class="admin-theme-toggle" role="radiogroup" aria-label="Pilih tema admin">
-      {% if not theme_setting_options %}
-      <div class="muted">Tema tambahan sedang nonaktif. Aktifkan dari Owner Platform Setup bagian Brand & Display.</div>
-      {% endif %}
-      {% for option in theme_setting_options %}
-      <label class="admin-theme-pill">
-        <input
-          type="radio"
-          name="theme_preference"
-          value="{{ option }}"
-          {% if selected_theme == option %}checked{% endif %}
-        />
-        <span class="admin-theme-pill__label">{{ theme_labels.get(option, option) }}</span>
-      </label>
-      {% endfor %}
-      <span class="admin-theme-toggle__glow" aria-hidden="true"></span>
-    </div>
-  </div>
-  <div class="btn-row">
-    <button class="btn primary btn-fixed-100" type="submit">Simpan</button>
-  </div>
-</form>
-{% endif %}
-</div>
-</div>
-</div>
+
 {% if tab == 'users' %}
 <script>
   (function(){
@@ -1150,10 +1045,10 @@
         }
       });
     });
-
   })();
 </script>
 {% endif %}
+
 {% if tab == 'subscription' and user.role == "hr_superadmin" %}
 <script>
   (function () {
@@ -1209,6 +1104,7 @@
   })();
 </script>
 {% endif %}
+
 {% if tab == 'theme' %}
 <script>
   (function () {
@@ -1227,8 +1123,18 @@
     const clearThemeSelection = () => {
       radios.forEach((r) => {
         r.checked = false;
+        r.closest('.settings-theme-card')?.classList.remove('active');
       });
     };
+
+    radios.forEach((r) => {
+      r.addEventListener('change', () => {
+        radios.forEach(x => x.closest('.settings-theme-card')?.classList.remove('active'));
+        if (r.checked) {
+          r.closest('.settings-theme-card')?.classList.add('active');
+        }
+      });
+    });
 
     if (isDefaultGlobalTheme()) {
       clearThemeSelection();
