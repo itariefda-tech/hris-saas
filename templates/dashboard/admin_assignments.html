@@ -254,14 +254,14 @@
   </header>
   {% endif %}
   <div class="exec-card__body">
-  <form class="assignment-list-filter{% if project_context %} project-workforce-filter{% endif %}" method="get" action="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments') }}" data-assignment-list-filter>
+  <form class="assignment-list-filter{% if project_context %} project-workforce-filter{% else %} assignment-list-filter--single{% endif %}" method="get" action="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments') }}" data-assignment-list-filter>
     <input type="hidden" name="tab" value="list" />
     {% if assignment_filters.employee_id %}
     <p class="muted">Konteks Payroll: Employee #{{ assignment_filters.employee_id }}. Reset untuk melihat semua Employee.</p>
     <input type="hidden" name="employee_id" value="{{ assignment_filters.employee_id }}" />
     {% endif %}
     {% if not project_context %}
-    <div class="assignment-filter-row">
+    <div class="assignment-filter-row assignment-filter-row--single">
       <fieldset class="assignment-filter-toggle">
         <legend class="label">Scope</legend>
         <label><input type="radio" name="scope" value="all" {% if assignment_filters.scope == 'all' %}checked{% endif %} /> Semua</label>
@@ -285,9 +285,9 @@
           {% endfor %}
         </select>
       </div>
-    </div>
-    {% endif %}
+    {% else %}
     <div class="assignment-filter-row">
+    {% endif %}
       <fieldset class="assignment-filter-toggle">
         <legend class="label">Periode</legend>
         <label><input type="radio" name="date_mode" value="range" {% if assignment_filters.date_mode == 'range' %}checked{% endif %} /> Rentang</label>
@@ -318,7 +318,9 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           <span>Apply</span>
         </button>
-        <a class="btn secondary" href="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments', tab='list') }}">Reset</a>
+        <a class="btn secondary assignment-filter-reset" href="{{ url_for('admin.project_assignments', site_id=project_context.site_id) if project_context else url_for('admin.assignments', tab='list') }}" aria-label="Reset filter assignment" title="Reset filter">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>
+        </a>
       </div>
     </div>
   </form>

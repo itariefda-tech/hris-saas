@@ -2,7 +2,13 @@
 {% set count_total = doc_list|length %}
 {% set count_verified = doc_list|selectattr('verification_status', 'equalto', 'verified')|list|length %}
 {% set count_pending = doc_list|rejectattr('verification_status', 'equalto', 'verified')|list|length %}
-{% set count_mobile = doc_list|selectattr('migration_source', 'equalto', 'mobile_app')|list|length %}
+{% set mobile_doc_count = namespace(value=0) %}
+{% for doc in doc_list %}
+  {% if doc.migration_source == 'mobile_app' or (doc.notes and '[Upload dari Android App]' in doc.notes) %}
+    {% set mobile_doc_count.value = mobile_doc_count.value + 1 %}
+  {% endif %}
+{% endfor %}
+{% set count_mobile = mobile_doc_count.value %}
 {% set account_registered = (activation_readiness.account.linked_count or 0) > 0 %}
 
 {% set current_site = namespace(name=update_employee.project_or_division_name if update_employee and update_employee.project_or_division_name else '') %}
@@ -519,13 +525,13 @@
 
       <!-- Filter Category Bar & View Switcher -->
       <div class="exec-doc-toolbar">
-        <div class="exec-doc-filter-pills" role="tablist" aria-label="Filter Tipe Dokumen">
-          <button type="button" class="exec-filter-pill is-active" data-doc-filter="all">Semua ({{ count_total }})</button>
-          <button type="button" class="exec-filter-pill" data-doc-filter="identitas">KTP &amp; Identitas</button>
-          <button type="button" class="exec-filter-pill" data-doc-filter="kontrak">Kontrak / PKWT</button>
-          <button type="button" class="exec-filter-pill" data-doc-filter="sertifikasi">Sertifikasi</button>
-          <button type="button" class="exec-filter-pill" data-doc-filter="pendidikan">Pendidikan</button>
-          <button type="button" class="exec-filter-pill" data-doc-filter="mobile">📱 Dari Android ({{ count_mobile }})</button>
+        <div class="exec-doc-filter-pills" role="group" aria-label="Filter Tipe Dokumen">
+          <button type="button" class="exec-filter-pill is-active" data-doc-filter="all" aria-pressed="true">Semua ({{ count_total }})</button>
+          <button type="button" class="exec-filter-pill" data-doc-filter="identitas" aria-pressed="false">KTP &amp; Identitas</button>
+          <button type="button" class="exec-filter-pill" data-doc-filter="kontrak" aria-pressed="false">Kontrak / PKWT</button>
+          <button type="button" class="exec-filter-pill" data-doc-filter="sertifikasi" aria-pressed="false">Sertifikasi</button>
+          <button type="button" class="exec-filter-pill" data-doc-filter="pendidikan" aria-pressed="false">Pendidikan</button>
+          <button type="button" class="exec-filter-pill" data-doc-filter="mobile" aria-pressed="false">📱 Dari Android ({{ count_mobile }})</button>
         </div>
         <div class="exec-doc-view-toggle">
           <button type="button" class="exec-view-btn is-active" data-doc-view="grid" title="Tampilan Kartu Berkas" aria-label="Tampilan Kartu Berkas">
@@ -658,7 +664,9 @@
           <tbody>
             {% for doc in doc_list %}
             {% set is_from_mobile = (doc.migration_source == 'mobile_app' or (doc.notes and '[Upload dari Android App]' in doc.notes)) %}
-            <tr data-doc-row="{{ doc.id }}">
+            {% set type_lower = (doc.document_type or 'other')|lower %}
+            {% set category = 'identitas' if type_lower in ['ktp', 'sim', 'passport', 'kk'] else ('kontrak' if type_lower in ['contract', 'pkwt', 'spk'] else ('sertifikasi' if type_lower in ['certificate', 'certification', 'license'] else ('pendidikan' if type_lower in ['diploma', 'transcript', 'education'] else 'lainnya'))) %}
+            <tr data-doc-row="{{ doc.id }}" data-doc-category="{{ category }}" data-doc-is-mobile="{{ 'true' if is_from_mobile else 'false' }}">
               <td>
                 <div class="employee-doc-identity">
                   <span class="employee-doc-type-tag employee-doc-type-tag--{{ doc.document_type|default('other') }}">
@@ -749,7 +757,7 @@
         </header>
         <div class="exec-card__body">
           <div class="exec-upload-grid">
-            <div class="form-row">
+            <div class="form-row exec-upload-field">
               <label class="label" for="exec-doc-type-select">Jenis Dokumen <span class="employee-required-mark">*</span></label>
               <select class="input" id="exec-doc-type-select">
                 <option value="">Pilih Jenis Dokumen...</option>
@@ -783,33 +791,33 @@
               </select>
             </div>
 
-            <div class="form-row">
+            <div class="form-row exec-upload-field">
               <label class="label" for="exec-doc-name-input">Nama / Judul Dokumen</label>
               <input class="input" id="exec-doc-name-input" type="text" placeholder="Contoh: KTP Asli Budi Pratama" />
             </div>
 
-            <div class="form-row">
+            <div class="form-row exec-upload-field">
               <label class="label" for="exec-doc-number-input">Nomor Dokumen (Opsional)</label>
               <input class="input" id="exec-doc-number-input" type="text" placeholder="Contoh: 3201234567890001" />
             </div>
 
-            <div class="form-row">
+            <div class="form-row exec-upload-field">
               <label class="label" for="exec-doc-issued-input">Tanggal Terbit</label>
               <input class="input" id="exec-doc-issued-input" type="date" />
             </div>
 
-            <div class="form-row">
+            <div class="form-row exec-upload-field">
               <label class="label" for="exec-doc-expiry-input">Masa Berlaku / Kedaluwarsa</label>
               <input class="input" id="exec-doc-expiry-input" type="date" />
               <small class="muted">Kosongkan jika berlaku seumur hidup</small>
             </div>
 
-            <div class="form-row form-row--wide">
+            <div class="form-row exec-upload-field">
               <label class="label" for="exec-doc-notes-input">Catatan Dokumen</label>
               <input class="input" id="exec-doc-notes-input" type="text" placeholder="Catatan atau keterangan verifikasi..." />
             </div>
 
-            <div class="form-row form-row--wide">
+            <div class="form-row form-row--wide exec-upload-file-field">
               <label class="label">File Berkas <span class="employee-required-mark">*</span></label>
               <div class="exec-dropzone" data-exec-dropzone>
                 <input type="file" id="exec-doc-file-input" class="exec-dropzone-input" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx" />

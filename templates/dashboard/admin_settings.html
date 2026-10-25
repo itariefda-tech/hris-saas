@@ -166,40 +166,24 @@
   </section>
 
   {# 3. CONTENT PANELS (HEADER PANEL ACUAN PERSIS: COMMUNICATION SUB MONITOR & HISTORY) #}
-  <div class="comm-main settings-main hr-binder-panel work-rules-content-panels">
+  {% set standalone_settings_content = ((tab == 'users' or tab == 'roles' or tab == 'opr_readiness') and user.role == 'hr_superadmin') or (tab == 'hr' and permissions.get('manage_settings_codes')) or (tab == 'password' and permissions.get('manage_settings_password')) %}
+  <div class="comm-main settings-main{% if not standalone_settings_content %} hr-binder-panel work-rules-content-panels{% endif %}">
 
     {# ── SUB-HALAMAN 01: USERS ── #}
     {% if tab == 'users' and user.role == "hr_superadmin" %}
-    <article class="comm-card exec-card" id="settings-panel-users" role="tabpanel" data-settings-panel="users">
-      <header class="exec-card__header exec-card__header--blue">
-        <div class="exec-card__title-wrap">
-          <div class="exec-card__icon exec-card__icon--blue">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          </div>
-          <div>
-            <h3 class="exec-card__title">Feed, Manajemen &amp; Akses User</h3>
-            <p class="exec-card__subtitle">Kelola penambahan user, penugasan hak akses, pengawasan akun admin dan pengawas lapangan dalam satu card terstruktur.</p>
-          </div>
-        </div>
-        <div class="exec-badge-pill exec-badge-pill--blue">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
-          User Directory
-        </div>
-      </header>
-      <div class="exec-card__body">
-
-        {# Subpanel Form Add User #}
-        <div class="comm-subpanel card" style="margin-bottom: 0;">
-          <div class="comm-subhead comm-subhead--blue">
+    <section id="settings-panel-users" class="settings-user-management" role="tabpanel" data-settings-panel="users">
+        {# Independent Add User section #}
+        <div class="comm-subpanel card settings-user-section settings-user-section--create">
+          <header class="comm-subhead comm-subhead--blue">
             <div class="comm-subhead__title-wrap">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
               <div>
-                <h4 style="font-weight:700;">Add User</h4>
+                <h4>Add User</h4>
                 <p>Tambah akun baru dengan peran operasional dan password awal yang aman</p>
               </div>
             </div>
             <span class="exec-badge-pill exec-badge-pill--blue">User Baru</span>
-          </div>
+          </header>
 
           <form class="settings-user-create-form" method="post" action="{{ url_for('admin.settings_users_create') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -234,9 +218,9 @@
           </form>
         </div>
 
-        {# Subpanel User Table #}
-        <div class="comm-subpanel">
-          <div class="comm-subhead comm-subhead--blue">
+        {# Independent User Directory section #}
+        <div class="comm-subpanel settings-user-section settings-user-section--directory">
+          <header class="comm-subhead comm-subhead--blue">
             <div class="comm-subhead__title-wrap">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
               <div>
@@ -245,7 +229,7 @@
               </div>
             </div>
             <span class="exec-badge-pill exec-badge-pill--blue">{{ users|length }} User Terdaftar</span>
-          </div>
+          </header>
 
           <div class="project-table-wrap table-wrap">
             <table class="table settings-user-table" aria-label="User list">
@@ -324,9 +308,7 @@
             </table>
           </div>
         </div>
-
-      </div>
-    </article>
+    </section>
 
     {# Modals for Editing Users #}
     {% for u in users %}
@@ -421,28 +403,10 @@
 
     {# ── SUB-HALAMAN 02: ROLES ── #}
     {% if tab == 'roles' and user.role == "hr_superadmin" %}
-    <article class="comm-card exec-card" id="settings-panel-roles" role="tabpanel" data-settings-panel="roles">
-      <header class="exec-card__header exec-card__header--purple">
-        <div class="exec-card__title-wrap">
-          <div class="exec-card__icon exec-card__icon--purple">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          </div>
-          <div>
-            <h3 class="exec-card__title">Matriks Hak Akses &amp; Otoritas Role</h3>
-            <p class="exec-card__subtitle">Atur akses fitur per role secara granular untuk menjaga keamanan dan pemisahan tugas operasional.</p>
-          </div>
-        </div>
-        <div class="exec-badge-pill exec-badge-pill--purple">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          Role Authority
-        </div>
-      </header>
-      <div class="exec-card__body">
-        <div class="muted">Atur akses fitur per role.</div>
-
-        <div class="settings-roles-grid" style="margin-top: 6px;">
+    <section id="settings-panel-roles" class="settings-roles-panel" role="tabpanel" data-settings-panel="roles">
+        <div class="settings-roles-grid">
           {% for role in role_options %}
-          <div class="comm-subpanel card" style="margin-top: 12px; {% if role == 'hr_superadmin' %}display:none;{% endif %}">
+          <div class="comm-subpanel card" {% if role == 'hr_superadmin' %}hidden{% endif %}>
             <div class="comm-subhead comm-subhead--purple">
               <div class="comm-subhead__title-wrap">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
@@ -473,48 +437,13 @@
           </div>
           {% endfor %}
         </div>
-      </div>
-    </article>
+    </section>
     {% endif %}
 
     {# ── SUB-HALAMAN 03: OPERATIONAL READINESS ── #}
     {% if tab == 'opr_readiness' and user.role == "hr_superadmin" %}
-    <article class="comm-card exec-card card" id="settings-panel-readiness" role="tabpanel" data-settings-panel="opr_readiness">
-      <header class="exec-card__header exec-card__header--purple">
-        <div class="exec-card__title-wrap">
-          <div class="exec-card__icon exec-card__icon--purple">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
-          </div>
-          <div>
-            <h3 class="exec-card__title">Operational Readiness</h3>
-            <p class="exec-card__subtitle">
-              {% if operational_readiness %}
-              {{ 'Workflow inti akun bisnis siap dipakai.' if operational_readiness.ready else 'Ada dependency workflow yang perlu dilengkapi.' }}
-              {% else %}
-              Akun bisnis belum terhubung ke scope operasional aktif.
-              {% endif %}
-            </p>
-          </div>
-        </div>
-        <div style="display: flex; align-items: center; gap: 8px;">
-          {% if operational_readiness %}
-            {% if operational_readiness.next_action %}
-            <a class="btn secondary" href="{{ operational_readiness.next_action.href }}">{{ operational_readiness.next_action.action_label }}</a>
-            {% endif %}
-            {% if not operational_readiness.ready %}
-            <form method="post" action="{{ url_for('tenant_onboarding_repair') }}" style="margin: 0;">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-              <button class="btn primary" type="submit">Repair</button>
-            </form>
-            {% endif %}
-          {% endif %}
-          <div class="exec-badge-pill exec-badge-pill--purple">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-            Audit Log
-          </div>
-        </div>
-      </header>
-      <div class="exec-card__body">
+    <section class="settings-standalone-panel" id="settings-panel-readiness" role="tabpanel" data-settings-panel="opr_readiness">
+
         {% if operational_readiness %}
 
         {# Subpanel Company Profile #}
@@ -566,7 +495,7 @@
 
         {# Subpanel Internal HO Attendance #}
         {% set ho_status = internal_ho_scope_status or {} %}
-        <div class="comm-subpanel card" data-internal-ho-readiness style="margin-top:12px;">
+        <div class="comm-subpanel card" data-internal-ho-readiness>
           <div class="comm-subhead comm-subhead--purple">
             <div class="comm-subhead__title-wrap">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
@@ -618,13 +547,13 @@
         </div>
 
         {# Canonical Payroll Authority Notice #}
-        <div class="comm-subpanel card" data-canonical-payroll-authority style="margin-top:12px;">
+        <div class="comm-subpanel card" data-canonical-payroll-authority>
           <div style="font-weight:700; margin-bottom:4px; font-size:14px; color:var(--text);">Canonical Payroll Authority</div>
           <div class="muted">Payroll V2 cutover dan Assignment fallback telah dipensiunkan. Sumber resmi tunggal: approved Timesheet + approved locked Overtime.</div>
         </div>
 
         {# Subpanel Checklist Items #}
-        <div class="comm-subpanel" style="margin-top:12px;">
+        <div class="comm-subpanel">
           <div class="comm-subhead comm-subhead--green">
             <div class="comm-subhead__title-wrap">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
@@ -633,7 +562,18 @@
                 <p>Status verifikasi komponen akun bisnis</p>
               </div>
             </div>
-            <span class="exec-badge-pill exec-badge-pill--green">{{ operational_readiness['items']|length }} Check Items</span>
+            <div style="display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap;">
+              {% if operational_readiness.next_action %}
+              <a class="btn secondary" href="{{ operational_readiness.next_action.href }}">{{ operational_readiness.next_action.action_label }}</a>
+              {% endif %}
+              {% if not operational_readiness.ready %}
+              <form method="post" action="{{ url_for('tenant_onboarding_repair') }}" style="margin:0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <button class="btn primary" type="submit">Repair</button>
+              </form>
+              {% endif %}
+              <span class="exec-badge-pill exec-badge-pill--green">{{ operational_readiness['items']|length }} Check Items</span>
+            </div>
           </div>
 
           <div class="project-kpis kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));">
@@ -647,29 +587,12 @@
           </div>
         </div>
         {% endif %}
-      </div>
-    </article>
+    </section>
     {% endif %}
 
     {# ── SUB-HALAMAN 04: KODE REG (HR) ── #}
     {% if tab == 'hr' and permissions.get('manage_settings_codes') %}
-    <article class="comm-card exec-card card" id="settings-panel-hr" role="tabpanel" data-settings-panel="hr">
-      <header class="exec-card__header exec-card__header--blue">
-        <div class="exec-card__title-wrap">
-          <div class="exec-card__icon exec-card__icon--blue">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-          </div>
-          <div>
-            <h3 class="exec-card__title">Pemberian Kode Pendaftaran Pegawai</h3>
-            <p class="exec-card__subtitle">Format: YYMMGMI-XXXNN (XXX urutan kode bulan ini, NN jumlah pendaftar).</p>
-          </div>
-        </div>
-        <div class="exec-badge-pill exec-badge-pill--blue">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/></svg>
-          Kode Pendaftaran
-        </div>
-      </header>
-      <div class="exec-card__body">
+    <section class="settings-standalone-panel" id="settings-panel-hr" role="tabpanel" data-settings-panel="hr">
 
         <div class="comm-subpanel">
           <div class="comm-subhead comm-subhead--blue">
@@ -761,29 +684,13 @@
           </div>
         </div>
 
-      </div>
-    </article>
+    </section>
     {% endif %}
 
     {# ── SUB-HALAMAN 05: PASSWORD ── #}
     {% if tab == 'password' and permissions.get('manage_settings_password') %}
-    <article class="comm-card exec-card card" id="settings-panel-password" role="tabpanel" data-settings-panel="password">
-      <header class="exec-card__header exec-card__header--amber">
-        <div class="exec-card__title-wrap">
-          <div class="exec-card__icon exec-card__icon--amber">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          </div>
-          <div>
-            <h3 class="exec-card__title">Security</h3>
-            <p class="exec-card__subtitle">Ganti password admin secara berkala untuk keamanan akun.</p>
-          </div>
-        </div>
-        <div class="exec-badge-pill exec-badge-pill--amber">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          Account Security
-        </div>
-      </header>
-      <div class="exec-card__body">
+    <section class="settings-standalone-panel" id="settings-panel-password" role="tabpanel" data-settings-panel="password">
+
         <div class="comm-subpanel">
           <div class="comm-subhead comm-subhead--amber">
             <div class="comm-subhead__title-wrap">
@@ -803,8 +710,7 @@
             </div>
           </div>
         </div>
-      </div>
-    </article>
+    </section>
     {% endif %}
 
     {# ── SUB-HALAMAN 06: THEME ── #}

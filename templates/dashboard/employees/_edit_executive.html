@@ -150,30 +150,31 @@
     </header>
     <div class="exec-card__body">
       <div class="exec-form-grid">
-        
-        <div class="form-row form-row--span-2">
-          <label class="label" for="exec-edit-phone">Nomor Telepon / WhatsApp <span class="employee-required-mark">*</span></label>
-          <input class="input" id="exec-edit-phone" type="tel" name="phone" placeholder="Contoh: 081234567890" value="{{ emp.phone if emp and emp.phone else (emp.no_hp if emp and emp.no_hp else '') }}" required {% if not can_add %}disabled{% endif %} />
-        </div>
+        <div class="exec-contact-core-grid">
+          <div class="form-row">
+            <label class="label" for="exec-edit-phone">Nomor Telepon / WhatsApp <span class="employee-required-mark">*</span></label>
+            <input class="input" id="exec-edit-phone" type="tel" name="phone" placeholder="Contoh: 081234567890" value="{{ emp.phone if emp and emp.phone else (emp.no_hp if emp and emp.no_hp else '') }}" required {% if not can_add %}disabled{% endif %} />
+          </div>
 
-        <div class="form-row form-row--span-2">
-          <label class="label" for="exec-edit-sec-phone">Nomor Telepon Sekunder</label>
-          <input class="input" id="exec-edit-sec-phone" type="tel" name="secondary_phone" placeholder="Nomor alternatif" value="{{ emp.secondary_phone if emp and emp.secondary_phone else '' }}" {% if not can_add %}disabled{% endif %} />
-        </div>
+          <div class="form-row">
+            <label class="label" for="exec-edit-sec-phone">Nomor Telepon Sekunder</label>
+            <input class="input" id="exec-edit-sec-phone" type="tel" name="secondary_phone" placeholder="Nomor alternatif" value="{{ emp.secondary_phone if emp and emp.secondary_phone else '' }}" {% if not can_add %}disabled{% endif %} />
+          </div>
 
-        <div class="form-row form-row--span-2">
-          <label class="label" for="exec-edit-email">Email Pribadi <span class="employee-required-mark">*</span></label>
-          <input class="input" id="exec-edit-email" type="email" name="email" placeholder="email.karyawan@example.com" value="{{ emp.email if emp and emp.email else '' }}" required {% if not can_add %}disabled{% endif %} />
-        </div>
+          <div class="form-row">
+            <label class="label" for="exec-edit-email">Email Pribadi <span class="employee-required-mark">*</span></label>
+            <input class="input" id="exec-edit-email" type="email" name="email" placeholder="email.karyawan@example.com" value="{{ emp.email if emp and emp.email else '' }}" required {% if not can_add %}disabled{% endif %} />
+          </div>
 
-        <div class="form-row form-row--span-2">
-          <label class="label" for="exec-edit-work-email">Email Perusahaan / Kerja</label>
-          <input class="input" id="exec-edit-work-email" type="email" name="work_email" placeholder="nama@perusahaan.com" value="{{ emp.work_email if emp and emp.work_email else '' }}" {% if not can_add %}disabled{% endif %} />
-        </div>
+          <div class="form-row">
+            <label class="label" for="exec-edit-work-email">Email Perusahaan / Kerja</label>
+            <input class="input" id="exec-edit-work-email" type="email" name="work_email" placeholder="nama@perusahaan.com" value="{{ emp.work_email if emp and emp.work_email else '' }}" {% if not can_add %}disabled{% endif %} />
+          </div>
 
-        <div class="form-row form-row--span-2">
-          <label class="label" for="exec-edit-dependents">Jumlah Tanggungan Keluarga</label>
-          <input class="input" id="exec-edit-dependents" type="number" name="number_of_dependents" min="0" max="20" placeholder="0" value="{{ emp.number_of_dependents if emp and emp.number_of_dependents is not none else '0' }}" {% if not can_add %}disabled{% endif %} />
+          <div class="form-row">
+            <label class="label" for="exec-edit-dependents">Jumlah Tanggungan Keluarga</label>
+            <input class="input" id="exec-edit-dependents" type="number" name="number_of_dependents" min="0" max="20" placeholder="0" value="{{ emp.number_of_dependents if emp and emp.number_of_dependents is not none else '0' }}" {% if not can_add %}disabled{% endif %} />
+          </div>
         </div>
 
         <!-- Sub-section: Kontak Darurat -->

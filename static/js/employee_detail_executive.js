@@ -215,21 +215,23 @@
     filterPills.forEach(pill => {
       pill.addEventListener('click', () => {
         const filter = pill.dataset.docFilter;
-        filterPills.forEach(p => p.classList.toggle('is-active', p === pill));
+        filterPills.forEach(p => {
+          const active = p === pill;
+          p.classList.toggle('is-active', active);
+          p.setAttribute('aria-pressed', String(active));
+        });
 
-        const matches = (item, isCard = true) => {
+        const matches = item => {
           if (filter === 'all') return true;
-          if (filter === 'mobile') {
-            return isCard ? item.dataset.docIsMobile === 'true' : item.querySelector('.employee-doc-source-badge.is-mobile') !== null;
-          }
-          return isCard ? item.dataset.docCategory === filter : true;
+          if (filter === 'mobile') return item.dataset.docIsMobile === 'true';
+          return item.dataset.docCategory === filter;
         };
 
         docCards.forEach(card => {
-          card.style.display = matches(card, true) ? '' : 'none';
+          card.style.display = matches(card) ? '' : 'none';
         });
         docRows.forEach(row => {
-          row.style.display = matches(row, false) ? '' : 'none';
+          row.style.display = matches(row) ? '' : 'none';
         });
       });
     });

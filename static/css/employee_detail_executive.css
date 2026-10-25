@@ -142,6 +142,11 @@
   margin-bottom: 16px;
 }
 
+/* dashboard.css resets all .project-kpis margins; keep the profile content gap. */
+#exec-pane-profile > .exec-kpi-grid {
+  margin: 0 0 16px !important;
+}
+
 @media (max-width: 1080px) {
   .exec-kpi-grid,
   .exec-doc-kpis {
@@ -603,6 +608,14 @@ html[data-theme="light"] .exec-filter-pill:hover {
   box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
 }
 
+html[data-theme="light"] .exec-filter-pill.is-active,
+html[data-theme="light"] .exec-filter-pill.is-active:hover {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  border-color: #1d4ed8;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+}
+
 .exec-doc-view-toggle {
   display: inline-flex;
   align-items: center;
@@ -876,11 +889,29 @@ html[data-theme="light"] .exec-doc-card {
 
 .exec-upload-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px 16px;
 }
 
-@media (max-width: 768px) {
+.exec-upload-grid > .exec-upload-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+
+.exec-upload-grid > .exec-upload-file-field {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .exec-upload-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
   .exec-upload-grid {
     grid-template-columns: 1fr;
   }
@@ -1067,7 +1098,7 @@ html[data-theme="light"] .exec-modal__header h4 {
 
 /* --- Modern Executive Edit Form (Pane 3) --- */
 .exec-edit-form-wrapper {
-  margin-top: 14px;
+  margin-top: 0;
 }
 
 .exec-edit-form {
@@ -1152,6 +1183,14 @@ html[data-theme="light"] .exec-modal__header h4 {
   gap: 16px 18px;
 }
 
+.exec-form-grid .exec-contact-core-grid {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 18px;
+  min-width: 0;
+}
+
 .exec-form-grid .form-row {
   display: flex;
   flex-direction: column;
@@ -1190,6 +1229,9 @@ html[data-theme="light"] .exec-modal__header h4 {
   .exec-form-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .exec-form-grid .exec-contact-core-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .exec-form-grid .form-row--span-3,
   .exec-form-grid .exec-col-3 {
     grid-column: span 2;
@@ -1198,6 +1240,9 @@ html[data-theme="light"] .exec-modal__header h4 {
 
 @media (max-width: 640px) {
   .exec-form-grid {
+    grid-template-columns: 1fr;
+  }
+  .exec-form-grid .exec-contact-core-grid {
     grid-template-columns: 1fr;
   }
   .exec-form-grid .form-row,

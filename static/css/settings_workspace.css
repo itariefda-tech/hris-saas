@@ -414,6 +414,35 @@ html[data-theme="light"] .settings-workspace .project-kpi__hint {
   box-sizing: border-box !important;
 }
 
+.settings-standalone-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* User management sections remain independent page content, not nested cards. */
+.settings-user-management {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  width: 100%;
+  min-width: 0;
+}
+
+.settings-user-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.settings-user-section--create .settings-user-create-form {
+  display: block;
+  width: 100%;
+}
+
 .settings-card.exec-card,
 .settings-workspace .exec-card {
   position: relative;
