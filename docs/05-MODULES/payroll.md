@@ -438,6 +438,17 @@ reference. The policy form loads the latest saved revision when opened and
 offers **Load saved** to reload it on demand; unsaved edits require
 confirmation before they are discarded. Saving does not write Compensation rates
 or approve a Payroll run.
+The temporary **UAT / Produksi** switch in the Policy Payroll header is a
+session-local UI preview tool. UAT shows Project Schedule verification and Excel
+locators; Produksi preview hides those fields. The Corp Rate, Daily, external
+overtime, rounding, absence and tax-method controls render as fallback notes in
+both modes. Their **Open ON/OFF** controls open or close the project-specific
+override editor; OFF restores the supported fallback value. The controls reuse
+the existing enumerated policy values and Save/Load payload. A free-form Corp
+Rate or absence formula is not accepted by the current policy API. This display
+does not activate production policy or approve a Payroll run. Remove the mode
+switch and its preview-only UI hooks when preparing the actual production
+interface.
 Existing employee rate links and component/BPJS review state are carried to the
 next revision; employee-rate Setup edits in turn retain the Project policy.
 Formula/tariff confirmation and engine cutover remain separate decisions.

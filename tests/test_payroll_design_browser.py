@@ -162,13 +162,23 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
     assert page.locator('#pdProjectPolicyForm .pd-form-grid').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 5
     assert page.locator('#pdProjectPolicyForm').get_by_text('Project', exact=True).count() == 0
     assert page.locator('#pdProjectPolicyForm').get_by_text('Tanggal efektif', exact=True).count() == 0
+    assert page.locator('#pdPolicyModeBadge').inner_text() == 'PROD'
+    assert page.locator('#gmiDesign').get_attribute('data-policy-mode') == 'production-preview'
+    assert page.locator('#pdPolicyScheduleStatus').is_hidden()
+    assert page.locator('#pdPolicySource').is_hidden()
+    assert page.locator('#pdPolicyReason').is_hidden()
     assert page.locator('#pdPolicySchedule').get_attribute('placeholder')=='21'
     page.locator('#pdPolicySchedule').fill('21')
+    page.locator('#pdPolicyModeToggle').click()
+    assert page.locator('#pdPolicyModeBadge').inner_text() == 'UAT'
+    assert page.locator('#pdPolicyScheduleStatus').is_visible()
     page.locator('#pdPolicyScheduleStatus').select_option('OBSERVED_PATTERN')
-    page.locator('#pdPolicyCorp').select_option('BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE')
-    page.locator('#pdPolicyCorpStatus').select_option('OBSERVED_PATTERN')
-    page.locator('#pdPolicySource').fill('Synthetic workbook Project Matrix row 4')
-    page.locator('#pdPolicyReason').fill('Review observed pattern in disposable fixture.')
+    page.locator('[data-policy-custom-toggle="corp"]').click()
+    assert page.locator('[data-policy-note-status="corp"] p').is_hidden()
+    assert page.locator('[data-policy-custom-editor="corp"] input[type="text"]').input_value() == 'Belum ditetapkan'
+    page.locator('[data-policy-custom-toggle="corp"]').click()
+    assert page.locator('[data-policy-note-status="corp"] p').is_visible()
+    assert page.locator('#pdPolicyCorp').input_value() == 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE'
     with page.expect_response(lambda response:'/api/payroll/setup/policy?' in response.url and response.request.method=='POST') as saved:
         page.locator('#pdPolicySave').click()
     assert saved.value.status==200,saved.value.text()
@@ -180,7 +190,9 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
     page.reload(wait_until='networkidle')
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
     assert page.locator('#pdPolicySchedule').input_value()=='21'
-    assert page.locator('#pdPolicyCorpStatus').input_value()=='OBSERVED_PATTERN'
+    assert page.locator('#pdPolicyCorpStatus').input_value()=='UNRESOLVED'
+    assert page.locator('#pdPolicyModeBadge').inner_text() == 'PROD'
+    assert page.locator('#pdPolicyScheduleStatus').is_hidden()
     assert 'v1 · DRAFT' in page.locator('#pdPolicyVersion').inner_text()
 
 

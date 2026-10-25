@@ -7,6 +7,33 @@
   const status = root.querySelector('#pdPolicyMessage');
   const version = root.querySelector('#pdPolicyVersion');
   const loadLatestButton = root.querySelector('#pdPolicyLoadLatest');
+  const modeToggle = root.querySelector('#pdPolicyModeToggle');
+  const modeBadge = root.querySelector('#pdPolicyModeBadge');
+  const modeStatus = root.querySelector('#pdPolicyModeStatus');
+  const headerSubtitle = root.querySelector('#pdPolicyHeaderSubtitle');
+  const setDisplayMode = mode => {
+    const productionPreview = mode === 'production-preview';
+    root.dataset.policyMode = productionPreview ? 'production-preview' : 'uat';
+    modeToggle.dataset.state = productionPreview ? 'off' : 'on';
+    modeToggle.setAttribute('aria-pressed', String(!productionPreview));
+    modeToggle.setAttribute('aria-label', productionPreview
+      ? 'Pratinjau produksi aktif. Beralih ke mode UAT.'
+      : 'Mode UAT aktif. Beralih ke pratinjau tampilan produksi.');
+    modeToggle.title = productionPreview
+      ? 'Pratinjau tampilan produksi aktif; klik untuk kembali ke alat UAT'
+      : 'Alat UAT aktif; klik untuk melihat pratinjau tampilan produksi';
+    modeBadge.textContent = productionPreview ? 'PROD' : 'UAT';
+    modeStatus.textContent = productionPreview ? 'OFF' : 'ON';
+    headerSubtitle.textContent = productionPreview
+      ? 'Parameter, referensi dan penyimpanan policy untuk periode aktif.'
+      : 'Tentukan parameter dan formula untuk periode aktif. Nilai observed/open memerlukan verifikasi sebelum persetujuan atau Payroll run.';
+  };
+  let displayMode = 'production-preview';
+  setDisplayMode(displayMode);
+  modeToggle.addEventListener('click', () => {
+    displayMode = displayMode === 'uat' ? 'production-preview' : 'uat';
+    setDisplayMode(displayMode);
+  });
   const siteId = document.getElementById('payrollWorkspace')?.dataset.siteId;
   if (!siteId) { status.textContent = 'Pilih satu Project pada filter di atas.'; return; }
   form.elements.period.value = root.querySelector('#pdContextPeriod')?.value || form.elements.period.value;
@@ -22,6 +49,72 @@
   let saving = false;
   let isDirty = false;
   let lastLoadedPeriod = '';
+  const policyFallbacks = {
+    corp: 'BASE_PLUS_FIX_OT_OVER_PROJECT_SCHEDULE',
+    daily: 'UNRESOLVED',
+    'external-ot': 'SEPARATE_EARNING',
+    rounding: 'HALF_UP_IDR',
+    absence: 'BASE_FIX_OT_DIVISOR',
+    tax: 'GROSS',
+  };
+  const policyFieldNames = {
+    corp: 'corp_rate_formula', daily: 'daily_treatment', 'external-ot': 'external_overtime_treatment',
+    rounding: 'rounding', absence: 'absence_method', tax: 'tax_method',
+  };
+  const policyStatusNames = {corp: 'corp_rate_status', daily: 'daily_status', 'external-ot': 'external_overtime_status'};
+
+  function setPolicyCustomOpen(key, open) {
+    const row = root.querySelector(`[data-policy-note-status="${key}"]`);
+    const toggle = row?.querySelector('[data-policy-custom-toggle]');
+    const editor = row?.querySelector('[data-policy-custom-editor]');
+    if (!toggle || !editor) return;
+    const note = row.querySelector('p');
+    toggle.dataset.state = open ? 'on' : 'off';
+    toggle.setAttribute('aria-pressed', String(open));
+    toggle.setAttribute('aria-label', `${open ? 'Tutup' : 'Buka'} penyesuaian khusus ${row.querySelector('strong').textContent}`);
+    toggle.querySelector('.pd-policy-note-state__status').textContent = open ? 'ON' : 'OFF';
+    editor.hidden = !open;
+    if (note) note.hidden = open;
+    if (key === 'tax') {
+      const override = editor.querySelector('select');
+      const value = form.elements[policyFieldNames.tax].value;
+      if (override) override.value = value === 'NET' || value === 'GROSS_UP' ? value : '';
+    }
+  }
+
+  function renderPolicyNoteStates() {
+    Object.entries(policyFieldNames).forEach(([key, field]) => {
+      const value = String(form.elements[field].value || '').trim();
+      const hasOverride = value !== '' && value !== 'UNRESOLVED' && value !== policyFallbacks[key];
+      setPolicyCustomOpen(key, hasOverride);
+    });
+  }
+
+  root.querySelectorAll('[data-policy-custom-toggle]').forEach(toggle => {
+    toggle.addEventListener('click', () => {
+      const key = toggle.dataset.policyCustomToggle;
+      const open = toggle.dataset.state !== 'on';
+      if (!open) {
+        const field = form.elements[policyFieldNames[key]];
+        const statusField = policyStatusNames[key];
+        const changed = field.value !== policyFallbacks[key] || (statusField && form.elements[statusField].value !== 'UNRESOLVED');
+        field.value = policyFallbacks[key];
+        if (statusField) form.elements[statusField].value = 'UNRESOLVED';
+        if (changed) isDirty = true;
+      }
+      setPolicyCustomOpen(key, open);
+    });
+  });
+  root.querySelectorAll('[data-policy-custom-editor] select').forEach(select => {
+    select.addEventListener('change', () => {
+      const key = select.closest('[data-policy-note-status]').dataset.policyNoteStatus;
+      const statusField = policyStatusNames[key];
+      if (statusField) form.elements[statusField].value = 'UNRESOLVED';
+      const value = String(select.value || '').trim();
+      if (key === 'tax') form.elements[policyFieldNames.tax].value = value;
+      setPolicyCustomOpen(key, value !== '' && value !== 'UNRESOLVED' && value !== policyFallbacks[key]);
+    });
+  });
 
   const url = () => { const value = new URL(root.dataset.policyEndpoint, location.origin); value.searchParams.set('period', form.elements.period.value); return value; };
   const show = (message, error = false) => { status.textContent = message; status.setAttribute('role', error ? 'alert' : 'status'); };
@@ -84,7 +177,7 @@
       row.append(element('td',item.name),element('td',`${item.category} / ${item.source}`));
       const modeCell = element('td'); modeCell.append(mode); row.append(modeCell);
       const refCell = element('td'); refCell.append(reference); row.append(refCell);
-      row.append(element('td',item.source_locator)); body.append(row);
+      row.append(element('td',item.source_locator, {'data-policy-uat-only':''})); body.append(row);
     });
   }
   function readComponents() {
@@ -113,13 +206,13 @@
       isDirty = false;
       for (const key of policyFields) form.elements[key].value = current.project_policy[key] || '';
       for (const key of settingsFields) form.elements[key].value = current.settings[key] || '';
+      renderPolicyNoteStates();
       renderPrograms(current.settings.bpjs_programs);
       renderComponents(current.component_catalogue, current.components);
-      form.elements.reason.value = '';
       form.querySelector('#pdPolicySave').disabled = !current.can_save;
       version.textContent = current.saved ? `Versi v${current.saved.version_no} · DRAFT` : 'Belum tersimpan';
       form.hidden = false;
-      show(current.saved ? 'Draft policy tersimpan. Tinjau status dan bukti sebelum merevisi.' : 'Belum ada draft policy untuk periode ini. Isi nilai yang sudah diketahui; sisanya biarkan Open.');
+      status.textContent = '';
     } catch (error) {
       if (seq === generation) {
         current = null;
@@ -187,8 +280,8 @@
       if (form.elements.period.value !== period) return;
       current = body.data;
       isDirty = false;
+      renderPolicyNoteStates();
       version.textContent = `Versi v${current.saved.version_no} · DRAFT`;
-      form.elements.reason.value = '';
       show('Versi draft policy tersimpan. Status observed/open tetap memerlukan verifikasi dan belum mengaktifkan Payroll run.');
       root.querySelector('#pdReviewReload')?.click();
       window.dispatchEvent(new CustomEvent('payroll-policy-saved', { detail: { period, version: current.saved.version_no } }));

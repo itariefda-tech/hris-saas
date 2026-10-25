@@ -4,7 +4,7 @@
 {% set subtitle = "Setup Payroll, sumber data, dan Payroll existing" %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_workspace.css') }}?v={{ boot_id|default('20261024_v8') }}_20261024_v8" />
+<link rel="stylesheet" href="{{ url_for('static', filename='css/payroll_workspace.css') }}?v={{ boot_id|default('20261024_v8') }}_20261025_policy_open_custom" />
 {% endblock %}
 
 {% block body %}
@@ -69,7 +69,7 @@
 <section id="gmiSetup" aria-labelledby="gmiTabSetup" {% if payroll_active_tab != 'gmiSetup' %}hidden{% endif %}>
 <p class="payroll-workspace-note">Profil dan hasil Payroll existing mengikuti employee, periode, dan Project terpilih. Skema cutoff pada panel ini tetap merupakan default tenant bersama, bukan setup khusus Project.</p>
 
-<div class="card payroll-cycle-cutoff-card" style="margin-bottom: 24px;">
+<div class="gmi-panel exec-card payroll-cycle-cutoff-card" style="margin-bottom: 24px;">
   <header class="gmi-panel-header exec-card__header exec-card__header--purple">
     <div class="exec-card__title-wrap">
       <div class="exec-card__icon exec-card__icon--purple">
@@ -136,7 +136,7 @@
 </div>
 
 <!-- Generate Payroll Form -->
-<div class="gmi-panel exec-card card payroll-setup-card" id="payrollSetupCard">
+<div class="gmi-panel exec-card payroll-setup-card" id="payrollSetupCard">
   <header class="gmi-panel-header exec-card__header exec-card__header--amber payroll-setup-header">
     <div class="exec-card__title-wrap">
       <div class="exec-card__icon exec-card__icon--amber">
