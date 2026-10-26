@@ -50,17 +50,24 @@ def test_setup_policy_and_employee_attendance_scope_switches(configured_setup,wo
         page.locator('#pdScopeEmployeeSelect').select_option('50500')
     assert employee_policy.value.status==200,employee_policy.value.text()
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+    assert page.locator('#payrollSetupCard').is_visible()
+    assert page.locator('#period').input_value() == page.locator('#pdContextPeriod').input_value()
+    assert page.locator('#period').get_attribute('readonly') is not None
+    assert page.locator('#employeeEmail').count() == 0
     assert page.locator('#pdScopeAttendancePanel').is_visible()
     page.locator('[data-pd-binder-tab="review"]').click()
     assert page.locator('#pdProjectPolicyCard').is_hidden()
     assert page.locator('#pdPolicyReview').is_visible()
+    assert page.locator('#payrollSetupCard').is_hidden()
     page.locator('[data-pd-binder-tab="policy"]').click()
     assert page.locator('[data-pd-setup-scope="employee"]').is_checked()
     assert page.locator('#pdEmployeeScopePanel').is_visible()
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+    assert page.locator('#payrollSetupCard').is_visible()
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=project' in r.url) as project_policy:
         page.locator('[data-pd-setup-scope="project"]').check()
     assert project_policy.value.status==200,project_policy.value.text()
+    assert page.locator('#payrollSetupCard').is_hidden()
     assert page.locator('#pdProjectPolicyForm').is_visible()
     assert page.locator('#pdEmployeeScopePanel').is_hidden()
     assert page.locator('#pdScopeEmployeeSelect').is_hidden()
@@ -128,9 +135,12 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
         page.locator('#pdScopeEmployeeSelect').select_option('50500')
     assert employee_policy.value.status==200,employee_policy.value.text()
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
+    assert page.locator('#payrollSetupCard').is_visible()
+    assert page.locator('#employeeEmail').count()==0
     with page.expect_response(lambda response:'/api/payroll/setup/policy?' in response.url and 'scope=project' in response.url) as project_policy:
         page.locator('[data-pd-setup-scope="project"]').check()
     assert project_policy.value.status==200,project_policy.value.text()
+    assert page.locator('#payrollSetupCard').is_hidden()
     assert page.locator('#pdPolicySchedule').input_value()==''
     page.locator('#pdPolicySchedule').fill('21')
     page.locator('#pdPolicyModeToggle').click()

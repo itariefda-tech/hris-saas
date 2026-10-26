@@ -9,39 +9,46 @@
       </div>
       <div>
         <h3 id="gmiStartTitle" class="exec-card__title">Panduan Alur Kerja Payroll</h3>
-        <p class="exec-card__subtitle">Ikuti alur Payroll untuk Project terpilih, periksa kesiapan sumber HRIS, dan kelola Payroll existing</p>
+        <p class="exec-card__subtitle">Ikuti alur operasional penggajian terpadu: konfigurasi cut-off, verifikasi sumber upstream, kelola profil employee, dan review records</p>
       </div>
     </div>
     <span class="exec-badge-pill exec-badge-pill--blue">Workflow Guide</span>
   </header>
 
   <div class="exec-card__body">
-    <p class="muted" style="margin-top:0;">Pilih Project pada filter di atas. Setiap langkah membawa Project terpilih sebagai konteks; sumber setup hanya ditampilkan jika tersedia untuk Project tersebut.</p>
+    <p class="muted" style="margin-top:0;">Pilih Project pada filter di atas. Setiap langkah membawa Project terpilih sebagai konteks; sumber data dan perhitungan operasional terikat pada Project tersebut.</p>
     
     <ol class="payroll-guide-steps">
       <li class="payroll-guide-step-card">
         <div>
-          <strong>1. Setup Payroll Project terpilih</strong>
-          <p>Pilih Project, periode dan employee. Tinjau hanya sumber yang terikat ke Project itu; jika sumber belum tersedia, halaman menampilkan status belum siap tanpa memakai sumber Project lain.</p>
+          <strong>1. Tetapkan Skema Gaji &amp; Cutoff Tenant</strong>
+          <p>Tentukan skema perhitungan default (Prorata Kehadiran vs Pengurangan Penuh), siklus penggajian (Month-End vs Mid-Month), serta hari dan jam cut-off di tab <em>Pengaturan Existing</em>. Pengaturan ini menjadi acuan batas periode review dan perhitungan slip.</p>
         </div>
-        <button class="btn primary" type="button" data-payroll-open-tab="gmiDesign">Buka Setup Payroll</button>
+        <button class="btn secondary" type="button" data-payroll-open-tab="gmiSetup">Buka Pengaturan Existing</button>
       </li>
       <li class="payroll-guide-step-card">
         <div>
-          <strong>2. Periksa kesiapan sumber upstream HRIS</strong>
-          <p>Atur rentang tanggal pada Sumber Data untuk Project terpilih, lalu Periksa. Lihat sumber untuk membuka workspace yang perlu dilengkapi (Roster, Attendance, Timesheet, BPJS, Bank). Pemeriksaan ini membaca data HRIS dan tidak menghitung gaji GMI.</p>
+          <strong>2. Periksa Kesiapan Sumber Upstream HRIS</strong>
+          <p>Atur rentang tanggal pada <em>Sumber Data</em> untuk Project terpilih, lalu lakukan pemeriksaan. Pastikan Roster &amp; Kehadiran lengkap, serta Timesheet dan Overtime telah berstatus <strong>APPROVED</strong> dan periode <strong>TERKUNCI (Lock Period)</strong> pada modul Kehadiran sebelum kalkulasi.</p>
         </div>
         <button class="btn secondary" type="button" data-payroll-open-tab="gmiReadiness">Buka Sumber Data</button>
       </li>
       <li class="payroll-guide-step-card">
         <div>
-          <strong>3. Kelola hasil Payroll existing</strong>
-          <p>Untuk alur operasional existing: siapkan profil gaji pokok, pastikan Timesheet dan Overtime selesai direview serta periode terkunci, lalu Generate. Pada Records, muat periode, tinjau komponen, simpan penyesuaian draft jika perlu dan Approve sesuai hak akses.</p>
+          <strong>3. Setup Kebijakan &amp; Generate Profil Employee</strong>
+          <p>Buka <em>Setup Payroll</em> untuk meninjau kebijakan Project atau beralih ke <strong>Lingkup Employee</strong>. Panel <strong>Profil &amp; Generate Payroll Existing</strong> kini berada di Lingkup Employee: pilih personil terpilih, tinjau ringkasan kehadiran, isi gaji pokok &amp; tunjangan/potongan, lalu klik <strong>Simpan Profil &amp; Generate</strong>.</p>
         </div>
         <div class="btn-row">
-          <button class="btn secondary" type="button" data-payroll-open-tab="gmiSetup">Profil &amp; Generate Existing</button>
-          <button class="btn secondary" type="button" data-payroll-open-tab="gmiRecords">Buka Records Existing</button>
+          <button class="btn primary" type="button" data-payroll-open-tab="gmiDesign">Buka Setup Payroll</button>
+          <button class="btn secondary" type="button" data-payroll-open-tab="gmiDesign" data-payroll-employee-scope>Profil &amp; Generate Existing</button>
         </div>
+      </li>
+      <li class="payroll-guide-step-card">
+        <div>
+          <strong>4. Tinjau Records, Penyesuaian &amp; Approval</strong>
+          <p>Pada <em>Records Existing</em>, muat slip gaji periode terpilih. Periksa rincian breakdown gross-to-net (hari kerja, potongan absen/telat, BPJS, PPh21, dan lembur terkunci). Lakukan penyesuaian akhir draft jika diperlukan, kemudian lakukan <strong>Approve</strong> sesuai hak akses operasional.</p>
+        </div>
+        <button class="btn secondary" type="button" data-payroll-open-tab="gmiRecords">Buka Records Existing</button>
       </li>
     </ol>
 
@@ -84,7 +91,7 @@
         </div>
       </div>
       <p class="muted" style="margin-bottom:0;line-height:1.6;font-size:12.5px;">
-        <strong>Alur Sumber Data:</strong> Employee &amp; Assignment &rarr; Roster &amp; Attendance &rarr; Timesheet approved/locked + Overtime approved &rarr; Payroll. Tarif setup memerlukan tanggal berlaku dan persetujuan; BPJS/PPh21 serta payroll run dilengkapi pada tahap berikutnya.
+        <strong>Alur Sumber Data Kanonikal:</strong> Employee &amp; Assignment &rarr; Roster &amp; Attendance &rarr; Timesheet approved/locked + Overtime approved &rarr; Payroll. Profil gaji employee dikelola pada Setup Payroll Lingkup Employee; Pengaturan Existing menangani cutoff tenant.
       </p>
     </div>
   </div>

@@ -1,0 +1,166 @@
+<!-- Generate Payroll Form -->
+<div class="gmi-panel exec-card payroll-setup-card" id="payrollSetupCard" hidden>
+  <header class="gmi-panel-header exec-card__header exec-card__header--amber payroll-setup-header">
+    <div class="exec-card__title-wrap">
+      <div class="exec-card__icon exec-card__icon--amber">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+      </div>
+      <div>
+        <h3 class="exec-card__title" style="margin:0;">Profil &amp; Generate Payroll Existing</h3>
+        <p class="exec-card__subtitle" style="margin:4px 0 0;">Setup gaji pokok, skema perhitungan (prorata/full), potongan telat/absen, BPJS, PPh21, dan tunjangan</p>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <span class="exec-badge-pill exec-badge-pill--amber">Profile Setup</span>
+      <button class="payroll-collapse-btn" id="btnTogglePayrollSetup" type="button" aria-expanded="true" aria-controls="generateForm" aria-label="Toggle setup payroll">
+        <span class="icon-burger" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span class="icon-minus" aria-hidden="true"></span>
+      </button>
+    </div>
+  </header>
+  <div id="generateForm" class="exec-card__body payroll-setup-body">
+    <form id="payrollGenerateForm" class="payroll-generate-form">
+      <p class="field-hint" style="margin:0 0 10px 0;grid-column:1/-1;">Profil mengikuti Employee dan periode yang dipilih di Policy Payroll. Simpan Profil &amp; Generate membuat draft dari Timesheet approved/locked dan Overtime approved pada periode terkunci; review hasilnya di Records Existing.</p>
+      <div class="payroll-generate-grid">
+        <div class="form-row">
+          <label class="label" for="period">Pay Cycle Period</label>
+          <input type="text" id="period" class="input" placeholder="YYYY-MM" readonly required>
+        </div>
+        <div class="form-row" style="justify-content:end;"><button type="button" class="btn secondary" id="btnRetryPayrollProfile">Muat ulang profil</button></div>
+        <div class="form-row">
+          <label class="label" for="salaryBase">Base Salary</label>
+          <input type="number" id="salaryBase" class="input" placeholder="5000000" min="1" required>
+        </div>
+        <div class="form-row">
+          <label class="label" for="payrollProfileScheme">Metode Perhitungan Gaji</label>
+          <select id="payrollProfileScheme" class="input">
+            <option value="">Ikuti konfigurasi sebelumnya</option>
+            <option value="PRORATED_ATTENDANCE">Prorated berdasarkan kehadiran</option>
+            <option value="FULL_MONTHLY_DEDUCTION">Gaji bulanan penuh dikurangi potongan</option>
+          </select>
+          <small class="field-hint">Disimpan khusus untuk Employee yang dipilih dan menjadi prioritas saat payroll dihitung.</small>
+        </div>
+        <div class="form-row">
+          <label class="label" for="potonganTelat">Late Deduction Rate</label>
+          <input type="number" id="potonganTelat" class="input" placeholder="50000" min="0" value="50000">
+        </div>
+        <div class="form-row">
+          <label class="label" for="potonganAbsen">Absent Deduction Rate</label>
+          <input type="number" id="potonganAbsen" class="input" placeholder="100000" min="0" value="100000">
+        </div>
+
+        <div class="payroll-form-section">
+          <h4 class="payroll-form-section-title">Konfigurasi Payroll (BPJS, PPh21, THR, Overtime)</h4>
+          <div class="payroll-advanced-grid">
+            <div class="form-row">
+              <label class="label" for="payrollTaxStatus">Tax Status</label>
+              <select id="payrollTaxStatus" class="input">
+                <option value="">Belum diset</option>
+                <option value="TK0">TK0</option>
+                <option value="TK1">TK1</option>
+                <option value="K0">K0</option>
+                <option value="K1">K1</option>
+                <option value="K2">K2</option>
+                <option value="K3">K3</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label class="label" for="payrollBpjsEnabled">BPJS</label>
+              <label class="check-inline" style="height:40px;display:flex;align-items:center;cursor:pointer;">
+                <input type="checkbox" id="payrollBpjsEnabled">
+                <span style="font-size:13px;font-weight:600;margin-left:6px;">Aktif untuk profile payroll</span>
+              </label>
+            </div>
+            <div class="form-row">
+              <label class="label">BPJS Component</label>
+              <div style="height:40px;display:flex;align-items:center;gap:14px;">
+                <label class="check-inline" style="cursor:pointer;display:inline-flex;align-items:center;">
+                  <input type="checkbox" id="payrollBpjsKesehatanEnabled" checked>
+                  <span style="font-size:13px;font-weight:600;margin-left:6px;">Kesehatan</span>
+                </label>
+                <label class="check-inline" style="cursor:pointer;display:inline-flex;align-items:center;">
+                  <input type="checkbox" id="payrollBpjsTkEnabled" checked>
+                  <span style="font-size:13px;font-weight:600;margin-left:6px;">Ketenagakerjaan</span>
+                </label>
+              </div>
+            </div>
+            <div class="form-row">
+              <label class="label" for="payrollOvertimeRate">Overtime Rate</label>
+              <input type="number" id="payrollOvertimeRate" class="input" min="0" step="1000" placeholder="Rate per jam">
+              <small class="field-hint">Tarif profil dipakai sumber Overtime existing.</small>
+            </div>
+            <div class="form-row">
+              <label class="label" for="payrollThrMultiplier">THR Multiplier</label>
+              <input type="number" id="payrollThrMultiplier" class="input" min="0" step="0.1" value="1">
+            </div>
+            <div class="form-row">
+              <label class="label" for="payrollIsThrPeriod">THR Period</label>
+              <label class="check-inline" style="height:40px;display:flex;align-items:center;cursor:pointer;">
+                <input type="checkbox" id="payrollIsThrPeriod">
+                <span style="font-size:13px;font-weight:600;margin-left:6px;">Masukkan THR periode ini</span>
+              </label>
+            </div>
+            <div class="form-row">
+              <label class="label" for="payrollTenureMonths">Tenure Months</label>
+              <input type="number" id="payrollTenureMonths" class="input" min="0" step="1" placeholder="12">
+            </div>
+            <div class="form-row">
+              <label class="label" for="payrollThrAmount">THR Override</label>
+              <input type="number" id="payrollThrAmount" class="input" min="0" step="1000" placeholder="Opsional">
+            </div>
+            <div class="form-row">
+              <label class="label" for="payrollMonthlyTaxOverride">PPh21 Override</label>
+              <input type="number" id="payrollMonthlyTaxOverride" class="input" min="0" step="1000" placeholder="Opsional">
+            </div>
+          </div>
+        </div>
+
+        <div class="payroll-form-section">
+          <h4 class="payroll-form-section-title">Komponen Gaji &amp; Potongan</h4>
+          <div class="form-row payroll-component-group" style="margin-bottom:12px;">
+            <label class="label">Allowance Detail</label>
+            <div class="payroll-component-grid">
+              <input type="number" class="input" min="0" step="1000" placeholder="Jabatan" data-payroll-allowance="jabatan">
+              <input type="number" class="input" min="0" step="1000" placeholder="Transport" data-payroll-allowance="transport">
+              <input type="number" class="input" min="0" step="1000" placeholder="Makan" data-payroll-allowance="makan">
+              <input type="number" class="input" min="0" step="1000" placeholder="Tetap" data-payroll-allowance="tetap">
+              <input type="number" class="input" min="0" step="1000" placeholder="Custom" data-payroll-allowance="custom">
+            </div>
+          </div>
+          <div class="form-row payroll-component-group">
+            <label class="label">Deduction Detail</label>
+            <div class="payroll-component-grid">
+              <input type="number" class="input" min="0" step="1000" placeholder="Loan / cicilan" data-payroll-deduction="loan">
+              <input type="number" class="input" min="0" step="1000" placeholder="Penalty" data-payroll-deduction="penalty">
+              <input type="number" class="input" min="0" step="1000" placeholder="Custom" data-payroll-deduction="custom">
+            </div>
+          </div>
+        </div>
+
+        <div class="btn-row payroll-generate-actions" style="grid-column:1/-1;">
+          <button type="submit" class="btn primary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+              <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+            </svg>
+            <span>Simpan Profil &amp; Generate</span>
+          </button>
+          <button type="button" class="btn secondary" id="btnSavePayrollProfile">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+              <polyline points="17 21 17 13 7 13 7 21"/>
+              <polyline points="7 3 7 8 15 8"/>
+            </svg>
+            <span>Simpan Profil</span>
+          </button>
+          <button type="button" class="btn secondary" id="btnCancelGenerate">Cancel</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>

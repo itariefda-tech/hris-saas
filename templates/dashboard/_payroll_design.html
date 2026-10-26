@@ -126,6 +126,8 @@
     </div>
   </section>
 
+  {% include "dashboard/_payroll_existing_profile.html" %}
+
   <!-- 3. PANEL 2: RIWAYAT DRAFT SETUP PER PROJECT & PERIODE (Readiness-style panel shell) -->
   <section class="gmi-panel exec-card" id="pdPolicyReview" data-pd-binder-panel="review" hidden>
     <header class="gmi-panel-header exec-card__header exec-card__header--purple">
@@ -155,5 +157,5 @@
 
 
 </section>
-<script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261026-employee-policy-review-label') }}" defer></script>
+<script src="{{ url_for('static', filename='js/payroll_setup_scope.js', v='20261026-shared-employee-profile') }}" defer></script>
 <script src="{{ url_for('static', filename='js/payroll_project_policy.js', v='20261026-employee-draft-status') }}" defer></script>

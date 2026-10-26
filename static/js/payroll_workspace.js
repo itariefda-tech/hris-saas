@@ -15,19 +15,18 @@
   }
   let currentPayrollId = null;
   let profileRequest = 0, profileController, profileReady = false, profileBusy = false;
-  let employeeRequest = 0, employeeController, employeesReady = false;
+  let selectedProfileEmployeeEmail = '';
 
   function syncProfileControls() {
     const form = document.getElementById('payrollGenerateForm');
     form.querySelectorAll('input, select, button').forEach(control => {
       if (control.id === 'btnCancelGenerate') return;
-      control.disabled = !payrollCanManage || profileBusy ||
-        (control.id === 'employeeEmail' && !employeesReady) ||
-        (!['employeeEmail', 'period'].includes(control.id) && !profileReady);
+      control.disabled = !payrollCanManage || profileBusy || !selectedProfileEmployeeEmail ||
+        (control.id !== 'period' && !profileReady);
     });
     form.setAttribute('aria-busy', String(profileBusy));
     document.getElementById('btnRetryPayrollProfile').disabled =
-      !document.getElementById('employeeEmail').value || profileBusy;
+      !payrollCanManage || !selectedProfileEmployeeEmail || profileBusy;
   }
 
   function setPayrollSetupOpen(open) {
@@ -40,7 +39,7 @@
     button.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) {
       window.requestAnimationFrame(() => {
-        document.getElementById('employeeEmail')?.focus();
+        document.getElementById('salaryBase')?.focus();
       });
     }
   }
@@ -67,37 +66,7 @@
       periodSelect.add(new Option(requestedPeriod, requestedPeriod));
     }
     periodSelect.value = requestedPeriod;
-    periodInput.value = requestedPeriod;
-  }
-
-  // Load employees
-  function loadEmployees() {
-    const employeeSelect = document.getElementById('employeeEmail');
-    const request = ++employeeRequest;
-    employeesReady = false;
-    employeeController?.abort(); employeeController = new AbortController();
-    employeeSelect.replaceChildren(new Option('Memuat Employee…', ''));
-    employeeSelect.disabled = true;
-    const params = new URLSearchParams({period: document.getElementById('period').value});
-    const endpoint = payrollSiteId ? projectUrl(`/api/payroll/project-employees?${params}`) : '/api/employees';
-    fetch(endpoint, {signal: employeeController.signal, cache: 'no-store'})
-      .then(async r => {const body = await r.json(); if (!r.ok) throw new Error(body.message || 'Employee tidak dapat dimuat.'); return body;})
-      .then(response => {
-        if (request !== employeeRequest) return;
-        if (response.ok) {
-          employeeSelect.replaceChildren(new Option(response.data.length ? 'Pilih Employee' : 'Tidak ada Employee pada Project/periode ini', ''));
-          response.data.forEach(emp => {
-            const option = new Option(`${emp.name} (${emp.email})`, emp.email);
-            employeeSelect.add(option);
-          });
-          employeesReady = true; syncProfileControls();
-        } else throw new Error('Employee tidak dapat dimuat. Periksa akses Employee dan muat ulang halaman.');
-      })
-      .catch(error => {
-        if (request !== employeeRequest || error.name === 'AbortError') return;
-        employeeSelect.replaceChildren(new Option('Employee gagal dimuat', ''));
-        showAlert(error.message || 'Gagal memuat Employee. Muat ulang halaman untuk mencoba kembali.', 'error');
-      });
+    periodInput.value = document.getElementById('pdContextPeriod')?.value || requestedPeriod;
   }
 
   function payrollGenerateProfilePayload() {
@@ -110,7 +79,7 @@
       deductions[input.dataset.payrollDeduction] = parseFloat(input.value || '0');
     });
     return {
-      employee_email: document.getElementById('employeeEmail').value,
+      employee_email: selectedProfileEmployeeEmail,
       ...(payrollSiteId ? {site_id: payrollSiteId, period: document.getElementById('period').value} : {}),
       salary_base: parseFloat(document.getElementById('salaryBase').value || '0'),
       payroll_scheme: document.getElementById('payrollProfileScheme')?.value || '',
@@ -697,21 +666,39 @@
         .forEach(control => { control.disabled = true; });
     }
     initializePeriodOptions();
-    loadEmployees();
     loadClients();
     document.getElementById('payrollProjectSelect').addEventListener('change', event => {
       const url = new URL(location.href);
       const tab = url.searchParams.get('payroll_tab');
       if (tab === 'gmiRecords') url.searchParams.set('period', document.getElementById('periodSelect').value);
-      if (tab === 'gmiSetup') url.searchParams.set('period', document.getElementById('period').value);
       if (event.target.value) url.searchParams.set('site_id', event.target.value);
       else url.searchParams.delete('site_id');
       ['client_id', 'gmi_site_id', 'gmi_after'].forEach(key => url.searchParams.delete(key));
       location.assign(url);
     });
-    document.getElementById('period').addEventListener('change', () => {
-      if (!payrollSiteId) return;
-      loadPayrollProfile(''); loadEmployees();
+    window.addEventListener('payroll-policy-scope-change', event => {
+      if (profileBusy) { event.preventDefault(); event.stopImmediatePropagation(); }
+    });
+    window.addEventListener('payroll-policy-binder-change', event => {
+      if (profileBusy) { event.preventDefault(); event.stopImmediatePropagation(); }
+    });
+    window.addEventListener('payroll-context-period-change', event => {
+      if (profileBusy) {
+        event.stopImmediatePropagation();
+        document.getElementById('pdContextPeriod').value = document.getElementById('period').value;
+        window.dispatchEvent(new CustomEvent('payroll-context-period-reverted', {
+          detail: {period: document.getElementById('period').value},
+        }));
+        return;
+      }
+      document.getElementById('period').value = event.detail?.period || '';
+    });
+    window.addEventListener('payroll-profile-employee-change', event => {
+      const detail = event.detail || {};
+      selectedProfileEmployeeEmail = detail.scope === 'employee' && String(detail.site_id) === String(payrollSiteId)
+        ? String(detail.employee_email || '').trim() : '';
+      document.getElementById('period').value = detail.period || document.getElementById('pdContextPeriod')?.value || '';
+      loadPayrollProfile(selectedProfileEmployeeEmail);
     });
 
     // Dropdown filter and live search initialization
@@ -839,21 +826,19 @@
 
     // Setup payroll collapse button
     document.getElementById('btnTogglePayrollSetup').addEventListener('click', () => {
-      setPayrollSetupOpen(true);
+      const isOpen = !document.getElementById('generateForm')?.hidden;
+      setPayrollSetupOpen(!isOpen);
     });
 
     // Cancel generate button
     document.getElementById('btnCancelGenerate').addEventListener('click', () => {
       document.getElementById('payrollGenerateForm').reset();
-      loadPayrollProfile('');
-    });
-
-    document.getElementById('employeeEmail').addEventListener('change', (event) => {
-      loadPayrollProfile(event.target.value);
+      document.getElementById('period').value = document.getElementById('pdContextPeriod')?.value || '';
+      loadPayrollProfile(selectedProfileEmployeeEmail);
     });
 
     document.getElementById('btnSavePayrollProfile').addEventListener('click', savePayrollProfile);
-    document.getElementById('btnRetryPayrollProfile').addEventListener('click', () => loadPayrollProfile(document.getElementById('employeeEmail').value));
+    document.getElementById('btnRetryPayrollProfile').addEventListener('click', () => loadPayrollProfile(selectedProfileEmployeeEmail));
     syncProfileControls();
 
     // Generate form submit
@@ -864,7 +849,7 @@
         return raw === undefined || raw === null || raw === '' ? null : parseFloat(raw);
       };
       const formData = {
-        employee_email: document.getElementById('employeeEmail').value,
+        employee_email: selectedProfileEmployeeEmail,
         period: document.getElementById('period').value,
         salary_base: parseFloat(document.getElementById('salaryBase').value),
         potongan_telat_rate: parseFloat(document.getElementById('potonganTelat').value),

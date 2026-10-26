@@ -44,18 +44,19 @@ def test_attendance_policy_ui_no_longer_contains_payroll_schedule_or_cutoff():
 def test_payroll_scheme_is_exposed_by_employee_payroll_profile_only():
     root = Path(__file__).resolve().parents[1]
     payroll_ui = (root / "templates/dashboard/admin_payroll.html").read_text(encoding="utf-8")
+    payroll_profile_ui = (root / "templates/dashboard/_payroll_existing_profile.html").read_text(encoding="utf-8")
     policy_ui = (root / "templates/dashboard/admin_policies.html").read_text(encoding="utf-8")
 
-    assert 'id="payrollProfileScheme"' in payroll_ui
-    assert 'value="PRORATED_ATTENDANCE"' in payroll_ui
-    assert 'value="FULL_MONTHLY_DEDUCTION"' in payroll_ui
-    assert "Ikuti konfigurasi sebelumnya" in payroll_ui
+    assert 'id="payrollProfileScheme"' in payroll_profile_ui
+    assert 'value="PRORATED_ATTENDANCE"' in payroll_profile_ui
+    assert 'value="FULL_MONTHLY_DEDUCTION"' in payroll_profile_ui
+    assert "Ikuti konfigurasi sebelumnya" in payroll_profile_ui
     assert 'name="payroll_scheme"' not in policy_ui
 
 
 def test_payroll_ui_places_schedule_and_cutoff_together():
     source = (Path(__file__).resolve().parents[1] / "templates/dashboard/admin_payroll.html").read_text(encoding="utf-8")
-    card = source.split('class="card payroll-cycle-cutoff-card"', 1)[1].split('</form>', 1)[0]
+    card = source.split('payroll-cycle-cutoff-card', 1)[1].split('</form>', 1)[0]
     assert "Skema Gaji &amp; Cutoff" in card
     assert 'name="payroll_schedule"' in card
     assert 'name="cutoff_day"' in card

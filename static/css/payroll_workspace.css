@@ -2473,6 +2473,19 @@ html[data-theme="light"] .payroll-workspace .payroll-summary-table[data-view-mod
     flex: 1;
   }
 }
+
+@media (max-width: 600px) {
+  .payroll-workspace .payroll-records-toolbar__left {
+    min-width: 0;
+    width: 100%;
+  }
+  .payroll-workspace .payroll-period-field,
+  .payroll-workspace .payroll-search-field {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+  }
+}
 /* ── Cutoff & Setup Panels Canonical Standard ── */
 .payroll-workspace .payroll-cutoff-form,
 .payroll-workspace .payroll-generate-form,

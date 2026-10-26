@@ -432,6 +432,14 @@ membuat atau mengubah rate Compensation. Jika Project belum dipilih, opsi Employ
 dinonaktifkan. Rekap Attendance tetap baca saja dan draft policy belum mengotorisasi
 perhitungan Payroll.
 
+Panel **Profil & Generate Payroll Existing** berada di Setup Payroll pada subtab
+Policy dan hanya tampil setelah scope Employee serta satu Employee dipilih.
+Panel ini memakai Employee dan periode dari pemilih Policy Payroll, tanpa pemilih
+Employee kedua. Endpoint profile dan Generate existing tetap memakai canonical
+Site, Employee, dan periode; penyimpanan profil tetap terpisah dari revisi
+policy DRAFT. Tab Pengaturan Existing hanya memuat Skema Gaji & Cutoff default
+tenant.
+
 Untuk Employee tanpa revisi sendiri, API dan form memakai nilai revisi Project
 terakhir pada Site + periode sebagai default, termasuk parameter BPJS dan treatment
 komponen. Simpan pertama membuat snapshot override Employee; nilai Project tetap
@@ -536,8 +544,8 @@ retirement guards, historical snapshots, export audit columns and compatibility
 contracts remain. Existing profile Overtime Rate remains an upstream Overtime
 input; Payroll consumes approved locked amounts and cannot override them here.
 
-Pengaturan Existing retains the current tenant calendar/cutoff and current Employee
-Payroll Profile. They are active inputs to the existing engine, separate from the
+Pengaturan Existing retains the current tenant calendar/cutoff. Setup Payroll's
+Employee-only existing profile remains an active input to the existing engine, separate from the
 proposed simultaneous GMI calendars and effective-dated Compensation foundation.
 **Simpan Profil & Generate** awaits successful profile persistence before invoking
 canonical Generate. Save failure never submits Generate; source failure after save

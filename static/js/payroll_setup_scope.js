@@ -12,6 +12,7 @@
   const scopeInputs = [...root.querySelectorAll('[data-pd-setup-scope]')];
   const binderButtons = [...root.querySelectorAll('[data-pd-binder-tab]')];
   const policyCard = root.querySelector('#pdProjectPolicyCard');
+  const profileCard = root.querySelector('#payrollSetupCard');
   const scopePicker = root.querySelector('#pdSetupScope');
   const policyFormPanel = root.querySelector('[data-pd-scope-panel="policy-form"]');
   const employeePanel = root.querySelector('[data-pd-scope-panel="employee"]');
@@ -52,9 +53,17 @@
   const requestBinderChange = binder => window.dispatchEvent(new CustomEvent(
     'payroll-policy-binder-change', {detail: {binder}, cancelable: true},
   ));
+  const notifyProfileSelection = () => {
+    const employee = employees.find(item => String(item.id) === selectedEmployeeId);
+    window.dispatchEvent(new CustomEvent('payroll-profile-employee-change', {detail: {
+      scope: activeScope, employee_id: employee?.id || '', employee_email: employee?.email || '',
+      site_id: siteId, period: periodInput.value,
+    }}));
+  };
 
   function updatePanels() {
     policyCard.hidden = activeBinder !== 'policy';
+    profileCard.hidden = activeBinder !== 'policy' || activeScope !== 'employee' || !selectedEmployeeId;
     scopePicker.hidden = activeBinder !== 'policy';
     policyFormPanel.hidden = activeBinder !== 'policy' || (activeScope === 'employee' && !selectedEmployeeId);
     employeePanel.hidden = activeBinder !== 'policy' || activeScope !== 'employee';
@@ -125,6 +134,7 @@
     }
     activeScope = nextScope;
     selectedEmployeeId = '';
+    notifyProfileSelection();
     scopeInputs.forEach(input => { input.checked = input.dataset.pdSetupScope === activeScope; });
     updatePanels();
     if (activeScope === 'employee') loadEmployees();
@@ -135,6 +145,7 @@
     cancelEmployeeRequests();
     clearAttendance();
     selectedEmployeeId = '';
+    notifyProfileSelection();
     updatePanels();
     employees = [];
     periodMeta = null;
@@ -181,7 +192,9 @@
       employees.forEach(employee => {
         const id = String(employee.id);
         const label = `${employee.name || 'Employee'} · ID ${id}`;
-        employeeSelect.append(option(id, label));
+        const choice = option(id, label);
+        choice.dataset.employeeEmail = employee.email || '';
+        employeeSelect.append(choice);
       });
       employeeSelect.disabled = employees.length === 0;
       employeeStatus.textContent = employees.length
@@ -196,6 +209,7 @@
         }
         selectedEmployeeId = employeeSelect.value;
         updatePanels();
+        notifyProfileSelection();
         await loadAttendance();
       } else if (preserveEmployeeId) {
         employeeStatus.textContent = 'Employee sebelumnya tidak memiliki Assignment pada periode baru. Pilih Employee yang tersedia.';
@@ -367,6 +381,9 @@
   scopeInputs.forEach(input => input.addEventListener('change', () => {
     if (input.checked) setScope(input.dataset.pdSetupScope);
   }));
+  document.querySelectorAll('[data-payroll-employee-scope]').forEach(button => {
+    button.addEventListener('click', () => setScope('employee'));
+  });
   employeeSelect.addEventListener('change', () => {
     const nextEmployeeId = String(employeeSelect.value || '');
     if (!requestPolicyScope('employee', nextEmployeeId)) {
@@ -375,6 +392,7 @@
     }
     selectedEmployeeId = nextEmployeeId;
     updatePanels();
+    notifyProfileSelection();
     loadAttendance();
   });
   employeeRetry.addEventListener('click', () => loadEmployees(selectedEmployeeId));

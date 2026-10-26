@@ -275,11 +275,16 @@ def test_global_project_browser_unprepared_setup_sources_records_and_reload(proj
         notice = page.locator('#payrollSetupScopeAlert')
         assert notice.count() == 0
         assert page.locator('.payroll-scope-card #payrollSetupScopeAlert, .payroll-scope-card .alert').count() == 0
-    page.locator('#btnTogglePayrollSetup').click()
-    assert [value for value in page.locator('#employeeEmail option').evaluate_all('(options) => options.map(o => o.value)') if value] == ['stage5@test.local']
+    page.locator('#gmiTabDesign').click()
+    assert page.locator('#payrollSetupCard').is_hidden()
+    page.locator('#pdContextPeriod').fill('2026-07')
+    page.locator('[data-pd-setup-scope="employee"]').check()
+    page.locator('#pdScopeEmployeeSelect option[value="50500"]').wait_for(state='attached')
+    assert page.locator('#employeeEmail').count() == 0
     with page.expect_response(lambda r: '/api/payroll/profile?' in r.url) as profile:
-        page.locator('#employeeEmail').select_option('stage5@test.local')
+        page.locator('#pdScopeEmployeeSelect').select_option('50500')
     assert profile.value.status == 200 and 'site_id=50300' in profile.value.url
+    assert page.locator('#payrollSetupCard').is_visible()
     page.locator('#salaryBase:enabled').wait_for()
     page.locator('#salaryBase').fill('6000000')
     with page.expect_response(lambda r: '/api/payroll/generate?site_id=50300' in r.url) as generated:

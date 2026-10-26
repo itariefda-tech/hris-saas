@@ -75216,7 +75216,8 @@ def _payroll_require_project_employee(user: User, site: dict, employee_email: st
 
 
 def _payroll_require_project_record(user: User, record: dict) -> None:
-    raw_site_id = request.args.get("site_id") or (request.is_json and request.get_json(silent=True) and request.get_json(silent=True).get("site_id"))
+    body = request.get_json(silent=True) if request.is_json else None
+    raw_site_id = request.args.get("site_id") or (body or {}).get("site_id")
     site = _payroll_selected_project(user, raw_site_id)
     record_site = int(record.get("site_id") or record.get("branch_id") or 0)
     if site and record_site != int(site["id"]):

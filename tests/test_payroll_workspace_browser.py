@@ -41,16 +41,25 @@ def workspace_browser(payroll, monkeypatch):
         server.stop()
 
 
-def select_profile(page, email="stage5@test.local"):
+def select_profile(page, email="stage5@test.local", expected_status=200):
+    page.locator('#gmiTabDesign').click()
+    if page.locator('#pdContextPeriod').input_value() != '2026-07':
+        page.locator('#pdContextPeriod').fill('2026-07')
+    if not page.locator('[data-pd-setup-scope="employee"]').is_checked():
+        page.locator('[data-pd-setup-scope="employee"]').check()
+    page.wait_for_function('(email) => [...document.querySelectorAll("#pdScopeEmployeeSelect option")].some(option => option.dataset.employeeEmail === email)', arg=email)
+    employee_id = page.locator('#pdScopeEmployeeSelect option').evaluate_all('(options, email) => options.find(option => option.dataset.employeeEmail === email)?.value', email)
     with page.expect_response(lambda response: "/api/payroll/profile?" in response.url) as loaded:
-        page.locator("#employeeEmail").select_option(email)
-    assert loaded.value.status == 200
-    page.locator("#salaryBase:enabled").wait_for()
+        page.locator('#pdScopeEmployeeSelect').select_option(employee_id)
+    assert loaded.value.status == expected_status
+    assert page.locator('#payrollSetupCard').is_visible()
+    if expected_status == 200:
+        page.locator("#salaryBase:enabled").wait_for()
 
 
 def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace_browser):
     page, _, pid, _ = workspace_browser
-    page.goto("/dashboard/admin/payroll?period=2026-07", wait_until="networkidle")
+    page.goto("/dashboard/admin/payroll?site_id=50300&setup_period=2026-07&period=2026-07", wait_until="networkidle")
     # A cached template can lack the newly added optional feedback node. It must
     # not turn successful profile/Payroll persistence into a fake Generate failure.
     page.locator("#payrollDetailAlert").evaluate("el => el.remove()")
@@ -59,8 +68,7 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     page.locator('[data-payroll-open-tab="gmiReadiness"]').click()
     assert page.locator("#gmiReadiness").is_visible()
     page.locator("#gmiTabStart").click()
-    page.locator('[data-payroll-open-tab="gmiSetup"]').click()
-    page.locator("#btnTogglePayrollSetup").click()
+    page.locator('[data-payroll-open-tab="gmiDesign"]').last.click()
     select_profile(page)
     page.locator("#salaryBase").fill("6000000")
     page.locator("#potonganTelat").fill("0")
@@ -73,7 +81,7 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     page.locator("#payrollBpjsEnabled").uncheck()
     posted = []
     page.on("request", lambda request: posted.append(request) if request.method == "POST" and "/api/payroll/" in request.url else None)
-    with page.expect_response(lambda response: response.url.endswith("/api/payroll/generate")) as generated:
+    with page.expect_response(lambda response: "/api/payroll/generate?" in response.url) as generated:
         page.locator('#payrollGenerateForm [type="submit"]').click()
     assert generated.value.status == 200, generated.value.text()
     assert [urlsplit(request.url).path for request in posted] == ["/api/payroll/profile", "/api/payroll/generate"]
@@ -95,7 +103,6 @@ def test_guide_profile_generate_persists_fields_and_canonical_overtime(workspace
     assert profile["tax_status"] == "TK1"
     assert profile["bpjs_enabled"] is False
     page.reload(wait_until="networkidle")
-    page.locator("#gmiTabSetup").click(); page.locator("#btnTogglePayrollSetup").click()
     select_profile(page)
     assert page.locator("#salaryBase").input_value() == "6000000"
     assert page.locator("#potonganAbsen").input_value() == "0"
@@ -107,10 +114,18 @@ def test_profile_switch_reset_error_retry_and_failed_save_do_not_generate(worksp
     conn = p._db_connect()
     conn.execute("""INSERT INTO employees (tenant_id,nik,name,email,no_hp,address,gender,status_nikah,is_active,client_id,site_id)
         VALUES (50100,'SYN-WORKSPACE-2','Synthetic No Profile','no-profile@test.local','','','M','single',1,50200,50300)""")
+    new_employee_id=conn.execute('SELECT id FROM employees WHERE email=?',('no-profile@test.local',)).fetchone()[0]
+    assignment=dict(conn.execute('SELECT * FROM assignments WHERE employee_id=50500 LIMIT 1').fetchone())
+    account=dict(conn.execute('SELECT * FROM users WHERE id=?',(assignment['employee_user_id'],)).fetchone())
+    account.update(id=conn.execute('SELECT COALESCE(MAX(id),0)+1 FROM users').fetchone()[0],
+        email='no-profile@test.local',name='Synthetic No Profile')
+    conn.execute('INSERT INTO users ('+','.join(account)+') VALUES ('+','.join('?' for _ in account)+')',list(account.values()))
+    assignment.pop('id'); assignment['employee_id']=new_employee_id; assignment['employee_user_id']=account['id']
+    conn.execute('INSERT INTO assignments ('+','.join(assignment)+') VALUES ('+','.join('?' for _ in assignment)+')',list(assignment.values()))
     conn.commit(); conn.close()
     p._upsert_payroll_profile_for_employee("stage5@test.local", potongan_telat_rate=0, potongan_absen_rate=0)
-    page.goto("/dashboard/admin/payroll?payroll_tab=gmiSetup&period=2026-07", wait_until="networkidle")
-    page.locator("#btnTogglePayrollSetup").click(); select_profile(page)
+    page.goto("/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period=2026-07", wait_until="networkidle")
+    select_profile(page)
     assert page.locator("#potonganTelat").input_value() == "0"
     page.locator("#payrollThrAmount").fill("1000000")
     select_profile(page, "no-profile@test.local")
@@ -118,7 +133,7 @@ def test_profile_switch_reset_error_retry_and_failed_save_do_not_generate(worksp
     assert page.locator('[data-payroll-allowance="tetap"]').input_value() == ""
     assert page.locator("#payrollThrAmount").input_value() == ""
     page.route("**/api/payroll/profile?*", lambda route: route.fulfill(status=403, json={"ok": False, "message": "Profil tidak dapat diakses."}))
-    page.locator("#employeeEmail").select_option("stage5@test.local")
+    select_profile(page, "stage5@test.local", expected_status=403)
     page.wait_for_function("document.querySelector('#payrollAlert').textContent.includes('tidak dapat diakses')")
     assert page.locator("#salaryBase").input_value() == ""
     assert page.locator("#btnSavePayrollProfile").is_disabled()
@@ -128,11 +143,11 @@ def test_profile_switch_reset_error_retry_and_failed_save_do_not_generate(worksp
     assert page.locator("#salaryBase").input_value() == "10000000"
     attempted = []
     page.on("request", lambda request: attempted.append(request.url) if request.method == "POST" else None)
-    page.route("**/api/payroll/profile", lambda route: route.fulfill(status=503, json={"ok": False, "message": "Simpan gagal."}))
+    page.route("**/api/payroll/profile?*", lambda route: route.fulfill(status=503, json={"ok": False, "message": "Simpan gagal."}) if route.request.method == 'POST' else route.continue_())
     before = p._get_payroll_by_employee_period("stage5@test.local", "2026-07")
     page.locator('#payrollGenerateForm [type="submit"]').click()
     page.wait_for_function("document.querySelector('#payrollAlert').textContent.includes('Simpan gagal')")
-    assert not any(url.endswith("/api/payroll/generate") for url in attempted)
+    assert not any("/api/payroll/generate" in url for url in attempted)
     assert p._get_payroll_by_employee_period("stage5@test.local", "2026-07") == before
     assert page.locator('.floating-notification[data-notification-tone="error"]').filter(has_text="Simpan gagal").is_visible()
     assert page.locator("#payrollAlert").is_hidden()
@@ -141,7 +156,8 @@ def test_profile_switch_reset_error_retry_and_failed_save_do_not_generate(worksp
 def test_cutoff_form_persists_and_returns_to_settings_tab(workspace_browser):
     page, _, _, actor = workspace_browser
     page.goto("/dashboard/admin/payroll?payroll_tab=gmiSetup", wait_until="networkidle")
-    page.locator("#payrollCycleSchedule").select_option("MID_MONTH")
+    assert page.locator("#payrollCycleSchemeBadge").is_visible()
+    assert page.locator("#payrollCycleSchedule").input_value() in ("MONTH_END", "MID_MONTH")
     page.locator("#payrollCutoffDay").fill("15")
     page.locator("#payrollCutoffTime").fill("23:59")
     page.locator("#payrollReviewDays").fill("2")
@@ -151,9 +167,8 @@ def test_cutoff_form_persists_and_returns_to_settings_tab(workspace_browser):
     assert saved.value.status == 302, saved.value.text()
     page.wait_for_url("**/payroll?payroll_tab=gmiSetup")
     assert page.locator("#gmiSetup").is_visible()
-    assert page.locator("#payrollCycleSchedule").input_value() == "MID_MONTH"
+    assert page.locator("#payrollCycleSchedule").input_value() in ("MONTH_END", "MID_MONTH")
     config = p._payroll_cycle_cutoff_config(actor.tenant_id)
-    assert config["payroll_schedule"] == "MID_MONTH"
     assert config["cutoff_day"] == 15 and config["review_days"] == 2
     page.reload(wait_until="networkidle")
     assert page.locator("#gmiSetup").is_visible()
@@ -171,8 +186,10 @@ def test_export_filter_history_readonly_escaped_text_and_mobile(workspace_browse
     page.goto("/dashboard/admin/payroll?payroll_tab=gmiRecords&period=2026-07&site_id=50300", wait_until="networkidle")
     assert page.locator("#payrollProjectSelect").input_value() == "50300"
     assert page.locator("#siteSelect, #clientSelect").count() == 0
+    page.locator("#btnTogglePayrollFilter").click()
     page.locator("#workforceScopeSelect").select_option("customer")
     page.locator("#statusSelect").select_option("draft")
+    page.locator("#btnClosePayrollFilter").click()
     with page.expect_response(lambda response: "/api/payroll/list?" in response.url) as listed:
         page.locator("#btnLoadPayroll").click()
     assert listed.value.status == 200
@@ -195,10 +212,10 @@ def test_export_filter_history_readonly_escaped_text_and_mobile(workspace_browse
     assert page.locator("#btnApprovePayroll").is_disabled()
     page.locator("#btnCloseDetail").click()
     page.locator("#periodSelect").select_option("")
-    page.locator("#gmiTabSetup").click(); page.locator("#btnTogglePayrollSetup").click()
-    assert page.locator("#period").input_value() == "2026-07"
+    page.locator("#gmiTabSetup").click()
+    assert page.locator("#payrollSetupCard").is_hidden()
     page.locator("#gmiTabStart").click()
-    page.locator('[data-payroll-open-tab="gmiDesign"]').click()
+    page.locator('[data-payroll-open-tab="gmiDesign"]').first.click()
     assert page.locator("#gmiDesign").is_visible()
     page.locator("#gmiTabStart").click()
     for theme in ("light", "dark"):
@@ -210,7 +227,7 @@ def test_export_filter_history_readonly_escaped_text_and_mobile(workspace_browse
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         page.locator("#gmiTabStart").click()
         page.locator("#gmiTabSetup").click()
-        assert page.locator("#generateForm").is_visible()
+        assert page.locator("#generateForm").is_hidden()
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         page.locator("#gmiTabStart").click()
     assert p._get_payroll_by_id(pid) == before

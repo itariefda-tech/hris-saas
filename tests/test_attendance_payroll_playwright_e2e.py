@@ -256,16 +256,13 @@ def test_canonical_attendance_to_payroll_browser_flow_persists_and_revalidates_a
             page.locator("[data-tso-period-status]").filter(has_text="locked").wait_for()
             assert page.locator('[data-tso-period-action="lock"]').count() == 0
 
-            page.goto(f"{base_url}/dashboard/admin/payroll", wait_until="networkidle")
-            page.locator("#gmiTabSetup").click()
-            page.locator("#btnTogglePayrollSetup").click()
-            page.locator(
-                f'#employeeEmail option[value="{seeded["employee_email"]}"]'
-            ).wait_for(state="attached")
-            page.locator("#employeeEmail").select_option(seeded["employee_email"])
-            page.locator("#period").fill(seeded["period"])
+            page.goto(f"{base_url}/dashboard/admin/payroll?payroll_tab=gmiDesign&site_id=50300&setup_period={seeded['period']}", wait_until="networkidle")
+            page.locator('[data-pd-setup-scope="employee"]').check()
+            page.locator(f'#pdScopeEmployeeSelect option[value="{seeded["employee_id"]}"]').wait_for(state="attached")
+            page.locator('#pdScopeEmployeeSelect').select_option(str(seeded['employee_id']))
+            page.locator('#salaryBase:enabled').wait_for()
             page.locator("#salaryBase").fill("5000000")
-            with page.expect_response(lambda response: response.url.endswith("/api/payroll/generate")) as payroll_response:
+            with page.expect_response(lambda response: "/api/payroll/generate?" in response.url) as payroll_response:
                 page.locator("#payrollGenerateForm button[type=submit]").click()
             assert payroll_response.value.status == 200, payroll_response.value.text()
             payroll = payroll_response.value.json()["data"]
