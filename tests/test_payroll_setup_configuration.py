@@ -6,7 +6,7 @@ import pytest
 import app as p
 from services.approval_routing import ensure_schema
 from services.payroll_compensation import CompensationService, install_schema as install_compensation
-from services.payroll_setup_configuration import SetupConfigurationService, SetupConfigurationError, install_schema, OTHER_CODES, program_defaults, empty_policy_components
+from services.payroll_setup_configuration import SetupConfigurationService, SetupConfigurationError, install_employee_policy_schema, install_schema, OTHER_CODES, program_defaults, empty_policy_components
 from tests.test_payroll_setup import payroll, pmr_setup  # noqa: F401
 
 
@@ -19,7 +19,7 @@ def configured_setup(pmr_setup):
         'tax_method':'GROSS','rounding':'HALF_UP_IDR','tax_rule_reference':'Disposable tax recommendation reference',
         'recommendation_reference':'Gross follows deduction trace; final non-statutory earning uses half-up IDR.'}
     (directory/'50100'/'50300.json').write_text(json.dumps(source),encoding='utf-8')
-    conn=p._db_connect();ensure_schema(conn);conn.commit();install_compensation(conn);install_schema(conn);install_schema(conn)
+    conn=p._db_connect();ensure_schema(conn);conn.commit();install_compensation(conn);install_schema(conn);install_employee_policy_schema(conn);install_employee_policy_schema(conn)
     pid=conn.execute("INSERT INTO positions(tenant_id,name,status,created_at) VALUES (50100,'Security Officer','ACTIVE',?)",(p._now_ts(),)).lastrowid
     pid2=conn.execute("INSERT INTO positions(tenant_id,name,status,created_at) VALUES (50100,'DANRU','ACTIVE',?)",(p._now_ts(),)).lastrowid
     conn.execute('UPDATE assignments SET position_id=? WHERE employee_id=50500 AND tenant_id=50100',(pid,))
@@ -83,9 +83,10 @@ def policy_payload(expected=0):
         components=empty_policy_components(),reason='Review observed Project policy.')
 
 
-def policy_api(fixture,method='GET',body=None,key='',site=50300):
+def policy_api(fixture,method='GET',body=None,key='',site=50300,employee_id=None):
     application,actor,_,_=fixture
-    with application.test_request_context(f'/api/payroll/setup/policy?site_id={site}&period=2026-07',method=method,json=body,headers={'Idempotency-Key':key}):
+    scope = '&scope=employee&employee_id='+str(employee_id) if employee_id is not None else '&scope=project'
+    with application.test_request_context(f'/api/payroll/setup/policy?site_id={site}&period=2026-07{scope}',method=method,json=body,headers={'Idempotency-Key':key}):
         p.session['user']={'tenant_id':actor.tenant_id}
         return application.make_response(application.view_functions['payroll_project_policy']())
 
@@ -138,6 +139,78 @@ def test_project_policy_form_revision_is_independent_of_rate_source_and_preserve
     assert conn.execute('SELECT COUNT(*) FROM payroll_setup_configuration_rate_links WHERE configuration_revision_id=?',(final['id'],)).fetchone()[0]==1
     assert policy_api(fixture).get_json()['data']['saved']['id']==final['id']
     assert not conn.execute('PRAGMA foreign_key_check').fetchall()
+
+
+def test_employee_policy_scope_saves_immutable_independent_revisions_and_review(configured_setup):
+    fixture,_,conn,_,_,other_site=configured_setup
+    compensation_counts_before=tuple(conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
+        for table in ('payroll_compensation_records','payroll_compensation_revisions'))
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id IN (50300,?)",(other_site,))
+    conn.commit()
+
+    initial=policy_api(fixture,employee_id=50500)
+    assert initial.status_code==200,initial.get_json()
+    assert initial.get_json()['data']['scope']=='employee'
+    assert initial.get_json()['data']['employee']['id']==50500
+    assert initial.get_json()['data']['saved'] is None
+
+    first_payload=policy_payload()
+    first=policy_api(fixture,'POST',first_payload,'employee-policy-50500-v1',employee_id=50500)
+    assert first.status_code==200,first.get_json()
+    assert first.get_json()['data']['scope']=='employee'
+    assert first.get_json()['data']['saved']['version_no']==1
+    assert first.get_json()['data']['saved']['settings']['project_policy']['project_schedule_days']=='21'
+    assert conn.execute('SELECT COUNT(*) FROM payroll_setup_employee_policy_revisions').fetchone()[0]==1
+
+    project=policy_api(fixture)
+    other_employee=policy_api(fixture,employee_id=50501)
+    assert project.get_json()['data']['saved'] is None
+    assert other_employee.get_json()['data']['saved'] is None
+    assert policy_api(fixture,employee_id=50500).get_json()['data']['saved']['id']==first.get_json()['data']['saved']['id']
+
+    second_payload=policy_payload(expected=1)
+    second_payload['settings']['tax_method']='NET'
+    second=policy_api(fixture,'POST',second_payload,'employee-policy-50500-v2',employee_id=50500)
+    assert second.status_code==200,second.get_json()
+    assert second.get_json()['data']['saved']['version_no']==2
+    independent=policy_api(fixture,'POST',policy_payload(),'employee-policy-50501-v1',employee_id=50501)
+    assert independent.status_code==200 and independent.get_json()['data']['saved']['version_no']==1
+
+    assert policy_api(fixture,employee_id=50500).get_json()['data']['saved']['settings']['tax_method']=='NET'
+    assert policy_api(fixture,employee_id=50501).get_json()['data']['saved']['settings']['tax_method']=='UNRESOLVED'
+    review=review_api(fixture)
+    assert review.status_code==200
+    employees=[draft for draft in review.get_json()['data']['drafts'] if draft['scope']=='EMPLOYEE']
+    by_id={draft['employee_id']:draft for draft in employees}
+    assert set(by_id)=={50500,50501}
+    assert by_id[50500]['version_no']==2
+    assert by_id[50501]['employee_name']=='Second fixture employee'
+    assert by_id[50501]['version_no']==1
+    assert tuple(conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
+        for table in ('payroll_compensation_records','payroll_compensation_revisions'))==compensation_counts_before
+
+    with pytest.raises(sqlite3.IntegrityError,match='payroll_setup_history_immutable'):
+        conn.execute("UPDATE payroll_setup_employee_policy_revisions SET reason='mutated' WHERE employee_id=50500")
+    conn.rollback()
+    denied=policy_api(fixture,employee_id=50500,site=other_site)
+    assert denied.status_code==403
+
+
+def test_employee_policy_storage_migration_is_explicit_and_actionable(configured_setup):
+    fixture,_,conn,_,_,_=configured_setup
+    conn.execute("UPDATE sites SET payroll_cutoff_scheme='MID_MONTH' WHERE id=50300 AND tenant_id=50100")
+    conn.execute('DROP TABLE payroll_setup_employee_policy_revisions')
+    conn.commit()
+
+    install_schema(conn)
+    assert not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payroll_setup_employee_policy_revisions'").fetchone()
+    unavailable=policy_api(fixture,employee_id=50500)
+    assert unavailable.status_code==503
+    assert unavailable.get_json()['reason']=='SETUP_EMPLOYEE_POLICY_MIGRATION_REQUIRED'
+
+    install_employee_policy_schema(conn)
+    assert conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payroll_setup_employee_policy_revisions'").fetchone()
+    assert policy_api(fixture,employee_id=50500).status_code==200
 
 
 def test_project_policy_rejects_unverified_confirmation_and_non_midmonth(configured_setup,monkeypatch):

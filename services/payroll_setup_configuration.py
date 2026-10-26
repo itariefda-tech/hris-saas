@@ -17,6 +17,7 @@ from services.payroll_setup import COMPONENTS
 
 VERSION = 'payroll.project-configuration.v1'
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261005_payroll_setup_employee_configuration.sql'
+EMPLOYEE_POLICY_MIGRATION = Path(__file__).resolve().parents[1] / 'migrations/20261026_payroll_employee_policy_revisions.sql'
 RATE_CODES = {c[0] for c in COMPONENTS}
 CATALOGUE = {c.code: c for c in proposed_gmi_components()}
 OTHER_CODES = set(CATALOGUE) - RATE_CODES
@@ -127,6 +128,44 @@ def install_schema(conn):
         conn.rollback(); raise
 
 
+def install_employee_policy_schema(conn):
+    """Install immutable Employee-scope policy revisions explicitly."""
+    if conn.in_transaction:
+        raise SetupConfigurationError('SETUP_MIGRATION_TRANSACTION_OPEN', 409)
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='payroll_setup_configuration_revisions'").fetchone():
+        raise SetupConfigurationError('SETUP_POLICY_MIGRATION_REQUIRED', 409)
+    statements, buffer = [], ''
+    for line in EMPLOYEE_POLICY_MIGRATION.read_text(encoding='utf-8').splitlines(True):
+        buffer += line
+        if sqlite3.complete_statement(buffer):
+            statements.append(buffer)
+            buffer = ''
+    if buffer.strip():
+        raise SetupConfigurationError('SETUP_MIGRATION_INCOMPLETE', 409)
+    conn.execute('PRAGMA foreign_keys=ON')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        for statement in statements:
+            conn.execute(statement)
+        expected = sqlite3.connect(':memory:')
+        try:
+            expected.executescript(EMPLOYEE_POLICY_MIGRATION.read_text(encoding='utf-8'))
+            table = 'payroll_setup_employee_policy_revisions'
+            for pragma in ('table_info', 'foreign_key_list', 'index_list'):
+                if [tuple(row) for row in conn.execute(f'PRAGMA {pragma}({table})')] != list(expected.execute(f'PRAGMA {pragma}({table})')):
+                    raise SetupConfigurationError('SETUP_EMPLOYEE_POLICY_SCHEMA_DRIFT', 409)
+            for kind, name, sql in expected.execute("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND type IN ('index','trigger')"):
+                row = conn.execute('SELECT sql FROM sqlite_master WHERE type=? AND name=?', (kind, name)).fetchone()
+                if not row or re.sub(r'\s+', '', row[0]) != re.sub(r'\s+', '', sql):
+                    raise SetupConfigurationError('SETUP_EMPLOYEE_POLICY_SCHEMA_DRIFT', 409)
+        finally:
+            expected.close()
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+
+
 class SetupConfigurationService:
     def __init__(self, conn, tenant_id, site_id, source):
         self.conn, self.tenant_id, self.site_id, self.source = conn, int(tenant_id), int(site_id), source
@@ -137,6 +176,11 @@ class SetupConfigurationService:
         if not record or 'EMPLOYEE_RATE' not in record[0]: return False
         return all(self.conn.execute('SELECT 1 FROM sqlite_master WHERE type=\'table\' AND name=?', (name,)).fetchone()
                    for name in ('payroll_setup_configuration_revisions', 'payroll_setup_configuration_rate_links', 'payroll_setup_configuration_employee_links', 'payroll_compensation_revisions'))
+
+    def employee_policy_available(self):
+        return bool(self.available() and self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='payroll_setup_employee_policy_revisions'"
+        ).fetchone())
 
     def _scope(self):
         site = self.conn.execute('SELECT id FROM sites WHERE id=? AND tenant_id=?', (self.site_id, self.tenant_id)).fetchone()
@@ -153,9 +197,41 @@ class SetupConfigurationService:
             (self.tenant_id, self.site_id, period)).fetchone()
         return self._read(row) if row else None
 
-    def policy_contract(self, period):
+    def _employee_scope(self, employee_id, period):
+        if type(employee_id) is not int or employee_id <= 0:
+            raise SetupConfigurationError('SETUP_EMPLOYEE_REQUIRED')
+        start, end = period_dates(period)
+        row = self.conn.execute('''SELECT e.id,e.name
+            FROM employees e
+            WHERE e.id=? AND e.tenant_id=? AND EXISTS (
+                SELECT 1 FROM assignments a JOIN sites s
+                  ON s.id=a.site_id AND s.tenant_id=a.tenant_id
+                WHERE a.employee_id=e.id AND a.tenant_id=e.tenant_id
+                  AND a.site_id=? AND upper(a.status) IN ('ACTIVE','ENDED')
+                  AND a.start_date<=? AND (a.end_date IS NULL OR a.end_date='' OR a.end_date>=?)
+            )''', (employee_id, self.tenant_id, self.site_id, end, start)).fetchone()
+        if not row:
+            raise SetupConfigurationError('SETUP_EMPLOYEE_SCOPE_DENIED', 403)
+        return dict(row)
+
+    def latest_employee_policy(self, period, employee_id):
+        period_dates(period)
         self._scope()
-        saved = self.latest(period)
+        self._employee_scope(employee_id, period)
+        if not self.employee_policy_available():
+            raise SetupConfigurationError('SETUP_EMPLOYEE_POLICY_MIGRATION_REQUIRED', 503)
+        row = self.conn.execute('''SELECT * FROM payroll_setup_employee_policy_revisions
+            WHERE tenant_id=? AND site_id=? AND employee_id=? AND period=?
+            ORDER BY version_no DESC LIMIT 1''',
+            (self.tenant_id, self.site_id, employee_id, period)).fetchone()
+        return self._read(row) if row else None
+
+    def policy_contract(self, period, employee_id=None):
+        self._scope()
+        if employee_id is None:
+            saved = self.latest(period)
+        else:
+            saved = self.latest_employee_policy(period, employee_id)
         settings = saved['settings'] if saved else empty_policy_settings(period)
         return dict(period=period, saved=saved, settings=settings,
                     project_policy={**project_policy_defaults(), **settings.get('project_policy', {})},
@@ -164,10 +240,13 @@ class SetupConfigurationService:
                     storage_available=self.available(), state='DRAFT',
                     can_calculate_payroll=False)
 
-    def save_policy_draft(self, actor_id, payload, request_key):
-        """Append an effective Project policy draft without fabricating employee rates."""
+    def save_policy_draft(self, actor_id, payload, request_key, employee_id=None):
+        """Append a Project- or Employee-scoped policy draft without writing rates."""
         self._scope()
-        if not self.available(): raise SetupConfigurationError('SETUP_MIGRATION_REQUIRED', 503)
+        if employee_id is None:
+            if not self.available(): raise SetupConfigurationError('SETUP_MIGRATION_REQUIRED', 503)
+        elif not self.employee_policy_available():
+            raise SetupConfigurationError('SETUP_EMPLOYEE_POLICY_MIGRATION_REQUIRED', 503)
         if self.conn.in_transaction: raise SetupConfigurationError('SETUP_TRANSACTION_OPEN', 409)
         if not self.conn.execute('SELECT 1 FROM users WHERE id=? AND tenant_id=?', (actor_id, self.tenant_id)).fetchone():
             raise SetupConfigurationError('SETUP_ACTOR_SCOPE_DENIED', 403)
@@ -175,6 +254,8 @@ class SetupConfigurationService:
             raise SetupConfigurationError('SETUP_INVALID_PAYLOAD')
         period = payload['period']
         start, end = period_dates(period)
+        if employee_id is not None:
+            self._employee_scope(employee_id, period)
         if type(payload['expected_version']) is not int or payload['expected_version'] < 0:
             raise SetupConfigurationError('SETUP_INVALID_VERSION')
         if not re.fullmatch(r'[A-Za-z0-9._:-]{8,200}', str(request_key)):
@@ -240,28 +321,46 @@ class SetupConfigurationService:
         normalized = {'period':period,'expected_version':payload['expected_version'], 'settings':incoming,
                       'project_policy':policy, 'components':sorted(components,key=lambda row:row['code']), 'reason':reason.strip()}
         key_hash = hashlib.sha256(request_key.encode()).hexdigest()
-        payload_hash = digest({'actor_id':actor_id,'site_id':self.site_id,'payload':normalized})
+        if employee_id is None:
+            payload_hash = digest({'actor_id':actor_id,'site_id':self.site_id,'payload':normalized})
+            table = 'payroll_setup_configuration_revisions'
+        else:
+            payload_hash = digest({'actor_id':actor_id,'site_id':self.site_id,'employee_id':employee_id,'payload':normalized})
+            table = 'payroll_setup_employee_policy_revisions'
         self.conn.execute('BEGIN IMMEDIATE')
         try:
-            receipt = self.conn.execute('SELECT * FROM payroll_setup_configuration_revisions WHERE tenant_id=? AND request_key_hash=?', (self.tenant_id,key_hash)).fetchone()
+            receipt = self.conn.execute(f'SELECT * FROM {table} WHERE tenant_id=? AND request_key_hash=?', (self.tenant_id,key_hash)).fetchone()
             if receipt:
                 if receipt['payload_hash'] != payload_hash: raise SetupConfigurationError('SETUP_REQUEST_KEY_REUSED',409)
                 result = self._read(receipt); self.conn.rollback(); return result
-            latest = self.latest(period)
+            latest = self.latest(period) if employee_id is None else self.latest_employee_policy(period, employee_id)
             if (latest['version_no'] if latest else 0) != payload['expected_version']:
                 raise SetupConfigurationError('SETUP_STALE_VERSION',409)
             settings = {**(latest['settings'] if latest else empty_policy_settings(period)), **incoming,
                         'effective_from':start, 'effective_to':end, 'project_policy':policy}
-            rate_setups = [{k:v for k,v in slot.items() if k not in ('compensation_status','compensation_state_revision','values','source_current')}
-                           for slot in latest['rate_setups']] if latest else []
-            fingerprint = latest['source_fingerprint'] if latest else f'policy:{self.tenant_id}:{self.site_id}:{period}'
-            cur = self.conn.execute('''INSERT INTO payroll_setup_configuration_revisions
-                (tenant_id,site_id,period,version_no,previous_revision_id,source_fingerprint,settings_json,
-                 components_json,rate_setups_json,reason,created_by_user_id,created_at,request_key_hash,payload_hash)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-                (self.tenant_id,self.site_id,period,payload['expected_version']+1,latest['id'] if latest else None,
-                 fingerprint,dump(settings),dump(normalized['components']),
-                 dump(rate_setups),reason.strip(),actor_id,datetime.now(timezone.utc).isoformat(),key_hash,payload_hash))
+            rate_setups = ([{k:v for k,v in slot.items() if k not in ('compensation_status','compensation_state_revision','values','source_current')}
+                            for slot in latest['rate_setups']] if latest else []) if employee_id is None else []
+            fingerprint = latest['source_fingerprint'] if latest else (
+                f'policy:{self.tenant_id}:{self.site_id}:{period}' if employee_id is None
+                else f'policy:{self.tenant_id}:{self.site_id}:employee:{employee_id}:{period}')
+            created_at = datetime.now(timezone.utc).isoformat()
+            if employee_id is None:
+                cur = self.conn.execute('''INSERT INTO payroll_setup_configuration_revisions
+                    (tenant_id,site_id,period,version_no,previous_revision_id,source_fingerprint,settings_json,
+                     components_json,rate_setups_json,reason,created_by_user_id,created_at,request_key_hash,payload_hash)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                    (self.tenant_id,self.site_id,period,payload['expected_version']+1,latest['id'] if latest else None,
+                     fingerprint,dump(settings),dump(normalized['components']),dump(rate_setups),reason.strip(),
+                     actor_id,created_at,key_hash,payload_hash))
+            else:
+                cur = self.conn.execute('''INSERT INTO payroll_setup_employee_policy_revisions
+                    (tenant_id,site_id,employee_id,period,version_no,previous_revision_id,source_fingerprint,
+                     settings_json,components_json,rate_setups_json,reason,created_by_user_id,created_at,
+                     request_key_hash,payload_hash)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                    (self.tenant_id,self.site_id,employee_id,period,payload['expected_version']+1,
+                     latest['id'] if latest else None,fingerprint,dump(settings),dump(normalized['components']),
+                     dump(rate_setups),reason.strip(),actor_id,created_at,key_hash,payload_hash))
             for slot in rate_setups:
                 if slot.get('employee_id'):
                     self.conn.execute('INSERT INTO payroll_setup_configuration_employee_links VALUES (?,?,?,?,?,?)',
@@ -269,26 +368,37 @@ class SetupConfigurationService:
                 else:
                     self.conn.execute('INSERT INTO payroll_setup_configuration_rate_links VALUES (?,?,?,?,?)',
                                       (cur.lastrowid,self.tenant_id,slot['rate_key'],slot['position_id'],slot['compensation_revision_id']))
-            result = self._read(self.conn.execute('SELECT * FROM payroll_setup_configuration_revisions WHERE id=?',(cur.lastrowid,)).fetchone())
+            result = self._read(self.conn.execute(f'SELECT * FROM {table} WHERE id=?',(cur.lastrowid,)).fetchone())
             self.conn.commit(); return result
         except Exception:
             self.conn.rollback(); raise
 
     @staticmethod
     def list_review_drafts(conn, tenant_id, period, site_id=None):
-        """Read only policy review projections, optionally scoped to one canonical Site."""
+        """Read Project and Employee policy drafts for a period and optional Site."""
         period_dates(period)
         conn.row_factory = sqlite3.Row
         site_filter = ' AND r.site_id=?' if site_id is not None else ''
         params = (int(tenant_id), period, int(site_id)) if site_id is not None else (int(tenant_id), period)
-        rows = conn.execute('''SELECT r.*,s.name AS site_name FROM payroll_setup_configuration_revisions r
+        project_rows = conn.execute('''SELECT r.*,s.name AS site_name FROM payroll_setup_configuration_revisions r
             JOIN sites s ON s.id=r.site_id AND s.tenant_id=r.tenant_id
             WHERE r.tenant_id=? AND r.period=?''' + site_filter + '''
               AND r.version_no=(SELECT MAX(latest.version_no) FROM payroll_setup_configuration_revisions latest
                   WHERE latest.tenant_id=r.tenant_id AND latest.site_id=r.site_id AND latest.period=r.period)
             ORDER BY s.name,s.id''', params).fetchall()
-        result = []
-        for row in rows:
+        employee_rows = []
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='payroll_setup_employee_policy_revisions'").fetchone():
+            employee_rows = conn.execute('''SELECT r.*,s.name AS site_name,e.name AS employee_name
+                FROM payroll_setup_employee_policy_revisions r
+                JOIN sites s ON s.id=r.site_id AND s.tenant_id=r.tenant_id
+                JOIN employees e ON e.id=r.employee_id AND e.tenant_id=r.tenant_id
+                WHERE r.tenant_id=? AND r.period=?''' + site_filter + '''
+                  AND r.version_no=(SELECT MAX(latest.version_no) FROM payroll_setup_employee_policy_revisions latest
+                      WHERE latest.tenant_id=r.tenant_id AND latest.site_id=r.site_id
+                        AND latest.employee_id=r.employee_id AND latest.period=r.period)
+                ORDER BY s.name,s.id,e.name,e.id''', params).fetchall()
+
+        def project_row(row, scope, employee_id=None, employee_name=None):
             service = SetupConfigurationService(conn, tenant_id, row['site_id'],
                 {'tenant_id': int(tenant_id), 'site_id': row['site_id'], 'fingerprint': row['source_fingerprint']})
             saved = service._read(row)
@@ -306,13 +416,15 @@ class SetupConfigurationService:
                 if program['program'] == 'JKK' and not program['risk_class']:
                     unresolved = True
                 programs.append({'program': program['program'], 'status': 'OPEN' if unresolved else 'REVIEW'})
-            result.append({
-                'id': saved['id'], 'site_id': row['site_id'], 'site_name': row['site_name'],
+            return {
+                'id': saved['id'], 'scope': scope, 'site_id': row['site_id'], 'site_name': row['site_name'],
+                'employee_id': employee_id, 'employee_name': employee_name,
                 'period': period, 'effective_from': settings['effective_from'], 'effective_to': settings['effective_to'],
                 'version_no': saved['version_no'], 'state': saved['state'],
                 'rate_setup_count': len(saved['rate_setups']),
                 'employee_link_count': conn.execute('''SELECT COUNT(*) FROM payroll_setup_configuration_employee_links
-                    WHERE tenant_id=? AND configuration_revision_id=?''', (int(tenant_id), saved['id'])).fetchone()[0],
+                    WHERE tenant_id=? AND configuration_revision_id=?''', (int(tenant_id), saved['id'])).fetchone()[0]
+                    if scope == 'PROJECT' else 0,
                 'settings': {key: settings[key] for key in ('pay_date','rounding','absence_method','tax_method','tax_rule_reference','bpjs_rule_reference')},
                 'project_policy': {**project_policy_defaults(), **settings.get('project_policy', {})},
                 'project_policy_open_count': sum(
@@ -325,8 +437,12 @@ class SetupConfigurationService:
                     'canonical': sum(component['mode'] == 'CANONICAL' for component in components),
                     'reference': sum(component['mode'] == 'REFERENCE' for component in components),
                 },
-            })
-        return result
+            }
+
+        result = [project_row(row, 'PROJECT') for row in project_rows]
+        result.extend(project_row(row, 'EMPLOYEE', row['employee_id'], row['employee_name']) for row in employee_rows)
+        return sorted(result, key=lambda item: (
+            item['site_name'].casefold(), item['scope'] != 'PROJECT', item['employee_name'] or ''))
 
     def _read(self, row):
         data = {key: row[key] for key in ('id', 'version_no', 'state', 'period', 'reason', 'source_fingerprint', 'created_at')}

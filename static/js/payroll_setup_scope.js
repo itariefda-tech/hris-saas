@@ -1,0 +1,405 @@
+(() => {
+  'use strict';
+
+  const root = document.getElementById('gmiDesign');
+  if (!root || root.dataset.scopeInitialized) return;
+  root.dataset.scopeInitialized = '1';
+
+  const workspace = document.getElementById('payrollWorkspace');
+  const siteId = String(root.dataset.siteId || workspace?.dataset.siteId || '').trim();
+  const periodInput = root.querySelector('#pdContextPeriod');
+  const rangeLabel = root.querySelector('#pdContextRange');
+  const scopeInputs = [...root.querySelectorAll('[data-pd-setup-scope]')];
+  const binderButtons = [...root.querySelectorAll('[data-pd-binder-tab]')];
+  const policyCard = root.querySelector('#pdProjectPolicyCard');
+  const scopePicker = root.querySelector('#pdSetupScope');
+  const policyFormPanel = root.querySelector('[data-pd-scope-panel="policy-form"]');
+  const employeePanel = root.querySelector('[data-pd-scope-panel="employee"]');
+  const reviewPanel = root.querySelector('[data-pd-binder-panel="review"]');
+  const employeeSelect = root.querySelector('#pdScopeEmployeeSelect');
+  const employeeStatus = root.querySelector('#pdScopeEmployeeStatus');
+  const employeeRetry = root.querySelector('#pdScopeEmployeeRetry');
+  const attendancePanel = root.querySelector('#pdScopeAttendancePanel');
+  const attendanceStatus = root.querySelector('#pdScopeAttendanceStatus');
+  const attendanceRetry = root.querySelector('#pdScopeAttendanceRetry');
+  const reviewStatus = root.querySelector('#pdReviewStatus');
+  const reviewRows = root.querySelector('#pdReviewDraftRows');
+  const reviewReload = root.querySelector('#pdReviewReload');
+
+  let activeBinder = 'policy';
+  let activeScope = 'project';
+  let employees = [];
+  let periodMeta = null;
+  let selectedEmployeeId = '';
+  let employeeGeneration = 0;
+  let attendanceGeneration = 0;
+  let reviewGeneration = 0;
+  let employeeController;
+  let attendanceController;
+
+  const element = (tag, text, attrs = {}) => {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+    return node;
+  };
+  const option = (value, text) => element('option', text, { value });
+  const validPeriod = () => /^\d{4}-\d{2}$/.test(periodInput.value);
+  const requestPolicyScope = (scope, employeeId = '') => window.dispatchEvent(new CustomEvent(
+    'payroll-policy-scope-change',
+    {detail: {scope, employee_id: employeeId || '', site_id: siteId, period: periodInput.value}, cancelable: true},
+  ));
+  const requestBinderChange = binder => window.dispatchEvent(new CustomEvent(
+    'payroll-policy-binder-change', {detail: {binder}, cancelable: true},
+  ));
+
+  function updatePanels() {
+    policyCard.hidden = activeBinder !== 'policy';
+    scopePicker.hidden = activeBinder !== 'policy';
+    policyFormPanel.hidden = activeBinder !== 'policy' || (activeScope === 'employee' && !selectedEmployeeId);
+    employeePanel.hidden = activeBinder !== 'policy' || activeScope !== 'employee';
+    reviewPanel.hidden = activeBinder !== 'review';
+  }
+
+  async function getJson(url, signal) {
+    const response = await fetch(url, {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.ok) {
+      throw new Error(payload.reason || payload.message || 'Permintaan tidak dapat diproses.');
+    }
+    return payload;
+  }
+
+  function formatRange(start, end) {
+    return start && end ? `${start} — ${end}` : '—';
+  }
+
+  function cancelEmployeeRequests() {
+    ++employeeGeneration;
+    ++attendanceGeneration;
+    employeeController?.abort();
+    attendanceController?.abort();
+    employeeRetry.hidden = true;
+    attendanceRetry.disabled = true;
+  }
+
+  function clearAttendance(message = 'Pilih Employee untuk melihat rekap Attendance.') {
+    ++attendanceGeneration;
+    attendanceController?.abort();
+    attendancePanel.hidden = true;
+    ['pdScopeScheduledDays', 'pdScopeObservedDays', 'pdScopeFinalDays']
+      .forEach(id => { root.querySelector(`#${id}`).textContent = '—'; });
+    root.querySelector('#pdScopeAttendanceEmployee').textContent = '';
+    attendanceStatus.textContent = message;
+    attendanceStatus.setAttribute('role', 'status');
+    attendanceRetry.disabled = true;
+  }
+
+  function setBinder(name) {
+    const nextBinder = name === 'review' ? 'review' : 'policy';
+    if (nextBinder !== activeBinder && !requestBinderChange(nextBinder)) return;
+    activeBinder = nextBinder;
+    binderButtons.forEach((button, index) => {
+      const active = button.dataset.pdBinderTab === activeBinder;
+      button.classList.toggle('primary', active);
+      button.classList.toggle('secondary', !active);
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+    });
+    updatePanels();
+    if (activeBinder === 'review') loadReviewDrafts();
+    else if (activeScope === 'employee') loadEmployees(selectedEmployeeId);
+  }
+
+  function setScope(name) {
+    const nextScope = name === 'employee' && siteId ? 'employee' : 'project';
+    if (nextScope !== activeScope && !requestPolicyScope(nextScope)) {
+      scopeInputs.forEach(input => { input.checked = input.dataset.pdSetupScope === activeScope; });
+      return;
+    }
+    activeScope = nextScope;
+    selectedEmployeeId = '';
+    scopeInputs.forEach(input => { input.checked = input.dataset.pdSetupScope === activeScope; });
+    updatePanels();
+    if (activeScope === 'employee') loadEmployees();
+    else cancelEmployeeRequests();
+  }
+
+  async function loadEmployees(preserveEmployeeId = '') {
+    cancelEmployeeRequests();
+    clearAttendance();
+    selectedEmployeeId = '';
+    updatePanels();
+    employees = [];
+    periodMeta = null;
+    employeeSelect.replaceChildren(option('', 'Memuat daftar Employee…'));
+
+    if (!siteId) {
+      employeeSelect.replaceChildren(option('', 'Pilih Project terlebih dahulu'));
+      employeeSelect.disabled = true;
+      employeeStatus.textContent = 'Pilih satu Project pada filter Payroll di atas.';
+      return;
+    }
+    if (!validPeriod()) {
+      employeeSelect.replaceChildren(option('', 'Pilih periode Payroll yang valid'));
+      employeeSelect.disabled = true;
+      employeeStatus.textContent = 'Pilih periode Payroll yang valid untuk memuat daftar Employee.';
+      rangeLabel.textContent = 'Periode Project belum valid';
+      return;
+    }
+
+    const generation = ++employeeGeneration;
+    employeeController = new AbortController();
+    const controller = employeeController;
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    employeeSelect.disabled = true;
+    employeeRetry.hidden = true;
+    employeeStatus.textContent = 'Memuat Employee dari Assignment Project dan periode efektif…';
+    employeeStatus.setAttribute('role', 'status');
+    rangeLabel.textContent = 'Mengambil cutoff Project…';
+
+    const url = new URL(root.dataset.projectEmployeesEndpoint, location.origin);
+    url.searchParams.set('site_id', siteId);
+    url.searchParams.set('period', periodInput.value);
+    try {
+      const payload = await getJson(url, controller.signal);
+      if (generation !== employeeGeneration) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.meta?.period_start || '') || !/^\d{4}-\d{2}-\d{2}$/.test(payload.meta?.period_end || '')) {
+        throw new Error('Rentang Payroll Project tidak tersedia.');
+      }
+      employees = Array.isArray(payload.data) ? payload.data : [];
+      periodMeta = payload.meta || null;
+      const range = formatRange(periodMeta?.period_start, periodMeta?.period_end);
+      rangeLabel.textContent = `Periode efektif ${range}`;
+      employeeSelect.replaceChildren(option('', employees.length ? 'Pilih Employee' : 'Tidak ada Employee pada periode ini'));
+      employees.forEach(employee => {
+        const id = String(employee.id);
+        const label = `${employee.name || 'Employee'} · ID ${id}`;
+        employeeSelect.append(option(id, label));
+      });
+      employeeSelect.disabled = employees.length === 0;
+      employeeStatus.textContent = employees.length
+        ? ''
+        : 'Tidak ada Employee dengan Assignment yang mencakup periode efektif ini.';
+      if (preserveEmployeeId && employees.some(item => String(item.id) === String(preserveEmployeeId))) {
+        employeeSelect.value = String(preserveEmployeeId);
+        if (!requestPolicyScope('employee', employeeSelect.value)) {
+          employeeSelect.value = '';
+          employeeStatus.textContent = 'Perubahan policy belum disimpan. Pilih Employee kembali setelah menyimpan atau membuang perubahan.';
+          return;
+        }
+        selectedEmployeeId = employeeSelect.value;
+        updatePanels();
+        await loadAttendance();
+      } else if (preserveEmployeeId) {
+        employeeStatus.textContent = 'Employee sebelumnya tidak memiliki Assignment pada periode baru. Pilih Employee yang tersedia.';
+      }
+    } catch (error) {
+      if (generation !== employeeGeneration) return;
+      employees = [];
+      periodMeta = null;
+      employeeSelect.replaceChildren(option('', 'Daftar Employee gagal dimuat'));
+      employeeSelect.disabled = true;
+      employeeStatus.textContent = `Daftar Employee tidak dapat dimuat: ${error.name === 'AbortError' ? 'waktu tunggu habis.' : error.message} Coba muat ulang.`;
+      employeeStatus.setAttribute('role', 'alert');
+      employeeRetry.hidden = false;
+    } finally {
+      clearTimeout(timeout);
+      if (generation === employeeGeneration) employeeSelect.disabled = employees.length === 0;
+    }
+  }
+
+  async function loadAttendance() {
+    const employee = employees.find(item => String(item.id) === String(employeeSelect.value));
+    selectedEmployeeId = employee ? String(employee.id) : '';
+    if (!employee || !periodMeta?.period_start || !periodMeta?.period_end) {
+      clearAttendance();
+      return;
+    }
+
+    ++attendanceGeneration;
+    attendanceController?.abort();
+    const generation = attendanceGeneration;
+    attendanceController = new AbortController();
+    const controller = attendanceController;
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    attendancePanel.hidden = false;
+    attendanceRetry.disabled = true;
+    ['pdScopeScheduledDays', 'pdScopeObservedDays', 'pdScopeFinalDays']
+      .forEach(id => { root.querySelector(`#${id}`).textContent = '—'; });
+    root.querySelector('#pdScopeAttendanceEmployee').textContent = `${employee.name || 'Employee'} · ID ${employee.id}`;
+    attendanceStatus.textContent = 'Memuat rekap dari Attendance…';
+    attendanceStatus.setAttribute('role', 'status');
+
+    const url = new URL(root.dataset.attendanceEndpoint, location.origin);
+    url.searchParams.set('site_id', siteId);
+    url.searchParams.set('employee_id', String(employee.id));
+    url.searchParams.set('start_date', periodMeta.period_start);
+    url.searchParams.set('end_date', periodMeta.period_end);
+    try {
+      const payload = await getJson(url, controller.signal);
+      if (generation !== attendanceGeneration) return;
+      const data = payload.data;
+      const schedule = data.schedule || {};
+      const attendance = data.attendance || {};
+      root.querySelector('#pdScopeScheduledDays').textContent = schedule.available ? String(schedule.scheduled_work_days) : '—';
+      root.querySelector('#pdScopeObservedDays').textContent = attendance.available ? String(attendance.observed_present_days) : '—';
+      root.querySelector('#pdScopeFinalDays').textContent = attendance.final_summary ? String(attendance.final_summary.present_days) : '—';
+      attendanceStatus.textContent = `${data.period_start} → ${data.period_end}. ` +
+        (data.database_available ? 'Sumber database Attendance. ' : 'Sumber database belum lengkap; tidak menggunakan fallback Excel. ') +
+        (attendance.status === 'FINAL'
+          ? 'Attendance final tersedia; approval/lock Timesheet dan Overtime tetap diperlukan.'
+          : `Attendance belum final lengkap (${attendance.final_calculation_days || 0} hari final). Check-in adalah bukti operasional sementara.`) +
+        (schedule.unresolved_days ? ` ${schedule.unresolved_days} hari roster perlu ditinjau.` : '');
+    } catch (error) {
+      if (generation !== attendanceGeneration) return;
+      attendanceStatus.textContent = `Rekap Attendance tidak dapat dimuat: ${error.name === 'AbortError' ? 'waktu tunggu habis.' : error.message} Coba muat ulang. Tidak ada fallback Excel.`;
+      attendanceStatus.setAttribute('role', 'alert');
+    } finally {
+      clearTimeout(timeout);
+      if (generation === attendanceGeneration) attendanceRetry.disabled = false;
+    }
+  }
+
+  const reviewLabels = {
+    pay_date: 'Tanggal bayar', rounding: 'Pembulatan', absence_method: 'Metode absen',
+    tax_method: 'Metode PPh21', tax_rule_reference: 'Referensi aturan PPh21',
+    bpjs_rule_reference: 'Referensi aturan BPJS',
+  };
+  function reviewMessage(text) {
+    const row = element('tr');
+    row.append(element('td', text, { colspan: '6' }));
+    return row;
+  }
+  function reviewDetails(draft) {
+    const details = element('details');
+    details.append(element('summary', 'Lihat policy'));
+    const list = element('ul');
+    const policy = draft.project_policy || {};
+    list.append(element('li', `Project Schedule: ${policy.project_schedule_days || 'Open'} hari · ${policy.project_schedule_status || 'UNRESOLVED'}`));
+    list.append(element('li', `Corp Rate: ${policy.corp_rate_formula || 'Open'} · ${policy.corp_rate_status || 'UNRESOLVED'}`));
+    list.append(element('li', `Daily: ${policy.daily_treatment || 'Open'} · ${policy.daily_status || 'UNRESOLVED'}`));
+    list.append(element('li', `Lembur eksternal: ${policy.external_overtime_treatment || 'Open'} · ${policy.external_overtime_status || 'UNRESOLVED'}`));
+    if (policy.source_reference) list.append(element('li', `Bukti policy: ${policy.source_reference}`));
+    Object.entries(reviewLabels).forEach(([key, label]) => {
+      const value = draft.settings[key];
+      list.append(element('li', `${label}: ${!value || value === 'UNRESOLVED' ? 'Belum diverifikasi' : value}`));
+    });
+    (draft.bpjs_programs || []).forEach(program => list.append(element('li', `BPJS ${program.program}: ${program.status === 'OPEN' ? 'parameter masih terbuka' : 'siap ditinjau'}`)));
+    (draft.components || []).forEach(component => {
+      const state = component.mode === 'UNRESOLVED' ? 'perlu verifikasi' : component.mode === 'CANONICAL' ? 'sumber operasional' : 'referensi saja';
+      list.append(element('li', `${component.name}: ${state}${component.reference ? ` — ${component.reference}` : ''}`));
+    });
+    details.append(list);
+    return details;
+  }
+
+  async function loadReviewDrafts() {
+    const generation = ++reviewGeneration;
+    const period = periodInput.value;
+    if (!/^\d{4}-\d{2}$/.test(period)) {
+      reviewStatus.textContent = 'Pilih bulan periode yang valid.';
+      reviewRows.replaceChildren();
+      return;
+    }
+    reviewRows.replaceChildren(reviewMessage('Memuat draft review…'));
+    reviewStatus.textContent = siteId
+      ? 'Memuat draft review untuk Project terpilih…'
+      : 'Memuat draft review seluruh Project tenant…';
+    reviewReload.disabled = true;
+    const url = new URL(root.dataset.reviewEndpoint, location.origin);
+    url.searchParams.set('period', period);
+    if (siteId) url.searchParams.set('site_id', siteId);
+    try {
+      const payload = await getJson(url);
+      if (generation !== reviewGeneration) return;
+      const drafts = Array.isArray(payload.data?.drafts) ? payload.data.drafts : [];
+      reviewRows.replaceChildren();
+      if (!drafts.length) {
+        reviewRows.append(reviewMessage(siteId
+          ? 'Belum ada draft policy untuk Project terpilih pada periode ini.'
+          : 'Belum ada draft policy untuk periode ini.'));
+        reviewStatus.textContent = `Tidak ada draft review untuk ${siteId ? 'Project terpilih dan ' : ''}periode ${period}.`;
+        return;
+      }
+      drafts.forEach(draft => {
+        const row = element('tr');
+        const scopeLabel = draft.scope === 'EMPLOYEE'
+          ? `Employee · ${draft.employee_name || `ID ${draft.employee_id}`} · ${draft.site_name}`
+          : `Project · ${draft.site_name}`;
+        row.append(element('td', scopeLabel));
+        row.append(element('td', `${draft.effective_from} — ${draft.effective_to}`));
+        row.append(element('td', `v${draft.version_no} · ${draft.state}`));
+        row.append(element('td', `${draft.project_policy_open_count} policy terbuka · ${draft.component_counts.unresolved} komponen belum ditetapkan · ${draft.bpjs_programs.filter(item => item.status === 'OPEN').length} program BPJS terbuka`));
+        row.append(element('td', `${draft.rate_setup_count} rate setup · ${draft.employee_link_count} employee link`));
+        const detail = element('td');
+        detail.append(reviewDetails(draft));
+        row.append(detail);
+        reviewRows.append(row);
+      });
+      reviewStatus.textContent = `${drafts.length} draft policy ditemukan untuk ${siteId ? 'Project terpilih, ' : ''}periode ${period}. Semua nilai tetap berstatus draft review.`;
+    } catch (error) {
+      if (generation !== reviewGeneration) return;
+      reviewRows.replaceChildren(reviewMessage('Draft review tidak dapat dimuat. Coba muat ulang.'));
+      reviewStatus.textContent = `Gagal memuat draft review: ${error.message}`;
+    } finally {
+      if (generation === reviewGeneration) reviewReload.disabled = false;
+    }
+  }
+
+  binderButtons.forEach(button => button.addEventListener('click', () => setBinder(button.dataset.pdBinderTab)));
+  root.querySelector('.pd-binder-nav')?.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const index = binderButtons.indexOf(document.activeElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? binderButtons.length - 1
+      : (index + (event.key === 'ArrowRight' ? 1 : -1) + binderButtons.length) % binderButtons.length;
+    binderButtons[next].focus();
+    setBinder(binderButtons[next].dataset.pdBinderTab);
+  });
+  scopeInputs.forEach(input => input.addEventListener('change', () => {
+    if (input.checked) setScope(input.dataset.pdSetupScope);
+  }));
+  employeeSelect.addEventListener('change', () => {
+    const nextEmployeeId = String(employeeSelect.value || '');
+    if (!requestPolicyScope('employee', nextEmployeeId)) {
+      employeeSelect.value = selectedEmployeeId;
+      return;
+    }
+    selectedEmployeeId = nextEmployeeId;
+    updatePanels();
+    loadAttendance();
+  });
+  employeeRetry.addEventListener('click', () => loadEmployees(selectedEmployeeId));
+  attendanceRetry.addEventListener('click', loadAttendance);
+  reviewReload.addEventListener('click', loadReviewDrafts);
+
+  periodInput.addEventListener('change', () => {
+    const requestedPeriod = periodInput.value;
+    window.dispatchEvent(new CustomEvent('payroll-context-period-change', {
+      detail: { period: requestedPeriod },
+    }));
+    if (periodInput.value !== requestedPeriod) return;
+    if (activeBinder === 'review') loadReviewDrafts();
+    if (activeBinder === 'policy' && activeScope === 'employee') loadEmployees(selectedEmployeeId);
+  });
+  window.addEventListener('payroll-context-period-reverted', event => {
+    periodInput.value = event.detail.period;
+    if (activeBinder === 'review') loadReviewDrafts();
+    if (activeBinder === 'policy' && activeScope === 'employee') loadEmployees(selectedEmployeeId);
+  });
+
+  if (!siteId) {
+    employeeSelect.disabled = true;
+    employeeStatus.textContent = 'Pilih satu Project pada filter Payroll di atas sebelum memilih Employee.';
+  }
+  setBinder('policy');
+  setScope('project');
+})();

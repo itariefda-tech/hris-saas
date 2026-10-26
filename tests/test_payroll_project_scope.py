@@ -242,8 +242,9 @@ def project_browser(projects, workspace_browser):
 def test_global_project_browser_unprepared_setup_sources_records_and_reload(project_browser, tmp_path):
     page, context, _, _ = project_browser
     page.goto('/dashboard/admin/payroll?payroll_tab=gmiDesign&period=2026-07', wait_until='networkidle')
-    assert page.locator('#pdForm').is_hidden()
-    assert 'Pilih satu Project' in page.locator('#pdMessage').inner_text()
+    assert page.locator('#pdForm').count() == 0
+    assert page.locator('#pdProjectPolicyForm').is_hidden()
+    assert 'Pilih satu Project' in page.locator('#pdPolicyMessage').inner_text()
 
     def select_project(site_id):
         with page.expect_navigation(wait_until='networkidle'):
@@ -254,15 +255,17 @@ def test_global_project_browser_unprepared_setup_sources_records_and_reload(proj
     select_project(50300)
     assert page.locator('#gmiDesign').is_visible()
     assert page.locator('#pdPreset, #siteSelect, #gmiSiteId').count() == 0
-    # These two fixture Projects have no approved PMR source binding. Fail closed
-    # while preserving the shared Project context across other operational tabs.
-    assert page.locator('#pdForm').is_hidden()
-    assert page.locator('#payrollSetupScopeAlert').is_visible()
+    # The legacy Employee earnings editor and workbook warning are absent; the
+    # shared Project scope remains the only source of policy context.
+    assert page.locator('#pdForm').count() == 0
+    assert page.locator('#pdSetupScope').is_visible()
+    assert page.locator('[data-pd-setup-scope="project"]').is_checked()
+    assert page.locator('#payrollSetupScopeAlert').count() == 0
     select_project(50311)
-    assert page.locator('#pdForm').is_hidden()
-    assert page.locator('#payrollSetupScopeAlert').is_visible()
+    assert page.locator('#pdForm').count() == 0
+    assert page.locator('#payrollSetupScopeAlert').count() == 0
     select_project(50300)
-    assert page.locator('#pdForm').is_hidden()
+    assert page.locator('#pdForm').count() == 0
 
     for tab in ('gmiStart', 'gmiDesign', 'gmiReadiness', 'gmiRecords', 'gmiSetup'):
         page.locator(f'[data-gmi-tab={tab}]').click()
@@ -270,13 +273,8 @@ def test_global_project_browser_unprepared_setup_sources_records_and_reload(proj
         assert page.locator('#payrollProjectSelect').input_value() == '50300'
         assert page.locator('.payroll-scope-card').is_visible()
         notice = page.locator('#payrollSetupScopeAlert')
-        assert notice.is_visible() == (tab == 'gmiDesign')
+        assert notice.count() == 0
         assert page.locator('.payroll-scope-card #payrollSetupScopeAlert, .payroll-scope-card .alert').count() == 0
-        assert notice.evaluate("el => Boolean(el.closest('#gmiDesign'))")
-        if tab == 'gmiDesign':
-            assert notice.bounding_box()['y'] >= page.locator('#gmiTabs').bounding_box()['y'] + page.locator('#gmiTabs').bounding_box()['height']
-        assert notice.evaluate("el => getComputedStyle(el).borderTopWidth") == '0px'
-        assert notice.evaluate("el => getComputedStyle(el).backgroundColor") == 'rgba(0, 0, 0, 0)'
     page.locator('#btnTogglePayrollSetup').click()
     assert [value for value in page.locator('#employeeEmail option').evaluate_all('(options) => options.map(o => o.value)') if value] == ['stage5@test.local']
     with page.expect_response(lambda r: '/api/payroll/profile?' in r.url) as profile:
@@ -313,7 +311,12 @@ def test_global_project_browser_unprepared_setup_sources_records_and_reload(proj
         page.evaluate('theme => document.documentElement.dataset.theme=theme', theme)
         page.screenshot(path=str(tmp_path / f'payroll-project-{theme}.png'), full_page=True)
         page.set_viewport_size({'width':390, 'height':844})
-        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        overflow = page.evaluate("""() => ({width:document.documentElement.scrollWidth,
+            nodes:[...document.querySelectorAll('body *')].filter(el=>{
+              const rect=el.getBoundingClientRect();
+              return rect.width>0 && rect.right>window.innerWidth+1 && getComputedStyle(el).visibility!=='hidden';
+            }).slice(0,8).map(el=>({tag:el.tagName,id:el.id,className:String(el.className).slice(0,100),right:Math.round(el.getBoundingClientRect().right)}))})""")
+        assert overflow['width'] <= page.evaluate('window.innerWidth'), overflow
         assert page.locator('#payrollProjectSelect').is_visible()
         for selector in ('#workforceScopeSelect', '#statusSelect', '#payrollKpis'):
             assert page.locator(selector).evaluate('(el) => el.getBoundingClientRect().right <= window.innerWidth')

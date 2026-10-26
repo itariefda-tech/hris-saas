@@ -4,7 +4,7 @@ document_type: canonical
 status: ACTIVE
 module: payroll
 owner: payroll
-last_verified: 2026-10-24
+last_verified: 2026-10-26
 verified_against_commit: worktree
 supersedes:
   - docs/90-ARCHIVE/legacy-documentation/attendance-payroll/CANONICAL_ATTENDANCE_PAYROLL_CONTRACT.md
@@ -21,8 +21,13 @@ code_references:
   - templates/dashboard/_payroll_start.html
   - tests/test_payroll_workspace_browser.py
   - services/payroll_setup_configuration.py
+  - services/payroll_scope.py
+  - services/attendance_employee_summary.py
   - migrations/20261005_payroll_setup_configuration.sql
+  - migrations/20261026_payroll_employee_policy_revisions.sql
   - static/js/payroll_setup_configuration.js
+  - static/js/payroll_setup_scope.js
+  - static/js/payroll_project_policy.js
   - tests/test_payroll_setup_configuration.py
   - services/payroll_gmi_source_mapping.py
   - tests/test_payroll_gmi_source_mapping.py
@@ -262,7 +267,8 @@ Timesheet dan Overtime (ADR-005).
 
 ### Konfigurasi periode dan penghasilan per Employee — 5 Oktober 2026 (lokal)
 
-Setup sekarang mempunyai Pengaturan, Komponen, BPJS/Pajak/Transaksi, dan Review.
+Versi awal form konfigurasi periode mempunyai Pengaturan, Komponen,
+BPJS/Pajak/Transaksi, dan Review.
 `GET/POST /api/payroll/setup/configuration?site_id=...` membaca/menyimpan draft
 server per tenant + canonical Site + periode. GET memerlukan `view_payroll`, berjalan
 query-only dan tidak memasang schema. POST terbatas Admin dengan `manage_payroll`,
@@ -270,6 +276,13 @@ Compensation enabled, source private yang cocok, serta migration eksplisit.
 Client dapat membaca dalam scope-nya dan tidak dapat menyimpan. Setiap Site tetap
 fail closed sampai mempunyai extract private yang tepat tenant/Site-nya; sumber
 PMR saat ini tidak otomatis menjadi preset untuk empat Site sampel lainnya.
+
+Per 26 Oktober 2026, form konfigurasi penghasilan Employee tersebut sementara
+dihilangkan dari Setup Payroll. Service Compensation, endpoint configuration, dan
+riwayat link Employee tetap ada; tidak ada penghapusan schema atau data. Scope
+Employee memakai form Policy yang sama untuk menyimpan revisi policy Employee;
+panel Attendance tetap baca saja. Form Compensation/rate Employee tetap tersembunyi,
+sementara service, endpoint, dan riwayat link Employee tetap ada.
 
 `payroll_setup_configuration_revisions` menyimpan periode, rentang berlaku, tanggal
 bayar terjadwal, masa pajak/bulan iuran, usulan rounding/absence/tax method, parameter
@@ -403,6 +416,31 @@ Global Payroll defaults to **Mulai di sini**. Its parent tabs are **Setup Payrol
 existing `payroll_tab` IDs/deep links remain supported. Guide actions open the
 corresponding tab. Sumber Data reads the canonical readiness diagnostic and source
 links; it is not a GMI calculation/activation action.
+
+Di dalam tab Setup Payroll hanya ada dua subtab: **Policy** dan **Review & Riwayat**.
+Kontrol radio **SCOPE — Project / Employee** berada satu baris dengan navigasi
+subtab, di atas kartu Policy Payroll. Opsi Project tidak menampilkan field
+tambahan karena Project sudah dipilih pada filter global. Form Policy yang sama
+tetap terlihat pada kedua opsi. Opsi Employee menambahkan pemilih Employee dari
+Assignment bertanggal dan menampilkan panel rekap Attendance setelah satu Employee
+dipilih. Scope Project menyimpan revisi untuk Site + periode; scope Employee
+menyimpan revisi DRAFT terpisah untuk Site + Employee + periode. Tabel
+`payroll_setup_employee_policy_revisions` menjaga versi Employee
+secara immutable dan hanya menerima Assignment yang mencakup periode efektif pada
+Site terpilih. Kedua scope memakai validasi field yang sama; Employee scope tidak
+membuat atau mengubah rate Compensation. Jika Project belum dipilih, opsi Employee
+dinonaktifkan. Rekap Attendance tetap baca saja dan draft policy belum mengotorisasi
+perhitungan Payroll.
+
+Daftar Employee memakai read model `GET /api/payroll/project-employees`, yang
+memeriksa tenant, canonical `site_id`, Assignment ACTIVE/ENDED, dan rentang Payroll
+hasil cutoff Site. Attendance memakai `GET /api/attendance/employee-summary` dengan
+Employee, Site, dan tanggal efektif yang sama. Endpoint itu read-only dan memerlukan
+hak lihat Payroll serta Attendance. Ringkasan roster, check-in, dan Attendance
+final tetap dibedakan; angka observasi tidak menjadi input atau otorisasi Payroll.
+Perubahan periode membatalkan/mengganti pembacaan sebelumnya, dan respons lambat
+atau gagal tidak boleh mempertahankan ringkasan Employee lama. Tahap pengisian rate
+Employee dari form manual tetap berada pada roadmap Compensation V8-04.
 
 The shared Project filter remains visible above every parent tab. `site_id` survives
 tab changes, reload and contextual Project Workspace entry links. Changing Project

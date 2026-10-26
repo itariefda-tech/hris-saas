@@ -9874,27 +9874,50 @@ def create_app() -> Flask:
             return jsonify(ok=False, reason="SETUP_PROJECT_REQUIRED"), 422
         if project.get("payroll_cutoff_scheme") != "MID_MONTH":
             return jsonify(ok=False, reason="SETUP_MID_MONTH_PROJECT_REQUIRED"), 409
+        scope = (request.args.get("scope") or "project").strip().lower()
+        if scope not in ("project", "employee"):
+            return jsonify(ok=False, reason="SETUP_INVALID_SCOPE"), 422
+        employee_id = None
+        if scope == "employee":
+            raw_employee_id = request.args.get("employee_id", "")
+            if not raw_employee_id.isascii() or not raw_employee_id.isdecimal() or int(raw_employee_id) <= 0:
+                return jsonify(ok=False, reason="SETUP_EMPLOYEE_REQUIRED"), 422
+            employee_id = int(raw_employee_id)
+        elif request.args.get("employee_id"):
+            return jsonify(ok=False, reason="SETUP_INVALID_SCOPE"), 422
         if writing and not request.is_json:
             return jsonify(ok=False, reason="SETUP_JSON_REQUIRED"), 400
         body = request.get_json(silent=True) if writing else None
         period = body.get("period") if isinstance(body, dict) else request.args.get("period")
         conn = _db_connect()
         try:
-            row = conn.execute('''SELECT source_fingerprint FROM payroll_setup_configuration_revisions
-                WHERE tenant_id=? AND site_id=? AND period=? ORDER BY version_no DESC LIMIT 1''',
-                (tenant_id, project["id"], period)).fetchone()
-            fingerprint = row[0] if row else f'policy:{tenant_id}:{project["id"]}:{period}'
+            if employee_id is None:
+                row = conn.execute('''SELECT source_fingerprint FROM payroll_setup_configuration_revisions
+                    WHERE tenant_id=? AND site_id=? AND period=? ORDER BY version_no DESC LIMIT 1''',
+                    (tenant_id, project["id"], period)).fetchone()
+                fingerprint = row[0] if row else f'policy:{tenant_id}:{project["id"]}:{period}'
+                employee = None
+            else:
+                fingerprint = f'policy:{tenant_id}:{project["id"]}:employee:{employee_id}:{period}'
+                employee = None
             service = SetupConfigurationService(conn, tenant_id, project["id"],
                 {"tenant_id":tenant_id, "site_id":project["id"], "fingerprint":fingerprint})
+            if employee_id is not None:
+                employee = service._employee_scope(employee_id, period)
             if writing:
-                service.save_policy_draft(int(user.id), body, request.headers.get("Idempotency-Key", ""))
+                service.save_policy_draft(
+                    int(user.id), body, request.headers.get("Idempotency-Key", ""), employee_id=employee_id)
             else:
                 conn.execute("PRAGMA query_only=ON")
                 conn.execute("BEGIN")
-            data = service.policy_contract(period)
+            data = service.policy_contract(period, employee_id=employee_id)
             data["project"] = {"id":project["id"], "name":project["name"],
                 "payroll_cutoff_scheme": project.get("payroll_cutoff_scheme") or "MONTH_END"}
+            data["scope"] = scope
+            data["employee"] = employee
             data["can_save"] = bool(service.available() and _tenant_user_has_permission(user, "manage_payroll"))
+            if employee_id is not None:
+                data["can_save"] = bool(service.employee_policy_available() and _tenant_user_has_permission(user, "manage_payroll"))
             response = jsonify(ok=True, data=data)
             response.headers["Cache-Control"] = "no-store"
             return response
