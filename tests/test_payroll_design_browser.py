@@ -228,13 +228,13 @@ def test_employee_scope_load_failure_can_retry(configured_setup,workspace_browse
     page.locator('#pdProjectPolicyForm').wait_for(state='visible')
     assert page.locator('#pdPolicySave').is_disabled()
     assert page.locator('#pdScopeAttendancePanel').is_visible()
-    assert page.locator('#pdPolicyRetry').is_visible()
+    assert 'Save nonaktif' in page.locator('#pdPolicyVersion').inner_text()
     page.unroute('**/api/payroll/setup/policy?*')
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url) as policy_retried:
-        page.locator('#pdPolicyRetry').click()
+        page.locator('#pdPolicyLoadLatest').click()
     assert policy_retried.value.status==200
     assert page.locator('#pdProjectPolicyForm').is_visible()
-    assert page.locator('#pdPolicyRetry').is_hidden()
+    assert 'Save nonaktif' not in page.locator('#pdPolicyVersion').inner_text()
 
 def test_employee_attendance_api_counts_reload_failure_retry_and_no_excel_fallback(configured_setup,workspace_browser):
     _,source,c,_,_,_=configured_setup

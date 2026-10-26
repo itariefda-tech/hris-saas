@@ -6,7 +6,6 @@
   const form = root.querySelector('#pdProjectPolicyForm');
   const contextPeriod = root.querySelector('#pdContextPeriod');
   const status = root.querySelector('#pdPolicyMessage');
-  const retryButton = root.querySelector('#pdPolicyRetry');
   const version = root.querySelector('#pdPolicyVersion');
   const loadLatestButton = root.querySelector('#pdPolicyLoadLatest');
   const modeToggle = root.querySelector('#pdPolicyModeToggle');
@@ -130,7 +129,7 @@
     }
     return value;
   };
-  const show = (message, error = false) => { status.textContent = message; status.setAttribute('role', error ? 'alert' : 'status'); };
+  const show = (message, error = false) => { status.hidden = false; status.textContent = message; status.setAttribute('role', error ? 'alert' : 'status'); };
   const element = (tag, label, attrs = {}) => {
     const node = document.createElement(tag);
     if (label != null) node.textContent = label;
@@ -212,7 +211,6 @@
     const target = {...scopeTarget};
     if (target.scope === 'employee' && !target.employeeId) {
       current = null;
-      retryButton.hidden = true;
       form.hidden = true;
       loadLatestButton.disabled = true;
       show('Pilih Employee untuk memuat policy pada scope Employee.');
@@ -221,7 +219,6 @@
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) { form.hidden = true; show('Pilih bulan periode yang valid.', true); return; }
     loading = true;
     current = null;
-    retryButton.hidden = true;
     loadLatestButton.disabled = true;
     form.hidden = true;
     show(`Memuat policy ${target.scope === 'employee' ? 'Employee' : 'Project'} untuk periode aktif…`);
@@ -243,10 +240,11 @@
           ? `Default Project v${current.project_default_version} · belum ada override Employee`
           : 'Belum tersimpan';
       status.textContent = '';
+      status.hidden = true;
     } catch (error) {
       if (seq === generation) {
         current = null;
-        retryButton.hidden = false;
+        let fallbackDisplayed = false;
         if (target.scope === 'employee' && error.message.includes('SETUP_EMPLOYEE_POLICY_MIGRATION_REQUIRED')) {
           try {
             const fallbackResponse = await fetch(url({scope:'project',employeeId:''}, period),
@@ -255,9 +253,10 @@
             if (seq === generation && fallbackResponse.ok && fallback.ok) {
               renderForm(fallback.data);
               form.querySelector('#pdPolicySave').disabled = true;
+              fallbackDisplayed = true;
               version.textContent = fallback.data.saved
-                ? `Default Project v${fallback.data.saved.version_no} · Employee belum dapat dimuat`
-                : 'Default Project belum tersimpan · Employee belum dapat dimuat';
+                ? `Default Project v${fallback.data.saved.version_no} · Employee belum dimuat · Save nonaktif`
+                : 'Default Project belum tersimpan · Employee belum dimuat · Save nonaktif';
             }
           } catch (_) { /* The original Employee load error remains visible. */ }
         }
@@ -267,9 +266,10 @@
         } else if (msg.includes('403') || msg.includes('forbidden')) {
           msg = 'Akses ditolak atau Employee tidak termasuk Assignment pada Project dan periode terpilih.';
         } else if (msg.includes('SETUP_EMPLOYEE_POLICY_MIGRATION_REQUIRED')) {
-          msg = 'Policy Employee belum tersedia dari server. Nilai Project ditampilkan untuk referensi; klik Muat ulang policy untuk mencoba lagi.';
+          msg = 'Policy Employee belum tersedia dari server.';
         }
-        show(`Gagal memuat policy: ${msg}`, true);
+        if (fallbackDisplayed) { status.textContent = ''; status.hidden = true; }
+        else show(`Gagal memuat policy: ${msg}`, true);
       }
     } finally {
       if (seq === generation) {
@@ -283,9 +283,6 @@
     if (loading || saving) return;
     if (isDirty && !window.confirm('Perubahan policy belum disimpan. Muat simpanan terakhir dan buang perubahan?')) return;
     load();
-  });
-  retryButton.addEventListener('click', () => {
-    if (!loading && !saving) load();
   });
 
   window.addEventListener('payroll-policy-scope-change', event => {
@@ -302,7 +299,6 @@
     if (scopeTarget.scope === 'employee' && !scopeTarget.employeeId) {
       ++generation;
       current = null;
-      retryButton.hidden = true;
       form.hidden = true;
       loadLatestButton.disabled = true;
       show('Pilih Employee untuk memuat policy pada scope Employee.');
@@ -330,7 +326,7 @@
     if(isDirty) isDirty=false;
     form.elements.period.value=period;
     if(scopeTarget.scope==='employee'){
-      ++generation;current=null;form.hidden=true;loadLatestButton.disabled=true;retryButton.hidden=true;
+      ++generation;current=null;form.hidden=true;loadLatestButton.disabled=true;
       show('Memeriksa Employee pada Project dan periode terpilih…');
       return;
     }
