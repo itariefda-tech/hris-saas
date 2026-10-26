@@ -74952,6 +74952,8 @@ def _payroll_cycle_cutoff_config(tenant_id: int | None) -> dict:
         "review_days": 2,
         "close_behavior": "REVIEW",
         "effective_from": None,
+        "version_no": 0,
+        "is_configured": False,
     }
     if not tenant_id:
         return defaults
@@ -74968,6 +74970,9 @@ def _payroll_cycle_cutoff_config(tenant_id: int | None) -> dict:
     result["cutoff_day"] = max(0, min(int(result.get("cutoff_day") or 0), 31))
     result["review_days"] = max(0, min(int(result.get("review_days") or 0), 31))
     result["close_behavior"] = "REVIEW"
+    is_saved = bool(cycle.get("effective_from") or cycle.get("version_no"))
+    result["is_configured"] = is_saved
+    result["version_no"] = int(cycle.get("version_no") or (1 if is_saved else 0))
     return result
 
 
@@ -74985,14 +74990,6 @@ def _save_payroll_cycle_cutoff_config(tenant_id: int, payload: dict) -> dict:
     effective_from = _normalize_date_input(payload.get("effective_from"))
     if not effective_from:
         raise ValueError("payroll_cycle_effective_from_required")
-    cycle = {
-        "payroll_schedule": schedule,
-        "cutoff_day": cutoff_day,
-        "cutoff_time": cutoff_time,
-        "review_days": review_days,
-        "close_behavior": "REVIEW",
-        "effective_from": effective_from,
-    }
     conn = _db_connect()
     try:
         _ensure_workforce_saas_core(conn)
@@ -75003,6 +75000,18 @@ def _save_payroll_cycle_cutoff_config(tenant_id: int, payload: dict) -> dict:
             policy = {}
         if not isinstance(policy, dict):
             policy = {}
+        existing_cycle = policy.get("pay_cycle_cutoff") if isinstance(policy.get("pay_cycle_cutoff"), dict) else {}
+        next_version = int(existing_cycle.get("version_no") or 0) + 1
+        cycle = {
+            "payroll_schedule": schedule,
+            "cutoff_day": cutoff_day,
+            "cutoff_time": cutoff_time,
+            "review_days": review_days,
+            "close_behavior": "REVIEW",
+            "effective_from": effective_from,
+            "version_no": next_version,
+            "is_configured": True,
+        }
         policy["pay_cycle_cutoff"] = cycle
         now = _now_ts()
         conn.execute(

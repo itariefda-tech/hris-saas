@@ -61,7 +61,7 @@ def test_payroll_ui_places_schedule_and_cutoff_together():
     assert 'name="payroll_schedule"' in card
     assert 'name="cutoff_day"' in card
     assert 'name="cutoff_time"' in card
-    assert "Masuk REVIEW" in card
+    assert "Review FINAL" in card
 
 
 def test_cutoff_status_moves_from_open_to_review():

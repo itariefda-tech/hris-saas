@@ -2511,7 +2511,14 @@ html[data-theme="light"] .payroll-workspace .payroll-generate-filter {
   box-shadow: none !important;
 }
 
-.payroll-workspace .payroll-cutoff-grid,
+.payroll-workspace .payroll-cutoff-grid {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
 .payroll-workspace .payroll-generate-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(260px, 1fr));
@@ -2621,8 +2628,16 @@ html[data-theme="light"] .payroll-workspace .payroll-generate-filter {
   box-sizing: border-box;
 }
 
+@media (max-width: 1024px) {
+  .payroll-workspace .payroll-cutoff-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
 @media (max-width: 768px) {
-  .payroll-workspace .payroll-cutoff-grid,
+  .payroll-workspace .payroll-cutoff-grid {
+    grid-template-columns: 1fr !important;
+  }
   .payroll-workspace .payroll-generate-grid {
     grid-template-columns: 1fr;
   }

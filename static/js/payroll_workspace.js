@@ -665,6 +665,26 @@
       document.querySelectorAll('#payrollGenerateForm input, #payrollGenerateForm select, #payrollGenerateForm button, [data-payroll-cycle-cutoff-form] input, [data-payroll-cycle-cutoff-form] select, [data-payroll-cycle-cutoff-form] button')
         .forEach(control => { control.disabled = true; });
     }
+    const cutoffLoadBtn = document.getElementById('payrollCutoffLoadSaved');
+    const cutoffForm = document.querySelector('[data-payroll-cycle-cutoff-form]');
+    if (cutoffLoadBtn && cutoffForm) {
+      cutoffLoadBtn.addEventListener('click', () => {
+        const savedCutoffDay = cutoffForm.dataset.savedCutoffDay;
+        const savedCutoffTime = cutoffForm.dataset.savedCutoffTime;
+        const savedReviewDays = cutoffForm.dataset.savedReviewDays;
+        const savedEffectiveFrom = cutoffForm.dataset.savedEffectiveFrom;
+
+        const cutoffDayInput = document.getElementById('payrollCutoffDay');
+        const cutoffTimeInput = document.getElementById('payrollCutoffTime');
+        const reviewDaysInput = document.getElementById('payrollReviewDays');
+        const effectiveFromInput = document.getElementById('payrollCycleEffectiveFrom');
+
+        if (cutoffDayInput && savedCutoffDay !== undefined) cutoffDayInput.value = savedCutoffDay;
+        if (cutoffTimeInput && savedCutoffTime !== undefined) cutoffTimeInput.value = savedCutoffTime;
+        if (reviewDaysInput && savedReviewDays !== undefined) reviewDaysInput.value = savedReviewDays;
+        if (effectiveFromInput && savedEffectiveFrom !== undefined) effectiveFromInput.value = savedEffectiveFrom;
+      });
+    }
     initializePeriodOptions();
     loadClients();
     document.getElementById('payrollProjectSelect').addEventListener('change', event => {

@@ -135,7 +135,7 @@
     const savedAt = new Date(saved.created_at);
     const time = Number.isNaN(savedAt.getTime()) ? '' :
       ` · terakhir disimpan ${new Intl.DateTimeFormat('id-ID', {dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Jakarta'}).format(savedAt)}`;
-    return `Versi ${scope === 'employee' ? 'Employee ' : ''}v${saved.version_no} · DRAFT${scope === 'employee' ? time : ''}`;
+    return `Versi ${scope === 'employee' ? 'Employee ' : ''}v${saved.version_no} · Log Saved${scope === 'employee' ? time : ''}`;
   };
   const element = (tag, label, attrs = {}) => {
     const node = document.createElement(tag);

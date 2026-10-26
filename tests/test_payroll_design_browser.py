@@ -156,7 +156,7 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
     with page.expect_response(lambda response:'/api/payroll/setup/policy?' in response.url and response.request.method=='POST') as saved:
         page.locator('#pdPolicySave').click()
     assert saved.value.status==200,saved.value.text()
-    assert 'v1 · DRAFT' in page.locator('#pdPolicyVersion').inner_text()
+    assert 'v1 · Log Saved' in page.locator('#pdPolicyVersion').inner_text()
     page.locator('[data-pd-binder-tab="review"]').click()
     page.wait_for_function("document.querySelector('#pdReviewStatus').textContent.includes('1 draft policy ditemukan')")
     page.reload(wait_until='networkidle')
@@ -166,7 +166,7 @@ def test_project_period_policy_form_saves_draft_and_reload(configured_setup,work
     assert page.locator('#pdPolicyCorpStatus').input_value()=='UNRESOLVED'
     assert page.locator('#pdPolicyModeBadge').inner_text() == 'PROD'
     assert page.locator('#pdPolicyScheduleStatus').is_hidden()
-    assert 'v1 · DRAFT' in page.locator('#pdPolicyVersion').inner_text()
+    assert 'v1 · Log Saved' in page.locator('#pdPolicyVersion').inner_text()
     with page.expect_response(lambda r:'/api/payroll/project-employees?' in r.url):
         page.locator('[data-pd-setup-scope="employee"]').check()
     with page.expect_response(lambda r:'/api/payroll/setup/policy?' in r.url and 'scope=employee' in r.url and 'employee_id=50500' in r.url) as inherited:
@@ -197,7 +197,7 @@ def test_employee_policy_save_is_employee_scoped_and_reviewable(configured_setup
     assert result['scope']=='employee' and result['employee']['id']==50500
     assert result['saved']['version_no']==1
     assert result['saved']['settings']['pay_date']=='2026-07-28'
-    assert 'Versi Employee v1 · DRAFT · terakhir disimpan' in page.locator('#pdPolicyVersion').inner_text()
+    assert 'Versi Employee v1 · Log Saved · terakhir disimpan' in page.locator('#pdPolicyVersion').inner_text()
     assert conn.execute('SELECT COUNT(*) FROM payroll_setup_employee_policy_revisions WHERE employee_id=50500').fetchone()[0]==1
     assert conn.execute('SELECT COUNT(*) FROM payroll_setup_configuration_revisions WHERE site_id=50300 AND period=\'2026-07\'').fetchone()[0]==0
 

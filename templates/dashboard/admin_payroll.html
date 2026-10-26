@@ -88,38 +88,45 @@
     <span class="exec-badge-pill exec-badge-pill--purple">Review Manual</span>
   </header>
   <div class="exec-card__body">
-    <form method="post" action="{{ url_for('admin.payroll_pay_cycle_cutoff_save') }}" class="payroll-cutoff-form" data-payroll-cycle-cutoff-form>
+    <form method="post" action="{{ url_for('admin.payroll_pay_cycle_cutoff_save') }}" class="payroll-cutoff-form" data-payroll-cycle-cutoff-form
+          data-saved-cutoff-day="{{ payroll_cycle_cutoff.cutoff_day }}"
+          data-saved-cutoff-time="{{ payroll_cycle_cutoff.cutoff_time }}"
+          data-saved-review-days="{{ payroll_cycle_cutoff.review_days }}"
+          data-saved-effective-from="{{ payroll_cycle_cutoff.effective_from or '' }}"
+          data-saved-close-behavior="REVIEW">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="site_id" value="{{ payroll_selected_project.id if payroll_selected_project else '' }}" />
-      <div class="payroll-cutoff-grid">
-        <div class="form-row" style="grid-column:1/-1;">
-          <label class="label">Skema Periode Gaji</label>
-          <input type="hidden" id="payrollCycleSchedule" name="payroll_schedule" value="{{ (payroll_selected_project.payroll_cutoff_scheme if payroll_selected_project and payroll_selected_project.payroll_cutoff_scheme else payroll_cycle_cutoff.payroll_schedule) or 'MONTH_END' }}" />
-          <div class="payroll-scheme-statement-card" style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 18px;border-radius:12px;border:1px solid var(--border);background:color-mix(in srgb, var(--panel) 70%, var(--border));flex-wrap:wrap;">
-            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-              {% set effective_scheme = (payroll_selected_project.payroll_cutoff_scheme if payroll_selected_project and payroll_selected_project.payroll_cutoff_scheme else payroll_cycle_cutoff.payroll_schedule) or 'MONTH_END' %}
-              <span class="exec-badge-pill {% if effective_scheme == 'MID_MONTH' %}exec-badge-pill--purple{% else %}exec-badge-pill--blue{% endif %}" id="payrollCycleSchemeBadge">
-                {{ 'Tengah Bulan · 16 – 15' if effective_scheme == 'MID_MONTH' else 'Akhir Bulan · 1 – Akhir Bulan' }}
-              </span>
-              <div style="font-size:13.5px;color:var(--text);font-weight:600;" id="payrollCycleSchemeText">
-                {% if payroll_selected_project %}
-                  Project <strong>{{ payroll_selected_project.name }}</strong> aktif dengan skema <strong>{{ 'Tengah Bulan (16 – 15)' if effective_scheme == 'MID_MONTH' else 'Akhir Bulan (1 – Akhir Bulan)' }}</strong>.
-                {% else %}
-                  Skema Default Tenant: <strong>{{ 'Tengah Bulan (16 – 15)' if effective_scheme == 'MID_MONTH' else 'Akhir Bulan (1 – Akhir Bulan)' }}</strong>.
-                {% endif %}
-              </div>
-            </div>
-            <div style="font-size:12px;color:var(--muted);">
+      
+      <div class="form-row" style="margin-bottom: 16px;">
+        <label class="label">Skema Periode Gaji</label>
+        <input type="hidden" id="payrollCycleSchedule" name="payroll_schedule" value="{{ (payroll_selected_project.payroll_cutoff_scheme if payroll_selected_project and payroll_selected_project.payroll_cutoff_scheme else payroll_cycle_cutoff.payroll_schedule) or 'MONTH_END' }}" />
+        <div class="payroll-scheme-statement-card" style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 18px;border-radius:12px;border:1px solid var(--border);background:color-mix(in srgb, var(--panel) 70%, var(--border));flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            {% set effective_scheme = (payroll_selected_project.payroll_cutoff_scheme if payroll_selected_project and payroll_selected_project.payroll_cutoff_scheme else payroll_cycle_cutoff.payroll_schedule) or 'MONTH_END' %}
+            <span class="exec-badge-pill {% if effective_scheme == 'MID_MONTH' %}exec-badge-pill--purple{% else %}exec-badge-pill--blue{% endif %}" id="payrollCycleSchemeBadge">
+              {{ 'Tengah Bulan · 16 – 15' if effective_scheme == 'MID_MONTH' else 'Akhir Bulan · 1 – Akhir Bulan' }}
+            </span>
+            <div style="font-size:13.5px;color:var(--text);font-weight:600;" id="payrollCycleSchemeText">
               {% if payroll_selected_project %}
-                <a href="{{ url_for('admin.project_setup', site_id=payroll_selected_project.id) }}" style="color:var(--accent);text-decoration:none;font-weight:700;">Ubah Skema di Project Setup &rarr;</a>
+                Project <strong>{{ payroll_selected_project.name }}</strong> aktif dengan skema <strong>{{ 'Tengah Bulan (16 – 15)' if effective_scheme == 'MID_MONTH' else 'Akhir Bulan (1 – Akhir Bulan)' }}</strong>.
               {% else %}
-                <span>Pemilihan skema gaji dikonfigurasi pada Project Setup per Project</span>
+                Skema Default Tenant: <strong>{{ 'Tengah Bulan (16 – 15)' if effective_scheme == 'MID_MONTH' else 'Akhir Bulan (1 – Akhir Bulan)' }}</strong>.
               {% endif %}
             </div>
           </div>
+          <div style="font-size:12px;color:var(--muted);">
+            {% if payroll_selected_project %}
+              <a href="{{ url_for('admin.project_setup', site_id=payroll_selected_project.id) }}" style="color:var(--accent);text-decoration:none;font-weight:700;">Ubah Skema di Project Setup &rarr;</a>
+            {% else %}
+              <span>Pemilihan skema gaji dikonfigurasi pada Project Setup per Project</span>
+            {% endif %}
+          </div>
         </div>
+      </div>
+
+      <div class="payroll-cutoff-grid">
         <div class="form-row">
-          <label class="label" for="payrollCutoffDay">Tanggal Cutoff Attendance</label>
+          <label class="label" for="payrollCutoffDay">Cutoff Attendance</label>
           <input class="input" id="payrollCutoffDay" name="cutoff_day" type="number" min="0" max="31" value="{{ payroll_cycle_cutoff.cutoff_day }}" required />
           <small class="field-hint">Gunakan 0 untuk hari terakhir bulan.</small>
         </div>
@@ -128,7 +135,7 @@
           <input class="input" id="payrollCutoffTime" name="cutoff_time" type="time" value="{{ payroll_cycle_cutoff.cutoff_time }}" required />
         </div>
         <div class="form-row">
-          <label class="label" for="payrollReviewDays">Masa Review / Koreksi (hari)</label>
+          <label class="label" for="payrollReviewDays">Koreksi (hari)</label>
           <input class="input" id="payrollReviewDays" name="review_days" type="number" min="0" max="31" value="{{ payroll_cycle_cutoff.review_days }}" required />
         </div>
         <div class="form-row">
@@ -136,19 +143,25 @@
           <input class="input" id="payrollCycleEffectiveFrom" name="effective_from" type="date" value="{{ payroll_cycle_cutoff.effective_from or '' }}" required />
         </div>
         <div class="form-row">
-          <label class="label" for="payrollCloseBehavior">Saat Cutoff Tercapai</label>
-          <select class="input" id="payrollCloseBehavior" name="close_behavior" disabled><option>Masuk REVIEW · penutupan final oleh HR</option></select>
+          <label class="label" for="payrollCloseBehavior">Saat Cutoff</label>
+          <select class="input" id="payrollCloseBehavior" name="close_behavior" disabled><option>Review FINAL</option></select>
         </div>
-        <div class="btn-row payroll-cutoff-actions" style="grid-column:1/-1;">
-          <button class="btn primary" type="submit">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right:6px;">
-              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
-              <polyline points="17 21 17 13 7 13 7 21"/>
-              <polyline points="7 3 7 8 15 8"/>
-            </svg>
-            <span>Simpan Skema &amp; Cutoff</span>
-          </button>
-        </div>
+      </div>
+
+      <div class="payroll-cutoff-actions" style="display:flex;align-items:center;gap:12px;margin-top:16px;">
+        <button class="btn primary" type="submit" id="payrollCutoffSave">
+          <span>Save Setup</span>
+        </button>
+        <button class="btn secondary" type="button" id="payrollCutoffLoadSaved">
+          <span>Load saved</span>
+        </button>
+        <span id="payrollCutoffVersion" class="field-hint" style="font-size:13px;color:var(--text);font-weight:600;display:inline-flex;align-items:center;margin-left:4px;">
+          {% if payroll_cycle_cutoff.is_configured %}
+            Versi v{{ payroll_cycle_cutoff.version_no }} · Log Saved
+          {% else %}
+            Belum tersimpan
+          {% endif %}
+        </span>
       </div>
     </form>
   </div>
